@@ -35,7 +35,22 @@ Every Glendy resource belongs in the **YK Labs** account, ID `32967fffa44c1d38bc
 
 Before any remote command, run `npx wrangler whoami` and confirm the list includes YK Labs. If it doesn't, stop and get access first.
 
-No remote resources exist yet. This branch was built and tested with local simulation only, because Wrangler was not logged in during setup.
+These resources exist in YK Labs. Nothing has been deployed.
+
+| Resource | Identifier | Notes |
+| --- | --- | --- |
+| D1 database `glendy` | `70f505f3-2354-4768-8160-69ad2186d47c` | Region ENAM. Migration `0000_init` applied. |
+| Zone `glendy.ai` | `c82b69bb414640158dc8d3be9c1658c1` | Free plan. Already on Cloudflare DNS (registered at Namecheap). `www` points to Vercel and root MX is Namecheap forwarding; both untouched. |
+| Email Sending on `glendy.ai` | Return-path `cf-bounce.glendy.ai` | MX, SPF and DKIM on `cf-bounce`. `_dmarc` is `p=none` (monitor only) so other mail sent as @glendy.ai is not rejected. Tighten to `p=quarantine` or `p=reject` once only Glendy sends as this domain. |
+| Turnstile widget "Glendy" | Site key `0x4AAAAAAF-0JyyoD_5TzBvO` | Managed mode, hostnames `glendy.ai` and `localhost`. The secret key is in the dashboard under Turnstile > Glendy. |
+| Workers plan | Workers Paid | Already active on the account, so Email Service can send to any recipient. |
+
+Google OAuth lives in Google Cloud project `glendy` (`glendy-514522`), owned by `thomas@yorby.ai`:
+
+- The consent screen "Glendy" is External and in **Testing** mode.
+- The only test user is `thomas@yorby.ai`. Publish the app under Google Auth Platform > Audience before launch, otherwise other Google accounts are refused.
+- OAuth client "Glendy web" allows the origins `https://glendy.ai` and `http://localhost:3000`, with `/api/auth/callback/google` redirects on both.
+- Google shows a client secret only once, at creation. It is stored in your local `.dev.vars`. If that file is lost, add a new secret to the client in the console.
 
 ## Local development
 
@@ -53,7 +68,8 @@ Local dev needs no Cloudflare login:
 - D1 and Rate Limiting run as local simulations.
 - The `EMAIL` binding is simulated. Each email prints to the dev server log with its subject, which contains the code (for example `Subject: Verify your email: 123456`).
 - `.dev.vars.example` ships Cloudflare's public Turnstile test keys, which always pass. The widget shows a "for testing only" banner.
-- Google sign-in is hidden while `GOOGLE_CLIENT_ID` is empty.
+- Google sign-in is hidden while `GOOGLE_CLIENT_ID` is empty. With the real client in `.dev.vars` it works against `localhost:3000` for the test users.
+- Local D1 state is keyed by `database_id`. After pulling a change to it, run `npm run db:migrate:local` again.
 
 Checks:
 
@@ -82,21 +98,22 @@ npm run verify:flow    # end-to-end proof of the whole flow (see below)
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |
 | `TURNSTILE_SITE_KEY` | Yes | Turnstile widget site key (public) |
 | `TURNSTILE_SECRET_KEY` | Yes | Turnstile secret key |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Google OAuth client. Empty or unset hides the Google button. They are deliberately left out of `secrets.required` so deploys work without Google. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client. An empty value hides the Google button. They must stay in `secrets.required`: Wrangler only passes declared names from `.dev.vars` to the Worker. |
 
-## Production setup checklist
+## Before the first deploy
 
-Do every step against the YK Labs account. Nothing here has been done yet.
+D1, email, Turnstile and Google are set up (see the account section). What remains needs a deployed Worker, so it waits for the first deploy:
 
-1. **Log in.** Run `npx wrangler login`, then `npx wrangler whoami`, and confirm YK Labs is listed.
-2. **D1.** Run `npx wrangler d1 create glendy` and add the printed `database_id` to the `d1_databases` entry in `wrangler.jsonc`. Then run `npm run db:migrate:remote`. If you skip the create step, `wrangler deploy` provisions the database automatically, but you then have to apply migrations after the first deploy.
-3. **Turnstile.** In the dashboard, go to Turnstile and add a widget. Set its hostnames to the production domain (add `localhost` only on a separate dev widget). Copy the site key and secret key.
-4. **Email Service.** Go to Compute > Email Service > Email Sending > Onboard Domain and pick the sending domain. The domain must use Cloudflare DNS. Sending to arbitrary recipients requires the **Workers Paid** plan. Without it, Email Service only delivers to verified destination addresses in the account. Set `EMAIL_FROM` to an address on that domain, such as `no-reply@yourdomain.com`.
-5. **Google OAuth.** In Google Cloud Console, create an OAuth client of type "Web application". Add these authorized redirect URIs:
-   - `https://<production-host>/api/auth/callback/google`
-   - `http://localhost:3000/api/auth/callback/google` (local testing)
-6. **Secrets.** Run `npx wrangler secret put <NAME>` for each name in the table above.
-7. **Deploy** when ready: `npm run deploy`. This MVP has not been deployed.
+1. **Secrets.** `wrangler secret put` against a Worker that does not exist yet creates and uploads one, so set secrets as part of the first deploy, not before. Use these production values:
+   - `BETTER_AUTH_URL=https://glendy.ai`
+   - `EMAIL_FROM=no-reply@glendy.ai`
+   - `TURNSTILE_SITE_KEY=0x4AAAAAAF-0JyyoD_5TzBvO`
+   - `TURNSTILE_SECRET_KEY`: from the dashboard (Turnstile > Glendy).
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: from `.dev.vars`.
+   - `BETTER_AUTH_SECRET`: a new value from `openssl rand -base64 32`. Do not reuse the local one.
+2. **Domain.** Today `http://glendy.ai` returns a 302 redirect to `http://www.glendy.ai/` (the Vercel site), served from the proxied apex A record 192.64.119.243 (a Namecheap redirect server). HTTPS on the apex does not respond. The Google OAuth client and `BETTER_AUTH_URL` assume Glendy runs on `https://glendy.ai`. Attaching the Worker as a custom domain there replaces the redirect, so confirm that the apex should move off the Vercel redirect first.
+3. **Google.** Publish the OAuth app (Audience > Publish app) so any Google account can sign in.
+4. **Deploy** with `npm run deploy`.
 
 ## How routing works
 
