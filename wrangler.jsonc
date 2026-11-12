@@ -12,6 +12,7 @@
 		{
 			"binding": "DB",
 			"database_name": "glendy",
+			"database_id": "70f505f3-2354-4768-8160-69ad2186d47c",
 			"migrations_dir": "drizzle"
 		}
 	],
@@ -34,7 +35,9 @@
 			"BETTER_AUTH_URL",
 			"EMAIL_FROM",
 			"TURNSTILE_SITE_KEY",
-			"TURNSTILE_SECRET_KEY"
+			"TURNSTILE_SECRET_KEY",
+			"GOOGLE_CLIENT_ID",
+			"GOOGLE_CLIENT_SECRET"
 		]
 	}
 }
