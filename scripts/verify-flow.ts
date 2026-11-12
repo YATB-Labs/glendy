@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright-core'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
-const authUrl = readFileSync('.dev.vars', 'utf8').match(/^BETTER_AUTH_URL=(.+)$/m)?.[1]?.trim()
+const devVars = readFileSync('.dev.vars', 'utf8')
+const authUrl = devVars.match(/^BETTER_AUTH_URL=(.+)$/m)?.[1]?.trim()
 if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
 const BASE = new URL(authUrl).origin
 const PORT = new URL(authUrl).port || '80'
@@ -143,7 +144,12 @@ async function main() {
     body: '{}',
   })
   expectEqual('cross-site server function call is blocked by CSRF middleware', `${crossSite.status} ${crossSite.body}`, '403 Forbidden')
-  expectEqual('Google button hidden while GOOGLE_CLIENT_ID is unset', (await statusAndLocation('/login')).body.includes('Continue with Google'), false)
+  const googleConfigured = /^GOOGLE_CLIENT_ID=\S+/m.test(devVars) && /^GOOGLE_CLIENT_SECRET=\S+/m.test(devVars)
+  expectEqual(
+    `Google button ${googleConfigured ? 'shown' : 'hidden'} to match .dev.vars`,
+    (await statusAndLocation('/login')).body.includes('Continue with Google'),
+    googleConfigured,
+  )
 
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
