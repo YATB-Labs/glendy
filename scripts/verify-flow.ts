@@ -1,0 +1,271 @@
+// End-to-end proof of the auth and onboarding flow against a real local Worker.
+// Starts its own `vite dev`, drives installed Chrome, reads OTP codes from the Email Service
+// binding's local log, and checks D1 state with `wrangler d1 execute`.
+// Usage: npm run verify:flow   (needs .dev.vars and `npm run db:migrate:local`)
+import { execFileSync, spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { chromium, type Page } from 'playwright-core'
+
+// Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
+const devVars = readFileSync('.dev.vars', 'utf8')
+const authUrl = devVars.match(/^BETTER_AUTH_URL=(.+)$/m)?.[1]?.trim()
+if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
+const BASE = new URL(authUrl).origin
+const PORT = new URL(authUrl).port || '80'
+const run = Date.now()
+const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
+
+let serverLog = ''
+const server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPort'], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  detached: true,
+})
+server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
+server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
+
+let passed = 0
+function ok(label: string) {
+  passed++
+  console.log(`  ✓ ${label}`)
+}
+function expectEqual<T>(label: string, actual: T, expected: T) {
+  if (actual !== expected) {
+    throw new Error(`${label}\n    expected: ${JSON.stringify(expected)}\n    actual:   ${JSON.stringify(actual)}`)
+  }
+  ok(label)
+}
+
+async function until<T>(what: string, fn: () => Promise<T | null> | T | null, timeoutMs = 20_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const value = await fn()
+    if (value !== null) return value
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error(`timed out waiting for ${what}`)
+}
+
+/** Reads the code from the Email Service binding's local log, for an email sent after `since`. */
+function codeSentTo(email: string, subject: string, since: number) {
+  const escaped = email.replace(/[.+]/g, '\\$&')
+  const pattern = new RegExp(`To: ${escaped}\\s+Subject: ${subject}: (\\d{6})`, 'g')
+  return until(`"${subject}" email to ${email}`, () => {
+    const matches = [...serverLog.slice(since).matchAll(pattern)]
+    return matches.at(-1)?.[1] ?? null
+  })
+}
+
+async function statusAndLocation(path: string, init?: RequestInit) {
+  const res = await fetch(BASE + path, { redirect: 'manual', ...init })
+  const location = res.headers.get('location')
+  return { status: res.status, location: location && new URL(location, BASE).pathname, body: await res.text() }
+}
+
+async function landedOn(page: Page, path: string) {
+  // Guards redirect during SSR (HTTP 307), so the URL is final once the document loads.
+  // networkidle is unusable here: the Turnstile iframe keeps polling on guest pages.
+  await page.goto(BASE + path, { waitUntil: 'load' })
+  return new URL(page.url()).pathname
+}
+
+/** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */
+async function hydrated(page: Page, selector: string) {
+  await page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector(sel)
+      return !!el && Object.keys(el).some((key) => key.startsWith('__reactProps'))
+    },
+    selector,
+  )
+}
+
+function serverFnUrl(file: string, exportName: string) {
+  const id = Buffer.from(JSON.stringify({ file: `${file}?tss-serverfn-split`, export: exportName })).toString('base64url')
+  return `/_serverFn/${id}`
+}
+
+async function submitWhenTurnstileReady(page: Page, button: string) {
+  const submit = page.getByRole('button', { name: button, exact: true })
+  await submit.waitFor()
+  await until(`Turnstile token for "${button}"`, async () => ((await submit.isEnabled()) ? true : null))
+  await submit.click()
+}
+
+async function logOut(page: Page) {
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await page.waitForURL(`${BASE}/`)
+}
+
+function d1Profile(email: string) {
+  const out = execFileSync(
+    'npx',
+    [
+      'wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command',
+      `select u.email_verified as verified, p.display_name as name, p.use_case as useCase, p.product_updates as updates, p.onboarding_completed_at is not null as completed from user u left join profile p on p.user_id = u.id where u.email = '${email}'`,
+    ],
+    { encoding: 'utf8' },
+  )
+  return JSON.parse(out)[0].results[0] as Record<string, unknown> | undefined
+}
+
+async function main() {
+  await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 60_000)
+  console.log(`dev server up on ${BASE}`)
+
+  console.log('\nServer-side guards and auth hardening')
+  const landing = await statusAndLocation('/')
+  expectEqual('landing renders', landing.status, 200)
+  expectEqual('landing has Sign up CTA', landing.body.includes('href="/signup"'), true)
+  expectEqual('anonymous /app redirects to /login', (await statusAndLocation('/app')).location, '/login')
+  expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
+  const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: BASE },
+    body: JSON.stringify({ email: `bot+${run}@example.com`, password: user.password, name: '' }),
+  })
+  expectEqual('direct password sign-up endpoint is disabled', noCaptcha.status, 404)
+  for (const path of ['/send-verification-email', '/email-otp/verify-email', '/email-otp/request-password-reset', '/forget-password/email-otp']) {
+    const res = await statusAndLocation(`/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: BASE },
+      body: JSON.stringify({ email: user.email, otp: '000000', type: 'email-verification' }),
+    })
+    expectEqual(`unused code-sending endpoint ${path} is disabled`, res.status, 404)
+  }
+  const sendWithoutCaptcha = await statusAndLocation('/api/auth/email-otp/send-verification-otp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: BASE },
+    body: JSON.stringify({ email: user.email, type: 'sign-in' }),
+  })
+  expectEqual('sending a code without a Turnstile token is rejected', `${sendWithoutCaptcha.status} ${JSON.parse(sendWithoutCaptcha.body).code}`, '400 MISSING_RESPONSE')
+  const crossSite = await statusAndLocation(serverFnUrl('/src/server/viewer.ts', 'completeOnboarding_createServerFn_handler'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+    body: '{}',
+  })
+  expectEqual('cross-site server function call is blocked by CSRF middleware', `${crossSite.status} ${crossSite.body}`, '403 Forbidden')
+  const googleConfigured = /^GOOGLE_CLIENT_ID=\S+/m.test(devVars) && /^GOOGLE_CLIENT_SECRET=\S+/m.test(devVars)
+  expectEqual(
+    `Google button ${googleConfigured ? 'shown' : 'hidden'} to match .dev.vars`,
+    (await statusAndLocation('/login')).body.includes('Continue with Google'),
+    googleConfigured,
+  )
+
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const page = await browser.newPage()
+
+    console.log('\nNew user: landing -> sign up -> verify email -> onboarding -> app')
+    await page.goto(BASE)
+    await page.getByRole('link', { name: 'Get started' }).click()
+    await page.waitForURL(`${BASE}/signup`)
+    ok('Get started opens /signup')
+    await page.getByLabel('Email').fill(user.email)
+    await page.getByLabel('Password').fill(user.password)
+    let since = serverLog.length
+    await submitWhenTurnstileReady(page, 'Create account')
+    await page.getByText('Check your email').waitFor()
+    const signupCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    ok(`sign-up code sent through EMAIL binding (code ${signupCode})`)
+    expectEqual('no account exists until the email is proven', d1Profile(user.email), undefined)
+    await page.getByLabel('Code').fill(signupCode)
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.waitForURL(`${BASE}/onboarding`)
+    ok('new user lands on /onboarding after entering the code')
+    expectEqual('unfinished user is sent from /app to /onboarding', await landedOn(page, '/app'), '/onboarding')
+    expectEqual('unfinished user is sent from /login to /onboarding', await landedOn(page, '/login'), '/onboarding')
+
+    await hydrated(page, 'input[name=displayName]')
+    await page.getByLabel('Your name').fill(user.name)
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('radio', { name: /For work/ }).check()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('checkbox', { name: /product updates/ }).check()
+    await page.getByRole('button', { name: 'Finish' }).click()
+    await page.waitForURL(`${BASE}/app`)
+    await page.getByText(`Welcome, ${user.name}`).waitFor()
+    ok('finishing onboarding lands on /app with the saved name')
+    const row = d1Profile(user.email)
+    expectEqual(
+      'D1 profile row persisted with completion flag',
+      JSON.stringify(row),
+      JSON.stringify({ verified: 1, name: user.name, useCase: 'work', updates: 1, completed: 1 }),
+    )
+    expectEqual('finished user is sent from /onboarding to /app', await landedOn(page, '/onboarding'), '/app')
+    expectEqual('finished user is sent from /signup to /app', await landedOn(page, '/signup'), '/app')
+
+    console.log('\nReturning user')
+    await logOut(page)
+    expectEqual('after log out, /app redirects to /login', await landedOn(page, '/app'), '/login')
+
+    await page.getByRole('button', { name: 'Email me a login code instead' }).click()
+    await page.getByLabel('Email').fill(user.email)
+    since = serverLog.length
+    await submitWhenTurnstileReady(page, 'Email me a code')
+    const signInCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
+    await page.getByLabel('Code').fill(signInCode)
+    await page.getByRole('button', { name: 'Log in' }).click()
+    await page.waitForURL(`${BASE}/app`)
+    ok('email-code login sends a finished user straight to /app')
+
+    await logOut(page)
+    await page.goto(`${BASE}/login`)
+    await page.getByLabel('Email').fill(user.email)
+    await page.getByLabel('Password').fill(user.password)
+    await submitWhenTurnstileReady(page, 'Log in')
+    await page.waitForURL(`${BASE}/app`)
+    ok('password login sends a finished user straight to /app')
+    await logOut(page)
+
+    console.log('\nSigning up again cannot replace an existing password')
+    await page.goto(`${BASE}/signup`)
+    await page.getByLabel('Email').fill(user.email)
+    await page.getByLabel('Password').fill('a-different-password-456')
+    since = serverLog.length
+    await submitWhenTurnstileReady(page, 'Create account')
+    const repeatCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    await page.getByLabel('Code').fill(repeatCode)
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.waitForURL(`${BASE}/app`)
+    ok('existing user who signs up again is just signed in (lands on /app)')
+    await logOut(page)
+    await page.goto(`${BASE}/login`)
+    await page.getByLabel('Email').fill(user.email)
+    await page.getByLabel('Password').fill('a-different-password-456')
+    await submitWhenTurnstileReady(page, 'Log in')
+    await page.getByRole('alert').waitFor()
+    ok('the second sign-up password was not attached (login rejected)')
+    await page.getByLabel('Password').fill(user.password)
+    await submitWhenTurnstileReady(page, 'Log in')
+    await page.waitForURL(`${BASE}/app`)
+    ok('the original password still works')
+  } finally {
+    await browser.close()
+  }
+
+  console.log('\nRate limiting')
+  const codes: number[] = []
+  for (let i = 0; i < 8; i++) {
+    const res = await fetch(`${BASE}/api/auth/email-otp/send-verification-otp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: BASE },
+      body: JSON.stringify({ email: `limit+${run}@example.com`, type: 'sign-in' }),
+    })
+    codes.push(res.status)
+  }
+  expectEqual(`OTP send endpoint returns 429 within 8 rapid calls (got ${codes.join(' ')})`, codes.includes(429), true)
+
+  console.log(`\nPASS: ${passed} checks`)
+}
+
+main()
+  .then(() => (process.exitCode = 0))
+  .catch((error: unknown) => {
+    console.error(`\nFAIL after ${passed} passing checks:\n  ${error instanceof Error ? error.message : String(error)}`)
+    console.error('\n--- last dev server output ---\n' + serverLog.slice(-3000))
+    process.exitCode = 1
+  })
+  .finally(() => {
+    if (server.pid) process.kill(-server.pid, 'SIGTERM')
+  })

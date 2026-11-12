@@ -1,0 +1,141 @@
+import { getRouteApi, useNavigate } from '@tanstack/react-router'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { authClient, authErrorMessage } from '#/lib/auth-client'
+import { useTurnstile } from './turnstile'
+import { Button, Divider, Field, FormError } from './ui'
+
+const guestRoute = getRouteApi('/_guest')
+
+export function usePublicConfig() {
+  return guestRoute.useLoaderData()
+}
+
+/** After any successful sign-in, `/app` guard routes new users on to `/onboarding`. */
+export function useGoHome() {
+  const navigate = useNavigate()
+  return () => navigate({ to: '/app' })
+}
+
+export function GoogleButton() {
+  const { googleEnabled } = usePublicConfig()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!googleEnabled) return null
+
+  async function onClick() {
+    setPending(true)
+    setError(null)
+    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: '/app' })
+    if (error) {
+      setError(authErrorMessage(error))
+      setPending(false)
+    }
+  }
+
+  return (
+    <>
+      <Button type="button" variant="secondary" onClick={onClick} disabled={pending}>
+        Continue with Google
+      </Button>
+      <FormError message={error} />
+      <Divider label="or" />
+    </>
+  )
+}
+
+/**
+ * Turnstile-protected form that emails a sign-in code. Used for both login and sign-up, because an
+ * account only exists once its email is proven with that code.
+ */
+export function SendCodeForm({
+  submitLabel,
+  children,
+  onSent,
+}: {
+  submitLabel: string
+  children?: ReactNode
+  onSent: (email: string, form: FormData) => void
+}) {
+  const { turnstileSiteKey } = usePublicConfig()
+  const turnstile = useTurnstile(turnstileSiteKey)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const email = String(form.get('email')).trim()
+    setPending(true)
+    setError(null)
+    const { error } = await authClient.emailOtp.sendVerificationOtp(
+      { email, type: 'sign-in' },
+      { headers: turnstile.headers },
+    )
+    turnstile.reset()
+    setPending(false)
+    if (error) return setError(authErrorMessage(error))
+    onSent(email, form)
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <Field label="Email" name="email" type="email" autoComplete="email" required />
+      {children}
+      {turnstile.widget}
+      <FormError message={error} />
+      <Button type="submit" disabled={pending || !turnstile.token}>
+        {submitLabel}
+      </Button>
+    </form>
+  )
+}
+
+export function CodeForm({
+  email,
+  submitLabel,
+  onSubmit,
+  onBack,
+}: {
+  email: string
+  submitLabel: string
+  onSubmit: (otp: string) => Promise<string | null>
+  onBack: () => void
+}) {
+  const [otp, setOtp] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handle(e: FormEvent) {
+    e.preventDefault()
+    setPending(true)
+    setError(await onSubmit(otp.trim()))
+    setPending(false)
+  }
+
+  return (
+    <form onSubmit={handle} className="space-y-4">
+      <p className="text-sm text-zinc-600">
+        We sent a 6-digit code to <span className="font-medium text-zinc-900">{email}</span>.
+      </p>
+      <Field
+        label="Code"
+        name="otp"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]{6}"
+        maxLength={6}
+        required
+        autoFocus
+        value={otp}
+        onChange={(e) => setOtp(e.target.value)}
+      />
+      <FormError message={error} />
+      <Button type="submit" disabled={pending || otp.trim().length !== 6}>
+        {submitLabel}
+      </Button>
+      <button type="button" onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
+        Use a different email
+      </button>
+    </form>
+  )
+}
