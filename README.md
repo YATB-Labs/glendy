@@ -106,6 +106,8 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client. An empty value hides the Google button. They must stay in `secrets.required`: Wrangler only passes declared names from `.dev.vars` to the Worker. |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Not yet | TikTok app. Stored in Infisical, not read by code yet, so not in `secrets.required`. |
 | `META_APP_ID`, `META_APP_SECRET` | Not yet | Meta app. Stored in Infisical, not read by code yet, so not in `secrets.required`. |
+| `TOKEN_ENCRYPTION_KEY` | Yes | Seals social-account OAuth tokens in D1 (AES-256-GCM). `openssl rand -base64 32`. Changing it without rotation makes every stored token unreadable. |
+| `TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The old key, so tokens sealed with it still open. Every refresh re-seals with the current key. Remove it once no token uses the old key. Not in `secrets.required`: add it to Infisical `prod` for the rotation and push it. |
 
 ## Deployments
 
@@ -132,6 +134,7 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 - `TURNSTILE_SITE_KEY=0x4AAAAAAF-0JyyoD_5TzBvO` and the widget's secret key.
 - The Google client ID and secret.
 - Its own `BETTER_AUTH_SECRET`, separate from the local one.
+- Its own `TOKEN_ENCRYPTION_KEY`, separate from the local one. Set it before the first deploy that requires it.
 
 **Google sign-in for everyone.** The OAuth app is still in Testing mode. Publish it under Google Auth Platform > Audience.
 
