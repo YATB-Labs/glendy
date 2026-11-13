@@ -10,5 +10,29 @@ export default tseslint.config(
   reactHooks.configs.flat.recommended,
   {
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/server/social/tokens.ts', 'src/server/db/client.ts', 'src/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^#/server/db/schema$|/schema$)',
+              importNames: ['connectionToken'],
+              message: 'Sealed tokens are read and written only in src/server/social/tokens.ts.',
+            },
+            {
+              regex: '(^#/server/social/seal$|^\\./seal$)',
+              importNames: ['open'],
+              message: 'Open sealed tokens only in src/server/social/tokens.ts.',
+            },
+          ],
+        },
+      ],
+    },
   },
 )

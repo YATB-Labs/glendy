@@ -1,23 +1,27 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
+import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, FormError } from '#/components/ui'
-import { completeOnboarding, getOnboardingAnswers } from '#/server/onboarding'
+import { completeOnboarding, getConnectStep } from '#/server/onboarding'
 
 export const Route = createFileRoute('/onboarding/connect')({
+  validateSearch: parseConnectReturn,
   beforeLoad: ({ context }) => stepGuard('connect', context.viewer),
-  loader: () => getOnboardingAnswers(),
+  loader: () => getConnectStep(),
   gcTime: 0,
   component: ConnectAccounts,
 })
 
 function ConnectAccounts() {
-  const saved = Route.useLoaderData()
+  const { brand, platforms, connections } = Route.useLoaderData()
+  const result = Route.useSearch()
   const navigate = useNavigate()
   const complete = useServerFn(completeOnboarding)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const canFinish = platforms.length === 0 || connections.length > 0
 
   async function finish() {
     setPending(true)
@@ -32,17 +36,34 @@ function ConnectAccounts() {
   }
 
   return (
-    <OnboardingCard step="connect" title={saved.brandName ? `Connect ${saved.brandName}'s accounts` : 'Connect your accounts'}>
+    <OnboardingCard
+      step="connect"
+      title={`Connect ${brand.name}'s accounts`}
+      subtitle={platforms.length > 0 ? 'Glendy reads your posts to learn what works. Connect at least one account.' : undefined}
+    >
       <div className="space-y-5">
-        <p className="rounded-lg border border-dashed border-zinc-300 p-4 text-sm text-zinc-600">
-          Account connections are coming soon.
-        </p>
+        {platforms.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-zinc-300 p-4 text-sm text-zinc-600">
+            Account connections are coming soon.
+          </p>
+        ) : (
+          platforms.map((platform) => (
+            <ConnectCard
+              key={platform}
+              platform={platform}
+              brandId={brand.id}
+              returnTo="onboarding"
+              connections={connections.filter((c) => c.platform === platform)}
+              result={result}
+            />
+          ))
+        )}
         <FormError message={error} />
         <div className="flex gap-3">
           <Button type="button" variant="secondary" onClick={() => navigate({ to: STEP_PATH.brand })} disabled={pending}>
             Back
           </Button>
-          <Button type="button" onClick={finish} disabled={pending}>
+          <Button type="button" onClick={finish} disabled={pending || !canFinish}>
             Continue
           </Button>
         </div>

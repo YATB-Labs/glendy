@@ -23,9 +23,12 @@ GOOGLE_CLIENT_SECRET=
 # During a key rotation, also set TOKEN_ENCRYPTION_KEY_PREVIOUS to the old key.
 TOKEN_ENCRYPTION_KEY=
 
-# TikTok Login Kit app. Not read by any code yet, so it is not in wrangler.jsonc secrets.required.
-TIKTOK_CLIENT_KEY=
-TIKTOK_CLIENT_SECRET=
+# TikTok. Locally these point at the fake TikTok server (npm run fake:tiktok, started by verify:flow),
+# because TikTok only redirects to registered https URLs. Leave the key empty to hide the TikTok card.
+TIKTOK_CLIENT_KEY=fake-client-key
+TIKTOK_CLIENT_SECRET=fake-client-secret
+TIKTOK_AUTH_ORIGIN=http://localhost:3101
+TIKTOK_API_ORIGIN=http://localhost:3101
 
 # Meta (Facebook/Instagram) app. Not read by any code yet, so it is not in wrangler.jsonc secrets.required.
 META_APP_ID=

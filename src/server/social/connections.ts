@@ -1,0 +1,127 @@
+// OAuth state and every social_connection status change (docs/design/creator-profile-onboarding.md 4.2, 4.5).
+import { and, asc, eq, gt, ne } from 'drizzle-orm'
+import { db } from '#/server/db/client'
+import { oauthState, socialAccount, socialConnection, type OAUTH_RETURN_TOS } from '#/server/db/schema'
+import { tokenUpsert } from './tokens'
+import type { ConnectionId, Grant, Platform, PlatformProfile } from './types'
+
+const STATE_TTL_MS = 10 * 60_000
+
+export type ReturnTo = (typeof OAUTH_RETURN_TOS)[number]
+
+export async function createOAuthState(input: { userId: string; brandId: string; platform: Platform; returnTo: ReturnTo }) {
+  const state = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
+  await db.insert(oauthState).values({ state, ...input, expiresAt: new Date(Date.now() + STATE_TTL_MS) })
+  return state
+}
+
+/** Single use: the row is deleted as it is read, so a replayed callback finds nothing. */
+export async function consumeOAuthState(state: string) {
+  const [row] = await db
+    .delete(oauthState)
+    .where(and(eq(oauthState.state, state), gt(oauthState.expiresAt, new Date())))
+    .returning()
+  return row ?? null
+}
+
+/**
+ * Saves a successful connect: the hub account (created or refreshed), the brand's connection to it, and its
+ * sealed tokens, in one atomic batch. Connecting an account the brand already has live reuses that row.
+ */
+export async function finishConnect(input: {
+  userId: string
+  brandId: string
+  platform: Platform
+  profile: PlatformProfile
+  grant: Grant
+}): Promise<'connected' | 'already_connected'> {
+  const { userId, brandId, platform, profile, grant } = input
+  const now = new Date()
+  const existingAccount = await db
+    .select({ id: socialAccount.id })
+    .from(socialAccount)
+    .where(and(eq(socialAccount.platform, platform), eq(socialAccount.platformAccountId, profile.platformAccountId)))
+    .get()
+  const accountId = existingAccount?.id ?? crypto.randomUUID()
+  const live = existingAccount
+    ? await db
+        .select()
+        .from(socialConnection)
+        .where(
+          and(
+            eq(socialConnection.brandId, brandId),
+            eq(socialConnection.socialAccountId, accountId),
+            ne(socialConnection.status, 'disconnected'),
+          ),
+        )
+        .get()
+    : undefined
+  const connectionId = (live?.id ?? crypto.randomUUID()) as ConnectionId
+  const scopes = [...new Set([...(live?.scopes.split(' ') ?? []), ...grant.scopes])].filter(Boolean).join(' ')
+  const accountFields = {
+    appUserId: profile.appUserId,
+    handle: profile.handle,
+    displayName: profile.displayName,
+    avatarUrl: profile.avatarUrl,
+    followerCount: profile.followerCount,
+  }
+
+  const { statement: saveTokens } = await tokenUpsert(connectionId, grant.tokens, now)
+  await db.batch([
+    db
+      .insert(socialAccount)
+      .values({ id: accountId, platform, platformAccountId: profile.platformAccountId, ...accountFields })
+      .onConflictDoUpdate({
+        target: [socialAccount.platform, socialAccount.platformAccountId],
+        set: { ...accountFields, updatedAt: now },
+      }),
+    live
+      ? db
+          .update(socialConnection)
+          .set({
+            status: 'active',
+            scopes,
+            updatedAt: now,
+            ...(live.status === 'active' ? {} : { statusChangedAt: now }),
+          })
+          .where(eq(socialConnection.id, connectionId))
+      : db.insert(socialConnection).values({
+          id: connectionId,
+          brandId,
+          socialAccountId: accountId,
+          platform,
+          status: 'active',
+          scopes,
+          connectedByUserId: userId,
+          statusChangedAt: now,
+        }),
+    saveTokens,
+  ])
+  return live?.status === 'active' ? 'already_connected' : 'connected'
+}
+
+/** The platform rejected this connection's token. A database trigger deletes its tokens. */
+export async function markNeedsReauth(connectionId: ConnectionId, now = new Date()) {
+  await db
+    .update(socialConnection)
+    .set({ status: 'needs_reauth', statusChangedAt: now })
+    .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active')))
+}
+
+/** The brand's connections that still show in the UI: everything except disconnected ones. */
+export function listLiveConnections(brandId: string) {
+  return db
+    .select({
+      id: socialConnection.id,
+      platform: socialConnection.platform,
+      status: socialConnection.status,
+      handle: socialAccount.handle,
+      displayName: socialAccount.displayName,
+      avatarUrl: socialAccount.avatarUrl,
+      followerCount: socialAccount.followerCount,
+    })
+    .from(socialConnection)
+    .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
+    .where(and(eq(socialConnection.brandId, brandId), ne(socialConnection.status, 'disconnected')))
+    .orderBy(asc(socialConnection.createdAt))
+}
