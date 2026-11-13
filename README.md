@@ -17,7 +17,7 @@ First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (
 | Sign-in codes and email verification | Email Service, `send_email` binding `EMAIL` | `src/server/email.ts` |
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
-| Secrets | Wrangler secrets (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required` |
+| Secrets | Wrangler secrets, sourced from Infisical (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required`, [docs/dev-setup.md](docs/dev-setup.md) |
 
 KV is not used. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.
 
@@ -50,25 +50,28 @@ Google OAuth lives in Google Cloud project `glendy` (`glendy-514522`), owned by 
 - The consent screen "Glendy" is External and in **Testing** mode.
 - The only test user is `thomas@yorby.ai`. Publish the app under Google Auth Platform > Audience before launch, otherwise other Google accounts are refused.
 - OAuth client "Glendy web" allows the origins `https://glendy.ai`, `http://localhost:3000` and `https://glendy.dohyun.workers.dev` (unused), with `/api/auth/callback/google` redirects on each.
-- Google shows a client secret only once, at creation. It is stored in your local `.dev.vars`. If that file is lost, add a new secret to the client in the console.
+- Google shows a client secret only once, at creation. It is stored in Infisical (`dev` and `prod`). If it is lost, add a new secret to the client in the console and update Infisical.
 
 ## Local development
 
-Requirements: Node 22+ and npm.
+Requirements: Node 22+, npm, and the Infisical CLI. Environment variables live in Infisical. [docs/dev-setup.md](docs/dev-setup.md) covers installing the CLI, logging in, debugging with prod keys, and adding a new key.
 
 ```sh
 npm install
-cp .dev.vars.example .dev.vars        # then set BETTER_AUTH_SECRET: openssl rand -base64 32
+infisical login                       # once; brew install infisical/get-cli/infisical
+npm run env:pull                      # writes .dev.vars from Infisical dev
 npm run db:migrate:local              # creates the local D1 database under .wrangler/
 npm run dev                           # http://localhost:3000
 ```
+
+Without Infisical access, copy `.dev.vars.example` to `.dev.vars` and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
 
 Local dev needs no Cloudflare login:
 
 - D1 and Rate Limiting run as local simulations.
 - The `EMAIL` binding is simulated. Each email prints to the dev server log with its subject, which contains the code (for example `Subject: Verify your email: 123456`).
-- `.dev.vars.example` ships Cloudflare's public Turnstile test keys, which always pass. The widget shows a "for testing only" banner.
-- Google sign-in is hidden while `GOOGLE_CLIENT_ID` is empty. With the real client in `.dev.vars` it works against `localhost:3000` for the test users.
+- Infisical `dev` and `.dev.vars.example` hold Cloudflare's public Turnstile test keys, which always pass. The widget shows a "for testing only" banner.
+- Google sign-in is hidden while `GOOGLE_CLIENT_ID` is empty. Infisical `dev` holds the real client, which works against `localhost:3000` for the test users.
 - Local D1 state is keyed by `database_id`. After pulling a change to it, run `npm run db:migrate:local` again.
 
 Checks:
@@ -88,6 +91,8 @@ npm run verify:flow    # end-to-end proof of the whole flow (see below)
 
 ## Environment and secrets
 
+Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
+
 | Name | Required | Purpose |
 | --- | --- | --- |
 | `DB` | Binding | D1 database `glendy` |
@@ -99,6 +104,8 @@ npm run verify:flow    # end-to-end proof of the whole flow (see below)
 | `TURNSTILE_SITE_KEY` | Yes | Turnstile widget site key (public) |
 | `TURNSTILE_SECRET_KEY` | Yes | Turnstile secret key |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client. An empty value hides the Google button. They must stay in `secrets.required`: Wrangler only passes declared names from `.dev.vars` to the Worker. |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Not yet | TikTok app. Stored in Infisical, not read by code yet, so not in `secrets.required`. |
+| `META_APP_ID`, `META_APP_SECRET` | Not yet | Meta app. Stored in Infisical, not read by code yet, so not in `secrets.required`. |
 
 ## Deployments
 
@@ -116,7 +123,7 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 **Adding a migration.** Change `src/server/db/schema.ts`, run `npm run db:generate`, commit the new file under `drizzle/`, and merge. The next build applies it to the remote D1 database before the new code goes live. Migrations must be backward compatible: the old code serves traffic until the deploy step finishes.
 
-**Secrets.** Deploys never delete secrets, so each merge reuses the 7 secrets set on the first deploy. To change one, run `npx wrangler secret put <NAME>`; that takes effect immediately without a rebuild. Production uses:
+**Secrets.** Infisical `prod` is the source of truth for the Worker's secrets. Deploys never delete secrets, so each merge reuses the secrets already on the Worker. To change one, edit it in Infisical `prod` and run `npm run env:push:prod` (try `-- --dry-run` first). It takes effect immediately without a rebuild. Don't use `wrangler secret put`: the value would then exist only on the Worker. `npm run env:check` reports drift between Infisical, `.dev.vars.example`, `secrets.required` and the Worker. Production uses:
 
 - `BETTER_AUTH_URL=https://glendy.ai`
 - `EMAIL_FROM=no-reply@glendy.ai`

@@ -18,6 +18,10 @@
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "deploy": "npm run build && wrangler deploy",
     "cf-typegen": "wrangler types",
+    "env:pull": "node scripts/env.ts pull",
+    "env:pull:prod": "node scripts/env.ts pull:prod",
+    "env:push:prod": "node scripts/env.ts push:prod",
+    "env:check": "node scripts/env.ts check",
     "verify:flow": "node scripts/verify-flow.ts"
   },
   "dependencies": {
