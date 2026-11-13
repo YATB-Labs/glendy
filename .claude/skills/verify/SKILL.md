@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow through `npm run verify:flow` (headless Chrome) and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, routing guards, `.dev.vars` handling, or `scripts/env.ts`.
+description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow through `npm run verify:flow` (headless Chrome) and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, routing guards, brand assets or head tags, `.dev.vars` handling, or `scripts/env.ts`.
 ---
 
 # Verify Glendy
@@ -47,7 +47,7 @@ infisical --version                                   # only for env:pull and en
 
 ## Drive
 
-- **Web flow:** `npm run verify:flow`. It runs 30 checks: guards, sign-up with the emailed code, onboarding, both login methods, the password-replacement block, Turnstile, CSRF and the rate limit. It reads each emailed code from the dev server log and checks D1 rows with `wrangler d1 execute`. Pass looks like `PASS: 30 checks` and exit 0.
+- **Web flow:** `npm run verify:flow`. It runs 39 checks: guards, brand head tags and static assets, sign-up with the emailed code, onboarding, both login methods, the password-replacement block, Turnstile, CSRF and the rate limit. It reads each emailed code from the dev server log and checks D1 rows with `wrangler d1 execute`. Pass looks like `PASS: 39 checks` and exit 0.
 - **Env CLI:** see `features/env-cli.md`. The safe journeys are `env:pull`, `env:pull:prod` up to its prompt, `env:push:prod -- --dry-run`, and `env:check`.
 
 ## Evidence

@@ -152,6 +152,31 @@ async function main() {
     googleConfigured,
   )
 
+  console.log('\nBrand assets and social tags')
+  const headTags = [
+    '<link rel="icon" href="/favicon.ico" sizes="any"/>',
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>',
+    '<link rel="manifest" href="/site.webmanifest"/>',
+    '<meta name="theme-color" content="#548CFF"/>',
+    '<meta property="og:image" content="https://glendy.ai/og-image.png"/>',
+    '<meta name="twitter:card" content="summary_large_image"/>',
+  ]
+  expectEqual('landing head has icon, manifest, theme, OG and Twitter tags', headTags.filter((t) => !landing.body.includes(t)).join(' '), '')
+  expectEqual('landing shows the Glendy mascot', landing.body.includes('src="/brand/glendy-'), true)
+  const assets: Array<[string, string]> = [
+    ['/favicon.ico', 'image/x-icon'],
+    ['/favicon-32.png', 'image/png'],
+    ['/apple-touch-icon.png', 'image/png'],
+    ['/android-chrome-512x512.png', 'image/png'],
+    ['/site.webmanifest', 'application/manifest+json'],
+    ['/og-image.png', 'image/png'],
+    ['/brand/glendy-1024.png', 'image/png'],
+  ]
+  for (const [path, type] of assets) {
+    const res = await fetch(BASE + path)
+    expectEqual(`${path} serves ${type}`, `${res.status} ${res.headers.get('content-type')}`, `200 ${type}`)
+  }
+
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
     const page = await browser.newPage()
