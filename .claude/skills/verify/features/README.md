@@ -1,0 +1,9 @@
+# Glendy feature map
+
+| Feature | File | Harness |
+| --- | --- | --- |
+| Sign-up, email code and onboarding | [auth-onboarding.md](auth-onboarding.md) | `npm run verify:flow` |
+| Login (password and email code) and route guards | [login-guards.md](login-guards.md) | `npm run verify:flow` |
+| Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
+
+Not mapped yet: Google sign-in. It needs a real OAuth client in `.dev.vars` and a Google test user, so `verify:flow` only checks that the button is shown or hidden to match `.dev.vars`.

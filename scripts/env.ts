@@ -51,10 +51,11 @@ function infisicalExport(env: InfisicalEnv) {
 const emptyKeys = (vars: Record<string, string>) => Object.keys(vars).filter((k) => !vars[k].trim()).sort()
 
 function wrangler(args: string[], options: { input?: string; showOutput?: boolean } = {}) {
+  const output = options.showOutput ? 'inherit' : 'pipe'
   const res = spawnSync('npx', ['wrangler', ...args], {
     encoding: 'utf8',
     input: options.input,
-    stdio: [options.input === undefined ? 'ignore' : 'pipe', options.showOutput ? 'inherit' : 'pipe', options.showOutput ? 'inherit' : 'pipe'],
+    stdio: [options.input === undefined ? 'ignore' : 'pipe', output, output],
     // Pins every call to YK Labs even if the config or the shell says otherwise.
     env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: YK_LABS_ACCOUNT_ID },
   })
