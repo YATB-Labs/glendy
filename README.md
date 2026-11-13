@@ -35,7 +35,7 @@ Every Glendy resource belongs in the **YK Labs** account, ID `32967fffa44c1d38bc
 
 Before any remote command, run `npx wrangler whoami` and confirm the list includes YK Labs. If it doesn't, stop and get access first.
 
-These resources exist in YK Labs. Nothing has been deployed.
+These resources exist in YK Labs.
 
 | Resource | Identifier | Notes |
 | --- | --- | --- |
@@ -100,20 +100,37 @@ npm run verify:flow    # end-to-end proof of the whole flow (see below)
 | `TURNSTILE_SECRET_KEY` | Yes | Turnstile secret key |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client. An empty value hides the Google button. They must stay in `secrets.required`: Wrangler only passes declared names from `.dev.vars` to the Worker. |
 
-## Before the first deploy
+## Deployments
 
-D1, email, Turnstile and Google are set up (see the account section). What remains needs a deployed Worker, so it waits for the first deploy:
+Live at **https://glendy.dohyun.workers.dev** (Worker `glendy` in YK Labs).
 
-1. **Secrets.** `wrangler secret put` against a Worker that does not exist yet creates and uploads one, so set secrets as part of the first deploy, not before. Use these production values:
-   - `BETTER_AUTH_URL=https://glendy.ai`
-   - `EMAIL_FROM=no-reply@glendy.ai`
-   - `TURNSTILE_SITE_KEY=0x4AAAAAAF-0JyyoD_5TzBvO`
-   - `TURNSTILE_SECRET_KEY`: from the dashboard (Turnstile > Glendy).
-   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: from `.dev.vars`.
-   - `BETTER_AUTH_SECRET`: a new value from `openssl rand -base64 32`. Do not reuse the local one.
-2. **Domain.** Today `http://glendy.ai` returns a 302 redirect to `http://www.glendy.ai/` (the Vercel site), served from the proxied apex A record 192.64.119.243 (a Namecheap redirect server). HTTPS on the apex does not respond. The Google OAuth client and `BETTER_AUTH_URL` assume Glendy runs on `https://glendy.ai`. Attaching the Worker as a custom domain there replaces the redirect, so confirm that the apex should move off the Vercel redirect first.
-3. **Google.** Publish the OAuth app (Audience > Publish app) so any Google account can sign in.
-4. **Deploy** with `npm run deploy`.
+Every merge to `main` deploys automatically through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), Cloudflare's Git integration for Workers. The Worker is connected to `YK-Labs-Inc/glendy` with these settings:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Build command | `npm run check` (typecheck, lint, unit tests, production build; a failure stops the deploy) |
+| Deploy command | `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy` |
+| Preview builds | Off (previews would need their own secrets and database) |
+| Node | 22, from `.node-version` |
+
+**Adding a migration.** Change `src/server/db/schema.ts`, run `npm run db:generate`, commit the new file under `drizzle/`, and merge. The next build applies it to the remote D1 database before the new code goes live. Migrations must be backward compatible: the old code serves traffic until the deploy step finishes.
+
+**Secrets.** Deploys never delete secrets, so each merge reuses the 7 secrets set on the first deploy. To change one, run `npx wrangler secret put <NAME>`; that takes effect immediately without a rebuild. Production uses:
+
+- `BETTER_AUTH_URL=https://glendy.dohyun.workers.dev`
+- `EMAIL_FROM=no-reply@glendy.ai`
+- `TURNSTILE_SITE_KEY=0x4AAAAAAF-0JyyoD_5TzBvO` and the widget's secret key.
+- The Google client ID and secret.
+- Its own `BETTER_AUTH_SECRET`, separate from the local one.
+
+**Moving to `glendy.ai`.** Today `http://glendy.ai` redirects to the Vercel site on `www`. To serve Glendy on the apex:
+
+1. Add a custom domain to the Worker. This replaces the apex redirect.
+2. Set `BETTER_AUTH_URL` to `https://glendy.ai`.
+3. The Google client and Turnstile widget already allow `glendy.ai`.
+
+**Google sign-in for everyone.** The OAuth app is still in Testing mode. Publish it under Google Auth Platform > Audience.
 
 ## How routing works
 
