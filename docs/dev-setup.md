@@ -1,0 +1,100 @@
+# Developer setup and secrets
+
+[Infisical](https://infisical.com) is the single source of truth for Glendy's environment variables. Never edit `.dev.vars` by hand, and never set a Worker secret with `wrangler secret put`. Change the value in Infisical, then pull or push it.
+
+| Infisical environment | Feeds | Command |
+| --- | --- | --- |
+| `dev` | Your local `.dev.vars` | `npm run env:pull` |
+| `prod` | Secrets on the Worker `glendy` in the YK Labs Cloudflare account | `npm run env:push:prod` |
+| `staging` | Nothing. Unused. | |
+
+The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226ff9809`). Every key lives at path `/`.
+
+## First-time setup
+
+1. Install the Infisical CLI:
+
+   ```sh
+   brew install infisical/get-cli/infisical
+   ```
+
+2. Log in. Choose **Infisical Cloud (US Region)**. If you can't see the Glendy project afterwards, ask for access.
+
+   ```sh
+   infisical login
+   ```
+
+3. Install dependencies, pull your dev keys, and start the app:
+
+   ```sh
+   npm install
+   npm run env:pull           # writes .dev.vars from Infisical dev
+   npm run db:migrate:local   # creates the local D1 database under .wrangler/
+   npm run dev                # http://localhost:3000
+   ```
+
+`env:pull` writes `.dev.vars` atomically with file mode 600 and prints only the key names. Run it again whenever someone changes a dev value.
+
+For CI or another machine without a browser, set `INFISICAL_TOKEN` to a machine identity access token instead of running `infisical login`. The CLI reads it directly.
+
+Without Infisical access, copy `.dev.vars.example` to `.dev.vars` and set `BETTER_AUTH_SECRET`. The example holds safe placeholders and Cloudflare's public Turnstile test keys.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run env:pull` | Writes `.dev.vars` from Infisical `dev`. Also switches back after `env:pull:prod`. |
+| `npm run env:pull:prod` | Writes `.dev.vars` from Infisical `prod` after you type `prod`. Marks the file and prints a red banner. |
+| `npm run env:push:prod -- --dry-run` | Lists the secrets that a push would set, and the ones it would skip. Changes nothing. |
+| `npm run env:push:prod` | Sets every non-empty Infisical `prod` value as a secret on the Worker `glendy`, after you type `glendy`. |
+| `npm run env:check` | Compares key names across all sources and exits 1 on drift. See [Checking for drift](#checking-for-drift). |
+
+## Debugging with production keys
+
+1. Run `npm run env:pull:prod` and type `prod`. The first line of `.dev.vars` now says `# PROD KEYS LOADED INTO .dev.vars`, and the command lists any key that is empty in prod.
+2. Debug. Your local D1 database is still the local one, so no production data is involved. The prod `BETTER_AUTH_URL` is `https://glendy.ai`, so sign-in on `localhost:3000` fails its origin check. To sign in locally, change that one line to `http://localhost:3000`.
+3. Run `npm run env:pull` to switch back to dev. Do this before `npm run verify:flow`, which reads its port from `BETTER_AUTH_URL`.
+
+## Changing a production value
+
+1. Change the value in Infisical `prod`.
+2. Run `npm run env:push:prod -- --dry-run` and read the list.
+3. Run `npm run env:push:prod` and type `glendy`. The new value takes effect immediately. No deploy is needed.
+
+## Adding a new key
+
+1. Add the key to Infisical `dev` and `prod` with the same name. If you don't have the prod value yet, leave it empty: push skips empty values.
+2. Add the key to `.dev.vars.example` with a safe placeholder or an empty value, and a comment that explains it.
+3. When code starts to read the key, add it to `secrets.required` in `wrangler.jsonc`, and run `npm run cf-typegen` to update the `Env` type. Wrangler passes only declared names from `.dev.vars` to the Worker. If the key is in `NOT_YET_REQUIRED` in `scripts/env-drift.ts`, remove it from there.
+4. Run `npm run env:push:prod` **before** you merge. `wrangler deploy` fails when a name in `secrets.required` has no secret on the Worker, so a merge with an unset required key breaks the deploy.
+5. Run `npm run env:check`. It must pass.
+
+To remove a key, delete it from Infisical, `.dev.vars.example` and `secrets.required`, then run `npx wrangler secret delete <NAME>`. Push never deletes Worker secrets.
+
+## Checking for drift
+
+`npm run env:check` reads key names, never values, from five sources:
+
+- `.dev.vars.example`
+- Infisical `dev`
+- Infisical `prod`
+- The Worker's secrets (`wrangler secret list`)
+- `secrets.required` in `wrangler.jsonc`
+
+Infisical is the reference. For each source, the check reports the keys that are **missing** (in Infisical, not in the source) and the keys that are **extra** (in the source, not in Infisical). It also reports each required key whose Infisical `prod` value is empty. Push skips that key, so the live value exists only on the Worker.
+
+Keys in `NOT_YET_REQUIRED` (`scripts/env-drift.ts`) can be missing from the Worker and from `secrets.required`. These keys are in Infisical before any code reads them. Today that list is the TikTok and Meta keys. They stay out of `secrets.required` because a required name without a Worker secret fails `wrangler deploy`, and their prod values are still empty.
+
+| Option | Effect |
+| --- | --- |
+| `--json` | Prints the result as JSON. |
+| `--skip=<sources>` | Comma-separated list from `example`, `dev`, `prod`, `worker`, `required`, or `infisical` for both Infisical environments. |
+
+The command exits 0 when there is no drift. It exits 1 on drift, or when a source it was asked to read is unavailable, such as when the Infisical or Wrangler login is missing. The message names the `--skip` option that leaves that source out.
+
+## Safety rules in the scripts
+
+- No command prints a value. Output shows key names and counts only.
+- `env:push:prod` aborts unless `wrangler.jsonc` pins the YK Labs account (`32967fffa44c1d38bc86ab6e4e419edb`), `CLOUDFLARE_ACCOUNT_ID` is unset or matches it, and `wrangler whoami` lists it. Every Wrangler call also runs with `CLOUDFLARE_ACCOUNT_ID` set to YK Labs.
+- Push sends values to `wrangler secret bulk` on stdin, never in arguments or a file.
+- Push never sends an empty value, and never deletes a Worker secret.

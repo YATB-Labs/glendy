@@ -4,11 +4,12 @@
 // Usage: npm run verify:flow   (needs .dev.vars and `npm run db:migrate:local`)
 import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
-const devVars = readFileSync('.dev.vars', 'utf8')
-const authUrl = devVars.match(/^BETTER_AUTH_URL=(.+)$/m)?.[1]?.trim()
+const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
+const authUrl = devVars.BETTER_AUTH_URL?.trim()
 if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
 const BASE = new URL(authUrl).origin
 const PORT = new URL(authUrl).port || '80'
@@ -144,7 +145,7 @@ async function main() {
     body: '{}',
   })
   expectEqual('cross-site server function call is blocked by CSRF middleware', `${crossSite.status} ${crossSite.body}`, '403 Forbidden')
-  const googleConfigured = /^GOOGLE_CLIENT_ID=\S+/m.test(devVars) && /^GOOGLE_CLIENT_SECRET=\S+/m.test(devVars)
+  const googleConfigured = Boolean(devVars.GOOGLE_CLIENT_ID?.trim() && devVars.GOOGLE_CLIENT_SECRET?.trim())
   expectEqual(
     `Google button ${googleConfigured ? 'shown' : 'hidden'} to match .dev.vars`,
     (await statusAndLocation('/login')).body.includes('Continue with Google'),
