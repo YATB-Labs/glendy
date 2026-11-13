@@ -42,14 +42,14 @@ These resources exist in YK Labs.
 | D1 database `glendy` | `70f505f3-2354-4768-8160-69ad2186d47c` | Region ENAM. Migration `0000_init` applied. |
 | Zone `glendy.ai` | `c82b69bb414640158dc8d3be9c1658c1` | Free plan. Already on Cloudflare DNS (registered at Namecheap). `www` points to Vercel and root MX is Namecheap forwarding; both untouched. |
 | Email Sending on `glendy.ai` | Return-path `cf-bounce.glendy.ai` | MX, SPF and DKIM on `cf-bounce`. `_dmarc` is `p=none` (monitor only) so other mail sent as @glendy.ai is not rejected. Tighten to `p=quarantine` or `p=reject` once only Glendy sends as this domain. |
-| Turnstile widget "Glendy" | Site key `0x4AAAAAAF-0JyyoD_5TzBvO` | Managed mode, hostnames `glendy.ai` and `localhost`. The secret key is in the dashboard under Turnstile > Glendy. |
+| Turnstile widget "Glendy" | Site key `0x4AAAAAAF-0JyyoD_5TzBvO` | Managed mode, hostnames `glendy.ai`, `localhost` and `glendy.dohyun.workers.dev` (unused since the move to `glendy.ai`). The secret key is in the dashboard under Turnstile > Glendy. |
 | Workers plan | Workers Paid | Already active on the account, so Email Service can send to any recipient. |
 
 Google OAuth lives in Google Cloud project `glendy` (`glendy-514522`), owned by `thomas@yorby.ai`:
 
 - The consent screen "Glendy" is External and in **Testing** mode.
 - The only test user is `thomas@yorby.ai`. Publish the app under Google Auth Platform > Audience before launch, otherwise other Google accounts are refused.
-- OAuth client "Glendy web" allows the origins `https://glendy.ai` and `http://localhost:3000`, with `/api/auth/callback/google` redirects on both.
+- OAuth client "Glendy web" allows the origins `https://glendy.ai`, `http://localhost:3000` and `https://glendy.dohyun.workers.dev` (unused), with `/api/auth/callback/google` redirects on each.
 - Google shows a client secret only once, at creation. It is stored in your local `.dev.vars`. If that file is lost, add a new secret to the client in the console.
 
 ## Local development
@@ -102,7 +102,7 @@ npm run verify:flow    # end-to-end proof of the whole flow (see below)
 
 ## Deployments
 
-Live at **https://glendy.dohyun.workers.dev** (Worker `glendy` in YK Labs).
+Live at **https://glendy.ai** (Worker `glendy` in YK Labs). The domain is a Workers custom domain declared in `wrangler.jsonc` `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` is a separate site on Vercel.
 
 Every merge to `main` deploys automatically through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), Cloudflare's Git integration for Workers. The Worker is connected to `YK-Labs-Inc/glendy` with these settings:
 
@@ -118,17 +118,11 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 **Secrets.** Deploys never delete secrets, so each merge reuses the 7 secrets set on the first deploy. To change one, run `npx wrangler secret put <NAME>`; that takes effect immediately without a rebuild. Production uses:
 
-- `BETTER_AUTH_URL=https://glendy.dohyun.workers.dev`
+- `BETTER_AUTH_URL=https://glendy.ai`
 - `EMAIL_FROM=no-reply@glendy.ai`
 - `TURNSTILE_SITE_KEY=0x4AAAAAAF-0JyyoD_5TzBvO` and the widget's secret key.
 - The Google client ID and secret.
 - Its own `BETTER_AUTH_SECRET`, separate from the local one.
-
-**Moving to `glendy.ai`.** Today `http://glendy.ai` redirects to the Vercel site on `www`. To serve Glendy on the apex:
-
-1. Add a custom domain to the Worker. This replaces the apex redirect.
-2. Set `BETTER_AUTH_URL` to `https://glendy.ai`.
-3. The Google client and Turnstile widget already allow `glendy.ai`.
 
 **Google sign-in for everyone.** The OAuth app is still in Testing mode. Publish it under Google Auth Platform > Audience.
 

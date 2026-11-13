@@ -6,6 +6,10 @@
 	"compatibility_date": "2026-11-10",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "@tanstack/react-start/server-entry",
+	// Served only on glendy.ai: BETTER_AUTH_URL must match the origin, so a second hostname would fail sign-in.
+	"routes": [{ "pattern": "glendy.ai", "custom_domain": true }],
+	"workers_dev": false,
+	"preview_urls": false,
 	"observability": { "enabled": true },
 	"upload_source_maps": true,
 	"d1_databases": [
