@@ -123,6 +123,8 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 **Adding a migration.** Change `src/server/db/schema.ts`, run `npm run db:generate`, commit the new file under `drizzle/`, and merge. The next build applies it to the remote D1 database before the new code goes live. Migrations must be backward compatible: the old code serves traffic until the deploy step finishes.
 
+**Never rebuild a referenced table.** To change a CHECK or a column type, drizzle-kit rebuilds the table (copy, `DROP TABLE`, rename). On D1 the drop cascade-deletes every row that references it, and the migration still reports success. `npm run check:migrations` (part of `npm run check`) fails on any such migration. Add a column and backfill it instead. Enumerations use lookup tables rather than CHECKs for the same reason: adding a value is an `INSERT`.
+
 **Secrets.** Infisical `prod` is the source of truth for the Worker's secrets. Deploys never delete secrets, so each merge reuses the secrets already on the Worker. To change one, edit it in Infisical `prod` and run `npm run env:push:prod` (try `-- --dry-run` first). It takes effect immediately without a rebuild. Don't use `wrangler secret put`: the value would then exist only on the Worker. `npm run env:check` reports drift between Infisical, `.dev.vars.example`, `secrets.required` and the Worker. Production uses:
 
 - `BETTER_AUTH_URL=https://glendy.ai`
