@@ -2,9 +2,34 @@ import { Link } from '@tanstack/react-router'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { siteConfig } from '#/lib/site'
 
-export function Logo() {
+// Transparent mascot sizes shipped in public/brand/.
+const MARK_SIZES = [16, 32, 48, 64, 128, 180, 192, 256, 512, 1024] as const
+
+export function markSrcSet(size: number) {
+  const at = (px: number) => MARK_SIZES.find((s) => s >= px) ?? MARK_SIZES[MARK_SIZES.length - 1]
+  return [1, 2, 3].map((x) => `/brand/glendy-${at(size * x)}.png ${x}x`).join(', ')
+}
+
+// The Glendy mascot. Wiggles on hover of itself or of the nearest `group` ancestor.
+export function GlendyMark({ size = 32, alt = '', className = '' }: { size?: number; alt?: string; className?: string }) {
+  const srcSet = markSrcSet(size)
   return (
-    <Link to="/" className="text-lg font-semibold tracking-tight text-zinc-900">
+    <img
+      src={srcSet.split(' ')[0]}
+      srcSet={srcSet}
+      width={size}
+      height={size}
+      alt={alt}
+      draggable={false}
+      className={`shrink-0 select-none motion-safe:hover:animate-wiggle motion-safe:group-hover:animate-wiggle ${className}`}
+    />
+  )
+}
+
+export function GlendyLogo() {
+  return (
+    <Link to="/" className="group inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
+      <GlendyMark size={32} />
       {siteConfig.name}
     </Link>
   )
@@ -56,7 +81,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
   return (
     <div className="flex min-h-dvh flex-col items-center px-4 py-10 sm:justify-center">
       <div className="mb-8">
-        <Logo />
+        <GlendyLogo />
       </div>
       <div className="w-full max-w-sm rounded-2xl border border-zinc-200 p-6 shadow-sm sm:p-8">
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Button, Logo } from '#/components/ui'
+import { Button, GlendyLogo, GlendyMark } from '#/components/ui'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
 
@@ -26,7 +26,7 @@ function AppHome() {
     <div className="min-h-dvh">
       <header className="border-b border-zinc-200">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <Logo />
+          <GlendyLogo />
           <div>
             <Button variant="secondary" className="h-9" onClick={signOut} disabled={pending}>
               Log out
@@ -38,6 +38,7 @@ function AppHome() {
         <h1 className="text-2xl font-semibold tracking-tight">Welcome, {displayName}</h1>
         <p className="mt-2 text-zinc-600">You're all set. The product lives here.</p>
         <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500">
+          <GlendyMark size={56} alt="Glendy" className="mx-auto mb-4" />
           Placeholder for the first real feature.
         </div>
       </main>

@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Logo } from '#/components/ui'
+import { GlendyLogo, GlendyMark } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/')({ component: Landing })
@@ -13,7 +13,7 @@ function Landing() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4">
-        <Logo />
+        <GlendyLogo />
         <nav className="flex items-center gap-4 text-sm">
           <Link to="/login" className="font-medium text-zinc-700 hover:text-zinc-900">
             Log in
@@ -26,6 +26,7 @@ function Landing() {
 
       <main className="flex-1">
         <section className="mx-auto max-w-5xl px-4 pt-16 pb-20 text-center sm:pt-28">
+          <GlendyMark size={112} className="mx-auto mb-8" />
           <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
             {siteConfig.tagline}
           </h1>

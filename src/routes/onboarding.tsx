@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Button, Field, FormError, Logo } from '#/components/ui'
+import { Button, Field, FormError, GlendyLogo } from '#/components/ui'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
 import { completeOnboarding } from '#/server/viewer'
@@ -65,7 +65,7 @@ function OnboardingPage() {
   return (
     <div className="flex min-h-dvh flex-col items-center px-4 py-10 sm:justify-center">
       <div className="mb-8">
-        <Logo />
+        <GlendyLogo />
       </div>
       <form onSubmit={onSubmit} className="w-full max-w-md rounded-2xl border border-zinc-200 p-6 shadow-sm sm:p-8">
         <ProgressBar current={index} total={STEPS.length} />
