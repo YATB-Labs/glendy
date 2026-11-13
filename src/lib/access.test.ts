@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redirectFor, type Area, type ViewerStatus } from './access'
+import { deriveStep, onboardingStepRedirect, redirectFor, type Area, type ViewerStatus } from './access'
 
 describe('redirectFor', () => {
   const cases: Array<[ViewerStatus, Area, string | null]> = [
@@ -16,5 +16,31 @@ describe('redirectFor', () => {
 
   it.each(cases)('%s entering %s -> %s', (status, area, expected) => {
     expect(redirectFor(status, area)).toBe(expected)
+  })
+})
+
+describe('deriveStep', () => {
+  it.each([
+    [{ hasProfile: false, hasBrand: false }, 'you'],
+    [{ hasProfile: true, hasBrand: false }, 'brand'],
+    [{ hasProfile: true, hasBrand: true }, 'connect'],
+  ] as const)('%o -> %s', (saved, step) => {
+    expect(deriveStep(saved)).toBe(step)
+  })
+})
+
+describe('onboardingStepRedirect', () => {
+  it.each([
+    ['you', 'you', null],
+    ['brand', 'you', 'you'],
+    ['connect', 'you', 'you'],
+    ['you', 'brand', null],
+    ['brand', 'brand', null],
+    ['connect', 'brand', 'brand'],
+    ['you', 'connect', null],
+    ['brand', 'connect', null],
+    ['connect', 'connect', null],
+  ] as const)('opening %s while on %s -> %s', (requested, current, expected) => {
+    expect(onboardingStepRedirect(requested, current)).toBe(expected)
   })
 })

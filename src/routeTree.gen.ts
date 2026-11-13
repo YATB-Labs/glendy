@@ -12,9 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as AppRouteImport } from './routes/app'
-import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
+import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
+import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
+import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
+import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -31,7 +35,7 @@ const AppRoute = AppRouteImport.update({
   path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OnboardingRoute = OnboardingRouteImport.update({
+const OnboardingRouteRoute = OnboardingRouteRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
   getParentRoute: () => rootRouteImport,
@@ -46,6 +50,26 @@ const GuestSignupRoute = GuestSignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => GuestRoute,
 } as any)
+const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OnboardingRouteRoute,
+} as any)
+const OnboardingBrandRoute = OnboardingBrandRouteImport.update({
+  id: '/brand',
+  path: '/brand',
+  getParentRoute: () => OnboardingRouteRoute,
+} as any)
+const OnboardingConnectRoute = OnboardingConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => OnboardingRouteRoute,
+} as any)
+const OnboardingYouRoute = OnboardingYouRouteImport.update({
+  id: '/you',
+  path: '/you',
+  getParentRoute: () => OnboardingRouteRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -54,51 +78,85 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/app': typeof AppRoute
-  '/onboarding': typeof OnboardingRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
+  '/onboarding/brand': typeof OnboardingBrandRoute
+  '/onboarding/connect': typeof OnboardingConnectRoute
+  '/onboarding/you': typeof OnboardingYouRoute
+  '/onboarding/': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
-  '/onboarding': typeof OnboardingRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
+  '/onboarding/brand': typeof OnboardingBrandRoute
+  '/onboarding/connect': typeof OnboardingConnectRoute
+  '/onboarding/you': typeof OnboardingYouRoute
+  '/onboarding': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
   '/app': typeof AppRoute
-  '/onboarding': typeof OnboardingRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
+  '/onboarding/brand': typeof OnboardingBrandRoute
+  '/onboarding/connect': typeof OnboardingConnectRoute
+  '/onboarding/you': typeof OnboardingYouRoute
+  '/onboarding/': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/app' | '/onboarding' | '/login' | '/signup' | '/api/auth/$'
+  fullPaths:
+    | '/'
+    | '/onboarding'
+    | '/app'
+    | '/login'
+    | '/signup'
+    | '/onboarding/brand'
+    | '/onboarding/connect'
+    | '/onboarding/you'
+    | '/onboarding/'
+    | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/app' | '/onboarding' | '/login' | '/signup' | '/api/auth/$'
+  to:
+    | '/'
+    | '/app'
+    | '/login'
+    | '/signup'
+    | '/onboarding/brand'
+    | '/onboarding/connect'
+    | '/onboarding/you'
+    | '/onboarding'
+    | '/api/auth/$'
   id:
     | '__root__'
     | '/'
+    | '/onboarding'
     | '/_guest'
     | '/app'
-    | '/onboarding'
     | '/_guest/login'
     | '/_guest/signup'
+    | '/onboarding/brand'
+    | '/onboarding/connect'
+    | '/onboarding/you'
+    | '/onboarding/'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  OnboardingRouteRoute: typeof OnboardingRouteRouteWithChildren
   GuestRoute: typeof GuestRouteWithChildren
   AppRoute: typeof AppRoute
-  OnboardingRoute: typeof OnboardingRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -129,7 +187,7 @@ declare module '@tanstack/react-router' {
       id: '/onboarding'
       path: '/onboarding'
       fullPath: '/onboarding'
-      preLoaderRoute: typeof OnboardingRouteImport
+      preLoaderRoute: typeof OnboardingRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_guest/login': {
@@ -146,6 +204,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestSignupRouteImport
       parentRoute: typeof GuestRoute
     }
+    '/onboarding/': {
+      id: '/onboarding/'
+      path: '/'
+      fullPath: '/onboarding/'
+      preLoaderRoute: typeof OnboardingIndexRouteImport
+      parentRoute: typeof OnboardingRouteRoute
+    }
+    '/onboarding/brand': {
+      id: '/onboarding/brand'
+      path: '/brand'
+      fullPath: '/onboarding/brand'
+      preLoaderRoute: typeof OnboardingBrandRouteImport
+      parentRoute: typeof OnboardingRouteRoute
+    }
+    '/onboarding/connect': {
+      id: '/onboarding/connect'
+      path: '/connect'
+      fullPath: '/onboarding/connect'
+      preLoaderRoute: typeof OnboardingConnectRouteImport
+      parentRoute: typeof OnboardingRouteRoute
+    }
+    '/onboarding/you': {
+      id: '/onboarding/you'
+      path: '/you'
+      fullPath: '/onboarding/you'
+      preLoaderRoute: typeof OnboardingYouRouteImport
+      parentRoute: typeof OnboardingRouteRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -155,6 +241,24 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface OnboardingRouteRouteChildren {
+  OnboardingBrandRoute: typeof OnboardingBrandRoute
+  OnboardingConnectRoute: typeof OnboardingConnectRoute
+  OnboardingYouRoute: typeof OnboardingYouRoute
+  OnboardingIndexRoute: typeof OnboardingIndexRoute
+}
+
+const OnboardingRouteRouteChildren: OnboardingRouteRouteChildren = {
+  OnboardingBrandRoute: OnboardingBrandRoute,
+  OnboardingConnectRoute: OnboardingConnectRoute,
+  OnboardingYouRoute: OnboardingYouRoute,
+  OnboardingIndexRoute: OnboardingIndexRoute,
+}
+
+const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
+  OnboardingRouteRouteChildren,
+)
 
 interface GuestRouteChildren {
   GuestLoginRoute: typeof GuestLoginRoute
@@ -170,9 +274,9 @@ const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  OnboardingRouteRoute: OnboardingRouteRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
   AppRoute: AppRoute,
-  OnboardingRoute: OnboardingRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

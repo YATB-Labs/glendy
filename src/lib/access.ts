@@ -1,6 +1,9 @@
+export const ONBOARDING_STEPS = ['you', 'brand', 'connect'] as const
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
+
 export type Viewer =
   | { status: 'anonymous' }
-  | { status: 'needs-onboarding'; userId: string; email: string; name: string }
+  | { status: 'needs-onboarding'; step: OnboardingStep; userId: string; email: string; name: string }
   | { status: 'ready'; userId: string; email: string; displayName: string }
 
 export type ViewerStatus = Viewer['status']
@@ -24,4 +27,15 @@ const ALLOWED: Record<Area, ReadonlySet<ViewerStatus>> = {
 export function redirectFor(status: ViewerStatus, area: Area): Destination | null {
   if (ALLOWED[area].has(status)) return null
   return status === 'anonymous' ? '/login' : HOME[status]
+}
+
+/** The first onboarding step the user hasn't done, derived from what is saved. */
+export function deriveStep(saved: { hasProfile: boolean; hasBrand: boolean }): OnboardingStep {
+  if (!saved.hasProfile) return 'you'
+  return saved.hasBrand ? 'connect' : 'brand'
+}
+
+/** A user may go back to any earlier step, but not ahead of the step they are on. */
+export function onboardingStepRedirect(requested: OnboardingStep, current: OnboardingStep): OnboardingStep | null {
+  return ONBOARDING_STEPS.indexOf(requested) <= ONBOARDING_STEPS.indexOf(current) ? null : current
 }

@@ -1,0 +1,71 @@
+import { redirect } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { ONBOARDING_STEPS, onboardingStepRedirect, type OnboardingStep, type Viewer } from '#/lib/access'
+
+export const STEP_PATH = {
+  you: '/onboarding/you',
+  brand: '/onboarding/brand',
+  connect: '/onboarding/connect',
+} as const satisfies Record<OnboardingStep, string>
+
+/** `beforeLoad` for a step route: sends the viewer to their current step if `step` is ahead of it. */
+export function stepGuard(step: OnboardingStep, viewer: Viewer) {
+  if (viewer.status !== 'needs-onboarding') return
+  const to = onboardingStepRedirect(step, viewer.step)
+  if (to) throw redirect({ to: STEP_PATH[to] })
+}
+
+export function OnboardingCard({
+  step,
+  title,
+  subtitle,
+  children,
+}: {
+  step: OnboardingStep
+  title: string
+  subtitle?: ReactNode
+  children: ReactNode
+}) {
+  const index = ONBOARDING_STEPS.indexOf(step)
+  return (
+    <div className="w-full max-w-md rounded-2xl border border-zinc-200 p-6 shadow-sm sm:p-8">
+      <p className="text-xs font-medium text-zinc-500">
+        Step {index + 1} of {ONBOARDING_STEPS.length}
+      </p>
+      <div className="mt-2 flex gap-1.5">
+        {ONBOARDING_STEPS.map((s, i) => (
+          <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= index ? 'bg-brand-600' : 'bg-zinc-200'}`} />
+        ))}
+      </div>
+      <h1 className="mt-6 text-xl font-semibold tracking-tight">{title}</h1>
+      {subtitle ? <p className="mt-1 text-sm text-zinc-600">{subtitle}</p> : null}
+      <div className="mt-6">{children}</div>
+    </div>
+  )
+}
+
+export function Choice({
+  name,
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  name: string
+  checked: boolean
+  onChange: () => void
+  label: string
+  hint?: ReactNode
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm ${checked ? 'border-brand-500 bg-brand-50' : 'border-zinc-200 hover:bg-zinc-50'}`}
+    >
+      <input type="radio" name={name} className="mt-0.5 size-4 accent-brand-600" checked={checked} onChange={onChange} />
+      <span>
+        <span className="block font-medium">{label}</span>
+        {hint ? <span className="text-zinc-600">{hint}</span> : null}
+      </span>
+    </label>
+  )
+}
