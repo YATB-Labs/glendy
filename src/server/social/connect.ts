@@ -18,8 +18,6 @@ type CodeFlowClient = {
   exchangeCode: (code: string, redirectUri: string) => Promise<Grant>
   /** The accounts this grant covers. TikTok is always one; a Meta login can share several. */
   accounts: (accessToken: string) => Promise<PlatformProfile[]>
-  /** Whether a connect starts the background import. Meta posts arrive with their sync (plan PR 8). */
-  imports: boolean
 }
 
 export const CODE_FLOW = {
@@ -29,7 +27,6 @@ export const CODE_FLOW = {
     authorizeUrl: tiktokAuthorizeUrl,
     exchangeCode: tiktokExchangeCode,
     accounts: async (token) => [await tiktokProfile(token)],
-    imports: true,
   },
   instagram: {
     scopes: META_SCOPES.instagram,
@@ -37,7 +34,6 @@ export const CODE_FLOW = {
     authorizeUrl: (state, redirectUri) => metaAuthorizeUrl('instagram', state, redirectUri),
     exchangeCode: metaExchangeCode('instagram'),
     accounts: metaInstagramAccounts,
-    imports: false,
   },
   facebook: {
     scopes: META_SCOPES.facebook,
@@ -45,7 +41,6 @@ export const CODE_FLOW = {
     authorizeUrl: (state, redirectUri) => metaAuthorizeUrl('facebook', state, redirectUri),
     exchangeCode: metaExchangeCode('facebook'),
     accounts: metaPages,
-    imports: false,
   },
 } satisfies Record<string, CodeFlowClient>
 
@@ -138,7 +133,7 @@ export async function completeConnect(
     const accounts: ConnectedAccount[] = []
     for (const profile of profiles) {
       const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant })
-      if (client.imports) await startSync(saved.accountId)
+      await startSync(saved.accountId)
       accounts.push({ ...saved, name: profile.handle ?? profile.displayName ?? '' })
     }
     return { ok: true, returnTo: row.returnTo, accounts }

@@ -89,7 +89,12 @@ export async function getAccessToken(
     .from(socialConnection)
     .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
     .where(and(eq(socialConnection.socialAccountId, accountId), eq(socialConnection.status, 'active')))
-    .orderBy(sql`${connectionToken.accessExpiresAt} IS NULL DESC`, desc(connectionToken.accessExpiresAt))
+    // Ties (Meta tokens never expire) go to the newest grant.
+    .orderBy(
+      sql`${connectionToken.accessExpiresAt} IS NULL DESC`,
+      desc(connectionToken.accessExpiresAt),
+      desc(connectionToken.issuedAt),
+    )
     .get()
   if (!candidate) throw new PlatformError('auth_invalid', { code: 'no_active_connection' })
 

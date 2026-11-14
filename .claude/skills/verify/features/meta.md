@@ -1,6 +1,6 @@
 # Instagram and Facebook Page connect (Meta)
 
-On the Connect step, a user connects Instagram professional accounts and Facebook Pages through the Glendy Meta app's Facebook Login for Business: Meta's Instagram API with Unified Login for Instagram, and a Pages configuration for Facebook. One login can share several accounts; each becomes its own connection. Posts aren't imported yet.
+On the Connect step, a user connects Instagram professional accounts and Facebook Pages through the Glendy Meta app's Facebook Login for Business: Meta's Instagram API with Unified Login for Instagram, and a Pages configuration for Facebook. One login can share several accounts; each becomes its own connection, and each starts the same import as TikTok (`features/tiktok.md`): the profile, every post with its metrics snapshot, and each cover copied into R2.
 
 ## Sub-features
 
@@ -8,10 +8,11 @@ On the Connect step, a user connects Instagram professional accounts and Faceboo
 - `src/server/social/meta.ts`: the login URL with each card's `config_id` (`META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` in `wrangler.jsonc`), the code exchange for a system user token that never expires, `/me/assigned_instagram_accounts` plus `/{ig-id}` for Instagram, `/me/accounts` for Pages.
 - Instagram account ids exceed `Number.MAX_SAFE_INTEGER`; the client quotes numeric ids before parsing.
 - Messages on the card: connected (several names joined), cancelled, nothing shared (`no_accounts`), already connected, expired.
+- Import (`src/server/sync/account-sync.ts`, one sync client per platform): Instagram reads `/{ig-id}/media` 25 at a time plus `/{media-id}/insights` (views, reach, saved, shares) for each post; a Page reads `/{page-id}/published_posts` with the Page's own token. Reaction and comment totals on Page posts need `pages_read_user_content`; without it the import keeps the posts and stores those counts as null. Page views and reach need `read_insights`.
 
 ## Driving it with verify:flow (fake Meta)
 
-`npm run verify:flow` starts `scripts/fake-meta.ts` on port 3102 and needs `META_AUTH_ORIGIN` at `http://localhost:3102`, as `.dev.vars.example` sets. The fake offers Pages for the configuration id `fake-pages-config` and Instagram accounts (`@dana.studio`, `@dana.makes`, both with 17-digit ids) for any other. Look for the `✓` lines under "Connecting Instagram and Facebook Pages".
+`npm run verify:flow` starts `scripts/fake-meta.ts` on port 3102 and needs `META_AUTH_ORIGIN` at `http://localhost:3102`, as `.dev.vars.example` sets. The fake offers Pages for the configuration id `fake-pages-config` and Instagram accounts (`@dana.studio`, `@dana.makes`, both with 17-digit ids) for any other. Look for the `✓` lines under "Connecting Instagram and Facebook Pages", including the three import checks (30 and 3 Instagram posts, 4 Page posts, with covers and snapshots).
 
 ## Driving it against real Meta (manual, needs the human)
 
@@ -25,7 +26,7 @@ On the Connect step, a user connects Instagram professional accounts and Faceboo
 npx wrangler d1 execute DB --local --json --command "select a.platform, a.platform_account_id, a.handle, a.display_name, a.follower_count, c.status, c.scopes, t.access_expires_at, t.refresh_token from social_account a join social_connection c on c.social_account_id = a.id join connection_token t on t.connection_id = c.id where a.platform in ('instagram','facebook')"
 ```
 
-Expect the full 17-digit Instagram id, `status = active`, the configuration's permissions in `scopes`, and a null `access_expires_at` and `refresh_token`. To test a fresh connect again, delete the hub row: `delete from social_account where platform = 'facebook' and platform_account_id = '<id>'`.
+Expect the full 17-digit Instagram id, `status = active`, the configuration's permissions in `scopes`, and a null `access_expires_at` and `refresh_token`. The import is done when `social_account.last_synced_at` is set; then count `post`, `post.cover_key` and `post_metric_snapshot` rows for the account. To re-run an import without the Meta dialog, POST `{"params":{"accountId":"<social_account.id>"}}` to `http://localhost:3000/cdn-cgi/local/explorer/api/workflows/glendy-account-sync/instances`; `GET …/instances/<id>` shows each step and its error. To test a fresh connect again, delete the hub row: `delete from social_account where platform = 'facebook' and platform_account_id = '<id>'`.
 
 ## Gotchas
 

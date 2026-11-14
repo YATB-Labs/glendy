@@ -129,6 +129,15 @@ describe('getAccessToken', () => {
     expect(await getAccessToken(account, vi.fn())).toBe('act.later')
   })
 
+  it('prefers the newest grant when tokens never expire', async () => {
+    setUp('instagram')
+    connect('c2', 'b2', 'instagram')
+    const never = (token: string) => ({ ...tokens(token, null), refreshToken: null, refreshExpiresAt: null })
+    await storeTokens(c2, never('suat.new'), new Date(Date.now() - DAY))
+    await storeTokens(c1, never('suat.old'), new Date(Date.now() - 30 * DAY))
+    expect(await getAccessToken(account, vi.fn())).toBe('suat.new')
+  })
+
   it.each(['facebook', 'instagram'] as const)('never refreshes a %s system user token, which has no expiry', async (platform) => {
     setUp(platform)
     await storeTokens(c1, { ...tokens('suat', null), refreshToken: null, refreshExpiresAt: null }, new Date(Date.now() - 400 * DAY))

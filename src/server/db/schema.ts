@@ -109,9 +109,13 @@ export const connectionStatus = lookupTable('connection_status', CONNECTION_STAT
 export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings'] as const
 export const oauthReturnTo = lookupTable('oauth_return_to', OAUTH_RETURN_TOS)
 
-// TikTok only lists videos. Instagram and Facebook add their types when their sync lands.
-export const POST_MEDIA_TYPES = ['video'] as const
+// TikTok lists videos; Instagram adds images and carousels; Facebook Pages also post text and links.
+export const POST_MEDIA_TYPES = ['video', 'image', 'carousel', 'text', 'link'] as const
 export const postMediaType = lookupTable('post_media_type', POST_MEDIA_TYPES)
+
+// Where an Instagram post lives (its media_product_type). Null on other platforms.
+export const POST_SURFACES = ['feed', 'reel'] as const
+export const postSurface = lookupTable('post_surface', POST_SURFACES)
 
 export const LOOKUP_TABLES = [
   [useCase, USE_CASES],
@@ -120,6 +124,7 @@ export const LOOKUP_TABLES = [
   [connectionStatus, CONNECTION_STATUSES],
   [oauthReturnTo, OAUTH_RETURN_TOS],
   [postMediaType, POST_MEDIA_TYPES],
+  [postSurface, POST_SURFACES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -289,6 +294,7 @@ export const post = sqliteTable(
     mediaType: text('media_type', { enum: POST_MEDIA_TYPES })
       .notNull()
       .references(() => postMediaType.code),
+    surface: text('surface', { enum: POST_SURFACES }).references(() => postSurface.code),
     title: text('title'),
     caption: text('caption'),
     durationMs: integer('duration_ms'),
@@ -322,6 +328,9 @@ export const postMetricSnapshot = sqliteTable(
     likeCount: integer('like_count'),
     commentCount: integer('comment_count'),
     shareCount: integer('share_count'),
+    // Instagram insights only.
+    saveCount: integer('save_count'),
+    reach: integer('reach'),
   },
   (t) => [primaryKey({ columns: [t.postId, t.capturedAt] })],
 )
