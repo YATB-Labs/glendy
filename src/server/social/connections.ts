@@ -1,5 +1,6 @@
 // OAuth state and every social_connection status change (docs/design/creator-profile-onboarding.md 4.2, 4.5).
-import { and, asc, eq, gt, ne } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, ne, or } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import { db } from '#/server/db/client'
 import { oauthState, socialAccount, socialConnection, type OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { tokenUpsert } from './tokens'
@@ -116,6 +117,34 @@ export async function markNeedsReauth(connectionId: ConnectionId, now = new Date
     .update(socialConnection)
     .set({ status: 'needs_reauth', statusChangedAt: now })
     .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active')))
+}
+
+/**
+ * Disconnects a brand's live connection, unless it is the brand's last TikTok one: one statement, so two
+ * concurrent disconnects can't both pass the check. A database trigger deletes its tokens. False when nothing
+ * changed: the connection is gone, already disconnected, or the brand's last TikTok.
+ */
+export async function markDisconnected(brandId: string, connectionId: ConnectionId, now = new Date()) {
+  const other = alias(socialConnection, 'other')
+  const anotherTiktok = db
+    .select({ id: other.id })
+    .from(other)
+    .where(
+      and(eq(other.brandId, brandId), eq(other.platform, 'tiktok'), ne(other.status, 'disconnected'), ne(other.id, connectionId)),
+    )
+  const changed = await db
+    .update(socialConnection)
+    .set({ status: 'disconnected', statusChangedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(socialConnection.id, connectionId),
+        eq(socialConnection.brandId, brandId),
+        ne(socialConnection.status, 'disconnected'),
+        or(ne(socialConnection.platform, 'tiktok'), exists(anotherTiktok)),
+      ),
+    )
+    .returning({ id: socialConnection.id })
+  return changed.length > 0
 }
 
 /** The brand's connections that still show in the UI: everything except disconnected ones. */

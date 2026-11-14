@@ -2,8 +2,8 @@ import { CONNECT_ERRORS, type ConnectError } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
 
-const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
-const ADD: Record<Platform, string> = {
+export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
+export const ADD: Record<Platform, string> = {
   tiktok: '+ Add a TikTok account',
   instagram: '+ Add an Instagram account',
   facebook: '+ Add a Facebook Page',
@@ -14,7 +14,7 @@ const NO_ACCOUNTS: Record<Platform, string> = {
     "No Instagram account was shared. Connect again and pick your account. Only Creator or Business accounts show up; switch in Instagram under Settings → Account type and tools.",
   facebook: 'No Facebook Page was shared. Connect again and pick at least one Page.',
 }
-const MISSING_SCOPE: Record<Platform, string> = {
+export const MISSING_SCOPE: Record<Platform, string> = {
   tiktok: "Glendy needs to see your public videos. Connect again and leave 'Access your public videos' on.",
   instagram: 'Glendy needs your profile and insights. Connect again and allow every permission Instagram asks for.',
   facebook: 'Glendy needs your Page and its engagement. Connect again and allow every permission Facebook asks for.',
@@ -40,7 +40,8 @@ export function parseConnectReturn(search: Record<string, unknown>): ConnectRetu
   }
 }
 
-function message(platform: Platform, result: ConnectReturn): { tone: 'good' | 'neutral' | 'bad'; text: string } | null {
+/** The notice for what the OAuth callback reported, or null. */
+export function connectNotice(platform: Platform, result: ConnectReturn): Notice | null {
   const label = LABEL[platform]
   const name = (list: string) => {
     const names = list.split(',').map((n) => (platform === 'facebook' ? n : `@${n}`))
@@ -74,7 +75,9 @@ function message(platform: Platform, result: ConnectReturn): { tone: 'good' | 'n
   }
 }
 
-const TONE = {
+export type Notice = { tone: keyof typeof TONE; text: string }
+
+export const TONE = {
   good: 'bg-emerald-50 text-emerald-800',
   neutral: 'bg-zinc-100 text-zinc-700',
   bad: 'bg-red-50 text-red-700',
@@ -96,7 +99,7 @@ export function ConnectCard({
   result: ConnectReturn
 }) {
   const label = LABEL[platform]
-  const notice = result.platform === platform ? message(platform, result) : null
+  const notice = result.platform === platform ? connectNotice(platform, result) : null
   const start = `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: returnTo })}`
 
   return (

@@ -12,6 +12,7 @@ import {
   metaPage,
   metaPagePosts,
   metaPages,
+  metaRevoke,
 } from './meta'
 import type { PlatformPost } from './types'
 
@@ -175,5 +176,14 @@ describe('profile by id', () => {
   it('fetches one Instagram account or Page for the sync', async () => {
     expect((await metaInstagramAccount(await tokenFor({ instagram: ['makes'] }), '17841400123456790')).handle).toBe('dana.makes')
     expect((await metaPage(await tokenFor({ page: ['bakery'] }), '61550000000001')).displayName).toBe("Dana's Bakery")
+  })
+})
+
+describe('metaRevoke', () => {
+  it('invalidates the login token, after which Graph rejects it', async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    await metaRevoke(token)
+    await expect(metaInstagramAccounts(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
+    await expect(metaRevoke(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
   })
 })

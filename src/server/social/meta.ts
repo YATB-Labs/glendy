@@ -96,6 +96,15 @@ export function metaExchangeCode(platform: MetaPlatform) {
   }
 }
 
+/** Invalidates a login's system user token, which cuts off every asset shared in that login. */
+export async function metaRevoke(accessToken: string): Promise<void> {
+  await graph(
+    '/oauth/revoke',
+    { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, revoke_token: accessToken, access_token: accessToken },
+    z.object({ success: z.union([z.boolean(), z.literal('true')]) }),
+  )
+}
+
 const page = <T extends z.ZodTypeAny>(item: T) =>
   z.object({ data: z.array(item), paging: z.object({ cursors: z.object({ after: z.string() }).nullish(), next: z.string().nullish() }).nullish() })
 /** The cursor for the next page, or null on the last one. Graph omits `next` when there's nothing after. */

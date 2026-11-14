@@ -76,6 +76,17 @@ export async function tiktokRefresh(tokens: TokenSet): Promise<TokenSet> {
   return (await tokenRequest({ grant_type: 'refresh_token', refresh_token: tokens.refreshToken })).tokens
 }
 
+/** Revokes the access token, which disconnects Glendy from the TikTok account (every token it holds for it). */
+export async function tiktokRevoke(accessToken: string): Promise<void> {
+  const body = await send('/v2/oauth/revoke/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY, client_secret: env.TIKTOK_CLIENT_SECRET, token: accessToken }),
+  })
+  const error = tokenError.safeParse(body)
+  if (error.success) throw new PlatformError('bad_response', { code: error.data.error, logId: error.data.log_id })
+}
+
 const PROFILE_FIELDS = [
   'open_id',
   'union_id',

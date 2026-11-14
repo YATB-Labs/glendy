@@ -60,6 +60,7 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
   const codes = new Map<string, { account: AccountKey; scopes: string[] }>()
   const accessTokens = new Map<string, AccountKey>()
   const refreshTokens = new Map<string, { account: AccountKey; scopes: string[] }>()
+  const revoked: AccountKey[] = []
   let issued = 0
 
   const json = (status: number, body: unknown) => ({ status, type: 'application/json', body: JSON.stringify(body) })
@@ -138,6 +139,21 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
       }
       return json(400, { error: 'unsupported_grant_type', log_id: 'fake' })
     }
+
+    // Revoking disconnects the app from the account: every token for it stops working.
+    if (req.method === 'POST' && url.pathname === '/v2/oauth/revoke/') {
+      const form = new URLSearchParams(await body(req))
+      const revokedAccount = accessTokens.get(form.get('token') ?? '')
+      if (!form.get('client_key') || !form.get('client_secret') || !revokedAccount) {
+        return json(400, { error: 'invalid_request', error_description: 'The request parameters are malformed.', log_id: 'fake' })
+      }
+      for (const [token, a] of accessTokens) if (a === revokedAccount) accessTokens.delete(token)
+      for (const [token, g] of refreshTokens) if (g.account === revokedAccount) refreshTokens.delete(token)
+      revoked.push(revokedAccount)
+      return json(200, {})
+    }
+
+    if (req.method === 'GET' && url.pathname === '/__fake/revoked') return json(200, revoked)
 
     if (req.method === 'GET' && url.pathname.startsWith('/__fake/cover/')) {
       return { status: 200, type: 'image/png', body: FAKE_COVER }

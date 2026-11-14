@@ -1,14 +1,22 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { AccountsStrip } from '#/components/accounts-sheet'
+import { parseConnectReturn } from '#/components/connect-card'
 import { Button, GlendyLogo, GlendyMark } from '#/components/ui'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
 import { getBrandOverview } from '#/server/analytics/functions'
 import type { BrandOverview } from '#/server/analytics/overview'
+import { getAccounts } from '#/server/social/functions'
 
 export const Route = createFileRoute('/analytics')({
+  validateSearch: parseConnectReturn,
   beforeLoad: guard('app'),
-  loader: () => getBrandOverview(),
+  loader: async () => {
+    const [overview, accounts] = await Promise.all([getBrandOverview(), getAccounts({ data: {} })])
+    return { ...overview, accountList: accounts }
+  },
+  gcTime: 0,
   head: () => ({ meta: [{ title: 'Analytics' }] }),
   component: AppHome,
 })
@@ -21,7 +29,8 @@ const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFracti
 const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' })
 
 function AppHome() {
-  const { brand, accounts } = Route.useLoaderData()
+  const { brand, accounts, accountList } = Route.useLoaderData()
+  const result = Route.useSearch()
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
 
@@ -44,6 +53,7 @@ function AppHome() {
       <main className="mx-auto max-w-6xl px-4 py-10">
         <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
         <p className="mt-1 text-zinc-600">{brand.name}</p>
+        <AccountsStrip list={accountList} result={result} />
         {accounts.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500">
             <GlendyMark size={56} className="mx-auto mb-4" />
