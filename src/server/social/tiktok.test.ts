@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { FAKE_TIKTOK_ACCOUNTS, startFakeTiktok } from '../../../scripts/fake-tiktok'
-import { TIKTOK_SCOPES, tiktokExchangeCode, tiktokListPosts, tiktokProfile } from './tiktok'
+import { TIKTOK_SCOPES, tiktokExchangeCode, tiktokListPosts, tiktokProfile, tiktokRevoke } from './tiktok'
 import type { PlatformPost } from './types'
 
 const server = await startFakeTiktok(0)
@@ -80,5 +80,14 @@ describe('tiktokListPosts', () => {
 
   it('maps an invalid token to auth_invalid', async () => {
     await expect(tiktokListPosts('act.bogus', null)).rejects.toMatchObject({ kind: 'auth_invalid' })
+  })
+})
+
+describe('tiktokRevoke', () => {
+  it("revokes the token, after which TikTok rejects it, and maps TikTok's error to bad_response", async () => {
+    const token = await accessTokenFor('cooks')
+    await tiktokRevoke(token)
+    await expect(tiktokProfile(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
+    await expect(tiktokRevoke(token)).rejects.toMatchObject({ kind: 'bad_response', detail: { code: 'invalid_request' } })
   })
 })

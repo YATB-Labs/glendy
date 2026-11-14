@@ -77,6 +77,7 @@ const bareIds = (json: string) => json.replace(/"id":"(\d{16,})"/g, '"id":$1')
 export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
   const codes = new Map<string, Asset[]>()
   const tokens = new Map<string, Asset[]>()
+  const revoked: Asset[][] = []
 
   const json = (status: number, body: unknown) => ({ status, type: 'application/json', body: bareIds(JSON.stringify(body)) })
   const graphError = () => json(400, { error: { message: 'Invalid OAuth access token', type: 'OAuthException', code: 190, fbtrace_id: 'fake' } })
@@ -130,6 +131,16 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
       tokens.set(token, assets)
       return json(200, { access_token: token, token_type: 'bearer' })
     }
+
+    if (req.method === 'GET' && path === '/oauth/revoke') {
+      const assets = tokens.get(q.get('revoke_token') ?? '')
+      if (!assets || !q.get('client_id') || !q.get('client_secret') || q.get('access_token') !== q.get('revoke_token')) return graphError()
+      tokens.delete(q.get('revoke_token') ?? '')
+      revoked.push(assets)
+      return json(200, { success: 'true' })
+    }
+
+    if (req.method === 'GET' && path === '/__fake/revoked') return json(200, revoked)
 
     if (req.method === 'GET' && path.startsWith('/__fake/cover/')) {
       return { status: 200, type: 'image/png', body: FAKE_COVER }

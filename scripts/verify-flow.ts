@@ -190,7 +190,7 @@ async function main() {
 
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
-    const page = await browser.newPage()
+    const page = await (await browser.newContext()).newPage()
 
     console.log('\nNew user: landing -> sign up -> verify email -> onboarding -> app')
     await page.goto(BASE)
@@ -463,10 +463,133 @@ async function main() {
       (await fetch(`${BASE}${covers[0]}`)).status,
       404,
     )
-    const row = d1Profile(user.email)
+
+    console.log('\nManaging connected accounts on /analytics')
+    const brandConnections = `select a.handle, a.display_name as name, c.status, (select count(*) from connection_token t where t.connection_id = c.id) as tokens
+      from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
+      join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
+    const connection = (handle: string) => d1Rows(`${brandConnections} and (a.handle = '${handle}' or a.display_name = '${handle}')`)
+    const fakeRevoked = async (port: number) => JSON.stringify(await (await fetch(`http://localhost:${port}/__fake/revoked`)).json())
+    // Earlier verify runs leave their brands connected to the same fake hub accounts, which would keep the TikTok grant
+    // in use. Disconnect theirs so this run sees the revoke.
+    d1Rows(
+      `update social_connection set status = 'disconnected' where status <> 'disconnected' and brand_id in
+         (select b.id from brand b join user u on u.id = b.owner_user_id where u.email like 'verify+%' and u.email <> '${user.email}')`,
+    )
+    const sheet = (p: Page) => p.getByRole('dialog', { name: 'Connected accounts' })
+    const row = (p: Page, name: string) => sheet(p).getByRole('listitem', { name })
+    async function openSheet(p: Page) {
+      await hydrated(p, 'main button')
+      await p.getByRole('button', { name: 'Manage accounts' }).click()
+      await sheet(p).waitFor()
+    }
+    const states = (p: Page) =>
+      sheet(p)
+        .getByRole('listitem')
+        .evaluateAll((items) =>
+          items.map((li) => `${li.getAttribute('aria-label')}=${li.querySelector('p + p')?.textContent?.split(' · ')[0]}`),
+        )
+        // Accounts shared in one login are created in the same second, so their order isn't fixed.
+        .then((list) => list.sort().join(','))
+    await page.getByText('5 accounts').waitFor()
+    await openSheet(page)
+    expectEqual(
+      'the accounts sheet lists every connected account by platform with its state',
+      await states(page),
+      "@dana.cooks=✓ Connected,@dana.kim=✓ Connected,@dana.makes=✓ Connected,@dana.studio=✓ Connected,Dana's Bakery=✓ Connected",
+    )
+    const makesCover = await page
+      .getByRole('region', { name: 'Instagram @dana.makes' })
+      .locator('img')
+      .first()
+      .getAttribute('src')
+
+    const other = await page.context().newPage()
+    await other.goto(`${BASE}/analytics`)
+    await openSheet(other)
+    await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
+    await row(other, '@dana.cooks').getByText(/Glendy stops syncing it and its posts leave your analytics/).waitFor()
+    await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+    await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
+    ok('disconnecting a TikTok account asks first, then confirms in the sheet')
+    expectEqual(
+      'D1 marks the connection disconnected and its sealed tokens are deleted',
+      JSON.stringify(connection('dana.cooks')),
+      JSON.stringify([{ handle: 'dana.cooks', name: 'Dana Cooks', status: 'disconnected', tokens: 0 }]),
+    )
+    expectEqual('the TikTok token is revoked at TikTok', await fakeRevoked(FAKE_TIKTOK_PORT), '["cooks"]')
+    await other.close()
+
+    // This tab still shows two TikTok accounts, so its Disconnect reaches the server, which refuses the last one.
+    await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
+    await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+    await row(page, '@dana.kim').getByText(/TikTok is Glendy's home base/).waitFor()
+    expectEqual('the server refuses to disconnect the last TikTok account', connection('dana.kim')[0].status, 'active')
+    await page.reload()
+    await openSheet(page)
+    await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
+    await row(page, '@dana.kim').getByText(/Add another TikTok account first/).waitFor()
+    await sheet(page).getByRole('link', { name: '+ Add a TikTok account' }).waitFor()
+    ok("the last TikTok account's Disconnect explains why it stays, next to the link to add another")
+
+    await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect' }).click()
+    await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+    await sheet(page).getByText('Disconnected @dana.makes.').waitFor()
+    // Sharing @dana.studio again during onboarding moved it to a newer login, so @dana.makes alone held the first one.
+    expectEqual(
+      "an Instagram account's Meta login token is revoked once no other connection holds it",
+      await fakeRevoked(FAKE_META_PORT),
+      '[[{"kind":"instagram","key":"studio"},{"kind":"instagram","key":"makes"}]]',
+    )
+    expectEqual("a disconnected account's covers are no longer served to the brand", (await page.request.get(`${BASE}${makesCover}`)).status(), 404)
+
+    d1Rows(
+      `update social_connection set status = 'needs_reauth' where id = (select c.id from social_connection c
+         join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id
+         where u.email = '${user.email}' and a.handle = 'dana.studio' and c.status = 'active')`,
+    )
+    await page.reload()
+    await page.getByText('1 needs you').waitFor()
+    await openSheet(page)
+    await row(page, '@dana.studio').getByText('Glendy lost access. Reconnect to keep syncing.').waitFor()
+    ok('an account that lost access says so and offers Reconnect')
+    await row(page, '@dana.studio').getByRole('link', { name: 'Reconnect' }).click()
+    await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+    await page.getByLabel('@dana.studio').check()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/analytics')
+    await sheet(page).getByText('@dana.studio is connected.').waitFor()
+    ok('reconnecting returns to /analytics with the sheet open on the result')
+    expectEqual(
+      'reconnecting brings the same connection back to active with a new token',
+      JSON.stringify(connection('dana.studio')),
+      JSON.stringify([{ handle: 'dana.studio', name: 'Dana Studio', status: 'active', tokens: 1 }]),
+    )
+
+    await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect' }).click()
+    await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+    await sheet(page).getByText("Disconnected Dana's Bakery.").waitFor()
+    expectEqual(
+      "a Facebook Page's login token is revoked at Meta when nothing else uses it",
+      await fakeRevoked(FAKE_META_PORT),
+      '[[{"kind":"instagram","key":"studio"},{"kind":"instagram","key":"makes"}],[{"kind":"page","key":"bakery"}]]',
+    )
+    await page.keyboard.press('Escape')
+    await page.waitForURL(`${BASE}/analytics`)
+    const remaining = 'TikTok @dana.kim,Instagram @dana.studio'
+    expectEqual(
+      'the analytics page now shows only the accounts still connected',
+      await until('the analytics page to drop the disconnected accounts', async () => {
+        const shown = await page.getByRole('region').evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label')).join(','))
+        return shown === remaining ? shown : null
+      }, 5_000),
+      remaining,
+    )
+
+    const profileRow = d1Profile(user.email)
     expectEqual(
       'D1 profile and brand rows persisted with the completion flag',
-      JSON.stringify(row),
+      JSON.stringify(profileRow),
       JSON.stringify({
         verified: 1,
         name: user.name,

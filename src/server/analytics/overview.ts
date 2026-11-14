@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { requireBrand } from '#/server/brands'
+import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, post, postMetricSnapshot, socialAccount, socialConnection } from '#/server/db/schema'
 
@@ -21,9 +21,7 @@ export const overviewInput = z.object({
 
 export async function brandOverview(actor: Actor, input: z.input<typeof overviewInput>) {
   const { brandId, postsPerAccount } = overviewInput.parse(input)
-  const owned = brandId
-    ? await requireBrand(actor.userId, brandId)
-    : await db.select().from(brand).where(eq(brand.ownerUserId, actor.userId)).orderBy(asc(brand.createdAt)).get()
+  const owned = await ownedBrand(actor.userId, brandId)
   if (!owned) return { ok: false as const, error: 'not_found' as const }
 
   const accounts = await db

@@ -1,7 +1,7 @@
 // The only reader and writer of connection_token (docs/design/creator-profile-onboarding.md 4.3, 4.4).
 // Tokens leave this module only as plaintext return values; never log them or return them from a Workflow step.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { connectionToken, socialConnection } from '#/server/db/schema'
 import { markNeedsReauth } from './connections'
@@ -152,4 +152,41 @@ async function waitForRefresh(
   const latest = await readToken(connectionId)
   if (!latest) return getAccessToken(accountId, refresh, clock)
   return (await openTokens(connectionId, latest)).accessToken
+}
+
+/**
+ * The connection's access token, if revoking it at the platform cuts off no other active connection; null
+ * otherwise, or when it has no token. TikTok's revoke disconnects the app from the whole account, so any other
+ * active connection to the account depends on it. A Meta login's token covers every asset shared in it, so
+ * another connection holding the same token (always one the same user made) does.
+ */
+export async function revocableToken(connectionId: ConnectionId): Promise<{ platform: Platform; accessToken: string } | null> {
+  const row = await db
+    .select({ connection: socialConnection, token: connectionToken })
+    .from(socialConnection)
+    .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
+    .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active')))
+    .get()
+  if (!row) return null
+  const { platform, socialAccountId, connectedByUserId } = row.connection
+  const { accessToken } = await openTokens(connectionId, row.token)
+  const others = await db
+    .select({ connectionId: socialConnection.id, token: connectionToken })
+    .from(socialConnection)
+    .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
+    .where(
+      and(
+        ne(socialConnection.id, connectionId),
+        eq(socialConnection.status, 'active'),
+        platform === 'tiktok'
+          ? eq(socialConnection.socialAccountId, socialAccountId)
+          : and(eq(socialConnection.connectedByUserId, connectedByUserId), ne(socialConnection.platform, 'tiktok')),
+      ),
+    )
+  if (platform === 'tiktok') return others.length ? null : { platform, accessToken }
+  for (const other of others) {
+    const theirs = await openTokens(other.connectionId as ConnectionId, other.token)
+    if (theirs.accessToken === accessToken) return null
+  }
+  return { platform, accessToken }
 }

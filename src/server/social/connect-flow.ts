@@ -4,6 +4,7 @@
 import type { ReturnTo } from './connections'
 import { completeConnect, startConnect, startConnectInput, type CodeFlowPlatform } from './connect'
 import { verifiedUser } from '#/server/session'
+import { startReconnect } from './accounts'
 
 const RETURN_PATH: Record<ReturnTo, string> = {
   onboarding: '/onboarding/connect',
@@ -27,7 +28,11 @@ export async function startConnectRoute(platform: CodeFlowPlatform, request: Req
     returnTo: query.get('return') ?? undefined,
   })
   if (!input.success) return notFound()
-  const result = await startConnect({ userId: user.id }, input.data)
+  // ?connection= reconnects one of the brand's connections, through its own platform's flow.
+  const connectionId = query.get('connection')
+  const result = connectionId
+    ? await startReconnect({ userId: user.id }, { ...input.data, connectionId })
+    : await startConnect({ userId: user.id }, input.data)
   if (result.ok) return redirect(result.authorizeUrl)
   return result.error === 'rate_limited' ? back(platform, input.data.returnTo, { error: 'rate_limited' }) : notFound()
 }

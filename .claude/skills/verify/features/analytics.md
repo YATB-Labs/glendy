@@ -8,6 +8,7 @@
 - `postCover(actor, postId)` and `GET /api/posts/$postId/cover`: streams the cover from R2 (`MEDIA`) to a user who owns a brand that can see the post; 404 otherwise.
 - Empty states: no accounts connected, and an account whose import hasn't finished ("Importing your posts…").
 - A "Needs reconnect" badge on a connection that isn't `active`.
+- Connected accounts (`docs/design/connected-accounts.md`): the accounts strip and its **Manage accounts** sheet. `listAccounts`, `startReconnect` and `disconnectAccount` in `src/server/social/accounts.ts`; `getAccounts` and `disconnect` in `src/server/social/functions.ts`; reconnect goes through `/api/auth/{platform}?brand=…&return=app&connection=…`. Disconnecting the brand's last TikTok account is refused (`last_tiktok`). Disconnect revokes the token at the fake TikTok (`POST /v2/oauth/revoke/`) or fake Meta (`GET /oauth/revoke`) when no other connection uses it; both fakes list what they revoked at `GET /__fake/revoked`.
 - The app sidebar from the `_app` layout (`src/routes/_app.tsx`): the `NAV` entries, Analytics active, Publish locked with a "Soon" pill, the account and Log out. Below `md` it becomes a top bar. Design notes are in `docs/design/app-sidebar.md`.
 
 ## How to get to it (user POV)
@@ -18,7 +19,11 @@ Finish onboarding with at least one account connected and land on `/analytics`.
 
 After onboarding, `verify:flow` checks the heading and brand name, the account sections with their post counts (`TikTok @dana.kim:24,…,Facebook Dana's Bakery:4`), a 200 for every cover on the page, and a 404 for a cover fetched without a session. The "App sidebar" group then checks the nav entries and their states, the account email, and the top-bar layout at 390px wide. Look for the `✓` lines after "finishing onboarding lands on /analytics".
 
+Then, under "Managing connected accounts on /analytics", it opens the sheet and checks each account's state, disconnects @dana.cooks from a second tab (D1 row `disconnected`, tokens deleted, TikTok revoked), proves the server refuses the last TikTok from the first, now stale, tab, disconnects @dana.makes and revokes its Meta login token, which no other connection holds after onboarding re-shared @dana.studio in a newer login (its covers then 404), sets @dana.studio to `needs_reauth` in D1 and reconnects it through the sheet, and disconnects the Facebook Page with a revoke. It first disconnects connections left by earlier `verify+…` users in local D1, so the TikTok grant is unused by anyone else.
+
 ## Gotchas
+
+- Each account's posts hang off the shared `social_account` hub. Disconnecting hides them from the brand; it doesn't delete them.
 
 - `src/server/analytics/overview.ts` imports `cloudflare:workers` and `db`. Client routes import only server functions from `functions.ts` and types from `overview.ts`; a value import of `overview.ts` breaks the client build.
 - In `npm run dev`, Tailwind may not pick up classes in a new or heavily changed route until the dev server restarts. `npm run build` is unaffected.
