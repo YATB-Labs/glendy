@@ -1,13 +1,9 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
-import { Button, GlendyLogo, GlendyMark } from '#/components/ui'
-import { authClient } from '#/lib/auth-client'
-import { guard } from '#/lib/guard'
+import { createFileRoute } from '@tanstack/react-router'
+import { GlendyMark } from '#/components/ui'
 import { getBrandOverview } from '#/server/analytics/functions'
 import type { BrandOverview } from '#/server/analytics/overview'
 
-export const Route = createFileRoute('/analytics')({
-  beforeLoad: guard('app'),
+export const Route = createFileRoute('/_app/analytics')({
   loader: () => getBrandOverview(),
   head: () => ({ meta: [{ title: 'Analytics' }] }),
   component: AppHome,
@@ -22,42 +18,23 @@ const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year
 
 function AppHome() {
   const { brand, accounts } = Route.useLoaderData()
-  const navigate = useNavigate()
-  const [pending, setPending] = useState(false)
-
-  async function signOut() {
-    setPending(true)
-    await authClient.signOut()
-    await navigate({ to: '/' })
-  }
-
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-zinc-200">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-          <GlendyLogo />
-          <Button variant="secondary" className="h-9 w-auto!" onClick={signOut} disabled={pending}>
-            Log out
-          </Button>
+    <main className="mx-auto max-w-6xl px-4 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
+      <p className="mt-1 text-zinc-600">{brand.name}</p>
+      {accounts.length === 0 ? (
+        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500">
+          <GlendyMark size={56} className="mx-auto mb-4" />
+          No accounts connected yet.
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-        <p className="mt-1 text-zinc-600">{brand.name}</p>
-        {accounts.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500">
-            <GlendyMark size={56} className="mx-auto mb-4" />
-            No accounts connected yet.
-          </div>
-        ) : (
-          <div className="mt-8 space-y-12">
-            {accounts.map((account) => (
-              <AccountSection key={account.id} account={account} />
-            ))}
-          </div>
-        )}
-      </main>
-    </div>
+      ) : (
+        <div className="mt-8 space-y-12">
+          {accounts.map((account) => (
+            <AccountSection key={account.id} account={account} />
+          ))}
+        </div>
+      )}
+    </main>
   )
 }
 

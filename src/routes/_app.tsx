@@ -1,0 +1,77 @@
+import { Link, Outlet, createFileRoute, useNavigate, type LinkProps } from '@tanstack/react-router'
+import { useState } from 'react'
+import { Button, GlendyLogo } from '#/components/ui'
+import { authClient } from '#/lib/auth-client'
+import { guard } from '#/lib/guard'
+
+// Every signed-in page is a file under src/routes/_app/ and one entry here.
+type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: string; soon: true }
+
+const NAV: readonly NavItem[] = [
+  { label: 'Analytics', to: '/analytics' },
+  { label: 'Publish', soon: true },
+]
+
+export const Route = createFileRoute('/_app')({
+  beforeLoad: guard('app'),
+  component: AppShell,
+})
+
+const ITEM = 'flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium'
+
+function AppShell() {
+  const { viewer } = Route.useRouteContext()
+  const navigate = useNavigate()
+  const [pending, setPending] = useState(false)
+
+  async function signOut() {
+    setPending(true)
+    await authClient.signOut()
+    await navigate({ to: '/' })
+  }
+
+  return (
+    <div className="min-h-dvh md:flex">
+      <aside className="sticky top-0 z-10 flex flex-wrap items-center gap-y-2 border-b border-zinc-200 bg-white px-4 pt-3 pb-2 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0 md:px-3 md:py-4">
+        <div className="md:px-3 md:pb-4">
+          <GlendyLogo />
+        </div>
+        <nav aria-label="App" className="order-last w-full md:order-none">
+          <ul className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col">
+            {NAV.map((item) => (
+              <li key={item.label}>
+                {'to' in item ? (
+                  <Link
+                    to={item.to}
+                    className={`${ITEM} text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700`}
+                  >
+                    {item.label}
+                  </Link>
+                ) : (
+                  <span className={`${ITEM} cursor-default text-zinc-400`}>
+                    {item.label}
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">Soon</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="ml-auto flex items-center gap-3 md:mt-auto md:ml-0 md:flex-col md:items-stretch md:border-t md:border-zinc-200 md:px-3 md:pt-4">
+          {viewer.status === 'ready' && (
+            <div className="hidden min-w-0 text-sm md:block">
+              <p className="truncate font-medium">{viewer.displayName}</p>
+              <p className="truncate text-zinc-500">{viewer.email}</p>
+            </div>
+          )}
+          <Button variant="secondary" className="h-9 w-auto! md:w-full!" onClick={signOut} disabled={pending}>
+            Log out
+          </Button>
+        </div>
+      </aside>
+      <div className="min-w-0 flex-1">
+        <Outlet />
+      </div>
+    </div>
+  )
+}
