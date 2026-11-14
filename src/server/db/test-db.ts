@@ -1,7 +1,8 @@
 // Test-only: an in-memory SQLite database with the migrations under drizzle/ applied, foreign keys on as in D1.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { drizzle } from 'drizzle-orm/sqlite-proxy'
 
 const MIGRATIONS = join(import.meta.dirname, '..', '..', '..', 'drizzle')
 const migrationFiles = () => readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()
@@ -18,4 +19,38 @@ export function migratedDb({ before }: { before?: string } = {}) {
   const stop = before ? files.findIndex((f) => f.startsWith(before)) : files.length
   applyMigrations(db, files.slice(0, stop))
   return { db, pending: files.slice(stop) }
+}
+
+type Method = 'run' | 'all' | 'values' | 'get'
+
+function execute(db: DatabaseSync, sql: string, params: unknown[], method: Method) {
+  const statement: StatementSync = db.prepare(sql)
+  if (method === 'run') {
+    statement.run(...(params as never[]))
+    return { rows: [] }
+  }
+  statement.setReturnArrays(true) // node:sqlite's types still describe rows as objects
+  return method === 'get'
+    ? { rows: statement.get(...(params as never[])) as unknown as unknown[] }
+    : { rows: statement.all(...(params as never[])) as unknown[] }
+}
+
+/** The migrated database behind Drizzle's async proxy driver, which behaves like the D1 driver. Batches are atomic. */
+export function migratedDrizzle() {
+  const { db: sqlite } = migratedDb()
+  const db = drizzle(
+    async (sql, params, method) => execute(sqlite, sql, params, method),
+    async (batch) => {
+      sqlite.exec('BEGIN')
+      try {
+        const results = batch.map((q) => execute(sqlite, q.sql, q.params, q.method))
+        sqlite.exec('COMMIT')
+        return results
+      } catch (error) {
+        sqlite.exec('ROLLBACK')
+        throw error
+      }
+    },
+  )
+  return { sqlite, db }
 }

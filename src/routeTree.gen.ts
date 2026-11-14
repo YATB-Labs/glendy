@@ -20,6 +20,8 @@ import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
 import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -75,6 +77,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
+  id: '/api/auth/tiktok',
+  path: '/api/auth/tiktok',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthTiktokCallbackRoute = ApiAuthTiktokCallbackRouteImport.update({
+  id: '/callback',
+  path: '/callback',
+  getParentRoute: () => ApiAuthTiktokRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -87,6 +99,8 @@ export interface FileRoutesByFullPath {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -98,6 +112,8 @@ export interface FileRoutesByTo {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -112,6 +128,8 @@ export interface FileRoutesById {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -126,6 +144,8 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding/'
     | '/api/auth/$'
+    | '/api/auth/tiktok'
+    | '/api/auth/tiktok/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -137,6 +157,8 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding'
     | '/api/auth/$'
+    | '/api/auth/tiktok'
+    | '/api/auth/tiktok/callback'
   id:
     | '__root__'
     | '/'
@@ -150,6 +172,8 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding/'
     | '/api/auth/$'
+    | '/api/auth/tiktok'
+    | '/api/auth/tiktok/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -158,6 +182,7 @@ export interface RootRouteChildren {
   GuestRoute: typeof GuestRouteWithChildren
   AppRoute: typeof AppRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -239,6 +264,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/tiktok': {
+      id: '/api/auth/tiktok'
+      path: '/api/auth/tiktok'
+      fullPath: '/api/auth/tiktok'
+      preLoaderRoute: typeof ApiAuthTiktokRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/tiktok/callback': {
+      id: '/api/auth/tiktok/callback'
+      path: '/callback'
+      fullPath: '/api/auth/tiktok/callback'
+      preLoaderRoute: typeof ApiAuthTiktokCallbackRouteImport
+      parentRoute: typeof ApiAuthTiktokRoute
+    }
   }
 }
 
@@ -272,12 +311,25 @@ const GuestRouteChildren: GuestRouteChildren = {
 
 const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
 
+interface ApiAuthTiktokRouteChildren {
+  ApiAuthTiktokCallbackRoute: typeof ApiAuthTiktokCallbackRoute
+}
+
+const ApiAuthTiktokRouteChildren: ApiAuthTiktokRouteChildren = {
+  ApiAuthTiktokCallbackRoute: ApiAuthTiktokCallbackRoute,
+}
+
+const ApiAuthTiktokRouteWithChildren = ApiAuthTiktokRoute._addFileChildren(
+  ApiAuthTiktokRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OnboardingRouteRoute: OnboardingRouteRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
   AppRoute: AppRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

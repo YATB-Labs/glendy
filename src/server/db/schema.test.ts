@@ -3,9 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { LOOKUP_TABLES } from './schema'
 import { applyMigrations, migratedDb } from './test-db'
 
-// Kept in use_case until the next migration so code from before the rename keeps working while it deploys.
-const RETIRING: Record<string, string[]> = { use_case: ['personal', 'work'] }
-
 function fresh() {
   const { db } = migratedDb()
   db.prepare(`INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'dana@example.com')`).run()
@@ -17,7 +14,7 @@ describe('lookup tables', () => {
     '%s holds exactly its TypeScript tuple',
     (name, values) => {
       const rows = fresh().prepare(`SELECT code FROM ${name} ORDER BY code`).all().map((r) => r.code)
-      expect(rows).toEqual([...values, ...(RETIRING[name] ?? [])].sort())
+      expect(rows).toEqual([...values].sort())
     },
   )
 })
@@ -66,5 +63,105 @@ describe('brand', () => {
     db.prepare(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b2', 'u2', 'Studio')`).run()
     db.exec(`DELETE FROM user WHERE id = 'u1'`)
     expect(db.prepare(`SELECT id FROM brand`).all()).toEqual([{ id: 'b2' }])
+  })
+})
+
+describe('migration 0002', () => {
+  it('maps profiles still holding a retired use case, then removes the retired values', () => {
+    const { db, pending } = migratedDb({ before: '0002' })
+    db.exec(`INSERT INTO user (id, name, email) VALUES ('u1', 'A', 'a@x.co')`)
+    db.exec(`INSERT INTO profile (user_id, display_name, use_case) VALUES ('u1', 'A', 'work')`)
+    applyMigrations(db, pending)
+    expect(db.prepare(`SELECT use_case FROM profile`).all()).toEqual([{ use_case: 'manager' }])
+    expect(db.prepare(`SELECT code FROM use_case WHERE code IN ('personal', 'work')`).all()).toEqual([])
+  })
+})
+
+describe('social connections', () => {
+  function connected() {
+    const db = fresh()
+    db.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'One'), ('b2', 'u1', 'Two')`)
+    db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a1', 'tiktok', 'union-1')`)
+    connect(db, 'c1', 'b1', 'a1')
+    return db
+  }
+  const connect = (db: ReturnType<typeof fresh>, id: string, brandId: string, accountId: string, platform = 'tiktok', status = 'active') =>
+    db
+      .prepare(
+        `INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+         VALUES (?, ?, ?, ?, ?, '', 'u1', 0)`,
+      )
+      .run(id, brandId, accountId, platform, status)
+  const addToken = (db: ReturnType<typeof fresh>, connectionId: string) =>
+    db
+      .prepare(
+        `INSERT INTO connection_token (connection_id, access_token, access_expires_at, refresh_token, refresh_expires_at, issued_at)
+         VALUES (?, 'v1.a', 1, 'v1.r', 2, 0)`,
+      )
+      .run(connectionId)
+
+  it('rejects an unknown platform or status', () => {
+    const db = connected()
+    expect(() =>
+      db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a2', 'youtube', 'x')`),
+    ).toThrow(/FOREIGN KEY/)
+    expect(() => db.exec(`UPDATE social_connection SET status = 'paused' WHERE id = 'c1'`)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('stores each platform account once', () => {
+    const db = connected()
+    expect(() =>
+      db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a2', 'tiktok', 'union-1')`),
+    ).toThrow(/UNIQUE/)
+  })
+
+  it('connects an account to a brand at most once while live, but allows reconnecting and several per platform', () => {
+    const db = connected()
+    expect(() => connect(db, 'c2', 'b1', 'a1', 'tiktok', 'needs_reauth')).toThrow(/UNIQUE/)
+    db.exec(`UPDATE social_connection SET status = 'disconnected' WHERE id = 'c1'`)
+    connect(db, 'c2', 'b1', 'a1')
+    db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a2', 'tiktok', 'union-2')`)
+    connect(db, 'c3', 'b1', 'a2')
+    connect(db, 'c4', 'b2', 'a1')
+    expect(db.prepare(`SELECT count(*) AS n FROM social_connection WHERE status = 'active'`).get()).toEqual({ n: 3 })
+  })
+
+  it("rejects a connection whose platform differs from its account's", () => {
+    const db = connected()
+    expect(() => connect(db, 'c2', 'b2', 'a1', 'instagram')).toThrow(/FOREIGN KEY/)
+  })
+
+  it('holds tokens only for active connections', () => {
+    const db = connected()
+    db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a2', 'tiktok', 'union-2')`)
+    connect(db, 'c2', 'b1', 'a2', 'tiktok', 'needs_reauth')
+    expect(() => addToken(db, 'c2')).toThrow(/requires an active connection/)
+    addToken(db, 'c1')
+    db.exec(`UPDATE social_connection SET status = 'revoked' WHERE id = 'c1'`)
+    expect(db.prepare(`SELECT * FROM connection_token`).all()).toEqual([])
+  })
+
+  it('rejects a refresh token without its expiry', () => {
+    const db = connected()
+    expect(() =>
+      db.exec(`INSERT INTO connection_token (connection_id, access_token, refresh_token, issued_at) VALUES ('c1', 'a', 'r', 0)`),
+    ).toThrow(/CHECK/)
+  })
+
+  it('accepts only an enum as an OAuth return target', () => {
+    const db = connected()
+    expect(() =>
+      db.exec(
+        `INSERT INTO oauth_state (state, user_id, brand_id, platform, return_to, expires_at) VALUES ('s', 'u1', 'b1', 'tiktok', 'https://evil.example', 0)`,
+      ),
+    ).toThrow(/FOREIGN KEY/)
+  })
+
+  it('deleting a brand removes its connections and their tokens', () => {
+    const db = connected()
+    addToken(db, 'c1')
+    db.exec(`DELETE FROM brand WHERE id = 'b1'`)
+    expect(db.prepare(`SELECT * FROM social_connection`).all()).toEqual([])
+    expect(db.prepare(`SELECT * FROM connection_token`).all()).toEqual([])
   })
 })

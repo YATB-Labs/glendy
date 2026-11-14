@@ -6,6 +6,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
+import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -13,6 +14,10 @@ const authUrl = devVars.BETTER_AUTH_URL?.trim()
 if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
 const BASE = new URL(authUrl).origin
 const PORT = new URL(authUrl).port || '80'
+if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
+  throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
+}
+const fakeTiktok = await startFakeTiktok()
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
@@ -98,15 +103,16 @@ async function logOut(page: Page) {
 }
 
 function d1Profile(email: string) {
-  const out = execFileSync(
-    'npx',
-    [
-      'wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command',
-      `select u.email_verified as verified, p.display_name as name, p.use_case as useCase, p.referral_source as heardFrom, p.product_updates as updates, p.onboarding_completed_at is not null as completed, (select group_concat(b.name) from brand b where b.owner_user_id = u.id) as brands from user u left join profile p on p.user_id = u.id where u.email = '${email}'`,
-    ],
-    { encoding: 'utf8' },
-  )
-  return JSON.parse(out)[0].results[0] as Record<string, unknown> | undefined
+  return d1Rows(
+    `select u.email_verified as verified, p.display_name as name, p.use_case as useCase, p.referral_source as heardFrom, p.product_updates as updates, p.onboarding_completed_at is not null as completed, (select group_concat(b.name) from brand b where b.owner_user_id = u.id) as brands from user u left join profile p on p.user_id = u.id where u.email = '${email}'`,
+  )[0]
+}
+
+function d1Rows(sql: string) {
+  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {
+    encoding: 'utf8',
+  })
+  return JSON.parse(out)[0].results as Array<Record<string, unknown>>
 }
 
 async function main() {
@@ -227,6 +233,73 @@ async function main() {
     await page.getByText(`Connect ${user.name} Studio's accounts`).waitFor()
     ok('renaming on the way back keeps one brand and shows the new name')
 
+    console.log('\nConnecting TikTok (fake TikTok server)')
+    const continueButton = page.getByRole('button', { name: 'Continue' })
+    expectEqual('Continue is disabled until an account is connected', await continueButton.isDisabled(), true)
+    const refused = await page.evaluate(
+      async (url) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status,
+      serverFnUrl('/src/server/onboarding.ts', 'completeOnboarding_createServerFn_handler'),
+    )
+    expectEqual('the server refuses to finish onboarding without a connected account', refused >= 400, true)
+
+    const tiktok = page.getByRole('region', { name: 'TikTok' })
+    const backOnConnect = (url: URL) => url.origin === BASE && url.pathname === '/onboarding/connect'
+    async function connectTiktok(choose: (fake: Page) => Promise<void>) {
+      await tiktok.getByRole('link', { name: '+ Add a TikTok account' }).click()
+      await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
+      await choose(page)
+      await page.waitForURL(backOnConnect)
+    }
+    await connectTiktok((fake) => fake.getByRole('button', { name: 'Cancel' }).click())
+    await tiktok.getByText('No problem. You can connect TikTok anytime.').waitFor()
+    ok('cancelling on TikTok shows the neutral message')
+    await connectTiktok(async (fake) => {
+      await fake.getByLabel('video.list').uncheck()
+      await fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
+    })
+    await tiktok.getByText(/Glendy needs to see your public videos/).waitFor()
+    ok('unticking a required permission is refused with the missing-scope message')
+    await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
+    await tiktok.getByText('@dana.kim is connected.').waitFor()
+    await tiktok.getByText('48.2K followers').waitFor()
+    ok('connecting @dana.kim lists it with its follower count')
+    const [token] = d1Rows(
+      `select t.access_token as access, t.refresh_token as refresh, c.status, c.scopes, a.platform_account_id as unionId, a.app_user_id as openId
+       from connection_token t join social_connection c on c.id = t.connection_id join social_account a on a.id = c.social_account_id
+       join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}'`,
+    )
+    expectEqual(
+      'D1 holds an active connection keyed on union_id, with sealed tokens',
+      JSON.stringify({ ...token, access: String(token.access).slice(0, 3), refresh: String(token.refresh).slice(0, 3) }),
+      JSON.stringify({
+        access: 'v1.',
+        refresh: 'v1.',
+        status: 'active',
+        scopes: 'user.info.basic user.info.profile user.info.stats video.list',
+        unionId: 'union-dana',
+        openId: 'open-dana',
+      }),
+    )
+    await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
+    await tiktok.getByText('@dana.kim is already connected to this brand.').waitFor()
+    ok('connecting the same account again keeps one connection')
+    let callbackUrl = ''
+    page.on('request', (r) => {
+      if (r.url().startsWith(`${BASE}/api/auth/tiktok/callback`)) callbackUrl = r.url()
+    })
+    await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.cooks' }).click())
+    await tiktok.getByText('@dana.cooks is connected.').waitFor()
+    expectEqual('a second TikTok account becomes a second connection', await tiktok.getByRole('listitem').count(), 2)
+    await page.goto(callbackUrl)
+    await page.waitForURL(backOnConnect)
+    await tiktok.getByText('That connection attempt expired. Try again.').waitFor()
+    ok('replaying a used callback URL is refused as expired')
+    expectEqual(
+      'D1 still has exactly two live TikTok connections',
+      d1Rows(`select count(*) as n from social_connection c join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' and c.status = 'active'`)[0].n,
+      2,
+    )
+
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/app`)
     await page.getByText(`Welcome, ${user.name}`).waitFor()
@@ -321,5 +394,6 @@ main()
     process.exitCode = 1
   })
   .finally(() => {
+    fakeTiktok.close()
     if (server.pid) process.kill(-server.pid, 'SIGTERM')
   })

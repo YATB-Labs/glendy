@@ -5,10 +5,10 @@ const set = (...k: string[]) => new Set(k)
 
 describe('findDrift', () => {
   it('is clean when every source has the Infisical keys and pending keys are only in Infisical and the example', () => {
-    const all = ['A', 'TIKTOK_CLIENT_KEY']
+    const all = ['A', 'META_APP_ID']
     const drift = findDrift(
       { example: set(...all), dev: set(...all), prod: set(...all), worker: set('A'), required: set('A') },
-      set('TIKTOK_CLIENT_KEY'),
+      set('META_APP_ID'),
     )
     expect(drift.clean).toBe(true)
   })

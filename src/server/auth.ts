@@ -4,7 +4,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { captcha, emailOTP } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { db } from './db/client'
-import * as schema from './db/schema'
+import { account, session, user, verification } from './db/schema'
 import { sendOtpEmail } from './email'
 
 export const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
@@ -14,7 +14,7 @@ export const MIN_PASSWORD_LENGTH = 10
 export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
-  database: drizzleAdapter(db, { provider: 'sqlite', schema }),
+  database: drizzleAdapter(db, { provider: 'sqlite', schema: { user, session, account, verification } }),
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,

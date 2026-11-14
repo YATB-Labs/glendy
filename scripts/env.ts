@@ -69,7 +69,7 @@ function wrangler(args: string[], options: { input?: string; showOutput?: boolea
 function readWranglerConfig() {
   // Strips // and /* */ comments outside strings. shortcut: no trailing-comma support, add it if wrangler.jsonc gains one.
   const json = readFileSync('wrangler.jsonc', 'utf8').replace(/("(?:\\.|[^"\\])*")|\/\/.*|\/\*[\s\S]*?\*\//g, (_, str) => str ?? '')
-  return JSON.parse(json) as { account_id?: string; secrets?: { required?: string[] } }
+  return JSON.parse(json) as { account_id?: string; secrets?: { required?: string[] }; vars?: Record<string, string> }
 }
 
 function assertYkLabs() {
@@ -165,10 +165,12 @@ function check(args: string[]) {
   const names: Partial<Record<Source, Set<string>>> = {}
   const unavailable: Partial<Record<Source, string>> = {}
   let emptyInProd = new Set<string>()
+  // wrangler.jsonc `vars` are config that .dev.vars may override (the fake TikTok origins), not secrets.
+  const vars = new Set(Object.keys(readWranglerConfig().vars ?? {}))
   const read = (source: Source, keys: () => string[]) => {
     if (skip.has(source)) return
     try {
-      names[source] = new Set(keys())
+      names[source] = new Set(keys().filter((k) => !vars.has(k)))
     } catch (e) {
       if (!(e instanceof Fail)) throw e
       unavailable[source] = e.message

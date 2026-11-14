@@ -4,6 +4,9 @@ import { z } from 'zod'
 import { db } from './db/client'
 import { brand, profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
 import { requireVerifiedUser } from './session'
+import { listLiveConnections } from './social/connections'
+import { tiktokConfigured } from './social/tiktok'
+import type { Platform } from './social/types'
 
 function firstBrand(userId: string) {
   return db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt)).limit(1).get()
@@ -76,9 +79,31 @@ export const saveBrandName = createServerFn({ method: 'POST' })
     return { ok: true as const }
   })
 
+/** Platforms whose app credentials are set. A platform without them has no connect card. */
+function enabledPlatforms(): Platform[] {
+  return tiktokConfigured() ? ['tiktok'] : []
+}
+
+/** The connect step: the brand, the platforms that can be connected, and what is connected so far. */
+export const getConnectStep = createServerFn({ method: 'GET' }).handler(async () => {
+  const user = await requireVerifiedUser()
+  const ownBrand = await firstBrand(user.id)
+  if (!ownBrand) throw new Error('Onboarding is missing a brand')
+  return {
+    brand: { id: ownBrand.id, name: ownBrand.name },
+    platforms: enabledPlatforms(),
+    connections: await listLiveConnections(ownBrand.id),
+  }
+})
+
+/** Finishing needs a connected account, unless no platform can be connected yet (credentials not set). */
 export const completeOnboarding = createServerFn({ method: 'POST' }).handler(async () => {
   const user = await requireVerifiedUser()
-  if (!(await firstBrand(user.id))) throw new Error('Onboarding is missing a brand')
+  const ownBrand = await firstBrand(user.id)
+  if (!ownBrand) throw new Error('Onboarding is missing a brand')
+  if (enabledPlatforms().length > 0 && (await listLiveConnections(ownBrand.id)).length === 0) {
+    throw new Error('Connect at least one account first')
+  }
   const updated = await db
     .update(profile)
     .set({ onboardingCompletedAt: new Date(), updatedAt: new Date() })

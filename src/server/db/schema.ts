@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -100,9 +100,21 @@ export const REFERRAL_SOURCES = [
 export type ReferralSource = (typeof REFERRAL_SOURCES)[number]
 export const referralSource = lookupTable('referral_source', REFERRAL_SOURCES)
 
+export const PLATFORMS = ['tiktok', 'instagram', 'facebook'] as const
+export const platform = lookupTable('platform', PLATFORMS)
+
+export const CONNECTION_STATUSES = ['active', 'needs_reauth', 'revoked', 'disconnected'] as const
+export const connectionStatus = lookupTable('connection_status', CONNECTION_STATUSES)
+
+export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings'] as const
+export const oauthReturnTo = lookupTable('oauth_return_to', OAUTH_RETURN_TOS)
+
 export const LOOKUP_TABLES = [
   [useCase, USE_CASES],
   [referralSource, REFERRAL_SOURCES],
+  [platform, PLATFORMS],
+  [connectionStatus, CONNECTION_STATUSES],
+  [oauthReturnTo, OAUTH_RETURN_TOS],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -142,3 +154,109 @@ export const brand = sqliteTable(
     check('brand_name_length', sql`length(trim(${t.name})) BETWEEN 1 AND 80`),
   ],
 )
+
+const ms = (name: string) => integer(name, { mode: 'timestamp_ms' })
+
+// Hub: one row per real platform account, shared by every brand that connects it.
+export const socialAccount = sqliteTable(
+  'social_account',
+  {
+    id: text('id').primaryKey(),
+    platform: text('platform', { enum: PLATFORMS })
+      .notNull()
+      .references(() => platform.code),
+    // The id that is the same across apps: TikTok union_id, Instagram user_id, Facebook Page id.
+    platformAccountId: text('platform_account_id').notNull(),
+    // The per-app id webhooks send: TikTok open_id, Instagram app-scoped id. Null for Facebook Pages.
+    appUserId: text('app_user_id'),
+    handle: text('handle'),
+    displayName: text('display_name'),
+    avatarUrl: text('avatar_url'),
+    followerCount: integer('follower_count'),
+    ...timestamps,
+  },
+  (t) => [
+    unique('social_account_platform_account_unique').on(t.platform, t.platformAccountId),
+    unique('social_account_id_platform_unique').on(t.id, t.platform),
+    uniqueIndex('social_account_app_user_idx')
+      .on(t.platform, t.appUserId)
+      .where(sql`${t.appUserId} IS NOT NULL`),
+  ],
+)
+
+// Spoke: a brand's authorization of a hub account.
+export const socialConnection = sqliteTable(
+  'social_connection',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    socialAccountId: text('social_account_id').notNull(),
+    // Copied from the hub; the composite foreign key keeps the two equal.
+    platform: text('platform', { enum: PLATFORMS }).notNull(),
+    status: text('status', { enum: CONNECTION_STATUSES })
+      .notNull()
+      .references(() => connectionStatus.code),
+    // Space-separated, as granted.
+    scopes: text('scopes').notNull(),
+    connectedByUserId: text('connected_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    statusChangedAt: ms('status_changed_at').notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.socialAccountId, t.platform],
+      foreignColumns: [socialAccount.id, socialAccount.platform],
+    }).onDelete('cascade'),
+    // Any number of accounts per platform, but each account at most once live per brand.
+    uniqueIndex('social_connection_brand_account_live')
+      .on(t.brandId, t.socialAccountId)
+      .where(sql`${t.status} <> 'disconnected'`),
+    index('social_connection_account_idx').on(t.socialAccountId, t.status),
+  ],
+)
+
+// Sealed OAuth tokens. A row exists only while its connection is active (triggers in migration 0002).
+// Read and written only by src/server/social/tokens.ts.
+export const connectionToken = sqliteTable(
+  'connection_token',
+  {
+    connectionId: text('connection_id')
+      .primaryKey()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token').notNull(),
+    // Null only for Facebook Page tokens, which don't expire.
+    accessExpiresAt: ms('access_expires_at'),
+    // Null for Instagram, which refreshes the access token itself.
+    refreshToken: text('refresh_token'),
+    refreshExpiresAt: ms('refresh_expires_at'),
+    issuedAt: ms('issued_at').notNull(),
+    refreshLeaseUntil: ms('refresh_lease_until'),
+    ...timestamps,
+  },
+  (t) => [
+    check('connection_token_refresh_pair', sql`(${t.refreshToken} IS NULL) = (${t.refreshExpiresAt} IS NULL)`),
+  ],
+)
+
+// One row per OAuth attempt. Single-use (DELETE ... RETURNING), 10-minute TTL.
+export const oauthState = sqliteTable('oauth_state', {
+  state: text('state').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  brandId: text('brand_id')
+    .notNull()
+    .references(() => brand.id, { onDelete: 'cascade' }),
+  platform: text('platform', { enum: PLATFORMS })
+    .notNull()
+    .references(() => platform.code),
+  // Where the callback sends the user: an enum, never a URL.
+  returnTo: text('return_to', { enum: OAUTH_RETURN_TOS })
+    .notNull()
+    .references(() => oauthReturnTo.code),
+  expiresAt: ms('expires_at').notNull(),
+})

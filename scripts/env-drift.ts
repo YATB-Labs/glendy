@@ -14,7 +14,7 @@ export const SOURCE_LABELS: Record<Source, string> = {
 // Keys stored in Infisical before any code reads them. They may be absent from the Worker and from
 // `secrets.required`: a required name with no Worker secret fails `wrangler deploy`, and push skips
 // empty prod values. Remove a key from this list when you add it to `secrets.required`.
-export const NOT_YET_REQUIRED = new Set(['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET', 'META_APP_ID', 'META_APP_SECRET'])
+export const NOT_YET_REQUIRED = new Set(['META_APP_ID', 'META_APP_SECRET'])
 
 export interface SourceDrift {
   source: Source

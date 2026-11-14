@@ -20,6 +20,11 @@
 			"migrations_dir": "drizzle"
 		}
 	],
+	// Overridden in .dev.vars to point at scripts/fake-tiktok.ts: TikTok won't redirect to localhost.
+	"vars": {
+		"TIKTOK_AUTH_ORIGIN": "https://www.tiktok.com",
+		"TIKTOK_API_ORIGIN": "https://open.tiktokapis.com"
+	},
 	"send_email": [{ "name": "EMAIL" }],
 	"ratelimits": [
 		{
@@ -42,7 +47,9 @@
 			"TURNSTILE_SECRET_KEY",
 			"GOOGLE_CLIENT_ID",
 			"GOOGLE_CLIENT_SECRET",
-			"TOKEN_ENCRYPTION_KEY"
+			"TOKEN_ENCRYPTION_KEY",
+			"TIKTOK_CLIENT_KEY",
+			"TIKTOK_CLIENT_SECRET"
 		]
 	}
 }

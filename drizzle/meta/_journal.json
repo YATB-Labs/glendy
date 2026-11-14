@@ -15,6 +15,13 @@
       "when": 1794598986633,
       "tag": "0001_brands_and_onboarding_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794599546602,
+      "tag": "0002_social_connections",
+      "breakpoints": true
     }
   ]
 }
