@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -76,8 +76,34 @@ export const verification = sqliteTable(
   (t) => [index('verification_identifier_idx').on(t.identifier)],
 )
 
-export const USE_CASES = ['personal', 'work', 'exploring'] as const
+// Enumerations. Each tuple is the TypeScript type; each lookup table makes D1 reject unknown values.
+// Adding a value is a tuple change plus an INSERT migration. Never a CHECK: changing one rebuilds the table,
+// and on D1 a rebuild cascade-deletes child rows (see README, "Never rebuild a referenced table").
+const lookupTable = <const T extends readonly [string, ...string[]]>(name: string, values: T) =>
+  sqliteTable(name, { code: text('code', { enum: values }).primaryKey() })
+
+export const USE_CASES = ['creator', 'manager', 'exploring'] as const
 export type UseCase = (typeof USE_CASES)[number]
+export const useCase = lookupTable('use_case', USE_CASES)
+
+export const REFERRAL_SOURCES = [
+  'tiktok',
+  'instagram',
+  'youtube',
+  'x',
+  'linkedin',
+  'search',
+  'friend',
+  'podcast_newsletter',
+  'other',
+] as const
+export type ReferralSource = (typeof REFERRAL_SOURCES)[number]
+export const referralSource = lookupTable('referral_source', REFERRAL_SOURCES)
+
+export const LOOKUP_TABLES = [
+  [useCase, USE_CASES],
+  [referralSource, REFERRAL_SOURCES],
+] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
 export const profile = sqliteTable('profile', {
@@ -85,7 +111,12 @@ export const profile = sqliteTable('profile', {
     .primaryKey()
     .references(() => user.id, { onDelete: 'cascade' }),
   displayName: text('display_name').notNull(),
-  useCase: text('use_case', { enum: USE_CASES }).notNull(),
+  useCase: text('use_case', { enum: USE_CASES })
+    .notNull()
+    .references(() => useCase.code),
+  // Null for users who finished onboarding before the question existed.
+  referralSource: text('referral_source', { enum: REFERRAL_SOURCES }).references(() => referralSource.code),
+  referralDetail: text('referral_detail'),
   productUpdates: integer('product_updates', { mode: 'boolean' })
     .notNull()
     .default(false),
@@ -94,3 +125,20 @@ export const profile = sqliteTable('profile', {
   }),
   ...timestamps,
 })
+
+// What Glendy makes content for. Owns its social connections.
+export const brand = sqliteTable(
+  'brand',
+  {
+    id: text('id').primaryKey(),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('brand_owner_name_unique').on(t.ownerUserId, sql`lower(${t.name})`),
+    check('brand_name_length', sql`length(trim(${t.name})) BETWEEN 1 AND 80`),
+  ],
+)

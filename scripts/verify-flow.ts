@@ -102,7 +102,7 @@ function d1Profile(email: string) {
     'npx',
     [
       'wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command',
-      `select u.email_verified as verified, p.display_name as name, p.use_case as useCase, p.product_updates as updates, p.onboarding_completed_at is not null as completed from user u left join profile p on p.user_id = u.id where u.email = '${email}'`,
+      `select u.email_verified as verified, p.display_name as name, p.use_case as useCase, p.referral_source as heardFrom, p.product_updates as updates, p.onboarding_completed_at is not null as completed, (select group_concat(b.name) from brand b where b.owner_user_id = u.id) as brands from user u left join profile p on p.user_id = u.id where u.email = '${email}'`,
     ],
     { encoding: 'utf8' },
   )
@@ -139,7 +139,7 @@ async function main() {
     body: JSON.stringify({ email: user.email, type: 'sign-in' }),
   })
   expectEqual('sending a code without a Turnstile token is rejected', `${sendWithoutCaptcha.status} ${JSON.parse(sendWithoutCaptcha.body).code}`, '400 MISSING_RESPONSE')
-  const crossSite = await statusAndLocation(serverFnUrl('/src/server/viewer.ts', 'completeOnboarding_createServerFn_handler'), {
+  const crossSite = await statusAndLocation(serverFnUrl('/src/server/onboarding.ts', 'completeOnboarding_createServerFn_handler'), {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
     body: '{}',
@@ -196,26 +196,54 @@ async function main() {
     expectEqual('no account exists until the email is proven', d1Profile(user.email), undefined)
     await page.getByLabel('Code').fill(signupCode)
     await page.getByRole('button', { name: 'Create account' }).click()
-    await page.waitForURL(`${BASE}/onboarding`)
-    ok('new user lands on /onboarding after entering the code')
-    expectEqual('unfinished user is sent from /app to /onboarding', await landedOn(page, '/app'), '/onboarding')
-    expectEqual('unfinished user is sent from /login to /onboarding', await landedOn(page, '/login'), '/onboarding')
+    await page.waitForURL(`${BASE}/onboarding/you`)
+    ok('new user lands on /onboarding/you after entering the code')
+    expectEqual('unfinished user is sent from /app to step 1', await landedOn(page, '/app'), '/onboarding/you')
+    expectEqual('unfinished user is sent from /login to step 1', await landedOn(page, '/login'), '/onboarding/you')
+    expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/you')
 
     await hydrated(page, 'input[name=displayName]')
     await page.getByLabel('Your name').fill(user.name)
+    await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
+    await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
     await page.getByRole('button', { name: 'Continue' }).click()
-    await page.getByRole('radio', { name: /For work/ }).check()
+    await page.waitForURL(`${BASE}/onboarding/brand`)
+    ok('About you saves and moves to the brand step')
+    expectEqual('a reload resumes on the brand step', await landedOn(page, '/onboarding'), '/onboarding/brand')
+    expectEqual('brand step user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/brand')
+
+    await hydrated(page, 'input[name=brandName]')
+    expectEqual('a manager starts with an empty brand name', await page.getByLabel('Brand name').inputValue(), '')
+    await page.getByLabel('Brand name').fill('First Name')
     await page.getByRole('button', { name: 'Continue' }).click()
-    await page.getByRole('checkbox', { name: /product updates/ }).check()
-    await page.getByRole('button', { name: 'Finish' }).click()
+    await page.waitForURL(`${BASE}/onboarding/connect`)
+    await page.getByRole('button', { name: 'Back' }).click()
+    await page.waitForURL(`${BASE}/onboarding/brand`)
+    await hydrated(page, 'input[name=brandName]')
+    expectEqual('Back shows the saved brand name', await page.getByLabel('Brand name').inputValue(), 'First Name')
+    await page.getByLabel('Brand name').fill(`${user.name} Studio`)
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL(`${BASE}/onboarding/connect`)
+    await page.getByText(`Connect ${user.name} Studio's accounts`).waitFor()
+    ok('renaming on the way back keeps one brand and shows the new name')
+
+    await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/app`)
     await page.getByText(`Welcome, ${user.name}`).waitFor()
     ok('finishing onboarding lands on /app with the saved name')
     const row = d1Profile(user.email)
     expectEqual(
-      'D1 profile row persisted with completion flag',
+      'D1 profile and brand rows persisted with the completion flag',
       JSON.stringify(row),
-      JSON.stringify({ verified: 1, name: user.name, useCase: 'work', updates: 1, completed: 1 }),
+      JSON.stringify({
+        verified: 1,
+        name: user.name,
+        useCase: 'manager',
+        heardFrom: 'friend',
+        updates: 1,
+        completed: 1,
+        brands: `${user.name} Studio`,
+      }),
     )
     expectEqual('finished user is sent from /onboarding to /app', await landedOn(page, '/onboarding'), '/app')
     expectEqual('finished user is sent from /signup to /app', await landedOn(page, '/signup'), '/app')

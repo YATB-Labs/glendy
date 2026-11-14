@@ -8,6 +8,13 @@
       "when": 1794519354473,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794598986633,
+      "tag": "0001_brands_and_onboarding_answers",
+      "breakpoints": true
     }
   ]
 }

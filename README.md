@@ -81,10 +81,10 @@ npm run check          # typecheck, lint, unit tests, production build
 npm run verify:flow    # end-to-end proof of the whole flow (see below)
 ```
 
-`npm run verify:flow` starts its own dev server on the `BETTER_AUTH_URL` port (stop `npm run dev` first) and drives your installed Google Chrome headlessly through `playwright-core`. It reads each emailed code from the `EMAIL` binding's local log and checks D1 rows with `wrangler d1 execute`. It runs 30 checks:
+`npm run verify:flow` starts its own dev server on the `BETTER_AUTH_URL` port (stop `npm run dev` first) and drives your installed Google Chrome headlessly through `playwright-core`. It reads each emailed code from the `EMAIL` binding's local log and checks D1 rows with `wrangler d1 execute`. It runs 37 checks. Run it at most once a minute: the code-sending limit is 5 per minute per IP, and a second run inside that window fails with `429 RATE_LIMITED`.
 
 - Guards redirect correctly for each kind of viewer.
-- Sign-up, the emailed code, all three onboarding steps, and the saved profile row work end to end.
+- Sign-up, the emailed code, and all three onboarding steps (About you, Brand, Connect) work end to end. A reload resumes on the right step, a later step can't be opened early, and Back keeps the saved answers. The profile and brand rows are checked in D1.
 - Email-code and password login work.
 - A second sign-up cannot replace an existing password.
 - Turnstile is enforced, disabled endpoints return 404, cross-site server function calls get 403, and the code-send limiter returns 429.
@@ -150,6 +150,8 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 After any successful sign-in, the client navigates to `/app`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
 
+Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the current step. Earlier steps stay open for Back, and later steps redirect to the current one.
+
 ## How accounts are created
 
 An account exists only after its owner proves the email address. Sign-up sends a sign-in code. Entering it creates the verified user, and a server function then attaches the chosen password through Better Auth's `setPassword`. The direct `/sign-up/email` endpoint is disabled. If it were enabled, an attacker could register someone else's email with the attacker's own password and keep that password after the real owner verified the address. Signing up again with an existing email signs the user in and leaves the original password untouched.
@@ -166,5 +168,5 @@ Password reset and resend endpoints are disabled in `src/server/auth.ts` (`disab
 
 - Product name, tagline, and landing copy: `src/lib/site.ts`.
 - Brand colors: the `--color-brand-*` tokens in `src/styles.css`.
-- Onboarding steps and options: `src/routes/onboarding.tsx`. Stored fields live in the `profile` table in `src/server/db/schema.ts`. After a schema change, run `npm run db:generate` and then `npm run db:migrate:local`.
+- Onboarding steps and options: `src/routes/onboarding/`, with their server functions in `src/server/onboarding.ts`. Answers live in the `profile` and `brand` tables in `src/server/db/schema.ts`. After a schema change, run `npm run db:generate` and then `npm run db:migrate:local`.
 - Auth methods and policies: `src/server/auth.ts`.
