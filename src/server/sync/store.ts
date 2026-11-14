@@ -32,6 +32,7 @@ export async function savePostPage(accountId: SocialAccountId, posts: PlatformPo
     const fields = {
       permalink: p.permalink,
       mediaType: p.mediaType,
+      surface: p.surface,
       title: p.title,
       caption: p.caption,
       durationMs: p.durationMs,
@@ -61,6 +62,8 @@ export async function savePostPage(accountId: SocialAccountId, posts: PlatformPo
               likeCount: sql`${m.likeCount}`.as('like_count'),
               commentCount: sql`${m.commentCount}`.as('comment_count'),
               shareCount: sql`${m.shareCount}`.as('share_count'),
+              saveCount: sql`${m.saveCount}`.as('save_count'),
+              reach: sql`${m.reach}`.as('reach'),
             })
             .from(post)
             .where(and(eq(post.socialAccountId, accountId), eq(post.platformPostId, p.platformPostId))),
@@ -74,4 +77,15 @@ export async function savePostPage(accountId: SocialAccountId, posts: PlatformPo
 
 export async function markSynced(accountId: SocialAccountId, at = new Date()) {
   await db.update(socialAccount).set({ lastSyncedAt: at }).where(eq(socialAccount.id, accountId))
+}
+
+/** What a sync needs to know about the account it imports. */
+export async function syncTarget(accountId: SocialAccountId) {
+  const row = await db
+    .select({ platform: socialAccount.platform, platformAccountId: socialAccount.platformAccountId })
+    .from(socialAccount)
+    .where(eq(socialAccount.id, accountId))
+    .get()
+  if (!row) throw new Error(`No social account ${accountId}`)
+  return row
 }

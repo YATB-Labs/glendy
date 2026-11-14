@@ -64,6 +64,7 @@ describe('tiktokListPosts', () => {
       platformPostId: 'dana.kim-video-1',
       permalink: 'https://www.tiktok.com/@dana.kim/video/dana.kim-video-1',
       mediaType: 'video',
+      surface: null,
       title: null,
       caption: 'Video 1 #fake',
       durationMs: 16_000,
@@ -73,7 +74,7 @@ describe('tiktokListPosts', () => {
       isAiGenerated: false,
       postedAt: new Date('2026-10-31T00:00:00Z'),
       cover: { url: expect.stringContaining('/__fake/cover/1.png'), expiresAt: new Date('2026-11-14T18:00:00Z') },
-      metrics: { viewCount: 2000, likeCount: 200, commentCount: 20, shareCount: 2 },
+      metrics: { viewCount: 2000, likeCount: 200, commentCount: 20, shareCount: 2, saveCount: null, reach: null },
     })
   })
 

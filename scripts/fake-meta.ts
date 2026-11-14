@@ -3,18 +3,74 @@
 // localhost. Point META_AUTH_ORIGIN and META_GRAPH_ORIGIN in .dev.vars at it. Usage: npm run fake:meta
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { fileURLToPath } from 'node:url'
+import { FAKE_COVER } from './fake-tiktok.ts'
 
 export const FAKE_META_PORT = 3102
 
 // Instagram account ids are above Number.MAX_SAFE_INTEGER and are sent unquoted here, to prove they survive.
 export const FAKE_INSTAGRAM_ACCOUNTS = {
-  studio: { id: '17841400123456789', username: 'dana.studio', name: 'Dana Studio', biography: 'Studio vlogs', followers_count: 12_300, follows_count: 210, media_count: 84 },
-  makes: { id: '17841400123456790', username: 'dana.makes', name: 'Dana Makes', biography: '', followers_count: 950, follows_count: 33, media_count: 12 },
+  studio: { id: '17841400123456789', username: 'dana.studio', name: 'Dana Studio', biography: 'Studio vlogs', followers_count: 12_300, follows_count: 210, media_count: 30 },
+  makes: { id: '17841400123456790', username: 'dana.makes', name: 'Dana Makes', biography: '', followers_count: 950, follows_count: 33, media_count: 3 },
 } as const
 export const FAKE_PAGES = {
   bakery: { id: '61550000000001', name: "Dana's Bakery", username: 'danasbakery', link: 'https://www.facebook.com/danasbakery', about: 'Fresh bread daily', followers_count: 5_400, fan_count: 5_100 },
 } as const
 type Asset = { kind: 'instagram'; key: keyof typeof FAKE_INSTAGRAM_ACCOUNTS } | { kind: 'page'; key: keyof typeof FAKE_PAGES }
+
+const NEWEST = Date.UTC(2026, 10, 1)
+const graphTime = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, '+0000')
+const IG_TYPES = ['VIDEO', 'IMAGE', 'CAROUSEL_ALBUM'] as const
+
+/** An Instagram account's media, newest first: a reel, an image and a carousel in turn, one a day. */
+export function fakeInstagramMedia(key: keyof typeof FAKE_INSTAGRAM_ACCOUNTS, port = FAKE_META_PORT) {
+  const { id, media_count } = FAKE_INSTAGRAM_ACCOUNTS[key]
+  return Array.from({ length: media_count }, (_, i) => {
+    const type = IG_TYPES[i % 3]
+    const cover = `http://localhost:${port}/__fake/cover/${id}-${i}.png?oe=7FFFFFFF`
+    return {
+      id: `${id}${String(i).padStart(3, '0')}`,
+      caption: `Post ${i}`,
+      media_type: type,
+      media_product_type: type === 'VIDEO' ? 'REELS' : 'FEED',
+      permalink: `https://www.instagram.com/p/fake${id.slice(-4)}${i}/`,
+      ...(type === 'VIDEO' ? { thumbnail_url: cover, media_url: `http://localhost:${port}/__fake/video.mp4` } : { media_url: cover }),
+      timestamp: graphTime(NEWEST - i * 86_400_000),
+      like_count: 10 * (i + 1),
+      comments_count: i + 1,
+    }
+  })
+}
+
+/** A Page's published posts, newest first: a photo, a link, a text post and an album. */
+export function fakePagePosts(key: keyof typeof FAKE_PAGES, port = FAKE_META_PORT) {
+  const { id } = FAKE_PAGES[key]
+  const kinds = ['photo', 'link', null, 'album'] as const
+  return kinds.map((kind, i) => ({
+    id: `${id}_${100 + i}`,
+    permalink_url: `https://www.facebook.com/${id}/posts/${100 + i}`,
+    created_time: graphTime(NEWEST - i * 86_400_000),
+    message: `Page post ${i}`,
+    ...(kind ? { attachments: { data: [{ media_type: kind }] } } : {}),
+    ...(kind === 'photo' || kind === 'album' ? { full_picture: `http://localhost:${port}/__fake/cover/${id}-${i}.png` } : {}),
+    ...(i === 0 ? { shares: { count: 3 } } : {}),
+    reactions: { data: [], summary: { total_count: 5 * (i + 1) } },
+    comments: { data: [], summary: { total_count: i } },
+  }))
+}
+
+/** A Graph-style page of `items` starting after `after`. */
+function paged<T extends { id: string }>(items: T[], after: string | null, limit: number) {
+  const start = after ? items.findIndex((x) => x.id === after) + 1 : 0
+  const data = items.slice(start, start + limit)
+  const more = start + limit < items.length
+  return {
+    data,
+    paging: {
+      cursors: { before: data[0]?.id ?? '', after: data.at(-1)?.id ?? '' },
+      ...(more ? { next: `https://graph.facebook.com/next?after=${data.at(-1)?.id}` } : {}),
+    },
+  }
+}
 
 const bareIds = (json: string) => json.replace(/"id":"(\d{16,})"/g, '"id":$1')
 
@@ -75,7 +131,52 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
       return json(200, { access_token: token, token_type: 'bearer' })
     }
 
+    if (req.method === 'GET' && path.startsWith('/__fake/cover/')) {
+      return { status: 200, type: 'image/png', body: FAKE_COVER }
+    }
+
     const assets = tokens.get(q.get('access_token') ?? '')
+    const pageToken = q.get('access_token') ?? ''
+    const limit = Number(q.get('limit') ?? 25)
+    const fields = (q.get('fields') ?? '').split(',')
+    const pick = (all: Record<string, unknown>) => Object.fromEntries(fields.filter((f) => f in all).map((f) => [f, all[f]]))
+    const sharedInstagram = (id: string) =>
+      Object.entries(FAKE_INSTAGRAM_ACCOUNTS).find(([k, a]) => a.id === id && assets?.some((s) => s.kind === 'instagram' && s.key === k))
+    const sharedPage = (id: string) =>
+      Object.entries(FAKE_PAGES).find(([k, p]) => p.id === id && assets?.some((s) => s.kind === 'page' && s.key === k))
+
+    const media = /^\/(\d+)\/media$/.exec(path)
+    if (req.method === 'GET' && media) {
+      const found = sharedInstagram(media[1])
+      if (!found) return graphError()
+      const items = fakeInstagramMedia(found[0] as keyof typeof FAKE_INSTAGRAM_ACCOUNTS, port)
+      return json(200, paged(items, q.get('after'), limit))
+    }
+    const insights = /^\/(\d+)\/insights$/.exec(path)
+    if (req.method === 'GET' && insights) {
+      if (!assets) return graphError()
+      const n = Number(insights[1].slice(-3)) + 1
+      const values = { views: 100 * n, reach: 80 * n, saved: n, shares: 2 * n }
+      const metrics = (q.get('metric') ?? '').split(',')
+      return json(200, { data: metrics.map((name) => ({ name, period: 'lifetime', values: [{ value: values[name as keyof typeof values] ?? 0 }] })) })
+    }
+    // Page endpoints answer only to the Page's own token, which the system user token hands out.
+    const pagePosts = /^\/(\d+)\/published_posts$/.exec(path)
+    if (req.method === 'GET' && pagePosts) {
+      const key = Object.entries(FAKE_PAGES).find(([, p]) => pageToken === `PAGEfake.${p.id}`)?.[0]
+      if (!key || FAKE_PAGES[key as keyof typeof FAKE_PAGES].id !== pagePosts[1]) return graphError()
+      // Like Graph, return only the requested top-level fields ("reactions.summary(...)" asks for "reactions").
+      const wanted = new Set((q.get('fields') ?? '').split(/,(?![^{(]*[})])/).map((f) => f.split(/[.{]/)[0]))
+      const posts = fakePagePosts(key as keyof typeof FAKE_PAGES, port).map((p) =>
+        Object.fromEntries(Object.entries(p).filter(([k]) => wanted.has(k))),
+      ) as ReturnType<typeof fakePagePosts>
+      return json(200, paged(posts, q.get('after'), limit))
+    }
+    const pageNode = /^\/(\d+)$/.exec(path)
+    if (req.method === 'GET' && pageNode && sharedPage(pageNode[1])) {
+      const p = sharedPage(pageNode[1])![1]
+      return json(200, pick({ ...p, access_token: `PAGEfake.${p.id}`, picture: { data: { url: null } } }))
+    }
     if (req.method === 'GET' && path === '/me/assigned_instagram_accounts') {
       if (!assets) return graphError()
       const data = assets.flatMap((a) => (a.kind === 'instagram' ? [{ id: FAKE_INSTAGRAM_ACCOUNTS[a.key].id }] : []))

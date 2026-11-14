@@ -342,6 +342,30 @@ async function main() {
     )
 
     console.log('\nConnecting Instagram and Facebook Pages (fake Meta server)')
+    const metaConnectedAt = Date.now()
+    // Hubs are shared across verify runs, so count only this run's snapshots. Connecting an account again starts
+    // another import, so views come from the latest one.
+    const metaImport = (platformAccountId: string) =>
+      until(
+        `the import of ${platformAccountId}`,
+        () => {
+          const [row] = d1Rows(
+            `select a.last_synced_at as syncedAt, (select count(*) from post p where p.social_account_id = a.id) as posts,
+               (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers,
+               (select count(distinct s.post_id) from post_metric_snapshot s join post p on p.id = s.post_id
+                where p.social_account_id = a.id and s.captured_at >= ${metaConnectedAt}) as snapshots,
+               (select sum(s.view_count) from post_metric_snapshot s join post p on p.id = s.post_id
+                where p.social_account_id = a.id and s.captured_at = (select max(s2.captured_at) from post_metric_snapshot s2
+                  join post p2 on p2.id = s2.post_id where p2.social_account_id = a.id)) as views,
+               (select group_concat(distinct p.media_type || ':' || coalesce(p.surface, '-')) from post p where p.social_account_id = a.id) as kinds
+             from social_account a where a.platform_account_id = '${platformAccountId}'`,
+          )
+          return Number(row?.syncedAt) > metaConnectedAt
+            ? { ...row, syncedAt: undefined, kinds: String(row.kinds).split(',').sort().join(',') }
+            : null
+        },
+        60_000,
+      )
     async function connectMeta(card: string, link: string, choose: (fake: Page) => Promise<void>) {
       await page.getByRole('region', { name: card }).getByRole('link', { name: link }).click()
       await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
@@ -399,6 +423,21 @@ async function main() {
     await facebook.getByText("Dana's Bakery is connected.").waitFor()
     await facebook.getByText('5.4K followers').waitFor()
     ok('connecting a Facebook Page lists it with its follower count')
+    expectEqual(
+      'connecting imports all 30 @dana.studio posts with covers and insight snapshots',
+      JSON.stringify(await metaImport('17841400123456789')),
+      JSON.stringify({ posts: 30, covers: 30, snapshots: 30, views: 46_500, kinds: 'carousel:feed,image:feed,video:reel' }),
+    )
+    expectEqual(
+      'the second shared Instagram account is imported too',
+      JSON.stringify(await metaImport('17841400123456790')),
+      JSON.stringify({ posts: 3, covers: 3, snapshots: 3, views: 600, kinds: 'carousel:feed,image:feed,video:reel' }),
+    )
+    expectEqual(
+      'connecting a Page imports its posts with their media types, and covers where the post has a picture',
+      JSON.stringify(await metaImport('61550000000001')),
+      JSON.stringify({ posts: 4, covers: 2, snapshots: 4, views: null, kinds: 'carousel:-,image:-,link:-,text:-' }),
+    )
 
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/app`)

@@ -207,6 +207,7 @@ export async function tiktokListPosts(accessToken: string, cursor: string | null
       platformPostId: v.id,
       permalink: v.share_url,
       mediaType: 'video',
+      surface: null,
       title: v.title || null,
       caption: v.video_description || null,
       durationMs: v.duration == null ? null : v.duration * 1000,
@@ -221,6 +222,8 @@ export async function tiktokListPosts(accessToken: string, cursor: string | null
         likeCount: v.like_count ?? null,
         commentCount: v.comment_count ?? null,
         shareCount: v.share_count ?? null,
+        saveCount: null,
+        reach: null,
       },
     })),
   }

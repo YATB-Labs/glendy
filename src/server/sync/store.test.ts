@@ -20,6 +20,7 @@ const video = (id: string, views: number, cover = `https://cdn.example/${id}-${v
   platformPostId: id,
   permalink: `https://www.tiktok.com/@dana/video/${id}`,
   mediaType: 'video',
+  surface: null,
   title: null,
   caption: `caption ${id}`,
   durationMs: 15_000,
@@ -29,7 +30,7 @@ const video = (id: string, views: number, cover = `https://cdn.example/${id}-${v
   isAiGenerated: false,
   postedAt: new Date('2026-11-01T00:00:00Z'),
   cover: { url: cover, expiresAt: new Date('2026-11-14T06:00:00Z') },
-  metrics: { viewCount: views, likeCount: views / 10, commentCount: 1, shareCount: 0 },
+  metrics: { viewCount: views, likeCount: views / 10, commentCount: 1, shareCount: 0, saveCount: null, reach: null },
 })
 
 const profile = (followers: number): PlatformProfile => ({

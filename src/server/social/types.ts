@@ -1,5 +1,5 @@
 // Social account domain types (docs/design/creator-profile-onboarding.md 3.5). Grows as each PR needs a type.
-import type { PLATFORMS, POST_MEDIA_TYPES } from '#/server/db/schema'
+import type { PLATFORMS, POST_MEDIA_TYPES, POST_SURFACES } from '#/server/db/schema'
 
 export type Platform = (typeof PLATFORMS)[number]
 
@@ -56,6 +56,9 @@ export type PostMetrics = {
   likeCount: number | null
   commentCount: number | null
   shareCount: number | null
+  /** Instagram insights only. */
+  saveCount: number | null
+  reach: number | null
 }
 
 /** A post as the official API lists it: identity, content details, a short-lived cover URL, and its metrics now. */
@@ -63,6 +66,8 @@ export type PlatformPost = {
   platformPostId: string
   permalink: string
   mediaType: (typeof POST_MEDIA_TYPES)[number]
+  /** Instagram's feed or reel. Null elsewhere. */
+  surface: (typeof POST_SURFACES)[number] | null
   title: string | null
   caption: string | null
   durationMs: number | null
