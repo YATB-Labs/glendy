@@ -7,26 +7,26 @@ import {
   MediaPreview,
   PLATFORM_LABEL,
   targetName,
+  type SettingsFormProps,
   useJob,
   useMediaUpload,
 } from '#/components/publish'
+import { TiktokSettingsForm } from '#/components/publish-tiktok'
 import { Button, FormError, GlendyMark } from '#/components/ui'
 import type { PublishTarget } from '#/server/publish/jobs'
-import type { MediaView } from '#/server/publish/media'
 import { getPublishPage, publishPost } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
-
-export type SettingsFormProps = {
-  target: PublishTarget
-  media: MediaView | null
-  /** The platform's settings once every required choice is made, else null. */
-  onChange: (settings: unknown | null) => void
-}
 
 /** Each platform's settings form, the label its caption goes by, and what to say while it processes. */
 const PLATFORM_UI: Partial<
   Record<Platform, { Form: ComponentType<SettingsFormProps>; captionLabel: string; processingNote?: string }>
-> = {}
+> = {
+  tiktok: {
+    Form: TiktokSettingsForm,
+    captionLabel: 'Title',
+    processingNote: 'TikTok can take a few minutes to process your video before it shows on your profile.',
+  },
+}
 
 export const Route = createFileRoute('/_app/publish')({
   head: () => ({ meta: [{ title: 'Publish' }] }),
@@ -171,7 +171,7 @@ function PublishPage() {
             />
             <span className="mt-1 block text-right text-xs text-zinc-500">{caption.length} / 2200</span>
           </label>
-          <ui.Form key={target.accountId} target={target} media={media} onChange={setSettings} />
+          <ui.Form key={target.accountId} brandId={brand.id} target={target} media={media} onChange={setSettings} />
         </>
       )}
 

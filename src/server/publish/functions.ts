@@ -5,6 +5,7 @@ import { ownedBrand } from '#/server/brands'
 import { requireVerifiedUser } from '#/server/session'
 import { createPublishJob, createPublishJobInput, getPublishJob, getPublishJobInput, listPublishJobs, listPublishTargets } from './jobs'
 import { completeUpload, completeUploadInput, startUpload, startUploadInput } from './media'
+import { getTiktokCreator, getTiktokCreatorInput } from './tiktok'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -39,3 +40,7 @@ export const publishPost = createServerFn({ method: 'POST' })
 export const getPublishedPost = createServerFn({ method: 'GET' })
   .validator(getPublishJobInput)
   .handler(async ({ data }) => getPublishJob(await actor(), data))
+
+export const getTiktokCreatorInfo = createServerFn({ method: 'GET' })
+  .validator(getTiktokCreatorInput)
+  .handler(async ({ data }) => getTiktokCreator(await actor(), data))

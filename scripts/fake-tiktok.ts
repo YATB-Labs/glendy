@@ -1,7 +1,9 @@
-// A stand-in for TikTok's OAuth, user-info and video-list endpoints, for local development and verify:flow.
+// A stand-in for TikTok's OAuth, user-info, video-list and Content Posting (Direct Post) endpoints, for local
+// development and verify:flow.
 // TikTok only redirects to registered https URLs, so the real one can't be used from localhost.
 // Point TIKTOK_AUTH_ORIGIN and TIKTOK_API_ORIGIN in .dev.vars at it. Usage: npm run fake:tiktok
 import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { buffer } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 
 export const FAKE_TIKTOK_PORT = 3101
@@ -56,9 +58,29 @@ export function fakeVideos(account: AccountKey) {
   }))
 }
 
+/** What creator_info reports. Dana has Stitch turned off, so the form must grey it out. */
+const CREATOR_SETTINGS: Record<AccountKey, { comment_disabled: boolean; duet_disabled: boolean; stitch_disabled: boolean }> = {
+  dana: { comment_disabled: false, duet_disabled: false, stitch_disabled: true },
+  cooks: { comment_disabled: false, duet_disabled: false, stitch_disabled: false },
+}
+const PRIVACY_OPTIONS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY']
+
+/** Each Direct Post the fake received, for verify:flow to compare with what the creator chose. */
+export type FakeTiktokPost = {
+  publishId: string
+  account: AccountKey
+  postInfo: Record<string, unknown>
+  size: number
+  received: Buffer[]
+  contentType: string | undefined
+  statusChecks: number
+}
+export const FAKE_TIKTOK_POSTS: FakeTiktokPost[] = []
+export const fakeTiktokPostId = (publishId: string) => `73000000000000000${publishId.split('.').at(-1)!.padStart(2, '0')}`
+
 export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
   const codes = new Map<string, { account: AccountKey; scopes: string[] }>()
-  const accessTokens = new Map<string, AccountKey>()
+  const accessTokens = new Map<string, { account: AccountKey; scopes: string[] }>()
   const refreshTokens = new Map<string, { account: AccountKey; scopes: string[] }>()
   const revoked: AccountKey[] = []
   let issued = 0
@@ -70,7 +92,7 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
     issued++
     const access = `act.${account}.${issued}`
     const refresh = `rft.${account}.${issued}`
-    accessTokens.set(access, account)
+    accessTokens.set(access, { account, scopes })
     refreshTokens.set(refresh, { account, scopes })
     return json(200, {
       access_token: access,
@@ -143,11 +165,11 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
     // Revoking disconnects the app from the account: every token for it stops working.
     if (req.method === 'POST' && url.pathname === '/v2/oauth/revoke/') {
       const form = new URLSearchParams(await body(req))
-      const revokedAccount = accessTokens.get(form.get('token') ?? '')
+      const revokedAccount = accessTokens.get(form.get('token') ?? '')?.account
       if (!form.get('client_key') || !form.get('client_secret') || !revokedAccount) {
         return json(400, { error: 'invalid_request', error_description: 'The request parameters are malformed.', log_id: 'fake' })
       }
-      for (const [token, a] of accessTokens) if (a === revokedAccount) accessTokens.delete(token)
+      for (const [token, g] of accessTokens) if (g.account === revokedAccount) accessTokens.delete(token)
       for (const [token, g] of refreshTokens) if (g.account === revokedAccount) refreshTokens.delete(token)
       revoked.push(revokedAccount)
       return json(200, {})
@@ -159,7 +181,8 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
       return { status: 200, type: 'image/png', body: FAKE_COVER }
     }
 
-    const account = accessTokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
+    const grant = accessTokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
+    const account = grant?.account
     const fields = (q.get('fields') ?? '').split(',')
     const pick = (all: Record<string, unknown>) => Object.fromEntries(fields.filter((f) => f in all).map((f) => [f, all[f]]))
     const invalidToken = () => json(401, { data: {}, error: { code: 'access_token_invalid', message: '', log_id: 'fake' } })
@@ -189,11 +212,74 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
       })
     }
 
+    const apiOk = (data: unknown) => json(200, { data, error: { code: 'ok', message: '', log_id: 'fake' } })
+    const apiError = (status: number, code: string) => json(status, { error: { code, message: '', log_id: 'fake' } })
+    const publishPath = url.pathname.startsWith('/v2/post/publish/')
+    if (publishPath && (!account || !grant)) return invalidToken()
+    if (publishPath && !grant!.scopes.includes('video.publish')) return apiError(401, 'scope_not_authorized')
+
+    if (req.method === 'POST' && url.pathname === '/v2/post/publish/creator_info/query/') {
+      const a = FAKE_TIKTOK_ACCOUNTS[account!]
+      return apiOk({
+        creator_avatar_url: null,
+        creator_username: a.username,
+        creator_nickname: a.display_name,
+        privacy_level_options: PRIVACY_OPTIONS,
+        ...CREATOR_SETTINGS[account!],
+        max_video_post_duration_sec: 600,
+      })
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v2/post/publish/video/init/') {
+      const { post_info: postInfo, source_info: source } = JSON.parse(await body(req)) as {
+        post_info: Record<string, unknown>
+        source_info: { source: string; video_size: number; chunk_size: number; total_chunk_count: number }
+      }
+      if (!PRIVACY_OPTIONS.includes(String(postInfo.privacy_level))) return apiError(403, 'privacy_level_option_mismatch')
+      const { video_size: size, chunk_size: chunk, total_chunk_count: count } = source
+      // TikTok's rule: whole if under 5 MB, else 5 to 64 MB chunks with the remainder in the last one.
+      const validChunks = count === Math.floor(size / chunk) && (count === 1 ? chunk === size : chunk >= 5_000_000 && chunk <= 64_000_000)
+      if (source.source !== 'FILE_UPLOAD' || !validChunks) return apiError(400, 'invalid_params')
+      const publishId = `v_pub_file~v2.${FAKE_TIKTOK_POSTS.length + 1}`
+      FAKE_TIKTOK_POSTS.push({ publishId, account: account!, postInfo, size, received: [], contentType: undefined, statusChecks: 0 })
+      return apiOk({ publish_id: publishId, upload_url: `http://${req.headers.host}/__fake/upload/${encodeURIComponent(publishId)}` })
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v2/post/publish/status/fetch/') {
+      const { publish_id } = JSON.parse(await body(req)) as { publish_id: string }
+      const post = FAKE_TIKTOK_POSTS.find((p) => p.publishId === publish_id && p.account === account)
+      if (!post) return apiError(400, 'invalid_publish_id')
+      const uploaded = post.received.reduce((n, b) => n + b.length, 0)
+      if (uploaded < post.size) return apiOk({ status: 'PROCESSING_UPLOAD', uploaded_bytes: uploaded })
+      // Processing takes one more check, so the Workflow's polling is exercised.
+      if (post.statusChecks++ === 0) return apiOk({ status: 'PROCESSING_UPLOAD', uploaded_bytes: uploaded })
+      const isPublic = post.postInfo.privacy_level === 'PUBLIC_TO_EVERYONE'
+      const done = apiOk({ status: 'PUBLISH_COMPLETE', ...(isPublic ? { publicaly_available_post_id: ['ID'] } : {}) })
+      // A bare 19-digit id, as TikTok sends it: above Number.MAX_SAFE_INTEGER.
+      return { ...done, body: done.body.replace('["ID"]', `[${fakeTiktokPostId(post.publishId)}]`) }
+    }
+
     return json(404, { error: 'not_found' })
   }
 
+  /** Chunked PUTs to the upload URL, in order, as TikTok's media transfer guide describes. */
+  async function upload(req: IncomingMessage) {
+    const id = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname.replace('/__fake/upload/', ''))
+    const post = FAKE_TIKTOK_POSTS.find((p) => p.publishId === id)
+    if (!post) return { status: 404, type: 'text/plain', body: '' }
+    const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(req.headers['content-range']))
+    const chunk = await buffer(req)
+    const at = post.received.reduce((n, b) => n + b.length, 0)
+    if (!range || Number(range[1]) !== at || Number(range[2]) - Number(range[1]) + 1 !== chunk.length || Number(range[3]) !== post.size) {
+      return { status: 416, type: 'text/plain', body: '' }
+    }
+    post.contentType = req.headers['content-type']
+    post.received.push(chunk)
+    return { status: at + chunk.length === post.size ? 201 : 206, type: 'text/plain', body: '' }
+  }
+
   const server = createServer((req, res) => {
-    handle(req)
+    void (req.method === 'PUT' && req.url?.startsWith('/__fake/upload/') ? upload(req) : handle(req))
       .then((r) => {
         res.writeHead(r.status, 'location' in r ? { location: r.location } : { 'content-type': r.type })
         res.end('body' in r ? r.body : undefined)
