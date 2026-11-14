@@ -34,7 +34,7 @@ Reconnect runs the same connect flow for the account's platform. Connecting an a
 
 ## TikTok is required
 
-A brand must keep at least one TikTok account. Disconnecting the brand's last live TikTok connection fails with `last_tiktok`, checked inside the same `UPDATE` so two concurrent disconnects can't both pass. The sheet explains it before the user tries: the last TikTok row's Disconnect opens "TikTok is Glendy's home base, so a brand keeps at least one TikTok account. Add another TikTok account first, then disconnect this one." with the add link.
+A brand must keep at least one TikTok account. Disconnecting the brand's last live TikTok connection fails with `last_tiktok`, checked inside the same `UPDATE` so two concurrent disconnects can't both pass. The sheet explains it before the user tries: the last TikTok row's Disconnect opens "TikTok is Glendy's home base, so a brand keeps at least one TikTok account. Add another TikTok account first, then disconnect this one." The TikTok group's "+ Add a TikTok account" link sits right below it.
 
 ## Operations (headless)
 

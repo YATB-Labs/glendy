@@ -529,8 +529,8 @@ async function main() {
     await openSheet(page)
     await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
     await row(page, '@dana.kim').getByText(/Add another TikTok account first/).waitFor()
-    await row(page, '@dana.kim').getByRole('link', { name: '+ Add a TikTok account' }).waitFor()
-    ok("the last TikTok account's Disconnect explains why it stays and offers to add another")
+    await sheet(page).getByRole('link', { name: '+ Add a TikTok account' }).waitFor()
+    ok("the last TikTok account's Disconnect explains why it stays, next to the link to add another")
 
     await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect' }).click()
     await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect', exact: true }).last().click()

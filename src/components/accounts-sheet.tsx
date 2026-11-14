@@ -225,16 +225,10 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
           <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
             {LAST_TIKTOK}
           </p>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end">
             <Button variant="secondary" className="h-9 w-auto!" onClick={() => setStep('idle')}>
               Got it
             </Button>
-            <a
-              href={startUrl('tiktok', brandId)}
-              className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
-            >
-              {ADD.tiktok}
-            </a>
           </div>
         </div>
       )}
