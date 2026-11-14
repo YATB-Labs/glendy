@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
-import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
+import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -288,6 +288,7 @@ async function main() {
         const [row] = d1Rows(
           `select a.last_synced_at as syncedAt, a.bio, a.following_count as following, a.likes_count as likes,
              a.post_count as postCount, (select count(*) from post p where p.social_account_id = a.id) as posts,
+             (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers,
              (select count(*) from post_metric_snapshot s join post p on p.id = s.post_id
               where p.social_account_id = a.id and s.captured_at >= ${connectedAt}) as postSnapshots,
              (select count(*) from account_metric_snapshot m
@@ -299,7 +300,7 @@ async function main() {
       60_000,
     )
     expectEqual(
-      'the first sync imports the full profile and all 45 videos, with a metrics snapshot each',
+      'the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each',
       JSON.stringify({ ...imported, syncedAt: undefined }),
       JSON.stringify({
         bio: 'Dana Kim makes videos',
@@ -307,10 +308,14 @@ async function main() {
         likes: 482_000,
         postCount: 45,
         posts: 45,
+        covers: 45,
         postSnapshots: 45,
         accountSnapshots: 1,
       }),
     )
+    const [{ key }] = d1Rows(`select cover_key as key from post where cover_key is not null limit 1`)
+    const cover = execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${String(key)}`, '--local', '--pipe'])
+    expectEqual('the cover is stored in the local R2 bucket under the post\'s key', cover.equals(FAKE_COVER), true)
     await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
     await tiktok.getByText('@dana.kim is already connected to this brand.').waitFor()
     ok('connecting the same account again keeps one connection')

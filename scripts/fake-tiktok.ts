@@ -28,6 +28,12 @@ type AccountKey = keyof typeof FAKE_TIKTOK_ACCOUNTS
 
 const NEWEST = Date.UTC(2026, 10, 1) / 1000
 
+/** A 1×1 PNG, served for every cover URL. */
+export const FAKE_COVER = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==',
+  'base64',
+)
+
 /** The account's public videos, newest first, one a day back from November 1, 2026. */
 export function fakeVideos(account: AccountKey) {
   const { username, video_count } = FAKE_TIKTOK_ACCOUNTS[account]
@@ -42,7 +48,7 @@ export function fakeVideos(account: AccountKey) {
     height: 1920,
     embed_link: `https://www.tiktok.com/player/v1/${username}-video-${i}`,
     is_aigc: false,
-    cover_image_url: `http://localhost:${FAKE_TIKTOK_PORT}/__fake/cover/${i}.jpg`,
+    cover_image_url: `http://localhost:${FAKE_TIKTOK_PORT}/__fake/cover/${i}.png`,
     view_count: 1000 * (i + 1),
     like_count: 100 * (i + 1),
     comment_count: 10 * (i + 1),
@@ -131,6 +137,10 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
         return issue(grant.account, grant.scopes)
       }
       return json(400, { error: 'unsupported_grant_type', log_id: 'fake' })
+    }
+
+    if (req.method === 'GET' && url.pathname.startsWith('/__fake/cover/')) {
+      return { status: 200, type: 'image/png', body: FAKE_COVER }
     }
 
     const account = accessTokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))

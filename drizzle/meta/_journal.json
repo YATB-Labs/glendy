@@ -29,6 +29,13 @@
       "when": 1794658033350,
       "tag": "0003_tiktok_import",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1794658496663,
+      "tag": "0004_post_cover_key",
+      "breakpoints": true
     }
   ]
 }
