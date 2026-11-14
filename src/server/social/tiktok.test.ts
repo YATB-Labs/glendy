@@ -72,7 +72,7 @@ describe('tiktokListPosts', () => {
       embedUrl: 'https://www.tiktok.com/player/v1/dana.kim-video-1',
       isAiGenerated: false,
       postedAt: new Date('2026-10-31T00:00:00Z'),
-      cover: { url: expect.stringContaining('/__fake/cover/1.jpg'), expiresAt: new Date('2026-11-14T18:00:00Z') },
+      cover: { url: expect.stringContaining('/__fake/cover/1.png'), expiresAt: new Date('2026-11-14T18:00:00Z') },
       metrics: { viewCount: 2000, likeCount: 200, commentCount: 20, shareCount: 2 },
     })
   })

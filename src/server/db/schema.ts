@@ -300,6 +300,8 @@ export const post = sqliteTable(
     // Short-lived platform URLs (TikTok: 6 hours), so each sync rewrites them.
     coverUrl: text('cover_url'),
     coverUrlExpiresAt: ms('cover_url_expires_at'),
+    // Glendy's copy of the cover in the MEDIA bucket. Null until a sync downloads it.
+    coverKey: text('cover_key'),
     ...timestamps,
   },
   (t) => [

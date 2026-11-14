@@ -1,10 +1,12 @@
-// AccountSyncWorkflow (docs/design/creator-profile-onboarding.md 5.2): the profile, then every page of posts,
-// each page its own step so a failure resumes at the page that failed. TikTok is the only platform so far.
+// AccountSyncWorkflow (docs/design/creator-profile-onboarding.md 5.2): the profile, then every page of posts
+// and their covers, each page its own step so a failure resumes at the page that failed.
+// TikTok is the only platform so far.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
 import { tiktokListPosts, tiktokProfile, tiktokRefresh } from '#/server/social/tiktok'
 import { getAccessToken } from '#/server/social/tokens'
 import { PlatformError, type SocialAccountId } from '#/server/social/types'
+import { storeCovers } from './covers'
 import { markSynced, savePostPage, saveProfile } from './store'
 
 export type AccountSyncParams = { accountId: SocialAccountId }
@@ -39,6 +41,7 @@ export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncPara
         platformCall(async () => {
           const { posts: batch, next } = await tiktokListPosts(await token(), cursor)
           await savePostPage(accountId, batch, capturedAt)
+          await storeCovers(accountId, batch.map((p) => p.platformPostId))
           return { next, count: batch.length }
         }),
       )
