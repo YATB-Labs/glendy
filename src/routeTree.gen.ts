@@ -11,7 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as GuestRouteImport } from './routes/_guest'
-import { Route as AppRouteImport } from './routes/app'
+import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
@@ -26,6 +26,7 @@ import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
+import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,9 +37,9 @@ const GuestRoute = GuestRouteImport.update({
   id: '/_guest',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppRoute = AppRouteImport.update({
-  id: '/app',
-  path: '/app',
+const AnalyticsRoute = AnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingRouteRoute = OnboardingRouteRouteImport.update({
@@ -112,11 +113,16 @@ const ApiAuthTiktokCallbackRoute = ApiAuthTiktokCallbackRouteImport.update({
   path: '/callback',
   getParentRoute: () => ApiAuthTiktokRoute,
 } as any)
+const ApiPostsPostIdCoverRoute = ApiPostsPostIdCoverRouteImport.update({
+  id: '/api/posts/$postId/cover',
+  path: '/api/posts/$postId/cover',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRouteRouteWithChildren
-  '/app': typeof AppRoute
+  '/analytics': typeof AnalyticsRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -130,10 +136,11 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/app': typeof AppRoute
+  '/analytics': typeof AnalyticsRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -147,13 +154,14 @@ export interface FileRoutesByTo {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
-  '/app': typeof AppRoute
+  '/analytics': typeof AnalyticsRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -167,13 +175,14 @@ export interface FileRoutesById {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/onboarding'
-    | '/app'
+    | '/analytics'
     | '/login'
     | '/signup'
     | '/onboarding/brand'
@@ -187,10 +196,11 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/posts/$postId/cover'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/app'
+    | '/analytics'
     | '/login'
     | '/signup'
     | '/onboarding/brand'
@@ -204,12 +214,13 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/posts/$postId/cover'
   id:
     | '__root__'
     | '/'
     | '/onboarding'
     | '/_guest'
-    | '/app'
+    | '/analytics'
     | '/_guest/login'
     | '/_guest/signup'
     | '/onboarding/brand'
@@ -223,17 +234,19 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/posts/$postId/cover'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OnboardingRouteRoute: typeof OnboardingRouteRouteWithChildren
   GuestRoute: typeof GuestRouteWithChildren
-  AppRoute: typeof AppRoute
+  AnalyticsRoute: typeof AnalyticsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -252,11 +265,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/app': {
-      id: '/app'
-      path: '/app'
-      fullPath: '/app'
-      preLoaderRoute: typeof AppRouteImport
+    '/analytics': {
+      id: '/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AnalyticsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding': {
@@ -357,6 +370,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthTiktokCallbackRouteImport
       parentRoute: typeof ApiAuthTiktokRoute
     }
+    '/api/posts/$postId/cover': {
+      id: '/api/posts/$postId/cover'
+      path: '/api/posts/$postId/cover'
+      fullPath: '/api/posts/$postId/cover'
+      preLoaderRoute: typeof ApiPostsPostIdCoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -429,11 +449,12 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OnboardingRouteRoute: OnboardingRouteRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
-  AppRoute: AppRoute,
+  AnalyticsRoute: AnalyticsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

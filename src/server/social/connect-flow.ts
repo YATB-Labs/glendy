@@ -8,8 +8,8 @@ import { verifiedUser } from '#/server/session'
 const RETURN_PATH: Record<ReturnTo, string> = {
   onboarding: '/onboarding/connect',
   // The posts and settings screens arrive in later phases.
-  app: '/app',
-  settings: '/app',
+  app: '/analytics',
+  settings: '/analytics',
 }
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } })

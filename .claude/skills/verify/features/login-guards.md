@@ -5,12 +5,12 @@ A returning user signs in with a password or an emailed code. Guards send each k
 ## Sub-features
 
 - Password login and email-code login at `/login`.
-- Guards: a signed-out viewer goes to `/login`, a viewer mid-onboarding goes to `/onboarding`, and an onboarded viewer goes to `/app`.
+- Guards: a signed-out viewer goes to `/login`, a viewer mid-onboarding goes to `/onboarding`, and an onboarded viewer goes to `/analytics`.
 - Abuse controls: Turnstile is enforced, disabled Better Auth endpoints return 404, a cross-site server function call gets 403, and the code-send limiter returns 429.
 
 ## How to get to it (user POV)
 
-Open `/login`, enter email and password (or request a code), and land on `/app`. Visit `/app` while signed out and land on `/login`.
+Open `/login`, enter email and password (or request a code), and land on `/analytics`. Visit `/analytics` while signed out and land on `/login`.
 
 ## Driving it with verify:flow
 

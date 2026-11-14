@@ -1,6 +1,6 @@
 # Sign-up, email code and onboarding
 
-A new visitor creates an account with email and password, proves the email with a 6-digit code, and completes three onboarding steps (About you, Brand, Connect) before reaching `/app`.
+A new visitor creates an account with email and password, proves the email with a 6-digit code, and completes three onboarding steps (About you, Brand, Connect) before reaching `/analytics`.
 
 ## Sub-features
 
@@ -11,7 +11,7 @@ A new visitor creates an account with email and password, proves the email with 
 
 ## How to get to it (user POV)
 
-Open `/`, choose sign up, fill in name, email and password, enter the emailed code, answer About you, name the brand, connect a TikTok account, and press Continue. You land on `/app`.
+Open `/`, choose sign up, fill in name, email and password, enter the emailed code, answer About you, name the brand, connect a TikTok account, and press Continue. You land on `/analytics`.
 
 ## Driving it with verify:flow
 

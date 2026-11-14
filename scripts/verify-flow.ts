@@ -128,7 +128,7 @@ async function main() {
   const landing = await statusAndLocation('/')
   expectEqual('landing renders', landing.status, 200)
   expectEqual('landing has Sign up CTA', landing.body.includes('href="/signup"'), true)
-  expectEqual('anonymous /app redirects to /login', (await statusAndLocation('/app')).location, '/login')
+  expectEqual('anonymous /analytics redirects to /login', (await statusAndLocation('/analytics')).location, '/login')
   expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
   const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
     method: 'POST',
@@ -209,7 +209,7 @@ async function main() {
     await page.getByRole('button', { name: 'Create account' }).click()
     await page.waitForURL(`${BASE}/onboarding/you`)
     ok('new user lands on /onboarding/you after entering the code')
-    expectEqual('unfinished user is sent from /app to step 1', await landedOn(page, '/app'), '/onboarding/you')
+    expectEqual('unfinished user is sent from /analytics to step 1', await landedOn(page, '/analytics'), '/onboarding/you')
     expectEqual('unfinished user is sent from /login to step 1', await landedOn(page, '/login'), '/onboarding/you')
     expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/you')
 
@@ -440,9 +440,29 @@ async function main() {
     )
 
     await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL(`${BASE}/app`)
-    await page.getByText(`Welcome, ${user.name}`).waitFor()
-    ok('finishing onboarding lands on /app with the saved name')
+    await page.waitForURL(`${BASE}/analytics`)
+    await page.getByRole('heading', { name: 'Analytics' }).waitFor()
+    await page.getByText(`${user.name} Studio`).waitFor()
+    ok('finishing onboarding lands on /analytics for the brand')
+    expectEqual(
+      'the analytics page lists every connected account with its newest posts, 24 at most',
+      await page.getByRole('region').evaluateAll((sections) =>
+        sections.map((s) => `${s.getAttribute('aria-label')}:${s.querySelectorAll('li').length}`).join(','),
+      ),
+      "TikTok @dana.kim:24,TikTok @dana.cooks:3,Instagram @dana.studio:24,Instagram @dana.makes:3,Facebook Dana's Bakery:4",
+    )
+    const covers = await page.locator('main li img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')!))
+    const coverStatuses = await Promise.all(covers.map((src) => page.request.get(`${BASE}${src}`).then((r) => r.status())))
+    expectEqual(
+      'every post cover on the page is served from R2 to its owner',
+      covers.length > 0 && coverStatuses.every((s) => s === 200),
+      true,
+    )
+    expectEqual(
+      'a cover is not served without a session',
+      (await fetch(`${BASE}${covers[0]}`)).status,
+      404,
+    )
     const row = d1Profile(user.email)
     expectEqual(
       'D1 profile and brand rows persisted with the completion flag',
@@ -457,12 +477,12 @@ async function main() {
         brands: `${user.name} Studio`,
       }),
     )
-    expectEqual('finished user is sent from /onboarding to /app', await landedOn(page, '/onboarding'), '/app')
-    expectEqual('finished user is sent from /signup to /app', await landedOn(page, '/signup'), '/app')
+    expectEqual('finished user is sent from /onboarding to /analytics', await landedOn(page, '/onboarding'), '/analytics')
+    expectEqual('finished user is sent from /signup to /analytics', await landedOn(page, '/signup'), '/analytics')
 
     console.log('\nReturning user')
     await logOut(page)
-    expectEqual('after log out, /app redirects to /login', await landedOn(page, '/app'), '/login')
+    expectEqual('after log out, /analytics redirects to /login', await landedOn(page, '/analytics'), '/login')
 
     await page.getByRole('button', { name: 'Email me a login code instead' }).click()
     await page.getByLabel('Email').fill(user.email)
@@ -472,16 +492,16 @@ async function main() {
     ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
     await page.getByLabel('Code').fill(signInCode)
     await page.getByRole('button', { name: 'Log in' }).click()
-    await page.waitForURL(`${BASE}/app`)
-    ok('email-code login sends a finished user straight to /app')
+    await page.waitForURL(`${BASE}/analytics`)
+    ok('email-code login sends a finished user straight to /analytics')
 
     await logOut(page)
     await page.goto(`${BASE}/login`)
     await page.getByLabel('Email').fill(user.email)
     await page.getByLabel('Password').fill(user.password)
     await submitWhenTurnstileReady(page, 'Log in')
-    await page.waitForURL(`${BASE}/app`)
-    ok('password login sends a finished user straight to /app')
+    await page.waitForURL(`${BASE}/analytics`)
+    ok('password login sends a finished user straight to /analytics')
     await logOut(page)
 
     console.log('\nSigning up again cannot replace an existing password')
@@ -493,8 +513,8 @@ async function main() {
     const repeatCode = await codeSentTo(user.email, 'Your sign-in code', since)
     await page.getByLabel('Code').fill(repeatCode)
     await page.getByRole('button', { name: 'Create account' }).click()
-    await page.waitForURL(`${BASE}/app`)
-    ok('existing user who signs up again is just signed in (lands on /app)')
+    await page.waitForURL(`${BASE}/analytics`)
+    ok('existing user who signs up again is just signed in (lands on /analytics)')
     await logOut(page)
     await page.goto(`${BASE}/login`)
     await page.getByLabel('Email').fill(user.email)
@@ -504,7 +524,7 @@ async function main() {
     ok('the second sign-up password was not attached (login rejected)')
     await page.getByLabel('Password').fill(user.password)
     await submitWhenTurnstileReady(page, 'Log in')
-    await page.waitForURL(`${BASE}/app`)
+    await page.waitForURL(`${BASE}/analytics`)
     ok('the original password still works')
   } finally {
     await browser.close()

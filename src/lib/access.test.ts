@@ -9,8 +9,8 @@ describe('redirectFor', () => {
     ['needs-onboarding', 'guest-only', '/onboarding'],
     ['needs-onboarding', 'onboarding', null],
     ['needs-onboarding', 'app', '/onboarding'],
-    ['ready', 'guest-only', '/app'],
-    ['ready', 'onboarding', '/app'],
+    ['ready', 'guest-only', '/analytics'],
+    ['ready', 'onboarding', '/analytics'],
     ['ready', 'app', null],
   ]
 
