@@ -9,7 +9,7 @@ type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: st
 
 const NAV: readonly NavItem[] = [
   { label: 'Analytics', to: '/analytics' },
-  { label: 'Publish', soon: true },
+  { label: 'Publish', to: '/publish' },
 ]
 
 export const Route = createFileRoute('/_app')({

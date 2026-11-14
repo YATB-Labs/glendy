@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
+import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
@@ -27,7 +28,9 @@ import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
+import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
+import { Route as ApiMediaMediaIdPartsPartNumberRouteImport } from './routes/api/media/$mediaId.parts.$partNumber'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -50,6 +53,11 @@ const OnboardingRouteRoute = OnboardingRouteRouteImport.update({
 const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPublishRoute = AppPublishRouteImport.update({
+  id: '/publish',
+  path: '/publish',
   getParentRoute: () => AppRoute,
 } as any)
 const GuestLoginRoute = GuestLoginRouteImport.update({
@@ -118,16 +126,28 @@ const ApiAuthTiktokCallbackRoute = ApiAuthTiktokCallbackRouteImport.update({
   path: '/callback',
   getParentRoute: () => ApiAuthTiktokRoute,
 } as any)
+const ApiMediaMediaIdFileRoute = ApiMediaMediaIdFileRouteImport.update({
+  id: '/api/media/$mediaId/file',
+  path: '/api/media/$mediaId/file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPostsPostIdCoverRoute = ApiPostsPostIdCoverRouteImport.update({
   id: '/api/posts/$postId/cover',
   path: '/api/posts/$postId/cover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMediaMediaIdPartsPartNumberRoute =
+  ApiMediaMediaIdPartsPartNumberRouteImport.update({
+    id: '/api/media/$mediaId/parts/$partNumber',
+    path: '/api/media/$mediaId/parts/$partNumber',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/analytics': typeof AppAnalyticsRoute
+  '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -141,11 +161,14 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analytics': typeof AppAnalyticsRoute
+  '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -159,7 +182,9 @@ export interface FileRoutesByTo {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -168,6 +193,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
   '/_app/analytics': typeof AppAnalyticsRoute
+  '/_app/publish': typeof AppPublishRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -181,7 +207,9 @@ export interface FileRoutesById {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -189,6 +217,7 @@ export interface FileRouteTypes {
     | '/'
     | '/onboarding'
     | '/analytics'
+    | '/publish'
     | '/login'
     | '/signup'
     | '/onboarding/brand'
@@ -202,11 +231,14 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/media/$mediaId/parts/$partNumber'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/analytics'
+    | '/publish'
     | '/login'
     | '/signup'
     | '/onboarding/brand'
@@ -220,7 +252,9 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/media/$mediaId/parts/$partNumber'
   id:
     | '__root__'
     | '/'
@@ -228,6 +262,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/_guest'
     | '/_app/analytics'
+    | '/_app/publish'
     | '/_guest/login'
     | '/_guest/signup'
     | '/onboarding/brand'
@@ -241,7 +276,9 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/media/$mediaId/parts/$partNumber'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -253,7 +290,9 @@ export interface RootRouteChildren {
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
+  ApiMediaMediaIdPartsPartNumberRoute: typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -291,6 +330,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AppAnalyticsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/publish': {
+      id: '/_app/publish'
+      path: '/publish'
+      fullPath: '/publish'
+      preLoaderRoute: typeof AppPublishRouteImport
       parentRoute: typeof AppRoute
     }
     '/_guest/login': {
@@ -384,11 +430,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthTiktokCallbackRouteImport
       parentRoute: typeof ApiAuthTiktokRoute
     }
+    '/api/media/$mediaId/file': {
+      id: '/api/media/$mediaId/file'
+      path: '/api/media/$mediaId/file'
+      fullPath: '/api/media/$mediaId/file'
+      preLoaderRoute: typeof ApiMediaMediaIdFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/posts/$postId/cover': {
       id: '/api/posts/$postId/cover'
       path: '/api/posts/$postId/cover'
       fullPath: '/api/posts/$postId/cover'
       preLoaderRoute: typeof ApiPostsPostIdCoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/media/$mediaId/parts/$partNumber': {
+      id: '/api/media/$mediaId/parts/$partNumber'
+      path: '/api/media/$mediaId/parts/$partNumber'
+      fullPath: '/api/media/$mediaId/parts/$partNumber'
+      preLoaderRoute: typeof ApiMediaMediaIdPartsPartNumberRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -414,10 +474,12 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppPublishRoute: typeof AppPublishRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
+  AppPublishRoute: AppPublishRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -478,7 +540,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
+  ApiMediaMediaIdPartsPartNumberRoute: ApiMediaMediaIdPartsPartNumberRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

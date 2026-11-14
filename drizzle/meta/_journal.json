@@ -43,6 +43,13 @@
       "when": 1794685499912,
       "tag": "0005_meta_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794688518299,
+      "tag": "0006_publishing",
+      "breakpoints": true
     }
   ]
 }

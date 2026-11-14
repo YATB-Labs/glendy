@@ -1,0 +1,35 @@
+// Publishing vocabulary shared by the operations (server) and the publish page (client).
+import type { MEDIA_KINDS, PUBLISH_STATUSES } from '#/server/db/schema'
+
+export type MediaKind = (typeof MEDIA_KINDS)[number]
+export type PublishStatus = (typeof PUBLISH_STATUSES)[number]
+
+/** What a file may be. Images are converted to JPEG in the browser, because Instagram takes only JPEG. */
+export const MEDIA_TYPES = {
+  video: { contentTypes: ['video/mp4', 'video/quicktime'], maxBytes: 1024 ** 3 },
+  image: { contentTypes: ['image/jpeg'], maxBytes: 8 * 1024 ** 2 },
+} as const satisfies Record<MediaKind, { contentTypes: readonly string[]; maxBytes: number }>
+
+export const MEDIA_CONTENT_TYPES = [...MEDIA_TYPES.video.contentTypes, ...MEDIA_TYPES.image.contentTypes] as const
+export type MediaContentType = (typeof MEDIA_CONTENT_TYPES)[number]
+
+export const mediaKindOf = (contentType: MediaContentType): MediaKind =>
+  (MEDIA_TYPES.image.contentTypes as readonly string[]).includes(contentType) ? 'image' : 'video'
+
+export const PUBLISH_ERRORS = [
+  'not_found',
+  'media_not_ready',
+  'unsupported_media',
+  'invalid_settings',
+  'missing_scope',
+  'needs_reauth',
+  'rate_limited',
+  'platform_unavailable',
+  'platform_rejected',
+  'timed_out',
+  'unknown',
+] as const
+export type PublishError = (typeof PUBLISH_ERRORS)[number]
+
+/** Statuses after which the job never changes again. */
+export const FINAL_STATUSES: ReadonlySet<PublishStatus> = new Set(['published', 'failed', 'unconfirmed'])

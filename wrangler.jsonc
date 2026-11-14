@@ -32,7 +32,10 @@
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
 	"send_email": [{ "name": "EMAIL" }],
-	"workflows": [{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" }],
+	"workflows": [
+		{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" },
+		{ "name": "glendy-publish", "binding": "PUBLISH", "class_name": "PublishWorkflow" }
+	],
 	"ratelimits": [
 		{
 			"name": "AUTH_LIMITER",
