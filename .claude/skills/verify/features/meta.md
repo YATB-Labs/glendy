@@ -1,0 +1,34 @@
+# Instagram and Facebook Page connect (Meta)
+
+On the Connect step, a user connects Instagram professional accounts and Facebook Pages through the Glendy Meta app's Facebook Login for Business: Meta's Instagram API with Unified Login for Instagram, and a Pages configuration for Facebook. One login can share several accounts; each becomes its own connection. Posts aren't imported yet.
+
+## Sub-features
+
+- Operations in `src/server/social/connect.ts`: `startConnect(actor, input)` returns the URL to open, `completeConnect(actor, input)` exchanges the code and saves every shared account. `connect-flow.ts` is the browser adapter behind `/api/auth/{instagram,facebook}` and their `/callback` routes.
+- `src/server/social/meta.ts`: the login URL with each card's `config_id` (`META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` in `wrangler.jsonc`), the code exchange for a system user token that never expires, `/me/assigned_instagram_accounts` plus `/{ig-id}` for Instagram, `/me/accounts` for Pages.
+- Instagram account ids exceed `Number.MAX_SAFE_INTEGER`; the client quotes numeric ids before parsing.
+- Messages on the card: connected (several names joined), cancelled, nothing shared (`no_accounts`), already connected, expired.
+
+## Driving it with verify:flow (fake Meta)
+
+`npm run verify:flow` starts `scripts/fake-meta.ts` on port 3102 and needs `META_AUTH_ORIGIN` at `http://localhost:3102`, as `.dev.vars.example` sets. The fake offers Pages for the configuration id `fake-pages-config` and Instagram accounts (`@dana.studio`, `@dana.makes`, both with 17-digit ids) for any other. Look for the `✓` lines under "Connecting Instagram and Facebook Pages".
+
+## Driving it against real Meta (manual, needs the human)
+
+1. **App role.** In Development mode only people with a role on the Glendy Meta app (App roles → Roles) can connect. Facebook sign-in works for an admin. Instagram sign-in needs the account added as an Instagram Tester and the invite accepted (instagram.com → Settings → Apps and websites → Tester Invites).
+2. **The app's setup.** Both configurations exist under Facebook Login for Business → Configurations, and `https://dev.glendy.ai/api/auth/{instagram,facebook}/callback` are in its Valid OAuth Redirect URIs.
+3. **Start the app.** `npm run env:pull` (Infisical `dev` holds the tunnel URL and the Glendy app's `META_APP_ID` and `META_APP_SECRET`), `npm run dev`, and `cloudflared tunnel --config ~/.cloudflared/glendy-dev.yml run`. Sign in at `https://dev.glendy.ai` and open `/onboarding/connect`. A finished user is sent to `/app`; for a local retest, set `profile.onboarding_completed_at` back to null.
+4. **Connect.** The human clicks "+ Add an Instagram account" or "+ Add a Facebook Page", signs in to Meta (password and 2FA are theirs), and picks the **business portfolio that already owns the asset**. If Meta says the account "is not in this portfolio … it will be shared", the portfolio is the wrong one: continuing adds the asset to it. Instagram sign-in opens in a popup.
+5. **Prove it in D1.** It's done when the card says "… is connected." Check the saved rows:
+
+```sh
+npx wrangler d1 execute DB --local --json --command "select a.platform, a.platform_account_id, a.handle, a.display_name, a.follower_count, c.status, c.scopes, t.access_expires_at, t.refresh_token from social_account a join social_connection c on c.social_account_id = a.id join connection_token t on t.connection_id = c.id where a.platform in ('instagram','facebook')"
+```
+
+Expect the full 17-digit Instagram id, `status = active`, the configuration's permissions in `scopes`, and a null `access_expires_at` and `refresh_token`. To test a fresh connect again, delete the hub row: `delete from social_account where platform = 'facebook' and platform_account_id = '<id>'`.
+
+## Gotchas
+
+- Meta's dialog may answer "<business> cannot onboard customers at this time" once and work on retry. Retry before changing the configuration.
+- A Pages configuration can't be "Instagram Login Compatible", so the Facebook card only offers Facebook sign-in.
+- Meta records each shared asset under the chosen portfolio; remove a test connection from Meta under Business Settings → Integrations.

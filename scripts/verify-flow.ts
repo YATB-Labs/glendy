@@ -6,6 +6,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
+import { FAKE_META_PORT, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
@@ -17,7 +18,11 @@ const PORT = new URL(authUrl).port || '80'
 if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
   throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
 }
+if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
+  throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
+}
 const fakeTiktok = await startFakeTiktok()
+const fakeMeta = await startFakeMeta()
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
@@ -336,6 +341,65 @@ async function main() {
       2,
     )
 
+    console.log('\nConnecting Instagram and Facebook Pages (fake Meta server)')
+    async function connectMeta(card: string, link: string, choose: (fake: Page) => Promise<void>) {
+      await page.getByRole('region', { name: card }).getByRole('link', { name: link }).click()
+      await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+      await choose(page)
+      await page.waitForURL(backOnConnect)
+    }
+    const instagram = page.getByRole('region', { name: 'Instagram' })
+    const facebook = page.getByRole('region', { name: 'Facebook' })
+    await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Cancel' }).click())
+    await instagram.getByText('No problem. You can connect Instagram anytime.').waitFor()
+    ok('cancelling on Meta shows the neutral message')
+    await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
+    await instagram.getByText(/No Instagram account was shared/).waitFor()
+    ok('a login that shares no Instagram account says so')
+    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+      await fake.getByLabel('@dana.studio').check()
+      await fake.getByLabel('@dana.makes').check()
+      await fake.getByRole('button', { name: 'Continue' }).click()
+    })
+    await instagram.getByText('@dana.studio and @dana.makes are connected.').waitFor()
+    await instagram.getByText('12.3K followers').waitFor()
+    ok('one Meta login connects both shared Instagram accounts')
+    const igRows = d1Rows(
+      `select a.platform_account_id as id, a.handle, c.status, c.scopes, substr(t.access_token, 1, 3) as access,
+         t.access_expires_at as expires, t.refresh_token as refresh
+       from social_account a join social_connection c on c.social_account_id = a.id join connection_token t on t.connection_id = c.id
+       join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.platform = 'instagram'
+       order by a.handle desc`,
+    )
+    expectEqual(
+      'D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token',
+      JSON.stringify(igRows),
+      JSON.stringify(
+        [
+          ['17841400123456789', 'dana.studio'],
+          ['17841400123456790', 'dana.makes'],
+        ].map(([id, handle]) => ({
+          id,
+          handle,
+          status: 'active',
+          scopes: 'instagram_basic instagram_manage_messages instagram_content_publish instagram_manage_insights',
+          access: 'v1.',
+          expires: null,
+          refresh: null,
+        })),
+      ),
+    )
+    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+      await fake.getByLabel('@dana.studio').check()
+      await fake.getByRole('button', { name: 'Continue' }).click()
+    })
+    await instagram.getByText('@dana.studio is already connected to this brand.').waitFor()
+    ok('sharing the same Instagram account again keeps one connection')
+    await connectMeta('Facebook', '+ Add a Facebook Page', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
+    await facebook.getByText("Dana's Bakery is connected.").waitFor()
+    await facebook.getByText('5.4K followers').waitFor()
+    ok('connecting a Facebook Page lists it with its follower count')
+
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/app`)
     await page.getByText(`Welcome, ${user.name}`).waitFor()
@@ -431,5 +495,6 @@ main()
   })
   .finally(() => {
     fakeTiktok.close()
+    fakeMeta.close()
     if (server.pid) process.kill(-server.pid, 'SIGTERM')
   })

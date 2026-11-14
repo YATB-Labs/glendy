@@ -129,18 +129,11 @@ describe('getAccessToken', () => {
     expect(await getAccessToken(account, vi.fn())).toBe('act.later')
   })
 
-  it('treats a Facebook Page token with no expiry as always fresh', async () => {
-    setUp('facebook')
-    await storeTokens(c1, { ...tokens('page.token', null), refreshToken: null, refreshExpiresAt: null })
-    expect(await getAccessToken(account, vi.fn())).toBe('page.token')
-  })
-
-  it('refreshes an Instagram token once it is a week old, even far from expiry', async () => {
-    setUp('instagram')
-    const ig = { ...tokens('ig.old', 50 * DAY), refreshToken: null, refreshExpiresAt: null }
-    await storeTokens(c1, ig, new Date(Date.now() - 8 * DAY))
-    const refresh = vi.fn(async () => ({ ...ig, accessToken: 'ig.new' }))
-    expect(await getAccessToken(account, refresh)).toBe('ig.new')
-    expect(refresh).toHaveBeenCalledTimes(1)
+  it.each(['facebook', 'instagram'] as const)('never refreshes a %s system user token, which has no expiry', async (platform) => {
+    setUp(platform)
+    await storeTokens(c1, { ...tokens('suat', null), refreshToken: null, refreshExpiresAt: null }, new Date(Date.now() - 400 * DAY))
+    const refresh = vi.fn()
+    expect(await getAccessToken(account, refresh)).toBe('suat')
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

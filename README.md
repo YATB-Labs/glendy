@@ -62,6 +62,7 @@ infisical login                       # once; brew install infisical/get-cli/inf
 npm run env:pull                      # writes .dev.vars from Infisical dev
 npm run db:migrate:local              # creates the local D1 database under .wrangler/
 npm run fake:tiktok                   # fake TikTok on :3101, for connecting accounts locally
+npm run fake:meta                     # fake Meta (Instagram and Facebook Pages) on :3102
 npm run dev                           # http://localhost:3000
 ```
 
@@ -82,7 +83,7 @@ npm run check          # typecheck, lint, unit tests, production build
 npm run verify:flow    # end-to-end proof of the whole flow (see below)
 ```
 
-`npm run verify:flow` starts its own dev server on the `BETTER_AUTH_URL` port (stop `npm run dev` first) and drives your installed Google Chrome headlessly through `playwright-core`. It reads each emailed code from the `EMAIL` binding's local log and checks D1 rows with `wrangler d1 execute`. It also starts the fake TikTok server (`scripts/fake-tiktok.ts`), which the `TIKTOK_*` values in `.dev.vars.example` point at. It runs 58 checks, including that connecting an account imports its profile, every post and each post's cover through the `ACCOUNT_SYNC` Workflow. Run it at most once a minute: the code-sending limit is 5 per minute per IP, and a second run inside that window fails with `429 RATE_LIMITED`.
+`npm run verify:flow` starts its own dev server on the `BETTER_AUTH_URL` port (stop `npm run dev` first) and drives your installed Google Chrome headlessly through `playwright-core`. It reads each emailed code from the `EMAIL` binding's local log and checks D1 rows with `wrangler d1 execute`. It also starts the fake TikTok server (`scripts/fake-tiktok.ts`), which the `TIKTOK_*` values in `.dev.vars.example` point at. It runs 64 checks, including Instagram and Facebook Page connect against the fake Meta server, and that connecting a TikTok account imports its profile, every post and each post's cover through the `ACCOUNT_SYNC` Workflow. Run it at most once a minute: the code-sending limit is 5 per minute per IP, and a second run inside that window fails with `429 RATE_LIMITED`.
 
 - Guards redirect correctly for each kind of viewer.
 - Sign-up, the emailed code, and all three onboarding steps (About you, Brand, Connect) work end to end. A reload resumes on the right step, a later step can't be opened early, and Back keeps the saved answers. The profile and brand rows are checked in D1.
@@ -108,11 +109,12 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `TURNSTILE_SITE_KEY` | Yes | Turnstile widget site key (public) |
 | `TURNSTILE_SECRET_KEY` | Yes | Turnstile secret key |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client. An empty value hides the Google button. They must stay in `secrets.required`: Wrangler only passes declared names from `.dev.vars` to the Worker. |
-| `META_APP_ID`, `META_APP_SECRET` | Not yet | Meta app. Stored in Infisical, not read by code yet, so not in `secrets.required`. |
+| `META_APP_ID`, `META_APP_SECRET` | Yes | The Glendy Meta app. Instagram accounts and Facebook Pages connect through its Facebook Login for Business (Instagram API with Unified Login). Locally they can be any value: the fake server accepts them. |
 | `TOKEN_ENCRYPTION_KEY` | Yes | Seals social-account OAuth tokens in D1 (AES-256-GCM). `openssl rand -base64 32`. Changing it without rotation makes every stored token unreadable. |
 | `TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The old key, so tokens sealed with it still open. Every refresh re-seals with the current key. Remove it once no token uses the old key. Not in `secrets.required`: add it to Infisical `prod` for the rotation and push it. |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Yes | The TikTok app (Login Kit and Display API). An empty key hides the TikTok card, and onboarding can then finish without a connected account. Locally they can be any value: the fake server accepts them. |
 | `TIKTOK_AUTH_ORIGIN`, `TIKTOK_API_ORIGIN` | `vars` | TikTok's origins, set in `wrangler.jsonc`. `.dev.vars` overrides them to `http://localhost:3101` for the fake TikTok server, because TikTok only redirects to registered https URLs. |
+| `META_AUTH_ORIGIN`, `META_GRAPH_ORIGIN`, `META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` | `vars` | Meta's origins and the two login configurations, set in `wrangler.jsonc`. `.dev.vars` overrides them to the fake Meta server on `http://localhost:3102`. |
 
 ## Deployments
 

@@ -25,7 +25,8 @@
     "env:check": "node scripts/env.ts check",
     "verify:flow": "node scripts/verify-flow.ts",
     "og:image": "node scripts/og-image.ts",
-    "fake:tiktok": "node scripts/fake-tiktok.ts"
+    "fake:tiktok": "node scripts/fake-tiktok.ts",
+    "fake:meta": "node scripts/fake-meta.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.18",

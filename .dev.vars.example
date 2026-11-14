@@ -30,6 +30,12 @@ TIKTOK_CLIENT_SECRET=fake-client-secret
 TIKTOK_AUTH_ORIGIN=http://localhost:3101
 TIKTOK_API_ORIGIN=http://localhost:3101
 
-# Meta (Facebook/Instagram) app. Not read by any code yet, so it is not in wrangler.jsonc secrets.required.
-META_APP_ID=
-META_APP_SECRET=
+# Glendy Meta app: Instagram accounts and Facebook Pages through Facebook Login for Business (Unified Login).
+# Locally these point at the fake Meta server (npm run fake:meta, started by verify:flow). The fake offers Pages
+# for the Pages configuration id below and Instagram accounts for any other.
+META_APP_ID=fake-meta-app
+META_APP_SECRET=fake-meta-secret
+META_AUTH_ORIGIN=http://localhost:3102
+META_GRAPH_ORIGIN=http://localhost:3102
+META_INSTAGRAM_CONFIG_ID=fake-instagram-config
+META_PAGES_CONFIG_ID=fake-pages-config
