@@ -37,7 +37,7 @@ Add moments of whimsy and delight where they fit. Use judgment. A flow does not 
 | --------------- | ---------- | ---------------------------------- |
 | Paper White     | white      | `bg-white` (page background)       |
 | Ink Black       | near-black | `text-zinc-900` (body text)        |
-| Cornflower Blue | `#548CFF`  | the mascot; `brand-*` tokens in UI |
+| Cornflower Blue | `#548CFF`  | `brand-500`                        |
 
 - Use the `brand-*` tokens in `src/styles.css` and Tailwind `zinc` neutrals. Do not hardcode hex values in components.
-- `#548CFF` on white is about 3.2:1 contrast. That is enough for the mascot, large text, and icons, but not for body text or button labels. Use `brand-600` or darker for text and filled buttons.
+- `brand-500` on white is about 3.2:1 contrast. That is enough for borders, focus rings, icons, and large text, but not for body text or button labels. Use `brand-600` or darker for text and filled buttons.
