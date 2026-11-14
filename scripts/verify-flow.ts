@@ -603,6 +603,35 @@ async function main() {
     expectEqual('finished user is sent from /onboarding to /analytics', await landedOn(page, '/onboarding'), '/analytics')
     expectEqual('finished user is sent from /signup to /analytics', await landedOn(page, '/signup'), '/analytics')
 
+    console.log('\nApp sidebar')
+    const nav = page.getByRole('navigation', { name: 'App' })
+    expectEqual(
+      'the sidebar marks Analytics active and Publish locked',
+      await nav.locator('li > *').evaluateAll((items) =>
+        items
+          .map((el) =>
+            el.tagName === 'A' ? `${el.getAttribute('href')} ${el.getAttribute('aria-current') ?? 'idle'}` : `${el.textContent} locked`,
+          )
+          .join(', '),
+      ),
+      '/analytics page, PublishSoon locked',
+    )
+    await page.getByRole('complementary').getByText(user.email).waitFor()
+    ok('the sidebar shows the signed-in account')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await nav.getByRole('link', { name: 'Analytics' }).waitFor()
+    expectEqual(
+      'on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways',
+      await page.evaluate(() => {
+        const bar = document.querySelector('aside')!.getBoundingClientRect()
+        const logOut = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Log out')!.getBoundingClientRect()
+        const nav = document.querySelector('nav[aria-label=App]')!.getBoundingClientRect()
+        return `${bar.top === 0 && bar.width === innerWidth} ${logOut.bottom <= nav.top && nav.bottom <= bar.bottom} ${document.documentElement.scrollWidth <= innerWidth}`
+      }),
+      'true true true',
+    )
+    await page.setViewportSize({ width: 1280, height: 720 })
+
     console.log('\nReturning user')
     await logOut(page)
     expectEqual('after log out, /analytics redirects to /login', await landedOn(page, '/analytics'), '/login')
