@@ -1,0 +1,37 @@
+// Fails when a migration drops a table that other tables reference. drizzle-kit rebuilds a table
+// (create __new_x, copy, DROP TABLE x, rename) to change a CHECK or column type, and on D1 that drop
+// cascade-deletes every child row while the migration still reports success.
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export type Migration = { name: string; sql: string }
+
+const REFERENCES = /REFERENCES\s+[`"]?(\w+)[`"]?/gi
+const DROP_TABLE = /DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?[`"]?(\w+)[`"]?/gi
+
+export function unsafeDrops(migrations: readonly Migration[]): string[] {
+  const referenced = new Set(migrations.flatMap((m) => [...m.sql.matchAll(REFERENCES)].map((r) => r[1])))
+  return migrations.flatMap((m) =>
+    [...m.sql.matchAll(DROP_TABLE)]
+      .map((d) => d[1])
+      .filter((table) => referenced.has(table))
+      .map(
+        (table) =>
+          `${m.name}: drops \`${table}\`, which other tables reference. On D1 that deletes their rows. ` +
+          'Add a column and backfill it instead of rebuilding the table.',
+      ),
+  )
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dir = join(import.meta.dirname, '..', 'drizzle')
+  const migrations = readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .map((name) => ({ name, sql: readFileSync(join(dir, name), 'utf8') }))
+  const problems = unsafeDrops(migrations)
+  for (const p of problems) console.error(p)
+  if (problems.length > 0) process.exit(1)
+  console.log("check-migrations: no migration rebuilds a referenced table")
+}
