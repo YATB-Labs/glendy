@@ -5,7 +5,7 @@ import { db } from './db/client'
 import { brand, profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
 import { requireVerifiedUser } from './session'
 import { listLiveConnections } from './social/connections'
-import { tiktokConfigured } from './social/tiktok'
+import { connectablePlatforms } from './social/connect'
 import type { Platform } from './social/types'
 
 function firstBrand(userId: string) {
@@ -81,7 +81,7 @@ export const saveBrandName = createServerFn({ method: 'POST' })
 
 /** Platforms whose app credentials are set. A platform without them has no connect card. */
 function enabledPlatforms(): Platform[] {
-  return tiktokConfigured() ? ['tiktok'] : []
+  return connectablePlatforms()
 }
 
 /** The connect step: the brand, the platforms that can be connected, and what is connected so far. */

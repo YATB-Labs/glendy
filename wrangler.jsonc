@@ -20,10 +20,15 @@
 			"migrations_dir": "drizzle"
 		}
 	],
-	// Overridden in .dev.vars to point at scripts/fake-tiktok.ts: TikTok won't redirect to localhost.
+	// Overridden in .dev.vars to point at scripts/fake-tiktok.ts and scripts/fake-meta.ts: neither platform redirects to localhost.
 	"vars": {
 		"TIKTOK_AUTH_ORIGIN": "https://www.tiktok.com",
-		"TIKTOK_API_ORIGIN": "https://open.tiktokapis.com"
+		"TIKTOK_API_ORIGIN": "https://open.tiktokapis.com",
+		"META_AUTH_ORIGIN": "https://www.facebook.com",
+		"META_GRAPH_ORIGIN": "https://graph.facebook.com",
+		// Facebook Login for Business configurations in the Glendy Meta app. Not secrets.
+		"META_INSTAGRAM_CONFIG_ID": "29104111085865103",
+		"META_PAGES_CONFIG_ID": "2085548838749913"
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
 	"send_email": [{ "name": "EMAIL" }],
@@ -51,7 +56,9 @@
 			"GOOGLE_CLIENT_SECRET",
 			"TOKEN_ENCRYPTION_KEY",
 			"TIKTOK_CLIENT_KEY",
-			"TIKTOK_CLIENT_SECRET"
+			"TIKTOK_CLIENT_SECRET",
+			"META_APP_ID",
+			"META_APP_SECRET"
 		]
 	}
 }

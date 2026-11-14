@@ -20,7 +20,11 @@ import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
 import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
+import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
+import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -77,11 +81,32 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthFacebookRoute = ApiAuthFacebookRouteImport.update({
+  id: '/api/auth/facebook',
+  path: '/api/auth/facebook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthInstagramRoute = ApiAuthInstagramRouteImport.update({
+  id: '/api/auth/instagram',
+  path: '/api/auth/instagram',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
   id: '/api/auth/tiktok',
   path: '/api/auth/tiktok',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthFacebookCallbackRoute = ApiAuthFacebookCallbackRouteImport.update({
+  id: '/callback',
+  path: '/callback',
+  getParentRoute: () => ApiAuthFacebookRoute,
+} as any)
+const ApiAuthInstagramCallbackRoute =
+  ApiAuthInstagramCallbackRouteImport.update({
+    id: '/callback',
+    path: '/callback',
+    getParentRoute: () => ApiAuthInstagramRoute,
+  } as any)
 const ApiAuthTiktokCallbackRoute = ApiAuthTiktokCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
@@ -99,7 +124,11 @@ export interface FileRoutesByFullPath {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
+  '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
+  '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
 }
 export interface FileRoutesByTo {
@@ -112,7 +141,11 @@ export interface FileRoutesByTo {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
+  '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
+  '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
 }
 export interface FileRoutesById {
@@ -128,7 +161,11 @@ export interface FileRoutesById {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
+  '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
+  '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
 }
 export interface FileRouteTypes {
@@ -144,7 +181,11 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding/'
     | '/api/auth/$'
+    | '/api/auth/facebook'
+    | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/auth/facebook/callback'
+    | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -157,7 +198,11 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding'
     | '/api/auth/$'
+    | '/api/auth/facebook'
+    | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/auth/facebook/callback'
+    | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
   id:
     | '__root__'
@@ -172,7 +217,11 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding/'
     | '/api/auth/$'
+    | '/api/auth/facebook'
+    | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/auth/facebook/callback'
+    | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
   fileRoutesById: FileRoutesById
 }
@@ -182,6 +231,8 @@ export interface RootRouteChildren {
   GuestRoute: typeof GuestRouteWithChildren
   AppRoute: typeof AppRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
+  ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
 }
 
@@ -264,12 +315,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/facebook': {
+      id: '/api/auth/facebook'
+      path: '/api/auth/facebook'
+      fullPath: '/api/auth/facebook'
+      preLoaderRoute: typeof ApiAuthFacebookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/instagram': {
+      id: '/api/auth/instagram'
+      path: '/api/auth/instagram'
+      fullPath: '/api/auth/instagram'
+      preLoaderRoute: typeof ApiAuthInstagramRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/tiktok': {
       id: '/api/auth/tiktok'
       path: '/api/auth/tiktok'
       fullPath: '/api/auth/tiktok'
       preLoaderRoute: typeof ApiAuthTiktokRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/facebook/callback': {
+      id: '/api/auth/facebook/callback'
+      path: '/callback'
+      fullPath: '/api/auth/facebook/callback'
+      preLoaderRoute: typeof ApiAuthFacebookCallbackRouteImport
+      parentRoute: typeof ApiAuthFacebookRoute
+    }
+    '/api/auth/instagram/callback': {
+      id: '/api/auth/instagram/callback'
+      path: '/callback'
+      fullPath: '/api/auth/instagram/callback'
+      preLoaderRoute: typeof ApiAuthInstagramCallbackRouteImport
+      parentRoute: typeof ApiAuthInstagramRoute
     }
     '/api/auth/tiktok/callback': {
       id: '/api/auth/tiktok/callback'
@@ -311,6 +390,29 @@ const GuestRouteChildren: GuestRouteChildren = {
 
 const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
 
+interface ApiAuthFacebookRouteChildren {
+  ApiAuthFacebookCallbackRoute: typeof ApiAuthFacebookCallbackRoute
+}
+
+const ApiAuthFacebookRouteChildren: ApiAuthFacebookRouteChildren = {
+  ApiAuthFacebookCallbackRoute: ApiAuthFacebookCallbackRoute,
+}
+
+const ApiAuthFacebookRouteWithChildren = ApiAuthFacebookRoute._addFileChildren(
+  ApiAuthFacebookRouteChildren,
+)
+
+interface ApiAuthInstagramRouteChildren {
+  ApiAuthInstagramCallbackRoute: typeof ApiAuthInstagramCallbackRoute
+}
+
+const ApiAuthInstagramRouteChildren: ApiAuthInstagramRouteChildren = {
+  ApiAuthInstagramCallbackRoute: ApiAuthInstagramCallbackRoute,
+}
+
+const ApiAuthInstagramRouteWithChildren =
+  ApiAuthInstagramRoute._addFileChildren(ApiAuthInstagramRouteChildren)
+
 interface ApiAuthTiktokRouteChildren {
   ApiAuthTiktokCallbackRoute: typeof ApiAuthTiktokCallbackRoute
 }
@@ -329,6 +431,8 @@ const rootRouteChildren: RootRouteChildren = {
   GuestRoute: GuestRouteWithChildren,
   AppRoute: AppRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
+  ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
 }
 export const routeTree = rootRouteImport

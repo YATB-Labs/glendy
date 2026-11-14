@@ -3,6 +3,22 @@ import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
 
 const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
+const ADD: Record<Platform, string> = {
+  tiktok: '+ Add a TikTok account',
+  instagram: '+ Add an Instagram account',
+  facebook: '+ Add a Facebook Page',
+}
+const NO_ACCOUNTS: Record<Platform, string> = {
+  tiktok: "TikTok didn't share an account. Try again.",
+  instagram:
+    "No Instagram account was shared. Connect again and pick your account. Only Creator or Business accounts show up; switch in Instagram under Settings → Account type and tools.",
+  facebook: 'No Facebook Page was shared. Connect again and pick at least one Page.',
+}
+const MISSING_SCOPE: Record<Platform, string> = {
+  tiktok: "Glendy needs to see your public videos. Connect again and leave 'Access your public videos' on.",
+  instagram: 'Glendy needs your profile and insights. Connect again and allow every permission Instagram asks for.',
+  facebook: 'Glendy needs your Page and its engagement. Connect again and allow every permission Facebook asks for.',
+}
 
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]
 
@@ -26,20 +42,27 @@ export function parseConnectReturn(search: Record<string, unknown>): ConnectRetu
 
 function message(platform: Platform, result: ConnectReturn): { tone: 'good' | 'neutral' | 'bad'; text: string } | null {
   const label = LABEL[platform]
-  const handle = result.handle ? `@${result.handle}` : 'That account'
-  if (result.connected !== undefined) return { tone: 'good', text: `@${result.connected} is connected.` }
+  const name = (list: string) => {
+    const names = list.split(',').map((n) => (platform === 'facebook' ? n : `@${n}`))
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  }
+  const plural = (list: string) => (list.includes(',') ? 'are' : 'is')
+  if (result.connected !== undefined) {
+    return { tone: 'good', text: `${name(result.connected)} ${plural(result.connected)} connected.` }
+  }
   switch (result.error) {
     case undefined:
       return null
     case 'denied':
       return { tone: 'neutral', text: `No problem. You can connect ${label} anytime.` }
     case 'already_connected':
-      return { tone: 'neutral', text: `${handle} is already connected to this brand.` }
+      return result.handle
+        ? { tone: 'neutral', text: `${name(result.handle)} ${plural(result.handle)} already connected to this brand.` }
+        : { tone: 'neutral', text: 'That account is already connected to this brand.' }
     case 'missing_scope':
-      return {
-        tone: 'bad',
-        text: "Glendy needs to see your public videos. Connect again and leave 'Access your public videos' on.",
-      }
+      return { tone: 'bad', text: MISSING_SCOPE[platform] }
+    case 'no_accounts':
+      return { tone: 'bad', text: NO_ACCOUNTS[platform] }
     case 'expired':
       return { tone: 'bad', text: 'That connection attempt expired. Try again.' }
     case 'platform_unavailable':
@@ -110,7 +133,7 @@ export function ConnectCard({
         href={start}
         className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg border border-zinc-300 px-4 text-sm font-medium text-zinc-900 hover:bg-zinc-50"
       >
-        + Add a {label} account
+        {ADD[platform]}
       </a>
     </section>
   )

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, routing guards, TikTok connect or sync, brand assets or head tags, `.dev.vars` handling, or `scripts/env.ts`.
+description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, routing guards, TikTok or Meta connect, TikTok sync, brand assets or head tags, `.dev.vars` handling, or `scripts/env.ts`.
 ---
 
 # Verify Glendy
@@ -50,8 +50,9 @@ infisical --version                                   # only for env:pull and en
 
 ## Drive
 
-- **Web flow:** `npm run verify:flow`. It runs 58 checks: guards, brand head tags and static assets, sign-up with the emailed code, the About you, Brand and Connect steps, TikTok connect against the fake server with the background import and covers in local R2, both login methods, the password-replacement block, Turnstile, CSRF and the rate limit. It reads each emailed code from the dev server log and checks D1 and R2 with `wrangler`. Pass looks like `PASS: 58 checks` and exit 0. Run it at most once a minute (the code-send limit).
+- **Web flow:** `npm run verify:flow`. It runs 64 checks: guards, brand head tags and static assets, sign-up with the emailed code, the About you, Brand and Connect steps, TikTok connect against the fake server with the background import and covers in local R2, Instagram and Facebook Page connect against the fake Meta server (cancel, nothing shared, two accounts in one login, the 17-digit Instagram id kept intact), both login methods, the password-replacement block, Turnstile, CSRF and the rate limit. It reads each emailed code from the dev server log and checks D1 and R2 with `wrangler`. Pass looks like `PASS: 64 checks` and exit 0. Run it at most once a minute (the code-send limit).
 - **Live TikTok:** manual, with the human. Follow the prerequisites in `features/tiktok.md` in order before connecting a real account.
+- **Live Meta (Instagram, Facebook Pages):** manual, with the human. Follow `features/meta.md`.
 - **Env CLI:** see `features/env-cli.md`. The safe journeys are `env:pull`, `env:pull:prod` up to its prompt, `env:push:prod -- --dry-run`, and `env:check`.
 
 ## Evidence

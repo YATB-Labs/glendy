@@ -1,0 +1,150 @@
+// Connecting a social account (docs/design/creator-profile-onboarding.md 4.2): the operations behind every
+// connect client. No Request, cookies or redirects here; the browser adapter is connect-flow.ts.
+import { env } from 'cloudflare:workers'
+import { z } from 'zod'
+import type { ConnectError } from '#/lib/connect'
+import { requireBrand } from '#/server/brands'
+import { OAUTH_RETURN_TOS } from '#/server/db/schema'
+import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
+import { META_SCOPES, metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
+import { TIKTOK_SCOPES, tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
+import { PlatformError, type Grant, type PlatformProfile, type SocialAccountId } from './types'
+
+/** What connecting needs from a platform that sends an authorization code back to a callback URL. */
+type CodeFlowClient = {
+  scopes: readonly string[]
+  configured: () => boolean
+  authorizeUrl: (state: string, redirectUri: string) => URL
+  exchangeCode: (code: string, redirectUri: string) => Promise<Grant>
+  /** The accounts this grant covers. TikTok is always one; a Meta login can share several. */
+  accounts: (accessToken: string) => Promise<PlatformProfile[]>
+  /** Whether a connect starts the background import. Meta posts arrive with their sync (plan PR 8). */
+  imports: boolean
+}
+
+export const CODE_FLOW = {
+  tiktok: {
+    scopes: TIKTOK_SCOPES,
+    configured: tiktokConfigured,
+    authorizeUrl: tiktokAuthorizeUrl,
+    exchangeCode: tiktokExchangeCode,
+    accounts: async (token) => [await tiktokProfile(token)],
+    imports: true,
+  },
+  instagram: {
+    scopes: META_SCOPES.instagram,
+    configured: metaConfigured,
+    authorizeUrl: (state, redirectUri) => metaAuthorizeUrl('instagram', state, redirectUri),
+    exchangeCode: metaExchangeCode('instagram'),
+    accounts: metaInstagramAccounts,
+    imports: false,
+  },
+  facebook: {
+    scopes: META_SCOPES.facebook,
+    configured: metaConfigured,
+    authorizeUrl: (state, redirectUri) => metaAuthorizeUrl('facebook', state, redirectUri),
+    exchangeCode: metaExchangeCode('facebook'),
+    accounts: metaPages,
+    imports: false,
+  },
+} satisfies Record<string, CodeFlowClient>
+
+export const CODE_FLOW_PLATFORMS = Object.keys(CODE_FLOW) as [CodeFlowPlatform, ...CodeFlowPlatform[]]
+export type CodeFlowPlatform = keyof typeof CODE_FLOW
+
+/** The platforms whose app credentials are set. A platform without them has no connect card. */
+export const connectablePlatforms = () => CODE_FLOW_PLATFORMS.filter((p) => CODE_FLOW[p].configured())
+
+/** The callback URL registered with each platform. Every client sends the user back to the same one. */
+export const redirectUri = (platform: CodeFlowPlatform) =>
+  new URL(`/api/auth/${platform}/callback`, env.BETTER_AUTH_URL).toString()
+
+export type Actor = { userId: string }
+
+export const startConnectInput = z.object({
+  platform: z.enum(CODE_FLOW_PLATFORMS),
+  brandId: z.string().min(1),
+  returnTo: z.enum(OAUTH_RETURN_TOS).default('onboarding'),
+})
+
+/** Opens a connect attempt. The client sends the user to `authorizeUrl`; the platform returns them to the
+ *  callback with the attempt's `state`, which `completeConnect` takes. */
+export async function startConnect(
+  actor: Actor,
+  input: z.infer<typeof startConnectInput>,
+): Promise<{ ok: true; authorizeUrl: string } | { ok: false; error: 'not_found' | 'rate_limited' }> {
+  const client: CodeFlowClient = CODE_FLOW[input.platform]
+  if (!client.configured()) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  const { success } = await env.AUTH_LIMITER.limit({ key: `${actor.userId}:connect:${input.platform}` })
+  if (!success) return { ok: false, error: 'rate_limited' }
+  const state = await createOAuthState({ userId: actor.userId, ...input })
+  return { ok: true, authorizeUrl: client.authorizeUrl(state, redirectUri(input.platform)).toString() }
+}
+
+export const completeConnectInput = z.object({
+  platform: z.enum(CODE_FLOW_PLATFORMS),
+  state: z.string(),
+  code: z.string().optional(),
+  /** The platform's own error code, when the user cancelled or the platform refused. */
+  error: z.string().optional(),
+})
+
+export type ConnectedAccount = { accountId: SocialAccountId; name: string; outcome: 'connected' | 'already_connected' }
+export type CompleteConnectResult =
+  | { ok: true; returnTo: ReturnTo; accounts: ConnectedAccount[] }
+  | { ok: false; returnTo: ReturnTo; error: ConnectError }
+
+function errorFor(error: unknown): ConnectError {
+  if (!(error instanceof PlatformError)) return 'unknown'
+  if (error.kind === 'transient' || error.kind === 'rate_limited') return 'platform_unavailable'
+  if (error.kind === 'scope_missing') return 'missing_scope'
+  return 'unknown'
+}
+
+/** Imports the profile and every post in the background. The connection is already saved, so a failure here
+ *  is logged and the account still counts as connected. */
+async function startSync(accountId: SocialAccountId) {
+  try {
+    await env.ACCOUNT_SYNC.create({ params: { accountId } })
+  } catch (error) {
+    console.error('Could not start the account sync', String(error))
+  }
+}
+
+/** Finishes a connect attempt: exchanges the code and saves every account the grant covers to the brand the
+ *  attempt was started for. The state is single use, so a retried callback returns `expired`. */
+export async function completeConnect(
+  actor: Actor,
+  input: z.infer<typeof completeConnectInput>,
+): Promise<CompleteConnectResult> {
+  const { platform } = input
+  const client: CodeFlowClient = CODE_FLOW[platform]
+  const row = await consumeOAuthState(input.state)
+  // A missing, expired or replayed state, or one started by another user.
+  if (!row || row.userId !== actor.userId || row.platform !== platform) {
+    return { ok: false, returnTo: 'onboarding', error: 'expired' }
+  }
+  const fail = (error: ConnectError) => ({ ok: false as const, returnTo: row.returnTo, error })
+  if (input.error) return fail(input.error === 'access_denied' ? 'denied' : 'unknown')
+  if (!input.code) return fail('unknown')
+
+  try {
+    const grant = await client.exchangeCode(input.code, redirectUri(platform))
+    // TikTok lets the user untick permissions on the consent screen.
+    if (!client.scopes.every((scope) => grant.scopes.includes(scope))) return fail('missing_scope')
+    const profiles = await client.accounts(grant.tokens.accessToken)
+    if (profiles.length === 0) return fail('no_accounts')
+    const accounts: ConnectedAccount[] = []
+    for (const profile of profiles) {
+      const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant })
+      if (client.imports) await startSync(saved.accountId)
+      accounts.push({ ...saved, name: profile.handle ?? profile.displayName ?? '' })
+    }
+    return { ok: true, returnTo: row.returnTo, accounts }
+  } catch (caught) {
+    const detail = caught instanceof PlatformError ? { kind: caught.kind, ...caught.detail } : String(caught)
+    console.error(`${platform} connect failed`, detail)
+    return fail(errorFor(caught))
+  }
+}

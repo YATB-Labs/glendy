@@ -2,6 +2,7 @@
 export const CONNECT_ERRORS = [
   'denied',
   'missing_scope',
+  'no_accounts',
   'already_connected',
   'expired',
   'platform_unavailable',

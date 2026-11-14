@@ -4,11 +4,11 @@ import { findDrift } from './env-drift.ts'
 const set = (...k: string[]) => new Set(k)
 
 describe('findDrift', () => {
-  it('is clean when every source has the Infisical keys and pending keys are only in Infisical and the example', () => {
-    const all = ['A', 'META_APP_ID']
+  it('is clean when every source has the Infisical keys', () => {
+    const all = ['A', 'B']
     const drift = findDrift(
-      { example: set(...all), dev: set(...all), prod: set(...all), worker: set('A'), required: set('A') },
-      set('META_APP_ID'),
+      { example: set(...all), dev: set(...all), prod: set(...all), worker: set('A', 'B'), required: set('A', 'B') },
+      set(),
     )
     expect(drift.clean).toBe(true)
   })

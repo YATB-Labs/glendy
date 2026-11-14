@@ -9,7 +9,6 @@ import { importKeyring, open, seal, type Keyring } from './seal'
 import { PlatformError, type ConnectionId, type Platform, type SocialAccountId, type TokenSet } from './types'
 
 const MINUTE = 60_000
-const DAY = 24 * 60 * MINUTE
 const LEASE_MS = 30_000
 const LEASE_POLL_MS = 250
 const LEASE_WAIT_MS = 10_000
@@ -53,13 +52,8 @@ function isFresh(platform: Platform, token: StoredToken, now: number) {
   switch (platform) {
     case 'tiktok':
       return token.accessExpiresAt !== null && token.accessExpiresAt.getTime() > now + 5 * MINUTE
+    // Unified Login gives Meta accounts a system user token that never expires.
     case 'instagram':
-      // Refresh weekly so a 60-day token never comes near expiry, even for an account nobody opens.
-      return (
-        token.issuedAt.getTime() > now - 7 * DAY &&
-        token.accessExpiresAt !== null &&
-        token.accessExpiresAt.getTime() > now + DAY
-      )
     case 'facebook':
       return true
   }
