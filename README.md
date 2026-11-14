@@ -82,7 +82,7 @@ npm run check          # typecheck, lint, unit tests, production build
 npm run verify:flow    # end-to-end proof of the whole flow (see below)
 ```
 
-`npm run verify:flow` starts its own dev server on the `BETTER_AUTH_URL` port (stop `npm run dev` first) and drives your installed Google Chrome headlessly through `playwright-core`. It reads each emailed code from the `EMAIL` binding's local log and checks D1 rows with `wrangler d1 execute`. It also starts the fake TikTok server (`scripts/fake-tiktok.ts`), which the `TIKTOK_*` values in `.dev.vars.example` point at. It runs 47 checks. Run it at most once a minute: the code-sending limit is 5 per minute per IP, and a second run inside that window fails with `429 RATE_LIMITED`.
+`npm run verify:flow` starts its own dev server on the `BETTER_AUTH_URL` port (stop `npm run dev` first) and drives your installed Google Chrome headlessly through `playwright-core`. It reads each emailed code from the `EMAIL` binding's local log and checks D1 rows with `wrangler d1 execute`. It also starts the fake TikTok server (`scripts/fake-tiktok.ts`), which the `TIKTOK_*` values in `.dev.vars.example` point at. It runs 48 checks, including that connecting an account imports its profile and every post through the `ACCOUNT_SYNC` Workflow. Run it at most once a minute: the code-sending limit is 5 per minute per IP, and a second run inside that window fails with `429 RATE_LIMITED`.
 
 - Guards redirect correctly for each kind of viewer.
 - Sign-up, the emailed code, and all three onboarding steps (About you, Brand, Connect) work end to end. A reload resumes on the right step, a later step can't be opened early, and Back keeps the saved answers. The profile and brand rows are checked in D1.
@@ -100,6 +100,7 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `DB` | Binding | D1 database `glendy` |
 | `EMAIL` | Binding | Email Service sender |
 | `AUTH_LIMITER`, `OTP_LIMITER` | Binding | Rate limits (30 auth POSTs and 5 code sends per minute, per IP and path) |
+| `ACCOUNT_SYNC` | Binding | Workflow `glendy-account-sync`: imports an account's profile, posts and metrics after it connects |
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions and tokens. `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public origin, such as `https://glendy.example.com` |
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |

@@ -26,6 +26,7 @@
 		"TIKTOK_API_ORIGIN": "https://open.tiktokapis.com"
 	},
 	"send_email": [{ "name": "EMAIL" }],
+	"workflows": [{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" }],
 	"ratelimits": [
 		{
 			"name": "AUTH_LIMITER",

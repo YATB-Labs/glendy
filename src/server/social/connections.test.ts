@@ -20,15 +20,22 @@ const profile = (handle: string): PlatformProfile => ({
   handle,
   displayName: handle,
   avatarUrl: null,
+  bio: null,
+  profileUrl: null,
+  isVerified: false,
   followerCount: 10,
+  followingCount: 1,
+  likesCount: 100,
+  postCount: 3,
 })
 const grant = (scopes: string[]): Grant => ({
   tokens: { accessToken: 'act', accessExpiresAt: new Date(), refreshToken: 'rft', refreshExpiresAt: new Date() },
   scopes,
 })
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
-const connect = (handle: string, scopes = ['video.list']) =>
-  finishConnect({ userId: 'u1', brandId: 'b1', platform: 'tiktok', profile: profile(handle), grant: grant(scopes) })
+const connect = async (handle: string, scopes = ['video.list']) =>
+  (await finishConnect({ userId: 'u1', brandId: 'b1', platform: 'tiktok', profile: profile(handle), grant: grant(scopes) }))
+    .outcome
 
 beforeEach(() => {
   harness.current = migratedDrizzle()

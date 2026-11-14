@@ -7,7 +7,7 @@ import { OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { verifiedUser } from '#/server/session'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
 import { TIKTOK_SCOPES, tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
-import { PlatformError } from './types'
+import { PlatformError, type SocialAccountId } from './types'
 
 const RETURN_PATH: Record<ReturnTo, string> = {
   onboarding: '/onboarding/connect',
@@ -49,6 +49,16 @@ function errorFor(error: unknown): ConnectError {
   return 'unknown'
 }
 
+/** Imports the profile and every post in the background. The connection is already saved, so a failure here
+ *  is logged and the user still sees the account as connected. */
+async function startSync(accountId: SocialAccountId) {
+  try {
+    await env.ACCOUNT_SYNC.create({ params: { accountId } })
+  } catch (error) {
+    console.error('Could not start the account sync', String(error))
+  }
+}
+
 export async function finishTiktokConnect(request: Request) {
   const query = new URL(request.url).searchParams
   const row = await consumeOAuthState(query.get('state') ?? '')
@@ -68,9 +78,16 @@ export async function finishTiktokConnect(request: Request) {
     const grant = await tiktokExchangeCode(code, tiktokRedirectUri())
     if (!grantedAll(grant.scopes)) return back(row.returnTo, { error: 'missing_scope' })
     const profile = await tiktokProfile(grant.tokens.accessToken)
-    const result = await finishConnect({ userId: user.id, brandId: row.brandId, platform: 'tiktok', profile, grant })
+    const { outcome, accountId } = await finishConnect({
+      userId: user.id,
+      brandId: row.brandId,
+      platform: 'tiktok',
+      profile,
+      grant,
+    })
+    await startSync(accountId)
     const handle = profile.handle ?? profile.displayName ?? ''
-    return back(row.returnTo, result === 'connected' ? { connected: handle } : { error: 'already_connected', handle })
+    return back(row.returnTo, outcome === 'connected' ? { connected: handle } : { error: 'already_connected', handle })
   } catch (caught) {
     const detail = caught instanceof PlatformError ? { kind: caught.kind, ...caught.detail } : String(caught)
     console.error('TikTok connect failed', detail)

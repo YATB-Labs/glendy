@@ -3,7 +3,7 @@ import { and, asc, eq, gt, ne } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { oauthState, socialAccount, socialConnection, type OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { tokenUpsert } from './tokens'
-import type { ConnectionId, Grant, Platform, PlatformProfile } from './types'
+import type { ConnectionId, Grant, Platform, PlatformProfile, SocialAccountId } from './types'
 
 const STATE_TTL_MS = 10 * 60_000
 
@@ -24,9 +24,25 @@ export async function consumeOAuthState(state: string) {
   return row ?? null
 }
 
+/** The hub columns a profile fills, minus the platform account id, which never changes. */
+export const profileColumns = (p: PlatformProfile) => ({
+  appUserId: p.appUserId,
+  handle: p.handle,
+  displayName: p.displayName,
+  avatarUrl: p.avatarUrl,
+  bio: p.bio,
+  profileUrl: p.profileUrl,
+  isVerified: p.isVerified,
+  followerCount: p.followerCount,
+  followingCount: p.followingCount,
+  likesCount: p.likesCount,
+  postCount: p.postCount,
+})
+
 /**
  * Saves a successful connect: the hub account (created or refreshed), the brand's connection to it, and its
  * sealed tokens, in one atomic batch. Connecting an account the brand already has live reuses that row.
+ * Returns the hub account's id so the caller can start its sync.
  */
 export async function finishConnect(input: {
   userId: string
@@ -34,7 +50,7 @@ export async function finishConnect(input: {
   platform: Platform
   profile: PlatformProfile
   grant: Grant
-}): Promise<'connected' | 'already_connected'> {
+}): Promise<{ outcome: 'connected' | 'already_connected'; accountId: SocialAccountId }> {
   const { userId, brandId, platform, profile, grant } = input
   const now = new Date()
   const existingAccount = await db
@@ -42,7 +58,7 @@ export async function finishConnect(input: {
     .from(socialAccount)
     .where(and(eq(socialAccount.platform, platform), eq(socialAccount.platformAccountId, profile.platformAccountId)))
     .get()
-  const accountId = existingAccount?.id ?? crypto.randomUUID()
+  const accountId = (existingAccount?.id ?? crypto.randomUUID()) as SocialAccountId
   const live = existingAccount
     ? await db
         .select()
@@ -58,13 +74,7 @@ export async function finishConnect(input: {
     : undefined
   const connectionId = (live?.id ?? crypto.randomUUID()) as ConnectionId
   const scopes = [...new Set([...(live?.scopes.split(' ') ?? []), ...grant.scopes])].filter(Boolean).join(' ')
-  const accountFields = {
-    appUserId: profile.appUserId,
-    handle: profile.handle,
-    displayName: profile.displayName,
-    avatarUrl: profile.avatarUrl,
-    followerCount: profile.followerCount,
-  }
+  const accountFields = profileColumns(profile)
 
   const { statement: saveTokens } = await tokenUpsert(connectionId, grant.tokens, now)
   await db.batch([
@@ -97,7 +107,7 @@ export async function finishConnect(input: {
         }),
     saveTokens,
   ])
-  return live?.status === 'active' ? 'already_connected' : 'connected'
+  return { outcome: live?.status === 'active' ? 'already_connected' : 'connected', accountId }
 }
 
 /** The platform rejected this connection's token. A database trigger deletes its tokens. */

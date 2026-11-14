@@ -1,5 +1,5 @@
 // Social account domain types (docs/design/creator-profile-onboarding.md 3.5). Grows as each PR needs a type.
-import type { PLATFORMS } from '#/server/db/schema'
+import type { PLATFORMS, POST_MEDIA_TYPES } from '#/server/db/schema'
 
 export type Platform = (typeof PLATFORMS)[number]
 
@@ -42,8 +42,41 @@ export type PlatformProfile = {
   handle: string | null
   displayName: string | null
   avatarUrl: string | null
+  bio: string | null
+  profileUrl: string | null
+  isVerified: boolean | null
   followerCount: number | null
+  followingCount: number | null
+  likesCount: number | null
+  postCount: number | null
 }
+
+export type PostMetrics = {
+  viewCount: number | null
+  likeCount: number | null
+  commentCount: number | null
+  shareCount: number | null
+}
+
+/** A post as the official API lists it: identity, content details, a short-lived cover URL, and its metrics now. */
+export type PlatformPost = {
+  platformPostId: string
+  permalink: string
+  mediaType: (typeof POST_MEDIA_TYPES)[number]
+  title: string | null
+  caption: string | null
+  durationMs: number | null
+  width: number | null
+  height: number | null
+  embedUrl: string | null
+  isAiGenerated: boolean | null
+  postedAt: Date
+  cover: { url: string; expiresAt: Date } | null
+  metrics: PostMetrics
+}
+
+/** One page of an account's posts, newest first. `next` is null on the last page. */
+export type PostPage = { posts: PlatformPost[]; next: string | null }
 
 /** A completed code exchange: the tokens plus the scopes the user actually granted. */
 export type Grant = { tokens: TokenSet; scopes: string[] }

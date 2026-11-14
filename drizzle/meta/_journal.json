@@ -22,6 +22,13 @@
       "when": 1794599546602,
       "tag": "0002_social_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794658033350,
+      "tag": "0003_tiktok_import",
+      "breakpoints": true
     }
   ]
 }
