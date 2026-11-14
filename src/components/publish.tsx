@@ -1,10 +1,11 @@
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useRef, useState } from 'react'
-import { MEDIA_TYPES, type MediaContentType, type PublishError, type PublishStatus } from '#/lib/publish'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { FINAL_STATUSES, MEDIA_TYPES, type MediaContentType, type PublishError, type PublishStatus } from '#/lib/publish'
 import type { JobView, PublishTarget } from '#/server/publish/jobs'
 import type { MediaView } from '#/server/publish/media'
 import { completeMediaUpload, getPublishedPost, startMediaUpload } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
+import { FormError, GlendyMark } from './ui'
 
 export type SettingsFormProps = {
   brandId: string
@@ -64,7 +65,7 @@ function putPart(url: string, body: Blob, onProgress: (loaded: number) => void) 
 
 type Upload =
   | { state: 'idle' }
-  | { state: 'uploading'; previewUrl: string; kind: MediaView['kind']; progress: number }
+  | { state: 'uploading'; previewUrl: string; kind: MediaView['kind']; fileName: string; sizeBytes: number; progress: number }
   | { state: 'ready'; previewUrl: string; media: MediaView }
   | { state: 'error'; message: string }
 
@@ -103,14 +104,16 @@ export function useMediaUpload(brandId: string) {
         setUpload({ state: 'error', message: `That file is over ${Math.round(limit / 1024 ** 2)} MB. Try a smaller one.` })
         return
       }
-      setUpload({ state: 'uploading', previewUrl, kind, progress: 0 })
+      const fileName = isImage ? file.name.replace(/\.\w+$/, '') + '.jpg' : file.name
+      const uploading = { state: 'uploading', previewUrl, kind, fileName, sizeBytes: blob.size } as const
+      setUpload({ ...uploading, progress: 0 })
       const meta = image
         ? { durationMs: null, width: image.width, height: image.height }
         : await videoMetadata(previewUrl)
       const opened = await start({
         data: {
           brandId,
-          fileName: isImage ? file.name.replace(/\.\w+$/, '') + '.jpg' : file.name,
+          fileName,
           contentType: (image ? 'image/jpeg' : file.type) as MediaContentType,
           sizeBytes: blob.size,
           ...meta,
@@ -123,7 +126,7 @@ export function useMediaUpload(brandId: string) {
         const end = n === opened.partCount ? blob.size : offset + opened.partBytes
         parts.push(
           await putPart(`/api/media/${opened.mediaId}/parts/${n}`, blob.slice(offset, end), (loaded) =>
-            setUpload({ state: 'uploading', previewUrl, kind, progress: (offset + loaded) / blob.size }),
+            setUpload({ ...uploading, progress: (offset + loaded) / blob.size }),
           ),
         )
       }
@@ -138,30 +141,108 @@ export function useMediaUpload(brandId: string) {
   return { upload, pick }
 }
 
-export function MediaPreview({ upload }: { upload: Upload }) {
-  if (upload.state !== 'uploading' && upload.state !== 'ready') return null
+const megabytes = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(bytes < 10 * 1024 ** 2 ? 1 : 0)} MB`
+const clock = (ms: number) => {
+  const total = Math.round(ms / 1000)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+const FILE_INPUT = 'publish-file'
+
+/** A drop zone until a file is picked, then the file's preview, details and upload progress. One file input
+ *  backs both, so "Replace" and dropping a new file work the same way. */
+export function MediaPicker({ upload, pick }: { upload: Upload; pick: (file: File) => void }) {
+  const [dragging, setDragging] = useState(false)
+  const input = (
+    <input
+      id={FILE_INPUT}
+      type="file"
+      aria-label="Video or photo"
+      accept="video/mp4,video/quicktime,image/*"
+      className="sr-only"
+      onChange={(e) => {
+        const file = e.target.files?.[0]
+        if (file) pick(file)
+        e.target.value = ''
+      }}
+    />
+  )
+  const drop = {
+    onDragOver: (e: DragEvent) => {
+      e.preventDefault()
+      setDragging(true)
+    },
+    onDragLeave: () => setDragging(false),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault()
+      setDragging(false)
+      const file = e.dataTransfer.files[0]
+      if (file) pick(file)
+    },
+  }
+
+  if (upload.state !== 'uploading' && upload.state !== 'ready') {
+    return (
+      <div className="space-y-3">
+        <label
+          {...drop}
+          className={`group flex cursor-pointer flex-col items-center rounded-xl border border-dashed px-6 py-10 text-center transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-500 ${
+            dragging ? 'border-brand-500 bg-brand-50/60' : 'border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50'
+          }`}
+        >
+          {input}
+          <GlendyMark size={40} />
+          <span className="mt-3 text-sm font-medium text-zinc-900">
+            Drop a video or photo, or <span className="text-brand-700">browse</span>
+          </span>
+          <span className="mt-1 text-xs text-zinc-500">MP4 or MOV up to 1 GB, or a JPEG or PNG photo</span>
+        </label>
+        {upload.state === 'error' && <FormError message={upload.message} />}
+      </div>
+    )
+  }
+
   const kind = upload.state === 'ready' ? upload.media.kind : upload.kind
+  const details =
+    upload.state === 'ready'
+      ? [
+          upload.media.durationMs && clock(upload.media.durationMs),
+          upload.media.width && upload.media.height && `${upload.media.width}×${upload.media.height}`,
+          megabytes(upload.media.sizeBytes),
+        ]
+      : [megabytes(upload.sizeBytes)]
+  const progress = upload.state === 'uploading' ? Math.round(upload.progress * 100) : 100
   return (
-    <figure className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950">
-      {kind === 'video' ? (
-        <video src={upload.previewUrl} controls playsInline className="mx-auto max-h-96" aria-label="Preview of your video" />
-      ) : (
-        <img src={upload.previewUrl} alt="Preview of your photo" className="mx-auto max-h-96" />
-      )}
+    <div {...drop} className="space-y-3">
+      <div
+        className={`flex justify-center overflow-hidden rounded-xl bg-zinc-100 ${dragging ? 'ring-2 ring-brand-500' : ''}`}
+      >
+        {kind === 'video' ? (
+          <video src={upload.previewUrl} controls playsInline className="max-h-80" aria-label="Preview of your video" />
+        ) : (
+          <img src={upload.previewUrl} alt="Preview of your photo" className="max-h-80" />
+        )}
+      </div>
+      <div className="flex items-center gap-3 text-sm">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-zinc-900">
+            {upload.state === 'ready' ? upload.media.fileName : upload.fileName}
+          </p>
+          <p className="text-xs text-zinc-500 tabular-nums">
+            {upload.state === 'ready' ? details.filter(Boolean).join(' · ') : `Uploading · ${progress}%`}
+          </p>
+        </div>
+        <label className="shrink-0 cursor-pointer rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50 has-focus-visible:outline-2 has-focus-visible:outline-brand-500">
+          {input}
+          Replace
+        </label>
+      </div>
       {upload.state === 'uploading' && (
-        <div className="bg-white p-3">
-          <div
-            role="progressbar"
-            aria-label="Upload progress"
-            aria-valuenow={Math.round(upload.progress * 100)}
-            className="h-2 overflow-hidden rounded-full bg-zinc-100"
-          >
-            <div className="h-full bg-brand-600 transition-[width]" style={{ width: `${upload.progress * 100}%` }} />
-          </div>
-          <p className="mt-2 text-xs text-zinc-600">Uploading to Glendy… {Math.round(upload.progress * 100)}%</p>
+        <div role="progressbar" aria-label="Upload progress" aria-valuenow={progress} className="h-1 overflow-hidden rounded-full bg-zinc-100">
+          <div className="h-full rounded-full bg-brand-600 transition-[width]" style={{ width: `${progress}%` }} />
         </div>
       )}
-    </figure>
+    </div>
   )
 }
 
@@ -202,7 +283,7 @@ export function useJob(initial: JobView | null) {
   const fetchJob = useServerFn(getPublishedPost)
   const [job, setJob] = useState(initial)
   const id = job?.id
-  const final = !job || job.status === 'published' || job.status === 'failed' || job.status === 'unconfirmed'
+  const final = !job || FINAL_STATUSES.has(job.status)
   useEffect(() => {
     if (!id || final) return
     const timer = setInterval(async () => {
@@ -214,38 +295,78 @@ export function useJob(initial: JobView | null) {
   return [job, setJob] as const
 }
 
-export function JobStatus({ job, processingNote }: { job: JobView; processingNote?: string }) {
-  const tone =
-    job.status === 'published'
-      ? 'bg-emerald-50 text-emerald-800'
-      : job.status === 'failed'
-        ? 'bg-red-50 text-red-700'
-        : job.status === 'unconfirmed'
-          ? 'bg-amber-50 text-amber-800'
-          : 'bg-zinc-100 text-zinc-700'
-  const live = job.status !== 'published' && job.status !== 'failed' && job.status !== 'unconfirmed'
+const STATUS_TONE: Record<PublishStatus, string> = {
+  queued: 'text-zinc-600',
+  uploading: 'text-brand-700',
+  processing: 'text-brand-700',
+  published: 'text-emerald-700',
+  failed: 'text-red-700',
+  unconfirmed: 'text-amber-700',
+}
+
+const isLive = (status: PublishStatus) => !FINAL_STATUSES.has(status)
+
+function StatusLabel({ status }: { status: PublishStatus }) {
   return (
-    <div role="status" aria-live="polite" className={`rounded-lg px-3 py-2 text-sm ${tone}`}>
-      <p className="font-medium">
-        {PLATFORM_LABEL[job.platform]} · {STATUS_LABEL[job.status]}
-        {live && <span className="motion-safe:animate-pulse">…</span>}
-      </p>
-      {live && processingNote && <p className="mt-1">{processingNote}</p>}
-      {job.errorCode && <p className="mt-1">{ERROR_MESSAGE[job.errorCode]}</p>}
-      {job.status === 'unconfirmed' && (
-        <p className="mt-1">It may have posted anyway. Check the account before you post it again.</p>
-      )}
-      {job.permalink && (
-        <a href={job.permalink} target="_blank" rel="noreferrer" className="mt-1 inline-block font-medium underline">
-          View the post
-        </a>
-      )}
+    <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${STATUS_TONE[status]}`}>
+      <span className={`size-1.5 rounded-full bg-current ${isLive(status) ? 'motion-safe:animate-pulse' : ''}`} />
+      {STATUS_LABEL[status]}
+    </span>
+  )
+}
+
+function PostLink({ href }: { href: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-700 hover:underline">
+      View the post
+    </a>
+  )
+}
+
+/** What happened to the post just made: its status as it moves, what went wrong, and the link once it's up. */
+export function JobStatus({ job, processingNote }: { job: JobView; processingNote?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="space-y-1 rounded-xl border border-zinc-200 p-4 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-medium text-zinc-900">
+          {job.status === 'published' ? `Posted to ${PLATFORM_LABEL[job.platform]}` : PLATFORM_LABEL[job.platform]}
+        </span>
+        <StatusLabel status={job.status} />
+      </div>
+      {isLive(job.status) && processingNote && <p className="text-zinc-600">{processingNote}</p>}
+      {job.errorCode && <p className="text-zinc-700">{ERROR_MESSAGE[job.errorCode]}</p>}
+      {job.status === 'unconfirmed' && <p className="text-zinc-700">It may have posted anyway. Check the account before you post it again.</p>}
+      {job.permalink && <PostLink href={job.permalink} />}
     </div>
   )
 }
 
-/** A job that keeps its own status current until it finishes. */
-export function LiveJob({ job }: { job: JobView }) {
-  const [live] = useJob(job)
-  return <JobStatus job={live ?? job} />
+const when = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+/** One line of Recent posts, which keeps its own status current until it finishes. */
+export function RecentJob({ job: initial }: { job: JobView }) {
+  const [job] = useJob(initial)
+  const j = job ?? initial
+  const account = j.accountName ? (j.platform === 'facebook' ? j.accountName : `@${j.accountName}`) : null
+  return (
+    <li className="flex items-start gap-4 py-3.5 text-sm">
+      <div className="min-w-0 flex-1">
+        <p className="truncate">
+          <span className="font-medium text-zinc-900">{account ?? PLATFORM_LABEL[j.platform]}</span>
+          <span className="text-zinc-500">
+            {account && ` · ${PLATFORM_LABEL[j.platform]}`} · {when.format(new Date(j.createdAt))}
+          </span>
+        </p>
+        <p className="mt-0.5 truncate text-zinc-600">
+          {j.mediaKind === 'video' ? 'Video' : 'Photo'}
+          {j.caption ? ` · ${j.caption}` : ''}
+        </p>
+        {j.errorCode && <p className="mt-1 text-xs text-zinc-600">{ERROR_MESSAGE[j.errorCode]}</p>}
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <StatusLabel status={j.status} />
+        {j.permalink && <PostLink href={j.permalink} />}
+      </div>
+    </li>
+  )
 }

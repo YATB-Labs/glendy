@@ -21,28 +21,28 @@ function Check({
   label,
   checked,
   disabled,
-  note,
+  title,
   onChange,
 }: {
   label: string
   checked: boolean
   disabled?: boolean
-  note?: string
+  title?: string
   onChange: (checked: boolean) => void
 }) {
   return (
-    <label className={`flex items-start gap-2 text-sm ${disabled ? 'text-zinc-400' : ''}`} title={disabled ? note : undefined}>
+    <label
+      className={`inline-flex items-center gap-2 text-sm ${disabled ? 'cursor-not-allowed text-zinc-400' : 'cursor-pointer text-zinc-800'}`}
+      title={disabled ? title : undefined}
+    >
       <input
         type="checkbox"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 size-4 accent-brand-600"
+        className="size-4 rounded accent-brand-600"
       />
-      <span>
-        {label}
-        {disabled && note && <span className="block text-xs">{note}</span>}
-      </span>
+      {label}
     </label>
   )
 }
@@ -98,16 +98,25 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
   if (!creator) return <p className="text-sm text-zinc-500">Checking your TikTok account…</p>
 
   const label = disclose ? disclosureLabel({ yourBrand, brandedContent }) : null
+  const interactions = [
+    { name: 'Comment', checked: allowComment, disabled: creator.commentDisabled, set: setAllowComment },
+    { name: 'Duet', checked: allowDuet, disabled: creator.duetDisabled, set: setAllowDuet },
+    { name: 'Stitch', checked: allowStitch, disabled: creator.stitchDisabled, set: setAllowStitch },
+  ]
+  const off = interactions.filter((i) => i.disabled).map((i) => i.name)
+  const offNote = (name: string) => `${name} is off for this account in TikTok.`
   return (
-    <section aria-label="TikTok settings" className="space-y-5 rounded-xl border border-zinc-200 p-4">
-      <div className="flex items-center gap-3">
+    <section aria-label="TikTok settings" className="space-y-6">
+      <div className="flex items-center gap-2.5 text-sm">
         {creator.avatarUrl ? (
-          <img src={creator.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-10 rounded-full bg-zinc-100" />
+          <img src={creator.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-6 rounded-full bg-zinc-100 object-cover" />
         ) : (
-          <span className="size-10 rounded-full bg-zinc-100" />
+          <span className="flex size-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
+            {creator.nickname.charAt(0)}
+          </span>
         )}
-        <p className="text-sm">
-          Posting to TikTok as <span className="font-semibold">{creator.nickname}</span>
+        <p className="text-zinc-600">
+          Posting to TikTok as <span className="font-medium text-zinc-900">{creator.nickname}</span>
           {creator.username && <span className="text-zinc-500"> (@{creator.username})</span>}
         </p>
       </div>
@@ -120,7 +129,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
       )}
 
       <label className="block text-sm">
-        <span className="mb-1.5 block font-semibold">Who can view this video</span>
+        <span className="mb-1.5 block font-medium text-zinc-700">Who can view this video</span>
         <select
           value={privacy}
           onChange={(e) => {
@@ -129,7 +138,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
             // Branded content can't be private, so choosing "Only me" turns it off rather than leaving it stuck.
             if (level === 'SELF_ONLY') setBrandedContent(false)
           }}
-          className="block h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none"
+          className={`block h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none ${privacy ? 'text-zinc-900' : 'text-zinc-500'}`}
         >
           <option value="" disabled>
             Choose who can view
@@ -148,37 +157,24 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
         </select>
       </label>
 
-      <fieldset className="space-y-2">
-        <legend className="mb-1.5 text-sm font-semibold">Allow users to</legend>
-        <Check
-          label="Comment"
-          checked={allowComment}
-          disabled={creator.commentDisabled}
-          note="Comments are off for this account in TikTok."
-          onChange={setAllowComment}
-        />
-        <Check
-          label="Duet"
-          checked={allowDuet}
-          disabled={creator.duetDisabled}
-          note="Duet is off for this account in TikTok."
-          onChange={setAllowDuet}
-        />
-        <Check
-          label="Stitch"
-          checked={allowStitch}
-          disabled={creator.stitchDisabled}
-          note="Stitch is off for this account in TikTok."
-          onChange={setAllowStitch}
-        />
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium text-zinc-700">Allow users to</legend>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {interactions.map((i) => (
+            <Check key={i.name} label={i.name} checked={i.checked} disabled={i.disabled} title={offNote(i.name)} onChange={i.set} />
+          ))}
+        </div>
+        {off.length > 0 && <p className="mt-2 text-xs text-zinc-500">{off.map(offNote).join(' ')}</p>}
       </fieldset>
 
       <fieldset className="space-y-3">
         <legend className="sr-only">Content disclosure</legend>
-        <label className="flex items-center justify-between gap-3 text-sm">
+        <label className="flex cursor-pointer items-start justify-between gap-6 text-sm">
           <span>
-            <span className="block font-semibold">Disclose video content</span>
-            <span className="block text-zinc-600">Turn on to disclose that this video promotes goods or services in exchange for something of value.</span>
+            <span className="block font-medium text-zinc-700">Disclose video content</span>
+            <span className="mt-0.5 block text-zinc-500">
+              Turn on to disclose that this video promotes goods or services in exchange for something of value.
+            </span>
           </span>
           <input
             type="checkbox"
@@ -192,43 +188,49 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
                 setBrandedContent(false)
               }
             }}
-            className="size-5 shrink-0 accent-brand-600"
+            className="relative mt-0.5 h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-zinc-300 transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform checked:bg-brand-600 checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none motion-reduce:before:transition-none"
           />
         </label>
         {disclose && (
-          <div className="space-y-2 rounded-lg bg-zinc-50 p-3">
-            <Check label="Your brand" checked={yourBrand} onChange={setYourBrand} />
-            <p className="-mt-1 ml-6 text-xs text-zinc-600">You are promoting yourself or your own business.</p>
-            <Check
-              label="Branded content"
-              checked={brandedContent}
-              disabled={privacy === 'SELF_ONLY'}
-              note={BRANDED_PRIVATE}
-              onChange={setBrandedContent}
-            />
-            <p className="-mt-1 ml-6 text-xs text-zinc-600">You are promoting another brand or a third party.</p>
+          <div className="space-y-3 rounded-lg border border-zinc-200 p-4">
+            <div>
+              <Check label="Your brand" checked={yourBrand} onChange={setYourBrand} />
+              <p className="ml-6 text-xs text-zinc-500">You are promoting yourself or your own business.</p>
+            </div>
+            <div>
+              <Check
+                label="Branded content"
+                checked={brandedContent}
+                disabled={privacy === 'SELF_ONLY'}
+                title={BRANDED_PRIVATE}
+                onChange={setBrandedContent}
+              />
+              <p className="ml-6 text-xs text-zinc-500">
+                {privacy === 'SELF_ONLY' ? BRANDED_PRIVATE : 'You are promoting another brand or a third party.'}
+              </p>
+            </div>
             {label ? (
-              <p role="status" className="text-sm font-medium text-zinc-800">
+              <p role="status" className="border-t border-zinc-100 pt-3 text-sm font-medium text-zinc-800">
                 {label}
               </p>
             ) : (
-              <p className="text-sm text-amber-800">{DISCLOSE_HINT}</p>
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">{DISCLOSE_HINT}</p>
             )}
           </div>
         )}
       </fieldset>
 
-      <p className="text-xs text-zinc-600">
+      <p className="text-xs text-zinc-500">
         By posting, you agree to TikTok's{' '}
         {disclose && brandedContent && (
           <>
-            <a href={BRANDED_CONTENT_POLICY_URL} target="_blank" rel="noreferrer" className="underline">
+            <a href={BRANDED_CONTENT_POLICY_URL} target="_blank" rel="noreferrer" className="text-zinc-700 underline underline-offset-2">
               Branded Content Policy
             </a>{' '}
             and{' '}
           </>
         )}
-        <a href={MUSIC_USAGE_URL} target="_blank" rel="noreferrer" className="underline">
+        <a href={MUSIC_USAGE_URL} target="_blank" rel="noreferrer" className="text-zinc-700 underline underline-offset-2">
           Music Usage Confirmation
         </a>
         .

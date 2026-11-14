@@ -527,6 +527,7 @@ async function main() {
     await page.getByText('@dana.kim').waitFor()
     ok('Publish in the sidebar opens /publish and lists the connected accounts')
     await hydrated(page, 'input[type=file]')
+    await shot(page, 'publish-empty')
     const png = await samplePng(page)
     await page.getByLabel('Video or photo').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
     await page.getByAltText('Preview of your photo').waitFor()
@@ -672,6 +673,11 @@ async function main() {
     )
 
     await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
+    const accounts = page.getByRole('region', { name: 'Account' })
+    await accounts.getByText('@dana.kim', { exact: true }).click()
+    await page.getByText("TikTok can't post a photo. Pick a video instead.").waitFor()
+    expectEqual('a photo with a TikTok account says TikTok posts videos only, and Post stays disabled', await page.getByRole('button', { name: 'Post to TikTok' }).isDisabled(), true)
+    await accounts.getByText('@dana.studio', { exact: true }).click()
     await page.getByRole('region', { name: 'Instagram settings' }).getByText('This photo posts to your feed.').waitFor()
     await page.getByLabel('Caption').fill('Photo from Glendy')
     await postAndWait('Post to Instagram')
@@ -685,6 +691,7 @@ async function main() {
     await page.getByText("Dana's Bakery", { exact: true }).click()
     await page.getByRole('region', { name: 'Facebook settings' }).getByText('This photo posts to the Page.').waitFor()
     await page.getByLabel('Caption').fill('Fresh from the oven')
+    await shot(page, 'facebook-photo')
     await postAndWait('Post to Facebook')
     expectEqual(
       'a photo posts to the Facebook Page, and the job links to the Page post',
