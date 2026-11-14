@@ -2,6 +2,46 @@
 
 Glendy is a creator's head of content and production partner. See `README.md` for setup, scripts, and deploys.
 
+## Architecture: headless-first
+
+A future MCP server and public API will drive every feature without the UI. Build each feature so a headless client can do everything the web app does.
+
+### Rules
+
+- **One operation per user action.** An operation is a function in `src/server/<domain>/` with a zod input schema and a typed result. It holds the business logic. A server function, an API route, and a future MCP tool are thin adapters that resolve the actor, parse input, call the operation, and map the result to their transport. Components and route loaders hold no business logic.
+- **An explicit actor.** An operation takes the actor (today `{ userId }`; later an API or agent token) as an argument. It checks resource ownership itself, as `requireBrand(userId, brandId)` in `src/server/brands.ts` does. Only adapters read cookies, headers, or `getRequestHeaders()`.
+- **Server-side state for multi-step flows.** OAuth connect, imports, and generation jobs keep their state in the database or a Workflow, with an id and a status that a client can read again. A headless client must be able to start, check, and resume them. Isolate browser-only steps, such as OAuth consent, behind an operation that returns a URL to hand off.
+- **Machine-readable results.** Return stable ids and typed error codes (`{ ok: false, error: 'name_taken' }`, `ConnectError` in `src/lib/connect.ts`), not display strings. The UI maps codes to copy. Make an operation idempotent when a retry is plausible, such as a double submit or a retried webhook.
+- **Reads go through operations too.** Every list a page shows is an operation that takes filters and returns data. No data is reachable only by rendering a page.
+
+### Example: start a TikTok connect
+
+Today `startTiktokConnect(request)` in `src/server/social/connect-flow.ts` reads the session and returns redirects itself. The target shape splits it:
+
+```ts
+// src/server/social/connect.ts: the operation. No Request, no cookies, no redirects.
+export const startConnectInput = z.object({
+  brandId: z.string(),
+  platform: z.literal('tiktok'),
+  returnTo: z.enum(OAUTH_RETURN_TOS),
+})
+
+export async function startConnect(actor: { userId: string }, input: z.infer<typeof startConnectInput>) {
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false as const, error: 'not_found' as const }
+  const state = await createOAuthState({ userId: actor.userId, ...input })
+  return { ok: true as const, state, authorizeUrl: tiktokAuthorizeUrl(state, redirectUri()).toString() }
+}
+
+// src/routes/api/auth/tiktok.ts: the browser adapter redirects to authorizeUrl.
+// A future MCP tool calls the same startConnect and gives authorizeUrl to the user to open.
+// Both clients then read the connection and its import (lastSyncedAt) through operations.
+```
+
+### Enforcement and existing code
+
+- ESLint blocks value imports of `#/server/db/*` and `drizzle-orm` in `src/routes`, `src/components`, and `src/lib`. Type-only imports are allowed.
+- Some code predates these rules. The server functions in `src/server/onboarding.ts` contain their logic and read the session inside it. `connect-flow.ts` takes a `Request`. When you change such code, move it to the operation shape in the same PR.
+
 ## Design
 
 Glendy's mascot is a whimsical Cornflower Blue bean with two dark eyes and a tilted smile. It is also the in-app agent avatar. The app should feel the same way: warm, playful, and a little surprising, without getting in the creator's way.

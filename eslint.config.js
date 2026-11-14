@@ -35,4 +35,23 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['src/routes/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(#/server/db/|drizzle-orm)',
+              allowTypeImports: true,
+              message:
+                'Routes, components and lib are adapters. Query the database in an operation under src/server and call it (AGENTS.md, Architecture: headless-first).',
+            },
+          ],
+        },
+      ],
+    },
+  },
 )
