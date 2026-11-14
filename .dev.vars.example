@@ -19,6 +19,10 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
+# Seals TikTok, Instagram and Facebook tokens in D1. 32 random bytes: openssl rand -base64 32
+# During a key rotation, also set TOKEN_ENCRYPTION_KEY_PREVIOUS to the old key.
+TOKEN_ENCRYPTION_KEY=
+
 # TikTok Login Kit app. Not read by any code yet, so it is not in wrangler.jsonc secrets.required.
 TIKTOK_CLIENT_KEY=
 TIKTOK_CLIENT_SECRET=
