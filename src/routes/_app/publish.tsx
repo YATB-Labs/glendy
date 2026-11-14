@@ -4,6 +4,7 @@ import { useState, type ComponentType } from 'react'
 import {
   ERROR_MESSAGE,
   JobStatus,
+  LiveJob,
   MediaPreview,
   PLATFORM_LABEL,
   targetName,
@@ -11,6 +12,7 @@ import {
   useJob,
   useMediaUpload,
 } from '#/components/publish'
+import { MetaSettingsForm } from '#/components/publish-meta'
 import { TiktokSettingsForm } from '#/components/publish-tiktok'
 import { Button, FormError, GlendyMark } from '#/components/ui'
 import type { PublishTarget } from '#/server/publish/jobs'
@@ -26,6 +28,8 @@ const PLATFORM_UI: Partial<
     captionLabel: 'Title',
     processingNote: 'TikTok can take a few minutes to process your video before it shows on your profile.',
   },
+  instagram: { Form: MetaSettingsForm, captionLabel: 'Caption', processingNote: 'Instagram is processing your post.' },
+  facebook: { Form: MetaSettingsForm, captionLabel: 'Caption', processingNote: 'Facebook is processing your post.' },
 }
 
 export const Route = createFileRoute('/_app/publish')({
@@ -69,6 +73,7 @@ function PublishPage() {
     if (!target || !media) return
     setPending(true)
     setError(null)
+    setJob(null)
     const result = await post({
       data: { jobId, brandId: brand.id, accountId: target.accountId, mediaId: media.id, caption, settings },
     }).catch(() => null)
@@ -177,7 +182,11 @@ function PublishPage() {
 
       <div className="space-y-3">
         <FormError message={error} />
-        {job && <JobStatus job={job} processingNote={ui?.processingNote} />}
+        {job && (
+          <section aria-label="This post">
+            <JobStatus job={job} processingNote={ui?.processingNote} />
+          </section>
+        )}
         <Button type="button" onClick={submit} disabled={!canPost}>
           {pending ? 'Posting…' : target ? `Post to ${PLATFORM_LABEL[target.platform]}` : 'Post'}
         </Button>
@@ -194,7 +203,7 @@ function PublishPage() {
                 <p className="mb-1 truncate text-zinc-600">
                   {j.accountName ?? PLATFORM_LABEL[j.platform]} · {j.caption || `(no caption)`}
                 </p>
-                <JobStatus job={j} />
+                <LiveJob job={j} />
               </li>
             ))}
           </ul>

@@ -65,12 +65,18 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function graph<T>(path: string, params: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
+async function graph<T>(
+  path: string,
+  params: Record<string, string>,
+  schema: z.ZodType<T>,
+  method: 'GET' | 'POST' = 'GET',
+): Promise<T> {
   const url = new URL(`/${GRAPH_VERSION}${path}`, env.META_GRAPH_ORIGIN)
-  url.search = new URLSearchParams(params).toString()
+  const form = new URLSearchParams(params)
+  if (method === 'GET') url.search = form.toString()
   let response: Response
   try {
-    response = await fetch(url)
+    response = await fetch(url, method === 'GET' ? undefined : { method, body: form })
   } catch {
     throw new PlatformError('transient')
   }
@@ -80,7 +86,10 @@ async function graph<T>(path: string, params: Record<string, string>, schema: z.
   if (ok.success) return ok.data
   const error = graphError.safeParse(json)
   const kind = (error.success && ERROR_KINDS[error.data.error.code]) || 'bad_response'
-  throw new PlatformError(kind, error.success ? { code: error.data.error.code, logId: error.data.error.fbtrace_id } : {})
+  const detail = error.success
+    ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id }
+    : {}
+  throw new PlatformError(kind, detail)
 }
 
 /** Code → system user access token. It doesn't expire and has no refresh token. */
@@ -283,6 +292,11 @@ export async function metaInstagramPosts(accessToken: string, igId: string, curs
 }
 
 const pageToken = z.object({ access_token: z.string().min(1) })
+
+/** A Page's own access token. Page endpoints need it; the system user token hands it out. */
+export async function metaPageToken(accessToken: string, pageId: string) {
+  return (await graph(`/${pageId}`, { fields: 'access_token', access_token: accessToken }, pageToken)).access_token
+}
 const FB_POST_FIELDS = 'id,permalink_url,created_time,message,full_picture,attachments{media_type},shares'
 // Reaction and comment totals need pages_read_user_content, which the Pages configuration doesn't request.
 const FB_ENGAGEMENT_FIELDS = 'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)'
@@ -308,7 +322,7 @@ const FB_MEDIA_TYPES: Record<string, PlatformPost['mediaType']> = {
 /** One page of a Facebook Page's published posts, newest first. Page endpoints need the Page's own token,
  *  which the system user token hands out. */
 export async function metaPagePosts(accessToken: string, pageId: string, cursor: string | null, now = new Date()) {
-  const { access_token: pageAccessToken } = await graph(`/${pageId}`, { fields: 'access_token', access_token: accessToken }, pageToken)
+  const pageAccessToken = await metaPageToken(accessToken, pageId)
   const list = (fields: string) =>
     graph(
       `/${pageId}/published_posts`,
@@ -348,4 +362,86 @@ export async function metaPagePosts(accessToken: string, pageId: string, cursor:
     }),
   )
   return { posts, next: nextCursor(result) } satisfies PostPage
+}
+
+// Publishing (Content Publishing for Instagram, Pages API for Facebook). Docs: docs/app-review/meta.md.
+const created = z.object({ id: z.string().min(1) })
+
+/** An Instagram media container: a photo for the feed, or a video as a Reel. Meta fetches `mediaUrl` itself. */
+export async function metaInstagramContainer(
+  accessToken: string,
+  igId: string,
+  media: { kind: 'image' | 'video'; url: string; caption: string },
+) {
+  const params: Record<string, string> =
+    media.kind === 'image'
+      ? { image_url: media.url }
+      : { media_type: 'REELS', video_url: media.url, share_to_feed: 'true' }
+  const { id } = await graph(`/${igId}/media`, { ...params, caption: media.caption, access_token: accessToken }, created, 'POST')
+  return id
+}
+
+const containerStatus = z.object({ status_code: z.string(), status: z.string().nullish() })
+
+/** IN_PROGRESS, FINISHED (ready to publish), PUBLISHED, ERROR or EXPIRED. `status` holds the error subcode. */
+export async function metaContainerStatus(accessToken: string, containerId: string) {
+  const r = await graph(`/${containerId}`, { fields: 'status_code,status', access_token: accessToken }, containerStatus)
+  return { statusCode: r.status_code, status: r.status ?? null }
+}
+
+export async function metaInstagramPublish(accessToken: string, igId: string, containerId: string) {
+  const { id } = await graph(`/${igId}/media_publish`, { creation_id: containerId, access_token: accessToken }, created, 'POST')
+  return id
+}
+
+export async function metaInstagramPermalink(accessToken: string, mediaId: string) {
+  const r = await graph(`/${mediaId}`, { fields: 'permalink', access_token: accessToken }, z.object({ permalink: z.string().nullish() }))
+  return r.permalink ?? null
+}
+
+/** Posts a photo to the Page's feed. Meta fetches `url`. Returns the feed post's id. */
+export async function metaPagePhoto(pageAccessToken: string, pageId: string, url: string, caption: string) {
+  const r = await graph(
+    `/${pageId}/photos`,
+    { url, caption, published: 'true', access_token: pageAccessToken },
+    z.object({ post_id: z.string().min(1) }),
+    'POST',
+  )
+  return { postId: r.post_id }
+}
+
+/** Posts a video to the Page. Meta fetches `fileUrl`, then processes it; poll metaPageVideoStatus. */
+export async function metaPageVideo(pageAccessToken: string, pageId: string, fileUrl: string, description: string) {
+  const { id } = await graph(
+    `/${pageId}/videos`,
+    { file_url: fileUrl, description, published: 'true', access_token: pageAccessToken },
+    created,
+    'POST',
+  )
+  return id
+}
+
+const videoStatus = z.object({
+  status: z
+    .object({
+      video_status: z.string(),
+      publishing_phase: z.object({ status: z.string() }).nullish(),
+    })
+    .nullish(),
+  permalink_url: z.string().nullish(),
+})
+
+/** 'ready' once the video is processed and live; 'failed' when Meta gave up on it. */
+export async function metaPageVideoStatus(pageAccessToken: string, videoId: string) {
+  const r = await graph(`/${videoId}`, { fields: 'status,permalink_url', access_token: pageAccessToken }, videoStatus)
+  const status = r.status?.video_status
+  const publishing = r.status?.publishing_phase?.status
+  const state =
+    status === 'error' || status === 'upload_failed' || status === 'expired' || publishing === 'error'
+      ? ('failed' as const)
+      : status === 'ready' && (publishing === undefined || publishing === 'complete')
+        ? ('ready' as const)
+        : ('processing' as const)
+  const permalink = r.permalink_url ? new URL(r.permalink_url, 'https://www.facebook.com').toString() : null
+  return { state, videoStatus: status ?? null, permalink }
 }

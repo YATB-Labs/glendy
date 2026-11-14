@@ -28,6 +28,10 @@ export const PUBLISH_ERRORS = [
   'privacy_not_allowed',
   'interaction_disabled',
   'video_too_long',
+  // Instagram's limits on what it takes.
+  'video_too_short',
+  'file_too_large',
+  'bad_aspect_ratio',
   'missing_scope',
   'needs_reauth',
   'rate_limited',

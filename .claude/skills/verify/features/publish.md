@@ -11,6 +11,8 @@ On `/publish` a creator picks a connected account, uploads a video or photo, fil
 
 - TikTok (`src/server/publish/tiktok.ts`, form in `src/components/publish-tiktok.tsx`, rules in `src/lib/tiktok-publish.ts`): `creator_info/query` when the account is picked, when the job is made and before upload; Direct Post `video/init` with `FILE_UPLOAD`; 10 MB chunks read from R2; `status/fetch` polling. `TIKTOK_PUBLISH_ENABLED=true` adds `video.publish` to the connect. The audit rules and the demo script are in `docs/app-review/tiktok.md`.
 
+- Instagram and Facebook Pages (`src/server/publish/meta.ts`, form in `src/components/publish-meta.tsx`, Instagram's limits in `src/lib/meta-publish.ts`): an Instagram container from the signed URL, polled to `FINISHED`, then `media_publish` once and the permalink; a Page photo (`/photos`, done at once) or a Page video (`/videos` with `file_url`, polled to `ready`). Permissions and screencasts: `docs/app-review/meta.md`.
+
 ## How to get to it (user POV)
 
 Finish onboarding, then choose Publish in the sidebar.
@@ -21,9 +23,15 @@ Look for the `✓` lines under "Publishing: uploading media". The harness record
 
 Under "Publishing to TikTok", the harness checks every Direct Post rule on the form, posts with Everyone, Comment on and Your brand, and compares what the fake TikTok received (`FAKE_TIKTOK_POSTS`): the post_info flags, the bytes, the content type, and two status checks before `PUBLISH_COMPLETE`. `@dana.cooks` connects with `video.publish` unticked, so it shows as blocked. The fake's post id has 19 digits, which proves it survives `JSON.parse`.
 
+Under "Publishing to Instagram and a Facebook Page", the harness posts the video as a Reel and the photo to `@dana.studio`, then the photo and the video to Dana's Bakery. The fake Meta fetches each file from the signed URL it was given, so the checks compare its bytes (`FAKE_META_POSTS`) with what was uploaded. They also check each job's permalink, and that "Recent posts" shows all five jobs as posted.
+
 ## Driving it against real TikTok (manual, needs the human)
 
 Follow `features/tiktok.md` for the tunnel and a sandbox tester. Also add the Content Posting API with Direct Post and `video.publish` to Glendy Dev, set `TIKTOK_PUBLISH_ENABLED=true`, and reconnect the account. Set the TikTok account to private: an unaudited client gets `unaudited_client_can_only_post_to_private_accounts` otherwise, and it may post only as "Only me".
+
+## Driving it against real Meta (manual, needs the human)
+
+Follow `features/meta.md` to connect through the tunnel. Meta fetches the file from `BETTER_AUTH_URL`, so that must be `https://dev.glendy.ai` and the tunnel must be up while a post runs. Use a JPEG or PNG between 4:5 and 1.91:1 and a real MP4. The MP4 that verify:flow records is fragmented, and Instagram may refuse it.
 
 ## Inspecting state
 
