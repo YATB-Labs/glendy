@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -109,12 +109,17 @@ export const connectionStatus = lookupTable('connection_status', CONNECTION_STAT
 export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings'] as const
 export const oauthReturnTo = lookupTable('oauth_return_to', OAUTH_RETURN_TOS)
 
+// TikTok only lists videos. Instagram and Facebook add their types when their sync lands.
+export const POST_MEDIA_TYPES = ['video'] as const
+export const postMediaType = lookupTable('post_media_type', POST_MEDIA_TYPES)
+
 export const LOOKUP_TABLES = [
   [useCase, USE_CASES],
   [referralSource, REFERRAL_SOURCES],
   [platform, PLATFORMS],
   [connectionStatus, CONNECTION_STATUSES],
   [oauthReturnTo, OAUTH_RETURN_TOS],
+  [postMediaType, POST_MEDIA_TYPES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -172,7 +177,16 @@ export const socialAccount = sqliteTable(
     handle: text('handle'),
     displayName: text('display_name'),
     avatarUrl: text('avatar_url'),
+    bio: text('bio'),
+    profileUrl: text('profile_url'),
+    isVerified: integer('is_verified', { mode: 'boolean' }),
+    // The latest counts. account_metric_snapshot keeps their history.
     followerCount: integer('follower_count'),
+    followingCount: integer('following_count'),
+    likesCount: integer('likes_count'),
+    postCount: integer('post_count'),
+    // Null until the first sync finishes, which is how the UI tells an import is still running.
+    lastSyncedAt: ms('last_synced_at'),
     ...timestamps,
   },
   (t) => [
@@ -260,3 +274,67 @@ export const oauthState = sqliteTable('oauth_state', {
     .references(() => oauthReturnTo.code),
   expiresAt: ms('expires_at').notNull(),
 })
+
+// One row per platform post, from the official APIs. Posts hang off the hub, so a shared account syncs once.
+export const post = sqliteTable(
+  'post',
+  {
+    id: text('id').primaryKey(),
+    socialAccountId: text('social_account_id')
+      .notNull()
+      .references(() => socialAccount.id, { onDelete: 'cascade' }),
+    // The API's own id: the TikTok video id.
+    platformPostId: text('platform_post_id').notNull(),
+    permalink: text('permalink').notNull(),
+    mediaType: text('media_type', { enum: POST_MEDIA_TYPES })
+      .notNull()
+      .references(() => postMediaType.code),
+    title: text('title'),
+    caption: text('caption'),
+    durationMs: integer('duration_ms'),
+    width: integer('width'),
+    height: integer('height'),
+    embedUrl: text('embed_url'),
+    isAiGenerated: integer('is_ai_generated', { mode: 'boolean' }),
+    postedAt: ms('posted_at').notNull(),
+    // Short-lived platform URLs (TikTok: 6 hours), so each sync rewrites them.
+    coverUrl: text('cover_url'),
+    coverUrlExpiresAt: ms('cover_url_expires_at'),
+    ...timestamps,
+  },
+  (t) => [
+    unique('post_account_platform_post_unique').on(t.socialAccountId, t.platformPostId),
+    check('post_cover_pair', sql`(${t.coverUrl} IS NULL) = (${t.coverUrlExpiresAt} IS NULL)`),
+  ],
+)
+
+// Metrics history. captured_at is the sync's start time, so a retried step rewrites its row instead of adding one.
+export const postMetricSnapshot = sqliteTable(
+  'post_metric_snapshot',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    capturedAt: ms('captured_at').notNull(),
+    viewCount: integer('view_count'),
+    likeCount: integer('like_count'),
+    commentCount: integer('comment_count'),
+    shareCount: integer('share_count'),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.capturedAt] })],
+)
+
+export const accountMetricSnapshot = sqliteTable(
+  'account_metric_snapshot',
+  {
+    socialAccountId: text('social_account_id')
+      .notNull()
+      .references(() => socialAccount.id, { onDelete: 'cascade' }),
+    capturedAt: ms('captured_at').notNull(),
+    followerCount: integer('follower_count'),
+    followingCount: integer('following_count'),
+    likesCount: integer('likes_count'),
+    postCount: integer('post_count'),
+  },
+  (t) => [primaryKey({ columns: [t.socialAccountId, t.capturedAt] })],
+)

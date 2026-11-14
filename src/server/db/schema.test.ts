@@ -165,3 +165,35 @@ describe('social connections', () => {
     expect(db.prepare(`SELECT * FROM connection_token`).all()).toEqual([])
   })
 })
+
+describe('post', () => {
+  const withAccount = () => {
+    const db = fresh()
+    db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a1', 'tiktok', 'union-dana')`)
+    return db
+  }
+  const insert = (db: ReturnType<typeof fresh>, id: string, mediaType: string, coverUrl: string | null, expiresAt: number | null) =>
+    db
+      .prepare(`INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, posted_at, cover_url, cover_url_expires_at)
+                VALUES (?, 'a1', ?, 'https://t.co/x', ?, 1, ?, ?)`)
+      .run(id, id, mediaType, coverUrl, expiresAt)
+
+  it('rejects an unknown media type and a cover URL without its expiry', () => {
+    const db = withAccount()
+    expect(() => insert(db, 'p1', 'video', 'https://cdn/x.jpg', 5)).not.toThrow()
+    expect(() => insert(db, 'p2', 'video', null, null)).not.toThrow()
+    expect(() => insert(db, 'p3', 'gif', null, null)).toThrow(/FOREIGN KEY/)
+    expect(() => insert(db, 'p4', 'video', 'https://cdn/x.jpg', null)).toThrow(/CHECK/)
+  })
+
+  it('goes away with its account, along with its snapshots', () => {
+    const db = withAccount()
+    insert(db, 'p1', 'video', null, null)
+    db.exec(`INSERT INTO post_metric_snapshot (post_id, captured_at, view_count) VALUES ('p1', 1, 10)`)
+    db.exec(`INSERT INTO account_metric_snapshot (social_account_id, captured_at, follower_count) VALUES ('a1', 1, 10)`)
+    db.exec(`DELETE FROM social_account WHERE id = 'a1'`)
+    for (const table of ['post', 'post_metric_snapshot', 'account_metric_snapshot']) {
+      expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 })
+    }
+  })
+})

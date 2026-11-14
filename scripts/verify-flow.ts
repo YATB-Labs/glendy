@@ -259,6 +259,7 @@ async function main() {
     })
     await tiktok.getByText(/Glendy needs to see your public videos/).waitFor()
     ok('unticking a required permission is refused with the missing-scope message')
+    const connectedAt = Date.now()
     await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
     await tiktok.getByText('@dana.kim is connected.').waitFor()
     await tiktok.getByText('48.2K followers').waitFor()
@@ -278,6 +279,36 @@ async function main() {
         scopes: 'user.info.basic user.info.profile user.info.stats video.list',
         unionId: 'union-dana',
         openId: 'open-dana',
+      }),
+    )
+    // The hub is shared across verify runs, so count only this run's sync: the snapshots taken at its start time.
+    const imported = await until(
+      'the first sync of @dana.kim',
+      () => {
+        const [row] = d1Rows(
+          `select a.last_synced_at as syncedAt, a.bio, a.following_count as following, a.likes_count as likes,
+             a.post_count as postCount, (select count(*) from post p where p.social_account_id = a.id) as posts,
+             (select count(*) from post_metric_snapshot s join post p on p.id = s.post_id
+              where p.social_account_id = a.id and s.captured_at >= ${connectedAt}) as postSnapshots,
+             (select count(*) from account_metric_snapshot m
+              where m.social_account_id = a.id and m.captured_at >= ${connectedAt}) as accountSnapshots
+           from social_account a where a.platform_account_id = 'union-dana'`,
+        )
+        return Number(row?.syncedAt) > connectedAt ? row : null
+      },
+      60_000,
+    )
+    expectEqual(
+      'the first sync imports the full profile and all 45 videos, with a metrics snapshot each',
+      JSON.stringify({ ...imported, syncedAt: undefined }),
+      JSON.stringify({
+        bio: 'Dana Kim makes videos',
+        following: 120,
+        likes: 482_000,
+        postCount: 45,
+        posts: 45,
+        postSnapshots: 45,
+        accountSnapshots: 1,
       }),
     )
     await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())

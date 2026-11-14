@@ -1,4 +1,4 @@
-// A stand-in for TikTok's OAuth and user-info endpoints, for local development and verify:flow.
+// A stand-in for TikTok's OAuth, user-info and video-list endpoints, for local development and verify:flow.
 // TikTok only redirects to registered https URLs, so the real one can't be used from localhost.
 // Point TIKTOK_AUTH_ORIGIN and TIKTOK_API_ORIGIN in .dev.vars at it. Usage: npm run fake:tiktok
 import { createServer, type IncomingMessage, type Server } from 'node:http'
@@ -6,11 +6,49 @@ import { fileURLToPath } from 'node:url'
 
 export const FAKE_TIKTOK_PORT = 3101
 
+const profile = (id: string, username: string, display_name: string, follower_count: number, video_count: number) => ({
+  open_id: `open-${id}`,
+  union_id: `union-${id}`,
+  username,
+  display_name,
+  bio_description: `${display_name} makes videos`,
+  profile_deep_link: `https://vm.tiktok.com/fake-${username}/`,
+  is_verified: false,
+  follower_count,
+  following_count: 120,
+  likes_count: follower_count * 10,
+  video_count,
+})
+
 export const FAKE_TIKTOK_ACCOUNTS = {
-  dana: { open_id: 'open-dana', union_id: 'union-dana', username: 'dana.kim', display_name: 'Dana Kim', follower_count: 48_200 },
-  cooks: { open_id: 'open-cooks', union_id: 'union-cooks', username: 'dana.cooks', display_name: 'Dana Cooks', follower_count: 3_100 },
+  dana: profile('dana', 'dana.kim', 'Dana Kim', 48_200, 45),
+  cooks: profile('cooks', 'dana.cooks', 'Dana Cooks', 3_100, 3),
 } as const
 type AccountKey = keyof typeof FAKE_TIKTOK_ACCOUNTS
+
+const NEWEST = Date.UTC(2026, 10, 1) / 1000
+
+/** The account's public videos, newest first, one a day back from November 1, 2026. */
+export function fakeVideos(account: AccountKey) {
+  const { username, video_count } = FAKE_TIKTOK_ACCOUNTS[account]
+  return Array.from({ length: video_count }, (_, i) => ({
+    id: `${username}-video-${i}`,
+    create_time: NEWEST - i * 86_400,
+    share_url: `https://www.tiktok.com/@${username}/video/${username}-video-${i}`,
+    title: '',
+    video_description: `Video ${i} #fake`,
+    duration: 15 + i,
+    width: 1080,
+    height: 1920,
+    embed_link: `https://www.tiktok.com/player/v1/${username}-video-${i}`,
+    is_aigc: false,
+    cover_image_url: `http://localhost:${FAKE_TIKTOK_PORT}/__fake/cover/${i}.jpg`,
+    view_count: 1000 * (i + 1),
+    like_count: 100 * (i + 1),
+    comment_count: 10 * (i + 1),
+    share_count: i + 1,
+  }))
+}
 
 export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
   const codes = new Map<string, { account: AccountKey; scopes: string[] }>()
@@ -95,13 +133,32 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
       return json(400, { error: 'unsupported_grant_type', log_id: 'fake' })
     }
 
-    if (req.method === 'GET' && url.pathname === '/v2/user/info/') {
-      const account = accessTokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
-      if (!account) return json(401, { data: {}, error: { code: 'access_token_invalid', message: '', log_id: 'fake' } })
-      const fields = (q.get('fields') ?? '').split(',')
-      const all: Record<string, unknown> = { ...FAKE_TIKTOK_ACCOUNTS[account], avatar_url: null }
+    const account = accessTokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
+    const fields = (q.get('fields') ?? '').split(',')
+    const pick = (all: Record<string, unknown>) => Object.fromEntries(fields.filter((f) => f in all).map((f) => [f, all[f]]))
+    const invalidToken = () => json(401, { data: {}, error: { code: 'access_token_invalid', message: '', log_id: 'fake' } })
+
+    if (req.method === 'POST' && url.pathname === '/v2/video/list/') {
+      if (!account) return invalidToken()
+      const { cursor, max_count = 10 } = JSON.parse((await body(req)) || '{}') as { cursor?: number; max_count?: number }
+      if (max_count > 20) return json(400, { data: {}, error: { code: 'invalid_params', message: '', log_id: 'fake' } })
+      // TikTok's cursor is a create time in milliseconds; the page holds videos older than it.
+      const older = fakeVideos(account).filter((v) => cursor === undefined || v.create_time * 1000 < cursor)
+      const page = older.slice(0, max_count)
       return json(200, {
-        data: { user: Object.fromEntries(fields.filter((f) => f in all).map((f) => [f, all[f]])) },
+        data: {
+          videos: page.map(pick),
+          cursor: (page.at(-1)?.create_time ?? 0) * 1000,
+          has_more: older.length > page.length,
+        },
+        error: { code: 'ok', message: '', log_id: 'fake' },
+      })
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v2/user/info/') {
+      if (!account) return invalidToken()
+      return json(200, {
+        data: { user: pick({ ...FAKE_TIKTOK_ACCOUNTS[account], avatar_url: null }) },
         error: { code: 'ok', message: '', log_id: 'fake' },
       })
     }
