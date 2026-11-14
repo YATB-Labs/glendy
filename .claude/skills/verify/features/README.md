@@ -7,6 +7,7 @@
 | Favicon, manifest, OG/Twitter tags, mascot logo | [brand.md](brand.md) | `npm run verify:flow` |
 | TikTok connect, background import of profile and posts, covers in R2 | [tiktok.md](tiktok.md) | `npm run verify:flow` (fake TikTok), manual live run through `dev.glendy.ai` |
 | Instagram and Facebook Page connect through Meta's Unified Login | [meta.md](meta.md) | `npm run verify:flow` (fake Meta), manual live run through `dev.glendy.ai` |
+| Analytics page: accounts, newest posts with metrics, covers from R2 | [analytics.md](analytics.md) | `npm run verify:flow`, manual run through `dev.glendy.ai` |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
 
 Not mapped yet: Google sign-in. It needs a real OAuth client in `.dev.vars` and a Google test user, so `verify:flow` only checks that the button is shown or hidden to match `.dev.vars`.

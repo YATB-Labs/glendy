@@ -28,7 +28,7 @@ function ConnectAccounts() {
     setError(null)
     try {
       await complete()
-      await navigate({ to: '/app' })
+      await navigate({ to: '/analytics' })
     } catch {
       setError('Could not save. Try again.')
       setPending(false)

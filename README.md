@@ -150,13 +150,13 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 `src/lib/access.ts` is the single source of truth for who may enter which area. Each guarded route calls `guard(area)` in `beforeLoad`, which loads the viewer on the server and redirects when needed. `src/lib/access.test.ts` covers the full table.
 
-| Viewer | Public (`/`) | Guest-only (`/login`, `/signup`) | `/onboarding` | `/app` |
+| Viewer | Public (`/`) | Guest-only (`/login`, `/signup`) | `/onboarding` | `/analytics` |
 | --- | --- | --- | --- | --- |
 | Signed out | Allowed | Allowed | → `/login` | → `/login` |
 | Signed in, onboarding not finished | Allowed | → `/onboarding` | Allowed | → `/onboarding` |
-| Signed in, onboarding finished | Allowed | → `/app` | → `/app` | Allowed |
+| Signed in, onboarding finished | Allowed | → `/analytics` | → `/analytics` | Allowed |
 
-After any successful sign-in, the client navigates to `/app`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
+After any successful sign-in, the client navigates to `/analytics`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
 
 Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the current step. Earlier steps stay open for Back, and later steps redirect to the current one.
 

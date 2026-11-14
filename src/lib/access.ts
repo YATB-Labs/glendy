@@ -10,11 +10,11 @@ export type ViewerStatus = Viewer['status']
 
 export type Area = 'guest-only' | 'onboarding' | 'app'
 
-export type Destination = '/login' | '/onboarding' | '/app'
+export type Destination = '/login' | '/onboarding' | '/analytics'
 
 const HOME: Record<Exclude<ViewerStatus, 'anonymous'>, Destination> = {
   'needs-onboarding': '/onboarding',
-  ready: '/app',
+  ready: '/analytics',
 }
 
 const ALLOWED: Record<Area, ReadonlySet<ViewerStatus>> = {

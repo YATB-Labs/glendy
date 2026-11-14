@@ -10,10 +10,10 @@ export function usePublicConfig() {
   return guestRoute.useLoaderData()
 }
 
-/** After any successful sign-in, `/app` guard routes new users on to `/onboarding`. */
+/** After any successful sign-in, `/analytics` guard routes new users on to `/onboarding`. */
 export function useGoHome() {
   const navigate = useNavigate()
-  return () => navigate({ to: '/app' })
+  return () => navigate({ to: '/analytics' })
 }
 
 export function GoogleButton() {
@@ -25,7 +25,7 @@ export function GoogleButton() {
   async function onClick() {
     setPending(true)
     setError(null)
-    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: '/app' })
+    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: '/analytics' })
     if (error) {
       setError(authErrorMessage(error))
       setPending(false)
