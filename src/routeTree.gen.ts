@@ -36,6 +36,7 @@ import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tik
 import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
 import { Route as ApiConversionsConversionIdAssetsAssetIdRouteImport } from './routes/api/conversions/$conversionId.assets.$assetId'
+import { Route as ApiConversionsConversionIdStoryboardsSheetRouteImport } from './routes/api/conversions/$conversionId.storyboards.$sheet'
 import { Route as ApiMediaMediaIdPartsPartNumberRouteImport } from './routes/api/media/$mediaId.parts.$partNumber'
 
 const IndexRoute = IndexRouteImport.update({
@@ -174,6 +175,12 @@ const ApiConversionsConversionIdAssetsAssetIdRoute =
     path: '/api/conversions/$conversionId/assets/$assetId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiConversionsConversionIdStoryboardsSheetRoute =
+  ApiConversionsConversionIdStoryboardsSheetRouteImport.update({
+    id: '/api/conversions/$conversionId/storyboards/$sheet',
+    path: '/api/conversions/$conversionId/storyboards/$sheet',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMediaMediaIdPartsPartNumberRoute =
   ApiMediaMediaIdPartsPartNumberRouteImport.update({
     id: '/api/media/$mediaId/parts/$partNumber',
@@ -207,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRoutesByTo {
@@ -234,6 +242,7 @@ export interface FileRoutesByTo {
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRoutesById {
@@ -265,6 +274,7 @@ export interface FileRoutesById {
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRouteTypes {
@@ -295,6 +305,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
     | '/api/conversions/$conversionId/assets/$assetId'
+    | '/api/conversions/$conversionId/storyboards/$sheet'
     | '/api/media/$mediaId/parts/$partNumber'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
     | '/api/conversions/$conversionId/assets/$assetId'
+    | '/api/conversions/$conversionId/storyboards/$sheet'
     | '/api/media/$mediaId/parts/$partNumber'
   id:
     | '__root__'
@@ -352,6 +364,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
     | '/api/conversions/$conversionId/assets/$assetId'
+    | '/api/conversions/$conversionId/storyboards/$sheet'
     | '/api/media/$mediaId/parts/$partNumber'
   fileRoutesById: FileRoutesById
 }
@@ -369,6 +382,7 @@ export interface RootRouteChildren {
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
   ApiConversionsConversionIdAssetsAssetIdRoute: typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  ApiConversionsConversionIdStoryboardsSheetRoute: typeof ApiConversionsConversionIdStoryboardsSheetRoute
   ApiMediaMediaIdPartsPartNumberRoute: typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 
@@ -563,6 +577,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiConversionsConversionIdAssetsAssetIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/conversions/$conversionId/storyboards/$sheet': {
+      id: '/api/conversions/$conversionId/storyboards/$sheet'
+      path: '/api/conversions/$conversionId/storyboards/$sheet'
+      fullPath: '/api/conversions/$conversionId/storyboards/$sheet'
+      preLoaderRoute: typeof ApiConversionsConversionIdStoryboardsSheetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media/$mediaId/parts/$partNumber': {
       id: '/api/media/$mediaId/parts/$partNumber'
       path: '/api/media/$mediaId/parts/$partNumber'
@@ -671,6 +692,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
   ApiConversionsConversionIdAssetsAssetIdRoute:
     ApiConversionsConversionIdAssetsAssetIdRoute,
+  ApiConversionsConversionIdStoryboardsSheetRoute:
+    ApiConversionsConversionIdStoryboardsSheetRoute,
   ApiMediaMediaIdPartsPartNumberRoute: ApiMediaMediaIdPartsPartNumberRoute,
 }
 export const routeTree = rootRouteImport

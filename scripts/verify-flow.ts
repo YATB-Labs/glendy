@@ -822,7 +822,8 @@ async function main() {
       '•Grabbing the video and its cover',
     )
     await shots(page, 'converting')
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 90_000 })
+    // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 180_000 })
     ok('the page polls until the conversion is ready')
     const videoBytes = statSync('scripts/fixtures/talking.mp4').size
     const [converted] = d1Rows(
@@ -849,6 +850,49 @@ async function main() {
       `${ranged.status()} ${ranged.headers()['content-range']} ${ranged.headers()['accept-ranges']} ${(await ranged.body()).length} ${ranged.headers()['cache-control']}`,
       `206 bytes 0-99/${videoBytes} bytes 100 private, max-age=3600`,
     )
+    const [transcript] = d1Rows(`select language, has_speech as speech, text from video_transcript where asset_id = '${String(converted.assetId)}'`)
+    expectEqual(
+      'Whisper transcribed the fixture: English speech with its words',
+      `${transcript?.language} ${transcript?.speech} ${/week in the bay/i.test(String(transcript?.text))} ${/founders/i.test(String(transcript?.text))}`,
+      'en 1 true true',
+    )
+    const sheets = d1Rows(`select sheet, start_ms as startMs, frame_count as frames, columns, rows, r2_key as key from storyboard_sheet where asset_id = '${String(converted.assetId)}' order by sheet`)
+    expectEqual(
+      'a 17 s video gets two 4x4 sheets: 16 frames, then 1',
+      JSON.stringify(sheets.map(({ key: _, ...sheet }) => sheet)),
+      JSON.stringify([{ sheet: 0, startMs: 0, frames: 16, columns: 4, rows: 4 }, { sheet: 1, startMs: 16000, frames: 1, columns: 4, rows: 4 }]),
+    )
+    expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), 'ffd8 ffd8')
+    expectEqual(
+      'the ready page shows both sheets, 720 × 1280 each, with their time ranges',
+      await page.waitForFunction(() => [...document.querySelectorAll('#storyboard ~ ul img')].every((i) => (i as HTMLImageElement).naturalWidth > 0), null, { timeout: 15_000 }).then(() =>
+        page.locator('section[aria-labelledby=storyboard] figure').evaluateAll((figures) =>
+          figures.map((f) => `${(f.querySelector('img') as HTMLImageElement).naturalWidth}x${(f.querySelector('img') as HTMLImageElement).naturalHeight} ${f.querySelector('figcaption')!.textContent}`).join(', '),
+        ),
+      ),
+      '720x1280 0:00 to 0:15, 720x1280 0:16',
+    )
+    expectEqual(
+      'the last sheet has its one frame top left and black empty cells',
+      await page.locator('section[aria-labelledby=storyboard] img').nth(1).evaluate((img: HTMLImageElement) => {
+        const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
+        c.drawImage(img, 0, 0)
+        const cell = (col: number, row: number) => {
+          const [r, g, b] = c.getImageData(((col + 0.5) * img.naturalWidth) / 4, ((row + 0.5) * img.naturalHeight) / 4, 1, 1).data
+          return r + g + b < 40 ? 'black' : 'frame'
+        }
+        return [cell(0, 0), cell(1, 0), cell(3, 0), cell(0, 2), cell(3, 3)].join(' ')
+      }),
+      'frame black black black black',
+    )
+    const line = page.getByRole('region', { name: 'Transcript' }).getByRole('button').nth(1)
+    const lineStart = Number((await line.locator('span').first().textContent())!.split(':')[1])
+    await line.click()
+    expectEqual(
+      'clicking a transcript line seeks the video to it',
+      await page.locator('video').evaluate((v: HTMLVideoElement, start) => Math.abs(v.currentTime - start) < 1, lineStart),
+      true,
+    )
     await shots(page, 'ready')
 
     d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
@@ -867,7 +911,8 @@ async function main() {
     await page.waitForURL(`${BASE}/carousels/${conversionId}`)
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Try again' }).click()
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 90_000 })
+    // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 180_000 })
     expectEqual(
       'Try again retries the same conversion under a new attempt and ends ready',
       JSON.stringify(d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`)),

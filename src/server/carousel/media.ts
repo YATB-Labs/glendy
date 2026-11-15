@@ -68,6 +68,7 @@ export const storyboardKey = (accountId: string, postId: string, assetId: string
   `accounts/${accountId}/posts/${postId}/derived/${assetId}/storyboard/${sheet}.jpg`
 
 const stream = (bytes: Uint8Array<ArrayBuffer>) => new Blob([bytes]).stream()
+const BLACK_PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
 const jpeg = async (image: ImageTransformer) => new Uint8Array(await (await image.output({ format: 'image/jpeg', quality: 85 })).response().arrayBuffer())
 
 /**
@@ -86,20 +87,19 @@ export async function storyboardSheet(key: string, sheet: number, frames: number
   const info = await env.IMAGES.info(stream(column))
   if (!('height' in info)) throw new Error('spritesheet is not a raster image')
   const tile = { width: info.width, height: Math.round(info.height / frames) }
-  // A black canvas: any image, darkened to black and padded to size in one transform.
-  const canvas = (height: number, from: Uint8Array<ArrayBuffer>) =>
-    env.IMAGES.input(stream(from)).transform({ width: tile.width * SHEET.columns, height, fit: 'pad', background: '#000000', brightness: 0 })
+  // A 1×1 black pixel stretched to size. Padding a real image leaves a shrunken copy in the empty cells.
+  const canvas = (height: number) => env.IMAGES.input(stream(BLACK_PIXEL)).transform({ width: tile.width * SHEET.columns, height, fit: 'cover' })
 
   const rows: Uint8Array<ArrayBuffer>[] = []
   for (let r = 0; r * SHEET.columns < frames; r++) {
-    let row = canvas(tile.height, column)
+    let row = canvas(tile.height)
     for (let c = 0; c < SHEET.columns && r * SHEET.columns + c < frames; c++) {
       const top = (r * SHEET.columns + c) * tile.height
       row = row.draw(env.IMAGES.input(stream(column)).transform({ trim: { top, left: 0, width: tile.width, height: tile.height } }), { top: 0, left: c * tile.width })
     }
     rows.push(await jpeg(row))
   }
-  let grid = canvas(tile.height * SHEET.rows, rows[0])
+  let grid = canvas(tile.height * SHEET.rows)
   rows.forEach((row, r) => (grid = grid.draw(env.IMAGES.input(stream(row)), { top: r * tile.height, left: 0 })))
   return { jpeg: await jpeg(grid), tileWidth: tile.width, tileHeight: tile.height }
 }
