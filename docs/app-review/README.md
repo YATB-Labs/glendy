@@ -10,7 +10,7 @@ Glendy's TikTok and Meta apps need review before real creators can connect and p
 | App | Request in review |
 | --- | --- |
 | TikTok, Glendy (`awd7nfrsdnpme3qy`) | Login Kit: `user.info.basic`, `user.info.profile`, `user.info.stats`. Display API: `video.list`. Content Posting API with Direct Post: `video.publish`, `video.upload`. Until approval, production runs on the Glendy Dev sandbox key. |
-| Meta, Glendy (`1158787256848622`) | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`. `instagram_manage_messages` is in the Instagram configuration but has no feature yet; see meta.md. |
+| Meta, Glendy (`1158787256848622`) | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`. Nothing else: the login configurations request exactly these. |
 
 ## Where it lives in the code
 

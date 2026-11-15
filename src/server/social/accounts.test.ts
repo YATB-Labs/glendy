@@ -94,8 +94,8 @@ describe('listAccounts', () => {
         .sort(),
     ).toEqual([
       ['dana.kim', 'ok', 0, 'last_tiktok', 1000],
-      ['dana.makes', 'missing_scopes', 3, 'allowed', null],
-      ['dana.studio', 'needs_reconnect', 3, 'allowed', null],
+      ['dana.makes', 'missing_scopes', 2, 'allowed', null],
+      ['dana.studio', 'needs_reconnect', 2, 'allowed', null],
     ])
   })
 

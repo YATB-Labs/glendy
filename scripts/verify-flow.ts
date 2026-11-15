@@ -463,7 +463,7 @@ async function main() {
           id,
           handle,
           status: 'active',
-          scopes: 'instagram_basic instagram_manage_messages instagram_content_publish instagram_manage_insights',
+          scopes: 'instagram_basic instagram_content_publish instagram_manage_insights',
           access: 'v1.',
           expires: null,
           refresh: null,
