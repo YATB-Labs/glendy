@@ -189,7 +189,7 @@ export async function listConversions(
 
 export type AssetView = { id: string; role: 'video' | 'image' | 'audio' | 'cover'; ordinal: number; contentType: string; sizeBytes: number; durationMs: number | null }
 
-export type TranscriptView = { language: string | null; hasSpeech: boolean; text: string; segments: TranscriptSegment[] }
+export type TranscriptView = { language: string | null; hasSpeech: boolean; text: string; srt: string; segments: TranscriptSegment[] }
 
 /** A storyboard image. Frame i is at startMs + i × intervalMs, in cell (i mod columns, i div columns). */
 export type SheetView = {
@@ -233,7 +233,7 @@ export async function getConversion(
   const [transcript, sheets] = video
     ? await Promise.all([
         db
-          .select({ language: videoTranscript.language, hasSpeech: videoTranscript.hasSpeech, text: videoTranscript.text, segments: videoTranscript.segments })
+          .select({ language: videoTranscript.language, hasSpeech: videoTranscript.hasSpeech, text: videoTranscript.text, srt: videoTranscript.srt, segments: videoTranscript.segments })
           .from(videoTranscript)
           .where(eq(videoTranscript.assetId, video.id))
           .get(),

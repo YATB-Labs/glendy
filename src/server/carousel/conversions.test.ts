@@ -61,8 +61,9 @@ Object.assign(env, {
   },
 })
 
-/** A fake Apify and CDN. `dataset` is what the run returns; `expireFirst` makes the first video URL a 403. */
-function stubNetwork({ dataset = [tiktokVideo] as unknown[], runStatus = 'SUCCEEDED', expireFirst = false } = {}) {
+/** A fake Apify and CDN. `dataset` is what the run returns; the first `expire` video downloads get a 403, and the
+ *  first `fail` get a 500. */
+function stubNetwork({ dataset = [tiktokVideo] as unknown[], runStatus = 'SUCCEEDED', expire = 0, fail = 0 } = {}) {
   const calls: string[] = []
   let videoHits = 0
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -72,7 +73,9 @@ function stubNetwork({ dataset = [tiktokVideo] as unknown[], runStatus = 'SUCCEE
     if (url.pathname === '/v2/actor-runs/run-1') return Response.json({ data: { id: 'run-1', status: runStatus, defaultDatasetId: 'ds-1', usageTotalUsd: 0.004 } })
     if (url.pathname === '/v2/datasets/ds-1/items') return Response.json(dataset)
     if (url.pathname === '/video.mp4') {
-      if (expireFirst && videoHits++ === 0) return new Response('expired', { status: 403 })
+      videoHits++
+      if (videoHits <= expire) return new Response('expired', { status: 403 })
+      if (videoHits <= fail) return new Response('busy', { status: 500 })
       return new Response(new Uint8Array(2048), { headers: { 'content-type': 'video/mp4', 'content-length': '2048' } })
     }
     if (url.pathname === '/cover.jpg') return new Response(new Uint8Array(64), { headers: { 'content-type': 'image/jpeg', 'content-length': '64' } })
@@ -87,11 +90,13 @@ const tiktokVideo = {
   videoMeta: { coverUrl: 'https://cdn.test/cover.jpg', duration: 48, width: 1080, height: 1920 },
 }
 
+const sleeps: string[] = []
+
 /** Runs the Workflow inline: each step once, sleeps return at once, retries not simulated. */
 async function runWorkflow(conversionId: string, attempt = 1) {
   const step = {
     do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)(),
-    sleep: async () => {},
+    sleep: async (_name: string, duration: string) => void sleeps.push(duration),
   }
   return new ConversionWorkflow({} as never, {} as never).run({ payload: { conversionId, attempt } } as never, step as never)
 }
@@ -100,6 +105,7 @@ const conversionRow = () => rows(`SELECT status, attempt, error_code, scrape_run
 
 beforeEach(() => {
   Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, chunkDurationS: 48 })
+  sleeps.length = 0
   created.length = 0
   terminated.length = 0
   bucket.clear()
@@ -195,7 +201,9 @@ describe('ConversionWorkflow', () => {
       { sheet: 1, start_ms: 16000, frame_count: 16, r2_key: expect.any(String) },
       { sheet: 2, start_ms: 32000, frame_count: 16, r2_key: expect.any(String) },
     ])
-    expect(rows(`SELECT language, has_speech, text FROM video_transcript`)).toEqual([{ language: 'en', has_speech: 1, text: 'Hi, I am Dana.' }])
+    expect(rows(`SELECT language, has_speech, text, srt FROM video_transcript`)).toEqual([
+      { language: 'en', has_speech: 1, text: 'Hi, I am Dana.', srt: '1\n00:00:00,000 --> 00:00:01,200\nHi, I am Dana.\n' },
+    ])
     expect(conversionRow()).toEqual({ status: 'ready', attempt: 1, error_code: null, scrape_run_id: 'run-1', scrape_cost_usd: 0.004 })
     expect(rows(`SELECT role, ordinal, r2_key, size_bytes, duration_ms, source FROM post_asset ORDER BY role`)).toEqual([
       { role: 'cover', ordinal: 0, r2_key: 'accounts/a1/posts/p1/source/0-cover.jpg', size_bytes: 64, duration_ms: null, source: 'apify' },
@@ -250,10 +258,25 @@ describe('ConversionWorkflow', () => {
   })
 
   it('scrapes again when the video URL expired before the download', async () => {
-    const calls = stubNetwork({ expireFirst: true })
+    const calls = stubNetwork({ expire: 1 })
     expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
     expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toHaveLength(2)
+    expect(sleeps.filter((d) => d !== '10 seconds')).toEqual(['30 seconds'])
     expect(conversionRow()).toMatchObject({ scrape_cost_usd: 0.008 })
+  })
+
+  it('scrapes again when the video download keeps failing, not only when its URL expired', async () => {
+    const calls = stubNetwork({ fail: 1 })
+    expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
+    expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toHaveLength(2)
+  })
+
+  it('gives up after 3 fresh scrapes, waiting 30, 60 and 120 s before them', async () => {
+    const calls = stubNetwork({ expire: 99 })
+    expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: 'download_failed' })
+    expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toHaveLength(4)
+    expect(sleeps.filter((d) => d !== '10 seconds')).toEqual(['30 seconds', '60 seconds', '120 seconds'])
+    expect(rows(`SELECT count(*) AS n FROM post_asset WHERE role = 'video'`)).toEqual([{ n: 0 }])
   })
 
   it.each([

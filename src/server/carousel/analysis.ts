@@ -4,12 +4,14 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
 import { AUDIO_CHUNK_S, SHEET, WHISPER, type TranscriptChunk } from './media'
+import { toSrt } from './srt'
 
 export async function hasTranscript(assetId: string) {
   return Boolean(await db.select({ id: videoTranscript.assetId }).from(videoTranscript).where(eq(videoTranscript.assetId, assetId)).get())
 }
 
-/** Joins the chunks into one transcript, and fills in the video's length when the scrape didn't give one. */
+/** Joins the chunks into the video's one transcript row, with its SRT, and fills in the video's length when the
+ *  scrape didn't give one. Runs only after every chunk is transcribed, so a partial transcript is never saved. */
 export async function saveTranscript(assetId: string, chunks: TranscriptChunk[]) {
   const segments = chunks.flatMap((c) => c.segments)
   const text = chunks.map((c) => c.text).filter(Boolean).join(' ')
@@ -24,6 +26,7 @@ export async function saveTranscript(assetId: string, chunks: TranscriptChunk[])
         language: chunks.find((c) => c.language)?.language ?? null,
         hasSpeech: segments.some((s) => s.words.length > 0 || s.text.length > 0),
         text,
+        srt: toSrt(segments),
         segments,
       })
       .onConflictDoNothing(),

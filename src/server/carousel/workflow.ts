@@ -17,8 +17,9 @@ const RETRY = { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential'
 const POLL_INTERVAL = '10 seconds'
 /** 12 checks, 10 seconds apart. A single-post scrape takes well under a minute. */
 const POLLS = 12
-/** Signed URLs can expire between the scrape and the download; scrape once more for fresh ones. */
-const SCRAPE_ROUNDS = 2
+/** Signed URLs expire, so a video that won't download gets up to 3 fresh scrapes of the post, after these waits.
+ *  The wait comes before the scrape, never between a scrape and its download, so fresh URLs are used at once. */
+const RESCRAPE_WAITS = ['30 seconds', '60 seconds', '120 seconds'] as const
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; code: ConversionError; detail: string | null }
 
@@ -102,7 +103,8 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
   private async fetchSource(step: WorkflowStep, c: ConversionForRun, stage: { error: ConversionError }) {
     const source = usesApify(c.platform) ? 'apify' : 'graph'
     let costUsd = 0
-    for (let round = 0; round < SCRAPE_ROUNDS; round++) {
+    for (let round = 0; round <= RESCRAPE_WAITS.length; round++) {
+      if (round > 0) await step.sleep(`rescrape:${round}:wait`, RESCRAPE_WAITS[round - 1])
       const scraped = await this.scrape(step, c, round, (cost) => (costUsd += cost))
       if (scraped.kind !== 'video') throw new ConversionFailure('not_a_video', `scraped a ${scraped.kind}`)
       const durationMs = scraped.durationMs ?? c.durationMs
@@ -119,7 +121,11 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
           await download().catch((error: unknown) => console.warn('Skipped an asset', { name, error: String(error) }))
           continue
         }
-        const result = unwrap(await download())
+        // A known failure (too large) ends the conversion; a download that ran out of retries gets fresh URLs.
+        const result = await download().then(unwrap, (error: unknown) => {
+          console.warn('Video download failed; scraping again', { name, error: String(error) })
+          return { expired: true } as const
+        })
         if ('expired' in result) {
           expired = true
           break
@@ -127,7 +133,7 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
       }
       if (!expired) return
     }
-    throw new ConversionFailure('download_failed', 'the file URLs kept expiring')
+    throw new ConversionFailure('download_failed', `the video would not download after ${RESCRAPE_WAITS.length} fresh scrapes`)
   }
 
   private async scrape(step: WorkflowStep, c: ConversionForRun, round: number, addCost: (usd: number) => number): Promise<ScrapedPost> {

@@ -528,6 +528,8 @@ export const videoTranscript = sqliteTable('video_transcript', {
   // False when Whisper heard no words. Not an error.
   hasSpeech: integer('has_speech', { mode: 'boolean' }).notNull(),
   text: text('text').notNull(),
+  // The whole video as one SubRip file, cues numbered across it (src/server/carousel/srt.ts). Empty when silent.
+  srt: text('srt').notNull().default(''),
   segments: text('segments', { mode: 'json' }).$type<TranscriptSegment[]>().notNull(),
   createdAt: timestamps.createdAt,
 })

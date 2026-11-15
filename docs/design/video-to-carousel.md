@@ -142,6 +142,7 @@ Unique `(post_id, role, ordinal)`. A carousel `[photo, video, photo]` is `(image
 | `language` | text null | As detected |
 | `has_speech` | bool | False when Whisper found no words. Not an error |
 | `text` | text | The full transcript |
+| `srt` | text | The whole video as one SubRip file, cues numbered 1…n across it, long segments split at about 7 s. Empty when silent |
 | `segments` | json | `[{ startMs, endMs, text, words?: [{ startMs, endMs, word }] }]`, zod-checked on read |
 | `created_at` | ms | |
 
@@ -242,10 +243,10 @@ Same shape as `PublishWorkflow`: one step per external call, status saved on the
 | `scrape:start` | Skipped when the video asset exists. Facebook: Graph `/{video-id}?fields=source,length` answers at once. TikTok and Instagram: starts an Apify run, saves `scrape_run_id` | 3, exponential |
 | `scrape:poll:{n}` + `step.sleep('10 seconds')` | `GET /v2/actor-runs/{id}` until `SUCCEEDED`; up to 12 polls | Apify 502/503/504 HTML is transient |
 | `scrape:result` | Pages the dataset, parses the item with zod into `ScrapedPost`, saves `scrape_cost_usd`. A slideshow or carousel ends with `not_a_video` | 3 |
-| `download:{role}:{ordinal}` | Streams each URL into R2 at once (signed CDN URLs expire), upserts `post_asset`. A 403 or 410 goes back to `scrape:start` once for fresh URLs | 3 |
+| `download:{role}:{ordinal}` | Streams each URL into R2 at once (signed CDN URLs expire), upserts `post_asset`. A video that gets a 403, 404 or 410, or runs out of retries, gets a fresh scrape of that one post: up to 3, after waits of 30, 60 and 120 s, then `download_failed` | 3 |
 | `status:transcribing` | | |
 | `transcribe:{chunk}` | Media binding `mode: 'audio'` for 60 s at `time = 60 × chunk` (60 s is the binding's limit), then Whisper on that chunk; timestamps shifted by the chunk start | 3 |
-| `transcript` | Joins the chunks and upserts `video_transcript` | |
+| `transcript` | Once every chunk is done, writes the video's one `video_transcript` row: the text, an `srt` file numbered across the whole video, and the segments | |
 | `status:storyboarding` | | |
 | `storyboard:{sheet}` | Media binding `mode: 'spritesheet'` from `16 × sheet` s for as many frames as the sheet holds, laid out 4×4 with the Images binding, into R2; inserts the sheet row | 3 |
 | `ready` / `finished` | Final status, `finished_at`, error code | |

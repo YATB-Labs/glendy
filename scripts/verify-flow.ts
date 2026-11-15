@@ -23,11 +23,15 @@ if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLI
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
-// VERIFY_APIFY_URL: a public TikTok video to scrape with real Apify, which costs one actor run. Without it the
-// conversion runs against the fake Apify server and the fixture video.
+// VERIFY_APIFY_URL: a public TikTok video or Instagram Reel to scrape with real Apify, which costs one actor run.
+// The journey converts a fake post of the same platform pointed at that URL. Without it the conversion runs against
+// the fake Apify server and the fixture video.
 const LIVE_APIFY_URL = process.env.VERIFY_APIFY_URL
+const LIVE_PLATFORM = LIVE_APIFY_URL && /^https:\/\/www\.instagram\.com\/(reel|p)\//.test(LIVE_APIFY_URL) ? 'instagram' : 'tiktok'
 if (LIVE_APIFY_URL) {
-  if (!/^https:\/\/www\.tiktok\.com\/@[^/]+\/video\/\d+/.test(LIVE_APIFY_URL)) throw new Error('VERIFY_APIFY_URL must be a TikTok video URL')
+  if (LIVE_PLATFORM === 'tiktok' && !/^https:\/\/www\.tiktok\.com\/@[^/]+\/video\/\d+/.test(LIVE_APIFY_URL)) {
+    throw new Error('VERIFY_APIFY_URL must be a TikTok video or an Instagram Reel URL')
+  }
   if (devVars.APIFY_API_ORIGIN !== 'https://api.apify.com' || !devVars.APIFY_API_TOKEN || devVars.APIFY_API_TOKEN === 'fake-apify-token') {
     throw new Error('VERIFY_APIFY_URL needs APIFY_API_ORIGIN=https://api.apify.com and the real APIFY_API_TOKEN in .dev.vars')
   }
@@ -197,7 +201,8 @@ async function shots(page: Page, name: string) {
 }
 
 function r2Object(key: string) {
-  return execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${key}`, '--local', '--pipe'])
+  // Real videos run to tens of MB; the 1 MB default buffer fails with ENOBUFS.
+  return execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${key}`, '--local', '--pipe'], { maxBuffer: 256 * 1024 ** 2 })
 }
 
 async function main() {
@@ -808,9 +813,11 @@ async function main() {
       await until('older posts', async () => ((await grid.count()) > 24 ? true : null), 10_000),
       true,
     )
-    await grid.getByRole('button', { name: /^Video/ }).first().click()
+    const picked = LIVE_PLATFORM === 'instagram' ? { chip: '@dana.studio · Instagram', kind: /^Reel/, handle: '@dana.studio' } : { chip: '', kind: /^Video/, handle: '@dana.kim' }
+    if (picked.chip) await filterBy(picked.chip)
+    await grid.getByRole('button', { name: picked.kind }).first().click()
     await page.waitForURL((url) => url.searchParams.has('post'))
-    await page.getByRole('complementary', { name: 'Selected video' }).getByText('@dana.kim').first().waitFor()
+    await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
     expectEqual('selecting a video enables Convert', await until('Convert to enable', async () => ((await convert.isEnabled()) ? true : null), 5_000), true)
     await page.reload()
     await hydrated(page, 'main [role=group] button')
@@ -833,7 +840,8 @@ async function main() {
     )
     await shots(page, 'converting')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 180_000 })
+    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     ok('the page polls until the conversion is ready')
     const [converted] = d1Rows(
       `select c.status, c.scrape_run_id as runId, c.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size,
@@ -866,7 +874,12 @@ async function main() {
       `${ranged.status()} ${ranged.headers()['content-range']} ${ranged.headers()['accept-ranges']} ${(await ranged.body()).length} ${ranged.headers()['cache-control']}`,
       `206 bytes 0-99/${videoBytes} bytes 100 private, max-age=3600`,
     )
-    const [transcript] = d1Rows(`select language, has_speech as speech, text from video_transcript where asset_id = '${String(converted.assetId)}'`)
+    const [transcript] = d1Rows(`select language, has_speech as speech, text, srt from video_transcript where asset_id = '${String(converted.assetId)}'`)
+    expectEqual(
+      'the transcript row holds the whole video as one SRT file, cues numbered from 1',
+      /^1\n00:00:00,\d{3} --> \d{2}:\d{2}:\d{2},\d{3}\n/.test(String(transcript?.srt)) || transcript?.speech === 0,
+      true,
+    )
     if (LIVE_APIFY_URL) expectEqual('Whisper saved a transcript of the real video', transcript !== undefined, true)
     else {
       expectEqual(
@@ -893,6 +906,8 @@ async function main() {
     )
     expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
     const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
+    // Sheets load lazily, so bring each into view before checking it loaded.
+    for (const img of await page.locator('section[aria-labelledby=storyboard] img').all()) await img.scrollIntoViewIfNeeded()
     expectEqual(
       'the ready page shows every sheet at 4 × 4 tiles, with its time range',
       await page.waitForFunction(() => [...document.querySelectorAll('#storyboard ~ ul img')].every((i) => (i as HTMLImageElement).naturalWidth > 0), null, { timeout: 15_000 }).then(() =>
@@ -952,7 +967,8 @@ async function main() {
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Try again' }).click()
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 180_000 })
+    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
       'Try again retries the same conversion under a new attempt and ends ready',
       JSON.stringify(d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`)),
