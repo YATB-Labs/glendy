@@ -23,7 +23,7 @@ Look for the `✓` lines under "Publishing: uploading media". The harness record
 
 Under "Publishing to TikTok", the harness checks every Direct Post rule on the form, posts with Everyone, Comment on and Your brand, and compares what the fake TikTok received (`FAKE_TIKTOK_POSTS`): the post_info flags, the bytes, the content type, and two status checks before `PUBLISH_COMPLETE`. `@dana.cooks` connects with `video.publish` unticked, so it shows as blocked. The fake's post id has 19 digits, which proves it survives `JSON.parse`.
 
-Under "Publishing to Instagram and a Facebook Page", the harness posts the video as a Reel and the photo to `@dana.studio`, then the photo and the video to Dana's Bakery. The fake Meta fetches each file from the signed URL it was given, so the checks compare its bytes (`FAKE_META_POSTS`) with what was uploaded. They also check each job's permalink, and that "Recent posts" shows all five jobs as posted.
+Under "Publishing to Instagram and a Facebook Page", the harness posts the video as a Reel and the photo to `@dana.studio`, then the photo and the video to Dana's Bakery. With the photo picked, it also selects `@dana.kim` and checks that the page says TikTok can't post a photo and keeps Post disabled. The fake Meta fetches each file from the signed URL it was given, so the checks compare its bytes (`FAKE_META_POSTS`) with what was uploaded. They also check each job's permalink, and that "Recent posts" shows all five jobs as posted.
 
 ## Driving it against real TikTok (manual, needs the human)
 

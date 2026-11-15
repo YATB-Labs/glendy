@@ -16,15 +16,14 @@ export function MetaSettingsForm({ target, media, onChange }: SettingsFormProps)
         ? 'This video posts to the Page.'
         : 'This photo posts to the Page.'
   return (
-    <section
-      aria-label={`${target.platform === 'instagram' ? 'Instagram' : 'Facebook'} settings`}
-      className="space-y-3 rounded-xl border border-zinc-200 p-4 text-sm"
-    >
-      <p>
-        Posting to {target.platform === 'instagram' ? 'Instagram as ' : 'the Facebook Page '}
-        <span className="font-semibold">{targetName(target)}</span>
-      </p>
-      {media && <p className="text-zinc-600">{where}</p>}
+    <section aria-label={`${target.platform === 'instagram' ? 'Instagram' : 'Facebook'} settings`} className="space-y-3 text-sm">
+      <div className="text-zinc-600">
+        <p>
+          Posting to {target.platform === 'instagram' ? 'Instagram as ' : 'the Facebook Page '}
+          <span className="font-medium text-zinc-900">{targetName(target)}</span>
+        </p>
+        {media && <p className="text-zinc-500">{where}</p>}
+      </div>
       {problem && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-red-700">
           {ERROR_MESSAGE[problem]}

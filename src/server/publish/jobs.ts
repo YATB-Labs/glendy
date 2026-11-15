@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { FINAL_STATUSES, type PublishError, type PublishStatus } from '#/lib/publish'
+import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
@@ -20,6 +20,8 @@ export type PublishTarget = {
   handle: string | null
   displayName: string | null
   avatarUrl: string | null
+  /** What the platform can post: a video, a photo, or both. */
+  kinds: readonly MediaKind[]
   /** Why the account can't be posted to, or null when it can. */
   blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
 }
@@ -56,7 +58,7 @@ export async function listPublishTargets(
           : publisher.scopeRequested?.() === false
             ? 'unsupported'
             : 'missing_scope'
-    return { ...row, accountId: row.accountId as SocialAccountId, blocked }
+    return { ...row, accountId: row.accountId as SocialAccountId, kinds: publisher.kinds, blocked }
   })
   return { ok: true, targets }
 }

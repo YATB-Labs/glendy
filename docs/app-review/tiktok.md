@@ -45,7 +45,7 @@ The scope is requested only while `TIKTOK_PUBLISH_ENABLED` is `"true"`. TikTok r
 | 3a. Content disclosure, off by default, with "Your brand" and "Branded content". | "Disclose video content" switch, off. When on, it shows both checkboxes. With neither chosen, it shows "You need to indicate if your content promotes yourself, a third party, or both." and Post is disabled. The label line reads "Your video will be labeled as 'Promotional content'" (Your brand) or "… 'Paid partnership'" (Branded content, alone or with Your brand). |
 | 3b. Branded content can't be private. | With Branded content checked, "Only me" is disabled with "Branded content visibility cannot be set to private." With "Only me" chosen, Branded content is disabled with the same text. The server refuses the combination. |
 | 4. Consent declaration. | "By posting, you agree to TikTok's Music Usage Confirmation." With Branded content checked, it reads "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation." Both are links to TikTok's pages. |
-| 5a. Preview. | The uploaded video plays above the settings. |
+| 5a. Preview. | The uploaded video plays in the Media section, above the settings. |
 | 5b. No watermarks; preset text editable. | Glendy sends the creator's file unchanged and pre-fills nothing. |
 | 5c. No bytes to TikTok before consent. | The file goes only to Glendy's storage until the creator presses "Post to TikTok". |
 | 5d. Say processing takes a few minutes. | After Post: "TikTok can take a few minutes to process your video before it shows on your profile." |
@@ -59,7 +59,7 @@ Record on `https://dev.glendy.ai` with the Glendy Dev sandbox app, at 1080p, wit
 
 1. **Sign in.** Open `https://dev.glendy.ai`, log in, and show the home page.
 2. **Connect TikTok.** Use a fresh test account (see `.claude/skills/verify/features/tiktok.md`, "Start from a clean account"). On `/analytics`, choose "Manage accounts", then "+ Add a TikTok account" (a user still in onboarding uses the Connect step). Show TikTok's consent screen with every permission listed, including the one to post videos, then approve. Show "@handle is connected."
-3. **Open Publish.** Choose Publish in the sidebar. Point at the TikTok account in "Post to" and select it.
+3. **Open Publish.** Choose Publish in the sidebar. Point at the TikTok account under "Account" and select it.
 4. **Creator info.** Pause on "Posting to TikTok as {nickname}".
 5. **Upload.** Choose a short MP4 under the account's maximum duration. Show the progress bar and the video preview.
 6. **Title.** Type a title with a hashtag.
