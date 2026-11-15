@@ -43,7 +43,7 @@ function ConnectAccounts() {
     >
       <div className="space-y-5">
         {platforms.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-zinc-300 p-4 text-sm text-zinc-600">
+          <p className="rounded-2xl border-2 border-dashed border-zinc-200 p-4 text-sm text-zinc-600">
             Account connections are coming soon.
           </p>
         ) : (

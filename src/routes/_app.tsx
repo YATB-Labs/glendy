@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_app')({
   component: AppShell,
 })
 
-const ITEM = 'flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium'
+const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors md:h-10'
 
 function AppShell() {
   const { viewer } = Route.useRouteContext()
@@ -64,7 +64,7 @@ function AppShell() {
               <p className="truncate text-zinc-500">{viewer.email}</p>
             </div>
           )}
-          <Button variant="secondary" className="h-9 w-auto! md:w-full!" onClick={signOut} disabled={pending}>
+          <Button variant="secondary" size="sm" className="w-auto! md:w-full!" onClick={signOut} disabled={pending}>
             Log out
           </Button>
         </div>

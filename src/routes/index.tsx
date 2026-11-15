@@ -1,13 +1,8 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { GlendyLogo, GlendyMark } from '#/components/ui'
+import { GlendyLogo, GlendyMark, buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/')({ component: Landing })
-
-const primaryCta =
-  'inline-flex h-11 items-center justify-center rounded-lg bg-brand-600 px-5 text-sm font-medium text-white hover:bg-brand-700'
-const secondaryCta =
-  'inline-flex h-11 items-center justify-center rounded-lg border border-zinc-300 px-5 text-sm font-medium text-zinc-900 hover:bg-zinc-50'
 
 function Landing() {
   return (
@@ -32,10 +27,10 @@ function Landing() {
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-lg text-pretty text-zinc-600">{siteConfig.description}</p>
           <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link to="/signup" className={primaryCta}>
+            <Link to="/signup" className={buttonClass('primary')}>
               Get started
             </Link>
-            <Link to="/login" className={secondaryCta}>
+            <Link to="/login" className={buttonClass('secondary')}>
               Log in
             </Link>
           </div>

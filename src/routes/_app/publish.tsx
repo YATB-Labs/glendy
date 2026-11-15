@@ -14,7 +14,7 @@ import {
 } from '#/components/publish'
 import { MetaSettingsForm } from '#/components/publish-meta'
 import { TiktokSettingsForm } from '#/components/publish-tiktok'
-import { Button, FormError } from '#/components/ui'
+import { Button, CARD, FormError, TEXTAREA } from '#/components/ui'
 import type { PublishTarget } from '#/server/publish/jobs'
 import { getPublishPage, publishPost } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
@@ -189,11 +189,11 @@ function PublishPage() {
       <div className="mt-10 space-y-10">
         <Section id="account" title="Account">
           {targets.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500">
+            <p className="rounded-3xl border-2 border-dashed border-zinc-200 p-6 text-center text-sm text-zinc-500">
               No connected accounts yet. Connect one, and it shows up here.
             </p>
           ) : (
-            <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200">
+            <ul className={`divide-y divide-zinc-100 overflow-hidden ${CARD}`}>
               {targets.map((t) => (
                 <AccountRow
                   key={t.accountId}
@@ -228,7 +228,7 @@ function PublishPage() {
                   rows={3}
                   placeholder={ui.placeholder}
                   onChange={(e) => setCaption(e.target.value)}
-                  className="block w-full resize-y rounded-lg border border-zinc-300 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none"
+                  className={`resize-y ${TEXTAREA}`}
                 />
                 <span className="mt-1 block text-right text-xs text-zinc-400 tabular-nums">{caption.length} / 2200</span>
               </label>
@@ -244,7 +244,7 @@ function PublishPage() {
               <JobStatus job={job} processingNote={ui?.processingNote} />
             </section>
           )}
-          <Button type="button" onClick={submit} disabled={!canPost} className="h-11">
+          <Button type="button" onClick={submit} disabled={!canPost}>
             {pending ? 'Posting…' : target ? `Post to ${PLATFORM_LABEL[target.platform]}` : 'Post'}
           </Button>
           {!canPost && !pending && waitingFor && <p className="text-center text-xs text-zinc-500">{waitingFor}</p>}

@@ -9,6 +9,13 @@
   --color-brand-600: oklch(0.51 0.19 265);
   --color-brand-700: oklch(0.45 0.18 265);
 
+  /* Softer than Tailwind's default radii, to match the mascot. Buttons and inputs are pills (rounded-full). */
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --shadow-soft: 0 1px 2px 0 rgb(24 24 27 / 0.04), 0 8px 24px -12px oklch(0.51 0.19 265 / 0.22);
+
   --animate-wiggle: wiggle 0.6s ease-in-out;
   @keyframes wiggle {
     0%, 100% { transform: rotate(0deg) scale(1); }
@@ -16,6 +23,15 @@
     50% { transform: rotate(6deg) scale(1.06); }
     75% { transform: rotate(-3deg) scale(1.03); }
   }
+}
+
+/* Native select arrows ignore padding and crowd a pill's curved edge, so draw our own (zinc-500). */
+@utility select-chevron {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2371717a'%3E%3Cpath d='M5.2 7.6a.75.75 0 0 1 1.06.02L10 11.6l3.74-3.98a.75.75 0 1 1 1.1 1.02l-4.3 4.57a.75.75 0 0 1-1.1 0L5.18 8.66a.75.75 0 0 1 .02-1.06Z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 1.125rem;
 }
 
 @layer base {

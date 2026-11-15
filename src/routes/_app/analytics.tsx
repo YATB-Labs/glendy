@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { AccountsStrip } from '#/components/accounts-sheet'
 import { parseConnectReturn } from '#/components/connect-card'
-import { GlendyMark } from '#/components/ui'
+import { CARD, GlendyMark } from '#/components/ui'
 import { getBrandOverview } from '#/server/analytics/functions'
 import type { BrandOverview } from '#/server/analytics/overview'
 import { getAccounts } from '#/server/social/functions'
@@ -33,7 +33,7 @@ function AppHome() {
       <p className="mt-1 text-zinc-600">{brand.name}</p>
       <AccountsStrip list={accountList} result={result} />
       {accounts.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500">
+        <div className="mt-8 rounded-3xl border-2 border-dashed border-zinc-200 p-10 text-center text-sm text-zinc-500">
           <GlendyMark size={56} className="mx-auto mb-4" />
           No accounts connected yet.
         </div>
@@ -79,7 +79,7 @@ function AccountSection({ account }: { account: Account }) {
         )}
       </div>
       {account.posts.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed border-zinc-300 p-6 text-sm text-zinc-500">
+        <p className="mt-4 rounded-3xl border-2 border-dashed border-zinc-200 p-6 text-sm text-zinc-500">
           {account.lastSyncedAt ? 'No public posts yet.' : 'Importing your posts… check back in a minute.'}
         </p>
       ) : (
@@ -101,7 +101,7 @@ function PostCard({ post, platform }: { post: Post; platform: Account['platform'
     ['shares', post.shares],
   ] as const
   return (
-    <li className="overflow-hidden rounded-xl border border-zinc-200">
+    <li className={`overflow-hidden ${CARD}`}>
       <a href={post.permalink} target="_blank" rel="noreferrer" className="block">
         {post.hasCover ? (
           <img src={`/api/posts/${post.id}/cover`} alt="" loading="lazy" className="aspect-[4/5] w-full bg-zinc-100 object-cover" />

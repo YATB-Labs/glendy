@@ -5,7 +5,7 @@ import type { JobView, PublishTarget } from '#/server/publish/jobs'
 import type { MediaView } from '#/server/publish/media'
 import { completeMediaUpload, getPublishedPost, startMediaUpload } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
-import { FormError, GlendyMark } from './ui'
+import { CARD, FormError, GlendyMark } from './ui'
 
 export type SettingsFormProps = {
   brandId: string
@@ -186,7 +186,7 @@ export function MediaPicker({ upload, pick }: { upload: Upload; pick: (file: Fil
       <div className="space-y-3">
         <label
           {...drop}
-          className={`group flex cursor-pointer flex-col items-center rounded-xl border border-dashed px-6 py-10 text-center transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-500 ${
+          className={`group flex cursor-pointer flex-col items-center rounded-3xl border-2 border-dashed px-6 py-10 text-center transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-500 ${
             dragging ? 'border-brand-500 bg-brand-50/60' : 'border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50'
           }`}
         >
@@ -215,7 +215,7 @@ export function MediaPicker({ upload, pick }: { upload: Upload; pick: (file: Fil
   return (
     <div {...drop} className="space-y-3">
       <div
-        className={`flex justify-center overflow-hidden rounded-xl bg-zinc-100 ${dragging ? 'ring-2 ring-brand-500' : ''}`}
+        className={`flex justify-center overflow-hidden rounded-3xl bg-zinc-100 ${dragging ? 'ring-2 ring-brand-500' : ''}`}
       >
         {kind === 'video' ? (
           <video src={upload.previewUrl} controls playsInline className="max-h-80" aria-label="Preview of your video" />
@@ -232,7 +232,7 @@ export function MediaPicker({ upload, pick }: { upload: Upload; pick: (file: Fil
             {upload.state === 'ready' ? details.filter(Boolean).join(' · ') : `Uploading · ${progress}%`}
           </p>
         </div>
-        <label className="shrink-0 cursor-pointer rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50 has-focus-visible:outline-2 has-focus-visible:outline-brand-500">
+        <label className="shrink-0 cursor-pointer rounded-full px-3 py-1.5 font-medium text-brand-700 transition-colors hover:bg-brand-50 has-focus-visible:outline-2 has-focus-visible:outline-brand-500">
           {input}
           Replace
         </label>
@@ -326,7 +326,7 @@ function PostLink({ href }: { href: string }) {
 /** What happened to the post just made: its status as it moves, what went wrong, and the link once it's up. */
 export function JobStatus({ job, processingNote }: { job: JobView; processingNote?: string }) {
   return (
-    <div role="status" aria-live="polite" className="space-y-1 rounded-xl border border-zinc-200 p-4 text-sm">
+    <div role="status" aria-live="polite" className={`space-y-1 p-5 text-sm ${CARD}`}>
       <div className="flex items-center justify-between gap-3">
         <span className="font-medium text-zinc-900">
           {job.status === 'published' ? `Posted to ${PLATFORM_LABEL[job.platform]}` : PLATFORM_LABEL[job.platform]}

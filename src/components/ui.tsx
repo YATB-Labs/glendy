@@ -35,23 +35,40 @@ export function GlendyLogo() {
   )
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary'
+type ButtonVariant = 'primary' | 'secondary' | 'danger'
+type ButtonSize = 'md' | 'sm'
+
+const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
+  primary: 'bg-brand-600 text-white shadow-sm shadow-brand-600/25 hover:bg-brand-700 disabled:bg-brand-500/60 disabled:shadow-none',
+  secondary: 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400',
+  danger: 'bg-red-700 text-white hover:bg-red-800 disabled:opacity-60',
 }
 
-const BUTTON_STYLES = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-500/60',
-  secondary: 'border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50 disabled:text-zinc-400',
+// `sm` stays a 44px touch target on phones.
+const BUTTON_SIZES: Record<ButtonSize, string> = {
+  md: 'h-11 px-5',
+  sm: 'h-11 px-4 sm:h-9',
 }
 
-export function Button({ variant = 'primary', className = '', ...props }: ButtonProps) {
-  return (
-    <button
-      className={`inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed ${BUTTON_STYLES[variant]} ${className}`}
-      {...props}
-    />
-  )
+/** Pill button styles, for `<button>` and for links that look like buttons. Presses with a small springy squish. */
+export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
+  return `inline-flex items-center justify-center gap-2 rounded-full text-sm font-medium transition duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed motion-safe:not-disabled:active:scale-[0.96] ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]}`
 }
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }
+
+export function Button({ variant = 'primary', size = 'md', className = '', ...props }: ButtonProps) {
+  return <button className={`w-full ${buttonClass(variant, size)} ${className}`} {...props} />
+}
+
+const CONTROL =
+  'block w-full border border-zinc-200 bg-white px-4 placeholder:text-zinc-400 transition-shadow focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none'
+/** Pill text input. */
+export const INPUT = `${CONTROL} h-11 rounded-full`
+export const SELECT = `${INPUT} select-chevron pr-10`
+export const TEXTAREA = `${CONTROL} rounded-3xl py-3`
+/** A soft raised panel. Callers add padding. */
+export const CARD = 'rounded-3xl border border-zinc-100 bg-white shadow-soft'
 
 export function Field({
   label,
@@ -60,10 +77,7 @@ export function Field({
   return (
     <label className="block text-sm">
       <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>
-      <input
-        className="block h-10 w-full rounded-lg border border-zinc-300 px-3 text-zinc-900 placeholder:text-zinc-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none"
-        {...props}
-      />
+      <input className={INPUT} {...props} />
     </label>
   )
 }
@@ -83,7 +97,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
       <div className="mb-8">
         <GlendyLogo />
       </div>
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 p-6 shadow-sm sm:p-8">
+      <div className={`w-full max-w-sm p-6 sm:p-8 ${CARD}`}>
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
         {subtitle ? <p className="mt-1 text-sm text-zinc-600">{subtitle}</p> : null}
         <div className="mt-6 space-y-4">{children}</div>
