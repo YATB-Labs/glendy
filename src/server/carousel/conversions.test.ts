@@ -267,6 +267,24 @@ describe('ConversionWorkflow', () => {
     expect(rows(`SELECT count(*) AS n FROM post_asset WHERE role = 'video'`)).toEqual([{ n: 0 }])
   })
 
+  it('ends scrape_failed without calling Apify when the token is missing', async () => {
+    const calls = stubNetwork()
+    Object.assign(env, { APIFY_API_TOKEN: '' })
+    try {
+      expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: 'scrape_failed' })
+    } finally {
+      Object.assign(env, { APIFY_API_TOKEN: 'token' })
+    }
+    expect(calls).toEqual([])
+    expect(rows(`SELECT error_detail FROM video_conversion`)).toEqual([{ error_detail: 'APIFY_API_TOKEN is not set' }])
+  })
+
+  it('ends scrape_failed when Apify refuses the token', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{"error":{"type":"token-not-valid"}}', { status: 401 }))
+    expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: 'scrape_failed' })
+    expect(rows(`SELECT error_detail FROM video_conversion`)).toEqual([{ error_detail: 'Apify refused the token (401)' }])
+  })
+
   it('skips a stale attempt', async () => {
     stubNetwork({ dataset: [] })
     const id = await converted()

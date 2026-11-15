@@ -5,7 +5,8 @@ import { and, eq } from 'drizzle-orm'
 import { MAX_VIDEO_BYTES, type AssetRole } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { postAsset } from '#/server/db/schema'
-import { ConversionFailure, type ScrapedItem, type ScrapedPost, type ScrapeSource } from './scrape'
+import { ConversionFailure } from './failure'
+import type { ScrapedItem, ScrapedPost, ScrapeSource } from './scrape'
 
 const EXTENSIONS: Record<string, string> = {
   'video/mp4': 'mp4',

@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import type { TranscriptSegment } from '#/server/db/schema'
-import { ConversionFailure } from './scrape'
+import { ConversionFailure } from './failure'
 
 export const WHISPER = '@cf/openai/whisper-large-v3-turbo'
 /** The Media binding extracts at most 60 s of audio per call. */

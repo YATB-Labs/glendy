@@ -8,7 +8,8 @@ import { conversionForRun, updateConversion, type ConversionForRun } from './con
 import { assetDuration, hasSheet, hasTranscript, saveSheet, saveTranscript } from './analysis'
 import { downloadItem, findAsset } from './download'
 import { AUDIO_CHUNK_S, framesInSheet, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from './media'
-import { APIFY_ACTORS, apifyResult, ConversionFailure, graphPageVideo, usesApify, type ScrapedPost } from './scrape'
+import { ConversionFailure } from './failure'
+import { APIFY_ACTORS, apifyResult, graphPageVideo, usesApify, type ScrapedPost } from './scrape'
 
 export type ConversionParams = { conversionId: string; attempt: number }
 
@@ -134,18 +135,23 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
       return unwrap(await step.do(`scrape:${round}:graph`, RETRY, () => outcome(() => graphPageVideo(c.accountId, c.platformAccountId, c.platformPostId))))
     }
     const { actor, input } = APIFY_ACTORS[c.platform]
-    const started = await step.do(`scrape:${round}:start`, RETRY, async () => {
-      const run = await startRun(actor, input(c.permalink))
-      await updateConversion(c.id, c.attempt, { scrapeRunId: run.id })
-      return run
-    })
+    const started = unwrap(
+      await step.do(`scrape:${round}:start`, RETRY, () =>
+        outcome(async () => {
+          const run = await startRun(actor, input(c.permalink))
+          await updateConversion(c.id, c.attempt, { scrapeRunId: run.id })
+          return run
+        }),
+      ),
+    )
     let run: ApifyRun = started
     for (let n = 0; n < POLLS && !runFinished(run.status); n++) {
       await step.sleep(`scrape:${round}:wait:${n}`, POLL_INTERVAL)
-      run = await step.do(`scrape:${round}:poll:${n}`, RETRY, () => getRun(started.id))
+      run = unwrap(await step.do(`scrape:${round}:poll:${n}`, RETRY, () => outcome(() => getRun(started.id))))
     }
     if (!runFinished(run.status)) throw new ConversionFailure('scrape_failed', `run ${run.id} still ${run.status}`)
     const total = addCost(run.costUsd ?? 0)
+    console.log('Apify run finished', { conversionId: c.id, runId: run.id, status: run.status, usageTotalUsd: run.costUsd })
     await step.do(`scrape:${round}:cost`, () => updateConversion(c.id, c.attempt, { scrapeRunId: run.id, scrapeCostUsd: total }))
     if (run.status !== 'SUCCEEDED') throw new ConversionFailure('scrape_failed', `run ${run.id} ended ${run.status}`)
     const platform = c.platform

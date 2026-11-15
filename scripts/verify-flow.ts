@@ -23,12 +23,21 @@ if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLI
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
-if (devVars.APIFY_API_ORIGIN !== `http://localhost:${FAKE_APIFY_PORT}`) {
+// VERIFY_APIFY_URL: a public TikTok video to scrape with real Apify, which costs one actor run. Without it the
+// conversion runs against the fake Apify server and the fixture video.
+const LIVE_APIFY_URL = process.env.VERIFY_APIFY_URL
+if (LIVE_APIFY_URL) {
+  if (!/^https:\/\/www\.tiktok\.com\/@[^/]+\/video\/\d+/.test(LIVE_APIFY_URL)) throw new Error('VERIFY_APIFY_URL must be a TikTok video URL')
+  if (devVars.APIFY_API_ORIGIN !== 'https://api.apify.com' || !devVars.APIFY_API_TOKEN || devVars.APIFY_API_TOKEN === 'fake-apify-token') {
+    throw new Error('VERIFY_APIFY_URL needs APIFY_API_ORIGIN=https://api.apify.com and the real APIFY_API_TOKEN in .dev.vars')
+  }
+} else if (devVars.APIFY_API_ORIGIN !== `http://localhost:${FAKE_APIFY_PORT}`) {
   throw new Error('Point APIFY_API_ORIGIN in .dev.vars at the fake Apify server, as in .dev.vars.example')
 }
 const fakeTiktok = await startFakeTiktok()
 const fakeMeta = await startFakeMeta()
 const fakeApify = await startFakeApify()
+if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
@@ -812,6 +821,7 @@ async function main() {
     const pickedPost = new URL(page.url()).searchParams.get('post')!
     d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
     d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
+    if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
     await convert.click()
     await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
     const conversionId = new URL(page.url()).pathname.split('/').at(-1)!
@@ -825,13 +835,19 @@ async function main() {
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 180_000 })
     ok('the page polls until the conversion is ready')
-    const videoBytes = statSync('scripts/fixtures/talking.mp4').size
     const [converted] = d1Rows(
-      `select c.status, a.id as assetId, a.r2_key as key, a.size_bytes as size from video_conversion c
+      `select c.status, c.scrape_run_id as runId, c.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size,
+       a.duration_ms as durationMs from video_conversion c
        join post_asset a on a.post_id = c.post_id and a.role = 'video' where c.id = '${conversionId}'`,
     )
+    const videoBytes = LIVE_APIFY_URL ? Number(converted?.size) : statSync('scripts/fixtures/talking.mp4').size
+    const durationMs = Number(converted?.durationMs)
+    if (LIVE_APIFY_URL) {
+      expectEqual('real Apify scraped the post: a video asset with bytes and a length', videoBytes > 0 && durationMs > 0, true)
+      ok(`Apify run ${String(converted?.runId)} cost usageTotalUsd ${String(converted?.cost)}`)
+    }
     expectEqual(
-      'D1 holds the ready conversion and a video asset the size of the fixture',
+      'D1 holds the ready conversion and a video asset the size of the downloaded file',
       `${converted?.status} ${converted?.size}`,
       `ready ${videoBytes}`,
     )
@@ -841,8 +857,8 @@ async function main() {
       'the ready page plays the video from the asset route',
       await page
         .waitForFunction(() => document.querySelector('video')!.readyState >= 1, null, { timeout: 15_000 })
-        .then(() => page.locator('video').evaluate((v: HTMLVideoElement) => `${new URL(v.src).pathname} ${Math.round(v.duration)}s`)),
-      `${assetPath} 17s`,
+        .then(() => page.locator('video').evaluate((v: HTMLVideoElement, ms) => `${new URL(v.src).pathname} ${Math.abs(v.duration - ms / 1000) < 1.5}`, durationMs)),
+      `${assetPath} true`,
     )
     const ranged = await page.request.get(BASE + assetPath, { headers: { range: 'bytes=0-99' } })
     expectEqual(
@@ -851,48 +867,72 @@ async function main() {
       `206 bytes 0-99/${videoBytes} bytes 100 private, max-age=3600`,
     )
     const [transcript] = d1Rows(`select language, has_speech as speech, text from video_transcript where asset_id = '${String(converted.assetId)}'`)
-    expectEqual(
-      'Whisper transcribed the fixture: English speech with its words',
-      `${transcript?.language} ${transcript?.speech} ${/week in the bay/i.test(String(transcript?.text))} ${/founders/i.test(String(transcript?.text))}`,
-      'en 1 true true',
-    )
+    if (LIVE_APIFY_URL) expectEqual('Whisper saved a transcript of the real video', transcript !== undefined, true)
+    else {
+      expectEqual(
+        'Whisper transcribed the fixture: English speech with its words',
+        `${transcript?.language} ${transcript?.speech} ${/week in the bay/i.test(String(transcript?.text))} ${/founders/i.test(String(transcript?.text))}`,
+        'en 1 true true',
+      )
+    }
+    // One frame per second from 0 s, 16 to a sheet (src/server/carousel/media.ts).
+    const frameTotal = Math.ceil(durationMs / 1000)
+    const expectedSheets = Array.from({ length: Math.ceil(frameTotal / 16) }, (_, sheet) => ({
+      sheet,
+      startMs: sheet * 16_000,
+      frames: Math.min(16, frameTotal - sheet * 16),
+      columns: 4,
+      rows: 4,
+    }))
+    const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
     const sheets = d1Rows(`select sheet, start_ms as startMs, frame_count as frames, columns, rows, r2_key as key from storyboard_sheet where asset_id = '${String(converted.assetId)}' order by sheet`)
     expectEqual(
-      'a 17 s video gets two 4x4 sheets: 16 frames, then 1',
+      `a ${frameTotal} s video gets ${expectedSheets.length} 4x4 sheets of ${expectedSheets.map((s) => s.frames).join(', ')} frames`,
       JSON.stringify(sheets.map(({ key: _, ...sheet }) => sheet)),
-      JSON.stringify([{ sheet: 0, startMs: 0, frames: 16, columns: 4, rows: 4 }, { sheet: 1, startMs: 16000, frames: 1, columns: 4, rows: 4 }]),
+      JSON.stringify(expectedSheets),
     )
-    expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), 'ffd8 ffd8')
+    expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
+    const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
     expectEqual(
-      'the ready page shows both sheets, 720 × 1280 each, with their time ranges',
+      'the ready page shows every sheet at 4 × 4 tiles, with its time range',
       await page.waitForFunction(() => [...document.querySelectorAll('#storyboard ~ ul img')].every((i) => (i as HTMLImageElement).naturalWidth > 0), null, { timeout: 15_000 }).then(() =>
         page.locator('section[aria-labelledby=storyboard] figure').evaluateAll((figures) =>
           figures.map((f) => `${(f.querySelector('img') as HTMLImageElement).naturalWidth}x${(f.querySelector('img') as HTMLImageElement).naturalHeight} ${f.querySelector('figcaption')!.textContent}`).join(', '),
         ),
       ),
-      '720x1280 0:00 to 0:15, 720x1280 0:16',
+      expectedSheets
+        .map((s) => `${Number(tile.w) * 4}x${Number(tile.h) * 4} ${s.frames > 1 ? `${clock(s.startMs / 1000)} to ${clock(s.startMs / 1000 + s.frames - 1)}` : clock(s.startMs / 1000)}`)
+        .join(', '),
     )
-    expectEqual(
-      'the last sheet has its one frame top left and black empty cells',
-      await page.locator('section[aria-labelledby=storyboard] img').nth(1).evaluate((img: HTMLImageElement) => {
-        const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
-        c.drawImage(img, 0, 0)
-        const cell = (col: number, row: number) => {
-          const [r, g, b] = c.getImageData(((col + 0.5) * img.naturalWidth) / 4, ((row + 0.5) * img.naturalHeight) / 4, 1, 1).data
-          return r + g + b < 40 ? 'black' : 'frame'
-        }
-        return [cell(0, 0), cell(1, 0), cell(3, 0), cell(0, 2), cell(3, 3)].join(' ')
-      }),
-      'frame black black black black',
-    )
-    const line = page.getByRole('region', { name: 'Transcript' }).getByRole('button').nth(1)
-    const lineStart = Number((await line.locator('span').first().textContent())!.split(':')[1])
-    await line.click()
-    expectEqual(
-      'clicking a transcript line seeks the video to it',
-      await page.locator('video').evaluate((v: HTMLVideoElement, start) => Math.abs(v.currentTime - start) < 1, lineStart),
-      true,
-    )
+    const lastFrames = expectedSheets.at(-1)!.frames
+    if (lastFrames < 16) {
+      expectEqual(
+        'the last sheet has its frames first and black empty cells after them',
+        await page
+          .locator('section[aria-labelledby=storyboard] img')
+          .last()
+          .evaluate((img: HTMLImageElement, n) => {
+            const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
+            c.drawImage(img, 0, 0)
+            const cell = (i: number) => {
+              const [r, g, b] = c.getImageData((((i % 4) + 0.5) * img.naturalWidth) / 4, ((Math.floor(i / 4) + 0.5) * img.naturalHeight) / 4, 1, 1).data
+              return r + g + b < 40 ? 'black' : 'frame'
+            }
+            return [cell(0), cell(n), cell(15)].join(' ')
+          }, lastFrames),
+        'frame black black',
+      )
+    }
+    const lines = page.getByRole('region', { name: 'Transcript' }).getByRole('button')
+    if ((await lines.count()) > 1) {
+      const lineStart = (await lines.nth(1).locator('span').first().textContent())!.split(':').reduce((m, part) => m * 60 + Number(part), 0)
+      await lines.nth(1).click()
+      expectEqual(
+        'clicking a transcript line seeks the video to it',
+        await page.locator('video').evaluate((v: HTMLVideoElement, start) => Math.abs(v.currentTime - start) < 1, lineStart),
+        true,
+      )
+    }
     await shots(page, 'ready')
 
     d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)

@@ -1,21 +1,12 @@
 // Finds the downloadable files of one post: Apify for TikTok and Instagram, the Graph API for Facebook Pages.
 // Every source returns a ScrapedPost, so nothing past this file sees Apify or Graph fields.
 import { z } from 'zod'
-import type { AssetRole, ConversionError } from '#/lib/carousel'
+import type { AssetRole } from '#/lib/carousel'
 import { publishToken } from '#/server/publish/platforms'
 import { metaPageVideoSource } from '#/server/social/meta'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 import { datasetItems } from './apify'
-
-/** A failure with a known cause. The Workflow ends the conversion with `code` instead of retrying. */
-export class ConversionFailure extends Error {
-  constructor(
-    readonly code: ConversionError,
-    readonly detail: string | null = null,
-  ) {
-    super(code)
-  }
-}
+import { ConversionFailure } from './failure'
 
 export type ScrapedItem = { role: AssetRole; ordinal: number; url: string; contentType: string | null }
 export type ScrapedPost = {
