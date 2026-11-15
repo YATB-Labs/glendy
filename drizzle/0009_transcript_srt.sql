@@ -1,0 +1,1 @@
+ALTER TABLE `video_transcript` ADD `srt` text DEFAULT '' NOT NULL;

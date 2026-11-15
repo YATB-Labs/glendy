@@ -50,6 +50,27 @@
       "when": 1794688518299,
       "tag": "0006_publishing",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1794762271678,
+      "tag": "0007_video_conversion",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1794762930937,
+      "tag": "0008_transcript_storyboard",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1794771878789,
+      "tag": "0009_transcript_srt",
+      "breakpoints": true
     }
   ]
 }

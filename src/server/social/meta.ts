@@ -445,3 +445,22 @@ export async function metaPageVideoStatus(pageAccessToken: string, videoId: stri
   const permalink = r.permalink_url ? new URL(r.permalink_url, 'https://www.facebook.com').toString() : null
   return { state, videoStatus: status ?? null, permalink }
 }
+
+// Downloading a Page's video for video-to-carousel (docs/design/video-to-carousel.md).
+const fbVideoAttachment = z.object({
+  attachments: z
+    .object({ data: z.array(z.object({ media_type: z.string().nullish(), target: z.object({ id: z.string() }).nullish() })) })
+    .nullish(),
+})
+const fbVideo = z.object({ source: z.string().nullish(), length: z.number().nullish(), picture: z.string().nullish() })
+
+/** A Page post's video file: a short-lived URL, its length in seconds and a thumbnail. Null when the post has no
+ *  video or Graph withholds its source. */
+export async function metaPageVideoSource(accessToken: string, pageId: string, postId: string) {
+  const pageAccessToken = await metaPageToken(accessToken, pageId)
+  const post = await graph(`/${postId}`, { fields: 'attachments{media_type,target}', access_token: pageAccessToken }, fbVideoAttachment)
+  const videoId = post.attachments?.data.find((a) => a.media_type === 'video')?.target?.id
+  if (!videoId) return null
+  const video = await graph(`/${videoId}`, { fields: 'source,length,picture', access_token: pageAccessToken }, fbVideo)
+  return video.source ? { url: video.source, lengthSeconds: video.length ?? null, picture: video.picture ?? null } : null
+}

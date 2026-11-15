@@ -23,6 +23,9 @@ import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
 import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
+import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
+import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
+import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
@@ -32,6 +35,8 @@ import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
 import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
+import { Route as ApiConversionsConversionIdAssetsAssetIdRouteImport } from './routes/api/conversions/$conversionId.assets.$assetId'
+import { Route as ApiConversionsConversionIdStoryboardsSheetRouteImport } from './routes/api/conversions/$conversionId.storyboards.$sheet'
 import { Route as ApiMediaMediaIdPartsPartNumberRouteImport } from './routes/api/media/$mediaId.parts.$partNumber'
 
 const IndexRoute = IndexRouteImport.update({
@@ -102,6 +107,22 @@ const OnboardingYouRoute = OnboardingYouRouteImport.update({
   path: '/you',
   getParentRoute: () => OnboardingRouteRoute,
 } as any)
+const AppCarouselsIndexRoute = AppCarouselsIndexRouteImport.update({
+  id: '/carousels/',
+  path: '/carousels/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCarouselsConversionIdRoute =
+  AppCarouselsConversionIdRouteImport.update({
+    id: '/carousels/$conversionId',
+    path: '/carousels/$conversionId',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCarouselsNewRoute = AppCarouselsNewRouteImport.update({
+  id: '/carousels/new',
+  path: '/carousels/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -148,6 +169,18 @@ const ApiPostsPostIdCoverRoute = ApiPostsPostIdCoverRouteImport.update({
   path: '/api/posts/$postId/cover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiConversionsConversionIdAssetsAssetIdRoute =
+  ApiConversionsConversionIdAssetsAssetIdRouteImport.update({
+    id: '/api/conversions/$conversionId/assets/$assetId',
+    path: '/api/conversions/$conversionId/assets/$assetId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiConversionsConversionIdStoryboardsSheetRoute =
+  ApiConversionsConversionIdStoryboardsSheetRouteImport.update({
+    id: '/api/conversions/$conversionId/storyboards/$sheet',
+    path: '/api/conversions/$conversionId/storyboards/$sheet',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMediaMediaIdPartsPartNumberRoute =
   ApiMediaMediaIdPartsPartNumberRouteImport.update({
     id: '/api/media/$mediaId/parts/$partNumber',
@@ -168,15 +201,20 @@ export interface FileRoutesByFullPath {
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
+  '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
+  '/carousels/new': typeof AppCarouselsNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/carousels/': typeof AppCarouselsIndexRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRoutesByTo {
@@ -191,15 +229,20 @@ export interface FileRoutesByTo {
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding': typeof OnboardingIndexRoute
+  '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
+  '/carousels/new': typeof AppCarouselsNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/carousels': typeof AppCarouselsIndexRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRoutesById {
@@ -218,15 +261,20 @@ export interface FileRoutesById {
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
+  '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
+  '/_app/carousels/new': typeof AppCarouselsNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/_app/carousels/': typeof AppCarouselsIndexRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 export interface FileRouteTypes {
@@ -244,15 +292,20 @@ export interface FileRouteTypes {
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/onboarding/'
+    | '/carousels/$conversionId'
+    | '/carousels/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/carousels/'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/conversions/$conversionId/assets/$assetId'
+    | '/api/conversions/$conversionId/storyboards/$sheet'
     | '/api/media/$mediaId/parts/$partNumber'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -267,15 +320,20 @@ export interface FileRouteTypes {
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/onboarding'
+    | '/carousels/$conversionId'
+    | '/carousels/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/carousels'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/conversions/$conversionId/assets/$assetId'
+    | '/api/conversions/$conversionId/storyboards/$sheet'
     | '/api/media/$mediaId/parts/$partNumber'
   id:
     | '__root__'
@@ -293,15 +351,20 @@ export interface FileRouteTypes {
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/onboarding/'
+    | '/_app/carousels/$conversionId'
+    | '/_app/carousels/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/_app/carousels/'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/conversions/$conversionId/assets/$assetId'
+    | '/api/conversions/$conversionId/storyboards/$sheet'
     | '/api/media/$mediaId/parts/$partNumber'
   fileRoutesById: FileRoutesById
 }
@@ -318,6 +381,8 @@ export interface RootRouteChildren {
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
+  ApiConversionsConversionIdAssetsAssetIdRoute: typeof ApiConversionsConversionIdAssetsAssetIdRoute
+  ApiConversionsConversionIdStoryboardsSheetRoute: typeof ApiConversionsConversionIdStoryboardsSheetRoute
   ApiMediaMediaIdPartsPartNumberRoute: typeof ApiMediaMediaIdPartsPartNumberRoute
 }
 
@@ -421,6 +486,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingYouRouteImport
       parentRoute: typeof OnboardingRouteRoute
     }
+    '/_app/carousels/': {
+      id: '/_app/carousels/'
+      path: '/carousels'
+      fullPath: '/carousels/'
+      preLoaderRoute: typeof AppCarouselsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/carousels/$conversionId': {
+      id: '/_app/carousels/$conversionId'
+      path: '/carousels/$conversionId'
+      fullPath: '/carousels/$conversionId'
+      preLoaderRoute: typeof AppCarouselsConversionIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/carousels/new': {
+      id: '/_app/carousels/new'
+      path: '/carousels/new'
+      fullPath: '/carousels/new'
+      preLoaderRoute: typeof AppCarouselsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -484,6 +570,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPostsPostIdCoverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/conversions/$conversionId/assets/$assetId': {
+      id: '/api/conversions/$conversionId/assets/$assetId'
+      path: '/api/conversions/$conversionId/assets/$assetId'
+      fullPath: '/api/conversions/$conversionId/assets/$assetId'
+      preLoaderRoute: typeof ApiConversionsConversionIdAssetsAssetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/conversions/$conversionId/storyboards/$sheet': {
+      id: '/api/conversions/$conversionId/storyboards/$sheet'
+      path: '/api/conversions/$conversionId/storyboards/$sheet'
+      fullPath: '/api/conversions/$conversionId/storyboards/$sheet'
+      preLoaderRoute: typeof ApiConversionsConversionIdStoryboardsSheetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media/$mediaId/parts/$partNumber': {
       id: '/api/media/$mediaId/parts/$partNumber'
       path: '/api/media/$mediaId/parts/$partNumber'
@@ -515,11 +615,17 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppPublishRoute: typeof AppPublishRoute
+  AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
+  AppCarouselsNewRoute: typeof AppCarouselsNewRoute
+  AppCarouselsIndexRoute: typeof AppCarouselsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppPublishRoute: AppPublishRoute,
+  AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
+  AppCarouselsNewRoute: AppCarouselsNewRoute,
+  AppCarouselsIndexRoute: AppCarouselsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -584,6 +690,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
   ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
+  ApiConversionsConversionIdAssetsAssetIdRoute:
+    ApiConversionsConversionIdAssetsAssetIdRoute,
+  ApiConversionsConversionIdStoryboardsSheetRoute:
+    ApiConversionsConversionIdStoryboardsSheetRoute,
   ApiMediaMediaIdPartsPartNumberRoute: ApiMediaMediaIdPartsPartNumberRoute,
 }
 export const routeTree = rootRouteImport

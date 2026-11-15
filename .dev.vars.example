@@ -42,3 +42,8 @@ META_AUTH_ORIGIN=http://localhost:3102
 META_GRAPH_ORIGIN=http://localhost:3102
 META_INSTAGRAM_CONFIG_ID=fake-instagram-config
 META_PAGES_CONFIG_ID=fake-pages-config
+
+# Apify scrapes TikTok and Instagram posts for video to carousel. Locally it points at the fake Apify server
+# (npm run fake:apify, started by verify:flow), which accepts any token.
+APIFY_API_TOKEN=fake-apify-token
+APIFY_API_ORIGIN=http://localhost:3103
