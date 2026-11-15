@@ -11,7 +11,7 @@ const GRAPH_VERSION = 'v27.0'
 /** The permissions each configuration requests (set in the App Dashboard). Meta requires every one, so a
  *  successful login has granted all of them. */
 export const META_SCOPES = {
-  instagram: ['instagram_basic', 'instagram_manage_messages', 'instagram_content_publish', 'instagram_manage_insights'],
+  instagram: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'],
   facebook: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'],
 } as const
 export type MetaPlatform = keyof typeof META_SCOPES

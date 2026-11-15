@@ -8,7 +8,7 @@ Both cards use Facebook Login for Business (the Instagram API with Facebook Logi
 
 | Configuration | `config_id` | Permissions |
 | --- | --- | --- |
-| Instagram | `29104111085865103` | `instagram_basic`, `instagram_manage_messages`, `instagram_content_publish`, `instagram_manage_insights` |
+| Instagram | `29104111085865103` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` |
 | Facebook Pages | `2085548838749913` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` |
 
 Both return a system user token that never expires. Instagram calls go to `graph.facebook.com` with the Instagram account id. Page calls use the Page's own token, which the system user token hands out (`GET /{page-id}?fields=access_token`).
@@ -22,7 +22,6 @@ Publishing added no permission and no configuration change. Both publishing perm
 | `instagram_basic` | Advanced | Read the connected account's profile and media list. | [A](#a-instagram_basic-and-instagram_content_publish) |
 | `instagram_content_publish` | Advanced | Publish a photo to the feed, or a video as a Reel, from `/publish`. | [A](#a-instagram_basic-and-instagram_content_publish) |
 | `instagram_manage_insights` | Advanced | Post and account insights on the analytics page. | Analytics thread |
-| `instagram_manage_messages` | Advanced | Not used by any feature yet. | Remove it (see below) |
 | `pages_show_list` | Advanced | List the Pages the creator shares at login. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
 | `pages_read_engagement` | Advanced | Read the Page's posts and engagement for analytics, and read a published post or video back after publishing. It is also a dependency of `instagram_content_publish`. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
 | `pages_manage_posts` | Advanced | Publish a photo or a video to the Page from `/publish`. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
@@ -30,9 +29,8 @@ Publishing added no permission and no configuration change. Both publishing perm
 
 Advanced Access needs Business Verification for the business that owns the app.
 
-Two of these need a decision before you submit:
+The review covers analytics and posting only, so the configurations request nothing else: `read_insights`, `instagram_manage_messages`, `instagram_manage_comments`, `ads_management` and `ads_read` were removed from the app, and `META_SCOPES` in `src/server/social/meta.ts` lists the same permissions as the configurations.
 
-- `instagram_manage_messages` has no feature. Reviewers reject a permission they can't see used. Remove it from the Instagram configuration before you submit, or hold the submission until a messaging feature exists. The onboarding thread owns that configuration.
 - Meta's permission reference lists `pages_show_list` and `pages_read_engagement` as dependencies of `instagram_content_publish`. The Pages configuration requests both, so the app as a whole asks for them. If a live Instagram post fails with a permission error (Graph code 10 or 200), add both to the Instagram configuration too.
 
 `publish_video` is not requested. Meta's Pages guide mentions it for video, but the `/{page-id}/videos` reference requires only `pages_manage_posts`, and Meta's permission reference describes `publish_video` as covering live video. A live Page video post is the test. If it fails with a permission error, add `publish_video`.
@@ -86,7 +84,6 @@ Meta's requirement for `instagram_content_publish` is to "demonstrate the comple
 - [ ] Business Verification complete for the business that owns the app.
 - [ ] `https://glendy.ai/api/auth/instagram/callback` and `https://glendy.ai/api/auth/facebook/callback` in the Valid OAuth Redirect URIs.
 - [ ] Privacy Policy URL, Terms URL, a data deletion URL or callback, an app icon and a category set on the app.
-- [ ] A decision on `instagram_manage_messages` (see above).
 - [ ] One live post of each kind (Instagram photo, Instagram Reel, Page photo, Page video) on the dev tunnel (done) and again on production. This confirms the system user token can publish and settles the `publish_video` and dependency questions above.
 - [ ] Screencasts A and B recorded, plus the analytics thread's screencast for `instagram_manage_insights` and `pages_read_engagement`.
 - [ ] Test credentials in the submission: a Glendy login and a Facebook test user, or an account with a role on the app, that can reach a Page and an Instagram professional account.
