@@ -334,7 +334,7 @@ async function main() {
         access: 'v1.',
         refresh: 'v1.',
         status: 'active',
-        scopes: 'user.info.basic user.info.profile user.info.stats video.list video.publish',
+        scopes: 'user.info.basic user.info.profile user.info.stats video.list video.publish video.upload',
         unionId: 'union-dana',
         openId: 'open-dana',
       }),

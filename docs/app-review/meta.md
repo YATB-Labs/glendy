@@ -53,16 +53,16 @@ A post that Meta may have accepted, but that Glendy couldn't confirm, ends `unco
 ## Before recording
 
 1. Use an account with a role on the Glendy app. For Instagram, also add the account as an Instagram Tester and accept the invite (instagram.com, then Settings, then Apps and websites, then Tester Invites). See `.claude/skills/verify/features/meta.md`.
-2. Run the app with the tunnel: `npm run env:pull`, `npm run dev` and `cloudflared tunnel --config ~/.cloudflared/glendy-dev.yml run`. Check that `https://dev.glendy.ai/` loads.
+2. Record on production, `https://glendy.ai`. Check that `https://glendy.ai/api/auth/instagram/callback` and `https://glendy.ai/api/auth/facebook/callback` are in the app's Valid OAuth Redirect URIs.
 3. Prepare a JPEG or PNG photo between 4:5 and 1.91:1, and an MP4 between 3 seconds and 15 minutes.
-4. Start from a clean account (delete its `social_account` row locally), so the screencast shows the full login.
+4. Start from a clean account, so the screencast shows the full login. Disconnect it under "Manage accounts" on `/analytics` first if it was connected before.
 5. Record at 1080p with the address bar visible. Meta reviewers watch without sound, so add captions or on-screen notes that name each permission as it is used.
 
 ## Screencast A: instagram_basic and instagram_content_publish
 
 Meta's requirement for `instagram_content_publish` is to "demonstrate the complete Facebook login process", show the user granting the permission, and "demonstrate creating a new photo post and publish the post to the business user's Instagram feed".
 
-1. **Sign in.** Open `https://dev.glendy.ai`, log in and open "Manage accounts" on `/analytics` (a user who hasn't finished onboarding sees the Connect step at `/onboarding/connect` instead).
+1. **Sign in.** Open `https://glendy.ai`, log in and open "Manage accounts" on `/analytics` (a user who hasn't finished onboarding sees the Connect step at `/onboarding/connect` instead).
 2. **Log in to Meta.** Choose "+ Add an Instagram account". Show Meta's dialog: the Facebook login, the business portfolio that owns the account, the Instagram account selected, and the permission list, including content publishing. Continue.
 3. **Show the account.** Back in Glendy, show "@handle is connected." with the follower count, which comes from `instagram_basic`.
 4. **Open Publish.** Choose Publish in the sidebar and select the Instagram account. Point at "Posting to Instagram as @handle".
@@ -87,6 +87,6 @@ Meta's requirement for `instagram_content_publish` is to "demonstrate the comple
 - [ ] `https://glendy.ai/api/auth/instagram/callback` and `https://glendy.ai/api/auth/facebook/callback` in the Valid OAuth Redirect URIs.
 - [ ] Privacy Policy URL, Terms URL, a data deletion URL or callback, an app icon and a category set on the app.
 - [ ] A decision on `instagram_manage_messages` (see above).
-- [ ] One live post of each kind (Instagram photo, Instagram Reel, Page photo, Page video) on the dev tunnel. This confirms the system user token can publish and settles the `publish_video` and dependency questions above.
+- [ ] One live post of each kind (Instagram photo, Instagram Reel, Page photo, Page video) on the dev tunnel (done) and again on production. This confirms the system user token can publish and settles the `publish_video` and dependency questions above.
 - [ ] Screencasts A and B recorded, plus the analytics thread's screencast for `instagram_manage_insights` and `pages_read_engagement`.
 - [ ] Test credentials in the submission: a Glendy login and a Facebook test user, or an account with a role on the app, that can reach a Page and an Instagram professional account.

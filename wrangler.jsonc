@@ -24,9 +24,9 @@
 	"vars": {
 		"TIKTOK_AUTH_ORIGIN": "https://www.tiktok.com",
 		"TIKTOK_API_ORIGIN": "https://open.tiktokapis.com",
-		// "true" adds video.publish (Direct Post) to TikTok connects. Off until the TikTok app has the Content
-		// Posting API; asking for a scope the app lacks makes TikTok refuse every connect.
-		"TIKTOK_PUBLISH_ENABLED": "false",
+		// "true" adds video.publish and video.upload to TikTok connects. Only for a TikTok app with the Content
+		// Posting API: asking for a scope the app lacks makes TikTok refuse every connect.
+		"TIKTOK_PUBLISH_ENABLED": "true",
 		"META_AUTH_ORIGIN": "https://www.facebook.com",
 		"META_GRAPH_ORIGIN": "https://graph.facebook.com",
 		// Facebook Login for Business configurations in the Glendy Meta app. Not secrets.

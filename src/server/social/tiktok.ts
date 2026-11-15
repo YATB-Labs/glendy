@@ -10,9 +10,11 @@ import { PlatformError, type Grant, type PlatformProfile, type PostPage, type To
 export const TIKTOK_SCOPES = ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list'] as const
 
 /** Direct Post. Optional: a creator who unticks it still connects, and the publish page asks them to reconnect.
- *  Requested only while TIKTOK_PUBLISH_ENABLED is "true", because asking for a scope the TikTok app doesn't
- *  have makes TikTok refuse the whole connect. */
+ *  Posting needs only video.publish; video.upload is asked for too, so the grant covers every Content Posting
+ *  scope the app has. Both are requested only while TIKTOK_PUBLISH_ENABLED is "true", because asking for a scope
+ *  the TikTok app doesn't have makes TikTok refuse the whole connect. */
 export const TIKTOK_PUBLISH_SCOPE = 'video.publish'
+const TIKTOK_POSTING_SCOPES = [TIKTOK_PUBLISH_SCOPE, 'video.upload']
 // wrangler types the value as the literal in wrangler.jsonc; .dev.vars overrides it.
 export const tiktokPublishEnabled = () => (env.TIKTOK_PUBLISH_ENABLED as string) === 'true'
 
@@ -22,7 +24,7 @@ export function tiktokAuthorizeUrl(state: string, redirectUri: string) {
   const url = new URL('/v2/auth/authorize/', env.TIKTOK_AUTH_ORIGIN)
   url.search = new URLSearchParams({
     client_key: env.TIKTOK_CLIENT_KEY,
-    scope: [...TIKTOK_SCOPES, ...(tiktokPublishEnabled() ? [TIKTOK_PUBLISH_SCOPE] : [])].join(','),
+    scope: [...TIKTOK_SCOPES, ...(tiktokPublishEnabled() ? TIKTOK_POSTING_SCOPES : [])].join(','),
     response_type: 'code',
     redirect_uri: redirectUri,
     state,

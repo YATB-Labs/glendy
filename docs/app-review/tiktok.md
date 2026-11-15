@@ -7,7 +7,7 @@ This page lists what the Glendy TikTok app requests and how `/publish` meets Tik
 | App | Client key | Use |
 | --- | --- | --- |
 | Glendy (production) | `awd7nfrsdnpme3qy` | Draft. Submit this one. |
-| Glendy Dev (sandbox) | `sbawmmvyeppkq1gpz3` | Record the demo on `https://dev.glendy.ai`. |
+| Glendy Dev (sandbox) | `sbawmmvyeppkq1gpz3` | Infisical `prod` and `dev` hold its key and secret until TikTok approves Glendy, so the demo records on `https://glendy.ai`. Redirect URIs: `https://glendy.ai/api/auth/tiktok/callback` and `https://dev.glendy.ai/api/auth/tiktok/callback`. |
 
 ## Products and scopes to request
 
@@ -18,19 +18,19 @@ This page lists what the Glendy TikTok app requests and how `/publish` meets Tik
 | Login Kit | `user.info.stats` | Follower, following, likes and video counts for analytics. |
 | Display API | `video.list` | Import the creator's public videos and their metrics. |
 | Content Posting API (Direct Post) | `video.publish` | Post a video the creator uploads to Glendy directly to their TikTok profile, with the settings they pick. |
+| Content Posting API | `video.upload` | Requested with `video.publish`, so the grant covers both Content Posting scopes the app has. Glendy posts with Direct Post and sends no drafts. |
 
-Glendy does not request `video.upload`. It never sends drafts to the TikTok inbox, so Direct Post needs only `video.publish`. Glendy never uses `PULL_FROM_URL`, so no URL property has to be verified for video.
+Glendy uploads every video with `FILE_UPLOAD` and never uses `PULL_FROM_URL`, so no URL property has to be verified. Photo posts need `PULL_FROM_URL`, so Glendy doesn't offer them on TikTok: the publish page asks for a video.
 
 `video.publish` is optional at connect. A creator who unticks it on the consent screen still connects. The publish page then shows "Reconnect and allow posting".
 
 ## Turning it on
 
-The scope is requested only while `TIKTOK_PUBLISH_ENABLED` is `"true"`. TikTok refuses the whole authorization when an app asks for a scope it lacks, so production keeps it `"false"` in `wrangler.jsonc`.
+`video.publish` and `video.upload` are requested only while `TIKTOK_PUBLISH_ENABLED` is `"true"`. TikTok refuses the whole authorization when an app asks for a scope it lacks. It is `"true"` in `wrangler.jsonc` and `.dev.vars`, because both point at Glendy Dev, which has the Content Posting API.
 
-1. In the developer portal, add the Content Posting API product with Direct Post on, and the `video.publish` scope, to the app under test. Do this for Glendy Dev first.
-2. Set `TIKTOK_PUBLISH_ENABLED=true` in Infisical `dev`, then run `npm run env:pull`.
-3. Reconnect each TikTok test account. Connections made before step 2 don't carry `video.publish`.
-4. For production, after step 1 on the Glendy app, change `TIKTOK_PUBLISH_ENABLED` in `wrangler.jsonc` to `"true"` and deploy.
+1. Reconnect each TikTok account after the scopes change. A connection keeps the scopes it was granted, so older connections show "Reconnect and allow posting".
+2. After TikTok approves the Glendy app, set `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET` in Infisical `prod` to Glendy's own, run `npm run env:push:prod`, and reconnect the accounts. The code names neither key.
+3. Point the flag back at `"false"` only for an app without the Content Posting API.
 
 ## How Glendy meets each Direct Post rule
 
@@ -55,9 +55,9 @@ FILE_UPLOAD note: the guidelines prefer `PULL_FROM_URL` for files already on a s
 
 ## Demo video script
 
-Record on `https://dev.glendy.ai` with the Glendy Dev sandbox app, at 1080p, with the browser's address bar visible. Unaudited clients can post only to a **private** account and only as "Only me" (SELF_ONLY). Before recording, add the test account to the sandbox's Target users (Glendy → Sandbox → Glendy Dev → Target users, then Apply changes). Any other account gets `non_sandbox_target` from TikTok at login. Set the test account to private in the TikTok app. Keep the video short: aim for 2 to 3 minutes.
+Record on `https://glendy.ai`, which uses the Glendy Dev sandbox app until approval, at 1080p, with the browser's address bar visible. Unaudited clients can post only to a **private** account and only as "Only me" (SELF_ONLY). Before recording, add the test account to the sandbox's Target users (Glendy → Sandbox → Glendy Dev → Target users, then Apply changes). Any other account gets `non_sandbox_target` from TikTok at login. Set the test account to private in the TikTok app. Keep the video short: aim for 2 to 3 minutes.
 
-1. **Sign in.** Open `https://dev.glendy.ai`, log in, and show the home page.
+1. **Sign in.** Open `https://glendy.ai`, log in, and show the home page.
 2. **Connect TikTok.** Use a fresh test account (see `.claude/skills/verify/features/tiktok.md`, "Start from a clean account"). On `/analytics`, choose "Manage accounts", then "+ Add a TikTok account" (a user still in onboarding uses the Connect step). Show TikTok's consent screen with every permission listed, including the one to post videos, then approve. Show "@handle is connected."
 3. **Open Publish.** Choose Publish in the sidebar. Point at the TikTok account under "Account" and select it.
 4. **Creator info.** Pause on "Posting to TikTok as {nickname}".
