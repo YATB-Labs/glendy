@@ -2,6 +2,7 @@
 // development and verify:flow. Meta only redirects to registered https URLs, so the real one can't be used from
 // localhost. Point META_AUTH_ORIGIN and META_GRAPH_ORIGIN in .dev.vars at it. Usage: npm run fake:meta
 import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 import { FAKE_COVER } from './fake-tiktok.ts'
 
@@ -72,12 +73,40 @@ function paged<T extends { id: string }>(items: T[], after: string | null, limit
   }
 }
 
+/** Each post the fake published, with the bytes it fetched from the URL Glendy gave it, for verify:flow. */
+export type FakeMetaPost = {
+  kind: 'instagram_image' | 'instagram_reel' | 'page_photo' | 'page_video'
+  accountId: string
+  id: string
+  caption: string
+  bytes: Buffer
+  contentType: string | null
+  permalink: string
+}
+export const FAKE_META_POSTS: FakeMetaPost[] = []
+
+async function fetchMedia(url: string) {
+  try {
+    const response = await fetch(url, { redirect: 'error' })
+    if (!response.ok) return null
+    return { bytes: Buffer.from(await response.arrayBuffer()), contentType: response.headers.get('content-type') }
+  } catch {
+    return null
+  }
+}
+
 const bareIds = (json: string) => json.replace(/"id":"(\d{16,})"/g, '"id":$1')
 
 export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
   const codes = new Map<string, Asset[]>()
   const tokens = new Map<string, Asset[]>()
   const revoked: Asset[][] = []
+  type Container = { igId: string; kind: 'image' | 'video'; caption: string; file: { bytes: Buffer; contentType: string | null }; checks: number; status: string }
+  const containers = new Map<string, Container>()
+  const videos = new Map<string, { post: FakeMetaPost; checks: number }>()
+  let lastId = 0
+  // 18 digits, above Number.MAX_SAFE_INTEGER, like Graph's ids.
+  const newId = () => `17900000000000${String(++lastId).padStart(4, '0')}`
 
   const json = (status: number, body: unknown) => ({ status, type: 'application/json', body: bareIds(JSON.stringify(body)) })
   const graphError = () => json(400, { error: { message: 'Invalid OAuth access token', type: 'OAuthException', code: 190, fbtrace_id: 'fake' } })
@@ -86,6 +115,8 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`)
     const q = url.searchParams
     const path = url.pathname.replace(/^\/v\d+\.\d+/, '')
+    // Graph takes POST parameters as a form body.
+    if (req.method === 'POST') for (const [k, v] of new URLSearchParams(await text(req))) q.set(k, v)
 
     if (req.method === 'GET' && path === '/dialog/oauth') {
       const hidden = ['redirect_uri', 'state']
@@ -182,6 +213,72 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
         Object.fromEntries(Object.entries(p).filter(([k]) => wanted.has(k))),
       ) as ReturnType<typeof fakePagePosts>
       return json(200, paged(posts, q.get('after'), limit))
+    }
+    const fail = (code: number, subcode: number, message: string) =>
+      json(400, { error: { message, type: 'OAuthException', code, error_subcode: subcode, fbtrace_id: 'fake' } })
+    const igMedia = /^\/(\d+)\/media$/.exec(path)
+    if (req.method === 'POST' && igMedia) {
+      if (!sharedInstagram(igMedia[1])) return graphError()
+      const reel = q.get('media_type') === 'REELS'
+      const mediaUrl = reel ? q.get('video_url') : q.get('image_url')
+      if (!mediaUrl || (!reel && q.get('media_type'))) return fail(100, 2207023, 'The media type is unknown')
+      const file = await fetchMedia(mediaUrl)
+      if (!file) return fail(9004, 2207052, 'Media could not be fetched from this URI')
+      if (!reel && file.contentType !== 'image/jpeg') return fail(36001, 2207005, 'The image format is not supported')
+      const id = newId()
+      containers.set(id, { igId: igMedia[1], kind: reel ? 'video' : 'image', caption: q.get('caption') ?? '', file, checks: 0, status: 'IN_PROGRESS' })
+      return json(200, { id })
+    }
+    const igPublish = /^\/(\d+)\/media_publish$/.exec(path)
+    if (req.method === 'POST' && igPublish) {
+      const container = containers.get(q.get('creation_id') ?? '')
+      if (!sharedInstagram(igPublish[1]) || !container || container.igId !== igPublish[1]) return graphError()
+      if (container.status !== 'FINISHED') return fail(9007, 2207027, 'Media ID is not available')
+      container.status = 'PUBLISHED'
+      const id = newId()
+      const kind = container.kind === 'video' ? 'instagram_reel' : 'instagram_image'
+      const permalink = `https://www.instagram.com/${container.kind === 'video' ? 'reel' : 'p'}/fake${id.slice(-4)}/`
+      FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink })
+      return json(200, { id })
+    }
+    const pageMedia = /^\/(\d+)\/(photos|videos)$/.exec(path)
+    if (req.method === 'POST' && pageMedia) {
+      if (pageToken !== `PAGEfake.${pageMedia[1]}`) return graphError()
+      const file = await fetchMedia(q.get(pageMedia[2] === 'photos' ? 'url' : 'file_url') ?? '')
+      if (!file) return fail(pageMedia[2] === 'photos' ? 324 : 389, 0, 'Unable to fetch the file from the URL')
+      const id = newId()
+      if (pageMedia[2] === 'photos') {
+        const postId = `${pageMedia[1]}_${id}`
+        FAKE_META_POSTS.push({ kind: 'page_photo', accountId: pageMedia[1], id: postId, caption: q.get('caption') ?? '', ...file, permalink: `https://www.facebook.com/${postId}` })
+        return json(200, { id, post_id: postId })
+      }
+      const post: FakeMetaPost = { kind: 'page_video', accountId: pageMedia[1], id, caption: q.get('description') ?? '', ...file, permalink: `https://www.facebook.com/${pageMedia[1]}/videos/${id}/` }
+      videos.set(id, { post, checks: 0 })
+      return json(200, { id })
+    }
+    const node = /^\/(\d+)$/.exec(path)?.[1] ?? ''
+    const container = containers.get(node)
+    if (req.method === 'GET' && container) {
+      if (!sharedInstagram(container.igId)) return graphError()
+      // A Reel takes one more check to process, so the Workflow's polling is exercised.
+      if (container.status === 'IN_PROGRESS' && (container.kind === 'image' || container.checks++ > 0)) container.status = 'FINISHED'
+      return json(200, { status_code: container.status, status: container.status === 'FINISHED' ? 'Finished: Media has been uploaded and it is ready to be published.' : 'In Progress', id: node })
+    }
+    const published = FAKE_META_POSTS.find((p) => p.id === node && p.kind.startsWith('instagram'))
+    if (req.method === 'GET' && published) {
+      if (!sharedInstagram(published.accountId)) return graphError()
+      return json(200, { permalink: published.permalink, id: node })
+    }
+    const video = videos.get(node)
+    if (req.method === 'GET' && video) {
+      if (pageToken !== `PAGEfake.${video.post.accountId}`) return graphError()
+      if (video.checks++ === 0) return json(200, { status: { video_status: 'processing', publishing_phase: { status: 'not_started' } }, id: node })
+      if (!FAKE_META_POSTS.includes(video.post)) FAKE_META_POSTS.push(video.post)
+      return json(200, {
+        status: { video_status: 'ready', publishing_phase: { status: 'complete' } },
+        permalink_url: new URL(video.post.permalink).pathname,
+        id: node,
+      })
     }
     const pageNode = /^\/(\d+)$/.exec(path)
     if (req.method === 'GET' && pageNode && sharedPage(pageNode[1])) {

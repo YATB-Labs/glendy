@@ -48,9 +48,8 @@ export async function listPublishTargets(
     .orderBy(socialConnection.createdAt)
   const targets = rows.map(({ status, scopes, ...row }): PublishTarget => {
     const publisher = PUBLISHERS[row.platform]
-    const blocked = !publisher
-      ? 'unsupported'
-      : status !== 'active'
+    const blocked =
+      status !== 'active'
         ? 'needs_reauth'
         : scopes.split(' ').includes(publisher.scope)
           ? null
@@ -166,8 +165,8 @@ export async function createPublishJob(
       ),
     )
     .get()
-  const publisher = connection && PUBLISHERS[connection.platform]
-  if (!connection || !publisher) return { ok: false, error: 'not_found' }
+  if (!connection) return { ok: false, error: 'not_found' }
+  const publisher = PUBLISHERS[connection.platform]
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
   if (!connection.scopes.split(' ').includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
 

@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -5,6 +6,13 @@ import { startFakeMeta } from '../../../scripts/fake-meta'
 import {
   META_SCOPES,
   metaAuthorizeUrl,
+  metaContainerStatus,
+  metaInstagramContainer,
+  metaInstagramPermalink,
+  metaInstagramPublish,
+  metaPageToken,
+  metaPageVideo,
+  metaPageVideoStatus,
   metaExchangeCode,
   metaInstagramAccount,
   metaInstagramAccounts,
@@ -185,5 +193,49 @@ describe('metaRevoke', () => {
     await metaRevoke(token)
     await expect(metaInstagramAccounts(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
     await expect(metaRevoke(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
+  })
+})
+
+describe('publishing', () => {
+  // Stands in for Glendy's signed media URL: a PNG at /png, a JPEG anywhere else.
+  const files = createServer((req, res) => {
+    const png = req.url === '/png'
+    res.writeHead(200, { 'content-type': png ? 'image/png' : 'image/jpeg' }).end(Buffer.from([0xff, 0xd8, 0xff]))
+  })
+  const fileUrl = (path: string) => `http://localhost:${(files.address() as AddressInfo).port}${path}`
+  beforeAll(() => new Promise<void>((resolve) => files.listen(0, resolve)))
+  afterAll(() => {
+    files.close()
+  })
+  const studio = '17841400123456789'
+
+  it('creates a container, waits for it to finish, publishes it and reads the permalink, with 18-digit ids intact', async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    const container = await metaInstagramContainer(token, studio, { kind: 'image', url: fileUrl('/jpg'), caption: 'Hi' })
+    expect(container).toMatch(/^\d{18}$/)
+    expect(await metaContainerStatus(token, container)).toMatchObject({ statusCode: 'FINISHED' })
+    const mediaId = await metaInstagramPublish(token, studio, container)
+    expect(mediaId).toMatch(/^\d{18}$/)
+    expect(await metaInstagramPermalink(token, mediaId)).toMatch(/^https:\/\/www\.instagram\.com\/p\/fake\d{4}\/$/)
+  })
+
+  it("keeps Graph's code and subcode when Instagram refuses a file", async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    await expect(metaInstagramContainer(token, studio, { kind: 'image', url: fileUrl('/png'), caption: '' })).rejects.toMatchObject({
+      kind: 'bad_response',
+      detail: { code: 36001, subcode: 2207005 },
+    })
+  })
+
+  it('posts a Page video with the Page token and reports processing, then ready with an absolute permalink', async () => {
+    const token = await tokenFor({ page: ['bakery'] })
+    const pageToken = await metaPageToken(token, '61550000000001')
+    const videoId = await metaPageVideo(pageToken, '61550000000001', fileUrl('/mp4'), 'Hi')
+    expect(await metaPageVideoStatus(pageToken, videoId)).toMatchObject({ state: 'processing' })
+    expect(await metaPageVideoStatus(pageToken, videoId)).toEqual({
+      state: 'ready',
+      videoStatus: 'ready',
+      permalink: `https://www.facebook.com/61550000000001/videos/${videoId}/`,
+    })
   })
 })
