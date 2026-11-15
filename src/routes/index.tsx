@@ -54,8 +54,18 @@ function Landing() {
       </main>
 
       <footer className="border-t border-zinc-200">
-        <div className="mx-auto max-w-5xl px-4 py-6 text-sm text-zinc-500">
-          © {new Date().getFullYear()} {siteConfig.name}
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-zinc-500">
+          <span>
+            © {new Date().getFullYear()} {siteConfig.name}
+          </span>
+          <nav className="flex gap-4">
+            <Link to="/privacy" className="hover:text-zinc-900">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-zinc-900">
+              Terms
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>
