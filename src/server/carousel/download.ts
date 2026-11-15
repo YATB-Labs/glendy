@@ -89,7 +89,7 @@ export async function downloadItem(
 
 export function findAsset(postId: string, role: AssetRole, ordinal: number) {
   return db
-    .select({ id: postAsset.id, durationMs: postAsset.durationMs })
+    .select({ id: postAsset.id, r2Key: postAsset.r2Key, durationMs: postAsset.durationMs })
     .from(postAsset)
     .where(and(eq(postAsset.postId, postId), eq(postAsset.role, role), eq(postAsset.ordinal, ordinal)))
     .get()

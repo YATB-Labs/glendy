@@ -1,10 +1,13 @@
-// ConversionWorkflow (docs/design/video-to-carousel.md): finds the post's files, downloads them into R2, and
-// saves each stage on the conversion row. One step per external call, so a resumed run skips finished work.
-import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+// ConversionWorkflow (docs/design/video-to-carousel.md): finds the post's files, downloads them into R2, transcribes
+// the video and draws its storyboard sheets, saving each stage on the conversion row. One step per external call, so
+// a resumed run skips finished work, and each stage first checks for its output, so a retry or a second brand reuses it.
+import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { MAX_VIDEO_MS, type ConversionError } from '#/lib/carousel'
 import { getRun, runFinished, startRun, type ApifyRun } from './apify'
 import { conversionForRun, updateConversion, type ConversionForRun } from './conversions'
+import { assetDuration, hasSheet, hasTranscript, saveSheet, saveTranscript } from './analysis'
 import { downloadItem, findAsset } from './download'
+import { AUDIO_CHUNK_S, framesInSheet, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from './media'
 import { APIFY_ACTORS, apifyResult, ConversionFailure, graphPageVideo, usesApify, type ScrapedPost } from './scrape'
 
 export type ConversionParams = { conversionId: string; attempt: number }
@@ -39,19 +42,54 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
     const conversion = await step.do('load', () => conversionForRun(conversionId, attempt))
     if (!conversion) return { status: 'skipped' }
     // What a step that ran out of retries means, by stage.
-    let stageError: ConversionError = 'scrape_failed'
+    const stage: { error: ConversionError } = { error: 'scrape_failed' }
+    const status = (status: 'downloading' | 'transcribing' | 'storyboarding') =>
+      step.do(`status:${status}`, () => updateConversion(conversionId, attempt, { status }))
 
     try {
-      await step.do('status:downloading', () => updateConversion(conversionId, attempt, { status: 'downloading' }))
-      const video = await step.do('find-video', async () => (await findAsset(conversion.postId, 'video', 0)) ?? null)
+      await status('downloading')
+      const find = () => findAsset(conversion.postId, 'video', 0).then((v) => v ?? null)
+      let video = await step.do('find-video', find)
       if (!video) {
-        stageError = 'download_failed'
-        await this.fetchSource(step, conversion)
+        await this.fetchSource(step, conversion, stage)
+        video = await step.do('find-video:downloaded', find)
+        if (!video) throw new ConversionFailure('download_failed', 'no video after the download')
       }
+      const { id: assetId, r2Key } = video
+
+      stage.error = 'transcribe_failed'
+      await status('transcribing')
+      if (!(await step.do('has-transcript', () => hasTranscript(assetId)))) {
+        const chunks: TranscriptChunk[] = []
+        for (let n = 0; n * AUDIO_CHUNK_S * 1000 < MAX_VIDEO_MS; n++) {
+          const chunk = await step.do(`transcribe:${n}`, RETRY, () => transcribeChunk(r2Key, n))
+          chunks.push(chunk)
+          const known = video.durationMs
+          const done = known !== null ? (n + 1) * AUDIO_CHUNK_S * 1000 >= known : (chunk.durationS ?? 0) < AUDIO_CHUNK_S - 1
+          if (done) break
+        }
+        await step.do('transcript', () => saveTranscript(assetId, chunks))
+      }
+
+      stage.error = 'storyboard_failed'
+      await status('storyboarding')
+      const durationMs = await step.do('duration', () => assetDuration(assetId))
+      if (!durationMs) throw new ConversionFailure('storyboard_failed', 'unknown video length')
+      for (let sheet = 0; sheet < sheetCount(durationMs); sheet++) {
+        await step.do(`storyboard:${sheet}`, RETRY, async () => {
+          if (await hasSheet(assetId, sheet)) return
+          const key = storyboardKey(conversion.accountId, conversion.postId, assetId, sheet)
+          const frames = framesInSheet(durationMs, sheet)
+          const drawn = await storyboardSheet(r2Key, sheet, frames)
+          await env.MEDIA.put(key, drawn.jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+          await saveSheet({ assetId, sheet, r2Key: key, frameCount: frames, tileWidth: drawn.tileWidth, tileHeight: drawn.tileHeight })
+        })
+      }
+
       await step.do('ready', () => updateConversion(conversionId, attempt, { status: 'ready' }))
       return { status: 'ready' }
     } catch (error) {
-      const failure = error instanceof ConversionFailure ? error : new ConversionFailure(stageError, String(error).slice(0, 500))
+      const failure = error instanceof ConversionFailure ? error : new ConversionFailure(stage.error, String(error).slice(0, 500))
       await step.do('finished', () =>
         updateConversion(conversionId, attempt, { status: 'failed', errorCode: failure.code, errorDetail: failure.detail }),
       )
@@ -60,7 +98,7 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
   }
 
   /** Scrapes the post and downloads its files, scraping again when the URLs went stale. */
-  private async fetchSource(step: WorkflowStep, c: ConversionForRun) {
+  private async fetchSource(step: WorkflowStep, c: ConversionForRun, stage: { error: ConversionError }) {
     const source = usesApify(c.platform) ? 'apify' : 'graph'
     let costUsd = 0
     for (let round = 0; round < SCRAPE_ROUNDS; round++) {
@@ -68,6 +106,7 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
       if (scraped.kind !== 'video') throw new ConversionFailure('not_a_video', `scraped a ${scraped.kind}`)
       const durationMs = scraped.durationMs ?? c.durationMs
       if (durationMs !== null && durationMs > MAX_VIDEO_MS) throw new ConversionFailure('too_long', `${durationMs} ms`)
+      stage.error = 'download_failed'
 
       let expired = false
       for (const item of scraped.items) {

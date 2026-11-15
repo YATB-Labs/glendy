@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { blockReason, type BlockReason, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, post, postAsset, socialAccount, socialConnection, videoConversion } from '#/server/db/schema'
+import { brand, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 
 type Actor = { userId: string }
@@ -189,13 +189,30 @@ export async function listConversions(
 
 export type AssetView = { id: string; role: 'video' | 'image' | 'audio' | 'cover'; ordinal: number; contentType: string; sizeBytes: number; durationMs: number | null }
 
+export type TranscriptView = { language: string | null; hasSpeech: boolean; text: string; segments: TranscriptSegment[] }
+
+/** A storyboard image. Frame i is at startMs + i × intervalMs, in cell (i mod columns, i div columns). */
+export type SheetView = {
+  sheet: number
+  startMs: number
+  intervalMs: number
+  columns: number
+  rows: number
+  frameCount: number
+  tileWidth: number
+  tileHeight: number
+}
+
 export const getConversionInput = z.object({ conversionId: z.string().min(1) })
 
-/** One conversion, for polling its status, with the files downloaded so far. */
+/** One conversion, for polling its status, with what is prepared so far: files, transcript and storyboard sheets. */
 export async function getConversion(
   actor: Actor,
   input: z.infer<typeof getConversionInput>,
-): Promise<{ ok: true; conversion: ConversionView; assets: AssetView[] } | { ok: false; error: 'not_found' }> {
+): Promise<
+  | { ok: true; conversion: ConversionView; assets: AssetView[]; transcript: TranscriptView | null; sheets: SheetView[] }
+  | { ok: false; error: 'not_found' }
+> {
   const row = await conversionViews()
     .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
     .get()
@@ -212,7 +229,31 @@ export async function getConversion(
     .from(postAsset)
     .where(eq(postAsset.postId, row.post.id))
     .orderBy(postAsset.ordinal, postAsset.role)
-  return { ok: true, conversion: toView(row), assets }
+  const video = assets.find((a) => a.role === 'video' && a.ordinal === 0)
+  const [transcript, sheets] = video
+    ? await Promise.all([
+        db
+          .select({ language: videoTranscript.language, hasSpeech: videoTranscript.hasSpeech, text: videoTranscript.text, segments: videoTranscript.segments })
+          .from(videoTranscript)
+          .where(eq(videoTranscript.assetId, video.id))
+          .get(),
+        db
+          .select({
+            sheet: storyboardSheet.sheet,
+            startMs: storyboardSheet.startMs,
+            intervalMs: storyboardSheet.intervalMs,
+            columns: storyboardSheet.columns,
+            rows: storyboardSheet.rows,
+            frameCount: storyboardSheet.frameCount,
+            tileWidth: storyboardSheet.tileWidth,
+            tileHeight: storyboardSheet.tileHeight,
+          })
+          .from(storyboardSheet)
+          .where(eq(storyboardSheet.assetId, video.id))
+          .orderBy(storyboardSheet.sheet),
+      ])
+    : [undefined, []]
+  return { ok: true, conversion: toView(row), assets, transcript: transcript ?? null, sheets }
 }
 
 export const convertPostInput = z.object({ brandId: z.string().min(1).optional(), postId: z.string().min(1) })
@@ -288,9 +329,32 @@ export async function deleteConversion(actor: Actor, input: z.infer<typeof delet
   const others = await db.select({ id: videoConversion.id }).from(videoConversion).where(eq(videoConversion.postId, row.postId)).get()
   if (others) return { ok: true }
   const assets = await db.select({ key: postAsset.r2Key }).from(postAsset).where(eq(postAsset.postId, row.postId))
-  if (assets.length) await env.MEDIA.delete(assets.map((a) => a.key))
+  const sheets = await db
+    .select({ key: storyboardSheet.r2Key })
+    .from(storyboardSheet)
+    .innerJoin(postAsset, eq(postAsset.id, storyboardSheet.assetId))
+    .where(eq(postAsset.postId, row.postId))
+  const keys = [...assets, ...sheets].map((a) => a.key)
+  if (keys.length) await env.MEDIA.delete(keys)
   await db.delete(postAsset).where(eq(postAsset.postId, row.postId))
   return { ok: true }
+}
+
+export const getStoryboardInput = z.object({ conversionId: z.string().min(1), sheet: z.coerce.number().int().min(0) })
+
+/** Where a storyboard sheet of the actor's conversion lives in R2, for the route that streams it. */
+export async function conversionStoryboardKey(actor: Actor, input: z.input<typeof getStoryboardInput>) {
+  const parsed = getStoryboardInput.safeParse(input)
+  if (!parsed.success) return { ok: false, error: 'not_found' } as const
+  const row = await db
+    .select({ key: storyboardSheet.r2Key })
+    .from(storyboardSheet)
+    .innerJoin(postAsset, eq(postAsset.id, storyboardSheet.assetId))
+    .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
+    .innerJoin(brand, eq(brand.id, videoConversion.brandId))
+    .where(and(eq(storyboardSheet.sheet, parsed.data.sheet), eq(videoConversion.id, parsed.data.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }
 
 export const getConversionAssetInput = z.object({ conversionId: z.string().min(1), assetId: z.string().min(1) })

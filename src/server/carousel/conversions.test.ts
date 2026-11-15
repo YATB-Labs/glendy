@@ -9,10 +9,30 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token' }))
+// Cloudflare's media services have no local simulation; their calls are faked at this module's boundary.
+const media = vi.hoisted(() => ({ transcribe: [] as number[], sheets: [] as number[], failTranscribe: false, chunkDurationS: 48 as number | null }))
+vi.mock('./media', async (original) => ({
+  ...(await original<typeof import('./media')>()),
+  transcribeChunk: async (_key: string, chunk: number) => {
+    media.transcribe.push(chunk)
+    if (media.failTranscribe) throw new Error('Whisper is down')
+    return {
+      text: 'Hi, I am Dana.',
+      language: 'en',
+      durationS: media.chunkDurationS,
+      segments: [{ startMs: chunk * 60_000, endMs: chunk * 60_000 + 1200, text: 'Hi, I am Dana.', words: [{ startMs: chunk * 60_000, endMs: chunk * 60_000 + 300, word: 'Hi,' }] }],
+    }
+  },
+  storyboardSheet: async (_key: string, sheet: number) => {
+    media.sheets.push(sheet)
+    return { jpeg: new Uint8Array(100), tileWidth: 180, tileHeight: 320 }
+  },
+}))
 
 const { convertPost, deleteConversion, getConversion, listConversions, listConvertiblePosts } = await import('./conversions')
 const { ConversionWorkflow } = await import('./workflow')
 const { parseInstagram, parseTiktok } = await import('./scrape')
+const { frameCount, framesInSheet, sheetCount } = await import('./media')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -79,6 +99,7 @@ async function runWorkflow(conversionId: string, attempt = 1) {
 const conversionRow = () => rows(`SELECT status, attempt, error_code, scrape_run_id, scrape_cost_usd FROM video_conversion`)[0]
 
 beforeEach(() => {
+  Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, chunkDurationS: 48 })
   created.length = 0
   terminated.length = 0
   bucket.clear()
@@ -163,10 +184,18 @@ describe('ConversionWorkflow', () => {
     return result.conversion.id
   }
 
-  it('scrapes through Apify, downloads the video and cover into R2, and ends ready', async () => {
+  it('scrapes through Apify, downloads the video and cover into R2, transcribes, draws sheets and ends ready', async () => {
     const calls = stubNetwork()
     const id = await converted()
     expect(await runWorkflow(id)).toEqual({ status: 'ready' })
+    expect(media.transcribe).toEqual([0])
+    expect(media.sheets).toEqual([0, 1, 2])
+    expect(rows(`SELECT sheet, start_ms, frame_count, r2_key FROM storyboard_sheet ORDER BY sheet`)).toEqual([
+      { sheet: 0, start_ms: 0, frame_count: 16, r2_key: expect.stringMatching(/^accounts\/a1\/posts\/p1\/derived\/.+\/storyboard\/0\.jpg$/) },
+      { sheet: 1, start_ms: 16000, frame_count: 16, r2_key: expect.any(String) },
+      { sheet: 2, start_ms: 32000, frame_count: 16, r2_key: expect.any(String) },
+    ])
+    expect(rows(`SELECT language, has_speech, text FROM video_transcript`)).toEqual([{ language: 'en', has_speech: 1, text: 'Hi, I am Dana.' }])
     expect(conversionRow()).toEqual({ status: 'ready', attempt: 1, error_code: null, scrape_run_id: 'run-1', scrape_cost_usd: 0.004 })
     expect(rows(`SELECT role, ordinal, r2_key, size_bytes, duration_ms, source FROM post_asset ORDER BY role`)).toEqual([
       { role: 'cover', ordinal: 0, r2_key: 'accounts/a1/posts/p1/source/0-cover.jpg', size_bytes: 64, duration_ms: null, source: 'apify' },
@@ -174,16 +203,50 @@ describe('ConversionWorkflow', () => {
     ])
     expect(calls[0]).toBe('POST /v2/acts/OtzYfK1ndEGdwWFKQ/runs')
     const view = await getConversion(dana, { conversionId: id })
-    expect(view).toMatchObject({ ok: true, conversion: { status: 'ready' }, assets: [{ role: 'cover' }, { role: 'video', sizeBytes: 2048 }] })
+    expect(view).toMatchObject({
+      ok: true,
+      conversion: { status: 'ready' },
+      assets: [{ role: 'cover' }, { role: 'video', sizeBytes: 2048 }],
+      transcript: { hasSpeech: true, segments: [{ startMs: 0, words: [{ word: 'Hi,' }] }] },
+      sheets: [{ sheet: 0, columns: 4, rows: 4, intervalMs: 1000 }, { sheet: 1 }, { sheet: 2 }],
+    })
   })
 
-  it('reuses a video the post already has, without scraping', async () => {
+  it('transcribes in 60 s chunks and takes the length from Whisper when the scrape had none', async () => {
+    harness.current.sqlite.exec(`UPDATE post SET duration_ms = NULL`)
+    media.chunkDurationS = null
+    stubNetwork({ dataset: [{ ...tiktokVideo, videoMeta: { coverUrl: 'https://cdn.test/cover.jpg' } }] })
+    const id = await converted()
+    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'storyboard_failed' })
+    harness.current.sqlite.exec(`DELETE FROM video_transcript`)
+    media.chunkDurationS = 17.2
+    await convertPost(dana, { postId: 'p1' })
+    expect(await runWorkflow(id, 2)).toEqual({ status: 'ready' })
+    expect(rows(`SELECT duration_ms FROM post_asset WHERE role = 'video'`)).toEqual([{ duration_ms: 17200 }])
+    expect(rows(`SELECT sheet, frame_count FROM storyboard_sheet ORDER BY sheet`)).toEqual([{ sheet: 0, frame_count: 16 }, { sheet: 1, frame_count: 2 }])
+  })
+
+  it('ends transcribe_failed when Whisper keeps failing, and the retry skips the download', async () => {
+    media.failTranscribe = true
+    stubNetwork()
+    const id = await converted()
+    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'transcribe_failed' })
+    media.failTranscribe = false
+    const calls = stubNetwork()
+    await convertPost(dana, { postId: 'p1' })
+    expect(await runWorkflow(id, 2)).toEqual({ status: 'ready' })
+    expect(calls).toEqual([])
+  })
+
+  it('reuses the video, transcript and sheets the post already has', async () => {
     stubNetwork()
     await runWorkflow(await converted())
     harness.current.sqlite.exec(`DELETE FROM video_conversion`)
     const calls = stubNetwork()
+    Object.assign(media, { transcribe: [], sheets: [] })
     expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
     expect(calls).toEqual([])
+    expect(media).toMatchObject({ transcribe: [], sheets: [] })
   })
 
   it('scrapes again when the video URL expired before the download', async () => {
@@ -226,7 +289,7 @@ describe('listConversions and deleteConversion', () => {
     const result = await convertPost(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     await runWorkflow(result.conversion.id)
-    expect(bucket.size).toBe(2)
+    expect(bucket.size).toBe(5)
 
     expect(await deleteConversion(eve, { conversionId: result.conversion.id })).toEqual({ ok: true })
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
@@ -250,7 +313,7 @@ describe('listConversions and deleteConversion', () => {
     await runWorkflow(mine.conversion.id)
     await deleteConversion(dana, { conversionId: mine.conversion.id })
     expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 2 }])
-    expect(bucket.size).toBe(2)
+    expect(bucket.size).toBe(5)
   })
 })
 
@@ -279,5 +342,18 @@ describe('dataset parsers', () => {
         childPosts: [{ type: 'Image', displayUrl: 'https://a/1.jpg' }, { type: 'Video', videoUrl: 'https://a/2.mp4', displayUrl: 'https://a/2.jpg' }],
       }),
     ).toMatchObject({ kind: 'carousel', items: [{ role: 'image', ordinal: 0 }, { role: 'video', ordinal: 1, url: 'https://a/2.mp4' }, { role: 'cover' }] })
+  })
+})
+
+describe('storyboard frame math', () => {
+  it.each([
+    [16_760, 17, 2, [16, 1]],
+    [16_000, 16, 1, [16]],
+    [16_001, 17, 2, [16, 1]],
+    [400, 1, 1, [1]],
+  ])('a %i ms video has %i frames on %i sheets', (ms, frames, sheets, perSheet) => {
+    expect(frameCount(ms)).toBe(frames)
+    expect(sheetCount(ms)).toBe(sheets)
+    expect(Array.from({ length: sheets }, (_, i) => framesInSheet(ms, i))).toEqual(perSheet)
   })
 })

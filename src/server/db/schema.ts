@@ -509,3 +509,47 @@ export const videoConversion = sqliteTable(
     index('video_conversion_brand_idx').on(t.brandId, t.createdAt),
   ],
 )
+
+export type TranscriptSegment = {
+  startMs: number
+  endMs: number
+  text: string
+  words: { startMs: number; endMs: number; word: string }[]
+}
+
+// What was said in a video asset, from Workers AI Whisper. One JSON column for the segments: every reader loads the
+// whole transcript, and a 10-minute video stays far below D1's row limit.
+export const videoTranscript = sqliteTable('video_transcript', {
+  assetId: text('asset_id')
+    .primaryKey()
+    .references(() => postAsset.id, { onDelete: 'cascade' }),
+  model: text('model').notNull(),
+  language: text('language'),
+  // False when Whisper heard no words. Not an error.
+  hasSpeech: integer('has_speech', { mode: 'boolean' }).notNull(),
+  text: text('text').notNull(),
+  segments: text('segments', { mode: 'json' }).$type<TranscriptSegment[]>().notNull(),
+  createdAt: timestamps.createdAt,
+})
+
+// One storyboard image: up to `columns × rows` frames, one every `interval_ms` from `start_ms`, row by row.
+// Frame i is at start_ms + i × interval_ms in cell (i mod columns, i div columns), so frames need no rows.
+export const storyboardSheet = sqliteTable(
+  'storyboard_sheet',
+  {
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => postAsset.id, { onDelete: 'cascade' }),
+    sheet: integer('sheet').notNull(),
+    r2Key: text('r2_key').notNull().unique(),
+    startMs: integer('start_ms').notNull(),
+    intervalMs: integer('interval_ms').notNull(),
+    columns: integer('columns').notNull(),
+    rows: integer('rows').notNull(),
+    frameCount: integer('frame_count').notNull(),
+    tileWidth: integer('tile_width').notNull(),
+    tileHeight: integer('tile_height').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.assetId, t.sheet] })],
+)

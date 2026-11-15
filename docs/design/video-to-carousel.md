@@ -247,7 +247,7 @@ Same shape as `PublishWorkflow`: one step per external call, status saved on the
 | `transcribe:{chunk}` | Media binding `mode: 'audio'` for 60 s at `time = 60 × chunk` (60 s is the binding's limit), then Whisper on that chunk; timestamps shifted by the chunk start | 3 |
 | `transcript` | Joins the chunks and upserts `video_transcript` | |
 | `status:storyboarding` | | |
-| `storyboard:{sheet}` | Media binding `mode: 'spritesheet'`, `time = 16 × sheet s`, `duration: '16s'`, `imageCount: 16`, into R2; upserts the sheet row | 3 |
+| `storyboard:{sheet}` | Media binding `mode: 'spritesheet'` from `16 × sheet` s for as many frames as the sheet holds, laid out 4×4 with the Images binding, into R2; inserts the sheet row | 3 |
 | `ready` / `finished` | Final status, `finished_at`, error code | |
 
 Workflows keep each step's return value, so a resumed instance never repeats a finished download or transcription. Step outputs are ids and keys only, well under the 1 MiB step limit.
@@ -277,16 +277,16 @@ Each source turns its own output into this one shape. The Workflow and the table
 
 | Option | Frames | 4×4 grid | Audio | Limits and cost | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| **Media Transformations binding** (`media: { binding: 'VIDEO' }`) | `frame` mode from an R2 stream | `spritesheet` mode, `imageCount: 16` | `audio` mode, M4A, 60 s per call | Input ≤ 100 MB and ≤ 10 min. Unbilled during the beta, then per operation. No local simulation: `remote: true` in dev | **Chosen** |
+| **Media Transformations binding** (`media: { binding: 'VIDEO' }`) | `frame` mode from an R2 stream | `spritesheet` mode gives one column of frames, not a grid | `audio` mode, M4A, 60 s per call | Input ≤ 100 MB and ≤ 10 min. Unbilled during the beta, then per operation. No local simulation: `remote: true` in dev | **Chosen** for frames and audio |
 | Containers or Sandbox with ffmpeg | Any | ffmpeg `tile=4x4` | Any | No length limit. A container image to build and patch, cold starts, Containers billing | Fallback for videos over 10 min or 100 MB, if creators need them |
-| Images binding (`draw`) | No | Composes 16 `frame` outputs onto one canvas | No | 20 MB per input, billed per unique transform | Only if `spritesheet` cannot give a 4×4 layout |
+| **Images binding** (`draw`, `trim`) | No | Lays the spritesheet column out as 4×4 | No | 20 MB per input, at most 10 transforms per call, billed per unique transform | **Chosen** for the grid |
 | Stream (upload, thumbnails) | Thumbnail URLs | No | No | Stores a second copy, billed per minute stored and delivered | No |
 
 The Media binding needs no new vendor and reads straight from R2. Its R2 binding is already `MEDIA`, so the Media binding is named `VIDEO`. Whisper (`@cf/openai/whisper-large-v3-turbo`, about $0.0005 per audio minute) runs through a new `AI` binding.
 
 Phase 1 rejects videos over 10 minutes (`too_long`) or 100 MB (`too_large`). The picker blocks them when the post's duration is known; otherwise the Workflow fails with the same code after the scrape, before any download.
 
-The docs say what `spritesheet` outputs but not its layout for a given `imageCount`. The storyboard PR checks it against a real video first. If it is not a 4×4 grid, that PR composes 16 `frame` outputs with the Images binding instead, and says so.
+Checked against a real video: `spritesheet` with `imageCount: 16` over 16 s returns one 180 × 5120 column, frames exactly 1 s apart. It also returns 16 frames when fewer seconds remain, so the Workflow asks for exactly as many frames as the sheet holds. The Images binding allows 10 transforms per call, so the grid is drawn in two passes: each row of 4 trimmed tiles, then the 4 rows onto a black canvas. One sheet costs 1 Media call and 5 Images calls, about 3 s. Images is a third binding, `IMAGES`, also `remote: true` in dev.
 
 ## Operations (headless)
 
