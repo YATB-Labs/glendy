@@ -187,9 +187,9 @@ function TermsOfService() {
 
       <Section id="governing-law" title="Governing law">
         <p>
-          These Terms are governed by the laws of the State of [STATE TO CONFIRM], United States, without regard to its
+          These Terms are governed by the laws of the State of Delaware, United States, without regard to its
           conflict of laws rules. Any dispute relating to these Terms or the Service will be heard in the state or
-          federal courts located in [COUNTY AND STATE TO CONFIRM], and you and {company} consent to those courts'
+          federal courts located in the State of Delaware, and you and {company} consent to those courts'
           jurisdiction.
         </p>
       </Section>
