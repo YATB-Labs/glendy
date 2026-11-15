@@ -120,6 +120,53 @@ function d1Rows(sql: string) {
   return JSON.parse(out)[0].results as Array<Record<string, unknown>>
 }
 
+/** A 4-second 720x1280 H.264 MP4, recorded from a canvas in the page, so the repo holds no video fixture. */
+async function sampleVideo(page: Page) {
+  const base64 = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 720, height: 1280 })
+    const context = canvas.getContext('2d')!
+    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/mp4;codecs=avc1.42E01F', videoBitsPerSecond: 400_000 })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = (e) => chunks.push(e.data)
+    let frame = 0
+    const timer = setInterval(() => {
+      context.fillStyle = `hsl(${(frame++ * 3) % 360} 70% 60%)`
+      context.fillRect(0, 0, 720, 1280)
+    }, 1000 / 30)
+    recorder.start()
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    const stopped = new Promise((resolve) => (recorder.onstop = resolve))
+    recorder.stop()
+    await stopped
+    clearInterval(timer)
+    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer())
+    let binary = ''
+    for (const b of bytes) binary += String.fromCharCode(b)
+    return btoa(binary)
+  })
+  return Buffer.from(base64, 'base64')
+}
+
+/** A 1080x1350 PNG drawn in the page. */
+async function samplePng(page: Page) {
+  const base64 = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 })
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#548CFF'
+    context.fillRect(0, 0, 1080, 1350)
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'))
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    let binary = ''
+    for (const b of bytes) binary += String.fromCharCode(b)
+    return btoa(binary)
+  })
+  return Buffer.from(base64, 'base64')
+}
+
+function r2Object(key: string) {
+  return execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${key}`, '--local', '--pipe'])
+}
+
 async function main() {
   await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 60_000)
   console.log(`dev server up on ${BASE}`)
@@ -464,6 +511,52 @@ async function main() {
       404,
     )
 
+    console.log('\nPublishing: uploading media')
+    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Publish' }).click()
+    await page.waitForURL(`${BASE}/publish`)
+    await page.getByText('@dana.kim').waitFor()
+    ok('Publish in the sidebar opens /publish and lists the connected accounts')
+    const video = await sampleVideo(page)
+    await hydrated(page, 'input[type=file]')
+    await page.getByLabel('Video or photo').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video })
+    await page.getByLabel('Preview of your video').waitFor()
+    await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
+    const [videoRow] = d1Rows(
+      `select m.id, m.brand_id as brandId, m.kind, m.status, m.content_type as type, m.size_bytes as size, m.width, m.height,
+         m.duration_ms between 3500 and 4500 as duration, m.upload_id as uploadId
+       from media m join brand b on b.id = m.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
+    )
+    expectEqual(
+      'an uploaded video is saved ready in D1 with its size, dimensions and duration',
+      JSON.stringify({ ...videoRow, id: undefined, brandId: undefined }),
+      JSON.stringify({ kind: 'video', status: 'ready', type: 'video/mp4', size: video.length, width: 720, height: 1280, duration: 1, uploadId: null }),
+    )
+    expectEqual('the video bytes are in the local R2 bucket under the brand', r2Object(`brands/${videoRow.brandId}/media/${videoRow.id}`).equals(video), true)
+    await page.getByLabel('Video or photo').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: await samplePng(page) })
+    await page.getByAltText('Preview of your photo').waitFor()
+    await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
+    const [imageRow] = d1Rows(
+      `select m.kind, m.status, m.content_type as type, m.file_name as name, m.width, m.height from media m join brand b on b.id = m.brand_id
+       join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
+    )
+    expectEqual(
+      'a picked PNG is converted to JPEG in the browser before upload',
+      JSON.stringify(imageRow),
+      JSON.stringify({ kind: 'image', status: 'ready', type: 'image/jpeg', name: 'cover.jpg', width: 1080, height: 1350 }),
+    )
+    const unsigned = await statusAndLocation(`/api/media/${videoRow.id}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
+    expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
+    const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
+    const part = (headers: Record<string, string>) =>
+      statusAndLocation(`/api/media/${videoRow.id}/parts/1`, { method: 'PUT', body: 'x', headers }).then((r) => r.status)
+    expectEqual(
+      'an upload part from another site, or without a session, is refused',
+      `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({})}`,
+      '403 401',
+    )
+    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Analytics' }).click()
+    await page.waitForURL(`${BASE}/analytics`)
+
     console.log('\nManaging connected accounts on /analytics')
     const brandConnections = `select a.handle, a.display_name as name, c.status, (select count(*) from connection_token t where t.connection_id = c.id) as tokens
       from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
@@ -606,7 +699,7 @@ async function main() {
     console.log('\nApp sidebar')
     const nav = page.getByRole('navigation', { name: 'App' })
     expectEqual(
-      'the sidebar marks Analytics active and Publish locked',
+      'the sidebar marks Analytics active and links to Publish',
       await nav.locator('li > *').evaluateAll((items) =>
         items
           .map((el) =>
@@ -614,7 +707,7 @@ async function main() {
           )
           .join(', '),
       ),
-      '/analytics page, PublishSoon locked',
+      '/analytics page, /publish idle',
     )
     await page.getByRole('complementary').getByText(user.email).waitFor()
     ok('the sidebar shows the signed-in account')

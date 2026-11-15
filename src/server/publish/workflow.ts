@@ -1,0 +1,95 @@
+// PublishWorkflow: posts one publish job through its platform's `run`, saving each status on the job row.
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+import type { PublishError } from '#/lib/publish'
+import { PlatformError } from '#/server/social/types'
+import { jobForRun, updateJob } from './jobs'
+import { errorFor, PublishFailure, publishToken, type Json, type PublishContext } from './platforms'
+import { PUBLISHERS } from './publishers'
+
+export type PublishParams = { jobId: string }
+
+const RETRY = { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' } } as const
+const ONCE = { retries: { limit: 0, delay: '1 second' } } as const
+const POLL_INTERVAL = '10 seconds'
+/** 90 checks, 10 seconds apart: 15 minutes. TikTok can take minutes to process; a slow platform ends unconfirmed. */
+const POLL_LIMIT = 90
+
+type Failure = { code: PublishError; platformError: string | null; definite: boolean }
+type Outcome<T> = { ok: true; value: T } | { ok: false; failure: Failure }
+
+/** Where a step stands relative to the call that may post: before it, the call itself, or after it. */
+type Phase = 'before' | 'once' | 'after'
+
+/**
+ * How an error inside a step ends the job. Before the call that may post, every failure is definite. During
+ * that call, only an answer the platform gave (an error with its code) is. After it, only a verdict the
+ * platform reported on the post itself (`definite: true`) is; anything else leaves the job unconfirmed.
+ */
+function failureFor(error: unknown, phase: Phase): Failure {
+  const definite = (answered: boolean) => phase === 'before' || (phase === 'once' && answered)
+  if (error instanceof PublishFailure) {
+    const platformError = error.detail.platformError ?? null
+    return { code: error.code, platformError, definite: error.detail.definite ?? definite(platformError !== null) }
+  }
+  if (error instanceof PlatformError) {
+    const platformError = error.detail.code === undefined ? null : String(error.detail.code)
+    return { code: errorFor(error), platformError, definite: definite(error.kind !== 'transient' && platformError !== null) }
+  }
+  console.error('publish step failed', String(error))
+  return { code: 'unknown', platformError: null, definite: definite(false) }
+}
+
+export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
+  async run(event: WorkflowEvent<PublishParams>, step: WorkflowStep) {
+    const { jobId } = event.payload
+    const job = await step.do('job', () => jobForRun(jobId))
+    const publisher = job && PUBLISHERS[job.platform]
+    if (!job || !publisher) return { status: 'skipped' }
+    // Set when a `once` step starts: from then on an unexplained failure may have posted.
+    let committed = false
+
+    const ctx: PublishContext = {
+      job,
+      do: async (name, fn, options = {}) => {
+        const once = Boolean(options.once)
+        const phase: Phase = once ? 'once' : committed ? 'after' : 'before'
+        if (once) committed = true
+        const outcome: Outcome<Json> = await step.do(name, once ? ONCE : RETRY, async (): Promise<Outcome<Json>> => {
+          try {
+            return { ok: true, value: await fn(await publishToken(job.socialAccountId)) }
+          } catch (error) {
+            // Let Workflows retry what can pass on its own.
+            if (!once && error instanceof PlatformError && error.kind === 'transient') throw error
+            return { ok: false, failure: failureFor(error, phase) }
+          }
+        })
+        if (!outcome.ok) throw new PublishFailure(outcome.failure.code, outcome.failure)
+        return outcome.value as never
+      },
+      progress: (status, remoteId) => step.do(`progress:${status}`, () => updateJob(jobId, { status, remoteId })),
+      poll: async (name, check) => {
+        for (let n = 0; n < POLL_LIMIT; n++) {
+          const result = await ctx.do(`${name}:${n}`, check)
+          if (result !== null) return result
+          await step.sleep(`${name}:wait:${n}`, POLL_INTERVAL)
+        }
+        throw new PublishFailure('timed_out', { definite: false })
+      },
+    }
+
+    try {
+      const published = await publisher.run(ctx)
+      await step.do('published', () => updateJob(jobId, { status: 'published', ...published }))
+      return { status: 'published' }
+    } catch (error) {
+      const failure: Failure =
+        error instanceof PublishFailure
+          ? { code: error.code, platformError: error.detail.platformError ?? null, definite: error.detail.definite ?? !committed }
+          : // A step that ran out of retries.
+            { code: 'platform_unavailable', platformError: null, definite: !committed }
+      const status = failure.definite ? 'failed' : 'unconfirmed'
+      await step.do('finished', () => updateJob(jobId, { status, errorCode: failure.code, platformError: failure.platformError }))
+      return { status }
+    }
+  }
+}

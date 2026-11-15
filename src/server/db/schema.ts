@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { PublishError } from '#/lib/publish'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -117,6 +118,17 @@ export const postMediaType = lookupTable('post_media_type', POST_MEDIA_TYPES)
 export const POST_SURFACES = ['feed', 'reel'] as const
 export const postSurface = lookupTable('post_surface', POST_SURFACES)
 
+export const MEDIA_KINDS = ['video', 'image'] as const
+export const mediaKind = lookupTable('media_kind', MEDIA_KINDS)
+
+export const MEDIA_STATUSES = ['uploading', 'ready'] as const
+export const mediaStatus = lookupTable('media_status', MEDIA_STATUSES)
+
+// queued → uploading → processing → published. `failed` means the platform definitely has no post;
+// `unconfirmed` means it may have one (an error after it took the media, or polling gave up), so never retry blindly.
+export const PUBLISH_STATUSES = ['queued', 'uploading', 'processing', 'published', 'failed', 'unconfirmed'] as const
+export const publishStatus = lookupTable('publish_status', PUBLISH_STATUSES)
+
 export const LOOKUP_TABLES = [
   [useCase, USE_CASES],
   [referralSource, REFERRAL_SOURCES],
@@ -125,6 +137,9 @@ export const LOOKUP_TABLES = [
   [oauthReturnTo, OAUTH_RETURN_TOS],
   [postMediaType, POST_MEDIA_TYPES],
   [postSurface, POST_SURFACES],
+  [mediaKind, MEDIA_KINDS],
+  [mediaStatus, MEDIA_STATUSES],
+  [publishStatus, PUBLISH_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -348,4 +363,76 @@ export const accountMetricSnapshot = sqliteTable(
     postCount: integer('post_count'),
   },
   (t) => [primaryKey({ columns: [t.socialAccountId, t.capturedAt] })],
+)
+
+// A file a brand uploaded to publish. The bytes live in the MEDIA bucket under mediaKey() in src/server/publish/media.ts.
+export const media = sqliteTable(
+  'media',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    uploadedByUserId: text('uploaded_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    kind: text('kind', { enum: MEDIA_KINDS })
+      .notNull()
+      .references(() => mediaKind.code),
+    status: text('status', { enum: MEDIA_STATUSES })
+      .notNull()
+      .references(() => mediaStatus.code),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    // Read by the browser from the file; the platforms check them again.
+    durationMs: integer('duration_ms'),
+    width: integer('width'),
+    height: integer('height'),
+    // The R2 multipart upload while status is 'uploading'; null once complete.
+    uploadId: text('upload_id'),
+    ...timestamps,
+  },
+  (t) => [index('media_brand_idx').on(t.brandId, t.createdAt)],
+)
+
+// One attempt to publish one media file to one account. The PUBLISH Workflow moves it through its statuses.
+export const publishJob = sqliteTable(
+  'publish_job',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    socialAccountId: text('social_account_id').notNull(),
+    platform: text('platform', { enum: PLATFORMS }).notNull(),
+    mediaId: text('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    caption: text('caption').notNull(),
+    // The platform's settings, as its publisher's `settings` schema parsed them (src/server/publish/).
+    settings: text('settings', { mode: 'json' }).notNull(),
+    status: text('status', { enum: PUBLISH_STATUSES })
+      .notNull()
+      .references(() => publishStatus.code),
+    // The platform's handle on the attempt: TikTok publish_id, Instagram container id, Facebook video id.
+    remoteId: text('remote_id'),
+    platformPostId: text('platform_post_id'),
+    permalink: text('permalink'),
+    // A PublishError from src/lib/publish.ts. Free text, not a lookup table: the list grows with each platform.
+    errorCode: text('error_code').$type<PublishError>(),
+    // The platform's own error code or fail reason, for support. Never shown as copy.
+    platformError: text('platform_error'),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.socialAccountId, t.platform],
+      foreignColumns: [socialAccount.id, socialAccount.platform],
+    }).onDelete('cascade'),
+    index('publish_job_brand_idx').on(t.brandId, t.createdAt),
+  ],
 )

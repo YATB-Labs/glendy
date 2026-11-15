@@ -1,0 +1,263 @@
+// Publish jobs: the operations behind every publishing client, and the row writes the PUBLISH Workflow makes.
+import { env } from 'cloudflare:workers'
+import { and, desc, eq, inArray } from 'drizzle-orm'
+import { z } from 'zod'
+import { FINAL_STATUSES, type PublishError, type PublishStatus } from '#/lib/publish'
+import { requireBrand } from '#/server/brands'
+import { db } from '#/server/db/client'
+import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
+import type { Actor } from '#/server/social/connect'
+import type { Platform, SocialAccountId } from '#/server/social/types'
+import { MEDIA_VIEW, type MediaView } from './media'
+import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
+import { PUBLISHERS } from './publishers'
+
+const MAX_CAPTION = 2200
+
+export type PublishTarget = {
+  accountId: SocialAccountId
+  platform: Platform
+  handle: string | null
+  displayName: string | null
+  avatarUrl: string | null
+  /** Why the account can't be posted to, or null when it can. */
+  blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
+}
+
+export const listPublishTargetsInput = z.object({ brandId: z.string().min(1) })
+
+/** The brand's live accounts, each with whether Glendy may post to it. */
+export async function listPublishTargets(
+  actor: Actor,
+  input: z.infer<typeof listPublishTargetsInput>,
+): Promise<{ ok: true; targets: PublishTarget[] } | { ok: false; error: 'not_found' }> {
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  const rows = await db
+    .select({
+      accountId: socialAccount.id,
+      platform: socialConnection.platform,
+      status: socialConnection.status,
+      scopes: socialConnection.scopes,
+      handle: socialAccount.handle,
+      displayName: socialAccount.displayName,
+      avatarUrl: socialAccount.avatarUrl,
+    })
+    .from(socialConnection)
+    .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
+    .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth'])))
+    .orderBy(socialConnection.createdAt)
+  const targets = rows.map(({ status, scopes, ...row }): PublishTarget => {
+    const publisher = PUBLISHERS[row.platform]
+    const blocked = !publisher
+      ? 'unsupported'
+      : status !== 'active'
+        ? 'needs_reauth'
+        : scopes.split(' ').includes(publisher.scope)
+          ? null
+          : publisher.scopeRequested?.() === false
+            ? 'unsupported'
+            : 'missing_scope'
+    return { ...row, accountId: row.accountId as SocialAccountId, blocked }
+  })
+  return { ok: true, targets }
+}
+
+export type JobView = {
+  id: string
+  platform: Platform
+  accountId: SocialAccountId
+  accountName: string | null
+  mediaKind: MediaView['kind']
+  caption: string
+  status: PublishStatus
+  permalink: string | null
+  errorCode: PublishError | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+const jobViews = () =>
+  db
+    .select({
+      id: publishJob.id,
+      platform: publishJob.platform,
+      accountId: publishJob.socialAccountId,
+      handle: socialAccount.handle,
+      displayName: socialAccount.displayName,
+      mediaKind: media.kind,
+      caption: publishJob.caption,
+      status: publishJob.status,
+      permalink: publishJob.permalink,
+      errorCode: publishJob.errorCode,
+      createdAt: publishJob.createdAt,
+      updatedAt: publishJob.updatedAt,
+    })
+    .from(publishJob)
+    .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
+    .innerJoin(media, eq(media.id, publishJob.mediaId))
+    .innerJoin(brand, eq(brand.id, publishJob.brandId))
+    .$dynamic()
+
+const toView = ({ handle, displayName, ...row }: Awaited<ReturnType<typeof jobViews>>[number]): JobView => ({
+  ...row,
+  accountId: row.accountId as SocialAccountId,
+  accountName: handle ?? displayName,
+})
+
+export const getPublishJobInput = z.object({ jobId: z.string().min(1) })
+
+/** One job, for polling its status. */
+export async function getPublishJob(
+  actor: Actor,
+  input: z.infer<typeof getPublishJobInput>,
+): Promise<{ ok: true; job: JobView } | { ok: false; error: 'not_found' }> {
+  const row = await jobViews()
+    .where(and(eq(publishJob.id, input.jobId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return row ? { ok: true, job: toView(row) } : { ok: false, error: 'not_found' }
+}
+
+export const listPublishJobsInput = z.object({ brandId: z.string().min(1), limit: z.number().int().min(1).max(100).default(20) })
+
+/** The brand's jobs, newest first. */
+export async function listPublishJobs(
+  actor: Actor,
+  input: z.input<typeof listPublishJobsInput>,
+): Promise<{ ok: true; jobs: JobView[] } | { ok: false; error: 'not_found' }> {
+  const { brandId, limit } = listPublishJobsInput.parse(input)
+  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const rows = await jobViews().where(eq(publishJob.brandId, brandId)).orderBy(desc(publishJob.createdAt)).limit(limit)
+  return { ok: true, jobs: rows.map(toView) }
+}
+
+export const createPublishJobInput = z.object({
+  /** Chosen by the client, so a retried or doubled submit returns the same job instead of posting twice. */
+  jobId: z.uuid(),
+  brandId: z.string().min(1),
+  accountId: z.string().min(1),
+  mediaId: z.string().min(1),
+  caption: z.string().max(MAX_CAPTION),
+  settings: z.unknown(),
+})
+
+export type CreatePublishJobResult = { ok: true; job: JobView } | { ok: false; error: PublishError }
+
+/** Checks the request, saves the job and starts the Workflow that posts it. */
+export async function createPublishJob(
+  actor: Actor,
+  input: z.infer<typeof createPublishJobInput>,
+): Promise<CreatePublishJobResult> {
+  const existing = await getPublishJob(actor, input)
+  if (existing.ok) {
+    // A retry after the row was saved but before the Workflow started: start it now.
+    if (existing.job.status === 'queued') await startWorkflow(input.jobId)
+    return existing
+  }
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+
+  const connection = await db
+    .select({ platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
+    .from(socialConnection)
+    .where(
+      and(
+        eq(socialConnection.brandId, input.brandId),
+        eq(socialConnection.socialAccountId, input.accountId),
+        inArray(socialConnection.status, ['active', 'needs_reauth']),
+      ),
+    )
+    .get()
+  const publisher = connection && PUBLISHERS[connection.platform]
+  if (!connection || !publisher) return { ok: false, error: 'not_found' }
+  if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
+  if (!connection.scopes.split(' ').includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
+
+  const file = await db
+    .select()
+    .from(media)
+    .where(and(eq(media.id, input.mediaId), eq(media.brandId, input.brandId)))
+    .get()
+  if (!file) return { ok: false, error: 'not_found' }
+  if (file.status !== 'ready') return { ok: false, error: 'media_not_ready' }
+  if (!publisher.kinds.includes(file.kind)) return { ok: false, error: 'unsupported_media' }
+  const settings = publisher.settings.safeParse(input.settings)
+  if (!settings.success) return { ok: false, error: 'invalid_settings' }
+
+  if (publisher.check) {
+    try {
+      const problem = await publisher.check(await publishToken(input.accountId as SocialAccountId), {
+        media: file,
+        caption: input.caption,
+        settings: settings.data,
+      })
+      if (problem) return { ok: false, error: problem }
+    } catch (error) {
+      return { ok: false, error: errorFor(error) }
+    }
+  }
+
+  await db
+    .insert(publishJob)
+    .values({
+      id: input.jobId,
+      brandId: input.brandId,
+      socialAccountId: input.accountId,
+      platform: connection.platform,
+      mediaId: file.id,
+      createdByUserId: actor.userId,
+      caption: input.caption,
+      settings: settings.data,
+      status: 'queued',
+    })
+    .onConflictDoNothing()
+  const saved = await getPublishJob(actor, input)
+  if (!saved.ok) return { ok: false, error: 'not_found' }
+  await startWorkflow(input.jobId)
+  return saved
+}
+
+/** The instance id is the job id, so starting a job twice finds the first instance instead of posting twice. */
+async function startWorkflow(jobId: string) {
+  await env.PUBLISH.create({ id: jobId, params: { jobId } }).catch((error: unknown) => {
+    // Miniflare says "already exists"; the error code is instance.already_exists.
+    if (!/already.exists/i.test(String(error))) throw error
+  })
+}
+
+/** The job as the Workflow needs it, or null once it can't change any more. */
+export async function jobForRun(jobId: string): Promise<JobForRun | null> {
+  const row = await db
+    .select({
+      id: publishJob.id,
+      brandId: publishJob.brandId,
+      platform: publishJob.platform,
+      socialAccountId: publishJob.socialAccountId,
+      platformAccountId: socialAccount.platformAccountId,
+      handle: socialAccount.handle,
+      caption: publishJob.caption,
+      settings: publishJob.settings,
+      status: publishJob.status,
+      media: MEDIA_VIEW,
+    })
+    .from(publishJob)
+    .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
+    .innerJoin(media, eq(media.id, publishJob.mediaId))
+    .where(eq(publishJob.id, jobId))
+    .get()
+  if (!row || FINAL_STATUSES.has(row.status)) return null
+  const { status: _, ...job } = row
+  return { ...job, settings: JSON.stringify(job.settings), socialAccountId: job.socialAccountId as SocialAccountId }
+}
+
+/** Moves a job forward. Never moves a job out of a final status. */
+export async function updateJob(
+  jobId: string,
+  patch:
+    | { status: 'uploading' | 'processing'; remoteId?: string }
+    | ({ status: 'published' } & Published)
+    | { status: 'failed' | 'unconfirmed'; errorCode: PublishError; platformError: string | null },
+) {
+  await db
+    .update(publishJob)
+    .set(patch)
+    .where(and(eq(publishJob.id, jobId), inArray(publishJob.status, ['queued', 'uploading', 'processing'])))
+}
