@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type FormEvent } from 'react'
 import { Choice, OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
-import { Button, Field, FormError } from '#/components/ui'
+import { Button, Field, FormError, SELECT } from '#/components/ui'
 import type { ReferralSource, UseCase } from '#/server/db/schema'
 import { getOnboardingAnswers, saveAboutYou } from '#/server/onboarding'
 
@@ -89,7 +89,7 @@ function AboutYou() {
             name="referralSource"
             value={referralSource}
             onChange={(e) => setReferralSource(e.target.value as ReferralSource)}
-            className="block h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-zinc-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none"
+            className={SELECT}
           >
             <option value="" disabled>
               Choose one

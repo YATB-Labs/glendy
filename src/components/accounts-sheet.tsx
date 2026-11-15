@@ -7,7 +7,7 @@ import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
 import { ADD, connectNotice, LABEL, MISSING_SCOPE, TONE, type ConnectReturn, type Notice } from './connect-card'
-import { Button } from './ui'
+import { Button, buttonClass } from './ui'
 
 type Account = AccountList['accounts'][number]
 
@@ -47,7 +47,7 @@ export function AccountsStrip({ list, result }: { list: AccountList; result: Con
 
   return (
     <>
-      <div className="mt-5 flex max-w-xl items-center gap-3 rounded-xl border border-zinc-200 px-4 py-2.5">
+      <div className="mt-5 flex max-w-xl items-center gap-3 rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-3 shadow-soft">
         <div className="flex -space-x-2" aria-hidden="true">
           {list.accounts.slice(0, 5).map((a) =>
             a.avatarUrl ? (
@@ -61,7 +61,7 @@ export function AccountsStrip({ list, result }: { list: AccountList; result: Con
           {list.accounts.length === 1 ? '1 account' : `${list.accounts.length} accounts`}
           {attention > 0 && <span className="font-medium text-amber-800"> · {attention} need{attention === 1 ? 's' : ''} you</span>}
         </p>
-        <Button variant="secondary" className="h-9 w-auto!" onClick={() => setOpen(true)}>
+        <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setOpen(true)}>
           Manage accounts
         </Button>
       </div>
@@ -70,7 +70,7 @@ export function AccountsStrip({ list, result }: { list: AccountList; result: Con
         aria-labelledby="accounts-title"
         onClose={closed}
         onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md bg-white p-0 shadow-xl backdrop:bg-zinc-900/35"
+        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-white p-0 shadow-xl backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-3xl"
       >
         {open && <Sheet list={list} result={result} onClose={() => dialog.current?.close()} />}
       </dialog>
@@ -88,7 +88,7 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
         <h2 id="accounts-title" className="text-lg font-semibold">
           Connected accounts
         </h2>
-        <button type="button" aria-label="Close" onClick={onClose} className="size-9 rounded-lg text-xl text-zinc-500 hover:bg-zinc-100">
+        <button type="button" aria-label="Close" onClick={onClose} className="size-11 rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
           ×
         </button>
       </div>
@@ -113,7 +113,7 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
           {list.platforms.includes(platform) && (
             <a
               href={startUrl(platform, list.brand.id)}
-              className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-zinc-300 px-4 text-sm font-medium text-zinc-900 hover:bg-zinc-50"
+              className={`w-full ${buttonClass('secondary')}`}
             >
               {ADD[platform]}
             </a>
@@ -185,7 +185,7 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
         {account.health !== 'ok' && (
           <a
             href={startUrl(account.platform, brandId, account.connectionId)}
-            className="inline-flex h-8 items-center rounded-lg bg-brand-600 px-3 text-[13px] font-medium text-white hover:bg-brand-700"
+            className={buttonClass('primary', 'sm')}
           >
             Reconnect
           </a>
@@ -206,17 +206,12 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
             Disconnect {name}? Glendy stops syncing it and its posts leave your analytics. They're tucked away if you ever reconnect.
           </p>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" className="h-9 w-auto!" onClick={() => setStep('idle')} disabled={pending}>
+            <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setStep('idle')} disabled={pending}>
               Keep it
             </Button>
-            <button
-              type="button"
-              onClick={confirm}
-              disabled={pending}
-              className="inline-flex h-9 items-center rounded-lg bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-60"
-            >
+            <Button type="button" variant="danger" size="sm" className="w-auto!" onClick={confirm} disabled={pending}>
               {pending ? 'Disconnecting…' : 'Disconnect'}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -226,7 +221,7 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
             {LAST_TIKTOK}
           </p>
           <div className="flex justify-end">
-            <Button variant="secondary" className="h-9 w-auto!" onClick={() => setStep('idle')}>
+            <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setStep('idle')}>
               Got it
             </Button>
           </div>

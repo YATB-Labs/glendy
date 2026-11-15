@@ -1,5 +1,6 @@
 import { redirect } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { CARD } from '#/components/ui'
 import { ONBOARDING_STEPS, onboardingStepRedirect, type OnboardingStep, type Viewer } from '#/lib/access'
 
 export const STEP_PATH = {
@@ -28,7 +29,7 @@ export function OnboardingCard({
 }) {
   const index = ONBOARDING_STEPS.indexOf(step)
   return (
-    <div className="w-full max-w-md rounded-2xl border border-zinc-200 p-6 shadow-sm sm:p-8">
+    <div className={`w-full max-w-md p-6 sm:p-8 ${CARD}`}>
       <p className="text-xs font-medium text-zinc-500">
         Step {index + 1} of {ONBOARDING_STEPS.length}
       </p>
@@ -59,7 +60,7 @@ export function Choice({
 }) {
   return (
     <label
-      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm ${checked ? 'border-brand-500 bg-brand-50' : 'border-zinc-200 hover:bg-zinc-50'}`}
+      className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition-colors ${checked ? 'border-brand-500 bg-brand-50' : 'border-zinc-200 hover:bg-zinc-50'}`}
     >
       <input type="radio" name={name} className="mt-0.5 size-4 accent-brand-600" checked={checked} onChange={onChange} />
       <span>

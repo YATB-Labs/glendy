@@ -1,6 +1,7 @@
 import { CONNECT_ERRORS, type ConnectError } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
+import { buttonClass } from './ui'
 
 export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
 export const ADD: Record<Platform, string> = {
@@ -103,7 +104,7 @@ export function ConnectCard({
   const start = `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: returnTo })}`
 
   return (
-    <section aria-label={label} className="rounded-xl border border-zinc-200 p-4">
+    <section aria-label={label} className="rounded-2xl border border-zinc-200 p-4">
       <h2 className="text-sm font-semibold">{label}</h2>
       {connections.length > 0 && (
         <ul className="mt-3 space-y-2">
@@ -134,7 +135,7 @@ export function ConnectCard({
       )}
       <a
         href={start}
-        className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg border border-zinc-300 px-4 text-sm font-medium text-zinc-900 hover:bg-zinc-50"
+        className={`mt-3 w-full ${buttonClass('secondary')}`}
       >
         {ADD[platform]}
       </a>

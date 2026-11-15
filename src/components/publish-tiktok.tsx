@@ -13,6 +13,7 @@ import {
 } from '#/lib/tiktok-publish'
 import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import { ERROR_MESSAGE, type SettingsFormProps } from './publish'
+import { SELECT } from './ui'
 
 const BRANDED_PRIVATE = 'Branded content visibility cannot be set to private.'
 const DISCLOSE_HINT = 'You need to indicate if your content promotes yourself, a third party, or both.'
@@ -138,7 +139,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
             // Branded content can't be private, so choosing "Only me" turns it off rather than leaving it stuck.
             if (level === 'SELF_ONLY') setBrandedContent(false)
           }}
-          className={`block h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none ${privacy ? 'text-zinc-900' : 'text-zinc-500'}`}
+          className={`${SELECT} ${privacy ? 'text-zinc-900' : 'text-zinc-500'}`}
         >
           <option value="" disabled>
             Choose who can view
@@ -192,7 +193,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
           />
         </label>
         {disclose && (
-          <div className="space-y-3 rounded-lg border border-zinc-200 p-4">
+          <div className="space-y-3 rounded-2xl border border-zinc-200 p-4">
             <div>
               <Check label="Your brand" checked={yourBrand} onChange={setYourBrand} />
               <p className="ml-6 text-xs text-zinc-500">You are promoting yourself or your own business.</p>
@@ -214,7 +215,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
                 {label}
               </p>
             ) : (
-              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">{DISCLOSE_HINT}</p>
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{DISCLOSE_HINT}</p>
             )}
           </div>
         )}

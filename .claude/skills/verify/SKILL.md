@@ -65,6 +65,8 @@ npm run -s verify:flow > "$EV/verify-flow.log" 2>&1; echo "exit=$?"
 npm run -s env:check -- --skip=infisical > "$EV/env-check.log" 2>&1; echo "exit=$?"
 ```
 
+`verify:flow` checks behavior, not looks. `VERIFY_SHOTS=<dir> npm run verify:flow` also saves full-page screenshots of the `/publish` states, at 1280px wide only. For a styling change, capture each touched screen at 1280px and 390px on the base branch and on the change, using one local DB, and compare them side by side. A second Playwright run against the DB that `verify:flow` seeded has two limits. Sending a code within a minute of the flow hits the rate limit. The fake TikTok server keeps tokens in memory, so after a restart the TikTok form on `/publish` shows the reconnect error instead of creator info.
+
 A proof shows the command, its exit code, and the observed end state: the `✓` lines, D1 rows checked by the harness, and the key names and modes of files written. A dry run counts only after you confirm it did not change the target. For `env:push:prod -- --dry-run`, that means the output says `wrangler secret bulk was not called` and `wrangler secret list` shows the same names afterwards.
 
 ## Cleanup
