@@ -31,6 +31,8 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
   const rows = await db
     .select({
       connectionId: socialConnection.id,
+      // The account's own id, which filters its posts (listConvertiblePosts).
+      accountId: socialAccount.id,
       platform: socialConnection.platform,
       status: socialConnection.status,
       scopes: socialConnection.scopes,

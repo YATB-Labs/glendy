@@ -1,0 +1,99 @@
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { ERROR_COPY, STEPS, STEP_OF, StatusPill, Cover, ago, day, duration, sourceLabel, useRefreshWhile } from '#/components/carousel'
+import { CARD, GlendyMark, buttonClass } from '#/components/ui'
+import { isFinal } from '#/lib/carousel'
+import type { ConversionView } from '#/server/carousel/conversions'
+import { fetchConversions } from '#/server/carousel/functions'
+
+export const Route = createFileRoute('/_app/carousels/')({
+  head: () => ({ meta: [{ title: 'Video to carousel' }] }),
+  loader: async () => {
+    const result = await fetchConversions({ data: {} })
+    if (!result.ok) throw new Error('No brand')
+    return result
+  },
+  gcTime: 0,
+  component: ConversionsPage,
+})
+
+function ConvertLink() {
+  return (
+    <Link to="/carousels/new" className={buttonClass()}>
+      <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+        <path d="M8 3v10M3 8h10" />
+      </svg>
+      Convert a video
+    </Link>
+  )
+}
+
+function ConversionsPage() {
+  const { conversions } = Route.useLoaderData()
+  useRefreshWhile(
+    conversions.some((c) => !isFinal(c.status)),
+    5000,
+  )
+  return (
+    <main className="mx-auto max-w-4xl px-4 pt-10 pb-20">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Video to carousel</h1>
+          <p className="mt-1 text-sm text-zinc-600">Turn a video you already posted into a carousel.</p>
+        </div>
+        {conversions.length > 0 && <ConvertLink />}
+      </div>
+      {conversions.length === 0 ? (
+        <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
+          <GlendyMark size={72} className="mx-auto" />
+          <h2 className="mt-4 text-lg font-semibold tracking-tight">Your best videos, now swipeable</h2>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
+            Pick a video you already posted. Glendy grabs it, listens to what you said, and gets it ready to become slides.
+          </p>
+          <div className="mt-6">
+            <ConvertLink />
+          </div>
+        </div>
+      ) : (
+        <ul className="mt-8 space-y-3">
+          {conversions.map((c) => (
+            <ConversionRow key={c.id} conversion={c} />
+          ))}
+        </ul>
+      )}
+    </main>
+  )
+}
+
+function detail(c: ConversionView) {
+  if (c.status === 'ready') return [duration(c.post.durationMs), 'Video ready for slides'].filter(Boolean).join(' · ')
+  if (c.status === 'failed') return ERROR_COPY[c.errorCode ?? 'unknown']
+  return `${STEPS[STEP_OF[c.status]]}…`
+}
+
+function ConversionRow({ conversion: c }: { conversion: ConversionView }) {
+  const when = isFinal(c.status) ? ago(new Date(c.finishedAt ?? c.updatedAt)) : `Started ${ago(new Date(c.createdAt))}`
+  return (
+    <li>
+      <Link
+        to="/carousels/$conversionId"
+        params={{ conversionId: c.id }}
+        className={`flex items-center gap-4 p-3 pr-5 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
+      >
+        <Cover post={c.post} className="w-12 rounded-xl" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <StatusPill status={c.status} />
+            <span className="truncate font-medium text-zinc-900">{c.post.caption || 'Untitled video'}</span>
+          </div>
+          <p className="mt-1 truncate text-sm text-zinc-500">
+            {sourceLabel(c.post)} · posted {day.format(new Date(c.post.postedAt))}
+          </p>
+          <p className={`mt-0.5 truncate text-sm ${c.status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(c)}</p>
+        </div>
+        <span suppressHydrationWarning className="hidden shrink-0 text-sm text-zinc-500 sm:block">
+          {when}
+        </span>
+      </Link>
+    </li>
+  )
+}

@@ -97,6 +97,9 @@ describe('listAccounts', () => {
       ['dana.makes', 'missing_scopes', 2, 'allowed', null],
       ['dana.studio', 'needs_reconnect', 2, 'allowed', null],
     ])
+    expect(result.accounts.map((a) => a.accountId).sort()).toEqual(
+      sql(`SELECT id FROM social_account ORDER BY id`).map((r) => (r as { id: string }).id),
+    )
   })
 
   it("lets either TikTok go while the brand has two, and refuses another user's brand", async () => {
