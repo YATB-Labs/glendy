@@ -3,9 +3,10 @@
 // binding's local log, and checks D1 state with `wrangler d1 execute`.
 // Usage: npm run verify:flow   (needs .dev.vars and `npm run db:migrate:local`)
 import { execFileSync, spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
+import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
 
@@ -22,8 +23,12 @@ if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLI
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
+if (devVars.APIFY_API_ORIGIN !== `http://localhost:${FAKE_APIFY_PORT}`) {
+  throw new Error('Point APIFY_API_ORIGIN in .dev.vars at the fake Apify server, as in .dev.vars.example')
+}
 const fakeTiktok = await startFakeTiktok()
 const fakeMeta = await startFakeMeta()
+const fakeApify = await startFakeApify()
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
@@ -167,6 +172,19 @@ async function samplePng(page: Page) {
 /** With VERIFY_SHOTS=<dir>, saves a full-page screenshot there, for PR descriptions and review. */
 async function shot(page: Page, name: string) {
   if (process.env.VERIFY_SHOTS) await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}.png`, fullPage: true })
+}
+
+/** shot() at 1280px, and the 390x844 phone screen (`<name>-390`): a full-page capture tiles a fixed bottom sheet. */
+async function shots(page: Page, name: string) {
+  if (!process.env.VERIFY_SHOTS) return
+  await shot(page, name)
+  const size = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  // Let the resized page paint, or the capture repeats stale tiles from the full-page shot.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}-390.png` })
+  if (size) await page.setViewportSize(size)
 }
 
 function r2Object(key: string) {
@@ -738,6 +756,164 @@ async function main() {
       `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({})}`,
       '403 401',
     )
+
+    console.log('\nVideo to carousel (fake Apify server)')
+    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Video to carousel' }).click()
+    await page.waitForURL(`${BASE}/carousels`)
+    await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
+    ok('the sidebar opens /carousels, which starts empty with the mascot')
+    await shots(page, 'carousels-empty')
+    await page.getByRole('link', { name: 'Convert a video' }).click()
+    await page.waitForURL(`${BASE}/carousels/new`)
+    await hydrated(page, 'main [role=group] button')
+    const accountChips = page.getByRole('group', { name: 'Account' })
+    const grid = page.getByRole('region', { name: 'Your posts' }).getByRole('listitem')
+    const convert = page.getByRole('button', { name: 'Convert to carousel' })
+    // A chip's pressed state renders with its account's posts; the URL changes before they load.
+    async function filterBy(name: string) {
+      await accountChips.getByRole('button', { name }).click()
+      await accountChips.getByRole('button', { name, pressed: true }).waitFor()
+    }
+    expectEqual(
+      'the picker filters by every connected account, and Convert waits for a pick',
+      // Accounts shared in one Meta login are created in the same second, so their order isn't fixed.
+      `${(await accountChips.getByRole('button').allTextContents()).sort().join(', ')} | ${await convert.isDisabled()}`,
+      "@dana.cooks · TikTok, @dana.kim · TikTok, @dana.makes · Instagram, @dana.studio · Instagram, All accounts, Dana's Bakery · Facebook | true",
+    )
+
+    await filterBy('@dana.studio · Instagram')
+    await grid.getByRole('button', { name: /^Carousel/ }).first().click()
+    await page.locator('#convert-reason').waitFor()
+    expectEqual(
+      'selecting a carousel keeps it selectable but disables Convert, with the reason linked by aria-describedby',
+      await convert.evaluate((b: HTMLButtonElement) => `${b.disabled} ${document.getElementById(b.getAttribute('aria-describedby')!)?.textContent}`),
+      "true This post is already a carousel, so there's nothing to convert. Pick a video instead.",
+    )
+    await shots(page, 'picker-blocked')
+
+    await filterBy('@dana.kim · TikTok')
+    expectEqual('the picker shows 24 posts at a time', await grid.count(), 24)
+    await page.getByRole('button', { name: 'Show older videos' }).click()
+    expectEqual(
+      'Show older videos adds the next page of @dana.kim posts',
+      await until('older posts', async () => ((await grid.count()) > 24 ? true : null), 10_000),
+      true,
+    )
+    await grid.getByRole('button', { name: /^Video/ }).first().click()
+    await page.waitForURL((url) => url.searchParams.has('post'))
+    await page.getByRole('complementary', { name: 'Selected video' }).getByText('@dana.kim').first().waitFor()
+    expectEqual('selecting a video enables Convert', await until('Convert to enable', async () => ((await convert.isEnabled()) ? true : null), 5_000), true)
+    await page.reload()
+    await hydrated(page, 'main [role=group] button')
+    expectEqual('the pick lives in ?post=, so a reload keeps it', await convert.isEnabled(), true)
+    await shots(page, 'picker-video')
+
+    // A verify run stopped midway leaves its conversion of this hub post and the files, which would skip the download.
+    const pickedPost = new URL(page.url()).searchParams.get('post')!
+    d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
+    d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
+    await convert.click()
+    await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
+    const conversionId = new URL(page.url()).pathname.split('/').at(-1)!
+    await page.getByRole('heading', { name: 'Getting your video ready' }).waitFor()
+    expectEqual(
+      'the converting page marks the current step',
+      await page.getByRole('list', { name: 'Progress' }).locator('[aria-current=step]').textContent(),
+      '•Grabbing the video and its cover',
+    )
+    await shots(page, 'converting')
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 90_000 })
+    ok('the page polls until the conversion is ready')
+    const videoBytes = statSync('scripts/fixtures/talking.mp4').size
+    const [converted] = d1Rows(
+      `select c.status, a.id as assetId, a.r2_key as key, a.size_bytes as size from video_conversion c
+       join post_asset a on a.post_id = c.post_id and a.role = 'video' where c.id = '${conversionId}'`,
+    )
+    expectEqual(
+      'D1 holds the ready conversion and a video asset the size of the fixture',
+      `${converted?.status} ${converted?.size}`,
+      `ready ${videoBytes}`,
+    )
+    expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
+    const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`
+    expectEqual(
+      'the ready page plays the video from the asset route',
+      await page
+        .waitForFunction(() => document.querySelector('video')!.readyState >= 1, null, { timeout: 15_000 })
+        .then(() => page.locator('video').evaluate((v: HTMLVideoElement) => `${new URL(v.src).pathname} ${Math.round(v.duration)}s`)),
+      `${assetPath} 17s`,
+    )
+    const ranged = await page.request.get(BASE + assetPath, { headers: { range: 'bytes=0-99' } })
+    expectEqual(
+      'the asset route answers a Range request with 206 and just those bytes',
+      `${ranged.status()} ${ranged.headers()['content-range']} ${ranged.headers()['accept-ranges']} ${(await ranged.body()).length} ${ranged.headers()['cache-control']}`,
+      `206 bytes 0-99/${videoBytes} bytes 100 private, max-age=3600`,
+    )
+    await shots(page, 'ready')
+
+    d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
+    await page.reload()
+    await page.getByRole('alert').getByText('The post looks private or deleted, so the download failed. Make it public, then try again.').waitFor()
+    ok('a failed conversion says what went wrong and what to do')
+    await shots(page, 'failed')
+    await page.goto(`${BASE}/carousels`)
+    const rows = page.getByRole('main').getByRole('listitem')
+    expectEqual(
+      'the list shows the conversion with its status and error',
+      /Couldn't convert.*The post looks private or deleted/.test((await rows.allTextContents()).join(' | ')),
+      true,
+    )
+    await page.getByRole('link', { name: /Couldn't convert/ }).click()
+    await page.waitForURL(`${BASE}/carousels/${conversionId}`)
+    await hydrated(page, 'main button')
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: 90_000 })
+    expectEqual(
+      'Try again retries the same conversion under a new attempt and ends ready',
+      JSON.stringify(d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`)),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }]),
+    )
+    await page.goto(`${BASE}/carousels`)
+    await rows.first().getByText('Ready', { exact: true }).waitFor()
+    ok('the list shows the ready conversion')
+    await shots(page, 'carousels-list')
+
+    await page.goto(`${BASE}/carousels/new`)
+    await hydrated(page, 'main [role=group] button')
+    await filterBy('@dana.kim · TikTok')
+    await grid.getByRole('button', { name: /Converted/ }).first().click()
+    await page.getByRole('link', { name: 'Open conversion' }).click()
+    await page.waitForURL(`${BASE}/carousels/${conversionId}`)
+    ok('a converted post is marked in the picker and opens its conversion')
+
+    const stranger = await browser.newContext()
+    const strangerPage = await stranger.newPage()
+    await strangerPage.goto(`${BASE}/signup`)
+    await strangerPage.getByLabel('Email').fill(`verify+${run}-other@example.com`)
+    await strangerPage.getByLabel('Password').fill(user.password)
+    since = serverLog.length
+    await submitWhenTurnstileReady(strangerPage, 'Create account')
+    await strangerPage.getByLabel('Code').fill(await codeSentTo(`verify+${run}-other@example.com`, 'Your sign-in code', since))
+    await strangerPage.getByRole('button', { name: 'Create account' }).click()
+    await strangerPage.waitForURL(`${BASE}/onboarding/you`)
+    expectEqual(
+      "another signed-in user, and a request without a session, get 404 for the conversion's video",
+      `${(await strangerPage.request.get(BASE + assetPath)).status()} ${(await fetch(BASE + assetPath)).status}`,
+      '404 404',
+    )
+    await stranger.close()
+
+    await hydrated(page, 'main button')
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByRole('button', { name: 'Yes, delete' }).click()
+    await page.waitForURL(`${BASE}/carousels`)
+    await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
+    expectEqual(
+      'Delete asks first, removes the conversion, and returns to the empty list',
+      d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
+      0,
+    )
+
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Analytics' }).click()
     await page.waitForURL(`${BASE}/analytics`)
 
@@ -883,7 +1059,7 @@ async function main() {
     console.log('\nApp sidebar')
     const nav = page.getByRole('navigation', { name: 'App' })
     expectEqual(
-      'the sidebar marks Analytics active and links to Publish',
+      'the sidebar marks Analytics active and links to Publish and Video to carousel',
       await nav.locator('li > *').evaluateAll((items) =>
         items
           .map((el) =>
@@ -891,7 +1067,7 @@ async function main() {
           )
           .join(', '),
       ),
-      '/analytics page, /publish idle',
+      '/analytics page, /publish idle, /carousels idle',
     )
     await page.getByRole('complementary').getByText(user.email).waitFor()
     ok('the sidebar shows the signed-in account')
@@ -984,5 +1160,6 @@ main()
   .finally(() => {
     fakeTiktok.close()
     fakeMeta.close()
+    fakeApify.close()
     if (server.pid) process.kill(-server.pid, 'SIGTERM')
   })
