@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { ConversionError } from '#/lib/carousel'
 import type { PublishError } from '#/lib/publish'
 
 const timestamps = {
@@ -129,6 +130,14 @@ export const mediaStatus = lookupTable('media_status', MEDIA_STATUSES)
 export const PUBLISH_STATUSES = ['queued', 'uploading', 'processing', 'published', 'failed', 'unconfirmed'] as const
 export const publishStatus = lookupTable('publish_status', PUBLISH_STATUSES)
 
+// What a downloaded file is to its post. `audio` is Instagram's separate music track.
+export const ASSET_ROLES = ['video', 'image', 'audio', 'cover'] as const
+export const assetRole = lookupTable('asset_role', ASSET_ROLES)
+
+// queued → downloading → transcribing → storyboarding → ready, or failed from any of them (docs/design/video-to-carousel.md).
+export const CONVERSION_STATUSES = ['queued', 'downloading', 'transcribing', 'storyboarding', 'ready', 'failed'] as const
+export const conversionStatus = lookupTable('conversion_status', CONVERSION_STATUSES)
+
 export const LOOKUP_TABLES = [
   [useCase, USE_CASES],
   [referralSource, REFERRAL_SOURCES],
@@ -140,6 +149,8 @@ export const LOOKUP_TABLES = [
   [mediaKind, MEDIA_KINDS],
   [mediaStatus, MEDIA_STATUSES],
   [publishStatus, PUBLISH_STATUSES],
+  [assetRole, ASSET_ROLES],
+  [conversionStatus, CONVERSION_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -434,5 +445,67 @@ export const publishJob = sqliteTable(
       foreignColumns: [socialAccount.id, socialAccount.platform],
     }).onDelete('cascade'),
     index('publish_job_brand_idx').on(t.brandId, t.createdAt),
+  ],
+)
+
+// A file Glendy downloaded from a post. Hangs off the hub post, so every brand and retry reuses it. A row exists
+// only once its bytes are in the MEDIA bucket, at sourceKey() in src/server/carousel/download.ts.
+export const postAsset = sqliteTable(
+  'post_asset',
+  {
+    id: text('id').primaryKey(),
+    postId: text('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ASSET_ROLES })
+      .notNull()
+      .references(() => assetRole.code),
+    // The position in the post: 0 for a single video, the slide index in a carousel.
+    ordinal: integer('ordinal').notNull(),
+    r2Key: text('r2_key').notNull().unique(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    width: integer('width'),
+    height: integer('height'),
+    durationMs: integer('duration_ms'),
+    // Where the URL came from: 'apify' or 'graph'. For support.
+    source: text('source').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [unique('post_asset_post_role_ordinal_unique').on(t.postId, t.role, t.ordinal)],
+)
+
+// A brand's request to turn one post into a carousel. The CONVERT Workflow moves it through its statuses.
+export const videoConversion = sqliteTable(
+  'video_conversion',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    postId: text('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    status: text('status', { enum: CONVERSION_STATUSES })
+      .notNull()
+      .references(() => conversionStatus.code),
+    // Bumped by each retry. The Workflow instance id is `${id}-${attempt}`, so an old instance can't write.
+    attempt: integer('attempt').notNull().default(1),
+    // A ConversionError from src/lib/carousel.ts. Free text, like publish_job.error_code.
+    errorCode: text('error_code').$type<ConversionError>(),
+    // The provider's message, for support. Never shown as copy.
+    errorDetail: text('error_detail'),
+    scrapeRunId: text('scrape_run_id'),
+    // Apify's usageTotalUsd for this conversion's scrape. Null when the assets already existed.
+    scrapeCostUsd: real('scrape_cost_usd'),
+    finishedAt: ms('finished_at'),
+    ...timestamps,
+  },
+  (t) => [
+    unique('video_conversion_brand_post_unique').on(t.brandId, t.postId),
+    index('video_conversion_brand_idx').on(t.brandId, t.createdAt),
   ],
 )

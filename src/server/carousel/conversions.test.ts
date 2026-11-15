@@ -1,0 +1,283 @@
+import { env } from 'cloudflare:workers'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return harness.current.db
+  },
+}))
+vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token' }))
+
+const { convertPost, deleteConversion, getConversion, listConversions, listConvertiblePosts } = await import('./conversions')
+const { ConversionWorkflow } = await import('./workflow')
+const { parseInstagram, parseTiktok } = await import('./scrape')
+
+const dana = { userId: 'u1' }
+const eve = { userId: 'u2' }
+const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
+
+const created: string[] = []
+const terminated: string[] = []
+const bucket = new Map<string, number>()
+Object.assign(env, {
+  APIFY_API_ORIGIN: 'https://apify.test',
+  APIFY_API_TOKEN: 'token',
+  CONVERT: {
+    create: async ({ id }: { id: string }) => {
+      if (created.includes(id)) throw new Error('instance.already_exists')
+      created.push(id)
+    },
+    get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
+  },
+  MEDIA: {
+    put: async (key: string, body: ReadableStream | ArrayBuffer) => {
+      const size = body instanceof ArrayBuffer ? body.byteLength : (await new Response(body).arrayBuffer()).byteLength
+      bucket.set(key, size)
+      return { size }
+    },
+    delete: async (keys: string[]) => keys.forEach((k) => bucket.delete(k)),
+  },
+})
+
+/** A fake Apify and CDN. `dataset` is what the run returns; `expireFirst` makes the first video URL a 403. */
+function stubNetwork({ dataset = [tiktokVideo] as unknown[], runStatus = 'SUCCEEDED', expireFirst = false } = {}) {
+  const calls: string[] = []
+  let videoHits = 0
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    calls.push(`${init?.method ?? 'GET'} ${url.pathname}`)
+    if (url.pathname.startsWith('/v2/acts/')) return Response.json({ data: { id: 'run-1', status: 'RUNNING', defaultDatasetId: 'ds-1' } })
+    if (url.pathname === '/v2/actor-runs/run-1') return Response.json({ data: { id: 'run-1', status: runStatus, defaultDatasetId: 'ds-1', usageTotalUsd: 0.004 } })
+    if (url.pathname === '/v2/datasets/ds-1/items') return Response.json(dataset)
+    if (url.pathname === '/video.mp4') {
+      if (expireFirst && videoHits++ === 0) return new Response('expired', { status: 403 })
+      return new Response(new Uint8Array(2048), { headers: { 'content-type': 'video/mp4', 'content-length': '2048' } })
+    }
+    if (url.pathname === '/cover.jpg') return new Response(new Uint8Array(64), { headers: { 'content-type': 'image/jpeg', 'content-length': '64' } })
+    return new Response('not found', { status: 404 })
+  })
+  return calls
+}
+
+const tiktokVideo = {
+  isSlideshow: false,
+  mediaUrls: ['https://cdn.test/video.mp4'],
+  videoMeta: { coverUrl: 'https://cdn.test/cover.jpg', duration: 48, width: 1080, height: 1920 },
+}
+
+/** Runs the Workflow inline: each step once, sleeps return at once, retries not simulated. */
+async function runWorkflow(conversionId: string, attempt = 1) {
+  const step = {
+    do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)(),
+    sleep: async () => {},
+  }
+  return new ConversionWorkflow({} as never, {} as never).run({ payload: { conversionId, attempt } } as never, step as never)
+}
+
+const conversionRow = () => rows(`SELECT status, attempt, error_code, scrape_run_id, scrape_cost_usd FROM video_conversion`)[0]
+
+beforeEach(() => {
+  created.length = 0
+  terminated.length = 0
+  bucket.clear()
+  harness.current = migratedDrizzle()
+  harness.current.sqlite.exec(`
+    INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
+    INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
+    INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+      VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0);
+    INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
+      ('p1', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
+      ('p2', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
+      ('p3', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 700000, 1000);
+  `)
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('listConvertiblePosts', () => {
+  it('lists the brand posts newest first with why each one cannot convert', async () => {
+    const result = await listConvertiblePosts(dana, {})
+    expect(result).toMatchObject({
+      ok: true,
+      posts: [
+        { id: 'p1', blocked: null, accountName: 'dana.cooks', conversionId: null },
+        { id: 'p2', blocked: 'already_carousel' },
+        { id: 'p3', blocked: 'too_long' },
+      ],
+      next: null,
+    })
+  })
+
+  it('pages with a cursor', async () => {
+    const first = await listConvertiblePosts(dana, { limit: 2 })
+    if (!first.ok) throw new Error('expected ok')
+    expect(first.posts.map((p) => p.id)).toEqual(['p1', 'p2'])
+    const second = await listConvertiblePosts(dana, { limit: 2, before: first.next! })
+    expect(second).toMatchObject({ ok: true, posts: [{ id: 'p3' }], next: null })
+  })
+
+  it('shows another user nothing', async () => {
+    expect(await listConvertiblePosts(eve, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await listConvertiblePosts(eve, {})).toMatchObject({ ok: true, posts: [] })
+  })
+})
+
+describe('convertPost', () => {
+  it('saves a queued conversion and starts one Workflow instance for a doubled submit', async () => {
+    const first = await convertPost(dana, { postId: 'p1' })
+    const second = await convertPost(dana, { postId: 'p1' })
+    expect(first).toMatchObject({ ok: true, created: true, conversion: { status: 'queued', attempt: 1, post: { id: 'p1' } } })
+    expect(second).toMatchObject({ ok: true, created: false })
+    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
+    expect(created).toHaveLength(1)
+  })
+
+  it.each([
+    ['a carousel', dana, 'p2', 'already_carousel'],
+    ['a video over 10 minutes', dana, 'p3', 'too_long'],
+    ['a post of an account the brand has not connected', eve, 'p1', 'not_found'],
+  ])('refuses %s', async (_, actor, postId, error) => {
+    expect(await convertPost(actor, { postId })).toEqual({ ok: false, error })
+    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
+  })
+
+  it('retries a failed conversion under a new attempt and a new instance', async () => {
+    stubNetwork({ dataset: [] })
+    const first = await convertPost(dana, { postId: 'p1' })
+    if (!first.ok) throw new Error('expected ok')
+    await runWorkflow(first.conversion.id)
+    expect(conversionRow()).toMatchObject({ status: 'failed', error_code: 'post_unavailable' })
+    expect(await convertPost(dana, { postId: 'p1' })).toMatchObject({ ok: true, created: false, conversion: { status: 'queued', attempt: 2, errorCode: null } })
+    expect(created).toEqual([`${first.conversion.id}-1`, `${first.conversion.id}-2`])
+  })
+})
+
+describe('ConversionWorkflow', () => {
+  async function converted() {
+    const result = await convertPost(dana, { postId: 'p1' })
+    if (!result.ok) throw new Error('expected ok')
+    return result.conversion.id
+  }
+
+  it('scrapes through Apify, downloads the video and cover into R2, and ends ready', async () => {
+    const calls = stubNetwork()
+    const id = await converted()
+    expect(await runWorkflow(id)).toEqual({ status: 'ready' })
+    expect(conversionRow()).toEqual({ status: 'ready', attempt: 1, error_code: null, scrape_run_id: 'run-1', scrape_cost_usd: 0.004 })
+    expect(rows(`SELECT role, ordinal, r2_key, size_bytes, duration_ms, source FROM post_asset ORDER BY role`)).toEqual([
+      { role: 'cover', ordinal: 0, r2_key: 'accounts/a1/posts/p1/source/0-cover.jpg', size_bytes: 64, duration_ms: null, source: 'apify' },
+      { role: 'video', ordinal: 0, r2_key: 'accounts/a1/posts/p1/source/0-video.mp4', size_bytes: 2048, duration_ms: 48000, source: 'apify' },
+    ])
+    expect(calls[0]).toBe('POST /v2/acts/OtzYfK1ndEGdwWFKQ/runs')
+    const view = await getConversion(dana, { conversionId: id })
+    expect(view).toMatchObject({ ok: true, conversion: { status: 'ready' }, assets: [{ role: 'cover' }, { role: 'video', sizeBytes: 2048 }] })
+  })
+
+  it('reuses a video the post already has, without scraping', async () => {
+    stubNetwork()
+    await runWorkflow(await converted())
+    harness.current.sqlite.exec(`DELETE FROM video_conversion`)
+    const calls = stubNetwork()
+    expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
+    expect(calls).toEqual([])
+  })
+
+  it('scrapes again when the video URL expired before the download', async () => {
+    const calls = stubNetwork({ expireFirst: true })
+    expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
+    expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toHaveLength(2)
+    expect(conversionRow()).toMatchObject({ scrape_cost_usd: 0.008 })
+  })
+
+  it.each([
+    ['a slideshow', { dataset: [{ isSlideshow: true, slideshowImageLinks: [{ downloadLink: 'https://cdn.test/1.jpg' }] }] }, 'not_a_video'],
+    ['a private post', { dataset: [{ error: 'Post not found or private' }] }, 'post_unavailable'],
+    ['a run Apify aborted', { runStatus: 'ABORTED' }, 'scrape_failed'],
+  ])('ends failed for %s', async (_, network, code) => {
+    stubNetwork(network)
+    expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: code })
+    expect(conversionRow()).toMatchObject({ status: 'failed', error_code: code })
+    expect(rows(`SELECT count(*) AS n FROM post_asset WHERE role = 'video'`)).toEqual([{ n: 0 }])
+  })
+
+  it('skips a stale attempt', async () => {
+    stubNetwork({ dataset: [] })
+    const id = await converted()
+    await runWorkflow(id)
+    await convertPost(dana, { postId: 'p1' })
+    expect(await runWorkflow(id, 1)).toEqual({ status: 'skipped' })
+    expect(conversionRow()).toMatchObject({ status: 'queued', attempt: 2 })
+  })
+})
+
+describe('listConversions and deleteConversion', () => {
+  it('lists the brand conversions and hides them from others', async () => {
+    await convertPost(dana, { postId: 'p1' })
+    expect(await listConversions(dana, {})).toMatchObject({ ok: true, conversions: [{ status: 'queued', post: { id: 'p1', caption: 'Week in the Bay' } }] })
+    expect(await listConversions(eve, {})).toMatchObject({ ok: true, conversions: [] })
+  })
+
+  it('deletes the conversion and the files no other conversion uses, and is idempotent', async () => {
+    stubNetwork()
+    const result = await convertPost(dana, { postId: 'p1' })
+    if (!result.ok) throw new Error('expected ok')
+    await runWorkflow(result.conversion.id)
+    expect(bucket.size).toBe(2)
+
+    expect(await deleteConversion(eve, { conversionId: result.conversion.id })).toEqual({ ok: true })
+    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
+
+    expect(await deleteConversion(dana, { conversionId: result.conversion.id })).toEqual({ ok: true })
+    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
+    expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 0 }])
+    expect(bucket.size).toBe(0)
+    expect(terminated).toEqual([`${result.conversion.id}-1`])
+    expect(await deleteConversion(dana, { conversionId: result.conversion.id })).toEqual({ ok: true })
+  })
+
+  it('keeps the files while another brand still uses them', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c2', 'b2', 'a1', 'tiktok', 'active', 'video.list', 'u2', 0);`)
+    stubNetwork()
+    const mine = await convertPost(dana, { postId: 'p1' })
+    const theirs = await convertPost(eve, { postId: 'p1' })
+    if (!mine.ok || !theirs.ok) throw new Error('expected ok')
+    await runWorkflow(mine.conversion.id)
+    await deleteConversion(dana, { conversionId: mine.conversion.id })
+    expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 2 }])
+    expect(bucket.size).toBe(2)
+  })
+})
+
+describe('dataset parsers', () => {
+  it('reads a TikTok slideshow as a carousel of images', () => {
+    expect(
+      parseTiktok({ isSlideshow: true, slideshowImageLinks: [{ downloadLink: 'https://a/1.jpg' }, { tiktokLink: 'https://a/2.jpg' }] }),
+    ).toMatchObject({ kind: 'carousel', items: [{ role: 'image', ordinal: 0, url: 'https://a/1.jpg' }, { role: 'image', ordinal: 1, url: 'https://a/2.jpg' }] })
+  })
+
+  it('reads an Instagram Reel with its separate music track and cover', () => {
+    expect(
+      parseInstagram({ type: 'Video', videoUrl: 'https://a/v.mp4', audioUrl: 'https://a/a.m4a', displayUrl: 'https://a/c.jpg', videoDuration: 31.4 }),
+    ).toMatchObject({
+      kind: 'video',
+      durationMs: 31400,
+      items: [{ role: 'video', url: 'https://a/v.mp4' }, { role: 'audio', url: 'https://a/a.m4a' }, { role: 'cover', url: 'https://a/c.jpg' }],
+    })
+  })
+
+  it('reads an Instagram carousel child by child', () => {
+    expect(
+      parseInstagram({
+        type: 'Sidecar',
+        displayUrl: 'https://a/c.jpg',
+        childPosts: [{ type: 'Image', displayUrl: 'https://a/1.jpg' }, { type: 'Video', videoUrl: 'https://a/2.mp4', displayUrl: 'https://a/2.jpg' }],
+      }),
+    ).toMatchObject({ kind: 'carousel', items: [{ role: 'image', ordinal: 0 }, { role: 'video', ordinal: 1, url: 'https://a/2.mp4' }, { role: 'cover' }] })
+  })
+})
