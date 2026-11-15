@@ -981,7 +981,7 @@ async function main() {
 
     await page.goto(`${BASE}/carousels/new`)
     await hydrated(page, 'main [role=group] button')
-    await filterBy('@dana.kim · TikTok')
+    await filterBy(picked.chip || '@dana.kim · TikTok')
     await grid.getByRole('button', { name: /Converted/ }).first().click()
     await page.getByRole('link', { name: 'Open conversion' }).click()
     await page.waitForURL(`${BASE}/carousels/${conversionId}`)
