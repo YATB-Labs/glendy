@@ -772,10 +772,10 @@ async function main() {
     )
 
     console.log('\nVideo to carousel (fake Apify server)')
-    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Video to carousel' }).click()
-    await page.waitForURL(`${BASE}/carousels`)
+    expectEqual('the sidebar has no Video to carousel entry until Phase 2', await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Video to carousel' }).count(), 0)
+    await page.goto(`${BASE}/carousels`)
     await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
-    ok('the sidebar opens /carousels, which starts empty with the mascot')
+    ok('/carousels opens by URL and starts empty with the mascot')
     await shots(page, 'carousels-empty')
     await page.getByRole('link', { name: 'Convert a video' }).click()
     await page.waitForURL(`${BASE}/carousels/new`)
@@ -1160,7 +1160,7 @@ async function main() {
     console.log('\nApp sidebar')
     const nav = page.getByRole('navigation', { name: 'App' })
     expectEqual(
-      'the sidebar marks Analytics active and links to Publish and Video to carousel',
+      'the sidebar marks Analytics active and links to Publish',
       await nav.locator('li > *').evaluateAll((items) =>
         items
           .map((el) =>
@@ -1168,7 +1168,7 @@ async function main() {
           )
           .join(', '),
       ),
-      '/analytics page, /publish idle, /carousels idle',
+      '/analytics page, /publish idle',
     )
     await page.getByRole('complementary').getByText(user.email).waitFor()
     ok('the sidebar shows the signed-in account')

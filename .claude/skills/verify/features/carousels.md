@@ -11,7 +11,7 @@ On `/carousels` a creator lists their conversions, picks a posted video on `/car
 
 ## How to get to it (user POV)
 
-Finish onboarding, then choose Video to carousel in the sidebar.
+Finish onboarding, then open `/carousels`. The sidebar has no entry for it until Phase 2 can make slides.
 
 ## Driving it with verify:flow
 
