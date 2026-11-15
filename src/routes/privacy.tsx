@@ -1,0 +1,291 @@
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { ContactEmail, LegalPage, Section } from '#/components/legal'
+import { siteConfig } from '#/lib/site'
+
+export const Route = createFileRoute('/privacy')({
+  head: () => ({ meta: [{ title: `Privacy Policy | ${siteConfig.name}` }] }),
+  component: PrivacyPolicy,
+})
+
+const { name, company } = siteConfig
+
+function PrivacyPolicy() {
+  return (
+    <LegalPage title="Privacy Policy" updated="November 14, 2026">
+      <Section id="introduction" title="Introduction">
+        <p>
+          {company} ("we", "us") runs {name} at glendy.ai. {name} helps creators see how their content performs and
+          publish new posts to TikTok, Instagram and Facebook. This policy explains what information {name} collects,
+          how we use it, who we share it with, and how you can delete it.
+        </p>
+        <p>The short version:</p>
+        <ul>
+          <li>We use your data to run {name} for you: to show you your own analytics and to publish posts you submit.</li>
+          <li>
+            {name} posts to your accounts only when you press Post. It never posts, comments or messages on its own.
+          </li>
+          <li>We do not sell your data, and we do not use it for advertising.</li>
+          <li>
+            You can disconnect an account at any time, and you can ask us to delete everything. See{' '}
+            <a href="#data-deletion">Data deletion</a>.
+          </li>
+        </ul>
+      </Section>
+
+      <Section id="information-we-collect" title="Information we collect">
+        <p>
+          <strong>Your account.</strong> Your email address and name. If you set a password, we store only a secure
+          hash of it, never the password itself. When you sign in with an email code, we store a hash of the code,
+          and the code expires after 5 minutes. If you choose to sign in with Google, Google shares your name, email
+          address and profile picture with us, along with the sign-in tokens Google issues. For each signed-in
+          session we store the IP address and browser type it came from.
+        </p>
+        <p>
+          <strong>Your answers during onboarding.</strong> The name you want us to call you, how you plan to use{' '}
+          {name} (for example, as a creator or a manager), how you heard about us, your brand's name, and whether you
+          receive product update emails.
+        </p>
+        <p>
+          <strong>TikTok accounts you connect.</strong> When you connect a TikTok account, you choose what to allow on
+          TikTok's consent screen. With your permission, {name} reads:
+        </p>
+        <ul>
+          <li>
+            Your profile: your TikTok open id and union id, username, display name, avatar, bio, profile link and
+            verified badge.
+          </li>
+          <li>Your account stats: follower, following, likes and video counts.</li>
+          <li>
+            Your public videos: each video's title, description, link, cover image, duration, size, embed link, posting
+            time and AI-generated label, with its view, like, comment and share counts.
+          </li>
+        </ul>
+        <p>
+          If you allow posting (TikTok's video.publish and video.upload permissions), {name} uses them only to post
+          videos you upload to {name} and choose to post, with the title and settings you pick.
+        </p>
+        <p>
+          <strong>Instagram accounts and Facebook Pages you connect.</strong> {name} connects to Instagram and
+          Facebook through Facebook Login for Business. You choose which business assets to share and which
+          permissions to grant on Meta's screens. With your permission, {name} uses:
+        </p>
+        <ul>
+          <li>
+            instagram_basic, to read your Instagram profile (username, name, bio, website, profile picture, and
+            follower, following and post counts) and your posts (caption, type, link, image or thumbnail, posting time,
+            and like and comment counts).
+          </li>
+          <li>instagram_manage_insights, to read insights about your posts and account, such as reach and saves.</li>
+          <li>instagram_content_publish, to publish photos and Reels you submit.</li>
+          <li>pages_show_list, to list the Facebook Pages you shared with {name}.</li>
+          <li>
+            pages_read_engagement, to read each Page's name, username, link, description, picture and follower count,
+            and its posts (text, link, image, type, posting time and share count).
+          </li>
+          <li>pages_manage_posts, to publish photos and videos you submit to your Page.</li>
+          <li>
+            business_management, because Facebook Login for Business shares your Instagram account and Pages through
+            your business portfolio.
+          </li>
+        </ul>
+        <p>{name} does not read or send your direct messages.</p>
+        <p>
+          <strong>Access tokens.</strong> Connecting an account gives {name} access tokens from TikTok or Meta. We
+          store them encrypted and use them only to read the data above and to publish the posts you submit.
+        </p>
+        <p>
+          <strong>Cover images.</strong> {name} copies the cover image of each imported post to private storage, so
+          your analytics can show it after the platform's own link expires.
+        </p>
+        <p>
+          <strong>Media and posts you create in {name}.</strong> The videos and photos you upload to publish, with
+          their file name, type, size, length and dimensions. For each post you submit, we keep a record of the
+          account it went to, the caption or title and settings you chose, its status, and the link and id the
+          platform gives the published post, or the error it returned.
+        </p>
+        <p>
+          <strong>Technical information.</strong> Our hosting provider processes standard request data, such as IP
+          address and browser type, to deliver and protect the service, and we keep server logs to find and fix
+          problems. Sign-in and sign-up forms use Cloudflare Turnstile to block bots. {name} uses cookies only to keep
+          you signed in. It has no analytics or advertising cookies or trackers.
+        </p>
+      </Section>
+
+      <Section id="how-we-use-information" title="How we use information">
+        <ul>
+          <li>To show you analytics about your own accounts and posts.</li>
+          <li>
+            To publish the posts you submit. {name} sends a post to a platform only after you press Post, and only to
+            the account you chose.
+          </li>
+          <li>To sign you in and send you sign-in codes.</li>
+          <li>To operate, maintain and secure {name}, including preventing abuse and fixing problems.</li>
+          <li>To send you service notices and, unless you opt out, occasional product updates.</li>
+          <li>To meet legal obligations.</li>
+        </ul>
+        <p>
+          We do not sell or rent your information. We do not use it, or any data from TikTok or Meta, for advertising
+          or to build advertising profiles, and we do not share it with data brokers.
+        </p>
+      </Section>
+
+      <Section id="how-we-share-information" title="How we share information">
+        <p>We share information only as follows:</p>
+        <ul>
+          <li>
+            <strong>Cloudflare</strong> hosts {name}. It runs our servers and database, stores uploaded media and
+            cover images, delivers sign-in emails, and provides Turnstile bot protection. See{' '}
+            <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.
+          </li>
+          <li>
+            <strong>Google</strong>, only if you choose to sign in with Google. See{' '}
+            <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
+          </li>
+          <li>
+            <strong>TikTok and Meta</strong>, only for accounts you connect. {name} calls their official APIs with your
+            access tokens, and sends them the media, caption and settings of each post you submit. A published post is
+            visible on the platform according to the audience you chose.
+          </li>
+          <li>
+            <strong>Legal and safety reasons</strong>, when the law requires it, or to protect the rights, property
+            or safety of our users, the public or {company}.
+          </li>
+          <li>
+            <strong>Business transfers</strong>, if {company} is involved in a merger, acquisition or sale of assets.
+            This policy will continue to apply to your information.
+          </li>
+        </ul>
+      </Section>
+
+      <Section id="platform-terms" title="TikTok and Meta">
+        <p>
+          {name} accesses TikTok, Instagram and Facebook only through their official APIs and only with your
+          permission. We handle data from these platforms in line with the{' '}
+          <a href="https://www.tiktok.com/legal/page/global/tik-tok-developer-terms-of-service/en">
+            TikTok Developer Terms of Service
+          </a>{' '}
+          and <a href="https://developers.facebook.com/terms">Meta Platform Terms</a>, and we use it only to provide{' '}
+          {name}'s features to you.
+        </p>
+        <p>
+          Your use of those platforms is governed by their own terms and privacy policies, including the{' '}
+          <a href="https://www.tiktok.com/legal/page/us/privacy-policy/en">TikTok Privacy Policy</a> and the{' '}
+          <a href="https://www.facebook.com/privacy/policy">Meta Privacy Policy</a>.
+        </p>
+      </Section>
+
+      <Section id="retention" title="How long we keep information">
+        <ul>
+          <li>We keep your account, onboarding answers and brand for as long as your account exists.</li>
+          <li>
+            We keep data imported from your connected accounts, cover image copies, uploaded media and post records
+            while your account exists, or until you ask us to delete them.
+          </li>
+          <li>
+            When you disconnect an account, we delete its access tokens at once. Its imported data stays stored but
+            leaves your analytics, so reconnecting brings your history back. See{' '}
+            <a href="#data-deletion">Data deletion</a> to remove it.
+          </li>
+          <li>Sign-in codes expire after 5 minutes.</li>
+          <li>Server logs and backups are kept for a limited time and then deleted on their normal schedule.</li>
+        </ul>
+      </Section>
+
+      <Section id="data-deletion" title="Data deletion">
+        <p>You control your data. You can remove it in three ways.</p>
+        <p>
+          <strong>1. Disconnect an account in {name}.</strong> On the Analytics page, choose Manage accounts, then
+          Disconnect next to the account. {name} then:
+        </p>
+        <ul>
+          <li>stops syncing the account and can no longer publish to it;</li>
+          <li>deletes the account's stored access tokens;</li>
+          <li>
+            asks TikTok or Meta to revoke {name}'s access, unless another {name} connection still relies on the same
+            authorization;
+          </li>
+          <li>removes the account's posts and stats from your analytics.</li>
+        </ul>
+        <p>
+          The account's imported profile, posts, stats and cover images stay stored, so reconnecting restores your
+          history. To erase them, ask us to delete your data as described below. A brand keeps at least one TikTok
+          account, so the last TikTok account can't be disconnected in {name}. Remove it on TikTok, or ask us to
+          delete your data.
+        </p>
+        <p>
+          <strong>2. Remove {name} on TikTok or Facebook.</strong> You can cut off {name}'s access from the platform
+          itself at any time. On TikTok, go to Settings and privacy, then Security and permissions, then Apps and
+          services permissions, and remove {name}. For Instagram and Facebook Pages, go to Facebook's Settings and
+          privacy, then Settings, then Business integrations, and remove {name}. After that, {name} can no longer read
+          from or post to the account. Data {name} already imported stays until you ask us to delete it.
+        </p>
+        <p>
+          <strong>3. Ask us to delete everything.</strong> Email <ContactEmail /> from the email address on your{' '}
+          {name} account with the subject "Delete my data". We will confirm the request comes from you, then delete
+          your {name} account and all of its data, including your profile and onboarding answers, brands, connected
+          accounts and their tokens, imported posts and stats, cover image copies, uploaded media and post records. We
+          also revoke {name}'s access on TikTok and Meta. We complete deletion within 30 days and email you when it is
+          done.
+        </p>
+        <p>
+          Posts you published through {name} live on TikTok, Instagram or Facebook. Deleting your {name} data does not
+          delete them there. Delete them on the platform.
+        </p>
+      </Section>
+
+      <Section id="security" title="Security">
+        <ul>
+          <li>All traffic to {name} uses HTTPS.</li>
+          <li>TikTok and Meta tokens are encrypted at rest with AES-256-GCM.</li>
+          <li>Passwords and sign-in codes are stored only as hashes.</li>
+          <li>
+            Uploaded media and cover images are kept in private storage that is not publicly readable. When a platform
+            needs to fetch a file to publish it, {name} gives it a signed link that expires after one hour.
+          </li>
+          <li>Sign-in is rate limited and protected against bots.</li>
+        </ul>
+        <p>
+          No system is perfectly secure. If we learn of a breach that affects your information, we will notify you as
+          the law requires.
+        </p>
+      </Section>
+
+      <Section id="children" title="Children">
+        <p>
+          {name} is not directed at children under 13, and we do not knowingly collect information from them. If you
+          believe a child under 13 has given us information, email <ContactEmail /> and we will delete it.
+        </p>
+      </Section>
+
+      <Section id="your-rights" title="Your choices and rights">
+        <p>
+          You can ask us for a copy of your information, ask us to correct it, or ask us to delete it, by emailing{' '}
+          <ContactEmail />. Depending on where you live, you may have further rights under local law, such as the
+          right to object to or restrict some processing. We will not treat you differently for exercising them. You
+          can opt out of product update emails at any time.
+        </p>
+      </Section>
+
+      <Section id="international" title="Where we process information">
+        <p>
+          {company} is based in the United States. Cloudflare runs {name} on its global network, so your information
+          may be processed in the United States and other countries.
+        </p>
+      </Section>
+
+      <Section id="changes" title="Changes to this policy">
+        <p>
+          We may update this policy as {name} changes. We will change the "Last updated" date above, and if the
+          changes are significant, we will tell you by email or in the app before they take effect.
+        </p>
+      </Section>
+
+      <Section id="contact" title="Contact us">
+        <p>
+          Questions about this policy or your data? Email <ContactEmail />. You can also read our{' '}
+          <Link to="/terms">Terms of Service</Link>.
+        </p>
+      </Section>
+    </LegalPage>
+  )
+}

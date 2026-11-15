@@ -2,6 +2,8 @@
 export const siteConfig = {
   name: 'Glendy',
   url: 'https://glendy.ai',
+  company: 'YK Labs Inc.',
+  contactEmail: 'support@glendy.ai',
   tagline: 'A short, clear promise goes here.',
   description:
     'One or two sentences about what this product does and who it helps. Replace once the product direction is set.',
