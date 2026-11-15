@@ -6,8 +6,7 @@ export type ConversionStatus = (typeof CONVERSION_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
-export const FINAL_CONVERSION_STATUSES: ReadonlySet<ConversionStatus> = new Set(['ready', 'failed'])
-export const isFinal = (status: ConversionStatus) => FINAL_CONVERSION_STATUSES.has(status)
+export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'
 
 /** The Media Transformations binding's input limits. */
 export const MAX_VIDEO_MS = 10 * 60_000

@@ -24,11 +24,10 @@ const MAX_OTHER_BYTES = 30 * 1024 ** 2
 const HEADERS_TIMEOUT_MS = 90_000
 
 // Under the account, next to the cover, so purging an account's data is one prefix delete.
-export const sourcePrefix = (accountId: string, postId: string) => `accounts/${accountId}/posts/${postId}/source/`
 export const sourceKey = (accountId: string, postId: string, item: Pick<ScrapedItem, 'role' | 'ordinal'>, contentType: string) =>
-  `${sourcePrefix(accountId, postId)}${item.ordinal}-${item.role}.${EXTENSIONS[contentType] ?? 'bin'}`
+  `accounts/${accountId}/posts/${postId}/source/${item.ordinal}-${item.role}.${EXTENSIONS[contentType] ?? 'bin'}`
 
-export type Downloaded = { assetId: string } | { expired: true }
+type Downloaded = { assetId: string } | { expired: true }
 
 /**
  * Downloads one item unless the post already has it. A 403, 404 or 410 means the signed URL went stale: the

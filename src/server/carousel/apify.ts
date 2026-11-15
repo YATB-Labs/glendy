@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { ConversionFailure } from './failure'
 
 /** Apify's gateway answers 502/503/504 with HTML when it is busy; that, a network error or a 429 is worth a retry. */
-export class ApifyUnavailable extends Error {}
+class ApifyUnavailable extends Error {}
 
 const run = z.object({
   data: z.object({

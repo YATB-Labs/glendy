@@ -1,6 +1,6 @@
 // HTTP Range requests for files served from R2, so <video> can seek.
 
-export type ByteRange = { offset: number; length?: number } | { suffix: number }
+type ByteRange = { offset: number; length?: number } | { suffix: number }
 
 /** The single byte range a Range header asks for, or null for no header, a malformed one, or several ranges. */
 export function parseRange(header: string | null): ByteRange | null {

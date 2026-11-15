@@ -105,7 +105,7 @@ export const APIFY_ACTORS = {
   },
 } satisfies Partial<Record<Platform, { actor: string; input: (url: string) => unknown; parse: (raw: unknown) => ScrapedPost }>>
 
-export type ApifyPlatform = keyof typeof APIFY_ACTORS
+type ApifyPlatform = keyof typeof APIFY_ACTORS
 export const usesApify = (platform: Platform): platform is ApifyPlatform => platform in APIFY_ACTORS
 
 /** Reads a finished run's dataset into a ScrapedPost. */

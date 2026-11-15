@@ -258,7 +258,7 @@ export async function getConversion(
 
 export const convertPostInput = z.object({ brandId: z.string().min(1).optional(), postId: z.string().min(1) })
 
-export type ConvertPostResult =
+type ConvertPostResult =
   | { ok: true; conversion: ConversionView; created: boolean }
   | { ok: false; error: 'not_found' | BlockReason }
 
@@ -297,7 +297,7 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   return { ok: true, conversion: toView(row), created: row.id === id }
 }
 
-export const instanceId = (conversionId: string, attempt: number) => `${conversionId}-${attempt}`
+const instanceId = (conversionId: string, attempt: number) => `${conversionId}-${attempt}`
 
 async function startWorkflow(conversionId: string, attempt: number) {
   await env.CONVERT.create({ id: instanceId(conversionId, attempt), params: { conversionId, attempt } }).catch((error: unknown) => {
