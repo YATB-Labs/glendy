@@ -6,6 +6,14 @@ import type { MediaView } from '#/server/publish/media'
 import { completeMediaUpload, getPublishedPost, startMediaUpload } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
 
+export type SettingsFormProps = {
+  brandId: string
+  target: PublishTarget
+  media: MediaView | null
+  /** The platform's settings once every required choice is made, else null. */
+  onChange: (settings: unknown | null) => void
+}
+
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
 
 export const targetName = (t: Pick<PublishTarget, 'platform' | 'handle' | 'displayName'>) =>
@@ -171,6 +179,12 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   media_not_ready: 'The file is still uploading. Wait for it to finish, then post.',
   unsupported_media: "This account can't take that kind of file.",
   invalid_settings: 'Some settings are missing or not allowed. Check them and try again.',
+  cannot_post_now: "TikTok says this account can't post right now. Try again later.",
+  account_must_be_private:
+    "Until TikTok approves Glendy, it can only post to private accounts. Set the account to private in TikTok, then post again.",
+  privacy_not_allowed: "That audience isn't available for this account any more. Pick who can view it again.",
+  interaction_disabled: 'The account turned off one of the interactions you allowed. Check them and post again.',
+  video_too_long: 'This video is longer than the account can post.',
   missing_scope: 'Glendy needs permission to post for this account. Reconnect it and allow posting.',
   needs_reauth: 'This account needs reconnecting before Glendy can post for it.',
   rate_limited: 'The platform says too many posts went out recently. Wait a bit and try again.',

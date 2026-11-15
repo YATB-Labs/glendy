@@ -1,8 +1,20 @@
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { FAKE_TIKTOK_ACCOUNTS, startFakeTiktok } from '../../../scripts/fake-tiktok'
-import { TIKTOK_SCOPES, tiktokExchangeCode, tiktokListPosts, tiktokProfile, tiktokRevoke } from './tiktok'
+import { FAKE_TIKTOK_ACCOUNTS, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from '../../../scripts/fake-tiktok'
+import {
+  chunkPlan,
+  TIKTOK_PUBLISH_SCOPE,
+  TIKTOK_SCOPES,
+  tiktokCreatorInfo,
+  tiktokExchangeCode,
+  tiktokInitVideo,
+  tiktokListPosts,
+  tiktokProfile,
+  tiktokPublishStatus,
+  tiktokRevoke,
+  tiktokUpload,
+} from './tiktok'
 import type { PlatformPost } from './types'
 
 const server = await startFakeTiktok(0)
@@ -16,10 +28,10 @@ afterAll(() => {
   server.close()
 })
 
-async function accessTokenFor(account: keyof typeof FAKE_TIKTOK_ACCOUNTS) {
+async function accessTokenFor(account: keyof typeof FAKE_TIKTOK_ACCOUNTS, scopes: readonly string[] = TIKTOK_SCOPES) {
   const decide = new URL('/__fake/decide', origin)
   decide.search = new URLSearchParams({ redirect_uri: redirectUri, state: 's', account }).toString()
-  for (const scope of TIKTOK_SCOPES) decide.searchParams.append('scope', scope)
+  for (const scope of scopes) decide.searchParams.append('scope', scope)
   const location = (await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? ''
   const code = new URL(location).searchParams.get('code') ?? ''
   return (await tiktokExchangeCode(code, redirectUri)).tokens.accessToken
@@ -89,5 +101,39 @@ describe('tiktokRevoke', () => {
     await tiktokRevoke(token)
     await expect(tiktokProfile(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
     await expect(tiktokRevoke(token)).rejects.toMatchObject({ kind: 'bad_response', detail: { code: 'invalid_request' } })
+  })
+})
+
+describe('chunkPlan', () => {
+  it.each([
+    [4_000_000, { chunkSize: 4_000_000, count: 1 }],
+    [19_999_999, { chunkSize: 19_999_999, count: 1 }],
+    [50_000_123, { chunkSize: 10_000_000, count: 5 }],
+    [1024 ** 3, { chunkSize: 10_000_000, count: 107 }],
+  ])('splits %i bytes as TikTok requires', (size, plan) => {
+    expect(chunkPlan(size)).toEqual(plan)
+    // The last chunk absorbs the remainder and stays within TikTok's 128 MB.
+    expect(size - plan.chunkSize * (plan.count - 1)).toBeLessThanOrEqual(128_000_000)
+  })
+})
+
+describe('Direct Post', () => {
+  it('reads creator_info, uploads in order, and keeps the 19-digit post id intact', async () => {
+    const token = await accessTokenFor('dana', [...TIKTOK_SCOPES, TIKTOK_PUBLISH_SCOPE])
+    expect(await tiktokCreatorInfo(token)).toMatchObject({ nickname: 'Dana Kim', stitchDisabled: true, maxDurationSec: 600 })
+    const file = Buffer.alloc(25_000_001, 7)
+    const { publishId, uploadUrl } = await tiktokInitVideo(
+      token,
+      { title: 't', privacy_level: 'PUBLIC_TO_EVERYONE', disable_comment: true, disable_duet: true, disable_stitch: true, brand_content_toggle: false, brand_organic_toggle: false },
+      file.length,
+    )
+    await tiktokUpload(uploadUrl, file.length, 'video/mp4', async ({ offset, length }) => new Uint8Array(file.subarray(offset, offset + length)).buffer)
+    expect(FAKE_TIKTOK_POSTS.at(-1)!.received.map((b) => b.length)).toEqual([10_000_000, 15_000_001])
+    expect(await tiktokPublishStatus(token, publishId)).toMatchObject({ status: 'PROCESSING_UPLOAD' })
+    expect(await tiktokPublishStatus(token, publishId)).toEqual({ status: 'PUBLISH_COMPLETE', failReason: null, postId: fakeTiktokPostId(publishId) })
+  })
+
+  it('reports a token without video.publish as a missing scope', async () => {
+    await expect(tiktokCreatorInfo(await accessTokenFor('dana'))).rejects.toMatchObject({ kind: 'scope_missing' })
   })
 })

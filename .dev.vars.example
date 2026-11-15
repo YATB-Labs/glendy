@@ -29,6 +29,9 @@ TIKTOK_CLIENT_KEY=fake-client-key
 TIKTOK_CLIENT_SECRET=fake-client-secret
 TIKTOK_AUTH_ORIGIN=http://localhost:3101
 TIKTOK_API_ORIGIN=http://localhost:3101
+# "true" adds video.publish (Direct Post) to TikTok connects. wrangler.jsonc keeps it "false" until the production
+# TikTok app has the Content Posting API; a TikTok app without it refuses the whole connect.
+TIKTOK_PUBLISH_ENABLED=true
 
 # Glendy Meta app: Instagram accounts and Facebook Pages through Facebook Login for Business (Unified Login).
 # Locally these point at the fake Meta server (npm run fake:meta, started by verify:flow). The fake offers Pages

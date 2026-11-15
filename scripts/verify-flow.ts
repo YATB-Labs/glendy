@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_META_PORT, startFakeMeta } from './fake-meta.ts'
-import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
+import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -18,6 +18,7 @@ const PORT = new URL(authUrl).port || '80'
 if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
   throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
 }
+if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLISH_ENABLED=true in .dev.vars, as in .dev.vars.example')
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
@@ -328,7 +329,7 @@ async function main() {
         access: 'v1.',
         refresh: 'v1.',
         status: 'active',
-        scopes: 'user.info.basic user.info.profile user.info.stats video.list',
+        scopes: 'user.info.basic user.info.profile user.info.stats video.list video.publish',
         unionId: 'union-dana',
         openId: 'open-dana',
       }),
@@ -375,8 +376,12 @@ async function main() {
     page.on('request', (r) => {
       if (r.url().startsWith(`${BASE}/api/auth/tiktok/callback`)) callbackUrl = r.url()
     })
-    await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.cooks' }).click())
+    await connectTiktok(async (fake) => {
+      await fake.getByLabel('video.publish').uncheck()
+      await fake.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
+    })
     await tiktok.getByText('@dana.cooks is connected.').waitFor()
+    ok('unticking video.publish still connects, because posting is optional')
     expectEqual('a second TikTok account becomes a second connection', await tiktok.getByRole('listitem').count(), 2)
     await page.goto(callbackUrl)
     await page.waitForURL(backOnConnect)
@@ -516,8 +521,20 @@ async function main() {
     await page.waitForURL(`${BASE}/publish`)
     await page.getByText('@dana.kim').waitFor()
     ok('Publish in the sidebar opens /publish and lists the connected accounts')
-    const video = await sampleVideo(page)
     await hydrated(page, 'input[type=file]')
+    await page.getByLabel('Video or photo').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: await samplePng(page) })
+    await page.getByAltText('Preview of your photo').waitFor()
+    await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
+    const [imageRow] = d1Rows(
+      `select m.kind, m.status, m.content_type as type, m.file_name as name, m.width, m.height from media m join brand b on b.id = m.brand_id
+       join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
+    )
+    expectEqual(
+      'a picked PNG is converted to JPEG in the browser before upload',
+      JSON.stringify(imageRow),
+      JSON.stringify({ kind: 'image', status: 'ready', type: 'image/jpeg', name: 'cover.jpg', width: 1080, height: 1350 }),
+    )
+    const video = await sampleVideo(page)
     await page.getByLabel('Video or photo').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video })
     await page.getByLabel('Preview of your video').waitFor()
     await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
@@ -532,17 +549,81 @@ async function main() {
       JSON.stringify({ kind: 'video', status: 'ready', type: 'video/mp4', size: video.length, width: 720, height: 1280, duration: 1, uploadId: null }),
     )
     expectEqual('the video bytes are in the local R2 bucket under the brand', r2Object(`brands/${videoRow.brandId}/media/${videoRow.id}`).equals(video), true)
-    await page.getByLabel('Video or photo').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: await samplePng(page) })
-    await page.getByAltText('Preview of your photo').waitFor()
-    await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
-    const [imageRow] = d1Rows(
-      `select m.kind, m.status, m.content_type as type, m.file_name as name, m.width, m.height from media m join brand b on b.id = m.brand_id
-       join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
+    console.log('\nPublishing to TikTok (fake TikTok server)')
+    expectEqual('a TikTok account connected without video.publish is listed but blocked', await page.getByRole('radio', { name: /@dana\.cooks/ }).isDisabled(), true)
+    await page.getByText('Reconnect and allow posting').waitFor()
+    await page.getByText('@dana.kim', { exact: true }).click()
+    const tiktokForm = page.getByRole('region', { name: 'TikTok settings' })
+    await tiktokForm.getByText('Posting to TikTok as Dana Kim').waitFor()
+    ok('choosing a TikTok account queries creator_info and shows the creator nickname')
+    const privacy = tiktokForm.getByLabel('Who can view this video')
+    const postButton = page.getByRole('button', { name: 'Post to TikTok' })
+    expectEqual(
+      'privacy has no default, and lists exactly the levels creator_info returned',
+      JSON.stringify([await privacy.inputValue(), await privacy.locator('option:not([disabled])').allTextContents()]),
+      JSON.stringify(['', ['Everyone', 'Friends', 'Only me']]),
+    )
+    expectEqual('Post stays disabled until a privacy level is chosen', await postButton.isDisabled(), true)
+    const interactions = ['Comment', 'Duet', 'Stitch'].map((name) => tiktokForm.getByRole('checkbox', { name: new RegExp(`^${name}`) }))
+    expectEqual(
+      'Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so',
+      JSON.stringify(await Promise.all(interactions.map(async (c) => [await c.isChecked(), await c.isDisabled()]))),
+      JSON.stringify([[false, false], [false, false], [false, true]]),
+    )
+    const disclose = tiktokForm.getByRole('switch', { name: 'Disclose video content' })
+    expectEqual('the content disclosure switch starts off', await disclose.isChecked(), false)
+    await privacy.selectOption('SELF_ONLY')
+    await disclose.check()
+    await tiktokForm.getByText('You need to indicate if your content promotes yourself, a third party, or both.').waitFor()
+    // The form reports its settings after it renders, so give the button a moment to follow.
+    const disabledSoon = (button: typeof postButton) => until('the button to disable', async () => (await button.isDisabled()) || null, 5000).catch(() => false)
+    expectEqual('with disclosure on and nothing chosen, Post is disabled', await disabledSoon(postButton), true)
+    const brandedContent = tiktokForm.getByRole('checkbox', { name: /^Branded content/ })
+    expectEqual('Branded content is disabled while only the creator can view', await brandedContent.isDisabled(), true)
+    await privacy.selectOption('PUBLIC_TO_EVERYONE')
+    await brandedContent.check()
+    await tiktokForm.getByText("Your video will be labeled as 'Paid partnership'").waitFor()
+    await tiktokForm.getByRole('link', { name: 'Branded Content Policy' }).waitFor()
+    expectEqual("with Branded content on, 'Only me' can't be chosen", await privacy.locator('option[value=SELF_ONLY]').isDisabled(), true)
+    await brandedContent.uncheck()
+    await tiktokForm.getByRole('checkbox', { name: 'Your brand' }).check()
+    await tiktokForm.getByText("Your video will be labeled as 'Promotional content'").waitFor()
+    expectEqual(
+      'Your brand alone shows the Promotional content label and only the Music Usage Confirmation',
+      JSON.stringify(await tiktokForm.getByRole('link').allTextContents()),
+      JSON.stringify(['Music Usage Confirmation']),
+    )
+    await interactions[0].check()
+    await page.getByLabel('Title').fill('Verify post #glendy')
+    await postButton.click()
+    await page.getByText('TikTok can take a few minutes to process your video before it shows on your profile.').waitFor()
+    ok('posting shows that TikTok may take a few minutes')
+    await page.getByRole('status').getByRole('link', { name: 'View the post' }).first().waitFor({ timeout: 60_000 })
+    const [tiktokJob] = d1Rows(
+      `select j.status, j.remote_id as remoteId, j.permalink, j.error_code as error from publish_job j join brand b on b.id = j.brand_id
+       join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = 'tiktok' order by j.created_at desc limit 1`,
+    )
+    const sent = FAKE_TIKTOK_POSTS.at(-1)!
+    expectEqual(
+      'the job ends published with the post link, after polling the publish status',
+      JSON.stringify(tiktokJob),
+      JSON.stringify({ status: 'published', remoteId: sent.publishId, permalink: `https://www.tiktok.com/@dana.kim/video/${fakeTiktokPostId(sent.publishId)}`, error: null }),
     )
     expectEqual(
-      'a picked PNG is converted to JPEG in the browser before upload',
-      JSON.stringify(imageRow),
-      JSON.stringify({ kind: 'image', status: 'ready', type: 'image/jpeg', name: 'cover.jpg', width: 1080, height: 1350 }),
+      'TikTok received the chosen settings and the whole video by FILE_UPLOAD',
+      JSON.stringify({ ...sent.postInfo, bytes: Buffer.concat(sent.received).equals(video), type: sent.contentType, checks: sent.statusChecks }),
+      JSON.stringify({
+        title: 'Verify post #glendy',
+        privacy_level: 'PUBLIC_TO_EVERYONE',
+        disable_comment: false,
+        disable_duet: true,
+        disable_stitch: true,
+        brand_content_toggle: false,
+        brand_organic_toggle: true,
+        bytes: true,
+        type: 'video/mp4',
+        checks: 2,
+      }),
     )
     const unsigned = await statusAndLocation(`/api/media/${videoRow.id}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
     expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
