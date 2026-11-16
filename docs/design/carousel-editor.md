@@ -38,8 +38,8 @@ When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `gen
 
 - **Model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI (`@tanstack/ai` and `@tanstack/ai-anthropic`, which lists `claude-sonnet-5-5`). The Anthropic adapter takes the gateway's Anthropic endpoint as `baseURL`. The gateway then adds caching, logs and spend limits with no code of Glendy's own.
 - **Input.** The transcript segments with their start and end times. Also the storyboard sheets as images, with the rule that maps a cell to a second (Phase 1 already gives a model this mapping).
-- **Output, checked by zod.** `{ title, slides: [{ timeMs, headline, body? }] }`, with 4 to 10 slides depending on the video's length. Slide 1 is the hook. The last slide may be a call to action. Each `timeMs` falls inside the segment where the creator says that line, on the storyboard cell that shows it best. Glendy snaps it to a frame start (see "Frames" below).
-- **Building the document.** Each slide gets `frame: { timeMs, crop: centered, zoom 1 }`, a headline text layer in the default style (white TikTok Sans with a black outline, lower third), and an optional body layer. The whole draft is revision 1, written by the `system` actor.
+- **Output, checked by zod.** `{ title, slides: [{ timeMs, headline, body?, placement }] }`, with 4 to 10 slides depending on the video's length. A headline is at most 8 words and a body at most 20. `placement` is `top`, `middle` or `bottom`, picked so the text stays clear of any text already in the frame. Many creators burn captions into their videos (see "Tried on a real video"). Slide 1 is the hook. The last slide may be a call to action. Each `timeMs` falls inside the segment where the creator says that line, on the storyboard cell that shows it best. Glendy snaps it to a frame start (see "Frames" below).
+- **Building the document.** Each slide gets `frame: { timeMs, crop: centered, zoom 1 }`, a headline text layer in the default style (white TikTok Sans with a black outline) in the third that `placement` names, and an optional body layer under it. The whole draft is revision 1, written by the `system` actor.
 - **Silent videos** still get a draft. The model writes from what it sees in the storyboard, and the "What you said" panels say "No speech here".
 
 ### States and failures
@@ -118,6 +118,7 @@ Thomas asked for a per-slide scrubber with the transcript alongside. Glendy show
 - **Markers** show every other slide's frame as a numbered circle. Clicking a marker selects that slide.
 - **The handle** is this slide's frame. Dragging it plays the source `<video>` live inside the canvas, with the slide's layers on top, so the creator sees the real result while scrubbing. Releasing sends one `slide.setFrame`, and the video stays paused on that frame.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
+- **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and every slide's marker. A click on the overview jumps the window there. Videos of 30 seconds or less show whole, as in the prototype.
 - **Fine control:** −1s and +1s buttons. On the focused handle, ← and → step 1 second, and with Shift they step 0.1 second.
 - **Storyboard filmstrip (build, not in the prototype):** the track's background shows the storyboard cells, one per second. They already exist, so this costs no new media work.
 - **From the transcript:** the slide panel lists the lines around the frame. Clicking a line moves the frame into that line, 0.8 second in or to its middle. Its **+** makes the line a new slide instead.
@@ -410,6 +411,23 @@ brands/{brandId}/carousels/{carouselId}/exports/{exportId}.zip          the down
 
 Frames are hub data, because a frame depends only on the post's bytes, so a second export of the same moment reuses it. Deleting a carousel deletes its rows and its export files.
 
+## Tried on a real video
+
+On 2026-11-16 the prototype opened a real conversion: an Instagram Reel from @youraveragetechbro, 2:56 long, run through Phase 1 in local dev. The steps were the real Graph API download, the ffmpeg container and Whisper, about 80 seconds in total, with 60 transcript lines. `/dev/carousel-editor?conversion=<id>` loads a ready conversion of the signed-in user. It builds a stand-in draft of one slide per transcript line, spread through the video, in place of the model call.
+
+What worked unchanged:
+- The canvas played the real file through the existing asset route.
+- Each slide sat on its own moment.
+- Scrubbing slide 1 to 2:20 moved the video there and logged one `slide.setFrame`.
+- "Use this style on every headline" restyled every slide in one step.
+- The phone layout played the same video.
+
+What the real video changed in the design:
+
+1. **The timeline must window long videos.** At 2:56 with 60 lines, every transcript block is a few pixels wide and shows no words. On a phone the whole track reads as one blank pill. The fix is the 30-second window with an overview bar, in "Pick a frame".
+2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. A headline in the lower third lands on them. The draft now places each headline clear of on-frame text. **Adjust photo** zoom can also crop a caption band out.
+3. **Whisper lines are fragments, not slide lines.** One line ends mid-thought ("…which sounds crazy, but by following"). The model has to merge and rewrite lines into headlines of at most 8 words. A raw line at the default size wraps to five lines and covers the face.
+
 ## Design language
 
 The editor follows the soft UI from PR #28: pill buttons and segmented controls, `rounded-3xl` panels with `shadow-soft`, `rounded-2xl` thumbnails and canvas, and `zinc-50` behind the canvas so the slide reads as the object. It uses `Button`, `buttonClass()`, `INPUT`, `SELECT`, `TEXTAREA` and `CARD` from `src/components/ui.tsx`. Selection, guides and the frame handle use `brand-500` and `brand-600`. The one filled button per screen is **Export**.
@@ -448,7 +466,8 @@ Yorby's `ugc-studio` carousel editor is the closest prior work. Glendy keeps thr
 - The prototype changes the document only through `applyAll(doc, ops)` with the eleven ops above, including inverses for undo and redo. The **Ops log** button shows the exact batch each gesture sends. That is the claim "a headless client can do what the editor does", made visible.
 - The bar at the top switches between Writing slides, Couldn't write slides, Editor and Export.
 - At 1024px and wider it docks the timeline and the inspector. Narrower, it shows the phone tool bar and sheets.
-- It leaves out the storyboard filmstrip, the storyboard cells for far-zoomed slides, the live region, rotation and the server. The build replaces all of it. The reducer moves to `src/lib/carousel-doc.ts` with the zod schemas above and gets unit tests.
+- `?conversion=<id>` opens a ready conversion of the signed-in user instead of the fixture, with a stand-in draft (see "Tried on a real video"). It assumes a vertical video.
+- It leaves out the storyboard filmstrip, the 30-second timeline window, the storyboard cells for far-zoomed slides, the live region, rotation and the server. The build replaces all of it. The reducer moves to `src/lib/carousel-doc.ts` with the zod schemas above and gets unit tests.
 
 ## Delivery
 

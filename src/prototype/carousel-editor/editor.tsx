@@ -1,7 +1,7 @@
 // Throwaway clickable prototype of the carousel editor (docs/design/carousel-editor.md). Fixture data, nothing saves.
 // Every change goes through `dispatch(ops)`, the same batch shape applyCarouselOps takes, and the Ops panel shows
 // the JSON a headless client would send for the same action.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { CARD, GlendyMark, INPUT, TEXTAREA, buttonClass } from '#/components/ui'
 import { duration } from '#/components/carousel'
 import {
@@ -22,7 +22,10 @@ import {
   type Slide,
   type TextLayer,
 } from './doc'
-import { DRAFT, DURATION_MS, TRANSCRIPT, VIDEO_ASPECT, VIDEO_URL, type Segment } from './fixture'
+import { DRAFT, FIXTURE_SOURCE, lineFrame, type Segment, type Source } from './fixture'
+
+// The prepped video the editor works on: the fixture by default, or a real local conversion.
+const SourceContext = createContext<Source>(FIXTURE_SOURCE)
 
 export type Screen = 'editor' | 'generating' | 'failed' | 'export'
 
@@ -41,12 +44,14 @@ const OP_ERROR_COPY: Record<OpError, string> = {
 
 type Logged = { revision: number; actor: 'you'; ops: Op[] }
 
-export function CarouselEditorPrototype({ screen, onScreen }: { screen: Screen; onScreen: (s: Screen) => void }) {
-  const [doc, setDoc] = useState<CarouselDoc>(DRAFT)
+type PrototypeProps = { screen: Screen; onScreen: (s: Screen) => void; source?: Source; draft?: CarouselDoc; label?: string }
+
+export function CarouselEditorPrototype({ screen, onScreen, source = FIXTURE_SOURCE, draft = DRAFT, label }: PrototypeProps) {
+  const [doc, setDoc] = useState<CarouselDoc>(draft)
   const [undoStack, setUndo] = useState<Op[][]>([])
   const [redoStack, setRedo] = useState<Op[][]>([])
   const [log, setLog] = useState<Logged[]>([])
-  const [slideId, setSlideId] = useState(DRAFT.slides[0].id)
+  const [slideId, setSlideId] = useState(draft.slides[0].id)
   const [layerId, setLayerId] = useState<string | null>(null)
   const [scrubMs, setScrubMs] = useState<number | null>(null)
   const [adjusting, setAdjusting] = useState(false)
@@ -206,8 +211,9 @@ export function CarouselEditorPrototype({ screen, onScreen }: { screen: Screen; 
   const editing = screen === 'editor' || screen === 'export'
 
   return (
+    <SourceContext value={source}>
     <div className="flex h-dvh flex-col overflow-hidden bg-white">
-      <DevBar screen={screen} onScreen={onScreen} showOps={showOps} onShowOps={() => setShowOps((v) => !v)} />
+      <DevBar screen={screen} onScreen={onScreen} label={label} showOps={showOps} onShowOps={() => setShowOps((v) => !v)} />
       <TopBar
         doc={doc}
         busy={!editing}
@@ -291,6 +297,7 @@ export function CarouselEditorPrototype({ screen, onScreen }: { screen: Screen; 
       {showOps && <OpsPanel log={log} onClose={() => setShowOps(false)} />}
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
     </div>
+    </SourceContext>
   )
 }
 
@@ -308,7 +315,7 @@ function useIsDesktop() {
   )
 }
 
-function DevBar({ screen, onScreen, showOps, onShowOps }: { screen: Screen; onScreen: (s: Screen) => void; showOps: boolean; onShowOps: () => void }) {
+function DevBar({ screen, onScreen, label, showOps, onShowOps }: { screen: Screen; onScreen: (s: Screen) => void; label?: string; showOps: boolean; onShowOps: () => void }) {
   const states: [Screen, string][] = [
     ['generating', 'Writing slides'],
     ['failed', "Couldn't write slides"],
@@ -318,7 +325,7 @@ function DevBar({ screen, onScreen, showOps, onShowOps }: { screen: Screen; onSc
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
       <span className="font-semibold">Prototype</span>
-      <span>Fixture data. Nothing saves.</span>
+      <span>{label ?? 'Fixture data. Nothing saves.'}</span>
       <span className="mx-1 h-4 w-px bg-amber-200" />
       {states.map(([s, label]) => (
         <button key={s} type="button" aria-pressed={screen === s} onClick={() => onScreen(s)} className="rounded-full px-2.5 py-1 font-medium hover:bg-amber-100 aria-pressed:bg-amber-200">
@@ -489,12 +496,13 @@ function Frame({ timeMs, crop, width, height }: { timeMs: number; crop: Crop; wi
     if (v.readyState >= 1) seek()
     else v.addEventListener('loadedmetadata', seek, { once: true })
   }, [timeMs])
-  const baseW = Math.max(width, height * VIDEO_ASPECT)
+  const { videoUrl, videoAspect } = use(SourceContext)
+  const baseW = Math.max(width, height * videoAspect)
   const w = baseW * crop.zoom
-  const h = (baseW / VIDEO_ASPECT) * crop.zoom
+  const h = (baseW / videoAspect) * crop.zoom
   const left = Math.min(0, Math.max(width - w, width / 2 - crop.cx * w))
   const top = Math.min(0, Math.max(height - h, height / 2 - crop.cy * h))
-  return <video ref={video} src={VIDEO_URL} muted playsInline preload="auto" aria-hidden className="absolute max-w-none" style={{ width: w, height: h, left, top }} />
+  return <video ref={video} src={videoUrl} muted playsInline preload="auto" aria-hidden className="absolute max-w-none" style={{ width: w, height: h, left, top }} />
 }
 
 function LayerView({ layer, width }: { layer: Layer; width: number }) {
@@ -856,6 +864,7 @@ type Drag = { id: string; mode: 'move' | 'width' | 'scale'; startX: number; star
 /** The editable slide: select, drag with snapping guides, resize, double-click to type, and pan the photo. */
 function Canvas({ slide, aspect, width, timeMs, selected, adjusting, onSelect, onBox, onText, onCrop }: CanvasProps) {
   const height = width / ASPECT_RATIO[aspect]
+  const { videoAspect } = use(SourceContext)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [preview, setPreview] = useState<{ id: string; box: Box; size?: number } | null>(null)
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
@@ -937,7 +946,7 @@ function Canvas({ slide, aspect, width, timeMs, selected, adjusting, onSelect, o
           onPointerMove={(e) => {
             if (drag) return moveDrag(e)
             if (!pan) return
-            const scale = pan.crop.zoom * Math.max(1, (height * VIDEO_ASPECT) / width)
+            const scale = pan.crop.zoom * Math.max(1, (height * videoAspect) / width)
             setCropPreview({ ...pan.crop, cx: clamp(pan.crop.cx - (e.clientX - pan.startX) / (width * scale)), cy: clamp(pan.crop.cy - (e.clientY - pan.startY) / (height * scale)) })
           }}
           onPointerUp={() => {
@@ -1008,14 +1017,14 @@ function Canvas({ slide, aspect, width, timeMs, selected, adjusting, onSelect, o
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
-// 0.8 s into a line, or its middle when shorter, so the frame lands while the creator says it.
-const lineFrame = (line: Segment) => line.startMs + Math.min(800, (line.endMs - line.startMs) / 2)
-const segmentAt = (ms: number) => TRANSCRIPT.find((s) => ms >= s.startMs && ms < s.endMs) ?? TRANSCRIPT.at(-1)!
+const NO_SPEECH: Segment = { startMs: 0, endMs: 0, text: 'No speech here' }
+const segmentAt = (transcript: Segment[], ms: number) => transcript.find((s) => ms >= s.startMs && ms < s.endMs) ?? transcript.filter((s) => s.startMs <= ms).at(-1) ?? NO_SPEECH
 
 type TimelineProps = { doc: CarouselDoc; slide: Slide; scrubMs: number | null; onScrub: (ms: number) => void; onCommit: (ms: number) => void; onPick: (id: string) => void }
 
 /** The source video as a track: what was said, where every slide's frame sits, and a handle for this slide. */
 function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: TimelineProps) {
+  const { durationMs: DURATION_MS, transcript } = use(SourceContext)
   const track = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
   const timeMs = scrubMs ?? slide.frame.timeMs
@@ -1054,11 +1063,11 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
           onCommit(at(e.clientX))
         }}
       >
-        {TRANSCRIPT.map((s) => (
+        {transcript.map((s) => (
           <span
             key={s.startMs}
             aria-hidden
-            className={`absolute inset-y-2 overflow-hidden rounded-xl px-2 py-1 text-[11px] leading-tight ${segmentAt(timeMs) === s ? 'bg-brand-100 text-brand-700' : 'bg-white text-zinc-600'}`}
+            className={`absolute inset-y-2 overflow-hidden rounded-xl px-2 py-1 text-[11px] leading-tight ${segmentAt(transcript, timeMs) === s ? 'bg-brand-100 text-brand-700' : 'bg-white text-zinc-600'}`}
             style={{ left: `calc(${pct(s.startMs)} + 2px)`, width: `calc(${pct(s.endMs - s.startMs)} - 4px)` }}
           >
             <span className="line-clamp-2">{s.text}</span>
@@ -1086,7 +1095,7 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
           aria-valuemin={0}
           aria-valuemax={DURATION_MS / 1000}
           aria-valuenow={timeMs / 1000}
-          aria-valuetext={`${duration(timeMs)}: ${segmentAt(timeMs).text}`}
+          aria-valuetext={`${duration(timeMs)}: ${segmentAt(transcript, timeMs).text}`}
           onKeyDown={(e) => {
             const step = e.shiftKey ? 100 : 1000
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -1102,7 +1111,7 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
         </div>
       </div>
       <p className="mt-5 text-sm text-zinc-600">
-        <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{segmentAt(timeMs).text}”
+        <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{segmentAt(transcript, timeMs).text}”
       </p>
     </section>
   )
@@ -1154,7 +1163,8 @@ function Inspector(props: InspectorProps) {
 }
 
 function SlidePanel({ slide, index, onFrame, onZoom, onDuplicate, onRemove }: InspectorProps) {
-  const near = TRANSCRIPT.filter((s) => s.endMs > slide.frame.timeMs - 4000 && s.startMs < slide.frame.timeMs + 4000)
+  const { transcript } = use(SourceContext)
+  const near = transcript.filter((s) => s.endMs > slide.frame.timeMs - 4000 && s.startMs < slide.frame.timeMs + 4000)
   return (
     <>
       <h2 className="font-semibold">Slide {index + 1}</h2>
@@ -1289,6 +1299,7 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
 }
 
 function ScriptView({ doc, onSelect, onText }: { doc: CarouselDoc; onSelect: (id: string) => void; onText: (slideId: string, layerId: string, text: string) => void }) {
+  const { transcript } = use(SourceContext)
   return (
     <div className="w-full max-w-2xl">
       <h2 className="font-semibold">Script</h2>
@@ -1301,7 +1312,7 @@ function ScriptView({ doc, onSelect, onText }: { doc: CarouselDoc; onSelect: (id
             </button>
             <div className="min-w-0 flex-1 space-y-2">
               <p className="text-xs text-zinc-500">
-                <span className="font-semibold text-brand-700 tabular-nums">{duration(s.frame.timeMs)}</span> · “{segmentAt(s.frame.timeMs).text}”
+                <span className="font-semibold text-brand-700 tabular-nums">{duration(s.frame.timeMs)}</span> · “{segmentAt(transcript, s.frame.timeMs).text}”
               </p>
               {s.layers.map((l) =>
                 l.type === 'text' && l.role ? (

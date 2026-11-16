@@ -2,7 +2,7 @@
 // shows its second), a transcript shaped like Whisper's segments, and the first draft that generateCarousel would
 // write for it. The transcript text is made up to fit the clip.
 import type { CarouselDoc, Slide, TextLayer } from './doc'
-import { textLayer } from './doc'
+import { newId, textLayer } from './doc'
 
 // Vite serves files under the project root in dev, so the fixture never enters a production bundle.
 export const VIDEO_URL = '/scripts/fixtures/talking.mp4'
@@ -10,6 +10,9 @@ export const VIDEO_ASPECT = 9 / 16
 export const DURATION_MS = 17_000
 
 export type Segment = { startMs: number; endMs: number; text: string }
+
+/** What the editor needs from a prepped video: the playable file, its shape, its length and what was said. */
+export type Source = { videoUrl: string; videoAspect: number; durationMs: number; transcript: Segment[] }
 
 export const TRANSCRIPT: Segment[] = [
   { startMs: 0, endMs: 3200, text: 'I spent a week in the Bay meeting founders.' },
@@ -50,3 +53,22 @@ export const DRAFT: CarouselDoc = {
   ],
 }
 
+
+export const FIXTURE_SOURCE: Source = { videoUrl: VIDEO_URL, videoAspect: VIDEO_ASPECT, durationMs: DURATION_MS, transcript: TRANSCRIPT }
+
+// 0.8 s into a line, or its middle when shorter, so the frame lands while the creator says it.
+export const lineFrame = (line: Segment) => line.startMs + Math.min(800, (line.endMs - line.startMs) / 2)
+
+/**
+ * A stand-in for generateCarousel's model call, so the prototype can open a real conversion: one slide per transcript
+ * line, spread evenly through the video, 4 to 10 slides by length. The real draft comes from Claude Sonnet 5.5.
+ */
+export function standInDraft(title: string, source: Source): CarouselDoc {
+  const count = Math.min(10, Math.max(4, Math.round(source.durationMs / 20_000)))
+  const lines = source.transcript
+  const picks = Array.from({ length: count }, (_, i) =>
+    lines.length ? lines[Math.round((i * (lines.length - 1)) / (count - 1))] : { startMs: (i * source.durationMs) / count, endMs: ((i + 1) * source.durationMs) / count, text: 'Your words here' },
+  )
+  const unique = picks.filter((line, i) => picks.indexOf(line) === i)
+  return { v: 1, title, aspect: '4:5', slides: unique.map((line) => slide(newId('sl'), Math.round(lineFrame(line)), [textLayer({ text: line.text })])) }
+}
