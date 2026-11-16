@@ -1,6 +1,6 @@
 // Single place for product name and marketing copy, so branding can change without touching pages.
 export const siteConfig = {
-  name: 'Glendy',
+  name: 'glendy',
   url: 'https://glendy.ai',
   company: 'YK Labs LLC',
   contactEmail: 'support@yorby.ai',

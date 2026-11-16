@@ -5,30 +5,31 @@ import { useEffect } from 'react'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { PostSummary } from '#/server/carousel/conversions'
+import { siteConfig } from '#/lib/site'
 
 export const BLOCK_COPY: Record<BlockReason, string> = {
   already_carousel: "This post is already a carousel, so there's nothing to convert. Pick a video instead.",
-  photo: 'This is a photo. Glendy converts videos.',
+  photo: `This is a photo. ${siteConfig.name} converts videos.`,
   no_video: 'This post has no video.',
-  too_long: `This video is longer than ${MAX_VIDEO_MINUTES} minutes. Glendy handles up to ${MAX_VIDEO_MINUTES} for now.`,
+  too_long: `This video is longer than ${MAX_VIDEO_MINUTES} minutes. ${siteConfig.name} handles up to ${MAX_VIDEO_MINUTES} for now.`,
 }
 
 export const ERROR_COPY: Record<ConversionError, string> = {
   post_unavailable: 'The post looks private or deleted, so the download failed. Make it public, then try again.',
   not_a_video: 'This post turned out to be a slideshow, not a video.',
   too_long: BLOCK_COPY.too_long,
-  too_large: `This video file is over ${MAX_VIDEO_GB} GB. Glendy can't process it yet.`,
-  scrape_failed: "Glendy couldn't reach the video. Try again in a few minutes.",
+  too_large: `This video file is over ${MAX_VIDEO_GB} GB. ${siteConfig.name} can't process it yet.`,
+  scrape_failed: `${siteConfig.name} couldn't reach the video. Try again in a few minutes.`,
   download_failed: 'The download kept failing. Try again.',
-  transcribe_failed: "Glendy couldn't transcribe the audio. Try again.",
-  storyboard_failed: "Glendy couldn't read the video's frames. Try again.",
-  unknown: "Something went wrong on Glendy's side. Try again.",
+  transcribe_failed: `${siteConfig.name} couldn't transcribe the audio. Try again.`,
+  storyboard_failed: `${siteConfig.name} couldn't read the video's frames. Try again.`,
+  unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
 /** Why startConversion refused a post. */
 export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
   ...BLOCK_COPY,
-  not_found: "Glendy can't find that post anymore. Pick another video.",
+  not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
 }
 
 /** The converting checklist, and which step each status is on. */

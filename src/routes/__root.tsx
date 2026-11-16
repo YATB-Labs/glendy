@@ -22,7 +22,7 @@ export const Route = createRootRoute({
       { property: 'og:image', content: ogImage },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
-      { property: 'og:image:alt', content: `${siteConfig.name}: the blue Glendy mascot beside the wordmark` },
+      { property: 'og:image:alt', content: `${siteConfig.name}: the blue mascot beside the wordmark` },
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:title', content: siteConfig.name },
       { name: 'twitter:description', content: siteConfig.description },
