@@ -8,7 +8,8 @@ export type Aspect = (typeof ASPECTS)[number]
 export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16 }
 export const EXPORT_SIZE: Record<Aspect, [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] }
 
-export const FONTS = ['Inter', 'Poppins', 'Bebas Neue', 'Playfair Display', 'Caveat'] as const
+// v1 ships TikTok Sans only. More fonts are a later enum change, so the field stays in the document.
+export const FONTS = ['TikTok Sans'] as const
 export type Font = (typeof FONTS)[number]
 
 /** Fractions of the slide: 0..1 across its width (x, w) and height (y, h). */
@@ -26,6 +27,8 @@ export type TextLayer = LayerBase & {
   align: 'left' | 'center' | 'right'
   /** The pill behind the text, or none. */
   background: string | null
+  /** The stroke around each letter, or none. Its width follows the font size. */
+  outline: string | null
   role: 'headline' | 'body' | null
 }
 export type ShapeLayer = LayerBase & { type: 'shape'; shape: 'rect' | 'ellipse'; fill: string }
@@ -36,7 +39,7 @@ export type Crop = { zoom: number; cx: number; cy: number }
 
 export type Slide = { id: string; frame: { timeMs: number; crop: Crop }; layers: Layer[] }
 
-export type CarouselDoc = { v: 1; title: string; caption: string; aspect: Aspect; slides: Slide[] }
+export type CarouselDoc = { v: 1; title: string; aspect: Aspect; slides: Slide[] }
 
 type LayerPatch = { [K in keyof TextLayer | keyof ShapeLayer]?: unknown }
 
@@ -52,7 +55,6 @@ export type Op =
   | { op: 'layer.move'; slideId: string; layerId: string; toIndex: number }
   | { op: 'doc.setAspect'; aspect: Aspect }
   | { op: 'doc.setTitle'; title: string }
-  | { op: 'doc.setCaption'; caption: string }
 
 export type OpError = 'slide_not_found' | 'layer_not_found' | 'last_slide' | 'too_many_slides' | 'id_taken'
 
@@ -72,7 +74,6 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
   const setSlides = (slides: Slide[], inverse: Op): Applied => ({ ok: true, doc: { ...doc, slides }, inverse })
   if (op.op === 'doc.setAspect') return { ok: true, doc: { ...doc, aspect: op.aspect }, inverse: { op: 'doc.setAspect', aspect: doc.aspect } }
   if (op.op === 'doc.setTitle') return { ok: true, doc: { ...doc, title: op.title }, inverse: { op: 'doc.setTitle', title: doc.title } }
-  if (op.op === 'doc.setCaption') return { ok: true, doc: { ...doc, caption: op.caption }, inverse: { op: 'doc.setCaption', caption: doc.caption } }
   if (op.op === 'slide.add') {
     if (doc.slides.length >= MAX_SLIDES) return { ok: false, error: 'too_many_slides' }
     if (doc.slides.some((s) => s.id === op.slide.id)) return { ok: false, error: 'id_taken' }
@@ -149,12 +150,13 @@ export const textLayer = (patch: Partial<TextLayer> = {}): TextLayer => ({
   box: { x: 0.1, y: 0.62, w: 0.8, h: 0.12 },
   opacity: 1,
   text: 'Your words here',
-  font: 'Inter',
+  font: 'TikTok Sans',
   size: 0.064,
   weight: 800,
-  color: '#18181b',
+  color: '#ffffff',
   align: 'center',
-  background: '#ffffff',
+  background: null,
+  outline: '#000000',
   role: 'headline',
   ...patch,
 })

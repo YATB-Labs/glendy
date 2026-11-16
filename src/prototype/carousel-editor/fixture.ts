@@ -1,8 +1,8 @@
 // Fixture data for the editor prototype: the Phase 1 test video (scripts/fixtures/talking.mp4, 17 s, each frame
-// shows its second), a transcript shaped like Whisper's segments, and the first draft that generateCarousel would
-// write for it. The transcript text is made up to fit the clip.
+// shows its second), a transcript shaped like Whisper's segments, a carousel a creator built by hand from it, and
+// the one-slide carousel that "Make a carousel" starts with. The transcript text is made up to fit the clip.
 import type { CarouselDoc, Slide, TextLayer } from './doc'
-import { textLayer } from './doc'
+import { newId, textLayer } from './doc'
 
 // Vite serves files under the project root in dev, so the fixture never enters a production bundle.
 export const VIDEO_URL = '/scripts/fixtures/talking.mp4'
@@ -27,26 +27,27 @@ const slide = (id: string, timeMs: number, layers: TextLayer[]): Slide => ({ id,
 export const DRAFT: CarouselDoc = {
   v: 1,
   title: 'A week in the Bay',
-  caption: 'I spent a week in the Bay meeting founders. Three things every one of them told me 👇',
   aspect: '4:5',
   slides: [
     slide('sl_hook', 1500, [headline('I spent a week with Bay Area founders', { box: { x: 0.08, y: 0.58, w: 0.84, h: 0.2 }, size: 0.078 })]),
     slide('sl_intro', 5000, [headline('3 things every one of them told me', { box: { x: 0.08, y: 0.62, w: 0.84, h: 0.16 } })]),
     slide('sl_one', 8600, [
-      headline('1', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', color: '#ffffff', role: null }),
+      headline('1', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null, role: null }),
       headline('Ship before you feel ready', { box: { x: 0.08, y: 0.66, w: 0.84, h: 0.14 } }),
     ]),
     slide('sl_two', 12_000, [
-      headline('2', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', color: '#ffffff', role: null }),
+      headline('2', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null, role: null }),
       headline('Talk to your users every single week', { box: { x: 0.08, y: 0.62, w: 0.84, h: 0.16 } }),
     ]),
     slide('sl_three', 15_200, [
-      headline('3', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', color: '#ffffff', role: null }),
+      headline('3', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null, role: null }),
       headline('The best founders are the most curious people in the room', { box: { x: 0.08, y: 0.58, w: 0.84, h: 0.2 } }),
     ]),
     slide('sl_cta', 16_600, [
       headline('Which one hits hardest?', { box: { x: 0.08, y: 0.4, w: 0.84, h: 0.12 } }),
-      headline('Save this for your next build week', { box: { x: 0.14, y: 0.56, w: 0.72, h: 0.08 }, size: 0.042, weight: 700, background: null, color: '#ffffff', role: 'body' }),
+      headline('Save this for your next build week', { box: { x: 0.14, y: 0.56, w: 0.72, h: 0.08 }, size: 0.042, weight: 700, role: 'body' }),
     ]),
   ],
 }
+
+export const blankDoc = (): CarouselDoc => ({ v: 1, title: 'Untitled carousel', aspect: '4:5', slides: [slide(newId('sl'), 0, [textLayer()])] })
