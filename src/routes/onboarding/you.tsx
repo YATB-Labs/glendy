@@ -5,6 +5,7 @@ import { Choice, OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboa
 import { Button, Field, FormError, SELECT } from '#/components/ui'
 import type { ReferralSource, UseCase } from '#/server/db/schema'
 import { getOnboardingAnswers, saveAboutYou } from '#/server/onboarding'
+import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/onboarding/you')({
   beforeLoad: ({ context }) => stepGuard('you', context.viewer),
@@ -59,7 +60,7 @@ function AboutYou() {
   }
 
   return (
-    <OnboardingCard step="you" title="Welcome to Glendy">
+    <OnboardingCard step="you" title={`Welcome to ${siteConfig.name}`}>
       <form onSubmit={onSubmit} className="space-y-5">
         <Field
           label="Your name"
@@ -84,7 +85,7 @@ function AboutYou() {
           ))}
         </fieldset>
         <label className="block text-sm">
-          <span className="mb-1.5 block font-medium text-zinc-700">How did you hear about Glendy?</span>
+          <span className="mb-1.5 block font-medium text-zinc-700">How did you hear about {siteConfig.name}?</span>
           <select
             name="referralSource"
             value={referralSource}

@@ -65,6 +65,10 @@ Add moments of whimsy and delight where they fit. Use judgment. A flow does not 
 - Errors are clear first and cute second. State what went wrong and what to do next, then add personality if there is room.
 - Stay restrained. Use at most one moment per screen. Confetti goes on real milestones only.
 
+### Name
+
+- The brand is lowercase "glendy", even at the start of a sentence. Write it as `siteConfig.name` from `src/lib/site.ts`. ESLint rejects "Glendy" in strings and JSX under `src/`.
+
 ### Mascot
 
 - Use `GlendyMark` (the mascot alone) or `GlendyLogo` (mascot and wordmark, linked home) from `src/components/ui.tsx`.

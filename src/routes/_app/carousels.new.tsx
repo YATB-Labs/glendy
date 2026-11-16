@@ -8,6 +8,7 @@ import type { ConvertiblePost } from '#/server/carousel/conversions'
 import { fetchConvertiblePosts, startConversion } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
+import { siteConfig } from '#/lib/site'
 
 type Search = { post?: string; account?: string }
 
@@ -232,7 +233,7 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
         </Button>
       )}
       {post && !post.blocked && !post.conversionId && (
-        <p className="hidden text-center text-xs text-zinc-500 lg:block">Glendy downloads the video and gets it ready for slides. About a minute.</p>
+        <p className="hidden text-center text-xs text-zinc-500 lg:block">{siteConfig.name} downloads the video and gets it ready for slides. About a minute.</p>
       )}
     </aside>
   )

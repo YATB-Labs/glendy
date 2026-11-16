@@ -2,6 +2,7 @@ import { CONNECT_ERRORS, type ConnectError } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
 import { buttonClass } from './ui'
+import { siteConfig } from '#/lib/site'
 
 export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
 export const ADD: Record<Platform, string> = {
@@ -16,9 +17,9 @@ const NO_ACCOUNTS: Record<Platform, string> = {
   facebook: 'No Facebook Page was shared. Connect again and pick at least one Page.',
 }
 export const MISSING_SCOPE: Record<Platform, string> = {
-  tiktok: "Glendy needs to see your public videos. Connect again and leave 'Access your public videos' on.",
-  instagram: 'Glendy needs your profile and insights. Connect again and allow every permission Instagram asks for.',
-  facebook: 'Glendy needs your Page and its engagement. Connect again and allow every permission Facebook asks for.',
+  tiktok: `${siteConfig.name} needs to see your public videos. Connect again and leave 'Access your public videos' on.`,
+  instagram: `${siteConfig.name} needs your profile and insights. Connect again and allow every permission Instagram asks for.`,
+  facebook: `${siteConfig.name} needs your Page and its engagement. Connect again and allow every permission Facebook asks for.`,
 }
 
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]

@@ -23,7 +23,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="eligibility" title="Who can use Glendy">
+      <Section id="eligibility" title={`Who can use ${siteConfig.name}`}>
         <p>
           You must be at least 13 years old, and old enough to agree to these Terms where you live. If you are under
           18, you need a parent or guardian's permission. You must also be allowed to use each platform you connect
