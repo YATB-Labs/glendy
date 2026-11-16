@@ -9,17 +9,18 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token' }))
-// Cloudflare's media services have no local simulation; their calls are faked at this module's boundary.
-const media = vi.hoisted(() => ({ transcribe: [] as number[], sheets: [] as number[], failTranscribe: false, chunkDurationS: 48 as number | null }))
+// The ffmpeg container and Whisper are faked at the media module's boundary.
+const media = vi.hoisted(() => ({ transcribe: [] as number[], sheets: [] as number[], failTranscribe: false, durationMs: 48_000, hasAudio: true }))
+vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is faked in media.ts')) }))
 vi.mock('./media', async (original) => ({
   ...(await original<typeof import('./media')>()),
+  probe: async () => ({ durationMs: media.durationMs, hasAudio: media.hasAudio }),
   transcribeChunk: async (_key: string, chunk: number) => {
     media.transcribe.push(chunk)
     if (media.failTranscribe) throw new Error('Whisper is down')
     return {
       text: 'Hi, I am Dana.',
       language: 'en',
-      durationS: media.chunkDurationS,
       segments: [{ startMs: chunk * 60_000, endMs: chunk * 60_000 + 1200, text: 'Hi, I am Dana.', words: [{ startMs: chunk * 60_000, endMs: chunk * 60_000 + 300, word: 'Hi,' }] }],
     }
   },
@@ -104,7 +105,7 @@ async function runWorkflow(conversionId: string, attempt = 1) {
 const conversionRow = () => rows(`SELECT status, attempt, error_code, scrape_run_id, scrape_cost_usd FROM video_conversion`)[0]
 
 beforeEach(() => {
-  Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, chunkDurationS: 48 })
+  Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, durationMs: 48_000, hasAudio: true })
   sleeps.length = 0
   created.length = 0
   terminated.length = 0
@@ -119,7 +120,7 @@ beforeEach(() => {
     INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
       ('p1', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
       ('p2', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
-      ('p3', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 700000, 1000);
+      ('p3', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 1000);
   `)
 })
 
@@ -220,18 +221,29 @@ describe('ConversionWorkflow', () => {
     })
   })
 
-  it('transcribes in 60 s chunks and takes the length from Whisper when the scrape had none', async () => {
+  it('takes the length from ffprobe and transcribes it in 60 s chunks, whatever the scrape said', async () => {
     harness.current.sqlite.exec(`UPDATE post SET duration_ms = NULL`)
-    media.chunkDurationS = null
+    media.durationMs = 130_400
     stubNetwork({ dataset: [{ ...tiktokVideo, videoMeta: { coverUrl: 'https://cdn.test/cover.jpg' } }] })
-    const id = await converted()
-    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'storyboard_failed' })
-    harness.current.sqlite.exec(`DELETE FROM video_transcript`)
-    media.chunkDurationS = 17.2
-    await convertPost(dana, { postId: 'p1' })
-    expect(await runWorkflow(id, 2)).toEqual({ status: 'ready' })
-    expect(rows(`SELECT duration_ms FROM post_asset WHERE role = 'video'`)).toEqual([{ duration_ms: 17200 }])
-    expect(rows(`SELECT sheet, frame_count FROM storyboard_sheet ORDER BY sheet`)).toEqual([{ sheet: 0, frame_count: 16 }, { sheet: 1, frame_count: 2 }])
+    expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
+    expect(media.transcribe).toEqual([0, 1, 2])
+    expect(rows(`SELECT duration_ms FROM post_asset WHERE role = 'video'`)).toEqual([{ duration_ms: 130_400 }])
+    expect(rows(`SELECT count(*) AS n, max(frame_count) AS last FROM storyboard_sheet WHERE sheet = 8`)).toEqual([{ n: 1, last: 3 }])
+  })
+
+  it('saves an empty transcript for a video without sound, without calling Whisper', async () => {
+    media.hasAudio = false
+    stubNetwork()
+    expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
+    expect(media.transcribe).toEqual([])
+    expect(rows(`SELECT has_speech, text, srt FROM video_transcript`)).toEqual([{ has_speech: 0, text: '', srt: '' }])
+  })
+
+  it('ends too_long when the file is longer than the cap, even if the scrape said less', async () => {
+    media.durationMs = 31 * 60_000
+    stubNetwork()
+    expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: 'too_long' })
+    expect(media.transcribe).toEqual([])
   })
 
   it('ends transcribe_failed when Whisper keeps failing, and the retry skips the download', async () => {

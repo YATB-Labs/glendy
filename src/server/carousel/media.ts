@@ -1,26 +1,37 @@
-// Reads a downloaded video with Cloudflare's media services: audio for Whisper, and storyboard sheets of one frame per
-// second (docs/design/video-to-carousel.md, "Media processing"). Every call reads the video straight from R2.
+// Reads a downloaded video with ffmpeg in the media container (processor.ts, containers/media/): its length, audio
+// for Whisper, and storyboard sheets of one frame per second (docs/design/video-to-carousel.md, "Media processing").
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import type { TranscriptSegment } from '#/server/db/schema'
 import { ConversionFailure } from './failure'
+import { processorFetch } from './processor'
 
 export const WHISPER = '@cf/openai/whisper-large-v3-turbo'
-/** The Media binding extracts at most 60 s of audio per call. */
+/** Audio goes to Whisper a minute at a time, which keeps each request small and each step short. */
 export const AUDIO_CHUNK_S = 60
-export const SHEET = { columns: 4, rows: 4, intervalMs: 1000, tileWidth: 180 } as const
+/** Each cell's long edge in pixels: a 9:16 video makes 270 × 480 cells and a 1080 × 1920 sheet. */
+export const SHEET = { columns: 4, rows: 4, intervalMs: 1000, edge: 480 } as const
 const PER_SHEET = SHEET.columns * SHEET.rows
 
-async function video(key: string) {
-  const object = await env.MEDIA.get(key)
-  // Gone from R2 (deleted meanwhile): the retry of the conversion downloads it again.
-  if (!object) throw new ConversionFailure('download_failed', `missing ${key}`)
-  return object.body
+/** A container answer that isn't a success. A missing source means R2 lost the video; the retry downloads it again. */
+async function failed(response: Response, what: string): Promise<never> {
+  const body = await response.text()
+  if (response.status === 404) throw new ConversionFailure('download_failed', `the source video is missing from R2 (${what})`)
+  throw new Error(`${what} failed with ${response.status}: ${body.slice(0, 300)}`)
+}
+
+const probed = z.object({ durationMs: z.number().int().positive(), hasAudio: z.boolean() })
+
+/** The video's exact length and whether it has sound, from ffprobe. */
+export async function probe(key: string) {
+  const response = await processorFetch(key, '/probe', {})
+  if (!response.ok) await failed(response, 'probe')
+  return probed.parse(await response.json())
 }
 
 const whisper = z.object({
   text: z.string().default(''),
-  transcription_info: z.object({ language: z.string().nullish(), duration: z.number().nullish() }).nullish(),
+  transcription_info: z.object({ language: z.string().nullish() }).nullish(),
   segments: z
     .array(
       z.object({
@@ -33,23 +44,20 @@ const whisper = z.object({
     .nullish(),
 })
 
-export type TranscriptChunk = { text: string; language: string | null; durationS: number | null; segments: TranscriptSegment[] }
+export type TranscriptChunk = { text: string; language: string | null; segments: TranscriptSegment[] }
 
 const ms = (s: number, offsetS: number) => Math.round((s + offsetS) * 1000)
 
 /** Transcribes `[chunk × 60 s, +60 s)` of the video; timestamps are relative to the whole video. */
 export async function transcribeChunk(key: string, chunk: number): Promise<TranscriptChunk> {
   const offset = chunk * AUDIO_CHUNK_S
-  const audio = await env.VIDEO.input(await video(key))
-    .output({ mode: 'audio', time: `${offset}s`, duration: `${AUDIO_CHUNK_S}s` })
-    .response()
-  if (!audio.ok) throw new Error(`audio extraction failed with ${audio.status}`)
+  const audio = await processorFetch(key, '/audio', { startS: offset, durationS: AUDIO_CHUNK_S })
+  if (!audio.ok) await failed(audio, `audio chunk ${chunk}`)
   const bytes = Buffer.from(await audio.arrayBuffer())
   const result = whisper.parse(await env.AI.run(WHISPER, { audio: bytes.toString('base64') }))
   return {
     text: result.text.trim(),
     language: result.transcription_info?.language ?? null,
-    durationS: result.transcription_info?.duration ?? null,
     segments: (result.segments ?? []).map((s) => ({
       startMs: ms(s.start, offset),
       endMs: ms(s.end, offset),
@@ -67,39 +75,13 @@ export const framesInSheet = (durationMs: number, sheet: number) => Math.min(PER
 export const storyboardKey = (accountId: string, postId: string, assetId: string, sheet: number) =>
   `accounts/${accountId}/posts/${postId}/derived/${assetId}/storyboard/${sheet}.jpg`
 
-const stream = (bytes: Uint8Array<ArrayBuffer>) => new Blob([bytes]).stream()
-const BLACK_PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
-const jpeg = async (image: ImageTransformer) => new Uint8Array(await (await image.output({ format: 'image/jpeg', quality: 85 })).response().arrayBuffer())
-
-/**
- * One storyboard sheet as a JPEG grid. The Media binding's spritesheet is a single column of frames, and the Images
- * binding takes at most 10 transforms per call, so the column is laid out in two passes: each row of 4 tiles, then
- * the 4 rows. Cells past the last frame stay black.
- */
+/** One storyboard sheet as a JPEG: ffmpeg tiles `frames` frames 4×4 with each one's time burned in; empty cells are black. */
 export async function storyboardSheet(key: string, sheet: number, frames: number) {
-  const startS = (sheet * PER_SHEET * SHEET.intervalMs) / 1000
-  const strip = await env.VIDEO.input(await video(key))
-    .transform({ width: SHEET.tileWidth })
-    .output({ mode: 'spritesheet', time: `${startS}s`, duration: `${frames}s`, imageCount: frames })
-    .response()
-  if (!strip.ok) throw new Error(`spritesheet failed with ${strip.status}`)
-  const column = new Uint8Array(await strip.arrayBuffer())
-  const info = await env.IMAGES.info(stream(column))
-  if (!('height' in info)) throw new Error('spritesheet is not a raster image')
-  const tile = { width: info.width, height: Math.round(info.height / frames) }
-  // A 1×1 black pixel stretched to size. Padding a real image leaves a shrunken copy in the empty cells.
-  const canvas = (height: number) => env.IMAGES.input(stream(BLACK_PIXEL)).transform({ width: tile.width * SHEET.columns, height, fit: 'cover' })
-
-  const rows: Uint8Array<ArrayBuffer>[] = []
-  for (let r = 0; r * SHEET.columns < frames; r++) {
-    let row = canvas(tile.height)
-    for (let c = 0; c < SHEET.columns && r * SHEET.columns + c < frames; c++) {
-      const top = (r * SHEET.columns + c) * tile.height
-      row = row.draw(env.IMAGES.input(stream(column)).transform({ trim: { top, left: 0, width: tile.width, height: tile.height } }), { top: 0, left: c * tile.width })
-    }
-    rows.push(await jpeg(row))
+  const response = await processorFetch(key, '/storyboard', { startS: (sheet * PER_SHEET * SHEET.intervalMs) / 1000, frames, edge: SHEET.edge })
+  if (!response.ok) await failed(response, `storyboard sheet ${sheet}`)
+  return {
+    jpeg: new Uint8Array(await response.arrayBuffer()),
+    tileWidth: Number(response.headers.get('x-tile-width')),
+    tileHeight: Number(response.headers.get('x-tile-height')),
   }
-  let grid = canvas(tile.height * SHEET.rows)
-  rows.forEach((row, r) => (grid = grid.draw(env.IMAGES.input(stream(row)), { top: r * tile.height, left: 0 })))
-  return { jpeg: await jpeg(grid), tileWidth: tile.width, tileHeight: tile.height }
 }

@@ -8,9 +8,11 @@ type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
 export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'
 
-/** The Media Transformations binding's input limits. */
-export const MAX_VIDEO_MS = 10 * 60_000
-export const MAX_VIDEO_BYTES = 100 * 1024 ** 2
+/** What a conversion takes on: 30 transcription chunks and 113 storyboard sheets at most, on a standard-1 container. */
+export const MAX_VIDEO_MINUTES = 30
+export const MAX_VIDEO_MS = MAX_VIDEO_MINUTES * 60_000
+export const MAX_VIDEO_GB = 1
+export const MAX_VIDEO_BYTES = MAX_VIDEO_GB * 1024 ** 3
 
 /** Why a post can't be converted. */
 export const BLOCK_REASONS = ['already_carousel', 'photo', 'no_video', 'too_long'] as const

@@ -4,10 +4,10 @@ On `/carousels` a creator lists their conversions, picks a posted video on `/car
 
 ## Sub-features
 
-- Operations in `src/server/carousel/conversions.ts` (`listConversions`, `listConvertiblePosts`, `getConversion`, `convertPost`, `deleteConversion`, `conversionAssetKey`); `functions.ts` holds the server functions the pages call. The `CONVERT` Workflow (`workflow.ts`) scrapes the post through Apify (TikTok, Instagram) or Graph (Facebook Pages) and downloads the video and cover into R2, then transcribes it with Workers AI Whisper and draws 4×4 storyboard sheets (`media.ts`: Media Transformations spritesheet, laid out with the Images binding).
+- Operations in `src/server/carousel/conversions.ts` (`listConversions`, `listConvertiblePosts`, `getConversion`, `convertPost`, `deleteConversion`, `conversionAssetKey`); `functions.ts` holds the server functions the pages call. The `CONVERT` Workflow (`workflow.ts`) scrapes the post through Apify (TikTok, Instagram) or Graph (Facebook Pages) and downloads the video and cover into R2, then transcribes it with Workers AI Whisper and draws 4×4 storyboard sheets with ffmpeg in a container (`media.ts`, `processor.ts`).
 - Pages: `src/routes/_app/carousels.index.tsx` (list, polls every 5 s while a row converts), `carousels.new.tsx` (picker, `?account=` and `?post=`), `carousels.$conversionId.tsx` (converting checklist polled every 2 s, ready, failed). Copy for block reasons and error codes is in `src/components/carousel.tsx`.
 - `GET /api/conversions/{id}/assets/{assetId}` streams a downloaded file to the owner with Range support (`src/lib/byte-range.ts`), and `GET /api/conversions/{id}/storyboards/{sheet}` a storyboard sheet. Anyone else gets 404.
-- The `VIDEO` (Media), `IMAGES` and `AI` bindings have no local simulation, so they are `remote: true` and dev calls the real services on the YK Labs account. A run needs `npx wrangler whoami` to show YK Labs.
+- The ffmpeg container (`containers/media/`, run by `MediaProcessor` in `src/server/carousel/processor.ts`) builds and runs locally with Docker, which must be running. On Apple Silicon the first `vite dev` builds the `linux/amd64` image under emulation and can outlast the harness's server-start wait; run `docker build --platform linux/amd64 containers/media` once to warm the cache. Whisper (`AI`) has no local simulation, so it is `remote: true` and dev calls the real service on the YK Labs account.
 
 ## How to get to it (user POV)
 

@@ -63,7 +63,7 @@ Videos from your connected accounts.                 │  phone     │
   | `already_carousel` | This post is already a carousel, so there's nothing to convert. Pick a video instead. |
   | `photo` | This is a photo. Glendy converts videos. |
   | `no_video` | This post has no video. |
-  | `too_long` | This video is longer than 10 minutes. Glendy handles up to 10 for now. |
+  | `too_long` | This video is longer than 30 minutes. Glendy handles up to 30 for now. |
 
 - **Phones (390px):** a 3-column grid. The preview collapses into a sticky bottom sheet with the selected post, the reason line and the Convert button.
 - **Empty states:** no connected accounts links to Manage accounts on `/analytics`. Accounts still importing say "Glendy is still importing your posts" and poll. No videos at all says so and links to Publish.
@@ -92,13 +92,13 @@ UI (server fns) ─┐
 MCP tool ────────┼─► operations (src/server/carousel/conversions.ts) ─► D1
 agent ───────────┘           │
                              └─► CONVERT Workflow ─► Apify / Graph ─► R2 (source/)
-                                        │                 Media binding ─► audio ─► Workers AI Whisper ─► D1
-                                        │                 Media binding ─► spritesheets ─► R2 + D1
+                                        │                 ffmpeg container ─► audio ─► Workers AI Whisper ─► D1
+                                        │                 ffmpeg container ─► storyboard sheets ─► R2 + D1
                                         └─► conversion.status in D1 (polled by every client)
 ```
 
 - `src/lib/carousel.ts`: the shared vocabulary (statuses, error codes, block reasons) the UI imports.
-- `src/server/carousel/`: `conversions.ts` (operations), `workflow.ts` (`ConversionWorkflow`), `scrape.ts` (per-platform source fetchers), `apify.ts` (the Apify client), `media.ts` (Media binding calls), `functions.ts` (server functions), plus `/api/conversions/$conversionId/assets/$assetId` for bytes.
+- `src/server/carousel/`: `conversions.ts` (operations), `workflow.ts` (`ConversionWorkflow`), `scrape.ts` (per-platform source fetchers), `apify.ts` (the Apify client), `media.ts` (ffmpeg container calls and Whisper), `processor.ts` (the container's Durable Object), `functions.ts` (server functions), plus `/api/conversions/$conversionId/assets/$assetId` for bytes.
 - Nothing in `publish/` or `onboarding` changes.
 
 ## Data model (D1)
@@ -229,7 +229,7 @@ brands/{brandId}/carousels/{carouselId}/…                                   Ph
 
 - Hub data sits under the account prefix, next to covers, so purging an account is one prefix delete.
 - Brand data sits under the brand prefix, so deleting a brand or carousel is one prefix delete.
-- Extracted audio is never stored. It goes from the Media binding straight to Whisper inside one step.
+- Extracted audio is never stored. It goes from the container straight to Whisper inside one step.
 - Bytes reach the browser only through `/api/conversions/$conversionId/assets/$assetId`, which checks ownership through an operation, the way the cover route does.
 
 ## Workflow (`CONVERT`, `ConversionWorkflow`)
@@ -245,10 +245,11 @@ Same shape as `PublishWorkflow`: one step per external call, status saved on the
 | `scrape:result` | Pages the dataset, parses the item with zod into `ScrapedPost`, saves `scrape_cost_usd`. A slideshow or carousel ends with `not_a_video` | 3 |
 | `download:{role}:{ordinal}` | Streams each URL into R2 at once (signed CDN URLs expire), upserts `post_asset`. A video that gets a 403, 404 or 410, or runs out of retries, gets a fresh scrape of that one post: up to 3, after waits of 30, 60 and 120 s, then `download_failed` | 3 |
 | `status:transcribing` | | |
-| `transcribe:{chunk}` | Media binding `mode: 'audio'` for 60 s at `time = 60 × chunk` (60 s is the binding's limit), then Whisper on that chunk; timestamps shifted by the chunk start | 3 |
+| `probe` | ffprobe in the container: the exact length (saved on the asset) and whether there is sound. Over 30 minutes ends `too_long` | 3 |
+| `transcribe:{chunk}` | The container cuts 60 s of mono 16 kHz audio at `60 × chunk` s, then Whisper transcribes it; timestamps shifted by the chunk start. A video without sound skips this | 3 |
 | `transcript` | Once every chunk is done, writes the video's one `video_transcript` row: the text, an `srt` file numbered across the whole video, and the segments | |
 | `status:storyboarding` | | |
-| `storyboard:{sheet}` | Media binding `mode: 'spritesheet'` from `16 × sheet` s for as many frames as the sheet holds, laid out 4×4 with the Images binding, into R2; inserts the sheet row | 3 |
+| `storyboard:{sheet}` | The container draws the sheet from `16 × sheet` s in one ffmpeg pass; the Workflow stores the JPEG in R2 and inserts the sheet row | 3 |
 | `ready` / `finished` | Final status, `finished_at`, error code | |
 
 Workflows keep each step's return value, so a resumed instance never repeats a finished download or transcription. Step outputs are ids and keys only, well under the 1 MiB step limit.
@@ -276,18 +277,16 @@ Each source turns its own output into this one shape. The Workflow and the table
 
 ## Media processing: what runs where
 
-| Option | Frames | 4×4 grid | Audio | Limits and cost | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| **Media Transformations binding** (`media: { binding: 'VIDEO' }`) | `frame` mode from an R2 stream | `spritesheet` mode gives one column of frames, not a grid | `audio` mode, M4A, 60 s per call | Input ≤ 100 MB and ≤ 10 min. Unbilled during the beta, then per operation. No local simulation: `remote: true` in dev | **Chosen** for frames and audio |
-| Containers or Sandbox with ffmpeg | Any | ffmpeg `tile=4x4` | Any | No length limit. A container image to build and patch, cold starts, Containers billing | Fallback for videos over 10 min or 100 MB, if creators need them |
-| **Images binding** (`draw`, `trim`) | No | Lays the spritesheet column out as 4×4 | No | 20 MB per input, at most 10 transforms per call, billed per unique transform | **Chosen** for the grid |
-| Stream (upload, thumbnails) | Thumbnail URLs | No | No | Stores a second copy, billed per minute stored and delivered | No |
+All video work runs in **ffmpeg on Cloudflare Containers**. Thomas chose this over the Media Transformations and Images bindings, which Phase 1 first shipped with, to lift their 10-minute and 100 MB limits. The design follows Yorby's media-processing-server.
 
-The Media binding needs no new vendor and reads straight from R2. Its R2 binding is already `MEDIA`, so the Media binding is named `VIDEO`. Whisper (`@cf/openai/whisper-large-v3-turbo`, about $0.0005 per audio minute) runs through a new `AI` binding.
-
-Phase 1 rejects videos over 10 minutes (`too_long`) or 100 MB (`too_large`). The picker blocks them when the post's duration is known; otherwise the Workflow fails with the same code after the scrape, before any download.
-
-Checked against a real video: `spritesheet` with `imageCount: 16` over 16 s returns one 180 × 5120 column, frames exactly 1 s apart. It also returns 16 frames when fewer seconds remain, so the Workflow asks for exactly as many frames as the sheet holds. The Images binding allows 10 transforms per call, so the grid is drawn in two passes: each row of 4 trimmed tiles, then the 4 rows onto a black canvas. One sheet costs 1 Media call and 5 Images calls, about 3 s. Images is a third binding, `IMAGES`, also `remote: true` in dev.
+- `containers/media/`: a Dockerfile (Node 22 slim with ffmpeg and DejaVu fonts) and `server.mjs`, a dependency-free HTTP server with three routes:
+  - `POST /probe`: length, size and whether the video has sound, from ffprobe.
+  - `POST /audio`: a slice of mono 16 kHz M4A for Whisper.
+  - `POST /storyboard`: one 4×4 sheet in a single ffmpeg pass, `fps=1,scale,drawtext,tile=4x4`. Each frame has its time burned in, and cells past the end stay black.
+- `src/server/carousel/processor.ts`: `MediaProcessor`, the Durable Object that runs the container (`standard-1`: ½ vCPU, 4 GiB, 8 GB disk; up to 10 instances). There is one instance per source video, so the video downloads into the container once and its audio chunks and sheets reuse it.
+- **R2 access without credentials.** The container has no internet. Its only outbound route is `http://r2.internal/<key>`, which the Worker answers from the `MEDIA` binding, read-only and only for `accounts/*/posts/*/source/*` keys. Results come back in the HTTP response, and the Workflow writes them to R2 and D1.
+- **Limits:** 30 minutes and 1 GB per video (`MAX_VIDEO_MINUTES`, `MAX_VIDEO_GB` in `src/lib/carousel.ts`). That is 30 transcription chunks and 113 sheets at most.
+- **Local dev** builds the image with Docker. On Apple Silicon it builds for `linux/amd64` under emulation, so the first `vite dev` takes several minutes; later runs reuse the cached layers. Whisper still runs on Workers AI through the `AI` binding (`remote: true`).
 
 ## Operations (headless)
 
@@ -312,8 +311,8 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 | --- | --- |
 | `post_unavailable` | The post looks private or deleted, so the download failed. Make it public, then try again. |
 | `not_a_video` | This post turned out to be a slideshow, not a video. |
-| `too_long` | This video is longer than 10 minutes. Glendy handles up to 10 for now. |
-| `too_large` | This video file is over 100 MB. Glendy can't process it yet. |
+| `too_long` | This video is longer than 30 minutes. Glendy handles up to 30 for now. |
+| `too_large` | This video file is over 1 GB. Glendy can't process it yet. |
 | `scrape_failed` | Glendy couldn't reach the video. Try again in a few minutes. |
 | `download_failed` | The download kept failing. Try again. |
 | `transcribe_failed` | Glendy couldn't transcribe the audio. Try again. |
@@ -372,7 +371,7 @@ type Op =
 | `generateCarousel(actor, { conversionId, aspect?, guidance? })` | Starts a Workflow: a vision model reads the transcript segments and storyboard sheets with the frame-time mapping, returns a script and one `{ timeMs, script, headline }` per slide (zod-checked), and Glendy builds the first document from it |
 | `getCarousel`, `listCarousels` | Reads |
 | `applyCarouselOps`, `undoCarousel` | Edits, as above |
-| `getFrame(actor, { conversionId, timeMs })` | A full-size frame via the Media binding `frame` mode, cached at `derived/{assetId}/frames/{ms}.jpg`. The editor's scrubber plays the source video in a `<video>` and asks for the frame only when the creator lets go |
+| `getFrame(actor, { conversionId, timeMs })` | A full-size frame from the ffmpeg container, cached at `derived/{assetId}/frames/{ms}.jpg`. The editor's scrubber plays the source video in a `<video>` and asks for the frame only when the creator lets go |
 | `exportCarousel(actor, { carouselId })` | Renders each slide to an image under `brands/{brandId}/carousels/{id}/` |
 
 The slide renderer is one HTML and CSS component used by the editor and the export. Export screenshots it with Browser Rendering, so what the creator sees is what ships. That choice is open question 8.
@@ -380,7 +379,7 @@ The slide renderer is one HTML and CSS component used by the editor and the expo
 ## Verification plan
 
 - Unit tests for the zod parsers of each Apify dataset item and Graph response (using recorded fixtures), the state-machine guards, and the `listConvertiblePosts` block reasons.
-- `scripts/fake-apify.ts` serves the run, poll and dataset endpoints and a fixture MP4 with speech, so `npm run verify:flow` drives TikTok and Instagram conversions end to end against local D1 and R2. The Media binding and Workers AI run remotely even in dev (neither has a local simulation), so that journey makes real, cheap Cloudflare calls.
+- `scripts/fake-apify.ts` serves the run, poll and dataset endpoints and a fixture MP4 with speech, so `npm run verify:flow` drives TikTok and Instagram conversions end to end against local D1 and R2. The ffmpeg container runs locally in Docker; Workers AI runs remotely even in dev, so that journey makes real, cheap Whisper calls.
 - A live run with a real connected post through the `dev.glendy.ai` tunnel needs a person and the Apify token.
 - Screenshots of every screen at 1280px and 390px in the UI PR.
 
@@ -398,9 +397,9 @@ One job per PR, stacked, none merged while reviewers use glendy.ai:
 1. **Apify token.** The Infisical CLI on the build machine had no login, so I couldn't check whether `APIFY_API_TOKEN` exists in Glendy `dev` and `prod`. Until it does, conversions run only against the fake Apify server.
 2. **Instagram without Apify.** The Graph API already gives `media_url` for a creator's own Reels and carousel children, free and authorized. It omits the URL for Reels with copyrighted music, which are common. Try Graph first and fall back to Apify, or keep Apify only, as Yorby does?
 3. **Facebook Page video `source`.** The design reads it from Graph with the Page token. Meta may require `pages_read_user_content` for it, which the Pages configuration doesn't request today. Needs a live check.
-4. **Length cap.** Phase 1 converts videos up to 10 minutes and 100 MB, the Media binding's limits. Longer videos would need ffmpeg in Containers. Is 10 minutes enough?
+4. **Length cap.** Decided: ffmpeg on Containers, with videos up to 30 minutes and 1 GB.
 5. **Hub media retention.** Source media is deleted with the last conversion that uses it, and otherwise follows the post (connected-accounts open decision 1). Is that the policy you want?
 6. **Re-converting.** One conversion per brand and post; a fresh take in Phase 2 is a new carousel from the same prepared video. Or should Convert always start fresh?
-7. **Cost tracking.** Apify cost is recorded per conversion. Workers AI and Media binding costs aren't. Do you want per-brand quotas before launch?
+7. **Cost tracking.** Apify cost is recorded per conversion. Workers AI and Containers costs aren't. Do you want per-brand quotas before launch?
 8. **Phase 2 rendering and model.** Browser Rendering screenshots for export (exact match with the editor), and which vision model writes the script: Claude through the API, or a Workers AI model.
 9. **Path and label.** `/carousels`, labelled "Video to carousel" in the sidebar. A shorter label, such as "Carousels", fits phones better.

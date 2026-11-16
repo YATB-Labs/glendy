@@ -5,9 +5,9 @@ import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from '
 import { MAX_VIDEO_MS, type ConversionError } from '#/lib/carousel'
 import { getRun, runFinished, startRun, type ApifyRun } from './apify'
 import { conversionForRun, updateConversion, type ConversionForRun } from './conversions'
-import { assetDuration, hasSheet, hasTranscript, saveSheet, saveTranscript } from './analysis'
+import { hasSheet, hasTranscript, saveDuration, saveSheet, saveTranscript } from './analysis'
 import { downloadItem, findAsset } from './download'
-import { AUDIO_CHUNK_S, framesInSheet, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from './media'
+import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from './media'
 import { ConversionFailure } from './failure'
 import { APIFY_ACTORS, apifyResult, graphPageVideo, usesApify, type ScrapedPost } from './scrape'
 
@@ -58,25 +58,24 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
         if (!video) throw new ConversionFailure('download_failed', 'no video after the download')
       }
       const { id: assetId, r2Key } = video
+      // The file's own length and sound, from ffprobe: exact where the scrape's was rounded or missing.
+      stage.error = 'storyboard_failed'
+      const { durationMs, hasAudio } = unwrap(await step.do('probe', RETRY, () => outcome(() => probe(r2Key))))
+      await step.do('duration', () => saveDuration(assetId, durationMs))
+      if (durationMs > MAX_VIDEO_MS) throw new ConversionFailure('too_long', `${durationMs} ms`)
 
       stage.error = 'transcribe_failed'
       await status('transcribing')
       if (!(await step.do('has-transcript', () => hasTranscript(assetId)))) {
         const chunks: TranscriptChunk[] = []
-        for (let n = 0; n * AUDIO_CHUNK_S * 1000 < MAX_VIDEO_MS; n++) {
-          const chunk = await step.do(`transcribe:${n}`, RETRY, () => transcribeChunk(r2Key, n))
-          chunks.push(chunk)
-          const known = video.durationMs
-          const done = known !== null ? (n + 1) * AUDIO_CHUNK_S * 1000 >= known : (chunk.durationS ?? 0) < AUDIO_CHUNK_S - 1
-          if (done) break
+        for (let n = 0; hasAudio && n * AUDIO_CHUNK_S * 1000 < durationMs; n++) {
+          chunks.push(await step.do(`transcribe:${n}`, RETRY, () => transcribeChunk(r2Key, n)))
         }
         await step.do('transcript', () => saveTranscript(assetId, chunks))
       }
 
       stage.error = 'storyboard_failed'
       await status('storyboarding')
-      const durationMs = await step.do('duration', () => assetDuration(assetId))
-      if (!durationMs) throw new ConversionFailure('storyboard_failed', 'unknown video length')
       for (let sheet = 0; sheet < sheetCount(durationMs); sheet++) {
         await step.do(`storyboard:${sheet}`, RETRY, async () => {
           if (await hasSheet(assetId, sheet)) return

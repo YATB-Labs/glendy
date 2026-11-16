@@ -24,7 +24,9 @@ The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226f
    infisical login
    ```
 
-3. Install dependencies, pull your dev keys, and start the app:
+3. Install and start [Docker Desktop](https://docs.docker.com/desktop/) (or another Docker engine). `npm run dev` builds and runs the video-to-carousel ffmpeg container (`containers/media/`) locally. On Apple Silicon the first build runs under emulation and takes several minutes; later starts reuse it.
+
+4. Install dependencies, pull your dev keys, and start the app:
 
    ```sh
    npm install
