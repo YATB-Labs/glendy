@@ -58,8 +58,8 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
         if (!video) throw new ConversionFailure('download_failed', 'no video after the download')
       }
       const { id: assetId, r2Key } = video
-      // The file's own length and sound, from ffprobe: exact where the scrape's was rounded or missing.
       stage.error = 'storyboard_failed'
+      // The file's own length and sound, from ffprobe: exact where the scrape's was rounded or missing.
       const { durationMs, hasAudio } = unwrap(await step.do('probe', RETRY, () => outcome(() => probe(r2Key))))
       await step.do('duration', () => saveDuration(assetId, durationMs))
       if (durationMs > MAX_VIDEO_MS) throw new ConversionFailure('too_long', `${durationMs} ms`)

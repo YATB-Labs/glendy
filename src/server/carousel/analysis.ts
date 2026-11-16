@@ -16,24 +16,23 @@ export async function saveTranscript(assetId: string, chunks: TranscriptChunk[])
   const segments = chunks.flatMap((c) => c.segments)
   const text = chunks.map((c) => c.text).filter(Boolean).join(' ')
   await db
-      .insert(videoTranscript)
-      .values({
-        assetId,
-        model: WHISPER,
-        language: chunks.find((c) => c.language)?.language ?? null,
-        hasSpeech: segments.some((s) => s.words.length > 0 || s.text.length > 0),
-        text,
-        srt: toSrt(segments),
-        segments,
-      })
-      .onConflictDoNothing()
+    .insert(videoTranscript)
+    .values({
+      assetId,
+      model: WHISPER,
+      language: chunks.find((c) => c.language)?.language ?? null,
+      hasSpeech: segments.some((s) => s.words.length > 0 || s.text.length > 0),
+      text,
+      srt: toSrt(segments),
+      segments,
+    })
+    .onConflictDoNothing()
 }
 
 /** Records the length ffprobe measured, which is exact where the scrape's was rounded or missing. */
 export async function saveDuration(assetId: string, durationMs: number) {
   await db.update(postAsset).set({ durationMs }).where(eq(postAsset.id, assetId))
 }
-
 
 export async function hasSheet(assetId: string, sheet: number) {
   return Boolean(
