@@ -464,3 +464,16 @@ export async function metaPageVideoSource(accessToken: string, pageId: string, p
   const video = await graph(`/${videoId}`, { fields: 'source,length,picture', access_token: pageAccessToken }, fbVideo)
   return video.source ? { url: video.source, lengthSeconds: video.length ?? null, picture: video.picture ?? null } : null
 }
+
+const igMediaFile = z.object({
+  media_type: z.string(),
+  media_url: z.string().nullish(),
+  thumbnail_url: z.string().nullish(),
+  children: z.object({ data: z.array(z.object({ media_type: z.string(), media_url: z.string().nullish() })) }).nullish(),
+})
+
+/** One Instagram post's file URLs, for video to carousel. Meta leaves out `media_url` for media with copyrighted
+ *  music, so a missing URL is normal, not an error. */
+export function metaInstagramMedia(accessToken: string, mediaId: string) {
+  return graph(`/${mediaId}`, { fields: 'media_type,media_url,thumbnail_url,children{media_type,media_url}', access_token: accessToken }, igMediaFile)
+}

@@ -9,7 +9,7 @@ import { hasSheet, hasTranscript, saveDuration, saveSheet, saveTranscript } from
 import { downloadItem, findAsset } from './download'
 import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from './media'
 import { ConversionFailure } from './failure'
-import { APIFY_ACTORS, apifyResult, graphPageVideo, usesApify, type ScrapedPost } from './scrape'
+import { APIFY_ACTORS, apifyResult, graphInstagramMedia, graphPageVideo, usesApify, type ScrapedPost, type ScrapeSource } from './scrape'
 
 export type ConversionParams = { conversionId: string; attempt: number }
 
@@ -100,11 +100,10 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
 
   /** Scrapes the post and downloads its files, scraping again when the URLs went stale. */
   private async fetchSource(step: WorkflowStep, c: ConversionForRun, stage: { error: ConversionError }) {
-    const source = usesApify(c.platform) ? 'apify' : 'graph'
     let costUsd = 0
     for (let round = 0; round <= RESCRAPE_WAITS.length; round++) {
       if (round > 0) await step.sleep(`rescrape:${round}:wait`, RESCRAPE_WAITS[round - 1])
-      const scraped = await this.scrape(step, c, round, (cost) => (costUsd += cost))
+      const { scraped, source } = await this.scrape(step, c, round, (cost) => (costUsd += cost))
       if (scraped.kind !== 'video') throw new ConversionFailure('not_a_video', `scraped a ${scraped.kind}`)
       const durationMs = scraped.durationMs ?? c.durationMs
       if (durationMs !== null && durationMs > MAX_VIDEO_MS) throw new ConversionFailure('too_long', `${durationMs} ms`)
@@ -135,9 +134,20 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
     throw new ConversionFailure('download_failed', `the video would not download after ${RESCRAPE_WAITS.length} fresh scrapes`)
   }
 
-  private async scrape(step: WorkflowStep, c: ConversionForRun, round: number, addCost: (usd: number) => number): Promise<ScrapedPost> {
+  private async scrape(
+    step: WorkflowStep,
+    c: ConversionForRun,
+    round: number,
+    addCost: (usd: number) => number,
+  ): Promise<{ scraped: ScrapedPost; source: ScrapeSource }> {
     if (!usesApify(c.platform)) {
-      return unwrap(await step.do(`scrape:${round}:graph`, RETRY, () => outcome(() => graphPageVideo(c.accountId, c.platformAccountId, c.platformPostId))))
+      const scraped = unwrap(await step.do(`scrape:${round}:graph`, RETRY, () => outcome(() => graphPageVideo(c.accountId, c.platformAccountId, c.platformPostId))))
+      return { scraped, source: 'graph' }
+    }
+    // Instagram's own API first: free when Meta gives the file URLs, which it doesn't for Reels with copyrighted music.
+    if (c.platform === 'instagram') {
+      const official = await step.do(`scrape:${round}:instagram-api`, () => graphInstagramMedia(c.accountId, c.platformPostId))
+      if (official) return { scraped: official, source: 'graph' }
     }
     const { actor, input } = APIFY_ACTORS[c.platform]
     const started = unwrap(
@@ -160,6 +170,7 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
     await step.do(`scrape:${round}:cost`, () => updateConversion(c.id, c.attempt, { scrapeRunId: run.id, scrapeCostUsd: total }))
     if (run.status !== 'SUCCEEDED') throw new ConversionFailure('scrape_failed', `run ${run.id} ended ${run.status}`)
     const platform = c.platform
-    return unwrap(await step.do(`scrape:${round}:result`, RETRY, () => outcome(() => apifyResult(platform, run.datasetId))))
+    const scraped = unwrap(await step.do(`scrape:${round}:result`, RETRY, () => outcome(() => apifyResult(platform, run.datasetId))))
+    return { scraped, source: 'apify' }
   }
 }

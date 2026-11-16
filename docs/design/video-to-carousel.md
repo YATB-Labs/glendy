@@ -270,7 +270,7 @@ Each source turns its own output into this one shape. The Workflow and the table
 | Platform | Source | Fields used |
 | --- | --- | --- |
 | TikTok | Apify actor `OtzYfK1ndEGdwWFKQ` with `postURLs: [permalink]`, `resultsPerPage: 1`, `shouldDownloadVideos`, `shouldDownloadCovers`, `shouldDownloadSlideshowImages: true`. Fallback actor `clockworks/tiktok-video-scraper` | `mediaUrls[0] ?? videoUrl`, `isSlideshow`, `slideshowImageLinks[].downloadLink ?? tiktokLink`, `videoMeta.coverUrl`, `videoMeta.duration` |
-| Instagram | Apify actor `shu8hvrXbJbY3Eb9W` with `directUrls: [permalink]`, `resultsLimit: 1` | `videoUrl`, `images[]`, `childPosts[]` (`type`, `videoUrl ?? displayUrl`), `displayUrl`, `audioUrl`, `videoDuration` |
+| Instagram | First Instagram's own API with the account's token (`/{media-id}?fields=media_type,media_url,thumbnail_url,children{…}`), free. Meta leaves out `media_url` for Reels with copyrighted music; then, or when the call fails, Apify actor `shu8hvrXbJbY3Eb9W` with `directUrls: [permalink]`, `resultsLimit: 1` | API: `media_url`, `thumbnail_url`, `children[].media_url`. Apify: `videoUrl`, `images[]`, `childPosts[]` (`type`, `videoUrl ?? displayUrl`), `displayUrl`, `audioUrl`, `videoDuration` |
 | Facebook Page | Graph API with the Page token (no Apify) | the attachment's video id, then `source`, `length`, `picture` |
 
 `APIFY_API_TOKEN` is a Worker secret from Infisical. `APIFY_API_ORIGIN` is a var, overridden in `.dev.vars` to `scripts/fake-apify.ts`, like the fake TikTok and Meta servers. Runs use start-then-poll, never `run-sync` or webhooks, so a Workflow step never waits on a long HTTP call.
@@ -395,7 +395,7 @@ One job per PR, stacked, none merged while reviewers use glendy.ai:
 ## Open questions for Thomas
 
 1. **Apify token.** The Infisical CLI on the build machine had no login, so I couldn't check whether `APIFY_API_TOKEN` exists in Glendy `dev` and `prod`. Until it does, conversions run only against the fake Apify server.
-2. **Instagram without Apify.** The Graph API already gives `media_url` for a creator's own Reels and carousel children, free and authorized. It omits the URL for Reels with copyrighted music, which are common. Try Graph first and fall back to Apify, or keep Apify only, as Yorby does?
+2. **Instagram without Apify.** Decided: Instagram's own API first, Apify when Meta leaves out the file URL or the call fails. `post_asset.source` records which one served each file.
 3. **Facebook Page video `source`.** The design reads it from Graph with the Page token. Meta may require `pages_read_user_content` for it, which the Pages configuration doesn't request today. Needs a live check.
 4. **Length cap.** Decided: ffmpeg on Containers, with videos up to 30 minutes and 1 GB.
 5. **Hub media retention.** Source media is deleted with the last conversion that uses it, and otherwise follows the post (connected-accounts open decision 1). Is that the policy you want?

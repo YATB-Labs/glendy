@@ -44,6 +44,7 @@ const terminated: string[] = []
 const bucket = new Map<string, number>()
 Object.assign(env, {
   APIFY_API_ORIGIN: 'https://apify.test',
+  META_GRAPH_ORIGIN: 'https://graph.test',
   APIFY_API_TOKEN: 'token',
   CONVERT: {
     create: async ({ id }: { id: string }) => {
@@ -327,6 +328,61 @@ describe('ConversionWorkflow', () => {
     await convertPost(dana, { postId: 'p1' })
     expect(await runWorkflow(id, 1)).toEqual({ status: 'skipped' })
     expect(conversionRow()).toMatchObject({ status: 'queued', attempt: 2 })
+  })
+})
+
+describe('Instagram downloads', () => {
+  const reel = { type: 'Video', videoUrl: 'https://cdn.test/video.mp4', displayUrl: 'https://cdn.test/cover.jpg', videoDuration: 48 }
+
+  /** The Instagram Graph API answering `media` with `status`; Apify and the CDN as in stubNetwork. */
+  function stubInstagram(media: Record<string, unknown>, status = 200) {
+    const calls = stubNetwork({ dataset: [reel] })
+    const apifyAndCdn = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.origin !== 'https://graph.test') return apifyAndCdn(input, init)
+      calls.push(`GET graph ${url.pathname} ${url.searchParams.get('fields')}`)
+      return Response.json(media, { status })
+    })
+    return calls
+  }
+
+  async function convertReel() {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'instagram', '1784', 'dana.studio');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c3', 'b1', 'a2', 'instagram', 'active', 'instagram_basic', 'u1', 0);
+      INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, surface, caption, posted_at)
+        VALUES ('p9', 'a2', 'ig-media-1', 'https://www.instagram.com/reel/abc/', 'video', 'reel', 'A reel', 4000);`)
+    const result = await convertPost(dana, { postId: 'p9' })
+    if (!result.ok) throw new Error('expected ok')
+    return runWorkflow(result.conversion.id)
+  }
+
+  const videoSources = () => rows(`SELECT role, source FROM post_asset WHERE post_id = 'p9' ORDER BY role`)
+
+  it("downloads from Instagram's own API when it gives the file, without Apify", async () => {
+    const calls = stubInstagram({ media_type: 'VIDEO', media_url: 'https://cdn.test/video.mp4', thumbnail_url: 'https://cdn.test/cover.jpg' })
+    expect(await convertReel()).toEqual({ status: 'ready' })
+    expect(calls.filter((c) => c.includes('/v2/acts/'))).toEqual([])
+    expect(calls).toContain('GET graph /v27.0/ig-media-1 media_type,media_url,thumbnail_url,children{media_type,media_url}')
+    expect(videoSources()).toEqual([{ role: 'cover', source: 'graph' }, { role: 'video', source: 'graph' }])
+    expect(rows(`SELECT scrape_cost_usd FROM video_conversion`)).toEqual([{ scrape_cost_usd: null }])
+  })
+
+  it.each([
+    ['Meta leaves out the URL (copyrighted music)', { media_type: 'VIDEO', thumbnail_url: 'https://cdn.test/cover.jpg' }, 200],
+    ['the token is refused', { error: { code: 190 } }, 401],
+  ])('falls back to Apify when %s', async (_, media, status) => {
+    const calls = stubInstagram(media, status)
+    expect(await convertReel()).toEqual({ status: 'ready' })
+    expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toEqual(['POST /v2/acts/shu8hvrXbJbY3Eb9W/runs'])
+    expect(videoSources()).toEqual([{ role: 'cover', source: 'apify' }, { role: 'video', source: 'apify' }])
+  })
+
+  it('reads a carousel from the API as not a video', async () => {
+    stubInstagram({ media_type: 'CAROUSEL_ALBUM', children: { data: [{ media_type: 'IMAGE', media_url: 'https://cdn.test/1.jpg' }] } })
+    expect(await convertReel()).toEqual({ status: 'failed', errorCode: 'not_a_video' })
   })
 })
 
