@@ -36,11 +36,14 @@
 		"APIFY_API_ORIGIN": "https://api.apify.com"
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
-	// Video to carousel: Media Transformations (audio and spritesheets), Images (storyboard grids), Workers AI
-	// (Whisper). None has a local simulation, so dev calls the real services (Media is unbilled in its beta).
-	"media": { "binding": "VIDEO", "remote": true },
-	"images": { "binding": "IMAGES", "remote": true },
+	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the
+	// media container (containers/media/), run by the MediaProcessor Durable Object. Local dev builds the image with Docker.
 	"ai": { "binding": "AI", "remote": true },
+	"containers": [
+		{ "class_name": "MediaProcessor", "image": "./containers/media/Dockerfile", "instance_type": "standard-1", "max_instances": 10 }
+	],
+	"durable_objects": { "bindings": [{ "name": "MEDIA_PROCESSOR", "class_name": "MediaProcessor" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["MediaProcessor"] }],
 	"send_email": [{ "name": "EMAIL" }],
 	"workflows": [
 		{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" },

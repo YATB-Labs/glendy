@@ -9,17 +9,18 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token' }))
-// Cloudflare's media services have no local simulation; their calls are faked at this module's boundary.
-const media = vi.hoisted(() => ({ transcribe: [] as number[], sheets: [] as number[], failTranscribe: false, chunkDurationS: 48 as number | null }))
+// The ffmpeg container and Whisper are faked at the media module's boundary.
+const media = vi.hoisted(() => ({ transcribe: [] as number[], sheets: [] as number[], failTranscribe: false, durationMs: 48_000, hasAudio: true }))
+vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is faked in media.ts')) }))
 vi.mock('./media', async (original) => ({
   ...(await original<typeof import('./media')>()),
+  probe: async () => ({ durationMs: media.durationMs, hasAudio: media.hasAudio }),
   transcribeChunk: async (_key: string, chunk: number) => {
     media.transcribe.push(chunk)
     if (media.failTranscribe) throw new Error('Whisper is down')
     return {
       text: 'Hi, I am Dana.',
       language: 'en',
-      durationS: media.chunkDurationS,
       segments: [{ startMs: chunk * 60_000, endMs: chunk * 60_000 + 1200, text: 'Hi, I am Dana.', words: [{ startMs: chunk * 60_000, endMs: chunk * 60_000 + 300, word: 'Hi,' }] }],
     }
   },
@@ -43,6 +44,7 @@ const terminated: string[] = []
 const bucket = new Map<string, number>()
 Object.assign(env, {
   APIFY_API_ORIGIN: 'https://apify.test',
+  META_GRAPH_ORIGIN: 'https://graph.test',
   APIFY_API_TOKEN: 'token',
   CONVERT: {
     create: async ({ id }: { id: string }) => {
@@ -104,7 +106,7 @@ async function runWorkflow(conversionId: string, attempt = 1) {
 const conversionRow = () => rows(`SELECT status, attempt, error_code, scrape_run_id, scrape_cost_usd FROM video_conversion`)[0]
 
 beforeEach(() => {
-  Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, chunkDurationS: 48 })
+  Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, durationMs: 48_000, hasAudio: true })
   sleeps.length = 0
   created.length = 0
   terminated.length = 0
@@ -119,7 +121,7 @@ beforeEach(() => {
     INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
       ('p1', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
       ('p2', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
-      ('p3', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 700000, 1000);
+      ('p3', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 1000);
   `)
 })
 
@@ -220,18 +222,29 @@ describe('ConversionWorkflow', () => {
     })
   })
 
-  it('transcribes in 60 s chunks and takes the length from Whisper when the scrape had none', async () => {
+  it('takes the length from ffprobe and transcribes it in 60 s chunks, whatever the scrape said', async () => {
     harness.current.sqlite.exec(`UPDATE post SET duration_ms = NULL`)
-    media.chunkDurationS = null
+    media.durationMs = 130_400
     stubNetwork({ dataset: [{ ...tiktokVideo, videoMeta: { coverUrl: 'https://cdn.test/cover.jpg' } }] })
-    const id = await converted()
-    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'storyboard_failed' })
-    harness.current.sqlite.exec(`DELETE FROM video_transcript`)
-    media.chunkDurationS = 17.2
-    await convertPost(dana, { postId: 'p1' })
-    expect(await runWorkflow(id, 2)).toEqual({ status: 'ready' })
-    expect(rows(`SELECT duration_ms FROM post_asset WHERE role = 'video'`)).toEqual([{ duration_ms: 17200 }])
-    expect(rows(`SELECT sheet, frame_count FROM storyboard_sheet ORDER BY sheet`)).toEqual([{ sheet: 0, frame_count: 16 }, { sheet: 1, frame_count: 2 }])
+    expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
+    expect(media.transcribe).toEqual([0, 1, 2])
+    expect(rows(`SELECT duration_ms FROM post_asset WHERE role = 'video'`)).toEqual([{ duration_ms: 130_400 }])
+    expect(rows(`SELECT count(*) AS n, max(frame_count) AS last FROM storyboard_sheet WHERE sheet = 8`)).toEqual([{ n: 1, last: 3 }])
+  })
+
+  it('saves an empty transcript for a video without sound, without calling Whisper', async () => {
+    media.hasAudio = false
+    stubNetwork()
+    expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
+    expect(media.transcribe).toEqual([])
+    expect(rows(`SELECT has_speech, text, srt FROM video_transcript`)).toEqual([{ has_speech: 0, text: '', srt: '' }])
+  })
+
+  it('ends too_long when the file is longer than the cap, even if the scrape said less', async () => {
+    media.durationMs = 31 * 60_000
+    stubNetwork()
+    expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: 'too_long' })
+    expect(media.transcribe).toEqual([])
   })
 
   it('ends transcribe_failed when Whisper keeps failing, and the retry skips the download', async () => {
@@ -315,6 +328,61 @@ describe('ConversionWorkflow', () => {
     await convertPost(dana, { postId: 'p1' })
     expect(await runWorkflow(id, 1)).toEqual({ status: 'skipped' })
     expect(conversionRow()).toMatchObject({ status: 'queued', attempt: 2 })
+  })
+})
+
+describe('Instagram downloads', () => {
+  const reel = { type: 'Video', videoUrl: 'https://cdn.test/video.mp4', displayUrl: 'https://cdn.test/cover.jpg', videoDuration: 48 }
+
+  /** The Instagram Graph API answering `media` with `status`; Apify and the CDN as in stubNetwork. */
+  function stubInstagram(media: Record<string, unknown>, status = 200) {
+    const calls = stubNetwork({ dataset: [reel] })
+    const apifyAndCdn = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.origin !== 'https://graph.test') return apifyAndCdn(input, init)
+      calls.push(`GET graph ${url.pathname} ${url.searchParams.get('fields')}`)
+      return Response.json(media, { status })
+    })
+    return calls
+  }
+
+  async function convertReel() {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'instagram', '1784', 'dana.studio');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c3', 'b1', 'a2', 'instagram', 'active', 'instagram_basic', 'u1', 0);
+      INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, surface, caption, posted_at)
+        VALUES ('p9', 'a2', 'ig-media-1', 'https://www.instagram.com/reel/abc/', 'video', 'reel', 'A reel', 4000);`)
+    const result = await convertPost(dana, { postId: 'p9' })
+    if (!result.ok) throw new Error('expected ok')
+    return runWorkflow(result.conversion.id)
+  }
+
+  const videoSources = () => rows(`SELECT role, source FROM post_asset WHERE post_id = 'p9' ORDER BY role`)
+
+  it("downloads from Instagram's own API when it gives the file, without Apify", async () => {
+    const calls = stubInstagram({ media_type: 'VIDEO', media_url: 'https://cdn.test/video.mp4', thumbnail_url: 'https://cdn.test/cover.jpg' })
+    expect(await convertReel()).toEqual({ status: 'ready' })
+    expect(calls.filter((c) => c.includes('/v2/acts/'))).toEqual([])
+    expect(calls).toContain('GET graph /v27.0/ig-media-1 media_type,media_url,thumbnail_url,children{media_type,media_url}')
+    expect(videoSources()).toEqual([{ role: 'cover', source: 'graph' }, { role: 'video', source: 'graph' }])
+    expect(rows(`SELECT scrape_cost_usd FROM video_conversion`)).toEqual([{ scrape_cost_usd: null }])
+  })
+
+  it.each([
+    ['Meta leaves out the URL (copyrighted music)', { media_type: 'VIDEO', thumbnail_url: 'https://cdn.test/cover.jpg' }, 200],
+    ['the token is refused', { error: { code: 190 } }, 401],
+  ])('falls back to Apify when %s', async (_, media, status) => {
+    const calls = stubInstagram(media, status)
+    expect(await convertReel()).toEqual({ status: 'ready' })
+    expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toEqual(['POST /v2/acts/shu8hvrXbJbY3Eb9W/runs'])
+    expect(videoSources()).toEqual([{ role: 'cover', source: 'apify' }, { role: 'video', source: 'apify' }])
+  })
+
+  it('reads a carousel from the API as not a video', async () => {
+    stubInstagram({ media_type: 'CAROUSEL_ALBUM', children: { data: [{ media_type: 'IMAGE', media_url: 'https://cdn.test/1.jpg' }] } })
+    expect(await convertReel()).toEqual({ status: 'failed', errorCode: 'not_a_video' })
   })
 })
 

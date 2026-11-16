@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import type { AssetRole } from '#/lib/carousel'
 import { publishToken } from '#/server/publish/platforms'
-import { metaPageVideoSource } from '#/server/social/meta'
+import { metaInstagramMedia, metaPageVideoSource } from '#/server/social/meta'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 import { datasetItems } from './apify'
 import { ConversionFailure } from './failure'
@@ -131,4 +131,28 @@ export async function graphPageVideo(accountId: SocialAccountId, pageId: string,
     height: null,
     items: [...item('video', 0, video.url, 'video/mp4'), ...item('cover', 0, video.picture, 'image/jpeg')],
   }
+}
+
+/**
+ * An Instagram post's files from Instagram's own API with the account's token: free, unlike Apify. Null when Meta
+ * leaves out a URL (Reels with copyrighted music) or the call fails, and the caller scrapes with Apify instead.
+ */
+export async function graphInstagramMedia(accountId: SocialAccountId, mediaId: string): Promise<ScrapedPost | null> {
+  const media = await metaInstagramMedia(await publishToken(accountId), mediaId).catch((error: unknown) => {
+    console.warn('Instagram API gave no media; falling back to Apify', { mediaId, error: String(error) })
+    return null
+  })
+  if (!media) return null
+  const blank = { durationMs: null, width: null, height: null }
+  if (media.media_type === 'CAROUSEL_ALBUM') {
+    const children = media.children?.data ?? []
+    if (!children.length || children.some((c) => !c.media_url)) return null
+    const items = children.flatMap((c, i) => (c.media_type === 'VIDEO' ? item('video', i, c.media_url, 'video/mp4') : item('image', i, c.media_url, 'image/jpeg')))
+    return { kind: 'carousel', ...blank, items }
+  }
+  if (!media.media_url) return null
+  if (media.media_type === 'VIDEO') {
+    return { kind: 'video', ...blank, items: [...item('video', 0, media.media_url, 'video/mp4'), ...item('cover', 0, media.thumbnail_url, 'image/jpeg')] }
+  }
+  return { kind: 'image', ...blank, items: item('image', 0, media.media_url, 'image/jpeg') }
 }
