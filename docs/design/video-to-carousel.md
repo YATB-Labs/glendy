@@ -321,6 +321,8 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 
 ## Phase 2: the edit model
 
+[Carousel editor](carousel-editor.md) designs Phase 2 in full and replaces this sketch where they differ: the crop, the script fields, the tables and the operations.
+
 ### The document
 
 ```ts

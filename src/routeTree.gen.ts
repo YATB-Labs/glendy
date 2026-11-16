@@ -19,6 +19,7 @@ import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
+import { Route as DevCarouselEditorRouteImport } from './routes/dev.carousel-editor'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
@@ -86,6 +87,11 @@ const GuestSignupRoute = GuestSignupRouteImport.update({
   id: '/signup',
   path: '/signup',
   getParentRoute: () => GuestRoute,
+} as any)
+const DevCarouselEditorRoute = DevCarouselEditorRouteImport.update({
+  id: '/dev/carousel-editor',
+  path: '/dev/carousel-editor',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
   id: '/',
@@ -197,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
+  '/dev/carousel-editor': typeof DevCarouselEditorRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -225,6 +232,7 @@ export interface FileRoutesByTo {
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
+  '/dev/carousel-editor': typeof DevCarouselEditorRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -257,6 +265,7 @@ export interface FileRoutesById {
   '/_app/publish': typeof AppPublishRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
+  '/dev/carousel-editor': typeof DevCarouselEditorRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -288,6 +297,7 @@ export interface FileRouteTypes {
     | '/publish'
     | '/login'
     | '/signup'
+    | '/dev/carousel-editor'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -316,6 +326,7 @@ export interface FileRouteTypes {
     | '/publish'
     | '/login'
     | '/signup'
+    | '/dev/carousel-editor'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -347,6 +358,7 @@ export interface FileRouteTypes {
     | '/_app/publish'
     | '/_guest/login'
     | '/_guest/signup'
+    | '/dev/carousel-editor'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -375,6 +387,7 @@ export interface RootRouteChildren {
   GuestRoute: typeof GuestRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  DevCarouselEditorRoute: typeof DevCarouselEditorRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
@@ -457,6 +470,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/signup'
       preLoaderRoute: typeof GuestSignupRouteImport
       parentRoute: typeof GuestRoute
+    }
+    '/dev/carousel-editor': {
+      id: '/dev/carousel-editor'
+      path: '/dev/carousel-editor'
+      fullPath: '/dev/carousel-editor'
+      preLoaderRoute: typeof DevCarouselEditorRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/onboarding/': {
       id: '/onboarding/'
@@ -684,6 +704,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuestRoute: GuestRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  DevCarouselEditorRoute: DevCarouselEditorRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,

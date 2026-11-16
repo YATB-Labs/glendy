@@ -1,0 +1,1216 @@
+// Throwaway clickable prototype of the carousel editor (docs/design/carousel-editor.md). Fixture data, nothing saves.
+// Every change goes through `dispatch(ops)`, the same batch shape applyCarouselOps takes, and the Ops panel shows
+// the JSON a headless client would send for the same action.
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { CARD, GlendyMark, INPUT, SELECT, TEXTAREA, buttonClass } from '#/components/ui'
+import { duration } from '#/components/carousel'
+import {
+  ASPECTS,
+  ASPECT_RATIO,
+  EXPORT_SIZE,
+  FONTS,
+  applyAll,
+  cloneSlide,
+  newId,
+  shapeLayer,
+  textLayer,
+  type Box,
+  type CarouselDoc,
+  type Crop,
+  type Layer,
+  type Op,
+  type OpError,
+  type Slide,
+  type TextLayer,
+} from './doc'
+import { DRAFT, DURATION_MS, TRANSCRIPT, VIDEO_ASPECT, VIDEO_URL } from './fixture'
+
+export type Screen = 'editor' | 'generating' | 'failed' | 'export'
+
+// Layer colors are the creator's content, not UI styling, so they are values in the document.
+const SWATCHES = ['#ffffff', '#18181b', '#548cff', '#facc15', '#f472b6', '#22c55e']
+const SNAP = 0.015
+const SAFE = 0.06
+
+const OP_ERROR_COPY: Record<OpError, string> = {
+  slide_not_found: 'That slide is gone. Someone else may have removed it.',
+  layer_not_found: 'That layer is gone. Someone else may have removed it.',
+  last_slide: 'A carousel needs at least one slide.',
+  too_many_slides: 'Instagram takes up to 20 slides, so that is the limit.',
+  id_taken: 'That change was already made.',
+}
+
+type Logged = { revision: number; actor: 'you'; ops: Op[] }
+
+export function CarouselEditorPrototype({ screen, onScreen }: { screen: Screen; onScreen: (s: Screen) => void }) {
+  const [doc, setDoc] = useState<CarouselDoc>(DRAFT)
+  const [undoStack, setUndo] = useState<Op[][]>([])
+  const [redoStack, setRedo] = useState<Op[][]>([])
+  const [log, setLog] = useState<Logged[]>([])
+  const [slideId, setSlideId] = useState(DRAFT.slides[0].id)
+  const [layerId, setLayerId] = useState<string | null>(null)
+  const [scrubMs, setScrubMs] = useState<number | null>(null)
+  const [adjusting, setAdjusting] = useState(false)
+  const [scriptView, setScriptView] = useState(false)
+  const [showOps, setShowOps] = useState(false)
+  const [showKeys, setShowKeys] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
+  const layer = slide.layers.find((l) => l.id === layerId) ?? null
+
+  function run(ops: Op[], into: 'undo' | 'redo' | 'fresh') {
+    const result = applyAll(doc, ops)
+    if (!result.ok) {
+      setNotice(OP_ERROR_COPY[result.error])
+      return false
+    }
+    setDoc(result.doc)
+    setNotice(null)
+    setLog((l) => [{ revision: (l[0]?.revision ?? 7) + 1, actor: 'you' as const, ops }, ...l].slice(0, 30))
+    if (into === 'redo') setRedo((r) => [...r, result.inverse])
+    else {
+      setUndo((u) => [...u, result.inverse])
+      if (into === 'fresh') setRedo([])
+    }
+    return true
+  }
+  const dispatch = (...ops: Op[]) => run(ops, 'fresh')
+  const undo = () => {
+    const last = undoStack.at(-1)
+    if (!last) return
+    setUndo((u) => u.slice(0, -1))
+    run(last, 'redo')
+  }
+  const redo = () => {
+    const last = redoStack.at(-1)
+    if (!last) return
+    setRedo((r) => r.slice(0, -1))
+    run(last, 'undo')
+  }
+
+  const selectSlide = (id: string) => {
+    setSlideId(id)
+    setLayerId(null)
+    setAdjusting(false)
+  }
+  const slideIndex = doc.slides.findIndex((s) => s.id === slide.id)
+
+  function addSlide() {
+    const fresh: Slide = { id: newId('sl'), frame: { timeMs: slide.frame.timeMs, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [textLayer()] }
+    if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
+  }
+  function duplicateSlide(target: Slide) {
+    const copy = cloneSlide(target)
+    if (dispatch({ op: 'slide.add', after: target.id, slide: copy })) selectSlide(copy.id)
+  }
+  function removeSlide(target: Slide) {
+    const i = doc.slides.findIndex((s) => s.id === target.id)
+    const next = doc.slides[i + 1] ?? doc.slides[i - 1]
+    if (dispatch({ op: 'slide.remove', slideId: target.id }) && next) selectSlide(next.id)
+  }
+  function addLayer(next: Layer) {
+    if (dispatch({ op: 'layer.add', slideId: slide.id, layer: next })) setLayerId(next.id)
+  }
+  const updateLayer = (patch: Partial<Layer>, target = layer) =>
+    target && dispatch({ op: 'layer.update', slideId: slide.id, layerId: target.id, patch })
+
+  const commitFrame = (timeMs: number) => {
+    setScrubMs(null)
+    if (timeMs !== slide.frame.timeMs) dispatch({ op: 'slide.setFrame', slideId: slide.id, timeMs })
+  }
+
+  // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
+  function onKey(e: KeyboardEvent) {
+    const target = e.target as HTMLElement
+    if (target.closest('input, textarea, select, [contenteditable="true"]') || screen !== 'editor') return
+    const mod = e.metaKey || e.ctrlKey
+    const nudge = e.shiftKey ? 0.05 : 0.005
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault()
+      if (e.shiftKey) redo()
+      else undo()
+    } else if (mod && e.key.toLowerCase() === 'd') {
+      e.preventDefault()
+      if (layer) addLayer({ ...layer, id: newId('ly'), box: { ...layer.box, x: layer.box.x + 0.03, y: layer.box.y + 0.03 } })
+      else duplicateSlide(slide)
+    } else if (mod && (e.key === ']' || e.key === '[')) {
+      e.preventDefault()
+      if (!layer) return
+      const at = slide.layers.indexOf(layer)
+      dispatch({ op: 'layer.move', slideId: slide.id, layerId: layer.id, toIndex: e.key === ']' ? at + 1 : Math.max(0, at - 1) })
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (layer) {
+        dispatch({ op: 'layer.remove', slideId: slide.id, layerId: layer.id })
+        setLayerId(null)
+      }
+    } else if (e.key === 'Escape') {
+      setLayerId(null)
+      setAdjusting(false)
+      setShowKeys(false)
+    } else if (layer && e.key.startsWith('Arrow')) {
+      e.preventDefault()
+      const dx = e.key === 'ArrowLeft' ? -nudge : e.key === 'ArrowRight' ? nudge : 0
+      const dy = e.key === 'ArrowUp' ? -nudge : e.key === 'ArrowDown' ? nudge : 0
+      updateLayer({ box: { ...layer.box, x: layer.box.x + dx, y: layer.box.y + dy } })
+    } else if (!layer && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.altKey) {
+      e.preventDefault()
+      dispatch({ op: 'slide.move', slideId: slide.id, toIndex: slideIndex + (e.key === 'ArrowDown' ? 1 : -1) })
+    } else if (!layer && (e.key === 'PageDown' || e.key === 'PageUp')) {
+      const next = doc.slides[slideIndex + (e.key === 'PageDown' ? 1 : -1)]
+      if (next) selectSlide(next.id)
+    } else if (e.key === 't' && !mod) {
+      addLayer(textLayer())
+    } else if (e.key === '?') {
+      setShowKeys((v) => !v)
+    }
+  }
+  // Resubscribes every render so the handler always sees the current doc. Fine for a prototype.
+  useEffect(() => {
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-white lg:h-dvh lg:overflow-hidden">
+      <DevBar screen={screen} onScreen={onScreen} showOps={showOps} onShowOps={() => setShowOps((v) => !v)} />
+      <TopBar
+        doc={doc}
+        busy={screen === 'generating' || screen === 'failed'}
+        canUndo={undoStack.length > 0}
+        canRedo={redoStack.length > 0}
+        onUndo={undo}
+        onRedo={redo}
+        onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })}
+        onAspect={(aspect) => dispatch({ op: 'doc.setAspect', aspect })}
+        scriptView={scriptView}
+        onScriptView={() => setScriptView((v) => !v)}
+        onExport={() => onScreen('export')}
+      />
+      {screen === 'generating' || screen === 'failed' ? (
+        <Pending failed={screen === 'failed'} onRetry={() => onScreen('generating')} />
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[12rem_minmax(0,1fr)_20rem]">
+          <SlideStrip
+            doc={doc}
+            selected={slide.id}
+            onSelect={selectSlide}
+            onAdd={addSlide}
+            onDuplicate={duplicateSlide}
+            onRemove={removeSlide}
+            onMove={(id, toIndex) => dispatch({ op: 'slide.move', slideId: id, toIndex })}
+          />
+          <section aria-label="Canvas" className="order-1 lg:order-none flex min-h-0 min-w-0 flex-col items-center gap-4 bg-zinc-50 px-4 py-5 lg:overflow-y-auto lg:px-8">
+            {scriptView ? (
+              <ScriptView doc={doc} onSelect={(id) => (selectSlide(id), setScriptView(false))} onText={(s, l, text) => dispatch({ op: 'layer.update', slideId: s, layerId: l, patch: { text } })} />
+            ) : (
+              <>
+                <CanvasTools
+                  adjusting={adjusting}
+                  onText={() => addLayer(textLayer())}
+                  onShape={(shape) => addLayer(shapeLayer(shape))}
+                  onAdjust={() => (setAdjusting((v) => !v), setLayerId(null))}
+                  onKeys={() => setShowKeys(true)}
+                />
+                <Canvas
+                  slide={slide}
+                  aspect={doc.aspect}
+                  timeMs={scrubMs ?? slide.frame.timeMs}
+                  selected={layerId}
+                  adjusting={adjusting}
+                  onSelect={setLayerId}
+                  onBox={(target, patch) => updateLayer(patch, target)}
+                  onText={(target, text) => target.type === 'text' && text !== target.text && updateLayer({ text }, target)}
+                  onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
+                />
+                {notice && (
+                  <p role="alert" className="rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800">
+                    {notice}
+                  </p>
+                )}
+                <FrameTimeline doc={doc} slide={slide} scrubMs={scrubMs} onScrub={setScrubMs} onCommit={commitFrame} onPick={selectSlide} />
+              </>
+            )}
+          </section>
+          <Inspector
+            doc={doc}
+            slide={slide}
+            index={slideIndex}
+            layer={layer}
+            onUpdate={(patch) => updateLayer(patch)}
+            onApplyToAll={() => {
+              if (layer?.type !== 'text' || !layer.role) return
+              const { font, size, weight, color, background, align } = layer
+              const ops: Op[] = doc.slides.flatMap((s) =>
+                s.layers
+                  .filter((l) => l.type === 'text' && l.role === layer.role && l.id !== layer.id)
+                  .map((l) => ({ op: 'layer.update' as const, slideId: s.id, layerId: l.id, patch: { font, size, weight, color, background, align } })),
+              )
+              if (ops.length) dispatch(...ops)
+            }}
+            onOrder={(toIndex) => layer && dispatch({ op: 'layer.move', slideId: slide.id, layerId: layer.id, toIndex })}
+            onRemoveLayer={() => {
+              if (!layer) return
+              dispatch({ op: 'layer.remove', slideId: slide.id, layerId: layer.id })
+              setLayerId(null)
+            }}
+            onFrame={(timeMs) => dispatch({ op: 'slide.setFrame', slideId: slide.id, timeMs })}
+            onZoom={(zoom) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop: { ...slide.frame.crop, zoom } })}
+            onDuplicate={() => duplicateSlide(slide)}
+            onRemove={() => removeSlide(slide)}
+            onSelectLayer={setLayerId}
+          />
+        </div>
+      )}
+      {screen === 'export' && <ExportDialog doc={doc} onCaption={(caption) => caption !== doc.caption && dispatch({ op: 'doc.setCaption', caption })} onClose={() => onScreen('editor')} />}
+      {showOps && <OpsPanel log={log} onClose={() => setShowOps(false)} />}
+      {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
+    </div>
+  )
+}
+
+function DevBar({ screen, onScreen, showOps, onShowOps }: { screen: Screen; onScreen: (s: Screen) => void; showOps: boolean; onShowOps: () => void }) {
+  const states: [Screen, string][] = [
+    ['generating', 'Writing slides'],
+    ['failed', "Couldn't make slides"],
+    ['editor', 'Editor'],
+    ['export', 'Export'],
+  ]
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
+      <span className="font-semibold">Prototype</span>
+      <span>Fixture data. Nothing saves.</span>
+      <span className="mx-1 h-4 w-px bg-amber-200" />
+      {states.map(([s, label]) => (
+        <button key={s} type="button" aria-pressed={screen === s} onClick={() => onScreen(s)} className="rounded-full px-2.5 py-1 font-medium hover:bg-amber-100 aria-pressed:bg-amber-200">
+          {label}
+        </button>
+      ))}
+      <button type="button" aria-pressed={showOps} onClick={onShowOps} className="ml-auto rounded-full px-2.5 py-1 font-medium hover:bg-amber-100 aria-pressed:bg-amber-200">
+        Ops log
+      </button>
+    </div>
+  )
+}
+
+type TopBarProps = {
+  doc: CarouselDoc
+  busy: boolean
+  canUndo: boolean
+  canRedo: boolean
+  onUndo: () => void
+  onRedo: () => void
+  onTitle: (title: string) => void
+  onAspect: (aspect: CarouselDoc['aspect']) => void
+  scriptView: boolean
+  onScriptView: () => void
+  onExport: () => void
+}
+
+function TopBar({ doc, busy, canUndo, canRedo, onUndo, onRedo, onTitle, onAspect, scriptView, onScriptView, onExport }: TopBarProps) {
+  return (
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-100 px-4 py-3">
+      <a href="#back" className="text-sm font-medium text-brand-700 hover:underline">
+        ← Video to carousel
+      </a>
+      <input
+        aria-label="Carousel title"
+        defaultValue={doc.title}
+        key={doc.title}
+        onBlur={(e) => onTitle(e.currentTarget.value.trim() || doc.title)}
+        className="h-9 min-w-0 flex-1 rounded-full border border-transparent px-3 text-base font-semibold hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none sm:max-w-72"
+      />
+      <span className="hidden text-xs text-zinc-500 sm:inline">{busy ? 'Draft' : 'Saved'}</span>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        <button type="button" onClick={onUndo} disabled={!canUndo || busy} className={buttonClass('secondary', 'sm')} title="Undo (⌘Z)">
+          Undo
+        </button>
+        <button type="button" onClick={onRedo} disabled={!canRedo || busy} className={buttonClass('secondary', 'sm')} title="Redo (⇧⌘Z)">
+          Redo
+        </button>
+        <div role="radiogroup" aria-label="Slide shape" className="flex rounded-full bg-zinc-100 p-1">
+          {ASPECTS.map((a) => (
+            <button
+              key={a}
+              type="button"
+              role="radio"
+              aria-checked={doc.aspect === a}
+              disabled={busy}
+              onClick={() => onAspect(a)}
+              className="h-9 rounded-full px-3 text-sm font-medium text-zinc-600 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm sm:h-7"
+            >
+              {a}
+            </button>
+          ))}
+        </div>
+        <button type="button" aria-pressed={scriptView} onClick={onScriptView} disabled={busy} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
+          Script
+        </button>
+        <button type="button" onClick={onExport} disabled={busy} className={buttonClass('primary', 'sm')}>
+          Export
+        </button>
+      </div>
+    </header>
+  )
+}
+
+function Pending({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const steps = ['Reading what you said', 'Writing a script, one line per slide', 'Picking the frame for each line']
+  return (
+    <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[12rem_minmax(0,1fr)_20rem]">
+      <ul aria-hidden className="order-2 lg:order-none flex gap-3 overflow-hidden border-zinc-100 p-4 lg:flex-col lg:border-r">
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i} className={`aspect-[4/5] w-24 shrink-0 rounded-2xl bg-zinc-100 lg:w-full ${failed ? '' : 'motion-safe:animate-pulse'}`} />
+        ))}
+      </ul>
+      <div className="order-1 lg:order-none flex items-center justify-center bg-zinc-50 p-6">
+        {failed ? (
+          <div className={`max-w-md p-6 sm:p-8 ${CARD}`}>
+            <h1 className="text-xl font-semibold tracking-tight">Glendy couldn't write your slides</h1>
+            <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+              The script writer didn't answer in time. Your video is still prepped, so trying again takes about a minute.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button type="button" onClick={onRetry} className={buttonClass('primary')}>
+                Try again
+              </button>
+              <a href="#video" className={buttonClass('secondary')}>
+                Back to your video
+              </a>
+            </div>
+            <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>
+          </div>
+        ) : (
+          <div className={`max-w-md p-6 sm:p-8 ${CARD}`}>
+            <div className="flex items-center gap-4">
+              <GlendyMark size={56} className="motion-safe:animate-bob" />
+              <div>
+                <h1 className="text-xl font-semibold tracking-tight">Glendy's writing your slides</h1>
+                <p className="mt-0.5 text-sm text-zinc-600">A week in the Bay · TikTok · 0:17</p>
+              </div>
+            </div>
+            <ol aria-label="Progress" className="mt-6 space-y-3">
+              {steps.map((label, i) => (
+                <li key={label} aria-current={i === 1 ? 'step' : undefined} className={`flex items-center gap-3 text-sm ${i === 1 ? 'font-semibold' : i < 1 ? 'text-zinc-600' : 'text-zinc-500'}`}>
+                  <span aria-hidden className={`flex size-6 items-center justify-center rounded-full text-xs ${i < 1 ? 'bg-emerald-50 text-emerald-800' : i === 1 ? 'bg-brand-600 text-white' : 'bg-zinc-100'}`}>
+                    {i < 1 ? '✓' : i === 1 ? '•' : ''}
+                  </span>
+                  {label}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-6 text-sm text-zinc-600">About a minute. You can leave this page.</p>
+          </div>
+        )}
+      </div>
+      <div className="hidden border-l border-zinc-100 lg:block" />
+    </div>
+  )
+}
+
+type StripProps = {
+  doc: CarouselDoc
+  selected: string
+  onSelect: (id: string) => void
+  onAdd: () => void
+  onDuplicate: (s: Slide) => void
+  onRemove: (s: Slide) => void
+  onMove: (id: string, toIndex: number) => void
+}
+
+function SlideStrip({ doc, selected, onSelect, onAdd, onDuplicate, onRemove, onMove }: StripProps) {
+  const [dragging, setDragging] = useState<string | null>(null)
+  return (
+    <nav aria-label="Slides" className="order-2 lg:order-none border-t border-zinc-100 lg:overflow-y-auto lg:border-t-0 lg:border-r">
+      <ol className="flex gap-3 overflow-x-auto p-4 lg:flex-col">
+        {doc.slides.map((s, i) => (
+          <li
+            key={s.id}
+            draggable
+            onDragStart={() => setDragging(s.id)}
+            onDragEnd={() => setDragging(null)}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={() => dragging && dragging !== s.id && onMove(dragging, i)}
+            className={`group relative flex w-28 shrink-0 items-start gap-2 lg:w-full ${dragging === s.id ? 'opacity-40' : ''}`}
+          >
+            <span aria-hidden className="w-4 shrink-0 pt-1 text-right text-xs font-semibold text-zinc-500 tabular-nums">
+              {i + 1}
+            </span>
+            <button
+              type="button"
+              aria-current={s.id === selected ? 'true' : undefined}
+              aria-label={`Slide ${i + 1}`}
+              onClick={() => onSelect(s.id)}
+              className="block w-full rounded-2xl ring-offset-2 outline-none hover:ring-2 hover:ring-zinc-200 focus-visible:ring-2 focus-visible:ring-brand-500 aria-[current=true]:ring-2 aria-[current=true]:ring-brand-500"
+            >
+              <SlideThumb slide={s} aspect={doc.aspect} />
+            </button>
+            <div className="absolute top-1 right-1 hidden gap-1 group-focus-within:flex group-hover:flex">
+              <MiniButton label={`Duplicate slide ${i + 1}`} onClick={() => onDuplicate(s)}>
+                ⧉
+              </MiniButton>
+              <MiniButton label={`Delete slide ${i + 1}`} onClick={() => onRemove(s)}>
+                ×
+              </MiniButton>
+            </div>
+          </li>
+        ))}
+        <li className="w-28 shrink-0 pl-6 lg:w-full">
+          <button
+            type="button"
+            onClick={onAdd}
+            className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-zinc-200 text-sm font-medium text-zinc-600 hover:border-brand-500 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            <span aria-hidden className="text-xl">
+              +
+            </span>
+            Add slide
+          </button>
+        </li>
+      </ol>
+    </nav>
+  )
+}
+
+function MiniButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="flex size-7 items-center justify-center rounded-full bg-white/95 text-sm text-zinc-700 shadow-sm hover:bg-white">
+      {children}
+    </button>
+  )
+}
+
+/** Measures an element, so a slide renders at any size from the same document. */
+function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    if (!ref.current) return
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }))
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, size] as const
+}
+
+function SlideThumb({ slide, aspect }: { slide: Slide; aspect: CarouselDoc['aspect'] }) {
+  const [ref, { width }] = useSize<HTMLDivElement>()
+  return (
+    <div ref={ref} className="overflow-hidden rounded-2xl" style={{ aspectRatio: ASPECT_RATIO[aspect] }}>
+      {width > 0 && <SlideView slide={slide} width={width} height={width / ASPECT_RATIO[aspect]} timeMs={slide.frame.timeMs} />}
+    </div>
+  )
+}
+
+/** The frame from the source video, cropped to cover the slide. The real build shows the extracted JPEG and plays the video only while scrubbing. */
+function Frame({ timeMs, crop, width, height }: { timeMs: number; crop: Crop; width: number; height: number }) {
+  const video = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    const seek = () => (v.currentTime = timeMs / 1000)
+    if (v.readyState >= 1) seek()
+    else v.addEventListener('loadedmetadata', seek, { once: true })
+  }, [timeMs])
+  const baseW = Math.max(width, height * VIDEO_ASPECT)
+  const w = baseW * crop.zoom
+  const h = (baseW / VIDEO_ASPECT) * crop.zoom
+  const left = Math.min(0, Math.max(width - w, width / 2 - crop.cx * w))
+  const top = Math.min(0, Math.max(height - h, height / 2 - crop.cy * h))
+  return <video ref={video} src={VIDEO_URL} muted playsInline preload="auto" aria-hidden className="absolute max-w-none" style={{ width: w, height: h, left, top }} />
+}
+
+function LayerView({ layer, width }: { layer: Layer; width: number }) {
+  if (layer.type === 'shape') {
+    return <div className="size-full" style={{ background: layer.fill, borderRadius: layer.shape === 'ellipse' ? '50%' : width * 0.03 }} />
+  }
+  return <TextContent layer={layer} width={width} />
+}
+
+function TextContent({ layer, width, editing, onDone }: { layer: TextLayer; width: number; editing?: boolean; onDone?: (text: string) => void }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!editing || !ref.current) return
+    ref.current.focus()
+    document.getSelection()?.selectAllChildren(ref.current)
+  }, [editing])
+  const px = layer.size * width
+  return (
+    <div style={{ textAlign: layer.align, fontFamily: `'${layer.font}', ui-sans-serif, system-ui`, fontSize: px, fontWeight: layer.weight, lineHeight: 1.35, color: layer.color }}>
+      <span
+        ref={ref}
+        contentEditable={editing ? 'true' : undefined}
+        suppressContentEditableWarning
+        onBlur={(e) => onDone?.(e.currentTarget.innerText.trim())}
+        onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+        className="outline-none"
+        style={
+          layer.background
+            ? { background: layer.background, padding: `${px * 0.12}px ${px * 0.32}px`, borderRadius: px * 0.45, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }
+            : { textShadow: '0 1px 2px rgb(0 0 0 / 0.35)' }
+        }
+      >
+        {layer.text}
+      </span>
+    </div>
+  )
+}
+
+/** One slide, drawn from the document at any size. The editor canvas, the strip and the export preview all use it. */
+function SlideView({ slide, width, height, timeMs }: { slide: Slide; width: number; height: number; timeMs: number }) {
+  return (
+    <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
+      <Frame timeMs={timeMs} crop={slide.frame.crop} width={width} height={height} />
+      {slide.layers.map((l) => (
+        <div key={l.id} className="absolute" style={{ left: l.box.x * width, top: l.box.y * height, width: l.box.w * width, height: l.type === 'shape' ? l.box.h * height : undefined, opacity: l.opacity }}>
+          <LayerView layer={l} width={width} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function CanvasTools({ adjusting, onText, onShape, onAdjust, onKeys }: { adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }) {
+  const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
+  return (
+    <div role="toolbar" aria-label="Add to slide" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
+      <button type="button" onClick={onText} className={tool} title="Add text (T)">
+        Text
+      </button>
+      <button type="button" onClick={() => onShape('rect')} className={tool}>
+        Box
+      </button>
+      <button type="button" onClick={() => onShape('ellipse')} className={tool}>
+        Circle
+      </button>
+      <span className="mx-1 h-5 w-px bg-zinc-200" />
+      <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={tool}>
+        Adjust photo
+      </button>
+      <button type="button" onClick={onKeys} className={`${tool} hidden sm:block`} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+        ?
+      </button>
+    </div>
+  )
+}
+
+type CanvasProps = {
+  slide: Slide
+  aspect: CarouselDoc['aspect']
+  timeMs: number
+  selected: string | null
+  adjusting: boolean
+  onSelect: (id: string | null) => void
+  onBox: (layer: Layer, patch: Partial<Layer>) => void
+  onText: (layer: Layer, text: string) => void
+  onCrop: (crop: Crop) => void
+}
+
+type Drag = { id: string; mode: 'move' | 'width' | 'scale'; startX: number; startY: number; box: Box; size: number; heightFrac: number }
+
+/** The editable slide: select, drag with snapping guides, resize, double-click to type, and pan the photo. */
+function Canvas({ slide, aspect, timeMs, selected, adjusting, onSelect, onBox, onText, onCrop }: CanvasProps) {
+  const [frameRef, available] = useSize<HTMLDivElement>()
+  const ratio = ASPECT_RATIO[aspect]
+  // Fits the canvas area on desktop; on phones the area has no fixed height, so width decides.
+  const width = Math.floor(Math.min(available.width, available.height > 120 ? available.height * ratio : Infinity))
+  const height = width / ratio
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const [preview, setPreview] = useState<{ id: string; box: Box; size?: number } | null>(null)
+  const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
+  const [editing, setEditing] = useState<string | null>(null)
+  const [pan, setPan] = useState<{ startX: number; startY: number; crop: Crop } | null>(null)
+  const [cropPreview, setCropPreview] = useState<Crop | null>(null)
+
+  function start(e: ReactPointerEvent, layer: Layer, mode: Drag['mode']) {
+    if (editing === layer.id) return
+    e.stopPropagation()
+    onSelect(layer.id)
+    const el = (e.currentTarget as HTMLElement).closest('[data-layer]') as HTMLElement
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    setDrag({ id: layer.id, mode, startX: e.clientX, startY: e.clientY, box: layer.box, size: layer.type === 'text' ? layer.size : 0, heightFrac: el.offsetHeight / height })
+  }
+
+  function moveDrag(e: ReactPointerEvent) {
+    if (!drag) return
+    const dx = (e.clientX - drag.startX) / width
+    const dy = (e.clientY - drag.startY) / height
+    if (drag.mode === 'width') return setPreview({ id: drag.id, box: { ...drag.box, w: Math.max(0.1, drag.box.w + dx) } })
+    if (drag.mode === 'scale') {
+      const k = Math.max(0.2, (drag.box.w + dx) / drag.box.w)
+      return setPreview({ id: drag.id, box: { ...drag.box, w: drag.box.w * k, h: drag.box.h * k }, size: drag.size * k })
+    }
+    let x = drag.box.x + dx
+    let y = drag.box.y + dy
+    const gx: number[] = []
+    const gy: number[] = []
+    // Snap the layer's edges and center to the slide's center, edges and safe margin.
+    for (const target of [SAFE, 0.5, 1 - SAFE]) {
+      for (const [edge, offset] of [[x, 0], [x + drag.box.w / 2, drag.box.w / 2], [x + drag.box.w, drag.box.w]] as const) {
+        if (Math.abs(edge - target) < SNAP && !gx.length) {
+          x = target - offset
+          gx.push(target)
+        }
+      }
+      const h = drag.heightFrac
+      for (const [edge, offset] of [[y, 0], [y + h / 2, h / 2], [y + h, h]] as const) {
+        if (Math.abs(edge - target) < SNAP && !gy.length) {
+          y = target - offset
+          gy.push(target)
+        }
+      }
+    }
+    setGuides({ x: gx, y: gy })
+    setPreview({ id: drag.id, box: { ...drag.box, x, y } })
+  }
+
+  function endDrag() {
+    const layer = slide.layers.find((l) => l.id === drag?.id)
+    if (layer && preview) {
+      // Geometry is stored to 4 decimals, about 0.1 px at 1080 wide.
+      const box = Object.fromEntries(Object.entries(preview.box).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4])) as Box
+      onBox(layer, preview.size && layer.type === 'text' ? { box, size: Math.round(preview.size * 1e4) / 1e4 } : { box })
+    }
+    setDrag(null)
+    setPreview(null)
+    setGuides({ x: [], y: [] })
+  }
+
+  const crop = cropPreview ?? slide.frame.crop
+  return (
+    <div ref={frameRef} className="flex min-h-0 w-full justify-center lg:flex-1">
+      {width > 0 && (
+        <div
+          className={`relative shadow-soft select-none ${adjusting ? 'cursor-grab ring-2 ring-brand-500' : ''}`}
+          style={{ width, height, borderRadius: 18, overflow: 'hidden' }}
+          onPointerDown={(e) => {
+            onSelect(null)
+            setEditing(null)
+            if (!adjusting) return
+            e.currentTarget.setPointerCapture(e.pointerId)
+            setPan({ startX: e.clientX, startY: e.clientY, crop: slide.frame.crop })
+          }}
+          onPointerMove={(e) => {
+            if (drag) return moveDrag(e)
+            if (!pan) return
+            const scale = pan.crop.zoom * Math.max(1, (height * VIDEO_ASPECT) / width)
+            setCropPreview({ ...pan.crop, cx: clamp(pan.crop.cx - (e.clientX - pan.startX) / (width * scale)), cy: clamp(pan.crop.cy - (e.clientY - pan.startY) / (height * scale)) })
+          }}
+          onPointerUp={() => {
+            if (drag) return endDrag()
+            if (pan && cropPreview) onCrop(cropPreview)
+            setPan(null)
+            setCropPreview(null)
+          }}
+        >
+          <SlideView slide={{ ...slide, frame: { ...slide.frame, crop }, layers: [] }} width={width} height={height} timeMs={timeMs} />
+          {slide.layers.map((l) => {
+            const box = preview?.id === l.id ? preview.box : l.box
+            const shown = preview?.id === l.id && preview.size && l.type === 'text' ? { ...l, size: preview.size } : l
+            const isSelected = selected === l.id
+            return (
+              <div
+                key={l.id}
+                data-layer
+                role="button"
+                tabIndex={adjusting ? -1 : 0}
+                aria-label={l.type === 'text' ? `Text: ${l.text}` : `${l.shape === 'rect' ? 'Box' : 'Circle'} shape`}
+                aria-pressed={isSelected}
+                onFocus={() => onSelect(l.id)}
+                onPointerDown={(e) => start(e, l, 'move')}
+                onDoubleClick={() => l.type === 'text' && setEditing(l.id)}
+                onKeyDown={(e) => e.key === 'Enter' && l.type === 'text' && editing !== l.id && (e.preventDefault(), setEditing(l.id))}
+                className={`absolute touch-none outline-none ${adjusting ? 'pointer-events-none' : 'cursor-move'} ${isSelected ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-500/60'}`}
+                style={{ left: box.x * width, top: box.y * height, width: box.w * width, height: l.type === 'shape' ? box.h * height : undefined, opacity: l.opacity, borderRadius: 6 }}
+              >
+                {shown.type === 'text' ? (
+                  <TextContent
+                    layer={shown}
+                    width={width}
+                    editing={editing === l.id}
+                    onDone={(text) => {
+                      setEditing(null)
+                      onText(l, text)
+                    }}
+                  />
+                ) : (
+                  <LayerView layer={shown} width={width} />
+                )}
+                {isSelected && editing !== l.id && (
+                  <>
+                    {l.type === 'text' && (
+                      <span
+                        aria-hidden
+                        onPointerDown={(e) => start(e, l, 'width')}
+                        className="absolute top-1/2 -right-2 h-6 w-3 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-brand-500 bg-white"
+                      />
+                    )}
+                    <span aria-hidden onPointerDown={(e) => start(e, l, 'scale')} className="absolute -right-2 -bottom-2 size-4 cursor-nwse-resize rounded-full border-2 border-brand-500 bg-white" />
+                  </>
+                )}
+              </div>
+            )
+          })}
+          {guides.x.map((g) => (
+            <span key={`x${g}`} aria-hidden className="pointer-events-none absolute top-0 bottom-0 w-px bg-brand-500" style={{ left: g * width }} />
+          ))}
+          {guides.y.map((g) => (
+            <span key={`y${g}`} aria-hidden className="pointer-events-none absolute right-0 left-0 h-px bg-brand-500" style={{ top: g * height }} />
+          ))}
+          {adjusting && <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-zinc-900/80 px-3 py-1 text-xs font-medium text-white">Drag to move the photo. Zoom in the panel.</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const clamp = (n: number) => Math.min(1, Math.max(0, n))
+
+const segmentAt = (ms: number) => TRANSCRIPT.find((s) => ms >= s.startMs && ms < s.endMs) ?? TRANSCRIPT.at(-1)!
+
+type TimelineProps = { doc: CarouselDoc; slide: Slide; scrubMs: number | null; onScrub: (ms: number) => void; onCommit: (ms: number) => void; onPick: (id: string) => void }
+
+/** The source video as a track: what was said, where every slide's frame sits, and a handle for this slide. */
+function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: TimelineProps) {
+  const track = useRef<HTMLDivElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const timeMs = scrubMs ?? slide.frame.timeMs
+  const at = (clientX: number) => {
+    const r = track.current!.getBoundingClientRect()
+    return Math.round((clamp((clientX - r.left) / r.width) * DURATION_MS) / 100) * 100
+  }
+  const pct = (ms: number) => `${(ms / DURATION_MS) * 100}%`
+  const index = doc.slides.indexOf(slide)
+  return (
+    <section aria-labelledby="frame-heading" className={`w-full max-w-2xl p-4 ${CARD}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="frame-heading" className="text-sm font-semibold">
+          Frame for slide {index + 1} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
+        </h2>
+        <div className="flex gap-1">
+          <button type="button" onClick={() => onCommit(Math.max(0, slide.frame.timeMs - 1000))} className={buttonClass('secondary', 'sm')} aria-label="One second earlier">
+            −1s
+          </button>
+          <button type="button" onClick={() => onCommit(Math.min(DURATION_MS, slide.frame.timeMs + 1000))} className={buttonClass('secondary', 'sm')} aria-label="One second later">
+            +1s
+          </button>
+        </div>
+      </div>
+      <div
+        ref={track}
+        className="relative mt-3 h-14 cursor-pointer touch-none rounded-2xl bg-zinc-100 select-none"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setDragging(true)
+          onScrub(at(e.clientX))
+        }}
+        onPointerMove={(e) => dragging && onScrub(at(e.clientX))}
+        onPointerUp={(e) => {
+          setDragging(false)
+          onCommit(at(e.clientX))
+        }}
+      >
+        {TRANSCRIPT.map((s) => (
+          <span
+            key={s.startMs}
+            aria-hidden
+            className={`absolute inset-y-2 overflow-hidden rounded-xl px-2 py-1 text-[11px] leading-tight ${segmentAt(timeMs) === s ? 'bg-brand-100 text-brand-700' : 'bg-white text-zinc-600'}`}
+            style={{ left: `calc(${pct(s.startMs)} + 2px)`, width: `calc(${pct(s.endMs - s.startMs)} - 4px)` }}
+          >
+            <span className="line-clamp-2">{s.text}</span>
+          </span>
+        ))}
+        {doc.slides.map((s, i) =>
+          s.id === slide.id ? null : (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={`Slide ${i + 1} at ${duration(s.frame.timeMs)}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => onPick(s.id)}
+              className="absolute -bottom-3 flex size-6 -translate-x-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-600 hover:border-brand-500"
+              style={{ left: pct(s.frame.timeMs) }}
+            >
+              {i + 1}
+            </button>
+          ),
+        )}
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label={`Frame for slide ${index + 1}`}
+          aria-valuemin={0}
+          aria-valuemax={DURATION_MS / 1000}
+          aria-valuenow={timeMs / 1000}
+          aria-valuetext={`${duration(timeMs)}: ${segmentAt(timeMs).text}`}
+          onKeyDown={(e) => {
+            const step = e.shiftKey ? 100 : 1000
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              e.stopPropagation()
+              onCommit(Math.min(DURATION_MS, Math.max(0, slide.frame.timeMs + (e.key === 'ArrowLeft' ? -step : step))))
+            }
+          }}
+          className="absolute -top-1.5 -bottom-1.5 w-1.5 -translate-x-1/2 rounded-full bg-brand-600 outline-none focus-visible:ring-4 focus-visible:ring-brand-100"
+          style={{ left: pct(timeMs) }}
+        >
+          <span className="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">{index + 1}</span>
+        </div>
+      </div>
+      <p className="mt-5 text-sm text-zinc-600">
+        <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{segmentAt(timeMs).text}”
+      </p>
+    </section>
+  )
+}
+
+type InspectorProps = {
+  doc: CarouselDoc
+  slide: Slide
+  index: number
+  layer: Layer | null
+  onUpdate: (patch: Partial<Layer>) => void
+  onApplyToAll: () => void
+  onOrder: (toIndex: number) => void
+  onRemoveLayer: () => void
+  onFrame: (timeMs: number) => void
+  onZoom: (zoom: number) => void
+  onDuplicate: () => void
+  onRemove: () => void
+  onSelectLayer: (id: string) => void
+}
+
+function Inspector(props: InspectorProps) {
+  const { slide, index, layer } = props
+  return (
+    <aside aria-label="Inspector" className="order-3 lg:order-none border-t border-zinc-100 lg:border-t-0 p-4 lg:overflow-y-auto lg:border-l">
+      {layer ? <LayerPanel {...props} layer={layer} /> : <SlidePanel {...props} />}
+      <section aria-labelledby="layers-heading" className="mt-6">
+        <h3 id="layers-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+          Layers on slide {index + 1}
+        </h3>
+        <ol className="mt-2 flex flex-col-reverse gap-1">
+          <li className="rounded-xl px-3 py-2 text-sm text-zinc-500">Photo · {duration(slide.frame.timeMs)}</li>
+          {slide.layers.map((l) => (
+            <li key={l.id}>
+              <button
+                type="button"
+                aria-current={l.id === layer?.id ? 'true' : undefined}
+                onClick={() => props.onSelectLayer(l.id)}
+                className="w-full truncate rounded-xl px-3 py-2 text-left text-sm hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
+              >
+                {l.type === 'text' ? `Text · ${l.text}` : l.shape === 'rect' ? 'Box' : 'Circle'}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </aside>
+  )
+}
+
+function SlidePanel({ slide, index, onFrame, onZoom, onDuplicate, onRemove }: InspectorProps) {
+  const near = TRANSCRIPT.filter((s) => s.endMs > slide.frame.timeMs - 4000 && s.startMs < slide.frame.timeMs + 4000)
+  return (
+    <>
+      <h2 className="font-semibold">Slide {index + 1}</h2>
+      <section aria-labelledby="said-heading" className="mt-4">
+        <h3 id="said-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+          What you said around here
+        </h3>
+        <ol className="mt-2 space-y-1">
+          {near.map((s) => {
+            const current = slide.frame.timeMs >= s.startMs && slide.frame.timeMs < s.endMs
+            return (
+              <li key={s.startMs}>
+                <button
+                  type="button"
+                  onClick={() => onFrame(s.startMs + Math.min(800, (s.endMs - s.startMs) / 2))}
+                  aria-current={current ? 'true' : undefined}
+                  className="flex w-full gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=true]:bg-brand-50"
+                >
+                  <span className="w-9 shrink-0 pt-0.5 text-xs font-semibold text-brand-700 tabular-nums">{duration(s.startMs)}</span>
+                  <span className="text-sm leading-relaxed">{s.text}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+        <p className="mt-1 px-2.5 text-xs text-zinc-500">Pick a line to jump this slide's frame to it.</p>
+      </section>
+      <label className="mt-5 block text-sm">
+        <span className="mb-1.5 block font-medium text-zinc-700">Zoom photo</span>
+        <input type="range" min={1} max={3} step={0.05} value={slide.frame.crop.zoom} onChange={(e) => onZoom(Number(e.currentTarget.value))} className="w-full accent-brand-600" />
+      </label>
+      <div className="mt-5 flex gap-2">
+        <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
+          Duplicate slide
+        </button>
+        <button type="button" onClick={onRemove} className={buttonClass('secondary', 'sm')}>
+          Delete slide
+        </button>
+      </div>
+    </>
+  )
+}
+
+function LayerPanel({ slide, layer, onUpdate, onApplyToAll, onOrder, onRemoveLayer }: InspectorProps & { layer: Layer }) {
+  const at = slide.layers.indexOf(layer)
+  return (
+    <>
+      <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : 'Shape'}</h2>
+      {layer.type === 'text' && (
+        <div className="mt-4 space-y-4">
+          <textarea aria-label="Text" key={layer.id + layer.text} defaultValue={layer.text} rows={3} onBlur={(e) => e.currentTarget.value !== layer.text && onUpdate({ text: e.currentTarget.value })} className={TEXTAREA} />
+          <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
+            <label className="text-sm">
+              <span className="mb-1.5 block font-medium text-zinc-700">Font</span>
+              <select value={layer.font} onChange={(e) => onUpdate({ font: e.currentTarget.value as TextLayer['font'] })} className={SELECT}>
+                {FONTS.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1.5 block font-medium text-zinc-700">Size</span>
+              <input type="number" min={12} max={240} value={Math.round(layer.size * 1080)} onChange={(e) => onUpdate({ size: Number(e.currentTarget.value) / 1080 })} className={INPUT} />
+            </label>
+          </div>
+          <Segmented label="Weight" value={String(layer.weight)} options={[['400', 'Regular'], ['700', 'Bold'], ['800', 'Heavy']]} onChange={(v) => onUpdate({ weight: Number(v) as TextLayer['weight'] })} />
+          <Segmented label="Align" value={layer.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(v) => onUpdate({ align: v as TextLayer['align'] })} />
+          <Swatches label="Text color" value={layer.color} onChange={(color) => color && onUpdate({ color })} />
+          <Swatches label="Pill behind text" value={layer.background} onChange={(background) => onUpdate({ background })} allowNone />
+          {layer.role && (
+            <button type="button" onClick={onApplyToAll} className={`w-full ${buttonClass('secondary', 'sm')}`}>
+              Use this style on every {layer.role}
+            </button>
+          )}
+        </div>
+      )}
+      {layer.type === 'shape' && (
+        <div className="mt-4 space-y-4">
+          <Swatches label="Fill" value={layer.fill} onChange={(fill) => fill && onUpdate({ fill })} />
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium text-zinc-700">Opacity</span>
+            <input type="range" min={0.1} max={1} step={0.05} value={layer.opacity} onChange={(e) => onUpdate({ opacity: Number(e.currentTarget.value) })} className="w-full accent-brand-600" />
+          </label>
+        </div>
+      )}
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button type="button" onClick={() => onOrder(at + 1)} disabled={at === slide.layers.length - 1} className={buttonClass('secondary', 'sm')} title="⌘]">
+          Forward
+        </button>
+        <button type="button" onClick={() => onOrder(at - 1)} disabled={at === 0} className={buttonClass('secondary', 'sm')} title="⌘[">
+          Back
+        </button>
+        <button type="button" onClick={onRemoveLayer} className={buttonClass('secondary', 'sm')} title="Delete">
+          Delete
+        </button>
+      </div>
+    </>
+  )
+}
+
+function Segmented({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="text-sm">
+      <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>
+      <div className="flex rounded-full bg-zinc-100 p-1">
+        {options.map(([v, l]) => (
+          <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className="h-9 flex-1 rounded-full text-sm font-medium text-zinc-600 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm">
+            {l}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Swatches({ label, value, onChange, allowNone }: { label: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="text-sm">
+      <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>
+      <div className="flex flex-wrap gap-2">
+        {allowNone && (
+          <button type="button" role="radio" aria-checked={value === null} onClick={() => onChange(null)} className="h-9 rounded-full border border-zinc-200 px-3 text-xs font-medium aria-checked:ring-2 aria-checked:ring-brand-500 aria-checked:ring-offset-2">
+            None
+          </button>
+        )}
+        {SWATCHES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={value === c}
+            aria-label={c}
+            onClick={() => onChange(c)}
+            className="size-9 rounded-full border border-zinc-200 aria-checked:ring-2 aria-checked:ring-brand-500 aria-checked:ring-offset-2"
+            style={{ background: c }}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ScriptView({ doc, onSelect, onText }: { doc: CarouselDoc; onSelect: (id: string) => void; onText: (slideId: string, layerId: string, text: string) => void }) {
+  return (
+    <div className="w-full max-w-2xl">
+      <h2 className="font-semibold">Script</h2>
+      <p className="mt-0.5 text-sm text-zinc-600">Every slide's words in one place. Edits land on the slides.</p>
+      <ol className="mt-4 space-y-3">
+        {doc.slides.map((s, i) => (
+          <li key={s.id} className={`flex gap-4 p-3 ${CARD}`}>
+            <button type="button" onClick={() => onSelect(s.id)} aria-label={`Open slide ${i + 1}`} className="w-20 shrink-0">
+              <SlideThumb slide={s} aspect={doc.aspect} />
+            </button>
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-xs text-zinc-500">
+                <span className="font-semibold text-brand-700 tabular-nums">{duration(s.frame.timeMs)}</span> · “{segmentAt(s.frame.timeMs).text}”
+              </p>
+              {s.layers.map((l) =>
+                l.type === 'text' && l.role ? (
+                  <textarea key={l.id + l.text} aria-label={`Slide ${i + 1} text`} defaultValue={l.text} rows={1} onBlur={(e) => e.currentTarget.value !== l.text && onText(s.id, l.id, e.currentTarget.value)} className={`${TEXTAREA} ${l.role === 'headline' ? 'font-semibold' : ''}`} />
+                ) : null,
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+function ExportDialog({ doc, onCaption, onClose }: { doc: CarouselDoc; onCaption: (caption: string) => void; onClose: () => void }) {
+  const [stage, setStage] = useState<'choose' | 'rendering' | 'done'>('choose')
+  const [w, h] = EXPORT_SIZE[doc.aspect]
+  useEffect(() => {
+    if (stage !== 'rendering') return
+    const timer = setTimeout(() => setStage('done'), 1200)
+    return () => clearTimeout(timer)
+  }, [stage])
+  return (
+    <div className="fixed inset-0 z-20 flex items-end justify-center bg-zinc-900/30 sm:items-center sm:p-6" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="export-heading" className={`max-h-[92dvh] w-full max-w-2xl overflow-y-auto p-6 ${CARD} rounded-b-none sm:rounded-3xl`}>
+        {stage === 'done' ? (
+          <div className="text-center">
+            <GlendyMark size={72} className="mx-auto motion-safe:animate-wiggle" />
+            <h2 id="export-heading" className="mt-3 text-xl font-semibold tracking-tight">
+              Your first carousel is ready
+            </h2>
+            <p className="mt-1 text-sm text-zinc-600">
+              {doc.slides.length} images at {w} × {h}, in order.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <button type="button" className={buttonClass('primary')}>
+                Publish to Instagram
+              </button>
+              <button type="button" className={buttonClass('secondary')}>
+                Download .zip
+              </button>
+              <button type="button" onClick={onClose} className={buttonClass('secondary')}>
+                Keep editing
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="export-heading" className="text-xl font-semibold tracking-tight">
+                  Export {doc.slides.length} slides
+                </h2>
+                <p className="mt-0.5 text-sm text-zinc-600">
+                  {doc.aspect} · {w} × {h} JPEG · {doc.aspect === '9:16' ? 'best for TikTok photo posts' : 'best for Instagram and Facebook'}
+                </p>
+              </div>
+              <button type="button" onClick={onClose} aria-label="Close" className={buttonClass('secondary', 'sm')}>
+                ×
+              </button>
+            </div>
+            <ol className="mt-5 flex gap-2 overflow-x-auto pb-2">
+              {doc.slides.map((s, i) => (
+                <li key={s.id} className="w-24 shrink-0" aria-label={`Slide ${i + 1}`}>
+                  <SlideThumb slide={s} aspect={doc.aspect} />
+                </li>
+              ))}
+            </ol>
+            <label className="mt-4 block text-sm">
+              <span className="mb-1.5 block font-medium text-zinc-700">Post caption</span>
+              <textarea rows={3} defaultValue={doc.caption} onBlur={(e) => onCaption(e.currentTarget.value)} className={TEXTAREA} />
+            </label>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button type="button" onClick={() => setStage('rendering')} disabled={stage === 'rendering'} className={buttonClass('primary')}>
+                {stage === 'rendering' ? 'Drawing your slides…' : 'Export images'}
+              </button>
+              <button type="button" onClick={onClose} className={buttonClass('secondary')}>
+                Cancel
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function OpsPanel({ log, onClose }: { log: Logged[]; onClose: () => void }) {
+  return (
+    <aside aria-label="Ops log" className={`fixed right-4 bottom-4 z-10 max-h-[50dvh] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto p-4 ${CARD}`}>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">applyCarouselOps calls</h2>
+        <button type="button" onClick={onClose} className={buttonClass('secondary', 'sm')}>
+          Close
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-zinc-500">What the editor sends. An MCP client or Glendy's agent sends the same.</p>
+      {log.length === 0 && <p className="mt-3 text-sm text-zinc-600">Make an edit to see its ops.</p>}
+      <ol className="mt-3 space-y-2">
+        {log.map((entry) => (
+          <li key={entry.revision} className="rounded-2xl bg-zinc-50 p-3">
+            <p className="text-xs font-semibold text-zinc-600">
+              revision {entry.revision} · {entry.actor}
+            </p>
+            <pre className="mt-1 overflow-x-auto text-[11px] leading-snug text-zinc-800">{JSON.stringify(entry.ops, (k, v) => (k === 'slide' || k === 'layer' ? { id: v.id, '…': '' } : v), 1)}</pre>
+          </li>
+        ))}
+      </ol>
+    </aside>
+  )
+}
+
+function ShortcutSheet({ onClose }: { onClose: () => void }) {
+  const rows: [string, string][] = [
+    ['T', 'Add text'],
+    ['Enter / double-click', 'Edit the selected text'],
+    ['Arrows (Shift for more)', 'Nudge the selected layer'],
+    ['⌘D', 'Duplicate the layer, or the slide when nothing is selected'],
+    ['⌘] / ⌘[', 'Bring forward / send back'],
+    ['Delete', 'Remove the selected layer'],
+    ['⌘Z / ⇧⌘Z', 'Undo / redo'],
+    ['Page Up / Page Down', 'Previous / next slide'],
+    ['⌥↑ / ⌥↓', 'Move the slide up or down'],
+    ['← / → on the frame handle', 'Frame one second earlier or later (Shift: 0.1 s)'],
+    ['Esc', 'Deselect'],
+  ]
+  return (
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-zinc-900/30 p-6" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="keys-heading" className={`w-full max-w-md p-6 ${CARD}`}>
+        <h2 id="keys-heading" className="font-semibold">
+          Keyboard shortcuts
+        </h2>
+        <dl className="mt-4 space-y-2 text-sm">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4">
+              <dt className="font-medium text-zinc-900">{k}</dt>
+              <dd className="text-right text-zinc-600">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <button type="button" onClick={onClose} className={`mt-5 w-full ${buttonClass('secondary')}`}>
+          Got it
+        </button>
+      </div>
+    </div>
+  )
+}
