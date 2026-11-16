@@ -26,6 +26,8 @@ The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226f
 
 3. Install and start [Docker Desktop](https://docs.docker.com/desktop/) (or another Docker engine). `npm run dev` builds and runs the video-to-carousel ffmpeg container (`containers/media/`) locally. On Apple Silicon the first build runs under emulation and takes several minutes; later starts reuse it.
 
+   Or run `scripts/run-glendy` (also `npm run run-glendy`). It starts OrbStack, creates a fake-server `.dev.vars` if there is none, applies local migrations, starts the fake TikTok, Meta and Apify servers that `.dev.vars` points at, and starts the app. Ctrl-C stops everything it started.
+
 4. Install dependencies, pull your dev keys, and start the app:
 
    ```sh
