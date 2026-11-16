@@ -1,8 +1,8 @@
 // Fixture data for the editor prototype: the Phase 1 test video (scripts/fixtures/talking.mp4, 17 s, each frame
-// shows its second), a transcript shaped like Whisper's segments, a carousel a creator built by hand from it, and
-// the one-slide carousel that "Make a carousel" starts with. The transcript text is made up to fit the clip.
+// shows its second), a transcript shaped like Whisper's segments, and the first draft that generateCarousel would
+// write for it. The transcript text is made up to fit the clip.
 import type { CarouselDoc, Slide, TextLayer } from './doc'
-import { newId, textLayer } from './doc'
+import { textLayer } from './doc'
 
 // Vite serves files under the project root in dev, so the fixture never enters a production bundle.
 export const VIDEO_URL = '/scripts/fixtures/talking.mp4'
@@ -50,4 +50,3 @@ export const DRAFT: CarouselDoc = {
   ],
 }
 
-export const blankDoc = (): CarouselDoc => ({ v: 1, title: 'Untitled carousel', aspect: '4:5', slides: [slide(newId('sl'), 0, [textLayer()])] })

@@ -4,7 +4,7 @@ import { CarouselEditorPrototype } from '#/prototype/carousel-editor/editor'
 
 // Dev-only clickable prototype for docs/design/carousel-editor.md. Production builds answer 404.
 export const Route = createFileRoute('/dev/carousel-editor')({
-  validateSearch: z.object({ screen: z.enum(['editor', 'export']).catch('editor') }),
+  validateSearch: z.object({ screen: z.enum(['editor', 'generating', 'failed', 'export']).catch('editor') }),
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw notFound()
   },
