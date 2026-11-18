@@ -4,13 +4,12 @@ Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video:
 
 Every edit is a typed operation on one document. The editor, a future MCP server and Glendy's built-in agent all send the same operations. So when agentic editing arrives later, an agent can do anything a person can, and a person can undo anything an agent did.
 
-- Design canvas: [Glendy carousel editor](https://claude.ai/artifact/1FQ2ijP162DediygLCYgi1), screenshots of the prototype at desktop and 390px phone sizes.
+- Design canvas: [Glendy carousel editor](https://claude.ai/artifact/1FQ2ijP162DediygLCYgi1), the editor at desktop and 390px phone sizes.
 - Design canvas: [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP), the Photo panel with Remove captions (screens F1 to F6) and the directions it replaced.
-- Clickable prototype: `/dev/carousel-editor` in `npm run dev`. It runs on the Phase 1 test video with fixture data and saves nothing. Production answers 404. See "The prototype" below.
 
 ## Scope
 
-| | v1 (the next build) | Later |
+| | v1 | Later |
 | --- | --- | --- |
 | Draft | Generated from the video when it is prepped (Claude Sonnet 5.5): slides of free-form text, each on a photo cut from the video | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), an agent that checks its own frame picks |
 | Versions | Any number per conversion: **Write another version** and **Duplicate** | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
@@ -148,9 +147,9 @@ Thomas asked for a per-slide scrubber with the transcript alongside. Glendy show
 - **Markers** show every other slide's moment as a numbered circle. Clicking a marker selects that slide.
 - **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
-- **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and every slide's marker. A click on the overview jumps the window there. Videos of 30 seconds or less show whole, as in the prototype.
+- **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and every slide's marker. A click on the overview jumps the window there. Videos of 30 seconds or less show whole.
 - **Fine control:** −1s and +1s buttons. On the focused handle, ← and → step 1 second, and with Shift they step 0.1 second. All of them preview, like dragging.
-- **Storyboard filmstrip (build, not in the prototype):** the track's background shows the storyboard cells, one per second. They already exist, so this costs no new media work.
+- **Storyboard filmstrip:** the track's background shows the storyboard cells, one per second. They already exist, so this costs no new media work.
 - **From the transcript:** the slide panel lists the lines around the slide's moment. Clicking a line previews that line, 0.8 second in or at its middle.
 
 The handle is a real `role="slider"` with `aria-valuetext` set to the time and the line, for example "0:08: One. Ship before you feel ready."
@@ -303,7 +302,7 @@ type Op =
 	| { op: 'doc.setTitle'; title: string }
 ```
 
-`slide.setPhoto` names a photo that must belong to the carousel's conversion, with the `timeMs` its row records. The server checks both and rejects anything else as `invalid_value`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action in the prototype maps to these eleven ops:
+`slide.setPhoto` names a photo that must belong to the carousel's conversion, with the `timeMs` its row records. The server checks both and rejects anything else as `invalid_value`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these eleven ops:
 
 | Person does | Ops |
 | --- | --- |
@@ -465,21 +464,13 @@ brands/{brandId}/carousels/{carouselId}/exports/{exportId}.zip          the down
 
 Photos sit under the conversion because every carousel of that conversion can use them. Deleting a carousel deletes its rows and its export files. Deleting the conversion deletes its photos.
 
-## Tried on a real video
+## Lessons from a real video
 
-On 2026-11-16 the prototype opened a real conversion: an Instagram Reel from @youraveragetechbro, 2:56 long, run through Phase 1 in local dev. The steps were the real Graph API download, the ffmpeg container and Whisper, about 80 seconds in total, with 60 transcript lines. `/dev/carousel-editor?conversion=<id>` loads a ready conversion of the signed-in user. It builds a stand-in draft of one slide per transcript line, spread through the video, in place of the model call.
-
-What worked unchanged:
-- The canvas played the real file through the existing asset route.
-- Each slide sat on its own moment.
-- Dragging slide 1's handle to 2:20 previewed the video there. On 2026-11-18, after the preview change, **Use this moment** logged one `slide.setPhoto`.
-- The phone layout played the same video.
-
-What the real video changed in the design:
+On 2026-11-16 an Instagram Reel from @youraveragetechbro, 2:56 long with 60 transcript lines, went through Phase 1 in local dev and opened in an early version of the editor. Three things it showed shaped the design:
 
 1. **The timeline must window long videos.** At 2:56 with 60 lines, every transcript block is a few pixels wide and shows no words. On a phone the whole track reads as one blank pill. The fix is the 30-second window with an overview bar, in "Pick a frame".
-2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. A headline in the lower third lands on them. **Adjust photo** zoom can crop a caption band out, and **Remove captions** erases them on request (see "The Photo panel").
-3. **Whisper lines are fragments, not slide lines.** One line ends mid-thought ("…which sounds crazy, but by following"). The model has to merge and rewrite lines into short slide text. A raw line at the default size wraps to five lines and covers the face.
+2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. Text in the lower third lands on them. **Adjust photo** zoom can crop a caption band out, and **Remove captions** erases them on request (see "The Photo panel").
+3. **Whisper lines are fragments, not slide lines.** One line ends mid-thought ("…which sounds crazy, but by following"). The model has to merge and rewrite lines into short slide text.
 
 ## Design language
 
@@ -512,30 +503,16 @@ Yorby's `ugc-studio` carousel editor is the closest prior work. Glendy keeps thr
 - **Mixed units.** Yorby stores a normalized center, a percent width and a font size in canvas pixels, so the font size changes meaning when the shape changes. Glendy stores every size as a fraction of the slide's width.
 - **A table column per style property.** Yorby's text blocks are rows, so a new layer type needs a migration. Glendy's layers are a zod union in one document.
 
-## The prototype
-
-`src/prototype/carousel-editor/` and `src/routes/dev.carousel-editor.tsx` are throwaway. The route throws `notFound()` unless `import.meta.env.DEV`, and the video comes from `scripts/fixtures/talking.mp4`, which Vite serves only in dev. Each frame of that video shows its own second, which makes frame changes easy to see.
-
-- The prototype changes the document only through `applyAll(doc, ops)` with the eleven ops above (with `slide.setPhoto` as in the build), including inverses for undo and redo. The **Ops log** button shows the exact batch each gesture sends. That is the claim "a headless client can do what the editor does", made visible.
-- The bar at the top switches between Writing slides, Couldn't write slides, Editor and Export.
-- At 1024px and wider it docks the timeline and the inspector. Narrower, it shows the phone tool bar and sheets.
-- Moving a slide's moment previews it, and **Use this moment** saves it. With no photo store, the prototype draws each photo as the paused video at its `timeMs` and makes up the `photoId`.
-- `?conversion=<id>` opens a ready conversion of the signed-in user instead of the fixture, with a stand-in draft (see "Tried on a real video"). It assumes a vertical video.
-- It leaves out the Photo panel and Remove captions (the canvas shows them), the storyboard filmstrip, the 30-second timeline window, the live region, rotation and the server. The build replaces all of it. The reducer moves to `src/lib/carousel-doc.ts` with the zod schemas above and gets unit tests.
-
 ## Delivery
 
-One job per PR, stacked:
-
-1. This document and the prototype.
-2. `src/lib/carousel-doc.ts` (schemas, reducer, inverses) with unit tests. No UI and no tables.
-3. Tables, `applyCarouselOps`, `undoCarousel`, `redoCarousel`, `getCarousel`, `listCarousels`, with tests for retries, rebases and conflicts.
-4. Photos: the `carousel_photo` table, an ffmpeg container route that cuts several frames per call, and `captureFrame`.
-5. The `CAROUSEL` Workflow and `generateCarousel` on Claude Sonnet 5.5 through AI Gateway, cutting each slide's photo, plus the fifth progress step.
-6. The editor UI on real data: the infinite canvas, the inspector and the timeline with preview and Use this moment on desktop, the tool bar and sheets on phones. It replaces the prototype route.
-7. The renderer route, `exportCarousel` and the Export sheet with the zip download.
-8. Remove captions: `photo_edit`, the `PHOTO_EDIT` Workflow on `openai/gpt-image-2.6-flare`, and the Photo panel.
-9. Later: MCP adapters, then agentic editing and "Ask Glendy".
+1. This document.
+2. `src/lib/carousel-doc.ts`: the schemas, the reducer and its inverses, with unit tests.
+3. The tables, the document operations (`applyCarouselOps`, undo, redo, reads), and photos (`captureFrame` and an ffmpeg route that cuts several frames per call).
+4. The `CAROUSEL` Workflow and `generateCarousel`, plus the fifth progress step.
+5. The editor on real data at `/carousels/$conversionId/$carouselId`.
+6. Export: the render route, `exportCarousel` and the Export sheet.
+7. Remove captions: `photo_edit`, the `PHOTO_EDIT` Workflow and the Photo panel.
+8. Later: MCP adapters, then agentic editing and "Ask Glendy".
 
 ## Decisions
 
