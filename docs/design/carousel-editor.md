@@ -266,7 +266,7 @@ const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspe
 Changes from the Phase 1 sketch, and why:
 
 - **Crop is `{ zoom, cx, cy }`, not a box.** The crop names a zoom and a focus point, so it stays valid when the shape changes. A box would need to be recomputed for every shape.
-- **No `slide.script` or `transcriptRange`.** The words live in the text layers, and the slide's "what you said" comes from the transcript at `frame.timeMs`. Two copies of the script would drift apart the first time someone edited one.
+- **No `slide.script` or `transcriptRange`.** The words live in the text layers, and the slide's "what you said" comes from the transcript at `photo.timeMs`. Two copies of the script would drift apart the first time someone edited one.
 - **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
 - **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
@@ -430,7 +430,7 @@ Revision 1 is the generated draft (`system`, empty ops). The log explains how th
 
 | Table | Columns | Notes |
 | --- | --- | --- |
-| `carousel_photo` | `id`, `conversion_id` fk cascade, `brand_id`, `origin` fk `photo_origin` (`frame`, `edit`; later `upload`, `generated`), `time_ms` null, `from_photo_id` null, `edit` null (`remove_captions`), `r2_key`, `width`, `height`, `created_at` | Unique `(conversion_id, time_ms)` where `origin = 'frame'`, so a moment is cut once. Belongs to the conversion, so versions and duplicates share photos |
+| `carousel_photo` | `id`, `conversion_id` fk cascade, `brand_id`, `origin` fk `photo_origin` (`frame`, `edit`; later `upload`, `generated`), `time_ms` null (an edit copies its source's), `from_photo_id` null, `edit` null (`remove_captions`), `r2_key`, `width`, `height`, `created_at` | Unique `(conversion_id, time_ms)` where `origin = 'frame'`, so a moment is cut once. Belongs to the conversion, so versions and duplicates share photos |
 | `photo_edit` | `id`, `carousel_id` fk cascade, `slide_id`, `source_photo_id`, `edit` (`remove_captions`), `status` fk `photo_edit_status` (`working`, `ready`, `failed`, `cancelled`), `result_photo_id` null, `applied` bool, `error_code`, `model`, `attempt`, `created_at`, `finished_at` | The Workflow instance id is `${id}-${attempt}`. One `working` edit per slide at a time |
 
 ### `carousel_export` and `carousel_export_image`
