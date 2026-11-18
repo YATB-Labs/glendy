@@ -30,6 +30,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
 import { Route as AppCarouselsConversionIdCarouselIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId'
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
@@ -148,6 +149,12 @@ const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
   path: '/api/auth/tiktok',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RenderCarouselsCarouselIdRoute =
+  RenderCarouselsCarouselIdRouteImport.update({
+    id: '/render/carousels/$carouselId',
+    path: '/render/carousels/$carouselId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AppCarouselsConversionIdCarouselIdRoute =
   AppCarouselsConversionIdCarouselIdRouteImport.update({
     id: '/carousels/$conversionId_/$carouselId',
@@ -241,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -274,6 +282,7 @@ export interface FileRoutesByTo {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -311,6 +320,7 @@ export interface FileRoutesById {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
   '/_app/carousels/$conversionId_/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -347,6 +357,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/render/carousels/$carouselId'
     | '/carousels/'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -380,6 +391,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/render/carousels/$carouselId'
     | '/carousels'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -416,6 +428,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/render/carousels/$carouselId'
     | '/_app/carousels/'
     | '/_app/carousels/$conversionId_/$carouselId'
     | '/api/auth/facebook/callback'
@@ -443,6 +456,7 @@ export interface RootRouteChildren {
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
@@ -601,6 +615,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/tiktok'
       fullPath: '/api/auth/tiktok'
       preLoaderRoute: typeof ApiAuthTiktokRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/render/carousels/$carouselId': {
+      id: '/render/carousels/$carouselId'
+      path: '/render/carousels/$carouselId'
+      fullPath: '/render/carousels/$carouselId'
+      preLoaderRoute: typeof RenderCarouselsCarouselIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/carousels/$conversionId_/$carouselId': {
@@ -794,6 +815,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,
   ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
