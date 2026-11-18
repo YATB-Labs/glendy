@@ -50,6 +50,7 @@ APIFY_API_ORIGIN=http://localhost:3103
 
 # Every model call (the carousel draft, Remove captions) goes through Cloudflare AI Gateway. Locally the base URL
 # points at the fake AI server (npm run fake:ai, started by verify:flow), so dev and verify never spend money.
-# In production, leave AI_GATEWAY_BASE_URL unset and, if the gateway is authenticated, set the secret AI_GATEWAY_TOKEN.
+# In production, AI_GATEWAY_BASE_URL is unset and the secret AI_GATEWAY_TOKEN authenticates to the gateway. Glendy
+# refuses a model call when both are empty. Locally the token stays empty.
 AI_GATEWAY_BASE_URL=http://localhost:3104
-# AI_GATEWAY_TOKEN=
+AI_GATEWAY_TOKEN=

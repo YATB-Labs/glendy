@@ -1,13 +1,17 @@
 // ExportWorkflow (docs/design/carousel-editor.md, "One renderer"): one Browser Run session screenshots every slide on
-// the render route, then the JPEGs go into a zip. Each step is safe to rerun: it rewrites the same R2 keys.
+// the render route, then the JPEGs go into a zip in the same folder. Each step is safe to rerun: it rewrites the same R2 keys.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { ExportError } from '#/lib/carousel'
 import { EXPORT_SIZE } from '#/lib/carousel-doc'
 import { screenshotPages } from './browser'
-import { exportForRun, failExport, finishExport, imageKey, renderToken, renderUrl, zipKey, type ExportImage, type ExportParams } from './exports'
+import { RETRY as RETRIES } from '#/server/workflows'
+import { exportForRun, failExport, finishExport, type ExportImage, type ExportParams } from './exports'
+import { exportImageKey, exportZipKey } from './keys'
+import { renderToken, renderUrl } from './render'
 import { zip } from './zip'
 
-const RETRY = { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' } } as const
+// A Browser Run session costs more than most steps, so one retry fewer.
+const RETRY = { retries: { ...RETRIES.retries, limit: 2 } } as const
 
 export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
   async run(event: WorkflowEvent<ExportParams>, step: WorkflowStep) {
@@ -25,7 +29,7 @@ export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
         const shots = await screenshotPages(urls, { width, height })
         return Promise.all(
           shots.map(async (jpeg, ordinal) => {
-            const key = imageKey(run, ordinal)
+            const key = exportImageKey(run, ordinal)
             await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
             return { ordinal, key, width, height }
           }),
@@ -41,7 +45,7 @@ export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
             return { name: image.key.slice(image.key.lastIndexOf('/') + 1), data: new Uint8Array(await object.arrayBuffer()) }
           }),
         )
-        await env.MEDIA.put(zipKey(run), zip(files), { httpMetadata: { contentType: 'application/zip' } })
+        await env.MEDIA.put(exportZipKey(run), zip(files), { httpMetadata: { contentType: 'application/zip' } })
       })
 
       await step.do('finish', () => finishExport(run, images))

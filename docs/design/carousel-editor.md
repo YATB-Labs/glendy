@@ -36,7 +36,7 @@ When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `gen
 
 `generateCarousel` starts a `CAROUSEL` Workflow. The Workflow makes one model call, cuts each slide's photo from the video, and builds the document. It is a fixed pipeline, not an agent: no step decides what to do next.
 
-- **Model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI (`@tanstack/ai` and `@tanstack/ai-anthropic`, which lists `claude-sonnet-5-5`). The Anthropic adapter takes the gateway's Anthropic endpoint as `baseURL`. The gateway then adds caching, logs and spend limits with no code of Glendy's own.
+- **Model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI (`@tanstack/ai` and `@tanstack/ai-anthropic`, which lists `claude-sonnet-5-5`). The Anthropic adapter takes the gateway's Anthropic endpoint as `baseURL`. The gateway then adds caching, logs and spend limits with no code of Glendy's own. The production gateway is authenticated and holds the provider keys; Glendy sends the `AI_GATEWAY_TOKEN` secret with each call, and refuses to call a model when neither that token nor a fake server's `AI_GATEWAY_BASE_URL` is set.
 - **Input.** The transcript segments with their start and end times. Also the storyboard sheets as images, with the rule that maps a cell to a second (Phase 1 already gives a model this mapping).
 - **Prompt.** Bare bones on purpose. It says what to do and explains the inputs, nothing about style, slide count, hooks or text length. Those come later, as instructions a creator can change:
 
@@ -164,7 +164,7 @@ Many creators burn captions into their videos, so a photo can carry the video's 
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
 - **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the Photo panel offers Remove captions again. Nothing runs or costs money until they press it.
 
-**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through Cloudflare AI Gateway with TanStack AI. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision by the creator. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
+**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through Cloudflare AI Gateway with TanStack AI. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
 
 The call is TanStack AI's `generateImage` with the photo as an image part, which the OpenAI adapter sends to the images edits endpoint. The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the Photo panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
 
@@ -453,7 +453,7 @@ Revision 1 is the generated draft (`system`, empty ops). The log explains how th
 
 | Table | Columns | Notes |
 | --- | --- | --- |
-| `carousel_export` | `id`, `carousel_id` fk cascade, `revision`, `aspect`, `status` (`rendering`, `ready`, `failed`), `error_code`, `zip_r2_key`, `created_at`, `finished_at` | Unique `(carousel_id, revision)`: one export per revision |
+| `carousel_export` | `id`, `carousel_id` fk cascade, `revision`, `aspect`, `status` (`rendering`, `ready`, `failed`), `error_code`, `zip_r2_key` (unused: the zip has a fixed key), `created_at`, `finished_at` | Unique `(carousel_id, revision)`: one export per revision |
 | `carousel_export_image` | `export_id` fk cascade, `ordinal`, `r2_key`, `width`, `height` | pk `(export_id, ordinal)`. The publishing workstream turns these into `media` rows or posts them directly |
 
 `carousel_status`, `actor_via`, `photo_origin`, `photo_edit_status` and the export status are lookup tables, as the README requires.
@@ -463,11 +463,11 @@ Revision 1 is the generated draft (`system`, empty ops). The log explains how th
 ```
 brands/{brandId}/conversions/{conversionId}/photos/{photoId}.jpg        slide photos: cut frames and edits
 brands/{brandId}/carousels/{carouselId}/exports/{exportId}/{nn}.jpg     exported slides
-brands/{brandId}/carousels/{carouselId}/exports/{exportId}.zip          the download
+brands/{brandId}/carousels/{carouselId}/exports/{exportId}/carousel.zip  the download
 brands/{brandId}/carousels/{carouselId}/exports/{exportId}/doc.json    the document as exported
 ```
 
-Photos sit under the conversion because every carousel of that conversion can use them. Deleting a carousel deletes its rows and its export files. Deleting the conversion deletes its photos.
+Photos sit under the conversion because every carousel of that conversion can use them. Deleting a carousel deletes its rows and its export files. Deleting the conversion deletes its photos and every carousel's files.
 
 ## Lessons from a real video
 

@@ -6,10 +6,13 @@ import { z } from 'zod'
 import { blockReason, type BlockReason, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import type { Aspect, Slide } from '#/lib/carousel-doc'
+import { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform, SocialAccountId } from '#/server/social/types'
-import { conversionPhotosPrefix, deleteAll } from './photos'
+import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { stopRuns } from './carousels'
+import { cursor, cursorOf, decode } from './cursor'
+import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
 type Actor = { userId: string }
 
@@ -61,14 +64,6 @@ const toPost = ({ handle, displayName, title, caption, ...row }: PostRow): PostS
   caption: caption ?? title,
   accountName: handle ?? displayName,
 })
-
-// Cursors are `${postedAt or createdAt ms}:${id}`: newest first, ties broken by id.
-export const cursor = z.string().regex(/^\d+:.+$/)
-export const decode = (c: string) => {
-  const at = c.indexOf(':')
-  return { at: new Date(Number(c.slice(0, at))), id: c.slice(at + 1) }
-}
-export const cursorOf = (at: Date, id: string) => `${at.getTime()}:${id}`
 
 export const listConvertiblePostsInput = z.object({
   /** Defaults to the actor's first brand. */
@@ -129,29 +124,28 @@ export type ConversionView = {
   finishedAt: Date | null
 }
 
-const conversionViews = () =>
+const VIEW = {
+  id: videoConversion.id,
+  brandId: videoConversion.brandId,
+  status: videoConversion.status,
+  attempt: videoConversion.attempt,
+  errorCode: videoConversion.errorCode,
+  createdAt: videoConversion.createdAt,
+  updatedAt: videoConversion.updatedAt,
+  finishedAt: videoConversion.finishedAt,
+  post: POST_FIELDS,
+}
+
+const conversionViews = <Extra extends object = object>(extra?: Extra) =>
   db
-    .select({
-      id: videoConversion.id,
-      brandId: videoConversion.brandId,
-      status: videoConversion.status,
-      attempt: videoConversion.attempt,
-      errorCode: videoConversion.errorCode,
-      createdAt: videoConversion.createdAt,
-      updatedAt: videoConversion.updatedAt,
-      finishedAt: videoConversion.finishedAt,
-      post: POST_FIELDS,
-    })
+    .select({ ...VIEW, ...(extra as Extra) })
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
     .innerJoin(post, eq(post.id, videoConversion.postId))
     .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
     .$dynamic()
 
-const toView = (row: Awaited<ReturnType<typeof conversionViews>>[number]): ConversionView => ({
-  ...row,
-  post: toPost(row.post),
-})
+const toView = <Row extends { post: PostRow }>(row: Row) => ({ ...row, post: toPost(row.post) })
 
 export const listConversionsInput = z.object({
   brandId: z.string().min(1).optional(),
@@ -171,7 +165,12 @@ export async function listConversions(
   const before = after ? decode(after) : undefined
   const owned = await ownedBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
-  const rows = await conversionViews()
+  const rows = await conversionViews({
+    // Spelled out: drizzle writes no table alias in a subquery, and c.id would shadow video_conversion.id.
+    carouselCount: sql<number>`(select count(*) from ${carousel} c where c.conversion_id = video_conversion.id)`,
+    cover: sql<string | null>`(select json_object('aspect', json_extract(c.doc, '$.aspect'), 'slide', json(json_extract(c.doc, '$.slides[0]')))
+      from ${carousel} c where c.conversion_id = video_conversion.id and c.doc is not null order by c.created_at desc limit 1)`,
+  })
     .where(
       and(
         eq(videoConversion.brandId, owned.id),
@@ -184,31 +183,15 @@ export async function listConversions(
     .limit(limit + 1)
   const page = rows.slice(0, limit)
   const last = page.at(-1)
-  // One query for the whole page, not one per row.
-  const carousels = page.length
-    ? await db
-        .select({
-          id: videoConversion.id,
-          // Spelled out: in a one-table select drizzle writes the column without its table, and c.id would shadow it.
-          count: sql<number>`(select count(*) from ${carousel} c where c.conversion_id = video_conversion.id)`,
-          cover: sql<string | null>`(select json_object('aspect', json_extract(c.doc, '$.aspect'), 'slide', json(json_extract(c.doc, '$.slides[0]')))
-            from ${carousel} c where c.conversion_id = video_conversion.id and c.doc is not null order by c.created_at desc limit 1)`,
-        })
-        .from(videoConversion)
-        .where(inArray(videoConversion.id, page.map((r) => r.id)))
-    : []
-  const extras = new Map(carousels.map((c) => [c.id, c]))
   return {
     ok: true,
     brandId: owned.id,
-    conversions: page.map((row) => ({
-      ...toView(row),
-      carouselCount: extras.get(row.id)?.count ?? 0,
-      cover: extras.get(row.id)?.cover ? JSON.parse(extras.get(row.id)!.cover!) : null,
-    })),
+    conversions: page.map(({ cover, ...row }) => ({ ...toView(row), cover: cover ? Cover.parse(JSON.parse(cover)) : null })),
     next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null,
   }
 }
+
+const Cover = z.object({ aspect: Aspect, slide: Slide })
 
 export type AssetView = { id: string; role: 'video' | 'image' | 'audio' | 'cover'; ordinal: number; contentType: string; sizeBytes: number; durationMs: number | null }
 
@@ -320,14 +303,7 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   return { ok: true, conversion: toView(row), created: row.id === id }
 }
 
-const instanceId = (conversionId: string, attempt: number) => `${conversionId}-${attempt}`
-
-async function startWorkflow(conversionId: string, attempt: number) {
-  await env.CONVERT.create({ id: instanceId(conversionId, attempt), params: { conversionId, attempt } }).catch((error: unknown) => {
-    // Miniflare says "already exists"; the error code is instance.already_exists.
-    if (!/already.exists/i.test(String(error))) throw error
-  })
-}
+const startWorkflow = (conversionId: string, attempt: number) => startOnce(env.CONVERT, instanceId(conversionId, attempt), { conversionId, attempt })
 
 export const deleteConversionInput = z.object({ conversionId: z.string().min(1) })
 
@@ -344,11 +320,12 @@ export async function deleteConversion(actor: Actor, input: z.infer<typeof delet
     .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
     .get()
   if (!row) return { ok: true }
-  await env.CONVERT.get(instanceId(row.id, row.attempt))
-    .then((instance) => instance.terminate())
-    .catch(() => {}) // Finished, or never started.
-  // Its carousels go with the row, and a CAROUSEL run still going finds no row and writes nothing. Photos are files.
-  await deleteAll(conversionPhotosPrefix(row.brandId, row.id))
+  await stopIfRunning(env.CONVERT, instanceId(row.id, row.attempt))
+  // Its carousels go with the row; their runs stop first, and their files and the photos go before the rows.
+  const carousels = (await db.select({ id: carousel.id }).from(carousel).where(eq(carousel.conversionId, row.id))).map((c) => c.id)
+  await stopRuns(carousels)
+  for (const id of carousels) await deleteAll(carouselPrefix(row.brandId, id))
+  await deleteAll(photosPrefix(row.brandId, row.id))
   await db.delete(videoConversion).where(eq(videoConversion.id, row.id))
 
   const others = await db.select({ id: videoConversion.id }).from(videoConversion).where(eq(videoConversion.postId, row.postId)).get()

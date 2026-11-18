@@ -10,34 +10,17 @@ import { hasSheet, hasTranscript, saveProbe, saveSheet, saveTranscript } from '.
 import { downloadItem, findAsset } from './download'
 import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from './media'
 import { ConversionFailure } from './failure'
+import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { APIFY_ACTORS, apifyResult, graphInstagramMedia, graphPageVideo, usesApify, type ScrapedPost, type ScrapeSource } from './scrape'
 
 export type ConversionParams = { conversionId: string; attempt: number }
 
-const RETRY = { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' } } as const
 const POLL_INTERVAL = '10 seconds'
 /** 12 checks, 10 seconds apart. A single-post scrape takes well under a minute. */
 const POLLS = 12
 /** Signed URLs expire, so a video that won't download gets up to 3 fresh scrapes of the post, after these waits.
  *  The wait comes before the scrape, never between a scrape and its download, so fresh URLs are used at once. */
 const RESCRAPE_WAITS = ['30 seconds', '60 seconds', '120 seconds'] as const
-
-type Outcome<T> = { ok: true; value: T } | { ok: false; code: ConversionError; detail: string | null }
-
-/** Returns a known failure instead of throwing it, so Workflows doesn't retry what can't pass. */
-async function outcome<T>(fn: () => Promise<T>): Promise<Outcome<T>> {
-  try {
-    return { ok: true, value: await fn() }
-  } catch (error) {
-    if (error instanceof ConversionFailure) return { ok: false, code: error.code, detail: error.detail }
-    throw error
-  }
-}
-
-function unwrap<T>(result: Outcome<T>): T {
-  if (!result.ok) throw new ConversionFailure(result.code, result.detail)
-  return result.value
-}
 
 export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams> {
   async run(event: WorkflowEvent<ConversionParams>, step: WorkflowStep) {
@@ -61,7 +44,7 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
       const { id: assetId, r2Key } = video
       stage.error = 'storyboard_failed'
       // The file's own length and sound, from ffprobe: exact where the scrape's was rounded or missing.
-      const { durationMs, hasAudio, fps } = unwrap(await step.do('probe', RETRY, () => outcome(() => probe(r2Key))))
+      const { durationMs, hasAudio, fps } = unwrap(await step.do('probe', RETRY, () => outcome(() => probe(r2Key), ConversionFailure)), ConversionFailure)
       await step.do('duration', () => saveProbe(assetId, { durationMs, fps }))
       if (durationMs > MAX_VIDEO_MS) throw new ConversionFailure('too_long', `${durationMs} ms`)
 
@@ -119,14 +102,14 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
       for (const item of scraped.items) {
         const name = `download:${round}:${item.role}:${item.ordinal}`
         const download = () =>
-          step.do(name, RETRY, () => outcome(() => downloadItem({ accountId: c.accountId, postId: c.postId, source }, scraped, item)))
+          step.do(name, RETRY, () => outcome(() => downloadItem({ accountId: c.accountId, postId: c.postId, source }, scraped, item), ConversionFailure))
         if (item.role === 'cover' || item.role === 'audio') {
           // Nice to have: a cover or music track that won't download never fails the conversion.
           await download().catch((error: unknown) => console.warn('Skipped an asset', { name, error: String(error) }))
           continue
         }
         // A known failure (too large) ends the conversion; a download that ran out of retries gets fresh URLs.
-        const result = await download().then(unwrap, (error: unknown) => {
+        const result = await download().then((r) => unwrap(r, ConversionFailure), (error: unknown) => {
           console.warn('Video download failed; scraping again', { name, error: String(error) })
           return { expired: true } as const
         })
@@ -147,7 +130,7 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
     addCost: (usd: number) => number,
   ): Promise<{ scraped: ScrapedPost; source: ScrapeSource }> {
     if (!usesApify(c.platform)) {
-      const scraped = unwrap(await step.do(`scrape:${round}:graph`, RETRY, () => outcome(() => graphPageVideo(c.accountId, c.platformAccountId, c.platformPostId))))
+      const scraped = unwrap(await step.do(`scrape:${round}:graph`, RETRY, () => outcome(() => graphPageVideo(c.accountId, c.platformAccountId, c.platformPostId), ConversionFailure)), ConversionFailure)
       return { scraped, source: 'graph' }
     }
     // Instagram's own API first: free when Meta gives the file URLs, which it doesn't for Reels with copyrighted music.
@@ -162,13 +145,14 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
           const run = await startRun(actor, input(c.permalink))
           await updateConversion(c.id, c.attempt, { scrapeRunId: run.id })
           return run
-        }),
+        }, ConversionFailure),
       ),
+      ConversionFailure,
     )
     let run: ApifyRun = started
     for (let n = 0; n < POLLS && !runFinished(run.status); n++) {
       await step.sleep(`scrape:${round}:wait:${n}`, POLL_INTERVAL)
-      run = unwrap(await step.do(`scrape:${round}:poll:${n}`, RETRY, () => outcome(() => getRun(started.id))))
+      run = unwrap(await step.do(`scrape:${round}:poll:${n}`, RETRY, () => outcome(() => getRun(started.id), ConversionFailure)), ConversionFailure)
     }
     if (!runFinished(run.status)) throw new ConversionFailure('scrape_failed', `run ${run.id} still ${run.status}`)
     const total = addCost(run.costUsd ?? 0)
@@ -176,7 +160,7 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
     await step.do(`scrape:${round}:cost`, () => updateConversion(c.id, c.attempt, { scrapeRunId: run.id, scrapeCostUsd: total }))
     if (run.status !== 'SUCCEEDED') throw new ConversionFailure('scrape_failed', `run ${run.id} ended ${run.status}`)
     const platform = c.platform
-    const scraped = unwrap(await step.do(`scrape:${round}:result`, RETRY, () => outcome(() => apifyResult(platform, run.datasetId))))
+    const scraped = unwrap(await step.do(`scrape:${round}:result`, RETRY, () => outcome(() => apifyResult(platform, run.datasetId), ConversionFailure)), ConversionFailure)
     return { scraped, source: 'apify' }
   }
 }

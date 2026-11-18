@@ -24,14 +24,9 @@ import {
   undoCarousel,
   undoCarouselInput,
 } from './carousels'
-import {
-  exportCarousel,
-  exportCarouselInput,
-  getExport,
-  getExportInput,
-  renderSlide,
-  renderSlideInput,
-} from './exports'
+import { getCarouselEditor, getCarouselEditorInput } from './editor'
+import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
+import { renderSlide, renderSlideInput } from './render'
 import {
   cancelPhotoEdit,
   cancelPhotoEditInput,
@@ -84,6 +79,10 @@ export const fetchCarousels = createServerFn({ method: 'GET' })
 export const fetchCarousel = createServerFn({ method: 'GET' })
   .validator(getCarouselInput)
   .handler(async ({ data }) => getCarousel(await actor(), data))
+
+export const fetchCarouselEditor = createServerFn({ method: 'GET' })
+  .validator(getCarouselEditorInput)
+  .handler(async ({ data }) => getCarouselEditor(await actor(), data))
 
 export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
   .validator(listCarouselRevisionsInput)

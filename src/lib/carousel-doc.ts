@@ -14,6 +14,8 @@ export const MAX_LAYERS = 100
 export const MAX_TEXT = 500
 export const MAX_DOC_BYTES = 256 * 1024
 
+export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
+
 // Made by the client, so retries and optimistic UI agree on them.
 export const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/)
 export const Color = z.string().regex(/^#[0-9a-f]{6}$/)

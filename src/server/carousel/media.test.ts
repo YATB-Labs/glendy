@@ -8,7 +8,7 @@ vi.mock('./processor', () => ({
   },
 }))
 
-const { cutFrames, snapToFrame } = await import('./media')
+const { cutFrames, probe, snapToFrame } = await import('./media')
 
 describe('snapToFrame', () => {
   it('keeps the time on a whole-millisecond frame rate and moves back inside the frame otherwise', () => {
@@ -51,5 +51,12 @@ describe('cutFrames', () => {
   it('fails when the container loses a frame', async () => {
     container.answer = Response.json({ frames: [] })
     await expect(cutFrames('accounts/a/posts/p/source/v.mp4', [0])).rejects.toThrow('0 frames for 1 times')
+  })
+})
+
+describe('probe', () => {
+  it('reads an answer without fps, as a container from before the frame rate answers during a deploy', async () => {
+    container.answer = Response.json({ durationMs: 8000, hasAudio: true })
+    expect(await probe('accounts/a/posts/p/source/v.mp4')).toEqual({ durationMs: 8000, hasAudio: true, fps: null })
   })
 })

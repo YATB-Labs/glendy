@@ -3,16 +3,13 @@
 // pipeline, not an agent. Each step is safe to rerun: photos are reused per moment and the draft saves once.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { CarouselError } from '#/lib/carousel'
-import { defaultTextLayer, newId, type Aspect, type CarouselDoc } from '#/lib/carousel-doc'
+import { clamp, defaultTextLayer, newId, type Aspect, type CarouselDoc } from '#/lib/carousel-doc'
+import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { AiFailure, DRAFT_MODEL, writeDraft as askForDraft, type Draft } from './ai'
 import { draftInput } from './analysis'
 import { carouselForRun, failCarousel, writeDraft, type CarouselParams } from './carousels'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
-
-const RETRY = { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' } } as const
-
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
 /** Each slide's moment, kept inside the video and snapped to the start of a frame. */
 export const slideMoments = (draft: Draft, durationMs: number, fps: number | null) =>
@@ -40,8 +37,6 @@ export function buildDoc(draft: Draft, aspect: Aspect, moments: number[], photoO
   }
 }
 
-type Outcome<T> = { ok: true; value: T } | { ok: false; detail: string }
-
 export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
   async run(event: WorkflowEvent<CarouselParams>, step: WorkflowStep) {
     const { carouselId, attempt, aspect = '4:5' } = event.payload
@@ -52,18 +47,7 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       if (!c) return { status: 'skipped' }
 
       stage.error = 'script_failed'
-      // A model answer that fails the schema is a known failure: returned, not thrown, so it isn't retried.
-      const written = await step.do('draft', RETRY, async (): Promise<Outcome<Draft>> => {
-        const input = await draftInput(c.assetId, c.durationMs)
-        try {
-          return { ok: true, value: await askForDraft(input) }
-        } catch (error) {
-          if (error instanceof AiFailure) return { ok: false, detail: error.detail.slice(0, 500) }
-          throw error
-        }
-      })
-      if (!written.ok) return await this.fail(step, carouselId, attempt, 'script_failed', written.detail)
-      const draft = written.value
+      const draft = unwrap(await step.do('draft', RETRY, () => outcome(async () => askForDraft(await draftInput(c.assetId, c.durationMs)), AiFailure)), AiFailure)
       const moments = slideMoments(draft, c.durationMs, c.fps)
 
       stage.error = 'frames_failed'
@@ -73,12 +57,9 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       await step.do('save', () => writeDraft(carouselId, attempt, { doc: buildDoc(draft, aspect, moments, new Map(photos)), model: DRAFT_MODEL }))
       return { status: 'draft' }
     } catch (error) {
-      return await this.fail(step, carouselId, attempt, stage.error, String(error).slice(0, 500))
+      const detail = error instanceof AiFailure ? error.detail : String(error).slice(0, 500)
+      await step.do('finished', () => failCarousel(carouselId, attempt, stage.error, detail))
+      return { status: 'failed', errorCode: stage.error }
     }
-  }
-
-  private async fail(step: WorkflowStep, carouselId: string, attempt: number, errorCode: CarouselError, detail: string) {
-    await step.do('finished', () => failCarousel(carouselId, attempt, errorCode, detail))
-    return { status: 'failed', errorCode }
   }
 }

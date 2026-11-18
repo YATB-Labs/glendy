@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CarouselError, ConversionError } from '#/lib/carousel'
+import type { CarouselError, ConversionError, ExportError, PhotoEditError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 
@@ -693,7 +693,7 @@ export const photoEdit = sqliteTable(
     resultPhotoId: text('result_photo_id').references(() => carouselPhoto.id, { onDelete: 'cascade' }),
     // Whether the result was put on the slide. False when the slide moved on to another photo meanwhile.
     applied: integer('applied', { mode: 'boolean' }).notNull().default(false),
-    errorCode: text('error_code'),
+    errorCode: text('error_code').$type<PhotoEditError>(),
     model: text('model'),
     attempt: integer('attempt').notNull().default(1),
     createdAt: timestamps.createdAt,
@@ -716,7 +716,7 @@ export const carouselExport = sqliteTable(
     status: text('status', { enum: CAROUSEL_EXPORT_STATUSES })
       .notNull()
       .references(() => carouselExportStatus.code),
-    errorCode: text('error_code'),
+    errorCode: text('error_code').$type<ExportError>(),
     zipR2Key: text('zip_r2_key'),
     createdAt: timestamps.createdAt,
     finishedAt: ms('finished_at'),

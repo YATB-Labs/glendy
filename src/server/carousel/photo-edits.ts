@@ -7,9 +7,12 @@ import { z } from 'zod'
 import type { PhotoEditError, PhotoEditStatus } from '#/lib/carousel'
 import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
 import { db } from '#/server/db/client'
-import { IMAGE_MODEL } from './ai'
-import { owned, setPhotoIfShowing } from './carousels'
-import { photoKey } from './photos'
+import { jpegSize } from '#/lib/jpeg'
+import { AiFailure, IMAGE_MODEL, removeCaptions as askToRemoveCaptions } from './ai'
+import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { owned, ownedDraft, setPhotoIfShowing } from './carousels'
+import { photoKey } from './keys'
+import { orphaned } from './photos'
 
 type Actor = { userId: string }
 
@@ -42,8 +45,6 @@ const VIEW = {
   finishedAt: photoEdit.finishedAt,
 }
 
-const view = (row: Omit<PhotoEditView, 'errorCode'> & { errorCode: string | null }) => row as PhotoEditView
-
 const ownedEdit = (actor: Actor, editId: string) =>
   db
     .select(VIEW)
@@ -60,8 +61,6 @@ const workingEdit = (carouselId: string, slideId: string) =>
     .where(and(eq(photoEdit.carouselId, carouselId), eq(photoEdit.slideId, slideId), eq(photoEdit.status, 'working')))
     .get()
 
-export const instanceId = (editId: string, attempt: number) => `${editId}-${attempt}`
-
 export const removeCaptionsInput = z.object({ carouselId: z.string().min(1), slideId: z.string().min(1) })
 
 /**
@@ -72,9 +71,9 @@ export async function removeCaptions(
   actor: Actor,
   input: z.infer<typeof removeCaptionsInput>,
 ): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' }> {
-  const row = await owned(actor, input.carouselId)
-  if (!row) return { ok: false, error: 'not_found' }
-  if (row.status !== 'draft' || !row.doc) return { ok: false, error: 'not_draft' }
+  const draft = await ownedDraft(actor, input.carouselId)
+  if (!draft.ok) return draft
+  const { row } = draft
   const slide = row.doc.slides.find((s) => s.id === input.slideId)
   if (!slide) return { ok: false, error: 'not_found' }
   // The unique working index makes a concurrent second request insert nothing and find the first.
@@ -93,17 +92,15 @@ export async function removeCaptions(
   const edit = await workingEdit(row.id, slide.id)
   if (!edit) return removeCaptions(actor, input) // finished between the insert and the read
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
-  await env.PHOTO_EDIT.create({ id: instanceId(edit.id, 1), params: { editId: edit.id, attempt: 1 } }).catch((error: unknown) => {
-    if (!/already.exists/i.test(String(error))) throw error
-  })
-  return { ok: true, edit: view(edit) }
+  await startOnce(env.PHOTO_EDIT, instanceId(edit.id, 1), { editId: edit.id, attempt: 1 })
+  return { ok: true, edit }
 }
 
 export const getPhotoEditInput = z.object({ editId: z.string().min(1) })
 
 export async function getPhotoEdit(actor: Actor, input: z.infer<typeof getPhotoEditInput>): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' }> {
   const edit = await ownedEdit(actor, input.editId)
-  return edit ? { ok: true, edit: view(edit) } : { ok: false, error: 'not_found' }
+  return edit ? { ok: true, edit } : { ok: false, error: 'not_found' }
 }
 
 export const cancelPhotoEditInput = z.object({ editId: z.string().min(1) })
@@ -122,10 +119,9 @@ export async function cancelPhotoEdit(
   const now = await ownedEdit(actor, input.editId)
   if (!now) return { ok: false, error: 'not_found' }
   if (now.status !== 'cancelled') return { ok: false, error: 'already_finished' }
-  await env.PHOTO_EDIT.get(instanceId(edit.id, 1))
-    .then((instance) => instance.terminate())
-    .catch(() => {}) // Already done. A run that slips past this finds the edit cancelled and applies nothing.
-  return { ok: true, edit: view(now) }
+  // A run that slips past this finds the edit cancelled and applies nothing.
+  await stopIfRunning(env.PHOTO_EDIT, instanceId(edit.id, 1))
+  return { ok: true, edit: now }
 }
 
 export const getPhotoVersionsInput = z.object({ carouselId: z.string().min(1), slideId: z.string().min(1) })
@@ -160,7 +156,7 @@ export async function getPhotoVersions(
     .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [slide.photo.photoId, originalId])))
     .orderBy(desc(photoEdit.createdAt), NEWEST_ROW)
     .get()
-  return { ok: true, original: { photoId: originalId, timeMs: slide.photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ? view(edit) : null }
+  return { ok: true, original: { photoId: originalId, timeMs: slide.photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ?? null }
 }
 
 // Row reads and writes for the PHOTO_EDIT Workflow.
@@ -194,16 +190,34 @@ type Run = NonNullable<Awaited<ReturnType<typeof photoEditForRun>>>
 
 /** The result photo's id, fixed per edit so a retried step overwrites one file and one row. */
 const resultId = (editId: string) => `ph_${editId.replaceAll('-', '')}`
+const resultKey = (editId: string, run: Run) => photoKey(run.brandId, run.conversionId, resultId(editId))
 
-/** Stores the edited JPEG as a carousel_photo from the original frame, with its moment. */
-export async function saveEditedPhoto(editId: string, run: Run, jpeg: Uint8Array, size: { width: number; height: number }) {
+/**
+ * Has the image model remove the captions from the original frame and stores the JPEG at the edit's fixed key, then
+ * returns its size. The model is paid per call, so a JPEG already stored there is used instead of asking again.
+ */
+export async function editPhoto(editId: string, run: Run) {
+  const stored = await env.MEDIA.get(resultKey(editId, run))
+  const storedSize = stored && jpegSize(new Uint8Array(await stored.arrayBuffer()))
+  if (storedSize) return storedSize
+  const original = await env.MEDIA.get(run.originalKey)
+  if (!original) throw new Error(`photo ${run.originalId} is missing from R2`)
+  const jpeg = await askToRemoveCaptions(new Uint8Array(await original.arrayBuffer()))
+  const size = jpegSize(jpeg)
+  if (!size) throw new AiFailure('edit_failed', 'the image model returned something that is not a JPEG')
+  await env.MEDIA.put(resultKey(editId, run), jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+  return size
+}
+
+/** Records the stored JPEG as a carousel_photo from the original frame, with its moment. */
+export async function saveEditedPhoto(editId: string, run: Run, size: { width: number; height: number }) {
   const id = resultId(editId)
-  const key = photoKey(run.brandId, run.conversionId, id)
-  await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+  const key = resultKey(editId, run)
   await db
     .insert(carouselPhoto)
     .values({ id, conversionId: run.conversionId, brandId: run.brandId, origin: 'edit', timeMs: run.timeMs, fromPhotoId: run.originalId, edit: 'remove_captions', r2Key: key, ...size })
     .onConflictDoNothing()
+    .catch(orphaned(key, run.conversionId))
   return id
 }
 
@@ -231,6 +245,6 @@ export async function finishPhotoEdit(editId: string, run: Run, photoId: string)
 export async function failPhotoEdit(editId: string) {
   await db
     .update(photoEdit)
-    .set({ status: 'failed', errorCode: 'edit_failed' satisfies PhotoEditError, finishedAt: new Date() })
+    .set({ status: 'failed', errorCode: 'edit_failed', finishedAt: new Date() })
     .where(and(eq(photoEdit.id, editId), eq(photoEdit.status, 'working')))
 }

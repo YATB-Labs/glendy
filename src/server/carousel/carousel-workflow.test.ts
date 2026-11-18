@@ -56,7 +56,7 @@ Object.assign(env, {
     put: async (key: string, body: Uint8Array) => void bucket.set(key, body),
     get: async (key: string) => (bucket.has(key) ? { arrayBuffer: async () => bucket.get(key)?.buffer } : null),
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
-    delete: async (keys: string[]) => keys.forEach((k) => bucket.delete(k)),
+    delete: async (keys: string | string[]) => [keys].flat().forEach((k) => bucket.delete(k)),
   },
 })
 
@@ -191,6 +191,17 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
     expect(rows(`SELECT status, attempt, error_code FROM carousel`)).toEqual([{ status: 'draft', attempt: 2, error_code: null }])
   })
 
+  it('makes one carousel and starts one run for a retried request, and keeps a request id from reaching another conversion', async () => {
+    const requestId = crypto.randomUUID()
+    const [a, b] = await Promise.all([generateCarousel(dana, { conversionId: 'vc1', requestId }), generateCarousel(dana, { conversionId: 'vc1', requestId })])
+    expect(a).toMatchObject({ ok: true, carousel: { id: requestId, status: 'generating' } })
+    expect(b).toMatchObject({ ok: true, carousel: { id: requestId } })
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
+    expect(runs).toEqual([`${requestId}-1`])
+    harness.current.sqlite.exec(`UPDATE video_conversion SET status = 'ready' WHERE id = 'vc2'`)
+    expect(await generateCarousel(dana, { conversionId: 'vc2', requestId })).toEqual({ ok: false, error: 'not_found' })
+  })
+
   it('refuses a conversion that is not prepped or not the actor’s', async () => {
     expect(await generateCarousel(dana, { conversionId: 'vc2' })).toEqual({ ok: false, error: 'not_ready' })
     expect(await generateCarousel(eve, { conversionId: 'vc1' })).toEqual({ ok: false, error: 'not_found' })
@@ -260,5 +271,10 @@ describe('framePhotos', () => {
     expect(a.get(5000)).toBe(b.get(5000))
     expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 1 }])
     expect(photoKeys()).toEqual([`brands/b1/conversions/vc1/photos/${a.get(5000)}.jpg`])
+  })
+  it('leaves no file behind when the conversion is deleted while the frame is cut', async () => {
+    harness.current.sqlite.exec(`DELETE FROM video_conversion`)
+    await expect(framePhotos({ conversionId: 'vc1', brandId: 'b1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }, [5000])).rejects.toThrow()
+    expect(photoKeys()).toEqual([])
   })
 })

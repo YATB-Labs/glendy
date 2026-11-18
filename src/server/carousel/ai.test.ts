@@ -96,3 +96,33 @@ describe('removeCaptions', () => {
     }
   })
 })
+
+describe('the gateway', () => {
+  it('refuses to call a model with neither the fake server nor a gateway token, so dev never reaches a real provider', async () => {
+    Object.assign(env, { AI_GATEWAY_BASE_URL: '', AI_GATEWAY_TOKEN: '' })
+    try {
+      const detail = expect.stringContaining('set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production')
+      await expect(writeDraft({ segments, sheets: [sheet], durationMs: 8000 })).rejects.toMatchObject({ code: 'script_failed', detail })
+      await expect(removeCaptions(jpeg)).rejects.toMatchObject({ code: 'edit_failed', detail })
+      expect(await recorded()).toEqual([])
+    } finally {
+      Object.assign(env, { AI_GATEWAY_BASE_URL: fake })
+    }
+  })
+
+  it.each([429, 503])('lets a %i throw as it is, so the Workflow step retries it instead of failing for good', async (status) => {
+    const real = globalThis.fetch
+    globalThis.fetch = async () =>
+      Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'busy' } }, { status, headers: { 'retry-after-ms': '0' } })
+    try {
+      const draft = await writeDraft({ segments, sheets: [sheet], durationMs: 8000 }).catch((e: unknown) => e)
+      const edit = await removeCaptions(jpeg).catch((e: unknown) => e)
+      expect(draft).toBeInstanceOf(Error)
+      expect(draft).not.toBeInstanceOf(AiFailure)
+      expect(edit).toBeInstanceOf(Error)
+      expect(edit).not.toBeInstanceOf(AiFailure)
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+})

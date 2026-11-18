@@ -5,11 +5,11 @@ import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { createOpenaiImage } from '@tanstack/ai-openai'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import { MAX_LAYERS, MAX_SLIDES, MAX_TEXT } from '#/lib/carousel-doc'
 import type { TranscriptSegment } from '#/server/db/schema'
 
 export const DRAFT_MODEL = 'claude-sonnet-5-5'
 export const IMAGE_MODEL = 'gpt-image-2.6-flare'
-export const MAX_SLIDES = 20
 
 /** The spec's prompt, verbatim. The transcript and the sheets follow as the message's other parts. */
 export const DRAFT_PROMPT = `Convert this video into a carousel.
@@ -20,35 +20,49 @@ The storyboard sheets show the video one frame per second. On a sheet, cell i
 
 export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitles. Change nothing else.'
 
-/** `script_failed` ends a draft and `edit_failed` ends a caption removal. `detail` is the provider's message, for support. */
+/**
+ * A model answer a retry won't change: `script_failed` ends a draft and `edit_failed` ends a caption removal. `detail`
+ * is the provider's message, for support.
+ */
 export class AiFailure extends Error {
   constructor(
     readonly code: 'script_failed' | 'edit_failed',
-    readonly detail: string,
+    readonly detail: string | null,
   ) {
     super(code)
   }
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
-// AI_GATEWAY_BASE_URL is empty in production. It is declared in wrangler.jsonc because local dev reads only declared
-// keys from .dev.vars once `secrets` is set. AI_GATEWAY_TOKEN is an optional secret, so Env doesn't type it.
-type GatewayEnv = { AI_GATEWAY_ID: string; AI_GATEWAY_BASE_URL?: string; AI_GATEWAY_TOKEN?: string }
+/**
+ * Throws a final failure as an AiFailure: a 4xx other than 429, an answer that breaks its schema, no image. A network
+ * error, a 429 or a 5xx throws as it is, so the Workflow step retries it.
+ */
+function final(failure: AiFailure['code'], error: unknown): never {
+  const { status, code, name, message } = (error ?? {}) as { status?: unknown; code?: unknown; name?: string; message?: string }
+  // The SDKs set `status`; chat() rethrows their error with the status as a string `code`. A connection error has
+  // neither, only its name or message ("Connection error.", "Request timed out.").
+  const http = Number(status ?? code)
+  const transient = Number.isInteger(http) ? http === 429 || http >= 500 : error instanceof TypeError || /connection|timed out/i.test(`${name} ${message}`)
+  if (transient) throw error
+  throw new AiFailure(failure, String(message ?? error).slice(0, 500))
+}
 
 /** The gateway's endpoint for one provider, with the gateway token header when a token is set. */
 async function gateway(provider: 'anthropic' | 'openai') {
-  const config = env as unknown as GatewayEnv
-  const baseURL = config.AI_GATEWAY_BASE_URL ? `${config.AI_GATEWAY_BASE_URL.replace(/\/$/, '')}/${provider}` : await env.AI.gateway(config.AI_GATEWAY_ID).getUrl(provider)
-  const defaultHeaders = config.AI_GATEWAY_TOKEN ? { 'cf-aig-authorization': `Bearer ${config.AI_GATEWAY_TOKEN}` } : undefined
-  return { baseURL, defaultHeaders }
+  // The var is typed as its production value, "".
+  const fake: string = env.AI_GATEWAY_BASE_URL
+  const token = env.AI_GATEWAY_TOKEN
+  // Without either, a call would reach the real providers through an unauthenticated gateway.
+  if (!fake && !token) throw new Error('set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production')
+  const baseURL = fake ? `${fake.replace(/\/$/, '')}/${provider}` : await env.AI.gateway(env.AI_GATEWAY_ID).getUrl(provider)
+  return { baseURL, defaultHeaders: token ? { 'cf-aig-authorization': `Bearer ${token}` } : undefined }
 }
 
 // The gateway holds the provider keys, so the SDKs get a placeholder.
 const GATEWAY_KEY = 'held-by-ai-gateway'
 
 const text = z.object({
-  text: z.string().max(500).describe('The words on the slide.'),
+  text: z.string().max(MAX_TEXT).describe('The words on the slide.'),
   x: z.number().describe("The text box's left edge, as a fraction of the slide's width."),
   y: z.number().describe("The text box's top edge, as a fraction of the slide's height."),
   size: z.number().describe("The font size, as a fraction of the slide's width."),
@@ -59,7 +73,7 @@ export const draftSchema = z.object({
     .array(
       z.object({
         timeMs: z.number().describe("The moment of the video whose frame is this slide's photo."),
-        texts: z.array(text).max(100),
+        texts: z.array(text).max(MAX_LAYERS),
       }),
     )
     .min(1)
@@ -85,7 +99,7 @@ export async function writeDraft({ segments, sheets, durationMs }: DraftInput): 
     ]
     return draftSchema.parse(await chat({ adapter, messages: [{ role: 'user', content }], outputSchema: draftSchema, stream: false, threadId: crypto.randomUUID() }))
   } catch (error) {
-    throw new AiFailure('script_failed', message(error))
+    final('script_failed', error)
   }
 }
 
@@ -107,6 +121,6 @@ export async function removeCaptions(jpeg: Uint8Array): Promise<Uint8Array> {
     if (!b64) throw new Error('the image model returned no image data')
     return new Uint8Array(Buffer.from(b64, 'base64'))
   } catch (error) {
-    throw new AiFailure('edit_failed', message(error))
+    final('edit_failed', error)
   }
 }

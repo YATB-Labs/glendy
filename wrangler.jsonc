@@ -35,8 +35,8 @@
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
 		// Cloudflare AI Gateway that carries every model call (src/server/carousel/ai.ts). It holds the Anthropic and
-		// OpenAI keys. Optional: the secret AI_GATEWAY_TOKEN when the gateway is authenticated, and the var
-		// AI_GATEWAY_BASE_URL, which replaces the gateway's URL (.dev.vars points it at scripts/fake-ai.ts).
+		// OpenAI keys and must be authenticated: Glendy sends the secret AI_GATEWAY_TOKEN. The var AI_GATEWAY_BASE_URL
+		// replaces the gateway's URL (.dev.vars points it at scripts/fake-ai.ts, so local dev needs no token).
 		"AI_GATEWAY_ID": "glendy",
 		"AI_GATEWAY_BASE_URL": ""
 	},
@@ -87,7 +87,8 @@
 			"TIKTOK_CLIENT_SECRET",
 			"META_APP_ID",
 			"META_APP_SECRET",
-			"APIFY_API_TOKEN"
+			"APIFY_API_TOKEN",
+			"AI_GATEWAY_TOKEN"
 		]
 	}
 }

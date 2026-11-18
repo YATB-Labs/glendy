@@ -20,7 +20,8 @@ async function failed(response: Response, what: string): Promise<never> {
   throw new Error(`${what} failed with ${response.status}: ${body.slice(0, 300)}`)
 }
 
-const probed = z.object({ durationMs: z.number().int().positive(), hasAudio: z.boolean(), fps: z.number().positive().nullable() })
+// fps defaults to null: a container from before it measured fps can still answer during a deploy.
+const probed = z.object({ durationMs: z.number().int().positive(), hasAudio: z.boolean(), fps: z.number().positive().nullable().default(null) })
 
 /** The video's exact length, whether it has sound and its frame rate (null when ffprobe can't tell), from ffprobe. */
 export async function probe(key: string) {

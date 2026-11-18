@@ -7,10 +7,12 @@ import type { CarouselError, CarouselStatus } from '#/lib/carousel'
 import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, type InvalidOpReason } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselPhoto, carouselRevision, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
-import { cursor, cursorOf, decode } from './conversions'
+import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { cursor, cursorOf, decode } from './cursor'
+import { carouselPrefix, deleteAll } from './keys'
 import { snapToFrame } from './media'
-import { deleteAll, framePhotos, sourceVideo } from './photos'
+import { framePhotos, sourceVideo } from './photos'
 
 type Actor = { userId: string }
 type ActorVia = (typeof ACTOR_VIAS)[number]
@@ -53,6 +55,16 @@ export const owned = (actor: Actor, carouselId: string) =>
     .get()
 
 type Row = NonNullable<Awaited<ReturnType<typeof owned>>>
+type Draft = Row & { doc: CarouselDoc }
+
+/** The actor's carousel while it is a draft, with its document. */
+export async function ownedDraft(actor: Actor, carouselId: string) {
+  const row = await owned(actor, carouselId)
+  if (!row) return { ok: false, error: 'not_found' } as const
+  const { doc } = row
+  if (row.status !== 'draft' || !doc) return { ok: false, error: 'not_draft' } as const
+  return { ok: true, row: { ...row, doc } satisfies Draft } as const
+}
 
 export const getCarouselInput = z.object({ carouselId: z.string().min(1) })
 
@@ -142,17 +154,17 @@ const ATTEMPTS = 5
 async function edit<Failure extends { ok: false }>(
   actor: Actor,
   carouselId: string,
-  plan: (row: Row & { doc: CarouselDoc }) => Promise<Write | { done: true } | Failure>,
+  plan: (row: Draft) => Promise<Write | { done: true } | Failure>,
+  via: ActorVia = 'web',
 ): Promise<Edited | Failure | { ok: false; error: 'not_found' | 'not_draft' }> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const row = await owned(actor, carouselId)
-    if (!row) return { ok: false, error: 'not_found' }
-    const { doc } = row
-    if (row.status !== 'draft' || !doc) return { ok: false, error: 'not_draft' }
-    const write = await plan({ ...row, doc })
-    if ('done' in write) return { ok: true, revision: row.revision, doc }
+    const draft = await ownedDraft(actor, carouselId)
+    if (!draft.ok) return draft
+    const { row } = draft
+    const write = await plan(row)
+    if ('done' in write) return { ok: true, revision: row.revision, doc: row.doc }
     if ('ok' in write) return write
-    if (await commit(row, actor.userId, 'web', write)) return { ok: true, revision: row.revision + 1, doc: write.doc }
+    if (await commit(row, actor.userId, via, write)) return { ok: true, revision: row.revision + 1, doc: write.doc }
   }
   throw new Error(`carousel ${carouselId}: lost the write race ${ATTEMPTS} times`)
 }
@@ -211,12 +223,13 @@ export async function applyCarouselOps(
   })
 }
 
-type History = { revision: number; actorUserId: string; undoes: number | null; opCount: number }[]
+type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 
 /**
  * The actor's undo and redo stacks, replayed from the log. An edit pushes onto undo and clears redo. A revision that
  * undoes something on the redo stack is a redo and goes back onto undo; any other is an undo and goes onto redo. A
  * revision with no ops is never a target: the draft, a duplicate's start, and the marker a conflicting undo leaves.
+ * Glendy's own writes (`system`, such as a finished Remove captions) are on no one's stacks; they undo by revision.
  */
 function stacks(history: History, userId: string) {
   const undone = new Set(history.flatMap((r) => (r.undoes === null ? [] : [r.undoes])))
@@ -228,7 +241,7 @@ function stacks(history: History, userId: string) {
     return at >= 0
   }
   for (const r of history) {
-    if (r.actorUserId !== userId) continue
+    if (r.actorUserId !== userId || r.via === 'system') continue
     if (r.undoes === null) {
       if (r.opCount > 0) {
         undo.push(r.revision)
@@ -250,6 +263,7 @@ const historyOf = (carouselId: string): Promise<History> =>
     .select({
       revision: carouselRevision.revision,
       actorUserId: carouselRevision.actorUserId,
+      via: carouselRevision.actorVia,
       undoes: carouselRevision.undoes,
       opCount: sql<number>`json_array_length(${carouselRevision.ops})`,
     })
@@ -261,7 +275,7 @@ const historyOf = (carouselId: string): Promise<History> =>
  * Applies revision `target`'s inverse as a new revision that undoes it. When the inverse no longer applies, it writes
  * a marker with no ops instead, so the stack moves past `target`, and reports a conflict.
  */
-async function revert(row: Row & { doc: CarouselDoc }, target: number): Promise<Write & { conflict: boolean }> {
+async function revert(row: Draft, target: number): Promise<Write & { conflict: boolean }> {
   const stored = await db
     .select({ inverse: carouselRevision.inverse })
     .from(carouselRevision)
@@ -365,9 +379,9 @@ export async function duplicateCarousel(
   actor: Actor,
   input: z.infer<typeof duplicateCarouselInput>,
 ): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_draft' }> {
-  const row = await owned(actor, input.carouselId)
-  if (!row) return { ok: false, error: 'not_found' }
-  if (row.status !== 'draft' || !row.doc) return { ok: false, error: 'not_draft' }
+  const draft = await ownedDraft(actor, input.carouselId)
+  if (!draft.ok) return draft
+  const { row } = draft
   const id = crypto.randomUUID()
   await db.batch([
     db.insert(carousel).values({
@@ -394,17 +408,36 @@ export const deleteCarouselInput = z.object({ carouselId: z.string().min(1) })
 export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteCarouselInput>): Promise<{ ok: true }> {
   const row = await owned(actor, input.carouselId)
   if (!row) return { ok: true }
-  await env.CAROUSEL.get(instanceId(row.id, row.attempt))
-    .then((instance) => instance.terminate())
-    .catch(() => {}) // Finished, or never started. A run that slips past this finds no row and writes nothing.
+  await stopRuns([row.id])
   // Files first: a failure leaves the row, so a retry finds what is left.
-  await deleteAll(`brands/${row.brandId}/carousels/${row.id}/`)
+  await deleteAll(carouselPrefix(row.brandId, row.id))
   await db.delete(carousel).where(eq(carousel.id, row.id))
   return { ok: true }
 }
 
+/**
+ * Stops the draft and Remove captions runs of carousels about to be deleted. A run that slips past this fails on the
+ * deleted rows' foreign keys, and a photo it stored goes with the failed insert (framePhotos, saveEditedPhoto).
+ */
+export async function stopRuns(carouselIds: string[]) {
+  if (carouselIds.length === 0) return
+  const [drafts, edits] = await Promise.all([
+    db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, carouselIds), eq(carousel.status, 'generating'))),
+    db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, carouselIds), eq(photoEdit.status, 'working'))),
+  ])
+  await Promise.all([
+    ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
+    ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
+  ])
+}
+
 export const generateCarouselInput = z.union([
-  z.object({ conversionId: z.string().min(1), aspect: Aspect.optional() }),
+  z.object({
+    conversionId: z.string().min(1),
+    aspect: Aspect.optional(),
+    /** The client's id for this request, which becomes the carousel's id: a retry returns the same carousel. */
+    requestId: z.uuid().optional(),
+  }),
   /** Retries a failed draft under a new attempt. */
   z.object({ carouselId: z.string().min(1) }),
 ])
@@ -438,27 +471,28 @@ export async function generateCarousel(
       .get()
     if (!conversion) return { ok: false, error: 'not_found' }
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
-    id = crypto.randomUUID()
+    id = input.requestId ?? crypto.randomUUID()
     aspect = input.aspect
-    await db.insert(carousel).values({ id, conversionId: input.conversionId, brandId: conversion.brandId, createdByUserId: actor.userId, status: 'generating' })
+    await db
+      .insert(carousel)
+      .values({ id, conversionId: input.conversionId, brandId: conversion.brandId, createdByUserId: actor.userId, status: 'generating' })
+      .onConflictDoNothing()
   }
-  const view = await db.select(VIEW).from(carousel).where(eq(carousel.id, id)).get()
+  // The conversion check also keeps a request id that names another conversion's carousel from reaching it.
+  const view = await db
+    .select(VIEW)
+    .from(carousel)
+    .where(and(eq(carousel.id, id), 'conversionId' in input ? eq(carousel.conversionId, input.conversionId) : undefined))
+    .get()
   if (!view) return { ok: false, error: 'not_found' }
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   if (view.status === 'generating') await startCarouselWorkflow({ carouselId: id, attempt: view.attempt, aspect })
   return { ok: true, carousel: view }
 }
 
-const instanceId = (carouselId: string, attempt: number) => `${carouselId}-${attempt}`
-
 export type CarouselParams = { carouselId: string; attempt: number; aspect?: Aspect }
 
-async function startCarouselWorkflow(params: CarouselParams) {
-  await env.CAROUSEL.create({ id: instanceId(params.carouselId, params.attempt), params }).catch((error: unknown) => {
-    // Miniflare says "already exists"; the error code is instance.already_exists.
-    if (!/already.exists/i.test(String(error))) throw error
-  })
-}
+const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
 
 /**
  * The CONVERT Workflow's last step: the conversion's first carousel, written as its creator. Idempotent, so a rerun
@@ -493,9 +527,9 @@ export async function captureFrame(
   | { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
   | InvalidOp
 > {
-  const row = await owned(actor, input.carouselId)
-  if (!row) return { ok: false, error: 'not_found' }
-  if (row.status !== 'draft' || !row.doc) return { ok: false, error: 'not_draft' }
+  const draft = await ownedDraft(actor, input.carouselId)
+  if (!draft.ok) return draft
+  const { row } = draft
   if (!row.doc.slides.some((s) => s.id === input.slideId)) return { ok: false, error: 'not_found' }
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) return { ok: false, error: 'frame_failed' }
@@ -509,30 +543,41 @@ export async function captureFrame(
     console.error('Frame cut failed', { carouselId: row.id, timeMs, error: String(error) })
   }
   if (!photoId) return { ok: false, error: 'frame_failed' }
-  const applied = await applyCarouselOps(actor, {
-    carouselId: row.id,
-    batchId: crypto.randomUUID(),
-    ops: [{ op: 'slide.setPhoto', slideId: input.slideId, photoId, timeMs }],
-  })
-  return applied.ok ? { ...applied, photoId } : applied
+  const set = await setSlidePhoto(actor, row.id, { slideId: input.slideId, photoId, timeMs, batchId: crypto.randomUUID(), via: 'web' })
+  if (set.ok) return { ...set, photoId }
+  return set.error === 'moved' ? { ok: false, error: 'not_found' } : set
 }
 
 /**
- * Puts a photo on a slide as one revision by the brand's owner, only while the slide still shows `fromPhotoId`, for
- * the PHOTO_EDIT Workflow. True when the photo is on the slide. `batchId` makes a retried call apply once.
+ * Puts a photo on a slide as one revision by the brand's owner, made by Glendy, only while the slide still shows
+ * `fromPhotoId`, for the PHOTO_EDIT Workflow. True when the photo is on the slide. `batchId` makes a retry apply once.
  */
 export async function setPhotoIfShowing(input: { carouselId: string; slideId: string; fromPhotoId: string; photoId: string; timeMs: number | null; batchId: string }) {
   const owner = await db.select({ userId: brand.ownerUserId }).from(carousel).innerJoin(brand, eq(brand.id, carousel.brandId)).where(eq(carousel.id, input.carouselId)).get()
   if (!owner) return false
-  const result = await edit<{ ok: false; error: 'moved' }>(owner, input.carouselId, async (row) => {
-    if (await landed(row.id, input.batchId)) return { done: true }
-    if (row.doc.slides.find((s) => s.id === input.slideId)?.photo.photoId !== input.fromPhotoId) return { ok: false, error: 'moved' }
-    const ops: Op[] = [{ op: 'slide.setPhoto', slideId: input.slideId, photoId: input.photoId, timeMs: input.timeMs }]
-    const applied = applyAll(row.doc, ops)
-    if ('error' in applied) return { ok: false, error: 'moved' }
-    return { batchId: input.batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
-  })
-  return result.ok
+  const { carouselId, fromPhotoId, ...photo } = input
+  return (await setSlidePhoto(owner, carouselId, { ...photo, onlyIfShowing: fromPhotoId, via: 'system' })).ok
+}
+
+/** One slide.setPhoto as its own revision, for a photo the caller just made, so it needs no photo check. */
+function setSlidePhoto(
+  actor: Actor,
+  carouselId: string,
+  p: { slideId: string; photoId: string; timeMs: number | null; batchId: string; onlyIfShowing?: string; via: ActorVia },
+) {
+  return edit<InvalidOp | { ok: false; error: 'moved' }>(
+    actor,
+    carouselId,
+    async (row) => {
+      if (await landed(row.id, p.batchId)) return { done: true }
+      if (p.onlyIfShowing && row.doc.slides.find((s) => s.id === p.slideId)?.photo.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
+      const ops: Op[] = [{ op: 'slide.setPhoto', slideId: p.slideId, photoId: p.photoId, timeMs: p.timeMs }]
+      const applied = applyAll(row.doc, ops)
+      if ('error' in applied) return { ok: false, error: 'invalid_op', index: applied.index, reason: applied.error }
+      return { batchId: p.batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
+    },
+    p.via,
+  )
 }
 
 // Row reads and writes for the CAROUSEL Workflow.

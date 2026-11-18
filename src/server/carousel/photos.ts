@@ -5,12 +5,11 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { newId } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { brand, carouselPhoto, postAsset, videoConversion } from '#/server/db/schema'
+import { photoKey } from './keys'
 import { cutFrames } from './media'
 
 type Actor = { userId: string }
 
-export const photoKey = (brandId: string, conversionId: string, photoId: string) => `brands/${brandId}/conversions/${conversionId}/photos/${photoId}.jpg`
-export const conversionPhotosPrefix = (brandId: string, conversionId: string) => `brands/${brandId}/conversions/${conversionId}/photos/`
 
 /** The conversion's downloaded video as the CAROUSEL Workflow and captureFrame need it, or undefined before it exists. */
 export const sourceVideo = (conversionId: string) =>
@@ -20,31 +19,6 @@ export const sourceVideo = (conversionId: string) =>
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .where(and(eq(videoConversion.id, conversionId), eq(postAsset.role, 'video'), eq(postAsset.ordinal, 0)))
     .get()
-
-/** A JPEG's pixel size from its start-of-frame marker, or null when the bytes aren't a JPEG. */
-export function jpegSize(jpeg: Uint8Array): { width: number; height: number } | null {
-  if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return null
-  for (let at = 2; at + 9 < jpeg.length; ) {
-    if (jpeg[at] !== 0xff) return null
-    const marker = jpeg[at + 1]
-    // SOF0 to SOF15, except DHT (C4), JPG (C8) and DAC (CC), which share the range.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return { height: (jpeg[at + 5] << 8) | jpeg[at + 6], width: (jpeg[at + 7] << 8) | jpeg[at + 8] }
-    }
-    at += 2 + ((jpeg[at + 2] << 8) | jpeg[at + 3])
-  }
-  return null
-}
-
-/** Deletes every R2 object under `prefix`. */
-export async function deleteAll(prefix: string) {
-  let page: string | undefined
-  do {
-    const listed = await env.MEDIA.list({ prefix, cursor: page })
-    if (listed.objects.length) await env.MEDIA.delete(listed.objects.map((o) => o.key))
-    page = listed.truncated ? listed.cursor : undefined
-  } while (page)
-}
 
 type Conversion = { conversionId: string; brandId: string; sourceKey: string }
 
@@ -57,7 +31,8 @@ const storedFrames = (conversionId: string, timesMs: number[]) =>
 /**
  * The photo id of the frame at each of `timesMs` (snapped frame starts), cutting in one container call only the
  * moments the conversion has no frame for yet. Two callers cutting the same moment converge on one row: each inserts
- * or ignores, reads the winner back, and deletes its own file when it lost.
+ * or ignores, reads the winner back, and deletes its own file when it lost. A conversion deleted meanwhile fails the
+ * insert on its foreign key, and the file goes too.
  */
 export async function framePhotos({ conversionId, brandId, sourceKey }: Conversion, timesMs: number[]): Promise<Map<number, string>> {
   const wanted = [...new Set(timesMs)]
@@ -75,6 +50,7 @@ export async function framePhotos({ conversionId, brandId, sourceKey }: Conversi
       .insert(carouselPhoto)
       .values({ id, conversionId, brandId, origin: 'frame', timeMs: missing[i], r2Key: key, width: frame.width, height: frame.height })
       .onConflictDoNothing()
+      .catch(orphaned(key, conversionId))
     mine.set(missing[i], id)
   }
   const stored = new Map((await storedFrames(conversionId, wanted)).map((r) => [r.timeMs as number, r.id]))
@@ -92,4 +68,14 @@ export async function conversionPhotoKey(actor: Actor, input: { conversionId: st
     .where(and(eq(carouselPhoto.id, input.photoId), eq(carouselPhoto.conversionId, input.conversionId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
+}
+
+/**
+ * For a failed photo row insert: deletes the file it would have named when the conversion is gone, since nothing will
+ * ever name it, then throws again. Any other failure keeps the file for the step's retry.
+ */
+export const orphaned = (key: string, conversionId: string) => async (error: unknown) => {
+  const conversion = await db.select({ id: videoConversion.id }).from(videoConversion).where(eq(videoConversion.id, conversionId)).get()
+  if (!conversion) await env.MEDIA.delete(key)
+  throw error
 }

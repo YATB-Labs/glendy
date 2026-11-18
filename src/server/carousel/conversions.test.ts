@@ -59,7 +59,9 @@ Object.assign(env, {
       if (carouselRuns.includes(id)) throw new Error('instance.already_exists')
       carouselRuns.push(id)
     },
+    get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
   },
+  PHOTO_EDIT: { get: async (id: string) => ({ terminate: async () => void terminated.push(id) }) },
   MEDIA: {
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     put: async (key: string, body: ReadableStream | ArrayBuffer) => {
@@ -438,6 +440,14 @@ describe('listConversions and deleteConversion', () => {
     if (!result.ok) throw new Error('expected ok')
     await runWorkflow(result.conversion.id)
     expect(bucket.size).toBe(5)
+    // The first carousel is still being written, Remove captions works on a slide, and an earlier export left files.
+    const [first] = rows(`SELECT id, attempt FROM carousel`) as { id: string; attempt: number }[]
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height)
+        VALUES ('ph_frame0001', '${result.conversion.id}', 'b1', 'frame', 0, 'k', 1, 1);
+      INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e1', '${first.id}', 'sl_slide0001', 'ph_frame0001', 'remove_captions', 'working');`)
+    const exportFiles = ['01.jpg', 'doc.json', 'carousel.zip'].map((f) => `brands/b1/carousels/${first.id}/exports/x1/${f}`)
+    for (const key of exportFiles) bucket.set(key, 1)
 
     expect(await deleteConversion(eve, { conversionId: result.conversion.id })).toEqual({ ok: true })
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
@@ -446,7 +456,7 @@ describe('listConversions and deleteConversion', () => {
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
     expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 0 }])
     expect(bucket.size).toBe(0)
-    expect(terminated).toEqual([`${result.conversion.id}-1`])
+    expect(terminated.sort()).toEqual([`${result.conversion.id}-1`, `${first.id}-${first.attempt}`, 'e1-1'].sort())
     expect(await deleteConversion(dana, { conversionId: result.conversion.id })).toEqual({ ok: true })
   })
 

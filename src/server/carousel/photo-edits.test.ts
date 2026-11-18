@@ -29,7 +29,7 @@ vi.mock('./ai', async (original) => {
 /** The start of a JPEG, as far as its start-of-frame marker. */
 const jpegOf = vi.hoisted(() => (width: number, height: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, ...new Array(14).fill(0)]))
 
-const { applyCarouselOps, getCarousel, undoCarousel, writeDraft } = await import('./carousels')
+const { applyCarouselOps, getCarousel, redoCarousel, undoCarousel, writeDraft } = await import('./carousels')
 const { cancelPhotoEdit, getPhotoEdit, getPhotoVersions, removeCaptions } = await import('./photo-edits')
 const { PhotoEditWorkflow } = await import('./photo-edit-workflow')
 
@@ -55,9 +55,20 @@ Object.assign(env, {
   },
 })
 
-/** Runs the Workflow inline: each step once, retries not simulated. */
-function runWorkflow(editId: string) {
-  const step = { do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)() }
+/** Runs the Workflow inline. A step that throws runs again, up to 3 retries, after `beforeRetry`. */
+function runWorkflow(editId: string, beforeRetry = () => {}) {
+  const step = {
+    do: async (_name: string, ...args: unknown[]) => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await (args.at(-1) as () => Promise<unknown>)()
+        } catch (error) {
+          if (attempt === 3 || args.length === 1) throw error
+          beforeRetry()
+        }
+      }
+    },
+  }
   return new PhotoEditWorkflow({} as never, {} as never).run({ payload: { editId, attempt: 1 } } as never, step as never)
 }
 
@@ -109,7 +120,7 @@ beforeEach(async () => {
 })
 
 describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
-  it('puts the clean photo on the slide as one revision by the creator, which undoes like any edit', async () => {
+  it("puts the clean photo on the slide as Glendy's revision, off the creator's undo stack but undoable by its number", async () => {
     const edit = await started()
     expect(edit).toMatchObject({ slideId: 'sl_slide0001', sourcePhotoId: 'ph_frame0001', status: 'working', resultPhotoId: null, applied: false })
     expect(runs).toEqual([`${edit.id}-1`])
@@ -126,7 +137,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect(bucket.get(`brands/b1/conversions/vc1/photos/${resultId}.jpg`)).toEqual(jpegOf(1024, 1536))
     expect(rows(`SELECT revision, actor_via, actor_user_id FROM carousel_revision ORDER BY revision`)).toEqual([
       { revision: 1, actor_via: 'system', actor_user_id: 'u1' },
-      { revision: 2, actor_via: 'web', actor_user_id: 'u1' },
+      { revision: 2, actor_via: 'system', actor_user_id: 'u1' },
     ])
     expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toMatchObject({
       ok: true,
@@ -135,8 +146,37 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
       edit: { id: edit.id, status: 'ready' },
     })
 
-    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, revision: 3 })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toEqual({ ok: false, error: 'nothing_to_undo' })
+    expect(await undoCarousel(dana, { carouselId: 'c1', revision: 2 })).toMatchObject({ ok: true, revision: 3 })
     expect((await slidePhoto())?.photoId).toBe('ph_frame0001')
+  })
+
+  it("keeps the creator's redo when the edit lands, and undo still undoes the creator's own last change", async () => {
+    const edit = await started()
+    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'Bay week' }] })
+    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'Bay weekend' }] })
+    await undoCarousel(dana, { carouselId: 'c1' })
+    await runWorkflow(edit.id)
+    expect(await redoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { title: 'Bay weekend' } })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { title: 'Bay week' } })
+    expect((await slidePhoto())?.photoId).not.toBe('ph_frame0001')
+  })
+
+  it('asks the model once when saving its answer fails and the step retries', async () => {
+    harness.current.sqlite.exec(`CREATE TRIGGER d1_down BEFORE INSERT ON carousel_photo BEGIN SELECT RAISE(ABORT, 'D1 is down'); END`)
+    const edit = await started()
+    expect(await runWorkflow(edit.id, () => harness.current.sqlite.exec(`DROP TRIGGER IF EXISTS d1_down`))).toEqual({ status: 'ready' })
+    expect(fake.inputs).toEqual([ORIGINAL])
+    const done = await getPhotoEdit(dana, { editId: edit.id })
+    expect(done).toMatchObject({ ok: true, edit: { status: 'ready', applied: true } })
+    expect(bucket.get(`brands/b1/conversions/vc1/photos/${done.ok ? done.edit.resultPhotoId : ''}.jpg`)).toEqual(jpegOf(1024, 1536))
+  })
+
+  it('leaves no file behind when the conversion is deleted while the model works', async () => {
+    const edit = await started()
+    fake.during = async () => void harness.current.sqlite.exec(`DELETE FROM video_conversion`)
+    expect(await runWorkflow(edit.id)).toEqual({ status: 'failed', errorCode: 'edit_failed' })
+    expect([...bucket.keys()].filter((k) => k.includes(edit.id.replaceAll('-', '')))).toEqual([])
   })
 
   it('edits the original frame again when asked on the No captions photo', async () => {

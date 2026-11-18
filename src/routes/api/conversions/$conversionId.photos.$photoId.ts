@@ -1,5 +1,5 @@
-import { env } from 'cloudflare:workers'
 import { createFileRoute } from '@tanstack/react-router'
+import { streamObject } from '#/server/r2-response'
 import { conversionPhotoKey } from '#/server/carousel/photos'
 import { verifiedUser } from '#/server/session'
 
@@ -10,9 +10,7 @@ export const Route = createFileRoute('/api/conversions/$conversionId/photos/$pho
       GET: async ({ params }) => {
         const user = await verifiedUser()
         const photo = user ? await conversionPhotoKey({ userId: user.id }, params) : null
-        const object = photo?.ok ? await env.MEDIA.get(photo.key) : null
-        if (!photo?.ok || !object) return new Response('Not found', { status: 404 })
-        return new Response(object.body, { headers: { 'content-type': photo.contentType, 'cache-control': 'private, max-age=31536000, immutable' } })
+        return streamObject(photo, { 'cache-control': 'private, max-age=31536000, immutable' })
       },
     },
   },

@@ -25,7 +25,8 @@ vi.mock('./browser', () => ({
 }))
 
 const { applyCarouselOps, deleteCarousel, writeDraft } = await import('./carousels')
-const { exportCarousel, exportImage, exportZip, getExport, renderPhotoKey, renderSlide, renderToken } = await import('./exports')
+const { exportCarousel, exportImage, exportZip, getExport } = await import('./exports')
+const { renderPhotoKey, renderSlide, renderToken } = await import('./render')
 const { ExportWorkflow } = await import('./export-workflow')
 
 const dana = { userId: 'u1' }
@@ -138,10 +139,10 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     })
     const prefix = `brands/b1/carousels/c1/exports/${started.id}`
     expect(await exportImage(dana, { exportId: started.id, ordinal: '1' })).toEqual({ ok: true, key: `${prefix}/02.jpg`, contentType: 'image/jpeg' })
-    expect(await exportZip(dana, { exportId: started.id })).toEqual({ ok: true, key: `${prefix}.zip`, contentType: 'application/zip', filename: 'Week in the Bay São Paulo.zip' })
+    expect(await exportZip(dana, { exportId: started.id })).toEqual({ ok: true, key: `${prefix}/carousel.zip`, contentType: 'application/zip', filename: 'Week in the Bay São Paulo.zip' })
 
     const dir = mkdtempSync(join(tmpdir(), 'glendy-export-'))
-    writeFileSync(join(dir, 'export.zip'), bucket.get(`${prefix}.zip`) ?? new Uint8Array())
+    writeFileSync(join(dir, 'export.zip'), bucket.get(`${prefix}/carousel.zip`) ?? new Uint8Array())
     expect(execFileSync('unzip', ['-Z1', join(dir, 'export.zip')], { encoding: 'utf8' }).trim().split('\n')).toEqual(['01.jpg', '02.jpg'])
     execFileSync('unzip', ['-q', join(dir, 'export.zip'), '-d', join(dir, 'out')])
     expect(readFileSync(join(dir, 'out', '01.jpg'), 'utf8')).toBe(`jpeg of ${urls[0]}`)
