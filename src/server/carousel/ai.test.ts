@@ -1,13 +1,15 @@
 import { env } from 'cloudflare:workers'
-import type { Server } from 'node:http'
+import type { AddressInfo, Server } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
+import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
 import { AiFailure, DRAFT_MODEL, DRAFT_PROMPT, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions, writeDraft } from './ai'
 
-const fake = `http://localhost:${FAKE_AI_PORT}`
+let fake: string
 let server: Server
 beforeAll(async () => {
-  server = await startFakeAi()
+  // Port 0 picks a free one, so the test runs beside a fake AI server that dev or verify:flow started.
+  server = await startFakeAi(0)
+  fake = `http://localhost:${(server.address() as AddressInfo).port}`
   Object.assign(env, { AI_GATEWAY_ID: 'glendy', AI_GATEWAY_BASE_URL: fake })
 })
 afterAll(() => void server.close())
@@ -76,6 +78,13 @@ describe('removeCaptions', () => {
     expect(await recorded()).toEqual([{ provider: 'openai', model: IMAGE_MODEL, prompt: REMOVE_CAPTIONS_PROMPT, imageBytes: jpeg.length }])
     expect([...edited.subarray(0, 2)]).toEqual([0xff, 0xd8])
     expect(edited.length).toBeGreaterThan(jpeg.length)
+  })
+
+  it('fails as edit_failed, once and without a retry, when the fake is told to fail the next edit', async () => {
+    await fetch(`${fake}/__fake/fail-next-edit`, { method: 'POST' })
+    await expect(removeCaptions(jpeg)).rejects.toMatchObject({ code: 'edit_failed', detail: expect.stringContaining('did not finish') })
+    expect(await recorded()).toHaveLength(1)
+    expect([...(await removeCaptions(jpeg)).subarray(0, 2)]).toEqual([0xff, 0xd8])
   })
 
   it('fails as edit_failed when the gateway errors', async () => {

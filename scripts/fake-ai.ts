@@ -1,7 +1,9 @@
 // A stand-in for Cloudflare AI Gateway and the two models behind it, for local development and verify:flow, so no
 // model call spends money. Anthropic Messages (the carousel draft) answers a deterministic structured draft built from
 // the transcript in the request. OpenAI image edits (Remove captions) answer the input photo with a JPEG comment added.
-// Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list.
+// Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
+// verify:flow steers image edits: POST /__fake/fail-next-edit makes the next one fail the way a model refusal does, and
+// POST /__fake/edit-delay?ms=N holds each answer N ms so the Photo panel's working state can be seen and cancelled.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { createServer, type Server } from 'node:http'
 import { text } from 'node:stream/consumers'
@@ -47,6 +49,8 @@ export function markJpeg(jpeg: Uint8Array) {
 
 export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let requests: FakeAiRequest[] = []
+  let failNextEdit = false
+  let editDelayMs = 0
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', origin)
     const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
@@ -54,6 +58,16 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
       if (req.method === 'GET' && url.pathname === '/__fake/requests') return json(200, requests)
       if (req.method === 'POST' && url.pathname === '/__fake/reset') {
         requests = []
+        failNextEdit = false
+        editDelayMs = 0
+        return json(200, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/__fake/fail-next-edit') {
+        failNextEdit = true
+        return json(200, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/__fake/edit-delay') {
+        editDelayMs = Number(url.searchParams.get('ms') ?? 0)
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
@@ -85,6 +99,12 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         if (!(image instanceof File)) return json(400, { error: { message: 'image is required' } })
         const bytes = new Uint8Array(await image.arrayBuffer())
         requests.push({ provider: 'openai', model: String(form.get('model')), prompt: String(form.get('prompt')), imageBytes: bytes.length })
+        await new Promise((resolve) => setTimeout(resolve, editDelayMs))
+        if (failNextEdit) {
+          failNextEdit = false
+          // A 400, like a refusal: the OpenAI client retries 5xx answers on its own, which would hide the failure.
+          return json(400, { error: { message: 'fake AI: the image model did not finish', type: 'invalid_request_error' } })
+        }
         return json(200, { created: 0, data: [{ b64_json: markJpeg(bytes).toString('base64') }] })
       }
       json(404, { error: { message: `fake AI has no ${req.method} ${url.pathname}` } })
