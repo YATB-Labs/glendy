@@ -44,7 +44,7 @@ const VIEW = {
 }
 
 /** The actor's carousel with its document, or undefined when it is missing or someone else's. */
-const owned = (actor: Actor, carouselId: string) =>
+export const owned = (actor: Actor, carouselId: string) =>
   db
     .select({ ...VIEW, doc: carousel.doc })
     .from(carousel)
@@ -159,6 +159,13 @@ async function edit<Failure extends { ok: false }>(
 
 type InvalidOp = { ok: false; error: 'invalid_op'; index: number; reason: InvalidOpReason }
 
+const landed = (carouselId: string, batchId: string) =>
+  db
+    .select({ revision: carouselRevision.revision })
+    .from(carouselRevision)
+    .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
+    .get()
+
 /** The first op that names a photo outside the conversion, or with another moment than its row records. */
 async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
   const refs = ops.flatMap((op, index) =>
@@ -193,13 +200,8 @@ export async function applyCarouselOps(
 ): Promise<Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp> {
   const { carouselId, batchId, ops } = applyCarouselOpsInput.parse(input)
   return edit<InvalidOp>(actor, carouselId, async (row) => {
-    const landed = await db
-      .select({ revision: carouselRevision.revision })
-      .from(carouselRevision)
-      .where(and(eq(carouselRevision.carouselId, row.id), eq(carouselRevision.batchId, batchId)))
-      .get()
     // Already applied: the latest document includes it.
-    if (landed) return { done: true }
+    if (await landed(row.id, batchId)) return { done: true }
     // Report the first bad op: a photo problem only counts if every op before it applies.
     const photo = await photoProblem(row.conversionId, ops)
     const applied = applyAll(row.doc, photo ? ops.slice(0, photo.index) : ops)
@@ -513,6 +515,24 @@ export async function captureFrame(
     ops: [{ op: 'slide.setPhoto', slideId: input.slideId, photoId, timeMs }],
   })
   return applied.ok ? { ...applied, photoId } : applied
+}
+
+/**
+ * Puts a photo on a slide as one revision by the brand's owner, only while the slide still shows `fromPhotoId`, for
+ * the PHOTO_EDIT Workflow. True when the photo is on the slide. `batchId` makes a retried call apply once.
+ */
+export async function setPhotoIfShowing(input: { carouselId: string; slideId: string; fromPhotoId: string; photoId: string; timeMs: number | null; batchId: string }) {
+  const owner = await db.select({ userId: brand.ownerUserId }).from(carousel).innerJoin(brand, eq(brand.id, carousel.brandId)).where(eq(carousel.id, input.carouselId)).get()
+  if (!owner) return false
+  const result = await edit<{ ok: false; error: 'moved' }>(owner, input.carouselId, async (row) => {
+    if (await landed(row.id, input.batchId)) return { done: true }
+    if (row.doc.slides.find((s) => s.id === input.slideId)?.photo.photoId !== input.fromPhotoId) return { ok: false, error: 'moved' }
+    const ops: Op[] = [{ op: 'slide.setPhoto', slideId: input.slideId, photoId: input.photoId, timeMs: input.timeMs }]
+    const applied = applyAll(row.doc, ops)
+    if ('error' in applied) return { ok: false, error: 'moved' }
+    return { batchId: input.batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
+  })
+  return result.ok
 }
 
 // Row reads and writes for the CAROUSEL Workflow.

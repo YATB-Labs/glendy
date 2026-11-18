@@ -166,6 +166,8 @@ Many creators burn captions into their videos, so a photo can carry the video's 
 
 **How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through Cloudflare AI Gateway with TanStack AI. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision by the creator. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
 
+The call is TanStack AI's `generateImage` with the photo as an image part, which the OpenAI adapter sends to the images edits endpoint. The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the Photo panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
+
 ### The layer panel
 
 | Section | Controls |

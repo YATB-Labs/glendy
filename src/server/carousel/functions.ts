@@ -25,6 +25,16 @@ import {
   undoCarouselInput,
 } from './carousels'
 import {
+  cancelPhotoEdit,
+  cancelPhotoEditInput,
+  getPhotoEdit,
+  getPhotoEditInput,
+  getPhotoVersions,
+  getPhotoVersionsInput,
+  removeCaptions,
+  removeCaptionsInput,
+} from './photo-edits'
+import {
   convertPost,
   convertPostInput,
   deleteConversion,
@@ -98,3 +108,19 @@ export const startCarousel = createServerFn({ method: 'POST' })
 export const useThisMoment = createServerFn({ method: 'POST' })
   .validator(captureFrameInput)
   .handler(async ({ data }) => captureFrame(await actor(), data))
+
+export const removeSlideCaptions = createServerFn({ method: 'POST' })
+  .validator(removeCaptionsInput)
+  .handler(async ({ data }) => removeCaptions(await actor(), data))
+
+export const fetchPhotoEdit = createServerFn({ method: 'GET' })
+  .validator(getPhotoEditInput)
+  .handler(async ({ data }) => getPhotoEdit(await actor(), data))
+
+export const stopPhotoEdit = createServerFn({ method: 'POST' })
+  .validator(cancelPhotoEditInput)
+  .handler(async ({ data }) => cancelPhotoEdit(await actor(), data))
+
+export const fetchPhotoVersions = createServerFn({ method: 'GET' })
+  .validator(getPhotoVersionsInput)
+  .handler(async ({ data }) => getPhotoVersions(await actor(), data))

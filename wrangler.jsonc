@@ -54,7 +54,8 @@
 		{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" },
 		{ "name": "glendy-publish", "binding": "PUBLISH", "class_name": "PublishWorkflow" },
 		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" },
-		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" }
+		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" },
+		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" }
 	],
 	"ratelimits": [
 		{

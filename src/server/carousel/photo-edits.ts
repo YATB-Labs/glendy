@@ -1,0 +1,236 @@
+// Remove captions (docs/design/carousel-editor.md, "The Photo panel: Remove captions"): a photo_edit row per request,
+// run by the PHOTO_EDIT Workflow. The result is a new carousel_photo from the slide's original frame, put on the slide
+// only if the slide still shows the photo it was asked for.
+import { env } from 'cloudflare:workers'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import type { PhotoEditError, PhotoEditStatus } from '#/lib/carousel'
+import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
+import { db } from '#/server/db/client'
+import { IMAGE_MODEL } from './ai'
+import { owned, setPhotoIfShowing } from './carousels'
+import { photoKey } from './photos'
+
+type Actor = { userId: string }
+
+export type PhotoEditView = {
+  id: string
+  carouselId: string
+  slideId: string
+  /** The photo the slide showed when the edit was asked for. */
+  sourcePhotoId: string
+  status: PhotoEditStatus
+  /** The edited photo, once `ready`. */
+  resultPhotoId: string | null
+  /** Whether the result was put on the slide. False when the slide had moved on to another photo. */
+  applied: boolean
+  errorCode: PhotoEditError | null
+  createdAt: Date
+  finishedAt: Date | null
+}
+
+const VIEW = {
+  id: photoEdit.id,
+  carouselId: photoEdit.carouselId,
+  slideId: photoEdit.slideId,
+  sourcePhotoId: photoEdit.sourcePhotoId,
+  status: photoEdit.status,
+  resultPhotoId: photoEdit.resultPhotoId,
+  applied: photoEdit.applied,
+  errorCode: photoEdit.errorCode,
+  createdAt: photoEdit.createdAt,
+  finishedAt: photoEdit.finishedAt,
+}
+
+const view = (row: Omit<PhotoEditView, 'errorCode'> & { errorCode: string | null }) => row as PhotoEditView
+
+const ownedEdit = (actor: Actor, editId: string) =>
+  db
+    .select(VIEW)
+    .from(photoEdit)
+    .innerJoin(carousel, eq(carousel.id, photoEdit.carouselId))
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(and(eq(photoEdit.id, editId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+
+const workingEdit = (carouselId: string, slideId: string) =>
+  db
+    .select(VIEW)
+    .from(photoEdit)
+    .where(and(eq(photoEdit.carouselId, carouselId), eq(photoEdit.slideId, slideId), eq(photoEdit.status, 'working')))
+    .get()
+
+export const instanceId = (editId: string, attempt: number) => `${editId}-${attempt}`
+
+export const removeCaptionsInput = z.object({ carouselId: z.string().min(1), slideId: z.string().min(1) })
+
+/**
+ * Starts removing the burned-in captions from one slide's photo. A slide runs one edit at a time: asking again while
+ * one works returns that one. Poll getPhotoEdit until its status leaves `working`.
+ */
+export async function removeCaptions(
+  actor: Actor,
+  input: z.infer<typeof removeCaptionsInput>,
+): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' }> {
+  const row = await owned(actor, input.carouselId)
+  if (!row) return { ok: false, error: 'not_found' }
+  if (row.status !== 'draft' || !row.doc) return { ok: false, error: 'not_draft' }
+  const slide = row.doc.slides.find((s) => s.id === input.slideId)
+  if (!slide) return { ok: false, error: 'not_found' }
+  // The unique working index makes a concurrent second request insert nothing and find the first.
+  await db
+    .insert(photoEdit)
+    .values({
+      id: crypto.randomUUID(),
+      carouselId: row.id,
+      slideId: slide.id,
+      sourcePhotoId: slide.photo.photoId,
+      edit: 'remove_captions',
+      status: 'working',
+      model: IMAGE_MODEL,
+    })
+    .onConflictDoNothing()
+  const edit = await workingEdit(row.id, slide.id)
+  if (!edit) return removeCaptions(actor, input) // finished between the insert and the read
+  // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
+  await env.PHOTO_EDIT.create({ id: instanceId(edit.id, 1), params: { editId: edit.id, attempt: 1 } }).catch((error: unknown) => {
+    if (!/already.exists/i.test(String(error))) throw error
+  })
+  return { ok: true, edit: view(edit) }
+}
+
+export const getPhotoEditInput = z.object({ editId: z.string().min(1) })
+
+export async function getPhotoEdit(actor: Actor, input: z.infer<typeof getPhotoEditInput>): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' }> {
+  const edit = await ownedEdit(actor, input.editId)
+  return edit ? { ok: true, edit: view(edit) } : { ok: false, error: 'not_found' }
+}
+
+export const cancelPhotoEditInput = z.object({ editId: z.string().min(1) })
+
+/** Stops a working edit. Its result, if the model still answers, is thrown away and never put on the slide. */
+export async function cancelPhotoEdit(
+  actor: Actor,
+  input: z.infer<typeof cancelPhotoEditInput>,
+): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'already_finished' }> {
+  const edit = await ownedEdit(actor, input.editId)
+  if (!edit) return { ok: false, error: 'not_found' }
+  await db
+    .update(photoEdit)
+    .set({ status: 'cancelled', finishedAt: new Date() })
+    .where(and(eq(photoEdit.id, edit.id), eq(photoEdit.status, 'working')))
+  const now = await ownedEdit(actor, input.editId)
+  if (!now) return { ok: false, error: 'not_found' }
+  if (now.status !== 'cancelled') return { ok: false, error: 'already_finished' }
+  await env.PHOTO_EDIT.get(instanceId(edit.id, 1))
+    .then((instance) => instance.terminate())
+    .catch(() => {}) // Already done. A run that slips past this finds the edit cancelled and applies nothing.
+  return { ok: true, edit: view(now) }
+}
+
+export const getPhotoVersionsInput = z.object({ carouselId: z.string().min(1), slideId: z.string().min(1) })
+
+type PhotoRef = { photoId: string; timeMs: number | null }
+
+// created_at has whole seconds, so insertion order breaks a tie.
+const NEWEST_ROW = sql`rowid desc`
+
+/**
+ * What the Photo panel shows for a slide: its original frame, the newest No captions version of that frame, and the
+ * newest edit asked for on it, so a reload resumes "Removing captions…" or shows the failure.
+ */
+export async function getPhotoVersions(
+  actor: Actor,
+  input: z.infer<typeof getPhotoVersionsInput>,
+): Promise<{ ok: true; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' }> {
+  const row = await owned(actor, input.carouselId)
+  const slide = row?.doc?.slides.find((s) => s.id === input.slideId)
+  if (!row || !slide) return { ok: false, error: 'not_found' }
+  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId }).from(carouselPhoto).where(eq(carouselPhoto.id, slide.photo.photoId)).get()
+  const originalId = shown?.fromPhotoId ?? slide.photo.photoId
+  const noCaptions = await db
+    .select({ photoId: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
+    .from(carouselPhoto)
+    .where(and(eq(carouselPhoto.fromPhotoId, originalId), eq(carouselPhoto.edit, 'remove_captions')))
+    .orderBy(desc(carouselPhoto.createdAt), NEWEST_ROW)
+    .get()
+  const edit = await db
+    .select(VIEW)
+    .from(photoEdit)
+    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [slide.photo.photoId, originalId])))
+    .orderBy(desc(photoEdit.createdAt), NEWEST_ROW)
+    .get()
+  return { ok: true, original: { photoId: originalId, timeMs: slide.photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ? view(edit) : null }
+}
+
+// Row reads and writes for the PHOTO_EDIT Workflow.
+
+export type PhotoEditParams = { editId: string; attempt: number }
+
+/**
+ * The edit as the Workflow needs it, or null when it is stale, finished, cancelled or deleted. The model edits the
+ * original frame, so asking again on a No captions photo starts over from the frame instead of editing an edit.
+ */
+export async function photoEditForRun(editId: string, attempt: number) {
+  const row = await db
+    .select({ carouselId: photoEdit.carouselId, slideId: photoEdit.slideId, sourcePhotoId: photoEdit.sourcePhotoId, status: photoEdit.status, attempt: photoEdit.attempt })
+    .from(photoEdit)
+    .where(eq(photoEdit.id, editId))
+    .get()
+  if (!row || row.status !== 'working' || row.attempt !== attempt) return null
+  const source = await db
+    .select({ id: carouselPhoto.id, fromPhotoId: carouselPhoto.fromPhotoId, conversionId: carouselPhoto.conversionId, brandId: carouselPhoto.brandId, timeMs: carouselPhoto.timeMs })
+    .from(carouselPhoto)
+    .where(eq(carouselPhoto.id, row.sourcePhotoId))
+    .get()
+  if (!source) return null
+  const originalId = source.fromPhotoId ?? source.id
+  const original = await db.select({ key: carouselPhoto.r2Key }).from(carouselPhoto).where(eq(carouselPhoto.id, originalId)).get()
+  if (!original) return null
+  return { ...row, originalId, originalKey: original.key, conversionId: source.conversionId, brandId: source.brandId, timeMs: source.timeMs }
+}
+
+type Run = NonNullable<Awaited<ReturnType<typeof photoEditForRun>>>
+
+/** The result photo's id, fixed per edit so a retried step overwrites one file and one row. */
+const resultId = (editId: string) => `ph_${editId.replaceAll('-', '')}`
+
+/** Stores the edited JPEG as a carousel_photo from the original frame, with its moment. */
+export async function saveEditedPhoto(editId: string, run: Run, jpeg: Uint8Array, size: { width: number; height: number }) {
+  const id = resultId(editId)
+  const key = photoKey(run.brandId, run.conversionId, id)
+  await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+  await db
+    .insert(carouselPhoto)
+    .values({ id, conversionId: run.conversionId, brandId: run.brandId, origin: 'edit', timeMs: run.timeMs, fromPhotoId: run.originalId, edit: 'remove_captions', r2Key: key, ...size })
+    .onConflictDoNothing()
+  return id
+}
+
+/**
+ * Marks the edit ready and puts the result on the slide if it still shows the source photo. A cancelled edit gets
+ * neither, and its result is deleted. Safe to rerun.
+ */
+export async function finishPhotoEdit(editId: string, run: Run, photoId: string): Promise<'ready' | 'cancelled'> {
+  await db
+    .update(photoEdit)
+    .set({ status: 'ready', resultPhotoId: photoId, finishedAt: new Date() })
+    .where(and(eq(photoEdit.id, editId), eq(photoEdit.status, 'working')))
+  const now = await db.select({ status: photoEdit.status }).from(photoEdit).where(eq(photoEdit.id, editId)).get()
+  if (now?.status !== 'ready') {
+    await db.delete(carouselPhoto).where(eq(carouselPhoto.id, photoId))
+    await env.MEDIA.delete(photoKey(run.brandId, run.conversionId, photoId))
+    return 'cancelled'
+  }
+  const applied = await setPhotoIfShowing({ carouselId: run.carouselId, slideId: run.slideId, fromPhotoId: run.sourcePhotoId, photoId, timeMs: run.timeMs, batchId: `edit-${editId}` })
+  await db.update(photoEdit).set({ applied }).where(eq(photoEdit.id, editId))
+  return 'ready'
+}
+
+/** Ends a working edit as failed. Never touches a cancelled or finished one. */
+export async function failPhotoEdit(editId: string) {
+  await db
+    .update(photoEdit)
+    .set({ status: 'failed', errorCode: 'edit_failed' satisfies PhotoEditError, finishedAt: new Date() })
+    .where(and(eq(photoEdit.id, editId), eq(photoEdit.status, 'working')))
+}

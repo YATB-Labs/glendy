@@ -36,6 +36,7 @@ interface __BaseEnv_Env {
 	PUBLISH: Workflow<Parameters<import("./src/server").PublishWorkflow['run']>[0]['payload']>;
 	CONVERT: Workflow<Parameters<import("./src/server").ConversionWorkflow['run']>[0]['payload']>;
 	CAROUSEL: Workflow<Parameters<import("./src/server").CarouselWorkflow['run']>[0]['payload']>;
+	PHOTO_EDIT: Workflow<Parameters<import("./src/server").PhotoEditWorkflow['run']>[0]['payload']>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
