@@ -5,6 +5,7 @@ import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, FormError } from '#/components/ui'
 import { completeOnboarding, getConnectStep } from '#/server/onboarding'
+import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/onboarding/connect')({
   validateSearch: parseConnectReturn,
@@ -39,7 +40,7 @@ function ConnectAccounts() {
     <OnboardingCard
       step="connect"
       title={`Connect ${brand.name}'s accounts`}
-      subtitle={platforms.length > 0 ? 'Glendy reads your posts to learn what works. Connect at least one account.' : undefined}
+      subtitle={platforms.length > 0 ? `${siteConfig.name} reads your posts to learn what works. Connect at least one account.` : undefined}
     >
       <div className="space-y-5">
         {platforms.length === 0 ? (

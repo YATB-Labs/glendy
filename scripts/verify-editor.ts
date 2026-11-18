@@ -196,7 +196,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   d1Rows(`delete from carousel_revision where carousel_id = '${versionId}'`)
   d1Rows(`update carousel set status = 'failed', error_code = 'script_failed', doc = null, revision = 0 where id = '${versionId}'`)
   await page.reload()
-  await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
+  await page.getByRole('alert').getByText("glendy couldn't write a script for this video.", { exact: false }).waitFor()
   expectEqual(
     'a failed draft shows the editor shell with the error, Try again and Back to your video, and the bean line, and no edit controls',
     `${await page.getByRole('link', { name: 'Back to your video' }).getAttribute('href')} ${await page.getByText('Even beans have off days.').count()} ${await page.getByRole('button', { name: 'Export' }).count()}`,

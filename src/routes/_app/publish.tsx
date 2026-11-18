@@ -18,6 +18,7 @@ import { Button, CARD, FormError, TEXTAREA } from '#/components/ui'
 import type { PublishTarget } from '#/server/publish/jobs'
 import { getPublishPage, publishPost } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
+import { siteConfig } from '#/lib/site'
 
 /** Each platform's settings form, how its caption is labeled, and what to say while it processes. */
 const PLATFORM_UI: Record<
@@ -207,7 +208,7 @@ function PublishPage() {
           )}
         </Section>
 
-        <Section id="media" title="Media" hint="It uploads to Glendy first. Nothing reaches the platform until you post.">
+        <Section id="media" title="Media" hint={`It uploads to ${siteConfig.name} first. Nothing reaches the platform until you post.`}>
           <MediaPicker upload={upload} pick={(file) => void pick(file)} />
           {target && wrongKind && (
             <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

@@ -9,6 +9,7 @@ import type { CarouselSync } from '#/lib/carousel-sync'
 import type { PhotoEditView } from '#/server/carousel/photo-edits'
 import { fetchCarousel, fetchPhotoEdit, fetchPhotoVersions, removeSlideCaptions, stopPhotoEdit } from '#/server/carousel/functions'
 import { useSource } from './shared'
+import { siteConfig } from '#/lib/site'
 
 type PhotoRef = { photoId: string; timeMs: number | null }
 /** What the server knows about one slide's photo: the frame it came from and its No captions version. */
@@ -125,7 +126,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   const { versions, edit } = edits
   if (!versions) return null
   const card = `p-4 ${CARD}`
-  const startError = edits.problem && <p className="mt-2 text-sm text-red-800">Glendy couldn't start that. Try again.</p>
+  const startError = edits.problem && <p className="mt-2 text-sm text-red-800">{siteConfig.name} couldn't start that. Try again.</p>
 
   if (edit?.status === 'working') {
     return (
@@ -133,7 +134,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
         <p role="status" className="font-semibold">
           Removing captions…
         </p>
-        <p className="mt-1 text-sm text-zinc-600">About 20 seconds. Keep editing, or leave: Glendy swaps in the clean photo when it's done.</p>
+        <p className="mt-1 text-sm text-zinc-600">About 20 seconds. Keep editing, or leave: {siteConfig.name} swaps in the clean photo when it's done.</p>
         <button type="button" onClick={() => void edits.cancel(edit)} className={`mt-3 ${buttonClass('secondary', 'sm')}`}>
           Cancel
         </button>
@@ -212,7 +213,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   return (
     <section aria-label="Remove captions" className={card}>
       <h3 className="font-semibold">Captions in the photo?</h3>
-      <p className="mt-1 text-sm text-zinc-600">If your video had subtitles, Glendy can erase them from this photo and change nothing else.</p>
+      <p className="mt-1 text-sm text-zinc-600">If your video had subtitles, {siteConfig.name} can erase them from this photo and change nothing else.</p>
       <button type="button" onClick={() => void edits.remove([slide.id])} className={`mt-3 ${buttonClass('secondary', 'sm')}`}>
         Remove captions
       </button>

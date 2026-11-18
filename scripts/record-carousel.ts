@@ -84,7 +84,7 @@ async function signUpAndConnect(browser: Browser) {
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill('Dana Kim')
   await page.getByRole('radio', { name: /Myself/ }).check()
-  await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+  await page.getByLabel('How did you hear about glendy?').selectOption('friend')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/brand`)
   await hydrated(page, 'input[name=brandName]')

@@ -1,18 +1,18 @@
 ---
 name: verify
-description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers, and video to carousel through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), routing guards, TikTok or Meta connect, TikTok sync, publishing (`/publish`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, or `scripts/env.ts`.
+description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers, and video to carousel through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), routing guards, TikTok or Meta connect, TikTok sync, publishing (`/publish`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, `scripts/env.ts`, or `scripts/cloudflare-migration.ts`.
 ---
 
 # Verify Glendy
 
-Two surfaces: the web app (sign-up, login, onboarding, TikTok connect and its background import, guards) and the env CLI that syncs Infisical with `.dev.vars` and the Worker. `features/README.md` maps each feature to a journey.
+This skill covers the web app (sign-up, login, onboarding, TikTok connect and its background import, guards) the env CLI that syncs Infisical with `.dev.vars` and the Worker, and the Cloudflare migration CLI. `features/README.md` maps each feature to a journey.
 
 ## Hard rules
 
 - Never print a secret value. Prove env work by key names and value lengths only. Don't `cat` `.dev.vars`.
 - Never run `npm run env:push:prod` without `--dry-run`, `wrangler secret put|bulk|delete`, `wrangler deploy`, or `db:migrate:remote`. Those change production.
 - Never kill a process you did not start. Other checkouts often hold port 3000.
-- The `dev.glendy.ai` tunnel uses only the YK Labs Cloudflare account (`32967fffa44c1d38bc86ab6e4e419edb`) and the `glendy.ai` zone. Never add `dev.glendy.ai` as a route in `wrangler.jsonc`.
+- The `dev.glendy.ai` tunnel uses only the YATB Cloudflare account (`2a59d9e0842dc0b3d920f591fe82702c`) and the `glendy.ai` zone. Never add `dev.glendy.ai` as a route in `wrangler.jsonc`.
 
 ## Launch
 
@@ -45,7 +45,7 @@ lsof -nP -iTCP:3100 -sTCP:LISTEN                    # empty before verify:flow; 
 node -e 'const v=require("util").parseEnv(require("fs").readFileSync(".dev.vars","utf8"));for(const[k,x]of Object.entries(v))console.log(k,"len="+x.length)'
 ls "/Applications/Google Chrome.app"                  # verify:flow drives installed Chrome
 docker info --format "{{.ServerVersion}}"              # the media container needs a running engine (OrbStack or Docker Desktop)
-npx wrangler whoami --json | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(j.accounts.some(a=>a.id==="32967fffa44c1d38bc86ab6e4e419edb")?"YK Labs ok":"NO YK Labs")'
+npx wrangler whoami --json | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(j.accounts.some(a=>a.id==="2a59d9e0842dc0b3d920f591fe82702c")?"YATB ok":"NO YATB")'
 infisical --version                                   # only for env:pull and env:check without --skip=infisical
 ```
 
@@ -55,6 +55,8 @@ infisical --version                                   # only for env:pull and en
 - **Live TikTok:** manual, with the human. Follow the prerequisites in `features/tiktok.md` in order before connecting a real account.
 - **Live Meta (Instagram, Facebook Pages):** manual, with the human. Follow `features/meta.md`.
 - **Env CLI:** see `features/env-cli.md`. The safe journeys are `env:pull`, `env:pull:prod` up to its prompt, `env:push:prod -- --dry-run`, and `env:check`.
+
+- **Cloudflare migration CLI:** see [cloudflare-migration.md](features/cloudflare-migration.md). Use local fixtures. Remote imports, copies and deploys require cutover approval.
 
 ## Evidence
 
@@ -66,7 +68,7 @@ npm run -s verify:flow > "$EV/verify-flow.log" 2>&1; echo "exit=$?"
 npm run -s env:check -- --skip=infisical > "$EV/env-check.log" 2>&1; echo "exit=$?"
 ```
 
-`verify:flow` checks behavior, not looks. `VERIFY_SHOTS=<dir> npm run verify:flow` also saves full-page screenshots of the `/publish` states, at 1280px wide only. For a styling change, capture each touched screen at 1280px and 390px on the base branch and on the change, using one local DB, and compare them side by side. A second Playwright run against the DB that `verify:flow` seeded has two limits. Sending a code within a minute of the flow hits the rate limit. The fake TikTok server keeps tokens in memory, so after a restart the TikTok form on `/publish` shows the reconnect error instead of creator info.
+`verify:flow` checks behavior, not looks. `VERIFY_SHOTS=<dir> npm run verify:flow` also saves full-page screenshots at 1280px, and 390px phone captures (`<name>-390.png`) for most screens. They cover landing, signup, login, the three onboarding steps, `/analytics` and its accounts sheet, the `/carousels` states, the `/publish` states, and the Privacy and Terms pages. For a styling change, capture each touched screen at 1280px and 390px on the base branch and on the change, using one local DB, and compare them side by side. A second Playwright run against the DB that `verify:flow` seeded has two limits. Sending a code within a minute of the flow hits the rate limit. The fake TikTok server keeps tokens in memory, so after a restart the TikTok form on `/publish` shows the reconnect error instead of creator info.
 
 A proof shows the command, its exit code, and the observed end state: the `✓` lines, D1 rows checked by the harness, and the key names and modes of files written. A dry run counts only after you confirm it did not change the target. For `env:push:prod -- --dry-run`, that means the output says `wrangler secret bulk was not called` and `wrangler secret list` shows the same names afterwards.
 

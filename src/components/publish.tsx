@@ -6,6 +6,7 @@ import type { MediaView } from '#/server/publish/media'
 import { completeMediaUpload, getPublishedPost, startMediaUpload } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
 import { CARD, FormError, GlendyMark } from './ui'
+import { siteConfig } from '#/lib/site'
 
 export type SettingsFormProps = {
   brandId: string
@@ -262,15 +263,15 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   invalid_settings: 'Some settings are missing or not allowed. Check them and try again.',
   cannot_post_now: "TikTok says this account can't post right now. Try again later.",
   account_must_be_private:
-    "Until TikTok approves Glendy, it can only post to private accounts. Set the account to private in TikTok, then post again.",
+    `Until TikTok approves ${siteConfig.name}, it can only post to private accounts. Set the account to private in TikTok, then post again.`,
   privacy_not_allowed: "That audience isn't available for this account any more. Pick who can view it again.",
   interaction_disabled: 'The account turned off one of the interactions you allowed. Check them and post again.',
   video_too_long: 'This video is longer than the account can post.',
   video_too_short: 'Instagram needs Reels to be at least 3 seconds long.',
   file_too_large: 'Instagram takes Reels up to 300 MB. Pick a smaller file.',
   bad_aspect_ratio: 'Instagram takes photos between 4:5 (portrait) and 1.91:1 (landscape). Crop it and try again.',
-  missing_scope: 'Glendy needs permission to post for this account. Reconnect it and allow posting.',
-  needs_reauth: 'This account needs reconnecting before Glendy can post for it.',
+  missing_scope: `${siteConfig.name} needs permission to post for this account. Reconnect it and allow posting.`,
+  needs_reauth: `This account needs reconnecting before ${siteConfig.name} can post for it.`,
   rate_limited: 'The platform says too many posts went out recently. Wait a bit and try again.',
   platform_unavailable: "The platform isn't responding right now. Try again in a minute.",
   platform_rejected: 'The platform turned this post down.',

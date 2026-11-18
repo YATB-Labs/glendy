@@ -1,8 +1,8 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "glendy",
-	// YK Labs account. Every Glendy resource lives here; see README "Cloudflare account".
-	"account_id": "32967fffa44c1d38bc86ab6e4e419edb",
+	// YATB account. See README "Cloudflare account".
+	"account_id": "2a59d9e0842dc0b3d920f591fe82702c",
 	"compatibility_date": "2026-11-10",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/server.ts",
@@ -16,7 +16,7 @@
 		{
 			"binding": "DB",
 			"database_name": "glendy",
-			"database_id": "70f505f3-2354-4768-8160-69ad2186d47c",
+			"database_id": "f319fae2-e037-408e-be38-be4da286f095",
 			"migrations_dir": "drizzle"
 		}
 	],

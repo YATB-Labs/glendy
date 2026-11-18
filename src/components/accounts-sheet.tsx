@@ -8,12 +8,13 @@ import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
 import { ADD, connectNotice, LABEL, MISSING_SCOPE, TONE, type ConnectReturn, type Notice } from './connect-card'
 import { Button, buttonClass } from './ui'
+import { siteConfig } from '#/lib/site'
 
 type Account = AccountList['accounts'][number]
 
 const PLATFORMS: Platform[] = ['tiktok', 'instagram', 'facebook']
 const LAST_TIKTOK =
-  "TikTok is Glendy's home base, so a brand keeps at least one TikTok account. Add another TikTok account first, then disconnect this one."
+  `TikTok is ${siteConfig.name}'s home base, so a brand keeps at least one TikTok account. Add another TikTok account first, then disconnect this one.`
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
@@ -101,7 +102,7 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
         <section key={platform} aria-label={`${LABEL[platform]} accounts`} className="space-y-3">
           <h3 className="text-sm font-semibold text-zinc-600">{LABEL[platform]}</h3>
           {platform === 'tiktok' && !list.accounts.some((a) => a.platform === 'tiktok') && (
-            <p className="text-sm text-amber-800">Glendy works best with TikTok. Connect one to get going.</p>
+            <p className="text-sm text-amber-800">{siteConfig.name} works best with TikTok. Connect one to get going.</p>
           )}
           <ul className="space-y-3">
             {list.accounts
@@ -127,7 +128,7 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
 function Status({ account }: { account: Account }) {
   switch (account.health) {
     case 'needs_reconnect':
-      return <span className="text-amber-800">Glendy lost access. Reconnect to keep syncing.</span>
+      return <span className="text-amber-800">{siteConfig.name} lost access. Reconnect to keep syncing.</span>
     case 'missing_scopes':
       return <span className="text-amber-800">{MISSING_SCOPE[account.platform]}</span>
     case 'ok':
@@ -203,7 +204,7 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
       {step === 'confirm' && (
         <div className="space-y-3 rounded-xl border border-zinc-200 p-3">
           <p className="text-sm text-zinc-700">
-            Disconnect {name}? Glendy stops syncing it and its posts leave your analytics. They're tucked away if you ever reconnect.
+            Disconnect {name}? {siteConfig.name} stops syncing it and its posts leave your analytics. They're tucked away if you ever reconnect.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setStep('idle')} disabled={pending}>

@@ -9,6 +9,7 @@ import type { CarouselSync } from '#/lib/carousel-sync'
 import type { ExportView } from '#/server/carousel/exports'
 import { fetchExport, startExport } from '#/server/carousel/functions'
 import { useSource } from './shared'
+import { siteConfig } from '#/lib/site'
 
 const BEST_FOR: Record<Aspect, string> = {
   '4:5': 'best for Instagram and Facebook',
@@ -20,10 +21,10 @@ type Failure = ExportError | 'not_found' | 'not_draft' | 'unreachable'
 
 const FAILURE_COPY: Record<Failure, string> = {
   render_failed: "A slide didn't finish drawing.",
-  unknown: "Something went wrong on Glendy's side.",
+  unknown: `Something went wrong on ${siteConfig.name}'s side.`,
   not_found: 'This carousel is gone. It may have been deleted.',
   not_draft: "This carousel can't be exported right now.",
-  unreachable: "Glendy couldn't reach the server.",
+  unreachable: `${siteConfig.name} couldn't reach the server.`,
 }
 
 type Step = { at: 'start' } | { at: 'rendering' } | { at: 'ready'; export: ExportView } | { at: 'failed'; error: Failure }
@@ -117,7 +118,7 @@ export function ExportSheet({ carouselId, doc, sync, onClose }: { carouselId: st
             </ol>
             {step.at === 'failed' && (
               <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-                Glendy couldn't export your carousel. {FAILURE_COPY[step.error]} Your slides are unchanged, so try again.
+                {siteConfig.name} couldn't export your carousel. {FAILURE_COPY[step.error]} Your slides are unchanged, so try again.
               </p>
             )}
             <p role="status" className="mt-4 text-sm text-zinc-600 empty:hidden">

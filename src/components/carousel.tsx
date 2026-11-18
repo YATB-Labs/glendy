@@ -8,30 +8,31 @@ import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, 
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { startCarousel } from '#/server/carousel/functions'
+import { siteConfig } from '#/lib/site'
 
 export const BLOCK_COPY: Record<BlockReason, string> = {
   already_carousel: "This post is already a carousel, so there's nothing to convert. Pick a video instead.",
-  photo: 'This is a photo. Glendy converts videos.',
+  photo: `This is a photo. ${siteConfig.name} converts videos.`,
   no_video: 'This post has no video.',
-  too_long: `This video is longer than ${MAX_VIDEO_MINUTES} minutes. Glendy handles up to ${MAX_VIDEO_MINUTES} for now.`,
+  too_long: `This video is longer than ${MAX_VIDEO_MINUTES} minutes. ${siteConfig.name} handles up to ${MAX_VIDEO_MINUTES} for now.`,
 }
 
 export const ERROR_COPY: Record<ConversionError, string> = {
   post_unavailable: 'The post looks private or deleted, so the download failed. Make it public, then try again.',
   not_a_video: 'This post turned out to be a slideshow, not a video.',
   too_long: BLOCK_COPY.too_long,
-  too_large: `This video file is over ${MAX_VIDEO_GB} GB. Glendy can't process it yet.`,
-  scrape_failed: "Glendy couldn't reach the video. Try again in a few minutes.",
+  too_large: `This video file is over ${MAX_VIDEO_GB} GB. ${siteConfig.name} can't process it yet.`,
+  scrape_failed: `${siteConfig.name} couldn't reach the video. Try again in a few minutes.`,
   download_failed: 'The download kept failing. Try again.',
-  transcribe_failed: "Glendy couldn't transcribe the audio. Try again.",
-  storyboard_failed: "Glendy couldn't read the video's frames. Try again.",
-  unknown: "Something went wrong on Glendy's side. Try again.",
+  transcribe_failed: `${siteConfig.name} couldn't transcribe the audio. Try again.`,
+  storyboard_failed: `${siteConfig.name} couldn't read the video's frames. Try again.`,
+  unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
 /** Why startConversion refused a post. */
 export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
   ...BLOCK_COPY,
-  not_found: "Glendy can't find that post anymore. Pick another video.",
+  not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
 }
 
 /** The converting checklist, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
@@ -39,10 +40,10 @@ export const STEPS = ['Grabbing the video and its cover', 'Listening for what yo
 export const STEP_OF: Record<ConversionStatus, number> = { queued: 0, downloading: 0, transcribing: 1, storyboarding: 2, ready: 3, failed: 3 }
 
 export const CAROUSEL_ERROR_COPY: Record<CarouselError, string> = {
-  script_failed: "Glendy couldn't write a script for this video. Your video is still prepped, so trying again takes about a minute.",
-  frames_failed: "Glendy couldn't cut the photos from your video. Try again.",
-  not_ready: "This video isn't prepped yet. Glendy writes slides as soon as it is.",
-  unknown: "Something went wrong on Glendy's side. Try again.",
+  script_failed: `${siteConfig.name} couldn't write a script for this video. Your video is still prepped, so trying again takes about a minute.`,
+  frames_failed: `${siteConfig.name} couldn't cut the photos from your video. Try again.`,
+  not_ready: `This video isn't prepped yet. ${siteConfig.name} writes slides as soon as it is.`,
+  unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
 const PILL: Record<'busy' | 'ready' | 'failed', [label: string, tone: string]> = {
@@ -146,14 +147,14 @@ export function useStartCarousel() {
   return { start, pending, error }
 }
 
-/** A first draft Glendy couldn't write, with Try again. With the post, its cover and title line sit beside it. */
+/** A first draft {siteConfig.name} couldn't write, with Try again. With the post, its cover and title line sit beside it. */
 export function CarouselFailedCard({ carousel, post, className = '' }: { carousel: CarouselView; post?: PostSummary; className?: string }) {
   const { start, pending, error } = useStartCarousel()
   return (
     <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
       {post && <Cover post={post} className="hidden w-36 rounded-2xl grayscale sm:block" />}
       <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold tracking-tight">Glendy couldn't write your slides</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name} couldn't write your slides</h1>
         {post && <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(post)}</p>}
         <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
           {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}

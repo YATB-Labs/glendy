@@ -11,5 +11,6 @@
 | Publishing: media upload, publish jobs, the PUBLISH Workflow | [publish.md](publish.md) | `npm run verify:flow` |
 | Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes, the first draft, and the carousel editor | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
+| Cloudflare migration config and copy commands | [cloudflare-migration.md](cloudflare-migration.md) | Local Wrangler and rclone fixtures |
 
 Not mapped yet: Google sign-in. It needs a real OAuth client in `.dev.vars` and a Google test user, so `verify:flow` only checks that the button is shown or hidden to match `.dev.vars`.

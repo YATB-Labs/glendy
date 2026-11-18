@@ -200,6 +200,8 @@ async function main() {
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>',
     '<link rel="manifest" href="/site.webmanifest"/>',
     '<meta name="theme-color" content="#548CFF"/>',
+    '<title>glendy</title>',
+    '<meta property="og:site_name" content="glendy"/>',
     '<meta property="og:image" content="https://glendy.ai/og-image.png"/>',
     '<meta name="twitter:card" content="summary_large_image"/>',
   ]
@@ -225,9 +227,11 @@ async function main() {
 
     console.log('\nNew user: landing -> sign up -> verify email -> onboarding -> app')
     await page.goto(BASE)
+    await shots(page, 'landing')
     await page.getByRole('link', { name: 'Get started' }).click()
     await page.waitForURL(`${BASE}/signup`)
     ok('Get started opens /signup')
+    await shots(page, 'signup')
     await page.getByLabel('Email').fill(user.email)
     await page.getByLabel('Password').fill(user.password)
     let since = serverLog.length
@@ -245,9 +249,10 @@ async function main() {
     expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/you')
 
     await hydrated(page, 'input[name=displayName]')
+    await shots(page, 'onboarding-you')
     await page.getByLabel('Your name').fill(user.name)
     await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
-    await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+    await page.getByLabel('How did you hear about glendy?').selectOption('friend')
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/onboarding/brand`)
     ok('About you saves and moves to the brand step')
@@ -255,6 +260,7 @@ async function main() {
     expectEqual('brand step user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/brand')
 
     await hydrated(page, 'input[name=brandName]')
+    await shots(page, 'onboarding-brand')
     expectEqual('a manager starts with an empty brand name', await page.getByLabel('Brand name').inputValue(), '')
     await page.getByLabel('Brand name').fill('First Name')
     await page.getByRole('button', { name: 'Continue' }).click()
@@ -267,6 +273,7 @@ async function main() {
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/onboarding/connect`)
     await page.getByText(`Connect ${user.name} Studio's accounts`).waitFor()
+    await shots(page, 'onboarding-connect')
     ok('renaming on the way back keeps one brand and shows the new name')
 
     console.log('\nConnecting TikTok (fake TikTok server)')
@@ -293,7 +300,7 @@ async function main() {
       await fake.getByLabel('video.list').uncheck()
       await fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
     })
-    await tiktok.getByText(/Glendy needs to see your public videos/).waitFor()
+    await tiktok.getByText(/glendy needs to see your public videos/).waitFor()
     ok('unticking a required permission is refused with the missing-scope message')
     const connectedAt = Date.now()
     await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
@@ -478,6 +485,7 @@ async function main() {
     await page.waitForURL(`${BASE}/analytics`)
     await page.getByRole('heading', { name: 'Analytics' }).waitFor()
     await page.getByText(`${user.name} Studio`).waitFor()
+    await shots(page, 'analytics')
     ok('finishing onboarding lands on /analytics for the brand')
     expectEqual(
       'the analytics page lists every connected account with its newest posts, 24 at most',
@@ -1025,7 +1033,7 @@ async function main() {
     await other.goto(`${BASE}/analytics`)
     await openSheet(other)
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
-    await row(other, '@dana.cooks').getByText(/Glendy stops syncing it and its posts leave your analytics/).waitFor()
+    await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your analytics/).waitFor()
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
     await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
     ok('disconnecting a TikTok account asks first, then confirms in the sheet')
@@ -1040,7 +1048,7 @@ async function main() {
     // This tab still shows two TikTok accounts, so its Disconnect reaches the server, which refuses the last one.
     await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
     await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
-    await row(page, '@dana.kim').getByText(/TikTok is Glendy's home base/).waitFor()
+    await row(page, '@dana.kim').getByText(/TikTok is glendy's home base/).waitFor()
     expectEqual('the server refuses to disconnect the last TikTok account', connection('dana.kim')[0].status, 'active')
     await page.reload()
     await openSheet(page)
@@ -1068,7 +1076,8 @@ async function main() {
     await page.reload()
     await page.getByText('1 needs you').waitFor()
     await openSheet(page)
-    await row(page, '@dana.studio').getByText('Glendy lost access. Reconnect to keep syncing.').waitFor()
+    await row(page, '@dana.studio').getByText('glendy lost access. Reconnect to keep syncing.').waitFor()
+    await shots(page, 'accounts-lost-access')
     ok('an account that lost access says so and offers Reconnect')
     await row(page, '@dana.studio').getByRole('link', { name: 'Reconnect' }).click()
     await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
@@ -1165,7 +1174,12 @@ async function main() {
     ok('email-code login sends a finished user straight to /analytics')
 
     await logOut(page)
+    for (const legal of ['privacy', 'terms']) {
+      await page.goto(`${BASE}/${legal}`)
+      await shot(page, legal)
+    }
     await page.goto(`${BASE}/login`)
+    await shots(page, 'login')
     await page.getByLabel('Email').fill(user.email)
     await page.getByLabel('Password').fill(user.password)
     await submitWhenTurnstileReady(page, 'Log in')

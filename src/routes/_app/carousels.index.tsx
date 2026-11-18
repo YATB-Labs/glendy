@@ -5,6 +5,7 @@ import { CARD, GlendyMark, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
 import type { ConversionListItem } from '#/server/carousel/conversions'
 import { fetchConversions } from '#/server/carousel/functions'
+import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/')({
   head: () => ({ meta: [{ title: 'Video to carousel' }] }),
@@ -48,7 +49,7 @@ function ConversionsPage() {
           <GlendyMark size={72} className="mx-auto" />
           <h2 className="mt-4 text-lg font-semibold tracking-tight">Your best videos, now swipeable</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            Pick a video you already posted. Glendy grabs it, listens to what you said, and gets it ready to become slides.
+            Pick a video you already posted. {siteConfig.name} grabs it, listens to what you said, and gets it ready to become slides.
           </p>
           <div className="mt-6">
             <ConvertLink />

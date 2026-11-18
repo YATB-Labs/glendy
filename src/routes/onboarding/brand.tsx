@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, Field, FormError } from '#/components/ui'
 import { getOnboardingAnswers, saveBrandName } from '#/server/onboarding'
+import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/onboarding/brand')({
   beforeLoad: ({ context }) => stepGuard('brand', context.viewer),
@@ -43,7 +44,7 @@ function YourBrand() {
     <OnboardingCard
       step="brand"
       title="Name your brand"
-      subtitle={manager ? 'Name the first creator or brand you manage.' : 'This is what Glendy makes content for.'}
+      subtitle={manager ? 'Name the first creator or brand you manage.' : `This is what ${siteConfig.name} makes content for.`}
     >
       <form onSubmit={onSubmit} className="space-y-5">
         <Field

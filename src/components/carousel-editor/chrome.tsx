@@ -8,6 +8,7 @@ import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { copyCarousel, removeCarousel } from '#/server/carousel/functions'
+import { siteConfig } from '#/lib/site'
 
 /** Below md the app bar is a top strip, so the editor covers it and keeps its own back link. */
 export const SHELL = 'flex h-dvh flex-col overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20'
@@ -135,7 +136,7 @@ function TitleMenu({ carousel, carousels, whenSaved }: Pick<TopBarProps, 'carous
     // A copy starts from what the server has, so send the edits first.
     await whenSaved?.()
     const done = await action().catch(() => false)
-    if (!done) setError("Glendy couldn't do that. Try again.")
+    if (!done) setError(`${siteConfig.name} couldn't do that. Try again.`)
     setPending(null)
   }
   const duplicate = () =>

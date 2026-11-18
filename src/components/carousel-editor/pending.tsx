@@ -4,6 +4,7 @@ import { CarouselFailedCard } from '#/components/carousel'
 import { CARD, GlendyMark } from '#/components/ui'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { SHELL, TopBar } from './chrome'
+import { siteConfig } from '#/lib/site'
 
 const STEPS = ['Reading what you said', 'Writing your slides', 'Saving a photo for each slide']
 
@@ -34,7 +35,7 @@ export function Pending({ carousel, carousels, videoLine }: PendingProps) {
               <div className="flex items-center gap-4">
                 <GlendyMark size={56} className="motion-safe:animate-bob" />
                 <div className="min-w-0">
-                  <h1 className="text-xl font-semibold tracking-tight">Glendy's writing your slides</h1>
+                  <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name}'s writing your slides</h1>
                   <p className="mt-0.5 truncate text-sm text-zinc-600">{videoLine}</p>
                 </div>
               </div>

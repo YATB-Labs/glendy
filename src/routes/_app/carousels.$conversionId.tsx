@@ -6,6 +6,7 @@ import { Button, CARD, FormError, GlendyMark, buttonClass } from '#/components/u
 import { isFinal } from '#/lib/carousel'
 import type { AssetView, ConversionView, SheetView, TranscriptView } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConversion, removeConversion, startConversion } from '#/server/carousel/functions'
+import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/$conversionId')({
   // `?source=true` keeps the prepped video (video, transcript, storyboard) reachable once a draft exists.
@@ -82,7 +83,7 @@ function Converting({ conversion }: { conversion: ConversionView }) {
             </li>
           ))}
         </ol>
-        <p className="mt-6 text-sm text-zinc-600">You can leave this page. Glendy keeps going.</p>
+        <p className="mt-6 text-sm text-zinc-600">You can leave this page. {siteConfig.name} keeps going.</p>
       </div>
     </div>
   )
@@ -198,7 +199,7 @@ function DeleteConversion({ conversionId }: { conversionId: string }) {
     const result = await remove({ data: { conversionId } }).catch(() => null)
     if (result) return navigate({ to: '/carousels' })
     setPending(false)
-    setError("Glendy couldn't delete it. Try again.")
+    setError(`${siteConfig.name} couldn't delete it. Try again.`)
   }
 
   if (!confirming) {
@@ -241,7 +242,7 @@ function Failed({ conversion }: { conversion: ConversionView }) {
     <div className={`mt-6 flex gap-8 p-6 sm:p-8 ${CARD}`}>
       <Cover post={conversion.post} className="hidden w-36 rounded-2xl grayscale sm:block" />
       <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold tracking-tight">Glendy couldn't get this video</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name} couldn't get this video</h1>
         <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
         <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
           {ERROR_COPY[conversion.errorCode ?? 'unknown']}

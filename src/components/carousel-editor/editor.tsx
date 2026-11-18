@@ -15,6 +15,7 @@ import { ScriptView, ShortcutSheet } from './script-view'
 import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
+import { siteConfig } from '#/lib/site'
 
 export type { EditorSource } from './shared'
 
@@ -26,15 +27,15 @@ const PROBLEM_COPY: Record<SyncProblem, string> = {
   too_many_layers: 'A slide holds up to 100 layers.',
   id_taken: 'That change was already made.',
   photo_not_found: "That photo isn't from this video.",
-  invalid_value: "Glendy couldn't save that value. Try another.",
+  invalid_value: `${siteConfig.name} couldn't save that value. Try another.`,
   not_found: 'This carousel is gone. It may have been deleted.',
   not_draft: "This carousel can't be edited right now.",
   nothing_to_undo: 'Nothing to undo yet.',
   nothing_to_redo: 'Nothing to redo.',
-  conflict: "That slide changed since, so Glendy can't undo it.",
+  conflict: `That slide changed since, so ${siteConfig.name} can't undo it.`,
   out_of_range: 'That moment is past the end of the video.',
-  frame_failed: "Glendy couldn't cut that frame from your video. Try again.",
-  unreachable: "Glendy couldn't reach the server, so that didn't happen. Try again.",
+  frame_failed: `${siteConfig.name} couldn't cut that frame from your video. Try again.`,
+  unreachable: `${siteConfig.name} couldn't reach the server, so that didn't happen. Try again.`,
 }
 
 export type CarouselEditorProps = {
