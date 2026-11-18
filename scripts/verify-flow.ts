@@ -6,6 +6,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
+import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -38,9 +39,14 @@ if (LIVE_APIFY_URL) {
 } else if (devVars.APIFY_API_ORIGIN !== `http://localhost:${FAKE_APIFY_PORT}`) {
   throw new Error('Point APIFY_API_ORIGIN in .dev.vars at the fake Apify server, as in .dev.vars.example')
 }
+// Model calls cost money, so verify never reaches a real gateway.
+if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
+  throw new Error('Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server, as in .dev.vars.example')
+}
 const fakeTiktok = await startFakeTiktok()
 const fakeMeta = await startFakeMeta()
 const fakeApify = await startFakeApify()
+const fakeAi = await startFakeAi()
 if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
@@ -1262,5 +1268,6 @@ main()
     fakeTiktok.close()
     fakeMeta.close()
     fakeApify.close()
+    fakeAi.close()
     if (server.pid) process.kill(-server.pid, 'SIGTERM')
   })

@@ -33,7 +33,11 @@
 		"META_INSTAGRAM_CONFIG_ID": "29104111085865103",
 		"META_PAGES_CONFIG_ID": "2085548838749913",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
-		"APIFY_API_ORIGIN": "https://api.apify.com"
+		"APIFY_API_ORIGIN": "https://api.apify.com",
+		// Cloudflare AI Gateway that carries every model call (src/server/carousel/ai.ts). It holds the Anthropic and
+		// OpenAI keys. Optional: the secret AI_GATEWAY_TOKEN when the gateway is authenticated, and the var
+		// AI_GATEWAY_BASE_URL, which replaces the gateway's URL (.dev.vars points it at scripts/fake-ai.ts).
+		"AI_GATEWAY_ID": "glendy"
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the

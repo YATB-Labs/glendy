@@ -20,9 +20,9 @@ async function failed(response: Response, what: string): Promise<never> {
   throw new Error(`${what} failed with ${response.status}: ${body.slice(0, 300)}`)
 }
 
-const probed = z.object({ durationMs: z.number().int().positive(), hasAudio: z.boolean() })
+const probed = z.object({ durationMs: z.number().int().positive(), hasAudio: z.boolean(), fps: z.number().positive().nullable() })
 
-/** The video's exact length and whether it has sound, from ffprobe. */
+/** The video's exact length, whether it has sound and its frame rate (null when ffprobe can't tell), from ffprobe. */
 export async function probe(key: string) {
   const response = await processorFetch(key, '/probe', {})
   if (!response.ok) await failed(response, 'probe')
@@ -84,4 +84,26 @@ export async function storyboardSheet(key: string, sheet: number, frames: number
     tileWidth: Number(response.headers.get('x-tile-width')),
     tileHeight: Number(response.headers.get('x-tile-height')),
   }
+}
+
+/**
+ * The start of the frame that is on screen at `timeMs`, in whole milliseconds, never earlier than that frame's start:
+ * a rounded-down millisecond could fall in the frame before. Without a frame rate the time stays as it is.
+ */
+export function snapToFrame(timeMs: number, fps: number | null) {
+  if (!fps) return timeMs
+  return Math.ceil((Math.floor((timeMs * fps) / 1000 + 1e-9) * 1000) / fps - 1e-9)
+}
+
+const cutResult = z.object({
+  frames: z.array(z.object({ timeMs: z.number(), width: z.number().int().positive(), height: z.number().int().positive(), jpeg: z.string() })),
+})
+
+/** Full-size JPEG frames at exact times (`timesMs` as given, snap them first), in one call to the container, in order. */
+export async function cutFrames(sourceKey: string, timesMs: number[]) {
+  const response = await processorFetch(sourceKey, '/frames', { timesMs })
+  if (!response.ok) await failed(response, 'frame cut')
+  const { frames } = cutResult.parse(await response.json())
+  if (frames.length !== timesMs.length) throw new Error(`frame cut returned ${frames.length} frames for ${timesMs.length} times`)
+  return frames.map(({ jpeg, ...frame }) => ({ ...frame, jpeg: new Uint8Array(Buffer.from(jpeg, 'base64')) }))
 }

@@ -21,7 +21,7 @@ MediaProcessor.outboundByHost = {
 }
 
 /** POSTs JSON to the container that holds `sourceKey`. */
-export function processorFetch(sourceKey: string, path: '/probe' | '/audio' | '/storyboard', body: Record<string, unknown>) {
+export function processorFetch(sourceKey: string, path: '/probe' | '/audio' | '/storyboard' | '/frames', body: Record<string, unknown>) {
   return getContainer(env.MEDIA_PROCESSOR, sourceKey).fetch(
     new Request(`http://media${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: sourceKey, ...body }) }),
   )

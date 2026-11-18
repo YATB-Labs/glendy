@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts Glendy's local dev environment: OrbStack (the Docker engine for the video-to-carousel ffmpeg container),
-# a .dev.vars if there is none, local D1 migrations, the fake TikTok, Meta and Apify servers that .dev.vars points
+# a .dev.vars if there is none, local D1 migrations, the fake TikTok, Meta, Apify and AI servers that .dev.vars points
 # at, and `vite dev`. Ctrl-C stops everything it started.
 # Usage: scripts/run-glendy   (or npm run run-glendy)
 set -euo pipefail
@@ -59,6 +59,7 @@ start_fake() {
 start_fake tiktok TIKTOK_AUTH_ORIGIN 3101
 start_fake meta META_AUTH_ORIGIN 3102
 start_fake apify APIFY_API_ORIGIN 3103
+start_fake ai AI_GATEWAY_BASE_URL 3104
 
 lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && fail "Port $PORT is in use. Stop that server, or set BETTER_AUTH_URL in .dev.vars to another port."
 say "Starting Glendy on http://localhost:$PORT (the first start builds the media container image; on Apple Silicon that takes a few minutes)"

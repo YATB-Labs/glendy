@@ -45,7 +45,7 @@ async function source(key) {
 }
 
 async function probe({ source: key }) {
-  const out = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', await source(key)])
+  const out = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,avg_frame_rate', '-of', 'json', await source(key)])
   const info = JSON.parse(out)
   const video = info.streams?.find((s) => s.codec_type === 'video')
   return {
@@ -53,7 +53,14 @@ async function probe({ source: key }) {
     width: video?.width ?? null,
     height: video?.height ?? null,
     hasAudio: Boolean(info.streams?.some((s) => s.codec_type === 'audio')),
+    fps: fps(video?.avg_frame_rate),
   }
+}
+
+/** ffprobe writes a frame rate as a fraction such as 30000/1001; "0/0" means unknown. */
+function fps(rate) {
+  const [n, d] = String(rate ?? '').split('/').map(Number)
+  return n > 0 && d > 0 ? n / d : null
 }
 
 /** `durationS` seconds of mono 16 kHz audio from `startS`, as M4A, for Whisper. */
@@ -87,6 +94,29 @@ async function storyboard({ source: key, startS, frames, edge }) {
   }
 }
 
+/**
+ * Full-size frames at exact times, one JPEG each. ffmpeg seeks to the time and decodes up to it, so each image is the
+ * frame on screen at that time. Frames are cut four at a time.
+ */
+async function frames({ source: key, timesMs }) {
+  if (!Array.isArray(timesMs) || !timesMs.length || !timesMs.every((t) => Number.isInteger(t) && t >= 0)) throw new Failure(400, 'bad_times', 'timesMs must be a list of non-negative integers')
+  const input = await source(key)
+  const cut = async (timeMs) => {
+    const out = `/tmp/frame-${process.hrtime.bigint()}.jpg`
+    try {
+      await run('ffmpeg', ['-v', 'error', '-ss', String(timeMs / 1000), '-i', input, '-frames:v', '1', '-q:v', '2', '-y', out])
+      if (!existsSync(out)) throw new Failure(422, 'no_frame', `the video has no frame at ${timeMs} ms`)
+      const size = JSON.parse(await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'json', out])).streams[0]
+      return { timeMs, width: size.width, height: size.height, jpeg: (await readFile(out)).toString('base64') }
+    } finally {
+      await rm(out, { force: true })
+    }
+  }
+  const cutFrames = []
+  for (let i = 0; i < timesMs.length; i += 4) cutFrames.push(...(await Promise.all(timesMs.slice(i, i + 4).map(cut))))
+  return { frames: cutFrames }
+}
+
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 
 createServer(async (req, res) => {
@@ -101,6 +131,7 @@ createServer(async (req, res) => {
       const m4a = await audio(body)
       return res.writeHead(200, { 'content-type': 'audio/mp4' }).end(m4a)
     }
+    if (req.url === '/frames') return json(res, 200, await frames(body))
     if (req.url === '/storyboard') {
       const sheet = await storyboard(body)
       return res.writeHead(200, { 'content-type': 'image/jpeg', 'x-tile-width': sheet.tileWidth, 'x-tile-height': sheet.tileHeight }).end(sheet.jpeg)
