@@ -248,40 +248,34 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await showing(original)
   expectEqual('Undo on the toast puts the original back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
 
-  const show = panel.getByRole('radiogroup', { name: 'Show on the slide' })
+  const show = panel.getByRole('radiogroup', { name: 'Versions' })
   await show.waitFor()
   expectEqual(
-    'the panel offers Original and No captions, Original picked, and a quiet Remove captions from the other slides that has not run',
+    'the panel lists the Original and No captions versions, Original on the slide, and a quiet Remove captions from the other slides that has not run',
     `${await show.getByRole('radio', { checked: true }).textContent()} ${await show.getByRole('radio').count()} ${await panel.getByRole('button', { name: /^Remove captions from the other \d+ slides?$/ }).count()} ${editCount()}`,
-    'Original 2 1 2',
+    'OriginalOn the slide 2 1 2',
   )
   await show.getByRole('radio', { name: 'No captions' }).click()
+  await showing(String(done.result))
+  await page.getByText('Comparing: No captions').waitFor()
+  expectEqual('picking a version only compares it on the slide and saves nothing', Number(row().revision), revision)
+  await panel.getByRole('button', { name: 'Back to current' }).click()
+  await showing(original)
+  expectEqual('Back to current shows the slide photo again and saves nothing', Number(row().revision), revision)
+
+  await show.getByRole('radio', { name: 'No captions' }).click()
+  await panel.getByRole('button', { name: 'Use this version' }).click()
   ops = await landed(++revision)
   await showing(String(done.result))
-  expectEqual('picking No captions is one slide.setPhoto to the clean photo', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${String(done.result)}`)
+  expectEqual('Use this version puts No captions on the slide as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${String(done.result)}`)
   await photoShots('photo-done')
 
-  const hold = page.getByRole('button', { name: 'Hold to see original' })
-  // hover() waits for the canvas to settle after the phone screenshots refit it.
-  await hold.hover()
-  const box = (await hold.boundingBox())!
-  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  await page.mouse.move(center.x, center.y)
-  await page.mouse.down()
-  expectEqual(
-    'pressing on Hold to see original holds it',
-    `${await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent, center)} ${await hold.getAttribute('aria-pressed')}`,
-    'Hold to see original true',
-  )
-  await showing(original)
-  await page.mouse.up()
-  await showing(String(done.result))
-  expectEqual('Hold to see original shows the original only while held, and saves nothing', Number(row().revision), revision)
-
   await show.getByRole('radio', { name: 'Original' }).click()
+  await showing(original)
+  await panel.getByRole('button', { name: 'Use this version' }).click()
   ops = await landed(++revision)
   await showing(original)
-  expectEqual('picking Original switches back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
+  expectEqual('comparing Original and using it switches back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
 
   const second = doc().slides[1]
   await page.getByRole('button', { name: 'Slide 2', exact: true }).click()

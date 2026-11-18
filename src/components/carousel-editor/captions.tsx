@@ -25,7 +25,8 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
   // By versionsKey, so a read that lands after the creator moved on files itself under the photo it was for.
   const [versions, setVersions] = useState<Record<string, Versions>>({})
   const [toast, setToast] = useState<Toast | null>(null)
-  const [holding, setHolding] = useState(false)
+  // A version the creator is looking at on the slide without having switched to it, for the photo it was picked on.
+  const [comparing, setComparing] = useState<{ key: string; photoId: string } | null>(null)
   const [problem, setProblem] = useState(false)
 
   const photoOf = (slideId: string) => sync.getState().doc.slides.find((s) => s.id === slideId)?.photo.photoId
@@ -97,8 +98,11 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     if (result?.ok) setEdits((all) => ({ ...all, [edit.slideId]: result.edit }))
   }
 
-  const loaded = versions[versionsKey(slide.id, slide.photo.photoId)] ?? null
+  const key = versionsKey(slide.id, slide.photo.photoId)
+  const loaded = versions[key] ?? null
   const edit = edits[slide.id] ?? null
+  // Dropped by itself once the slide's photo or the current slide changes, since it was keyed to the old one.
+  const compared = comparing?.key === key && comparing.photoId !== slide.photo.photoId ? comparing.photoId : null
   return {
     versions: loaded,
     edit,
@@ -106,16 +110,20 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     problem,
     toast,
     dismissToast: () => setToast(null),
-    holding,
-    setHolding,
-    /** The slide as it shows while the creator holds to see the original. */
-    shown: holding && loaded?.noCaptions?.photoId === slide.photo.photoId ? { ...slide, photo: { ...slide.photo, photoId: loaded.original.photoId } } : slide,
+    compared,
+    comparedLabel: compared && loaded ? versionLabel(loaded, compared) : null,
+    /** Shows another version on the slide without saving it; null goes back to the photo the slide uses. */
+    compare: (photoId: string | null) => setComparing(photoId ? { key, photoId } : null),
+    /** The slide as it shows while the creator compares a version. */
+    shown: compared ? { ...slide, photo: { ...slide.photo, photoId: compared } } : slide,
     remove,
     cancel,
   }
 }
 
 export type PhotoEdits = ReturnType<typeof usePhotoEdits>
+
+const versionLabel = (versions: Versions, photoId: string) => (photoId === versions.noCaptions?.photoId ? 'No captions' : 'Original')
 
 type CaptionToolsProps = { edits: PhotoEdits; slide: Slide; slides: Slide[]; aspect: Aspect; dispatch: (op: Op) => void }
 
@@ -163,18 +171,20 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
       ['Original', versions.original],
       ['No captions', versions.noCaptions],
     ]
+    const looking = edits.compared ?? slide.photo.photoId
     return (
       <section aria-label="Remove captions" className={card}>
-        <div role="radiogroup" aria-label="Show on the slide">
-          <p className="text-sm font-medium text-zinc-700">Show on the slide</p>
+        <div role="radiogroup" aria-label="Versions">
+          <p className="text-sm font-medium text-zinc-700">Versions</p>
+          <p className="mt-0.5 text-xs text-zinc-500">Pick one to compare it on the slide.</p>
           <div className="mt-2 grid grid-cols-2 gap-3">
             {choices.map(([label, photo]) => (
               <button
                 key={label}
                 type="button"
                 role="radio"
-                aria-checked={slide.photo.photoId === photo.photoId}
-                onClick={() => slide.photo.photoId !== photo.photoId && dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: photo.photoId, timeMs: slide.photo.timeMs })}
+                aria-checked={looking === photo.photoId}
+                onClick={() => edits.compare(photo.photoId === slide.photo.photoId ? null : photo.photoId)}
                 className="group text-left text-sm font-medium text-zinc-700"
               >
                 <span
@@ -184,10 +194,33 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
                   <img src={photoUrl(conversionId, photo.photoId)} alt="" className="size-full object-cover" draggable={false} />
                 </span>
                 <span className="mt-1.5 block">{label}</span>
+                {photo.photoId === slide.photo.photoId && <span className="block text-xs font-normal text-zinc-500">On the slide</span>}
               </button>
             ))}
           </div>
         </div>
+        {edits.compared && (
+          <div className="mt-3 rounded-2xl bg-brand-50 p-3">
+            <p className="text-sm text-zinc-700">
+              Comparing <span className="font-medium">{edits.comparedLabel}</span>. Nothing changes until you use it.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: edits.compared!, timeMs: slide.photo.timeMs })
+                  edits.compare(null)
+                }}
+                className={buttonClass('primary', 'sm')}
+              >
+                Use this version
+              </button>
+              <button type="button" onClick={() => edits.compare(null)} className={buttonClass('secondary', 'sm')}>
+                Back to current
+              </button>
+            </div>
+          </div>
+        )}
         {others.length > 0 &&
           (bulk ? (
             <p role="status" className="mt-3 text-sm text-zinc-600">
@@ -222,9 +255,8 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   )
 }
 
-/** Drawn over a slide on the canvas: a shimmer while its captions come off, and Hold to see original once they have. */
+/** Drawn over a slide on the canvas: a shimmer while its captions come off, and which version is being compared. */
 export function SlideOverlay({ edits, slide, current }: { edits: PhotoEdits; slide: Slide; current: boolean }) {
-  const hold = (on: boolean) => edits.setHolding(on)
   if (edits.working.has(slide.id)) {
     return (
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl bg-white/15">
@@ -233,26 +265,11 @@ export function SlideOverlay({ edits, slide, current }: { edits: PhotoEdits; sli
       </div>
     )
   }
-  if (!current || !edits.versions?.noCaptions || edits.versions.noCaptions.photoId !== slide.photo.photoId) return null
+  if (!current || !edits.comparedLabel) return null
   return (
-    <button
-      type="button"
-      aria-pressed={edits.holding}
-      onPointerDown={(e) => {
-        // Holding is not a click on the slide: it neither selects the photo nor pans the canvas.
-        e.stopPropagation()
-        hold(true)
-      }}
-      onPointerUp={() => hold(false)}
-      onPointerLeave={() => hold(false)}
-      onPointerCancel={() => hold(false)}
-      onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && (e.preventDefault(), hold(true))}
-      onKeyUp={() => hold(false)}
-      onBlur={() => hold(false)}
-      className="absolute top-3 left-1/2 z-10 h-11 -translate-x-1/2 touch-none rounded-full bg-zinc-900/80 px-4 text-xs font-medium whitespace-nowrap text-white select-none hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:h-8"
-    >
-      Hold to see original
-    </button>
+    <span className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-900/80 px-3 py-1 text-xs font-medium whitespace-nowrap text-white">
+      Comparing: {edits.comparedLabel}
+    </span>
   )
 }
 
