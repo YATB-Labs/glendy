@@ -72,6 +72,32 @@ describe('writeDraft', () => {
   })
 })
 
+describe('the gateway token', () => {
+  it('authenticates with cf-aig-authorization and sends no provider key the gateway would forward', async () => {
+    const real = globalThis.fetch
+    const seen: Headers[] = []
+    globalThis.fetch = async (input, init) => {
+      seen.push(new Headers(input instanceof Request ? input.headers : init?.headers))
+      return real(input, init)
+    }
+    Object.assign(env, { AI_GATEWAY_TOKEN: 'gateway-token' })
+    try {
+      await writeDraft({ segments, sheets: [sheet], durationMs: 8000 })
+      await removeCaptions(jpeg)
+      const sent = seen.filter((h) => h.has('cf-aig-authorization'))
+      expect(sent).toHaveLength(2)
+      for (const h of sent) {
+        expect(h.get('cf-aig-authorization')).toBe('Bearer gateway-token')
+        expect(h.has('x-api-key')).toBe(false)
+        expect(h.has('authorization')).toBe(false)
+      }
+    } finally {
+      globalThis.fetch = real
+      Object.assign(env, { AI_GATEWAY_TOKEN: '' })
+    }
+  })
+})
+
 describe('removeCaptions', () => {
   it('sends the one fixed instruction with the photo and returns a JPEG', async () => {
     const edited = await removeCaptions(jpeg)

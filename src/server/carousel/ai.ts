@@ -55,10 +55,14 @@ async function gateway(provider: 'anthropic' | 'openai') {
   // Without either, a call would reach the real providers through an unauthenticated gateway.
   if (!fake && !token) throw new Error('set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production')
   const baseURL = fake ? `${fake.replace(/\/$/, '')}/${provider}` : await env.AI.gateway(env.AI_GATEWAY_ID).getUrl(provider)
-  return { baseURL, defaultHeaders: token ? { 'cf-aig-authorization': `Bearer ${token}` } : undefined }
+  if (!token) return { baseURL }
+  // The SDKs insist on a key, but the gateway forwards any key it is sent instead of using its own credentials, so a
+  // placeholder is a 401. `null` makes the SDK drop the header.
+  const providerKey = provider === 'anthropic' ? 'x-api-key' : 'Authorization'
+  return { baseURL, defaultHeaders: { 'cf-aig-authorization': `Bearer ${token}`, [providerKey]: null } }
 }
 
-// The gateway holds the provider keys, so the SDKs get a placeholder.
+// The SDKs' constructors require a key; gateway() removes it from every request.
 const GATEWAY_KEY = 'held-by-ai-gateway'
 
 const text = z.object({
