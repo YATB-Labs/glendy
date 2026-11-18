@@ -1,10 +1,11 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md.
-import type { ASSET_ROLES, CAROUSEL_STATUSES, CONVERSION_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES } from '#/server/db/schema'
+import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, CONVERSION_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES } from '#/server/db/schema'
 
 export type ConversionStatus = (typeof CONVERSION_STATUSES)[number]
 export type CarouselStatus = (typeof CAROUSEL_STATUSES)[number]
 export type PhotoEditStatus = (typeof PHOTO_EDIT_STATUSES)[number]
+export type ExportStatus = (typeof CAROUSEL_EXPORT_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
@@ -47,3 +48,7 @@ export type CarouselError = (typeof CAROUSEL_ERRORS)[number]
 /** Why Remove captions failed: the image model didn't finish. */
 export const PHOTO_EDIT_ERRORS = ['edit_failed'] as const
 export type PhotoEditError = (typeof PHOTO_EDIT_ERRORS)[number]
+
+/** Why an export failed: a slide didn't render in the browser, or something else on Glendy's side. */
+export const EXPORT_ERRORS = ['render_failed', 'unknown'] as const
+export type ExportError = (typeof EXPORT_ERRORS)[number]

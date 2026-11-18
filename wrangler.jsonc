@@ -55,8 +55,12 @@
 		{ "name": "glendy-publish", "binding": "PUBLISH", "class_name": "PublishWorkflow" },
 		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" },
 		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" },
-		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" }
+		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" },
+		{ "name": "glendy-export", "binding": "EXPORT", "class_name": "ExportWorkflow" }
 	],
+	// Export screenshots each slide's render route in Browser Run (src/server/carousel/browser.ts). Local dev runs a
+	// Chrome on the machine, so it is not remote.
+	"browser": { "binding": "BROWSER" },
 	"ratelimits": [
 		{
 			"name": "AUTH_LIMITER",

@@ -25,6 +25,14 @@ import {
   undoCarouselInput,
 } from './carousels'
 import {
+  exportCarousel,
+  exportCarouselInput,
+  getExport,
+  getExportInput,
+  renderSlide,
+  renderSlideInput,
+} from './exports'
+import {
   cancelPhotoEdit,
   cancelPhotoEditInput,
   getPhotoEdit,
@@ -124,3 +132,16 @@ export const stopPhotoEdit = createServerFn({ method: 'POST' })
 export const fetchPhotoVersions = createServerFn({ method: 'GET' })
   .validator(getPhotoVersionsInput)
   .handler(async ({ data }) => getPhotoVersions(await actor(), data))
+
+export const startExport = createServerFn({ method: 'POST' })
+  .validator(exportCarouselInput)
+  .handler(async ({ data }) => exportCarousel(await actor(), data))
+
+export const fetchExport = createServerFn({ method: 'GET' })
+  .validator(getExportInput)
+  .handler(async ({ data }) => getExport(await actor(), data))
+
+// The render route has no session: Browser Run opens it with a render token, which renderSlide checks.
+export const fetchRenderSlide = createServerFn({ method: 'GET' })
+  .validator(renderSlideInput)
+  .handler(async ({ data }) => renderSlide(data))
