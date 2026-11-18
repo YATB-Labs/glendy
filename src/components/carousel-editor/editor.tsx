@@ -9,6 +9,8 @@ import { ASPECTS, ASPECT_RATIO, defaultTextLayer, newId, type Aspect, type Carou
 import { createCarouselSync, type CarouselSync, type SyncProblem, type SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { copyCarousel, editCarousel, redoCarouselEdit, removeCarousel, startCarousel, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
+import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
+import { ExportSheet } from './export-sheet'
 import { Inspector, DraftText } from './inspector'
 import { SourceContext, segmentAt, useSize, useSource, type EditorSource } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
@@ -45,9 +47,6 @@ export type CarouselEditorProps = {
   carousels: CarouselView[]
   /** "My video · TikTok · 0:48", under the generating card. */
   videoLine: string
-  onExport: () => void
-  /** More cards for the Photo panel, under Adjust photo and the zoom. */
-  photoTools?: (props: { carouselId: string; slide: Slide; index: number }) => ReactNode
 }
 
 export function CarouselEditor(props: CarouselEditorProps) {
@@ -111,7 +110,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   fill: '#548cff',
 })
 
-function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   const [slideId, setSlideId] = useState(initial.slides[0].id)
@@ -126,11 +125,13 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
   const [sheet, setSheet] = useState<'frame' | 'edit' | null>(null)
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
+  const [exporting, setExporting] = useState(false)
   const desktop = useIsDesktop()
 
   const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
   const slideIndex = doc.slides.indexOf(slide)
   const layer = slide.layers.find((l) => l.id === selected) ?? null
+  const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
   const notice = problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null
   useEffect(() => {
     if (!problem) return
@@ -196,6 +197,7 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   function onKey(e: KeyboardEvent) {
+    if (exporting) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
@@ -264,7 +266,7 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
       onRemove={() => removeSlide(slide)}
       onSelect={select}
       canRemove={doc.slides.length > 1}
-      photoTools={photoTools?.({ carouselId: carousel.id, slide, index: slideIndex })}
+      photoTools={<CaptionTools key={slide.id} edits={edits} slide={slide} slides={doc.slides} aspect={doc.aspect} dispatch={(op) => dispatch(op)} />}
     />
   )
   const timeline = (
@@ -299,7 +301,7 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
         onRedo={redo}
         scriptView={scriptView}
         onScriptView={() => setScriptView((v) => !v)}
-        onExport={onExport}
+        onExport={() => setExporting(true)}
         whenSaved={sync.whenSaved}
       />
       <div className="flex min-h-0 flex-1">
@@ -336,9 +338,10 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
                 onDuplicate={duplicateSlide}
                 onRemove={removeSlide}
                 onMove={moveSlide}
+                overlay={(s) => <SlideOverlay edits={edits} slide={s} current={s.id === slide.id} />}
                 renderCurrent={(width) => (
                   <Canvas
-                    slide={slide}
+                    slide={edits.shown}
                     aspect={doc.aspect}
                     width={width}
                     previewMs={previewMs}
@@ -360,6 +363,7 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
               {desktop && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
             </>
           )}
+          {!notice && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
           {notice && (
             <p role="alert" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
               <span className="flex-1">{notice}</span>
@@ -387,6 +391,7 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
         {announcement}
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
+      {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
     </div>
   )
 }

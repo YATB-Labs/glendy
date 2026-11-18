@@ -295,10 +295,11 @@ function PhotoPanel({ slide, adjusting, onAdjust, onCrop, photoTools }: Inspecto
           Adjust photo
         </button>
       </div>
+      {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
+      {photoTools && <div className="mt-5 space-y-3">{photoTools}</div>}
       <div className="mt-5">
         <ZoomPhoto slide={slide} onCrop={onCrop} />
       </div>
-      {photoTools && <div className="mt-5 space-y-3">{photoTools}</div>}
     </>
   )
 }

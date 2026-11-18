@@ -31,11 +31,13 @@ type WorkspaceProps = {
   onDuplicate: (s: Slide) => void
   onRemove: (s: Slide) => void
   onMove: (id: string, toIndex: number) => void
+  /** Drawn over each slide, such as the shimmer while its captions come off. */
+  overlay: (slide: Slide) => ReactNode
   renderCurrent: (width: number) => ReactNode
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
-export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, onDuplicate, onRemove, onMove, renderCurrent }: WorkspaceProps) {
+export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, onDuplicate, onRemove, onMove, overlay, renderCurrent }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
@@ -195,18 +197,21 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                   </div>
                 )}
               </div>
-              {isCurrent ? (
-                renderCurrent(w)
-              ) : (
-                <button
-                  type="button"
-                  aria-label={`Slide ${i + 1}`}
-                  onClick={() => onPick(s.id)}
-                  className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
-                >
-                  <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoUrl={photoUrl(conversionId, s.photo.photoId)} />
-                </button>
-              )}
+              <div className="relative">
+                {isCurrent ? (
+                  renderCurrent(w)
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`Slide ${i + 1}`}
+                    onClick={() => onPick(s.id)}
+                    className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
+                  >
+                    <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoUrl={photoUrl(conversionId, s.photo.photoId)} />
+                  </button>
+                )}
+                {overlay(s)}
+              </div>
             </div>
           )
         })}

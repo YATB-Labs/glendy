@@ -44,7 +44,6 @@ function CarouselPage() {
       carousels={carousels}
       source={source}
       videoLine={videoLine}
-      onExport={() => {}}
     />
   )
 }
