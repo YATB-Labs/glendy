@@ -54,7 +54,8 @@ export function r2Keys(prefix: string) {
   const file = readdirSync(dir).find((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite')
   if (!file) throw new Error(`no local R2 object table in ${dir}`)
   const like = `${prefix.replace(/[\\%_]/g, '\\$&').replaceAll("'", "''")}%`
-  const out = execFileSync('sqlite3', ['-readonly', '-json', `${dir}/${file}`, `select key from _mf_objects where key like '${like}' escape '\\'`], { encoding: 'utf8' })
+  // Not -readonly: the table is in WAL mode, and once workerd closes it there is no -shm file, which a read-only open cannot create.
+  const out = execFileSync('sqlite3', ['-json', `${dir}/${file}`, `select key from _mf_objects where key like '${like}' escape '\\'`], { encoding: 'utf8' })
   return out.trim() ? (JSON.parse(out) as { key: string }[]).map((r) => r.key) : []
 }
 
