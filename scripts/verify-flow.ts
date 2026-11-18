@@ -7,8 +7,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
-import { verifyEditor } from './verify-editor.ts'
+import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
+import { checksPassed, clock, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -61,28 +62,6 @@ const server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPor
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
 
-let passed = 0
-function ok(label: string) {
-  passed++
-  console.log(`  ✓ ${label}`)
-}
-function expectEqual<T>(label: string, actual: T, expected: T) {
-  if (actual !== expected) {
-    throw new Error(`${label}\n    expected: ${JSON.stringify(expected)}\n    actual:   ${JSON.stringify(actual)}`)
-  }
-  ok(label)
-}
-
-async function until<T>(what: string, fn: () => Promise<T | null> | T | null, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const value = await fn()
-    if (value !== null) return value
-    await new Promise((r) => setTimeout(r, 250))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
-
 /** Reads the code from the Email Service binding's local log, for an email sent after `since`. */
 function codeSentTo(email: string, subject: string, since: number) {
   const escaped = email.replace(/[.+]/g, '\\$&')
@@ -106,17 +85,6 @@ async function landedOn(page: Page, path: string) {
   return new URL(page.url()).pathname
 }
 
-/** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */
-async function hydrated(page: Page, selector: string) {
-  await page.waitForFunction(
-    (sel) => {
-      const el = document.querySelector(sel)
-      return !!el && Object.keys(el).some((key) => key.startsWith('__reactProps'))
-    },
-    selector,
-  )
-}
-
 function serverFnUrl(file: string, exportName: string) {
   const id = Buffer.from(JSON.stringify({ file: `${file}?tss-serverfn-split`, export: exportName })).toString('base64url')
   return `/_serverFn/${id}`
@@ -138,13 +106,6 @@ function d1Profile(email: string) {
   return d1Rows(
     `select u.email_verified as verified, p.display_name as name, p.use_case as useCase, p.referral_source as heardFrom, p.product_updates as updates, p.onboarding_completed_at is not null as completed, (select group_concat(b.name) from brand b where b.owner_user_id = u.id) as brands from user u left join profile p on p.user_id = u.id where u.email = '${email}'`,
   )[0]
-}
-
-function d1Rows(sql: string) {
-  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {
-    encoding: 'utf8',
-  })
-  return JSON.parse(out)[0].results as Array<Record<string, unknown>>
 }
 
 /** A 4-second 720x1280 H.264 MP4, recorded from a canvas in the page, so the repo holds no video fixture. */
@@ -188,29 +149,6 @@ async function samplePng(page: Page) {
     return btoa(binary)
   })
   return Buffer.from(base64, 'base64')
-}
-
-/** With VERIFY_SHOTS=<dir>, saves a full-page screenshot there, for PR descriptions and review. */
-async function shot(page: Page, name: string) {
-  if (process.env.VERIFY_SHOTS) await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}.png`, fullPage: true })
-}
-
-/** shot() at 1280px, and the 390x844 phone screen (`<name>-390`): a full-page capture tiles a fixed bottom sheet. */
-async function shots(page: Page, name: string) {
-  if (!process.env.VERIFY_SHOTS) return
-  await shot(page, name)
-  const size = page.viewportSize()
-  await page.setViewportSize({ width: 390, height: 844 })
-  // Let the resized page paint, or the capture repeats stale tiles from the full-page shot.
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  await page.waitForTimeout(300)
-  await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}-390.png` })
-  if (size) await page.setViewportSize(size)
-}
-
-function r2Object(key: string) {
-  // Real videos run to tens of MB; the 1 MB default buffer fails with ENOBUFS.
-  return execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${key}`, '--local', '--pipe'], { maxBuffer: 256 * 1024 ** 2 })
 }
 
 async function main() {
@@ -853,23 +791,10 @@ async function main() {
     const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
     await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     ok('the page polls until the video is ready and its first carousel is written, then opens it')
-    const [draftRow] = d1Rows(`select status, revision, attempt, json_array_length(doc, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
-    expectEqual('D1 holds one carousel, a draft at revision 1', JSON.stringify(draftRow), JSON.stringify({ status: 'draft', revision: 1, attempt: 1, slides: draftRow?.slides }))
-    const photos = d1Rows(`select id, r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`)
-    expectEqual(
-      'every slide photo is a JPEG frame in the local R2 bucket under the conversion',
-      photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
-      photos.map(() => 'true ffd8').join(' '),
-    )
-    const photoPath = `/api/conversions/${conversionId}/photos/${String(photos[0]?.id)}`
-    const photo = await page.request.get(BASE + photoPath)
-    expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
-    expectEqual('a request without a session gets 404 for a photo', (await fetch(BASE + photoPath)).status, 404)
-
     console.log('\nCarousel editor (on the draft, fake AI server)')
-    const { carouselId } = await verifyEditor({ page, conversionId, d1Rows, ok, expectEqual, until, shots })
+    const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
-    await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId, d1Rows, r2Object, ok, expectEqual, until, shots })
+    await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
     await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
     await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     const [converted] = d1Rows(
@@ -926,7 +851,6 @@ async function main() {
       columns: 4,
       rows: 4,
     }))
-    const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
     const sheets = d1Rows(`select sheet, start_ms as startMs, frame_count as frames, columns, rows, r2_key as key from storyboard_sheet where asset_id = '${String(converted.assetId)}' order by sheet`)
     expectEqual(
       `a ${frameTotal} s video gets ${expectedSheets.length} 4x4 sheets of ${expectedSheets.map((s) => s.frames).join(', ')} frames`,
@@ -945,7 +869,7 @@ async function main() {
         ),
       ),
       expectedSheets
-        .map((s) => `${Number(tile.w) * 4}x${Number(tile.h) * 4} ${s.frames > 1 ? `${clock(s.startMs / 1000)} to ${clock(s.startMs / 1000 + s.frames - 1)}` : clock(s.startMs / 1000)}`)
+        .map((s) => `${Number(tile.w) * 4}x${Number(tile.h) * 4} ${s.frames > 1 ? `${clock(s.startMs)} to ${clock(s.startMs + (s.frames - 1) * 1000)}` : clock(s.startMs)}`)
         .join(', '),
     )
     const lastFrames = expectedSheets.at(-1)!.frames
@@ -1040,6 +964,7 @@ async function main() {
     )
     await stranger.close()
 
+    const held = heldInR2(conversionId)
     await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
@@ -1051,15 +976,7 @@ async function main() {
       d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
       0,
     )
-    const gone = (key: string) => {
-      try {
-        r2Object(key)
-        return false
-      } catch {
-        return true
-      }
-    }
-    expectEqual('Delete also removes the slide photos from R2', photos.every((p) => gone(String(p.key))), true)
+    verifyR2Cleared(held)
 
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Analytics' }).click()
     await page.waitForURL(`${BASE}/analytics`)
@@ -1294,13 +1211,13 @@ async function main() {
   }
   expectEqual(`OTP send endpoint returns 429 within 8 rapid calls (got ${codes.join(' ')})`, codes.includes(429), true)
 
-  console.log(`\nPASS: ${passed} checks`)
+  console.log(`\nPASS: ${checksPassed()} checks`)
 }
 
 main()
   .then(() => (process.exitCode = 0))
   .catch((error: unknown) => {
-    console.error(`\nFAIL after ${passed} passing checks:\n  ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`\nFAIL after ${checksPassed()} passing checks:\n  ${error instanceof Error ? error.message : String(error)}`)
     console.error('\n--- last dev server output ---\n' + serverLog.slice(-3000))
     process.exitCode = 1
   })

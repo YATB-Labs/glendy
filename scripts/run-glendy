@@ -33,6 +33,10 @@ if [ ! -f .dev.vars ]; then
     fs.writeFileSync(".dev.vars", s, { mode: 0o600 })')
 fi
 var() { node -e 'const v = require("util").parseEnv(require("fs").readFileSync(".dev.vars", "utf8")); process.stdout.write(v[process.argv[1]] ?? "")' "$1"; }
+if [ -z "$(var AI_GATEWAY_BASE_URL)" ]; then
+  say "AI_GATEWAY_BASE_URL is empty in .dev.vars: pointing it at the fake AI on :3104, so no model call spends money"
+  node -e 'const fs = require("fs"); const s = fs.readFileSync(".dev.vars", "utf8").replace(/^AI_GATEWAY_BASE_URL=.*\n?/m, ""); fs.writeFileSync(".dev.vars", s.replace(/\n*$/, "\n") + "AI_GATEWAY_BASE_URL=http://localhost:3104\n")'
+fi
 PORT=$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "80")' "$(var BETTER_AUTH_URL)")
 
 say "Applying local D1 migrations"

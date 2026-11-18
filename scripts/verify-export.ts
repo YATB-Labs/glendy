@@ -6,50 +6,33 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
+import { EXPORT_SIZE } from '../src/lib/carousel-doc.ts'
+import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
+import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
 
-type Layer = { id: string; type: string; text?: string; x: number; y: number; w: number; size?: number; color?: string }
-type Doc = { title: string; aspect: '4:5' | '1:1' | '9:16'; slides: { id: string; photo: { photoId: string; timeMs: number | null }; layers: Layer[] }[] }
+type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
-export type ExportCheck = {
-  page: Page
-  base: string
-  conversionId: string
-  carouselId: string
-  d1Rows: (sql: string) => Array<Record<string, unknown>>
-  r2Object: (key: string) => Buffer
-  ok: (label: string) => void
-  expectEqual: <T>(label: string, actual: T, expected: T) => void
-  until: <T>(what: string, fn: () => Promise<T | null> | T | null, timeoutMs?: number) => Promise<T>
-  shots: (page: Page, name: string) => Promise<void>
-}
-
-const SIZE = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] } as const
 const BEST_FOR = { '4:5': 'best for Instagram and Facebook', '1:1': 'best for square grids and Facebook', '9:16': 'best for TikTok photo posts and Stories' } as const
-const clock = (ms: number) => `${Math.floor(Math.round(ms / 1000) / 60)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
 const fakeAi = (path: string) => fetch(`http://localhost:${FAKE_AI_PORT}${path}`, { method: 'POST' })
 
-/** A JPEG's size from its first start-of-frame segment. */
-function jpegSize(b: Buffer) {
-  for (let i = 2; i + 9 < b.length; i += 2 + b.readUInt16BE(i + 2)) {
-    const marker = b[i + 1]
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return `${b.readUInt16BE(i + 7)}x${b.readUInt16BE(i + 5)}`
-  }
-  return 'not a jpeg'
+const size = (jpeg: Uint8Array) => {
+  const found = jpegSize(jpeg)
+  return found ? `${found.width}x${found.height}` : 'not a jpeg'
 }
 
-export async function verifyExportAndCaptions(check: ExportCheck) {
+export async function verifyExportAndCaptions(check: Ids) {
   await check.page.goto(`${check.base}/carousels/${check.conversionId}/${check.carouselId}`)
   await check.page.locator('[data-canvas]').waitFor()
   await verifyExport(check)
   await verifyCaptions(check)
 }
 
-async function verifyExport({ page, carouselId, d1Rows, r2Object, ok, expectEqual, until, shots }: ExportCheck) {
+async function verifyExport({ page, carouselId }: Ids) {
   const carousel = d1Rows(`select revision, doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
   const doc = JSON.parse(String(carousel.doc)) as Doc
-  const [width, height] = SIZE[doc.aspect]
-  const exports = () => d1Rows(`select id, revision, aspect, status, zip_r2_key as zipKey from carousel_export where carousel_id = '${carouselId}' order by rowid`)
+  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const exports = () => d1Rows(`select id, revision, aspect, status from carousel_export where carousel_id = '${carouselId}' order by rowid`)
   const dir = mkdtempSync(join(tmpdir(), 'glendy-export-'))
 
   await page.getByRole('button', { name: 'Export', exact: true }).click()
@@ -81,18 +64,18 @@ async function verifyExport({ page, carouselId, d1Rows, r2Object, ok, expectEqua
   await shots(page, 'export-success')
   const prefix = `brands/${String(carousel.brandId)}/carousels/${carouselId}/exports/${String(row.id)}`
   expectEqual(
-    'D1 holds one ready carousel_export of the saved revision, its zip under the carousel in R2',
+    'D1 holds one ready carousel_export of the saved revision, ',
     JSON.stringify(row),
-    JSON.stringify({ id: row.id, revision: Number(carousel.revision), aspect: doc.aspect, status: 'ready', zipKey: `${prefix}.zip` }),
+    JSON.stringify({ id: row.id, revision: Number(carousel.revision), aspect: doc.aspect, status: 'ready' }),
   )
   const images = d1Rows(`select ordinal, r2_key as key, width, height from carousel_export_image where export_id = '${String(row.id)}' order by ordinal`)
   const names = doc.slides.map((_, i) => `${String(i + 1).padStart(2, '0')}.jpg`)
   expectEqual(
     'one carousel_export_image per slide, in order, each a JPEG in R2 at the export size',
-    images.map((i) => `${i.ordinal} ${i.key} ${i.width}x${i.height} ${jpegSize(r2Object(String(i.key)))}`).join(' | '),
+    images.map((i) => `${i.ordinal} ${i.key} ${i.width}x${i.height} ${size(r2Object(String(i.key)))}`).join(' | '),
     names.map((n, i) => `${i} ${prefix}/${n} ${width}x${height} ${width}x${height}`).join(' | '),
   )
-  expectEqual('the downloaded zip is the one in R2', Buffer.compare(first.bytes, r2Object(`${prefix}.zip`)), 0)
+  expectEqual('the downloaded zip is the one in R2', Buffer.compare(first.bytes, r2Object(`${prefix}/carousel.zip`)), 0)
   const out = join(dir, 'first')
   execFileSync('unzip', ['-q', first.path, '-d', out])
   expectEqual(
@@ -100,7 +83,7 @@ async function verifyExport({ page, carouselId, d1Rows, r2Object, ok, expectEqua
     execFileSync('unzip', ['-Z1', first.path], { encoding: 'utf8' })
       .trim()
       .split('\n')
-      .map((n, i) => `${n} ${jpegSize(readFileSync(join(out, n)))} ${Buffer.compare(readFileSync(join(out, n)), r2Object(String(images[i]?.key))) === 0}`)
+      .map((n, i) => `${n} ${size(readFileSync(join(out, n)))} ${Buffer.compare(readFileSync(join(out, n)), r2Object(String(images[i]?.key))) === 0}`)
       .join(' | '),
     names.map((n) => `${n} ${width}x${height} true`).join(' | '),
   )
@@ -179,7 +162,7 @@ async function verifyExport({ page, carouselId, d1Rows, r2Object, ok, expectEqua
   ok('Keep editing closes the sheet')
 }
 
-async function verifyCaptions({ page, carouselId, d1Rows, r2Object, ok, expectEqual, until }: ExportCheck) {
+async function verifyCaptions({ page, carouselId }: Ids) {
   const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
   const doc = () => JSON.parse(String(row().doc)) as Doc
   const newestEdit = (slideId: string) =>

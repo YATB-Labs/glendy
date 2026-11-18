@@ -1,10 +1,11 @@
 // A stand-in for Cloudflare AI Gateway and the two models behind it, for local development and verify:flow, so no
 // model call spends money. Anthropic Messages (the carousel draft) answers a deterministic structured draft built from
-// the transcript in the request. OpenAI image edits (Remove captions) answer the input photo with a JPEG comment added.
+// the transcript in the request. OpenAI image edits (Remove captions) answer the input photo with the fixture video's burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers image edits: POST /__fake/fail-next-edit makes the next one fail the way a model refusal does, and
 // POST /__fake/edit-delay?ms=N holds each answer N ms so the Photo panel's working state can be seen and cancelled.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
+import { spawnSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
@@ -32,10 +33,10 @@ export function fakeDraft(lines: Line[], durationMs: number) {
       texts:
         i === 0
           ? [
-              { text: words.slice(0, 80) || 'Fake slide', x: 0.08, y: 0.12, size: 0.08 },
+              { text: words || 'Fake slide', x: 0.08, y: 0.12, size: 0.08 },
               { text: 'Written by the fake AI', x: 0.08, y: 0.8, size: 0.05 },
             ]
-          : [{ text: words.slice(0, 80) || `Slide ${i + 1}`, x: 0.08, y: 0.7, size: 0.06 }],
+          : [{ text: words || `Slide ${i + 1}`, x: 0.08, y: 0.7, size: 0.06 }],
     })),
   }
 }
@@ -45,6 +46,16 @@ export function markJpeg(jpeg: Uint8Array) {
   const comment = Buffer.from('fake-ai: captions removed')
   const segment = Buffer.concat([Buffer.from([0xff, 0xfe, 0, comment.length + 2]), comment])
   return Buffer.concat([jpeg.subarray(0, 2), segment, jpeg.subarray(2)])
+}
+
+// The band of the fixture video's frames (scripts/fixtures/make-talking-video.swift) where its clock is drawn, standing
+// in for burned-in captions: blurred across the full width so Remove captions shows in a screen recording.
+const CAPTION_BAND = '[0]split[a][b];[b]crop=iw:ih*0.26:0:ih*0.40,boxblur=18:8[c];[a][c]overlay=0:H*0.40'
+
+/** The photo with its caption band blurred and marked as edited; marked only when ffmpeg is missing or fails. */
+export function editJpeg(jpeg: Uint8Array) {
+  const run = spawnSync('ffmpeg', ['-loglevel', 'error', '-i', 'pipe:0', '-filter_complex', CAPTION_BAND, '-frames:v', '1', '-q:v', '3', '-f', 'mjpeg', 'pipe:1'], { input: jpeg, maxBuffer: 64 * 1024 ** 2 })
+  return markJpeg(run.status === 0 && run.stdout.length ? run.stdout : jpeg)
 }
 
 export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
@@ -105,7 +116,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           // A 400, like a refusal: the OpenAI client retries 5xx answers on its own, which would hide the failure.
           return json(400, { error: { message: 'fake AI: the image model did not finish', type: 'invalid_request_error' } })
         }
-        return json(200, { created: 0, data: [{ b64_json: markJpeg(bytes).toString('base64') }] })
+        return json(200, { created: 0, data: [{ b64_json: editJpeg(bytes).toString('base64') }] })
       }
       json(404, { error: { message: `fake AI has no ${req.method} ${url.pathname}` } })
     })().catch((error: unknown) => res.writeHead(500).end(String(error)))
