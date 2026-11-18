@@ -7,6 +7,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
+import { verifyEditor } from './verify-editor.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -859,19 +860,13 @@ async function main() {
       photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
       photos.map(() => 'true ffd8').join(' '),
     )
-    await page.getByRole('list', { name: 'Slides' }).waitFor()
-    expectEqual(
-      'the carousel page shows each slide on its photo from the photo route',
-      await page.waitForFunction(() => [...document.querySelectorAll('ol[aria-label=Slides] img')].every((i) => (i as HTMLImageElement).naturalWidth > 0), null, { timeout: 15_000 }).then(() =>
-        page.locator('ol[aria-label=Slides] img').evaluateAll((imgs) => imgs.map((i) => new URL((i as HTMLImageElement).src).pathname.split('/').slice(0, 4).join('/')).join(' ')),
-      ),
-      Array.from({ length: Number(draftRow?.slides) }, () => `/api/conversions/${conversionId}`).join(' '),
-    )
     const photoPath = `/api/conversions/${conversionId}/photos/${String(photos[0]?.id)}`
     const photo = await page.request.get(BASE + photoPath)
     expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
-    await shots(page, 'carousel-draft')
     expectEqual('a request without a session gets 404 for a photo', (await fetch(BASE + photoPath)).status, 404)
+
+    console.log('\nCarousel editor (on the draft, fake AI server)')
+    await verifyEditor({ page, conversionId, d1Rows, ok, expectEqual, until, shots })
     await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
     await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     const [converted] = d1Rows(
@@ -1001,13 +996,20 @@ async function main() {
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
     await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
-      'Try again retries the same conversion under a new attempt, ends ready and opens the carousel it already has',
+      'Try again retries the same conversion under a new attempt, ends ready and opens the carousels it already has',
       JSON.stringify([...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`), ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`)]),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 1 }]),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 2 }]),
     )
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
     ok('the list shows the ready conversion')
+    expectEqual(
+      'its cover is the first slide of its newest carousel, and its detail line counts the carousels',
+      await page
+        .waitForFunction(() => (document.querySelector('main li img') as HTMLImageElement | null)?.naturalWidth, null, { timeout: 15_000 })
+        .then(async () => `${new URL(await rows.first().locator('img').first().evaluate((i: HTMLImageElement) => i.src)).pathname.split('/').slice(0, 5).join('/')} ${/2 carousels/.test((await rows.first().textContent()) ?? '')}`),
+      `/api/conversions/${conversionId}/photos true`,
+    )
     await shots(page, 'carousels-list')
 
     await page.goto(`${BASE}/carousels/new`)
