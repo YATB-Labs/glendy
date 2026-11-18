@@ -8,6 +8,7 @@ import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { verifyEditor } from './verify-editor.ts'
+import { verifyExportAndCaptions } from './verify-export.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -866,7 +867,9 @@ async function main() {
     expectEqual('a request without a session gets 404 for a photo', (await fetch(BASE + photoPath)).status, 404)
 
     console.log('\nCarousel editor (on the draft, fake AI server)')
-    await verifyEditor({ page, conversionId, d1Rows, ok, expectEqual, until, shots })
+    const { carouselId } = await verifyEditor({ page, conversionId, d1Rows, ok, expectEqual, until, shots })
+    console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
+    await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId, d1Rows, r2Object, ok, expectEqual, until, shots })
     await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
     await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     const [converted] = d1Rows(
