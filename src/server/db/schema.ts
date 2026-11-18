@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { ConversionError } from '#/lib/carousel'
+import type { CarouselError, ConversionError } from '#/lib/carousel'
+import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 
 const timestamps = {
@@ -138,6 +139,27 @@ export const assetRole = lookupTable('asset_role', ASSET_ROLES)
 export const CONVERSION_STATUSES = ['queued', 'downloading', 'transcribing', 'storyboarding', 'ready', 'failed'] as const
 export const conversionStatus = lookupTable('conversion_status', CONVERSION_STATUSES)
 
+// generating → draft, or failed → generating again under a new attempt (docs/design/carousel-editor.md).
+export const CAROUSEL_STATUSES = ['generating', 'draft', 'failed'] as const
+export const carouselStatus = lookupTable('carousel_status', CAROUSEL_STATUSES)
+
+// Who wrote a carousel revision. `system` writes the generated draft; `agent` and `mcp` come later.
+export const ACTOR_VIAS = ['web', 'system'] as const
+export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
+
+// Where a slide photo came from. `upload` and `generated` come later.
+export const PHOTO_ORIGINS = ['frame', 'edit'] as const
+export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
+
+export const PHOTO_EDIT_STATUSES = ['working', 'ready', 'failed', 'cancelled'] as const
+export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATUSES)
+
+export const CAROUSEL_EXPORT_STATUSES = ['rendering', 'ready', 'failed'] as const
+export const carouselExportStatus = lookupTable('carousel_export_status', CAROUSEL_EXPORT_STATUSES)
+
+// What a photo edit does. Free text, not a lookup table, like error codes.
+export const PHOTO_EDITS = ['remove_captions'] as const
+
 export const LOOKUP_TABLES = [
   [useCase, USE_CASES],
   [referralSource, REFERRAL_SOURCES],
@@ -151,6 +173,11 @@ export const LOOKUP_TABLES = [
   [publishStatus, PUBLISH_STATUSES],
   [assetRole, ASSET_ROLES],
   [conversionStatus, CONVERSION_STATUSES],
+  [carouselStatus, CAROUSEL_STATUSES],
+  [actorVia, ACTOR_VIAS],
+  [photoOrigin, PHOTO_ORIGINS],
+  [photoEditStatus, PHOTO_EDIT_STATUSES],
+  [carouselExportStatus, CAROUSEL_EXPORT_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -554,4 +581,157 @@ export const storyboardSheet = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [primaryKey({ columns: [t.assetId, t.sheet] })],
+)
+
+// A carousel made from a conversion: one JSON document, edited by op batches (docs/design/carousel-editor.md, "Data model").
+export const carousel = sqliteTable(
+  'carousel',
+  {
+    id: text('id').primaryKey(),
+    conversionId: text('conversion_id')
+      .notNull()
+      .references(() => videoConversion.id, { onDelete: 'cascade' }),
+    // Copied from the conversion so lists and ownership checks need no join.
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    status: text('status', { enum: CAROUSEL_STATUSES })
+      .notNull()
+      .references(() => carouselStatus.code),
+    // The CAROUSEL Workflow instance id is `${id}-${attempt}`, as for conversions.
+    attempt: integer('attempt').notNull().default(1),
+    errorCode: text('error_code').$type<CarouselError>(),
+    errorDetail: text('error_detail'),
+    // A copy of doc.title, written in the same statement, for lists.
+    title: text('title').notNull().default(''),
+    // 0 while generating. The optimistic lock: every write is `WHERE revision = ?` and adds carousel_revision row revision + 1.
+    revision: integer('revision').notNull().default(0),
+    doc: text('doc', { mode: 'json' }).$type<CarouselDoc>(),
+    // The model that wrote the draft.
+    model: text('model'),
+    ...timestamps,
+  },
+  (t) => [index('carousel_conversion_idx').on(t.conversionId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],
+)
+
+// The edit log: one row per applied batch. It explains how the document changed; it does not rebuild old documents.
+export const carouselRevision = sqliteTable(
+  'carousel_revision',
+  {
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    // The client's uuid. Unique per carousel, so a retried batch applies once.
+    batchId: text('batch_id').notNull(),
+    actorVia: text('actor_via', { enum: ACTOR_VIAS })
+      .notNull()
+      .references(() => actorVia.code),
+    actorUserId: text('actor_user_id')
+      .notNull()
+      .references(() => user.id),
+    // The agent run or MCP session, later.
+    runId: text('run_id'),
+    ops: text('ops', { mode: 'json' }).$type<Op[]>().notNull(),
+    inverse: text('inverse', { mode: 'json' }).$type<Op[]>().notNull(),
+    // The revision this one undoes.
+    undoes: integer('undoes'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.carouselId, t.revision] }), unique('carousel_revision_batch_unique').on(t.carouselId, t.batchId)],
+)
+
+// A slide photo: a frame cut from the video or an edit of another photo. Belongs to the conversion, so every
+// carousel of it, duplicates and undos included, shares one image per moment.
+export const carouselPhoto = sqliteTable(
+  'carousel_photo',
+  {
+    id: text('id').primaryKey(),
+    conversionId: text('conversion_id')
+      .notNull()
+      .references(() => videoConversion.id, { onDelete: 'cascade' }),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    origin: text('origin', { enum: PHOTO_ORIGINS })
+      .notNull()
+      .references(() => photoOrigin.code),
+    // The video moment. An edit copies its source's.
+    timeMs: integer('time_ms'),
+    fromPhotoId: text('from_photo_id'),
+    edit: text('edit', { enum: PHOTO_EDITS }),
+    r2Key: text('r2_key').notNull().unique(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  // A moment is cut once.
+  (t) => [uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`)],
+)
+
+// A background edit of one slide's photo, such as Remove captions. The PHOTO_EDIT Workflow instance id is `${id}-${attempt}`.
+export const photoEdit = sqliteTable(
+  'photo_edit',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    slideId: text('slide_id').notNull(),
+    sourcePhotoId: text('source_photo_id')
+      .notNull()
+      .references(() => carouselPhoto.id, { onDelete: 'cascade' }),
+    edit: text('edit', { enum: PHOTO_EDITS }).notNull(),
+    status: text('status', { enum: PHOTO_EDIT_STATUSES })
+      .notNull()
+      .references(() => photoEditStatus.code),
+    resultPhotoId: text('result_photo_id').references(() => carouselPhoto.id, { onDelete: 'cascade' }),
+    // Whether the result was put on the slide. False when the slide moved on to another photo meanwhile.
+    applied: integer('applied', { mode: 'boolean' }).notNull().default(false),
+    errorCode: text('error_code'),
+    model: text('model'),
+    attempt: integer('attempt').notNull().default(1),
+    createdAt: timestamps.createdAt,
+    finishedAt: ms('finished_at'),
+  },
+  // One working edit per slide at a time.
+  (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.slideId).where(sql`${t.status} = 'working'`)],
+)
+
+// One export per revision: the rendered JPEGs and the zip that downloads them.
+export const carouselExport = sqliteTable(
+  'carousel_export',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    aspect: text('aspect', { enum: ASPECTS }).notNull(),
+    status: text('status', { enum: CAROUSEL_EXPORT_STATUSES })
+      .notNull()
+      .references(() => carouselExportStatus.code),
+    errorCode: text('error_code'),
+    zipR2Key: text('zip_r2_key'),
+    createdAt: timestamps.createdAt,
+    finishedAt: ms('finished_at'),
+  },
+  (t) => [unique('carousel_export_revision_unique').on(t.carouselId, t.revision)],
+)
+
+export const carouselExportImage = sqliteTable(
+  'carousel_export_image',
+  {
+    exportId: text('export_id')
+      .notNull()
+      .references(() => carouselExport.id, { onDelete: 'cascade' }),
+    ordinal: integer('ordinal').notNull(),
+    r2Key: text('r2_key').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.exportId, t.ordinal] })],
 )

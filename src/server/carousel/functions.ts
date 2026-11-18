@@ -3,6 +3,24 @@
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
 import {
+  applyCarouselOps,
+  applyCarouselOpsInput,
+  deleteCarousel,
+  deleteCarouselInput,
+  duplicateCarousel,
+  duplicateCarouselInput,
+  getCarousel,
+  getCarouselInput,
+  listCarouselRevisions,
+  listCarouselRevisionsInput,
+  listCarousels,
+  listCarouselsInput,
+  redoCarousel,
+  redoCarouselInput,
+  undoCarousel,
+  undoCarouselInput,
+} from './carousels'
+import {
   convertPost,
   convertPostInput,
   deleteConversion,
@@ -36,3 +54,35 @@ export const startConversion = createServerFn({ method: 'POST' })
 export const removeConversion = createServerFn({ method: 'POST' })
   .validator(deleteConversionInput)
   .handler(async ({ data }) => deleteConversion(await actor(), data))
+
+export const fetchCarousels = createServerFn({ method: 'GET' })
+  .validator(listCarouselsInput)
+  .handler(async ({ data }) => listCarousels(await actor(), data))
+
+export const fetchCarousel = createServerFn({ method: 'GET' })
+  .validator(getCarouselInput)
+  .handler(async ({ data }) => getCarousel(await actor(), data))
+
+export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
+  .validator(listCarouselRevisionsInput)
+  .handler(async ({ data }) => listCarouselRevisions(await actor(), data))
+
+export const editCarousel = createServerFn({ method: 'POST' })
+  .validator(applyCarouselOpsInput)
+  .handler(async ({ data }) => applyCarouselOps(await actor(), data))
+
+export const undoCarouselEdit = createServerFn({ method: 'POST' })
+  .validator(undoCarouselInput)
+  .handler(async ({ data }) => undoCarousel(await actor(), data))
+
+export const redoCarouselEdit = createServerFn({ method: 'POST' })
+  .validator(redoCarouselInput)
+  .handler(async ({ data }) => redoCarousel(await actor(), data))
+
+export const copyCarousel = createServerFn({ method: 'POST' })
+  .validator(duplicateCarouselInput)
+  .handler(async ({ data }) => duplicateCarousel(await actor(), data))
+
+export const removeCarousel = createServerFn({ method: 'POST' })
+  .validator(deleteCarouselInput)
+  .handler(async ({ data }) => deleteCarousel(await actor(), data))

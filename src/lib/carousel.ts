@@ -1,8 +1,9 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md.
-import type { ASSET_ROLES, CONVERSION_STATUSES, POST_MEDIA_TYPES } from '#/server/db/schema'
+import type { ASSET_ROLES, CAROUSEL_STATUSES, CONVERSION_STATUSES, POST_MEDIA_TYPES } from '#/server/db/schema'
 
 export type ConversionStatus = (typeof CONVERSION_STATUSES)[number]
+export type CarouselStatus = (typeof CAROUSEL_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
@@ -37,3 +38,7 @@ export const CONVERSION_ERRORS = [
   'unknown',
 ] as const
 export type ConversionError = (typeof CONVERSION_ERRORS)[number]
+
+/** Why a carousel draft failed (docs/design/carousel-editor.md, "States and failures"). */
+export const CAROUSEL_ERRORS = ['script_failed', 'frames_failed', 'not_ready', 'unknown'] as const
+export type CarouselError = (typeof CAROUSEL_ERRORS)[number]

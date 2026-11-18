@@ -61,12 +61,12 @@ const toPost = ({ handle, displayName, title, caption, ...row }: PostRow): PostS
 })
 
 // Cursors are `${postedAt or createdAt ms}:${id}`: newest first, ties broken by id.
-const cursor = z.string().regex(/^\d+:.+$/)
-const decode = (c: string) => {
+export const cursor = z.string().regex(/^\d+:.+$/)
+export const decode = (c: string) => {
   const at = c.indexOf(':')
   return { at: new Date(Number(c.slice(0, at))), id: c.slice(at + 1) }
 }
-const cursorOf = (at: Date, id: string) => `${at.getTime()}:${id}`
+export const cursorOf = (at: Date, id: string) => `${at.getTime()}:${id}`
 
 export const listConvertiblePostsInput = z.object({
   /** Defaults to the actor's first brand. */

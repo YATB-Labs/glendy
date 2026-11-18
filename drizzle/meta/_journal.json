@@ -71,6 +71,13 @@
       "when": 1794771878789,
       "tag": "0009_transcript_srt",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795025497835,
+      "tag": "0010_carousel_editor",
+      "breakpoints": true
     }
   ]
 }
