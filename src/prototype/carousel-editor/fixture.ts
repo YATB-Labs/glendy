@@ -62,7 +62,7 @@ export const lineFrame = (line: Segment) => line.startMs + Math.min(800, (line.e
 
 /**
  * A stand-in for generateCarousel's model call, so the prototype can open a real conversion: one slide per transcript
- * line, spread evenly through the video, 4 to 10 slides by length. The real draft comes from Claude Sonnet 5.5.
+ * line, spread evenly through the video, 4 to 10 slides by length. The real draft comes from Claude Sonnet 5.5, which picks the count.
  */
 export function standInDraft(title: string, source: Source): CarouselDoc {
   const count = Math.min(10, Math.max(4, Math.round(source.durationMs / 20_000)))

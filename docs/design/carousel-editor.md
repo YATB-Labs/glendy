@@ -39,7 +39,7 @@ When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `gen
 
 - **Model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI (`@tanstack/ai` and `@tanstack/ai-anthropic`, which lists `claude-sonnet-5-5`). The Anthropic adapter takes the gateway's Anthropic endpoint as `baseURL`. The gateway then adds caching, logs and spend limits with no code of Glendy's own.
 - **Input.** The transcript segments with their start and end times. Also the storyboard sheets as images, with the rule that maps a cell to a second (Phase 1 already gives a model this mapping).
-- **Output, checked by zod.** 4 to 10 slides depending on the video's length, each with a moment and a list of texts:
+- **Output, checked by zod.** As many slides as the model decides, each with a moment and a list of texts. The prompt sets no slide count. The output only has to fit the document's own limit of 1 to 20 slides (see "Limits"). Later, a creator's own instructions for how their carousels look can set the count:
 
   ```ts
   {
@@ -539,8 +539,8 @@ Thomas answered two rounds of questions on 2026-11-16 and more on 2026-11-18. Wh
 10. **Text is free-form.** A slide has any number of text boxes, each with its own position and style. The draft's model output is a list of texts per slide, not a headline and a body, and layers have no `role`.
 11. **Remove captions is one option, never automatic,** in the Photo panel (direction A on the canvas). It is one call to `openai/gpt-image-2.6-flare` through AI Gateway with TanStack AI, run in the background, with no agent.
 12. **A new moment shows its frame as it is.** After Remove captions, moving the slide to another moment does not re-run it. The creator presses Remove captions again if they want.
+13. **The model picks the slide count.** No minimum or maximum beyond the document's 1 to 20. The first prompt stays unopinionated. A creator's own style instructions can set the count later.
 
 Defaults chosen in the design without Thomas, easy to change:
 
-- The draft has 4 to 10 slides, chosen by the model from the video's length.
 - The draft starts on its own when the video is prepped, not from a button.
