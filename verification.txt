@@ -1,0 +1,42 @@
+$ npm run check
+Exit 0 for commit 3398bc4.
+> typecheck
+> lint
+> test
+ Test Files  21 passed (21)
+      Tests  202 passed (202)
+> check:migrations
+> build
+✓ built in 372ms
+✓ built in 437ms
+
+$ npm run build
+dist/server/wrangler.json: account 32967fffa44c1d38bc86ab6e4e419edb, workers_dev false, custom domain glendy.ai, D1 glendy, R2 glendy-media.
+
+$ CLOUDFLARE_VITE_WRANGLER_CONFIG_PATH=.wrangler-yatb.jsonc npm run build
+Preview: account 2a59d9e0842dc0b3d920f591fe82702c, workers_dev true, routes [], fixture D1 and R2.
+Cutover: account 2a59d9e0842dc0b3d920f591fe82702c, workers_dev false, custom domain glendy.ai, fixture D1 and R2.
+
+$ npm run -s cf:migrate -- d1-export --local
+$ npm run -s cf:migrate -- d1-import "$SNAPSHOT" --local
+Imported snapshot into local D1 214404d0-519d-40a2-aa25-e3a54187a87b.
+$ npx wrangler d1 execute DB --local --config .wrangler-yatb.jsonc --json --command 'SELECT value FROM migration_fixture; SELECT count(*) AS migration_count FROM d1_migrations; PRAGMA foreign_key_check;'
+Selected results: [[{"value":"fixture-only"}],[{"migration_count":10}],[]]
+$ npm run -s cf:migrate -- d1-import "$SNAPSHOT" --local
+Import requires an empty YATB D1 database.
+
+The rclone fixture asserts the expected R2 account endpoints and buckets, then substitutes fixture directories for the remote endpoints.
+$ npm run -s cf:migrate -- r2-copy
+R2 dry run completed.
+Dry run left destination empty.
+$ npm run -s cf:migrate -- r2-copy --apply
+R2 copy passed byte and key-set verification.
+Copied object bytes match.
+Extra object check: rclone check returned exit 1. The extra target key remained in place.
+
+$ npm run -s env:check -- --skip=infisical --json
+ok: true, missing/extra names: none
+$ npm run -s env:push:prod -- --yatb --dry-run
+Worker "glendy" in YATB (2a59d9e0842dc0b3d920f591fe82702c).
+Would push 13 secrets from Infisical prod.
+Dry run: wrangler secret bulk was not called.
