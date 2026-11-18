@@ -1,11 +1,11 @@
 ---
 name: verify
-description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers, and video to carousel through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), routing guards, TikTok or Meta connect, TikTok sync, publishing (`/publish`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, or `scripts/env.ts`.
+description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers, and video to carousel through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), routing guards, TikTok or Meta connect, TikTok sync, publishing (`/publish`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, `scripts/env.ts`, or `scripts/cloudflare-migration.ts`.
 ---
 
 # Verify Glendy
 
-Two surfaces: the web app (sign-up, login, onboarding, TikTok connect and its background import, guards) and the env CLI that syncs Infisical with `.dev.vars` and the Worker. `features/README.md` maps each feature to a journey.
+This skill covers the web app (sign-up, login, onboarding, TikTok connect and its background import, guards) the env CLI that syncs Infisical with `.dev.vars` and the Worker, and the Cloudflare migration CLI. `features/README.md` maps each feature to a journey.
 
 ## Hard rules
 
@@ -55,6 +55,8 @@ infisical --version                                   # only for env:pull and en
 - **Live TikTok:** manual, with the human. Follow the prerequisites in `features/tiktok.md` in order before connecting a real account.
 - **Live Meta (Instagram, Facebook Pages):** manual, with the human. Follow `features/meta.md`.
 - **Env CLI:** see `features/env-cli.md`. The safe journeys are `env:pull`, `env:pull:prod` up to its prompt, `env:push:prod -- --dry-run`, and `env:check`.
+
+- **Cloudflare migration CLI:** see [cloudflare-migration.md](features/cloudflare-migration.md). Use local fixtures. Remote imports, copies and deploys require cutover approval.
 
 ## Evidence
 

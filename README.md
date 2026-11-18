@@ -33,6 +33,8 @@ KV is not used. Sessions live in D1 because KV is eventually consistent, so a si
 
 Every Glendy resource belongs in the **YK Labs** account, ID `32967fffa44c1d38bc86ab6e4e419edb`. `wrangler.jsonc` pins this with `account_id`, so Wrangler never prompts for an account or falls back to a different one. Never use the personal account "Thomas@yklabs.io's Account" (`4b0de17a66c8e2cf1ff11fba44d1d829`).
 
+See the [YATB migration runbook](docs/infra/cloudflare-account-migration.md) for the opt-in migration config and cutover instructions.
+
 Before any remote command, run `npx wrangler whoami` and confirm the list includes YK Labs. If it doesn't, stop and get access first.
 
 These resources exist in YK Labs.
