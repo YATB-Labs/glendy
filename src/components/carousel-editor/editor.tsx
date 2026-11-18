@@ -1,20 +1,20 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { CAROUSEL_ERROR_COPY, duration } from '#/components/carousel'
-import { CarouselSlide, photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { CARD, FormError, GlendyMark, buttonClass } from '#/components/ui'
-import { ASPECTS, ASPECT_RATIO, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
-import { createCarouselSync, type CarouselSync, type SyncProblem, type SyncState } from '#/lib/carousel-sync'
+import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
+import { ASPECT_RATIO, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
-import { copyCarousel, editCarousel, redoCarouselEdit, removeCarousel, startCarousel, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
+import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
+import { EditControls, SHELL, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
-import { Inspector, DraftText } from './inspector'
-import { SourceContext, segmentAt, useSize, useSource, type EditorSource } from './shared'
+import { Inspector } from './inspector'
+import { Pending } from './pending'
+import { ScriptView, ShortcutSheet } from './script-view'
+import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
-import { Canvas, PHOTO, Workspace } from './workspace'
+import { Canvas, Workspace } from './workspace'
 
 export type { EditorSource } from './shared'
 
@@ -36,8 +36,6 @@ const PROBLEM_COPY: Record<SyncProblem, string> = {
   frame_failed: "Glendy couldn't cut that frame from your video. Try again.",
   unreachable: "Glendy couldn't reach the server, so that didn't happen. Try again.",
 }
-
-const SAVE_COPY: Record<SyncState['save'], string> = { saved: 'Saved', saving: 'Saving…', retrying: 'Not saved. Retrying.' }
 
 export type CarouselEditorProps = {
   carousel: CarouselView
@@ -71,9 +69,6 @@ function useIsDesktop() {
   )
 }
 
-/** Below md the app bar is a top strip, so the editor covers it and keeps its own back link. */
-const SHELL = 'flex h-dvh flex-col overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20'
-
 function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
   const [sync] = useState(() =>
     createCarouselSync({ doc, revision }, {
@@ -102,7 +97,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   shape,
   x: 0.35,
   // Centered: h is a fraction of the width, y of the height.
-  y: Math.round((0.5 - 0.15 * ASPECT_RATIO[aspect]) * 1e4) / 1e4,
+  y: round(0.5 - 0.15 * ASPECT_RATIO[aspect]),
   w: 0.3,
   h: 0.3,
   rotation: 0,
@@ -114,12 +109,10 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   const [slideId, setSlideId] = useState(initial.slides[0].id)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [editing, setEditing] = useState<string | null>(null)
+  const [selection, setSelection] = useState<Selection>(NONE)
   // A moment the creator is previewing on the timeline. Nothing is cut from the video until Use this moment.
   const [previewMs, setPreviewMs] = useState<number | null>(null)
   const [capturing, setCapturing] = useState(false)
-  const [adjusting, setAdjusting] = useState(false)
   const [scriptView, setScriptView] = useState(false)
   const [showKeys, setShowKeys] = useState(false)
   const [sheet, setSheet] = useState<'frame' | 'edit' | null>(null)
@@ -130,7 +123,8 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
 
   const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
   const slideIndex = doc.slides.indexOf(slide)
-  const layer = slide.layers.find((l) => l.id === selected) ?? null
+  const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
+  const adjusting = selection.kind === 'photo' && selection.adjusting
   const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
   const notice = problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null
   useEffect(() => {
@@ -143,13 +137,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
   const selectSlide = (id: string) => {
     setSlideId(id)
     setPreviewMs(null)
-    setSelected(null)
-    setEditing(null)
-    setAdjusting(false)
-  }
-  const select = (id: string | null) => {
-    setSelected(id)
-    if (id !== PHOTO) setAdjusting(false)
+    setSelection(NONE)
   }
 
   function addSlide() {
@@ -171,14 +159,12 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
     if (dispatch({ op: 'slide.move', slideId: id, toIndex })) setAnnouncement(`Slide ${from + 1} moved to position ${toIndex + 1}`)
   }
   function addLayer(next: Layer) {
-    if (!dispatch({ op: 'layer.add', slideId: slide.id, layer: next })) return
-    setSelected(next.id)
-    setAdjusting(false)
+    if (dispatch({ op: 'layer.add', slideId: slide.id, layer: next })) setSelection(layerSelection(next.id))
   }
   const updateLayer = (target: Layer, patch: LayerPatch) =>
     dispatch({ op: 'layer.update', slideId: slide.id, layerId: target.id, patch })
   const removeLayer = (target: Layer) => {
-    if (dispatch({ op: 'layer.remove', slideId: slide.id, layerId: target.id })) setSelected(null)
+    if (dispatch({ op: 'layer.remove', slideId: slide.id, layerId: target.id })) setSelection(NONE)
   }
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
@@ -196,16 +182,14 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
   const redo = () => void sync.redo()
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
-  function onKey(e: KeyboardEvent) {
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (exporting) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
       if (previewMs !== null && !capturing) return setPreviewMs(null)
       if (sheet) return setSheet(null)
-      setSelected(null)
-      setAdjusting(false)
-      return
+      return setSelection(NONE)
     }
     if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || scriptView) return
     const mod = e.metaKey || e.ctrlKey
@@ -225,12 +209,12 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       if (layer) removeLayer(layer)
     } else if (e.key === 'Enter' && layer?.type === 'text') {
       e.preventDefault()
-      setEditing(layer.id)
+      setSelection({ kind: 'layer', id: layer.id, editing: true })
     } else if (layer && e.key.startsWith('Arrow') && !e.altKey) {
       e.preventDefault()
       const dx = e.key === 'ArrowLeft' ? -nudge : e.key === 'ArrowRight' ? nudge : 0
       const dy = e.key === 'ArrowUp' ? -nudge : e.key === 'ArrowDown' ? nudge : 0
-      updateLayer(layer, { x: Math.round((layer.x + dx) * 1e4) / 1e4, y: Math.round((layer.y + dy) * 1e4) / 1e4 })
+      updateLayer(layer, { x: round(layer.x + dx), y: round(layer.y + dy) })
     } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.altKey) {
       e.preventDefault()
       moveSlide(slide.id, slideIndex + (e.key === 'ArrowRight' ? 1 : -1))
@@ -243,28 +227,26 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
     } else if (e.key === '?') {
       setShowKeys((v) => !v)
     }
-  }
-  // Resubscribes every render, so the handler always sees the current document.
+  })
   useEffect(() => {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [])
 
   const inspector = (
     <Inspector
       slide={slide}
       index={slideIndex}
-      selected={layer ? layer.id : selected === PHOTO ? PHOTO : null}
-      adjusting={adjusting}
+      selection={selection}
       onUpdate={updateLayer}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onPreview={preview}
       onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
-      onAdjust={() => setAdjusting((v) => !v)}
+      onAdjust={() => setSelection({ kind: 'photo', adjusting: !adjusting })}
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
-      onSelect={select}
+      onSelect={setSelection}
       canRemove={doc.slides.length > 1}
       photoTools={<CaptionTools key={slide.id} edits={edits} slide={slide} slides={doc.slides} aspect={doc.aspect} dispatch={(op) => dispatch(op)} />}
     />
@@ -281,29 +263,23 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       onPick={selectSlide}
     />
   )
-  const adjustPhoto = () => {
-    setSelected(PHOTO)
-    setAdjusting((v) => !v)
-  }
+  const adjustPhoto = () => setSelection({ kind: 'photo', adjusting: !adjusting })
 
   return (
     <div className={SHELL}>
-      <TopBar
-        carousel={carousel}
-        carousels={carousels}
-        title={doc.title}
-        aspect={doc.aspect}
-        save={save}
-        busy={busy}
-        onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })}
-        onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
-        onUndo={undo}
-        onRedo={redo}
-        scriptView={scriptView}
-        onScriptView={() => setScriptView((v) => !v)}
-        onExport={() => setExporting(true)}
-        whenSaved={sync.whenSaved}
-      />
+      <TopBar carousel={carousel} carousels={carousels} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
+        <EditControls
+          save={save}
+          busy={busy}
+          aspect={doc.aspect}
+          onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
+          onUndo={undo}
+          onRedo={redo}
+          scriptView={scriptView}
+          onScriptView={() => setScriptView((v) => !v)}
+          onExport={() => setExporting(true)}
+        />
+      </TopBar>
       <div className="flex min-h-0 flex-1">
         <section aria-label="Canvas" className="relative flex min-w-0 flex-1 flex-col bg-zinc-50">
           {scriptView ? (
@@ -333,7 +309,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
                 showZoom={desktop || !sheet}
                 touch={!desktop}
                 onPick={selectSlide}
-                onBackground={() => (setSelected(null), setAdjusting(false), setEditing(null))}
+                onBackground={() => setSelection(NONE)}
                 onAdd={addSlide}
                 onDuplicate={duplicateSlide}
                 onRemove={removeSlide}
@@ -345,11 +321,8 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
                     aspect={doc.aspect}
                     width={width}
                     previewMs={previewMs}
-                    selected={selected}
-                    editing={editing}
-                    adjusting={adjusting}
-                    onSelect={select}
-                    onEditing={setEditing}
+                    selection={selection}
+                    onSelect={setSelection}
                     onPatch={updateLayer}
                     onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
                   />
@@ -379,10 +352,10 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
         <PhoneDock
           sheet={sheet}
           onSheet={(next) => setSheet((v) => (v === next ? null : next))}
-          photo={selected === PHOTO}
+          photo={selection.kind === 'photo'}
           onText={() => (addLayer(defaultTextLayer()), setSheet('edit'))}
           onShape={(shape) => (addLayer(shapeLayer(shape, doc.aspect)), setSheet('edit'))}
-          onPhoto={() => (setSelected(PHOTO), setSheet('edit'))}
+          onPhoto={() => (selection.kind !== 'photo' && setSelection({ kind: 'photo', adjusting: false }), setSheet('edit'))}
         >
           {sheet === 'frame' ? timeline : sheet === 'edit' ? inspector : null}
         </PhoneDock>
@@ -392,295 +365,6 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
-    </div>
-  )
-}
-
-type TopBarProps = {
-  carousel: CarouselView
-  carousels: CarouselView[]
-  title: string
-  aspect: Aspect
-  save: SyncState['save'] | null
-  busy: boolean
-  disabled?: boolean
-  onTitle: (title: string) => void
-  onAspect: (aspect: Aspect) => void
-  onUndo: () => void
-  onRedo: () => void
-  scriptView: boolean
-  onScriptView: () => void
-  onExport: () => void
-  whenSaved: CarouselSync['whenSaved']
-}
-
-function TopBar(props: TopBarProps) {
-  const { title, aspect, save, busy, disabled, onTitle, onAspect, onUndo, onRedo, scriptView, onScriptView, onExport } = props
-  // Phones: back, title, undo, redo and Export on one row, the slide shape and Script on a second.
-  return (
-    <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
-      <Link to="/carousels" aria-label="Back to Video to carousel" className="flex h-11 items-center px-1 text-sm font-medium text-brand-700 hover:underline sm:h-9">
-        ←<span className="ml-1 hidden sm:inline">Video to carousel</span>
-      </Link>
-      <div className="flex min-w-0 flex-1 items-center sm:max-w-80 sm:flex-none">
-        <input
-          aria-label="Carousel title"
-          defaultValue={title}
-          key={title}
-          maxLength={120}
-          disabled={disabled}
-          onBlur={(e) => onTitle(e.currentTarget.value.trim() || title)}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          className="h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 text-base font-semibold hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none disabled:hover:border-transparent sm:h-9 sm:px-3"
-        />
-        <TitleMenu {...props} />
-      </div>
-      <span role="status" className="hidden text-xs whitespace-nowrap text-zinc-500 sm:inline">
-        {save ? SAVE_COPY[save] : ''}
-      </span>
-      <button type="button" aria-label="Undo" onClick={onUndo} disabled={disabled || busy} className={`${buttonClass('secondary', 'sm')} max-sm:px-3 sm:ml-auto`} title="Undo (⌘Z)">
-        <span aria-hidden className="sm:hidden">
-          ↶
-        </span>
-        <span className="hidden sm:inline">Undo</span>
-      </button>
-      <button type="button" aria-label="Redo" onClick={onRedo} disabled={disabled || busy} className={`${buttonClass('secondary', 'sm')} max-sm:px-3`} title="Redo (⇧⌘Z)">
-        <span aria-hidden className="sm:hidden">
-          ↷
-        </span>
-        <span className="hidden sm:inline">Redo</span>
-      </button>
-      <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
-        <div role="radiogroup" aria-label="Slide shape" className="flex rounded-full bg-zinc-100 p-1">
-          {ASPECTS.map((a) => (
-            <button
-              key={a}
-              type="button"
-              role="radio"
-              aria-checked={aspect === a}
-              disabled={disabled}
-              onClick={() => onAspect(a)}
-              className="h-9 rounded-full px-3 text-sm font-medium text-zinc-600 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm sm:h-7"
-            >
-              {a}
-            </button>
-          ))}
-        </div>
-        <span role="status" className="text-xs text-zinc-500 sm:hidden">
-          {save ? SAVE_COPY[save] : ''}
-        </span>
-        <button type="button" aria-pressed={scriptView} onClick={onScriptView} disabled={disabled} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
-          Script
-        </button>
-      </div>
-      <button type="button" onClick={onExport} disabled={disabled} className={buttonClass('primary', 'sm')}>
-        Export
-      </button>
-    </header>
-  )
-}
-
-/** The title menu: the conversion's other carousels, a new version, a copy, the source video and Delete. */
-function TitleMenu({ carousel, carousels, disabled, whenSaved }: TopBarProps) {
-  const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [pending, setPending] = useState<'version' | 'duplicate' | 'delete' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const { conversionId } = carousel
-  const openCarousel = (carouselId: string) => navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId } })
-
-  async function run(kind: NonNullable<typeof pending>, action: () => Promise<boolean>) {
-    setPending(kind)
-    setError(null)
-    // A copy or a new version starts from what the server has, so send the edits first.
-    await whenSaved()
-    const done = await action().catch(() => false)
-    if (!done) setError("Glendy couldn't do that. Try again.")
-    setPending(null)
-  }
-  const writeVersion = () =>
-    run('version', async () => {
-      const result = await startCarousel({ data: { conversionId } })
-      if (result.ok) await openCarousel(result.carousel.id)
-      return result.ok
-    })
-  const duplicate = () =>
-    run('duplicate', async () => {
-      const result = await copyCarousel({ data: { carouselId: carousel.id } })
-      if (result.ok) await openCarousel(result.carousel.id)
-      return result.ok
-    })
-  const remove = () =>
-    run('delete', async () => {
-      await removeCarousel({ data: { carouselId: carousel.id } })
-      await navigate({ to: '/carousels/$conversionId', params: { conversionId } })
-      return true
-    })
-
-  const item = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 lg:min-h-9'
-  const others = carousels.filter((c) => c.id !== carousel.id)
-  return (
-    <div
-      className="relative"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !open) return
-        e.stopPropagation()
-        setOpen(false)
-      }}
-    >
-      <button
-        type="button"
-        aria-label="Carousel menu"
-        aria-expanded={open}
-        aria-haspopup="true"
-        onClick={() => (setOpen((v) => !v), setConfirming(false))}
-        className="flex size-11 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
-      >
-        <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
-          <path d="m4 6 4 4 4-4" />
-        </svg>
-      </button>
-      {open && (
-        <>
-          <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label="Carousel" className={`absolute top-full left-0 z-40 mt-2 w-72 p-2 ${CARD}`}>
-            {others.length > 0 && (
-              <>
-                <p className="px-3 pt-1 pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Other versions</p>
-                <ul>
-                  {others.map((c) => (
-                    <li key={c.id}>
-                      <Link role="menuitem" to="/carousels/$conversionId/$carouselId" params={{ conversionId, carouselId: c.id }} onClick={() => setOpen(false)} className={item}>
-                        <span className="min-w-0 flex-1 truncate">{c.title || (c.status === 'generating' ? 'Writing…' : 'Untitled carousel')}</span>
-                        <span className="shrink-0 text-xs text-zinc-500">{c.status === 'draft' ? `${c.revision} edits` : c.status === 'generating' ? 'Writing' : "Couldn't write"}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <hr className="my-2 border-zinc-100" />
-              </>
-            )}
-            <button type="button" role="menuitem" onClick={writeVersion} disabled={pending !== null} className={item}>
-              {pending === 'version' ? 'Starting…' : 'Write another version'}
-            </button>
-            <button type="button" role="menuitem" onClick={duplicate} disabled={pending !== null || disabled} className={item}>
-              {pending === 'duplicate' ? 'Duplicating…' : 'Duplicate'}
-            </button>
-            <Link role="menuitem" to="/carousels/$conversionId" params={{ conversionId }} search={{ source: true }} className={item}>
-              Source video
-            </Link>
-            <hr className="my-2 border-zinc-100" />
-            {confirming ? (
-              <div role="group" aria-label="Delete this carousel" className="px-3 py-1">
-                <p className="text-sm text-zinc-700">Delete this carousel? Its slides and edits go with it.</p>
-                <div className="mt-2 flex gap-2">
-                  <button type="button" onClick={remove} disabled={pending !== null} className={buttonClass('danger', 'sm')}>
-                    {pending === 'delete' ? 'Deleting…' : 'Yes, delete'}
-                  </button>
-                  <button type="button" onClick={() => setConfirming(false)} disabled={pending !== null} className={buttonClass('secondary', 'sm')}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button type="button" role="menuitem" onClick={() => setConfirming(true)} className={`${item} text-red-700`}>
-                Delete carousel
-              </button>
-            )}
-            <FormError message={error} />
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-/** The editor shell while the draft is written, or after it failed: skeleton slides behind a card. */
-function Pending({ carousel, carousels, videoLine }: CarouselEditorProps) {
-  const router = useRouter()
-  const failed = carousel.status === 'failed'
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const steps = ['Reading what you said', 'Writing your slides', 'Saving a photo for each slide']
-
-  async function retry() {
-    setPending(true)
-    setError(null)
-    const result = await startCarousel({ data: { carouselId: carousel.id } }).catch(() => null)
-    if (result?.ok) await router.invalidate()
-    else setError(CAROUSEL_ERROR_COPY[result?.ok === false && result.error === 'not_ready' ? 'not_ready' : 'unknown'])
-    setPending(false)
-  }
-
-  const noop = () => {}
-  return (
-    <div className={SHELL}>
-      <TopBar
-        carousel={carousel}
-        carousels={carousels}
-        title={carousel.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}
-        aspect="4:5"
-        save={null}
-        busy
-        disabled
-        onTitle={noop}
-        onAspect={noop}
-        onUndo={noop}
-        onRedo={noop}
-        scriptView={false}
-        onScriptView={noop}
-        onExport={noop}
-        whenSaved={async () => {}}
-      />
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-50 p-6">
-        <ul aria-hidden className="absolute inset-0 flex items-center justify-center gap-10">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <li key={i} className={`aspect-[4/5] w-56 shrink-0 rounded-2xl bg-zinc-100 ${failed ? '' : 'motion-safe:animate-pulse'}`} />
-          ))}
-        </ul>
-        <div className="relative">
-          {failed ? (
-            <div className={`max-w-md p-6 sm:p-8 ${CARD}`}>
-              <h1 className="text-xl font-semibold tracking-tight">Glendy couldn't write your slides</h1>
-              <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-                {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
-              </p>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <button type="button" onClick={retry} disabled={pending} className={buttonClass('primary')}>
-                  {pending ? 'Starting…' : 'Try again'}
-                </button>
-                <Link to="/carousels/$conversionId" params={{ conversionId: carousel.conversionId }} search={{ source: true }} className={buttonClass('secondary')}>
-                  Back to your video
-                </Link>
-              </div>
-              <FormError message={error} />
-              <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>
-            </div>
-          ) : (
-            <div className={`max-w-md p-6 sm:p-8 ${CARD}`}>
-              <div className="flex items-center gap-4">
-                <GlendyMark size={56} className="motion-safe:animate-bob" />
-                <div className="min-w-0">
-                  <h1 className="text-xl font-semibold tracking-tight">Glendy's writing your slides</h1>
-                  <p className="mt-0.5 truncate text-sm text-zinc-600">{videoLine}</p>
-                </div>
-              </div>
-              <ol aria-label="Progress" className="mt-6 space-y-3">
-                {steps.map((label, i) => (
-                  <li key={label} aria-current={i === 1 ? 'step' : undefined} className={`flex items-center gap-3 text-sm ${i === 1 ? 'font-semibold' : i < 1 ? 'text-zinc-600' : 'text-zinc-500'}`}>
-                    <span aria-hidden className={`flex size-6 items-center justify-center rounded-full text-xs ${i < 1 ? 'bg-emerald-50 text-emerald-800' : i === 1 ? 'bg-brand-600 text-white' : 'bg-zinc-100'}`}>
-                      {i < 1 ? '✓' : i === 1 ? '•' : ''}
-                    </span>
-                    {label}
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-6 text-sm text-zinc-600">About a minute. You can leave this page.</p>
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   )
 }
@@ -750,80 +434,6 @@ function CanvasTools({ adjusting, onText, onShape, onAdjust, onKeys }: { adjusti
       <button type="button" onClick={onKeys} className={tool} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
         ?
       </button>
-    </div>
-  )
-}
-
-function SlideThumb({ slide, aspect }: { slide: Slide; aspect: Aspect }) {
-  const { conversionId } = useSource()
-  const [ref, { width }] = useSize<HTMLDivElement>()
-  return (
-    <div ref={ref} className="overflow-hidden rounded-2xl" style={{ aspectRatio: ASPECT_RATIO[aspect] }}>
-      {width > 0 && <CarouselSlide slide={slide} aspect={aspect} width={width} photoUrl={photoUrl(conversionId, slide.photo.photoId)} />}
-    </div>
-  )
-}
-
-/** Every slide's words in one list. Each field writes its own text layer, so the slides stay the one source of truth. */
-function ScriptView({ doc, onSelect, onText }: { doc: CarouselDoc; onSelect: (id: string) => void; onText: (slideId: string, layerId: string, text: string) => void }) {
-  const { transcript } = useSource()
-  return (
-    <div className="w-full max-w-2xl">
-      <h2 className="font-semibold">Script</h2>
-      <p className="mt-0.5 text-sm text-zinc-600">Every slide's words in one place. Edits land on the slides.</p>
-      <ol aria-label="Script" className="mt-4 space-y-3">
-        {doc.slides.map((s, i) => (
-          <li key={s.id} className={`flex gap-4 p-3 ${CARD}`}>
-            <button type="button" onClick={() => onSelect(s.id)} aria-label={`Open slide ${i + 1}`} className="w-20 shrink-0">
-              <SlideThumb slide={s} aspect={doc.aspect} />
-            </button>
-            <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-xs text-zinc-500">
-                {s.photo.timeMs !== null && <span className="font-semibold text-brand-700 tabular-nums">{duration(s.photo.timeMs)} · </span>}“{segmentAt(transcript, s.photo.timeMs).text}”
-              </p>
-              {s.layers.map((l) => (l.type === 'text' ? <DraftText key={l.id} label={`Slide ${i + 1} text`} value={l.text} rows={1} onCommit={(text) => onText(s.id, l.id, text)} /> : null))}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-}
-
-function ShortcutSheet({ onClose }: { onClose: () => void }) {
-  const rows: [string, string][] = [
-    ['T', 'Add text'],
-    ['Enter / double-click', 'Edit the selected text'],
-    ['Arrows (Shift for more)', 'Nudge the selected layer'],
-    ['⌘D', 'Duplicate the layer, or the slide when nothing is selected'],
-    ['⌘] / ⌘[', 'Bring forward / send back'],
-    ['Delete', 'Remove the selected layer'],
-    ['⌘Z / ⇧⌘Z', 'Undo / redo'],
-    ['Page Up / Page Down', 'Previous / next slide'],
-    ['⌥← / ⌥→', 'Move the slide left or right'],
-    ['Scroll, or drag the background', 'Pan the canvas'],
-    ['⌘ + scroll, or pinch', 'Zoom the canvas'],
-    ['← / → on the frame handle', 'Preview one second earlier or later (Shift: 0.1 s)'],
-    ['Esc', 'Deselect, leave crop mode, drop a preview, close a sheet'],
-  ]
-  return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-zinc-900/30 p-6" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="keys-heading" className={`w-full max-w-md p-6 ${CARD}`}>
-        <h2 id="keys-heading" className="font-semibold">
-          Keyboard shortcuts
-        </h2>
-        <dl className="mt-4 space-y-2 text-sm">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-4">
-              <dt className="font-medium text-zinc-900">{k}</dt>
-              <dd className="text-right text-zinc-600">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <button type="button" onClick={onClose} autoFocus className={`mt-5 w-full ${buttonClass('secondary')}`}>
-          Got it
-        </button>
-      </div>
     </div>
   )
 }

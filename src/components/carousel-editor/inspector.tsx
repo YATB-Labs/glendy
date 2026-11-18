@@ -5,8 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
 import { MAX_TEXT, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { lineFrame, useSource } from './shared'
-import { PHOTO } from './workspace'
+import { layerSelection, lineFrame, round, useSource, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -84,7 +83,7 @@ function SizeField({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch: La
   const [draft, setDraft] = useState<string | null>(null)
   const commit = () => {
     const next = Number(draft)
-    if (draft !== null && next >= 8 && next <= 400 && next !== px) onUpdate({ size: Math.round((next / 1080) * 1e4) / 1e4 })
+    if (draft !== null && next >= 8 && next <= 400 && next !== px) onUpdate({ size: round(next / 1080) })
     setDraft(null)
   }
   return (
@@ -177,8 +176,7 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
 type InspectorProps = {
   slide: Slide
   index: number
-  selected: string | null
-  adjusting: boolean
+  selection: Selection
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
@@ -187,18 +185,20 @@ type InspectorProps = {
   onAdjust: () => void
   onDuplicate: () => void
   onRemove: () => void
-  onSelect: (id: string) => void
+  onSelect: (selection: Selection) => void
   canRemove: boolean
   /** More cards for the Photo panel, such as Remove captions. */
   photoTools?: ReactNode
 }
 
 export function Inspector(props: InspectorProps) {
-  const { slide, index, selected } = props
+  const { slide, index, selection, onSelect } = props
+  const selected = selection.kind === 'layer' ? selection.id : null
   const layer = slide.layers.find((l) => l.id === selected)
+  const photo = selection.kind === 'photo'
   return (
     <div aria-label="Inspector" role="region">
-      {layer ? <LayerPanel {...props} layer={layer} /> : selected === PHOTO ? <PhotoPanel {...props} /> : <SlidePanel {...props} />}
+      {layer ? <LayerPanel {...props} layer={layer} /> : photo ? <PhotoPanel {...props} adjusting={selection.adjusting} /> : <SlidePanel {...props} />}
       <section aria-labelledby="layers-heading" className="mt-6">
         <h3 id="layers-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
           Layers on slide {index + 1}
@@ -207,8 +207,8 @@ export function Inspector(props: InspectorProps) {
           <li>
             <button
               type="button"
-              aria-current={selected === PHOTO ? 'true' : undefined}
-              onClick={() => props.onSelect(PHOTO)}
+              aria-current={photo ? 'true' : undefined}
+              onClick={() => !photo && onSelect({ kind: 'photo', adjusting: false })}
               className="w-full truncate rounded-xl px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
             >
               Photo{slide.photo.timeMs !== null && ` · ${duration(slide.photo.timeMs)}`}
@@ -219,7 +219,7 @@ export function Inspector(props: InspectorProps) {
               <button
                 type="button"
                 aria-current={l.id === selected ? 'true' : undefined}
-                onClick={() => props.onSelect(l.id)}
+                onClick={() => onSelect(layerSelection(l.id))}
                 className="w-full truncate rounded-xl px-3 py-2 text-left text-sm hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
               >
                 {l.type === 'text' ? `Text · ${l.text}` : l.shape === 'rect' ? 'Box' : 'Circle'}
@@ -285,7 +285,7 @@ function SlidePanel({ slide, index, onPreview, onCrop, onDuplicate, onRemove, ca
   )
 }
 
-function PhotoPanel({ slide, adjusting, onAdjust, onCrop, photoTools }: InspectorProps) {
+function PhotoPanel({ slide, adjusting, onAdjust, onCrop, photoTools }: InspectorProps & { adjusting: boolean }) {
   return (
     <>
       <h2 className="font-semibold">Photo</h2>

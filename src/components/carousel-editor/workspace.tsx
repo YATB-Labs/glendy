@@ -1,15 +1,12 @@
 // The infinite canvas (docs/design/carousel-editor.md, "Layout" and "Canvas interactions"): every slide in a row in
 // world units, pan and zoom, and the current slide drawn editable. Gestures stay local until release and then send
 // one op through the editor's callbacks.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { CarouselSlide, LayerContent, SlidePhoto, coverBox, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
 import { ASPECT_RATIO, MAX_TEXT, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { MiniButton, clamp, useSize, useSource } from './shared'
+import { MiniButton, clamp, layerSelection, round, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
-
-/** The photo's selection id in the editor: a click on the slide where no layer is, or the Photo row. */
-export const PHOTO = 'photo'
 
 // Every slide is SLIDE_W world units wide, in one row with GAP between.
 const SLIDE_W = 400
@@ -69,31 +66,6 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
     return { zoom, cx: wx - (px - size.width / 2) / zoom, cy: wy - (py - size.height / 2) / zoom }
   }
 
-  // Wheel needs a non-passive listener to stop the page from scrolling or zooming.
-  const sizeRef = useRef(size)
-  useLayoutEffect(() => {
-    sizeRef.current = size
-  })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      const r = el.getBoundingClientRect()
-      const { width: w, height: h } = sizeRef.current
-      setView((v) => {
-        if (!v) return v
-        if (!(e.ctrlKey || e.metaKey)) return { ...v, cx: v.cx + e.deltaX / v.zoom, cy: v.cy + e.deltaY / v.zoom }
-        const zoom = clamp(v.zoom * Math.exp(-e.deltaY * 0.01), MIN_ZOOM, MAX_ZOOM)
-        const px = e.clientX - r.left - w / 2
-        const py = e.clientY - r.top - h / 2
-        return { zoom, cx: px / v.zoom + v.cx - px / zoom, cy: py / v.zoom + v.cy - py / zoom }
-      })
-    }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
-  }, [ref])
-
   // One pointer on the background (or on a slide outside crop mode) pans once it moves 4px. Two touches pinch.
   const pan = useRef<{ id: number; x: number; y: number; view: View; moved: boolean } | null>(null)
   const touches = useRef(new Map<number, { x: number; y: number }>())
@@ -106,6 +78,23 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
     const [a, b] = [...touches.current.values()]
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }
   }
+
+  const onWheel = useEffectEvent((e: WheelEvent) => {
+    e.preventDefault()
+    const { x, y } = local(e)
+    setView((v) => {
+      if (!v) return v
+      if (!(e.ctrlKey || e.metaKey)) return { ...v, cx: v.cx + e.deltaX / v.zoom, cy: v.cy + e.deltaY / v.zoom }
+      return zoomAt(v, Math.exp(-e.deltaY * 0.01), x, y)
+    })
+  })
+  // Wheel needs a non-passive listener to stop the page from scrolling or zooming.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [ref])
 
   const v = view
   const sx = (wx: number) => (v ? (wx - v.cx) * v.zoom + size.width / 2 : 0)
@@ -281,7 +270,6 @@ function EditableText({ layer, width, onDone }: { layer: TextLayer; width: numbe
 // center line and its 6% safe margin, within 1.5% of the slide.
 const SNAP = 0.015
 const SAFE = 0.06
-const round = (n: number) => Math.round(n * 1e4) / 1e4 // 4 decimals: about 0.1 px at 1080 wide
 
 type Geometry = { x: number; y: number; w: number; h?: number; size?: number }
 type Drag = { id: string; mode: 'move' | 'width' | 'scale'; startX: number; startY: number; from: Geometry; heightFrac: number; wasSelected: boolean }
@@ -292,18 +280,18 @@ type CanvasProps = {
   width: number
   /** A moment previewed from the timeline, drawn from the source video under the layers. */
   previewMs: number | null
-  selected: string | null
-  editing: string | null
-  adjusting: boolean
-  onSelect: (id: string | null) => void
-  onEditing: (id: string | null) => void
+  selection: Selection
+  onSelect: (selection: Selection) => void
   onPatch: (layer: Layer, patch: LayerPatch) => void
   onCrop: (crop: Crop) => void
 }
 
 /** The editable slide: select, drag with snapping guides, resize, type in place, and pan the photo in crop mode. */
-export function Canvas({ slide, aspect, width, previewMs, selected, editing, adjusting, onSelect, onEditing, onPatch, onCrop }: CanvasProps) {
+export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, onPatch, onCrop }: CanvasProps) {
   const { conversionId, videoUrl } = useSource()
+  const selected = selection.kind === 'layer' ? selection.id : null
+  const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
+  const adjusting = selection.kind === 'photo' && selection.adjusting
   const height = width / ASPECT_RATIO[aspect]
   const [drag, setDrag] = useState<Drag | null>(null)
   const [moved, setMoved] = useState<{ id: string; geometry: Geometry } | null>(null)
@@ -317,12 +305,17 @@ export function Canvas({ slide, aspect, width, previewMs, selected, editing, adj
     // A click inside the text being typed places the caret; it neither drags nor reaches the slide.
     e.stopPropagation()
     if (editing === layer.id) return
-    onSelect(layer.id)
+    finishTyping()
+    onSelect(layerSelection(layer.id))
     const el = (e.currentTarget as HTMLElement).closest('[data-layer]') as HTMLElement
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     const from = { x: layer.x, y: layer.y, w: layer.w, ...(layer.type === 'shape' ? { h: layer.h } : { size: layer.size }) }
     setDrag({ id: layer.id, mode, startX: e.clientX, startY: e.clientY, from, heightFrac: el.offsetHeight / height, wasSelected: selected === layer.id })
   }
+
+  // Typing ends through EditableText's blur, which commits the words, before anything else changes the selection.
+  const finishTyping = () => editing && (document.activeElement as HTMLElement | null)?.blur()
+  const editText = (layer: Layer) => layer.type === 'text' && onSelect({ kind: 'layer', id: layer.id, editing: true })
 
   function moveDrag(e: ReactPointerEvent) {
     if (!drag) return
@@ -366,7 +359,7 @@ export function Canvas({ slide, aspect, width, previewMs, selected, editing, adj
       onPatch(layer, patch)
     } else if (layer?.type === 'text' && drag?.mode === 'move' && drag.wasSelected) {
       // A tap on text that is already selected edits it, which is the only way in on a phone.
-      onEditing(layer.id)
+      editText(layer)
     }
     setDrag(null)
     setMoved(null)
@@ -377,10 +370,10 @@ export function Canvas({ slide, aspect, width, previewMs, selected, editing, adj
   return (
     <div
       data-canvas
-      className={`relative shadow-soft select-none ${adjusting ? 'cursor-grab ring-2 ring-brand-500' : selected === PHOTO ? 'ring-2 ring-brand-500' : 'ring-2 ring-brand-500/25'}`}
+      className={`relative shadow-soft select-none ${adjusting ? 'cursor-grab ring-2 ring-brand-500' : selection.kind === 'photo' ? 'ring-2 ring-brand-500' : 'ring-2 ring-brand-500/25'}`}
       style={{ width, height, borderRadius: 12, overflow: 'hidden' }}
       onPointerDown={(e) => {
-        onEditing(null)
+        finishTyping()
         tap.current = { x: e.clientX, y: e.clientY }
         // Outside crop mode the drag falls through to the workspace, which pans.
         if (!adjusting) return
@@ -399,7 +392,7 @@ export function Canvas({ slide, aspect, width, previewMs, selected, editing, adj
       onPointerUp={(e) => {
         if (drag) return endDrag()
         if (pan && cropPreview) onCrop(cropPreview)
-        else if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4) onSelect(PHOTO)
+        else if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind !== 'photo') onSelect({ kind: 'photo', adjusting: false })
         tap.current = null
         setPan(null)
         setCropPreview(null)
@@ -421,10 +414,10 @@ export function Canvas({ slide, aspect, width, previewMs, selected, editing, adj
             tabIndex={adjusting ? -1 : 0}
             aria-label={l.type === 'text' ? `Text: ${l.text}` : `${l.shape === 'rect' ? 'Box' : 'Circle'} shape`}
             aria-pressed={isSelected}
-            onFocus={() => selected !== l.id && onSelect(l.id)}
+            onFocus={() => selected !== l.id && onSelect(layerSelection(l.id))}
             onPointerDown={(e) => start(e, l, 'move')}
-            onDoubleClick={() => l.type === 'text' && onEditing(l.id)}
-            onKeyDown={(e) => e.key === 'Enter' && l.type === 'text' && editing !== l.id && (e.preventDefault(), e.stopPropagation(), onEditing(l.id))}
+            onDoubleClick={() => editText(l)}
+            onKeyDown={(e) => e.key === 'Enter' && l.type === 'text' && editing !== l.id && (e.preventDefault(), e.stopPropagation(), editText(l))}
             className={`touch-none outline-none ${adjusting ? 'pointer-events-none' : 'cursor-move'} ${isSelected ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'}`}
             style={{ ...layerBox(shown, width, height), borderRadius: 6 }}
           >
@@ -433,7 +426,7 @@ export function Canvas({ slide, aspect, width, previewMs, selected, editing, adj
                 layer={shown}
                 width={width}
                 onDone={(text) => {
-                  onEditing(null)
+                  onSelect(layerSelection(l.id))
                   if (l.type === 'text' && text !== l.text) onPatch(l, { text })
                 }}
               />

@@ -1,10 +1,13 @@
 // Shared pieces of the video-to-carousel pages: the copy for every status, block reason and error code, and the
 // cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
-import { useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { PLATFORM_LABEL } from '#/components/publish'
+import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
+import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
+import { startCarousel } from '#/server/carousel/functions'
 
 export const BLOCK_COPY: Record<BlockReason, string> = {
   already_carousel: "This post is already a carousel, so there's nothing to convert. Pick a video instead.",
@@ -116,4 +119,56 @@ export function useRefreshWhile(active: boolean, ms: number) {
     const timer = setInterval(() => void router.invalidate(), ms)
     return () => clearInterval(timer)
   }, [active, ms, router])
+}
+
+/**
+ * Starts a carousel draft: a new one for a conversion, which then opens in the editor, or a retry of a failed one,
+ * which reloads the page it was asked from. `saved` waits for the editor's queued edits, so leaving loses none.
+ */
+export function useStartCarousel() {
+  const navigate = useNavigate()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function start(input: { conversionId: string } | { carouselId: string }, saved?: () => Promise<void>) {
+    setPending(true)
+    setError(null)
+    await saved?.()
+    // One id per click, so a submit the network repeats writes one carousel.
+    const data = 'conversionId' in input ? { ...input, requestId: crypto.randomUUID() } : input
+    const result = await startCarousel({ data }).catch(() => null)
+    if (!result?.ok) setError(CAROUSEL_ERROR_COPY[result?.error === 'not_ready' ? 'not_ready' : 'unknown'])
+    else if ('carouselId' in input) await router.invalidate()
+    else await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
+    setPending(false)
+  }
+  return { start, pending, error }
+}
+
+/** A first draft Glendy couldn't write, with Try again. With the post, its cover and title line sit beside it. */
+export function CarouselFailedCard({ carousel, post, className = '' }: { carousel: CarouselView; post?: PostSummary; className?: string }) {
+  const { start, pending, error } = useStartCarousel()
+  return (
+    <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
+      {post && <Cover post={post} className="hidden w-36 rounded-2xl grayscale sm:block" />}
+      <div className="min-w-0 flex-1">
+        <h1 className="text-xl font-semibold tracking-tight">Glendy couldn't write your slides</h1>
+        {post && <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(post)}</p>}
+        <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
+        </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button type="button" onClick={() => void start({ carouselId: carousel.id })} disabled={pending} className="w-auto!">
+            {pending ? 'Starting…' : 'Try again'}
+          </Button>
+          <Link to="/carousels/$conversionId" params={{ conversionId: carousel.conversionId }} search={{ source: true }} className={buttonClass('secondary')}>
+            Back to your video
+          </Link>
+        </div>
+        <FormError message={error} />
+        <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>
+      </div>
+    </div>
+  )
 }

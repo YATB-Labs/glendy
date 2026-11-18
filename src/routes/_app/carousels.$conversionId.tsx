@@ -1,12 +1,11 @@
 import { Link, createFileRoute, notFound, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useRef, useState } from 'react'
-import { CAROUSEL_ERROR_COPY, Cover, ERROR_COPY, STEPS, STEP_OF, duration, titleLine, useRefreshWhile, START_ERROR_COPY } from '#/components/carousel'
+import { CarouselFailedCard, Cover, ERROR_COPY, STEPS, STEP_OF, duration, titleLine, useRefreshWhile, useStartCarousel, START_ERROR_COPY } from '#/components/carousel'
 import { Button, CARD, FormError, GlendyMark, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
-import type { CarouselView } from '#/server/carousel/carousels'
 import type { AssetView, ConversionView, SheetView, TranscriptView } from '#/server/carousel/conversions'
-import { fetchCarousels, fetchConversion, removeConversion, startCarousel, startConversion } from '#/server/carousel/functions'
+import { fetchCarousels, fetchConversion, removeConversion, startConversion } from '#/server/carousel/functions'
 
 export const Route = createFileRoute('/_app/carousels/$conversionId')({
   // `?source=true` keeps the prepped video (video, transcript, storyboard) reachable once a draft exists.
@@ -42,7 +41,7 @@ function ConversionPage() {
       ) : conversion.status !== 'ready' || first?.status === 'generating' ? (
         <Converting conversion={conversion} />
       ) : first?.status === 'failed' ? (
-        <CarouselFailed conversion={conversion} carousel={first} />
+        <CarouselFailedCard carousel={first} post={conversion.post} className="mt-6" />
       ) : (
         <Ready conversion={conversion} assets={assets} transcript={transcript} sheets={sheets} />
       )}
@@ -263,65 +262,13 @@ function Failed({ conversion }: { conversion: ConversionView }) {
 }
 
 function MakeSlides({ conversionId }: { conversionId: string }) {
-  const start = useServerFn(startCarousel)
-  const navigate = useNavigate()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function make() {
-    setPending(true)
-    setError(null)
-    const result = await start({ data: { conversionId } }).catch(() => null)
-    if (result?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: result.carousel.id } })
-    setError(CAROUSEL_ERROR_COPY[result?.ok === false && result.error === 'not_ready' ? 'not_ready' : 'unknown'])
-    setPending(false)
-  }
-
+  const { start, pending, error } = useStartCarousel()
   return (
     <>
-      <button type="button" onClick={make} disabled={pending} className={buttonClass('secondary', 'sm')}>
+      <button type="button" onClick={() => void start({ conversionId })} disabled={pending} className={buttonClass('secondary', 'sm')}>
         {pending ? 'Starting…' : 'Make slides'}
       </button>
       <FormError message={error} />
     </>
-  )
-}
-
-function CarouselFailed({ conversion, carousel }: { conversion: ConversionView; carousel: CarouselView }) {
-  const router = useRouter()
-  const start = useServerFn(startCarousel)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function retry() {
-    setPending(true)
-    setError(null)
-    const result = await start({ data: { carouselId: carousel.id } }).catch(() => null)
-    if (result?.ok) await router.invalidate()
-    else setError(CAROUSEL_ERROR_COPY.unknown)
-    setPending(false)
-  }
-
-  return (
-    <div className={`mt-6 flex gap-8 p-6 sm:p-8 ${CARD}`}>
-      <Cover post={conversion.post} className="hidden w-36 rounded-2xl grayscale sm:block" />
-      <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold tracking-tight">Glendy couldn't write your slides</h1>
-        <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
-        <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
-        </p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button type="button" onClick={retry} disabled={pending} className="w-auto!">
-            {pending ? 'Starting…' : 'Try again'}
-          </Button>
-          <Link to="/carousels/$conversionId" params={{ conversionId: conversion.id }} search={{ source: true }} className={buttonClass('secondary')}>
-            Back to your video
-          </Link>
-        </div>
-        <FormError message={error} />
-        <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>
-      </div>
-    </div>
   )
 }
