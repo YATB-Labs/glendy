@@ -104,19 +104,18 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
             event('message_stop', {}),
         )
       }
-      if (req.method === 'POST' && url.pathname === '/openai/images/edits') {
-        const form = await new Response(req as unknown as BodyInit, { method: 'POST', headers: { 'content-type': req.headers['content-type'] ?? '' }, duplex: 'half' } as RequestInit).formData()
-        const image = form.get('image[]') ?? form.get('image')
-        if (!(image instanceof File)) return json(400, { error: { message: 'image is required' } })
-        const bytes = new Uint8Array(await image.arrayBuffer())
-        requests.push({ provider: 'openai', model: String(form.get('model')), prompt: String(form.get('prompt')), imageBytes: bytes.length })
+      if (req.method === 'POST' && url.pathname === '/ai/run') {
+        const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[] } }
+        const image = input.images?.[0]
+        if (!image) return json(400, { error: { message: 'images is required' } })
+        const bytes = new Uint8Array(Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64'))
+        requests.push({ provider: 'openai', model, prompt: input.prompt, imageBytes: bytes.length })
         await new Promise((resolve) => setTimeout(resolve, editDelayMs))
         if (failNextEdit) {
           failNextEdit = false
-          // A 400, like a refusal: the OpenAI client retries 5xx answers on its own, which would hide the failure.
-          return json(400, { error: { message: 'fake AI: the image model did not finish', type: 'invalid_request_error' } })
+          return json(400, { error: { message: 'fake AI: the image model did not finish' } })
         }
-        return json(200, { created: 0, data: [{ b64_json: editJpeg(bytes).toString('base64') }] })
+        return json(200, { image: editJpeg(bytes).toString('base64') })
       }
       json(404, { error: { message: `fake AI has no ${req.method} ${url.pathname}` } })
     })().catch((error: unknown) => res.writeHead(500).end(String(error)))

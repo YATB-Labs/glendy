@@ -83,9 +83,8 @@ describe('the gateway token', () => {
     Object.assign(env, { AI_GATEWAY_TOKEN: 'gateway-token' })
     try {
       await writeDraft({ segments, sheets: [sheet], durationMs: 8000 })
-      await removeCaptions(jpeg)
       const sent = seen.filter((h) => h.has('cf-aig-authorization'))
-      expect(sent).toHaveLength(2)
+      expect(sent).toHaveLength(1)
       for (const h of sent) {
         expect(h.get('cf-aig-authorization')).toBe('Bearer gateway-token')
         expect(h.has('x-api-key')).toBe(false)

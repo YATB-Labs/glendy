@@ -1,15 +1,16 @@
 // Model calls for video to carousel, through Cloudflare AI Gateway with TanStack AI (docs/design/carousel-editor.md,
 // "How the draft is written" and "The Photo panel"). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
-import { chat, generateImage } from '@tanstack/ai'
+import { chat } from '@tanstack/ai'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
-import { createOpenaiImage } from '@tanstack/ai-openai'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { MAX_LAYERS, MAX_SLIDES, MAX_TEXT } from '#/lib/carousel-doc'
 import type { TranscriptSegment } from '#/server/db/schema'
 
 export const DRAFT_MODEL = 'claude-sonnet-5-5'
-export const IMAGE_MODEL = 'gpt-image-2.6-flare'
+// The AI Gateway catalog id. Unified Billing covers this model only through the catalog (env.AI.run), not through
+// OpenAI's provider-native images endpoint, which forwards the request with no credentials.
+export const IMAGE_MODEL = 'openai/gpt-image-2.6-flare'
 
 /** The spec's prompt, verbatim. The transcript and the sheets follow as the message's other parts. */
 export const DRAFT_PROMPT = `Convert this video into a carousel.
@@ -47,13 +48,15 @@ function final(failure: AiFailure['code'], error: unknown): never {
   throw new AiFailure(failure, String(message ?? error).slice(0, 500))
 }
 
+// Without either, dev would reach the real providers on the account's credits.
+const NO_GATEWAY = 'set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production'
+
 /** The gateway's endpoint for one provider, with the gateway token header when a token is set. */
 async function gateway(provider: 'anthropic' | 'openai') {
   // The var is typed as its production value, "".
   const fake: string = env.AI_GATEWAY_BASE_URL
   const token = env.AI_GATEWAY_TOKEN
-  // Without either, a call would reach the real providers through an unauthenticated gateway.
-  if (!fake && !token) throw new Error('set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production')
+  if (!fake && !token) throw new Error(NO_GATEWAY)
   const baseURL = fake ? `${fake.replace(/\/$/, '')}/${provider}` : await env.AI.gateway(env.AI_GATEWAY_ID).getUrl(provider)
   if (!token) return { baseURL }
   // The SDKs insist on a key, but the gateway forwards any key it is sent instead of using its own credentials, so a
@@ -110,21 +113,37 @@ export async function writeDraft({ segments, sheets, durationMs }: DraftInput): 
 /** Removes the burned-in captions from a photo and returns the edited JPEG. */
 export async function removeCaptions(jpeg: Uint8Array): Promise<Uint8Array> {
   try {
-    // @tanstack/ai-openai 1.1.1 lists gpt-image-2.5-flare, not 2.6; the endpoint takes any model name.
-    const adapter = createOpenaiImage(IMAGE_MODEL as 'gpt-image-2.5-flare', GATEWAY_KEY, await gateway('openai'))
-    const result = await generateImage({
-      adapter,
-      threadId: crypto.randomUUID(),
-      prompt: [
-        { type: 'text', content: REMOVE_CAPTIONS_PROMPT },
-        { type: 'image', source: { type: 'data', value: Buffer.from(jpeg).toString('base64'), mimeType: 'image/jpeg' } },
-      ],
-      modelOptions: { output_format: 'jpeg' },
-    })
-    const b64 = result.images[0]?.b64Json
-    if (!b64) throw new Error('the image model returned no image data')
-    return new Uint8Array(Buffer.from(b64, 'base64'))
+    const fake: string = env.AI_GATEWAY_BASE_URL
+    if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
+    const input = { prompt: REMOVE_CAPTIONS_PROMPT, images: [`data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`], output_format: 'jpeg' }
+    const result = fake ? await runFake(fake, input) : await env.AI.run(IMAGE_MODEL as never, input as never, { gateway: { id: env.AI_GATEWAY_ID } })
+    return await imageBytes(result)
   } catch (error) {
     final('edit_failed', error)
   }
+}
+
+/** The fake AI server's stand-in for env.AI.run, which a dev server can't point anywhere else. */
+async function runFake(base: string, input: object) {
+  const response = await fetch(`${base.replace(/\/$/, '')}/ai/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: IMAGE_MODEL, input }) })
+  if (!response.ok) throw Object.assign(new Error(`${response.status} ${await response.text()}`), { status: response.status })
+  return response.json()
+}
+
+type CatalogImage = { image?: unknown; result?: { image?: unknown }; data?: { b64_json?: unknown; url?: unknown }[] }
+
+/** The catalog answers with the image as base64, a data URI, or a URL to fetch, at the top level or under `result`. */
+async function imageBytes(answer: unknown): Promise<Uint8Array> {
+  const a = (answer ?? {}) as CatalogImage
+  const image = a.image ?? a.result?.image ?? a.data?.[0]?.b64_json ?? a.data?.[0]?.url
+  if (typeof image !== 'string' || !image) {
+    const shape = answer instanceof ReadableStream ? 'a stream' : JSON.stringify(Object.keys(a))
+    throw new Error(`the image model returned no image data (answer: ${shape})`)
+  }
+  if (/^https:\/\//.test(image)) {
+    const response = await fetch(image)
+    if (!response.ok) throw Object.assign(new Error(`fetching the edited image failed with ${response.status}`), { status: response.status })
+    return new Uint8Array(await response.arrayBuffer())
+  }
+  return new Uint8Array(Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64'))
 }

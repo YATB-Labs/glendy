@@ -38,7 +38,6 @@
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/ai": "1.5.0",
     "@tanstack/ai-anthropic": "1.2.0",
-    "@tanstack/ai-openai": "1.1.1",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-start": "1.169.5",
     "better-auth": "^1.7.22",
