@@ -67,6 +67,10 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
     for (const listener of listeners) listener()
   }
   const fail = (code: SyncProblem) => (problem = { code, id: ++problems })
+  // A document resynced while a job was in flight can be newer than that job's answer, which it already contains.
+  const take = (next: Edited) => {
+    if (next.revision >= server.revision) server = next
+  }
 
   async function pump() {
     if (running) return
@@ -88,16 +92,16 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
       try {
         if (job.kind === 'ops') {
           const result = await transport.edit({ batchId: job.batchId, baseRevision: server.revision, ops: job.ops })
-          if (result.ok) server = result
+          if (result.ok) take(result)
           else fail(result.error === 'invalid_op' ? result.reason : result.error)
         } else if (job.kind === 'capture') {
           const result = await transport.capture({ slideId: job.slideId, timeMs: job.timeMs })
-          if (result.ok) server = result
+          if (result.ok) take(result)
           else fail(result.error === 'invalid_op' ? result.reason : result.error)
           job.done(result.ok ? result.photoId : null)
         } else {
           const result = await transport[job.kind]()
-          if (result.ok) server = result
+          if (result.ok) take(result)
           else fail(result.error)
           job.done(result.ok)
         }
@@ -148,6 +152,15 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
     redo: () => new Promise<boolean>((done) => enqueue({ kind: 'redo', done })),
     /** Cuts the frame at `timeMs` and sets it as the slide's photo on the server. Resolves to the photo id, or null. */
     capture: (slideId: string, timeMs: number) => new Promise<string | null>((done) => enqueue({ kind: 'capture', slideId, timeMs, done })),
+    /**
+     * Takes a document the server changed on its own, such as a slide.setPhoto that Remove captions applied, and shows
+     * it with the queued batches replayed on top. An older revision than the one held is ignored.
+     */
+    resync(latest: { doc: CarouselDoc; revision: number }) {
+      if (latest.revision <= server.revision) return
+      server = latest
+      emit()
+    },
     /** Resolves once every queued job has been answered. */
     whenSaved: () =>
       new Promise<void>((resolve) => {

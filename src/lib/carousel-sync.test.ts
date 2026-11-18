@@ -118,6 +118,36 @@ describe('createCarouselSync', () => {
     expect(server.sent).toEqual([])
   })
 
+  it('takes a document the server changed on its own, with queued edits on top, and never goes back to an older one', async () => {
+    const server = fakeServer()
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    // The first batch lands on the server at once, but its answer is held until the test releases it.
+    const transport: Transport = { ...server.transport, edit: async (batch) => ((result) => held.then(() => result))(server.edit(batch.ops)) }
+    const sync = createCarouselSync({ doc, revision: 1 }, transport)
+    sync.dispatch([title('Mine')])
+    sync.dispatch([color('#000000')])
+    await settled()
+    // Remove captions applies its photo after that batch landed, and the editor reads the carousel again.
+    const captioned = server.edit([{ op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId: 'ph_nocaption', timeMs: 2000 }])
+    if (!captioned.ok) throw new Error('setup')
+    sync.resync(captioned)
+    expect(sync.getState()).toMatchObject({ revision: 3, save: 'saving', doc: { title: 'Mine' } })
+    expect(sync.getState().doc.slides[1].photo.photoId).toBe('ph_nocaption')
+    expect(sync.getState().doc.slides[0].layers[0]).toMatchObject({ color: '#000000' })
+    sync.resync({ doc, revision: 1 })
+    expect(sync.getState().revision).toBe(3)
+
+    const shown: string[] = []
+    sync.subscribe(() => shown.push(sync.getState().doc.slides[1].photo.photoId))
+    release() // the held answer is revision 2, older than what the editor now holds
+    await settled()
+    await settled()
+    expect(sync.getState()).toMatchObject({ save: 'saved', revision: 4, doc: { title: 'Mine' } })
+    expect(shown).toEqual(['ph_nocaption', 'ph_nocaption'])
+    expect(sync.getState().doc.slides[0].layers[0]).toMatchObject({ color: '#000000' })
+  })
+
   it('runs undo and capture behind the edits queued before them', async () => {
     const server = fakeServer()
     const sync = createCarouselSync({ doc, revision: 1 }, server.transport)
