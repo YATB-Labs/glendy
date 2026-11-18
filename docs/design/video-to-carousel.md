@@ -370,7 +370,7 @@ type Op =
 
 | Operation | Does |
 | --- | --- |
-| `generateCarousel(actor, { conversionId, aspect?, guidance? })` | Starts a Workflow: a vision model reads the transcript segments and storyboard sheets with the frame-time mapping, returns a script and one `{ timeMs, script, headline }` per slide (zod-checked), and Glendy builds the first document from it |
+| `generateCarousel(actor, { conversionId, aspect? })` | Starts a Workflow: a vision model reads the transcript segments and storyboard sheets with the frame-time mapping, returns a script and one `{ timeMs, script, headline }` per slide (zod-checked), and Glendy builds the first document from it |
 | `getCarousel`, `listCarousels` | Reads |
 | `applyCarouselOps`, `undoCarousel` | Edits, as above |
 | `getFrame(actor, { conversionId, timeMs })` | A full-size frame from the ffmpeg container, cached at `derived/{assetId}/frames/{ms}.jpg`. The editor's scrubber plays the source video in a `<video>` and asks for the frame only when the creator lets go |

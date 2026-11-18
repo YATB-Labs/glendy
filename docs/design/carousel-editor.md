@@ -13,7 +13,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | | v1 (the next build) | Later |
 | --- | --- | --- |
 | Draft | Generated from the video when it is prepped (Claude Sonnet 5.5): slides of free-form text, each on a photo cut from the video | Options before writing: tone, slide count, hook style. An agent that checks its own frame picks |
-| Versions | Any number per conversion: **Write another version** and **Duplicate** | Side-by-side compare |
+| Versions | Any number per conversion: **Write another version** and **Duplicate** | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Each slide's photo: any moment of the video, crop and zoom, **Remove captions** on request | Upload or generate a photo, other AI photo edits, slide templates, blank color slides |
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts, Script view. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
@@ -90,7 +90,7 @@ A slide shows a stored image, its **photo**, never the video itself. A photo is 
 - `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line.
 - `/carousels/$conversionId` shows progress until the first carousel is a draft, then redirects to the newest carousel. The Phase 1 ready view (video, transcript, storyboard) stays reachable as **Source** from the editor's title menu.
 - `/carousels/$conversionId/$carouselId` is the editor.
-- The title menu lists the conversion's other carousels, **Write another version** and **Duplicate**. **Write another version** asks for optional guidance ("shorter", "for founders") and calls `generateCarousel` again. It never downloads or transcribes again. There is no cap on versions.
+- The title menu lists the conversion's other carousels, **Write another version** and **Duplicate**. **Write another version** calls `generateCarousel` again. It never downloads or transcribes again. There is no cap on versions.
 
 ## The editor
 
@@ -307,7 +307,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 
 | Operation | Input | Result | Errors |
 | --- | --- | --- | --- |
-| `generateCarousel` | `conversionId`, `guidance?`, `aspect?`, or `carouselId` to retry a failed one | `CarouselView` (status `generating`) | `not_found`, `not_ready` |
+| `generateCarousel` | `conversionId`, `aspect?`, or `carouselId` to retry a failed one | `CarouselView` (status `generating`) | `not_found`, `not_ready` |
 | `getCarousel` | `carouselId` | `CarouselView` with `doc` and `revision` | `not_found` |
 | `listCarousels` | `conversionId?`, `brandId?`, `before?`, `limit` | `CarouselView[]` without `doc`, newest first, and `next` | `not_found` |
 | `applyCarouselOps` | `carouselId`, `batchId` (uuid), `baseRevision?`, `ops` (1 to 200) | `{ revision, doc }` | `not_found`, `not_draft`, `invalid_op { index, reason }` |
@@ -404,7 +404,6 @@ video_conversion 1──* carousel 1──* carousel_revision
 | `title` | text | A copy of `doc.title`, written in the same statement, for lists |
 | `revision` | int | 0 while generating. The optimistic lock |
 | `doc` | json null | Null until the first draft |
-| `guidance` | text null | What the creator asked for in "Write another version" |
 | `model` | text null | The model that wrote the draft |
 | `created_at`, `updated_at` | ms | |
 
