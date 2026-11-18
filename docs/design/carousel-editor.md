@@ -1,6 +1,6 @@
 # Carousel editor
 
-Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video: Glendy downloads it, transcribes it, and draws one storyboard frame per second. Phase 2 turns that prepared video into a carousel the creator downloads. Glendy writes a first draft on its own: a few slides of free-form text, each on a photo cut from the moment of the video where the creator says it. The editor opens on that draft. The creator edits it by hand on a Canva-style infinite canvas, on desktop or phone: they preview other moments of the video and save a better one as a slide's photo, remove captions burned into a photo, add, remove and reorder slides, and add and restyle as many text boxes as they like. Then they download the slides as JPEGs.
+Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video: Glendy downloads it, transcribes it, and draws one storyboard frame per second. Phase 2 turns that prepared video into a carousel the creator downloads. Glendy writes a first draft on its own: a few slides of free-form text, each on a photo cut from a moment of the video. The editor opens on that draft. The creator edits it by hand on a Canva-style infinite canvas, on desktop or phone: they preview other moments of the video and save a better one as a slide's photo, remove captions burned into a photo, add, remove and reorder slides, and add and restyle as many text boxes as they like. Then they download the slides as JPEGs.
 
 Every edit is a typed operation on one document. The editor, a future MCP server and Glendy's built-in agent all send the same operations. So when agentic editing arrives later, an agent can do anything a person can, and a person can undo anything an agent did.
 
@@ -12,7 +12,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 
 | | v1 (the next build) | Later |
 | --- | --- | --- |
-| Draft | Generated from the video when it is prepped (Claude Sonnet 5.5): slides of free-form text, each on a photo cut from the video | Options before writing: tone, slide count, hook style. An agent that checks its own frame picks |
+| Draft | Generated from the video when it is prepped (Claude Sonnet 5.5): slides of free-form text, each on a photo cut from the video | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), an agent that checks its own frame picks |
 | Versions | Any number per conversion: **Write another version** and **Duplicate** | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Each slide's photo: any moment of the video, crop and zoom, **Remove captions** on request | Upload or generate a photo, other AI photo edits, slide templates, blank color slides |
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
@@ -39,19 +39,33 @@ When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `gen
 
 - **Model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI (`@tanstack/ai` and `@tanstack/ai-anthropic`, which lists `claude-sonnet-5-5`). The Anthropic adapter takes the gateway's Anthropic endpoint as `baseURL`. The gateway then adds caching, logs and spend limits with no code of Glendy's own.
 - **Input.** The transcript segments with their start and end times. Also the storyboard sheets as images, with the rule that maps a cell to a second (Phase 1 already gives a model this mapping).
-- **Output, checked by zod.** As many slides as the model decides, each with a moment and a list of texts. The prompt sets no slide count. The output only has to fit the document's own limit of 1 to 20 slides (see "Limits"). Later, a creator's own instructions for how their carousels look can set the count:
+- **Prompt.** Bare bones on purpose. It says what to do and explains the inputs, nothing about style, slide count, hooks or text length. Those come later, as instructions a creator can change:
+
+  ```
+  Convert this video into a carousel.
+
+  The transcript is a list of lines, each with startMs and endMs.
+  The storyboard sheets show the video one frame per second. On a sheet, cell i
+  (left to right, top to bottom) is at startMs + i × intervalMs.
+  ```
+
+- **Output, checked by zod.** TanStack AI passes this schema as structured output. Its field descriptions tell the model what each field means. The only limits are the document's own (see "Limits"): 1 to 20 slides, up to 100 texts a slide, 500 characters a text.
 
   ```ts
   {
     title: string,
-    slides: Array<{
-      timeMs: number,                                                        // the moment the slide's photo is cut from
-      texts: Array<{ text: string, x: number, y: number, size: number }>,    // 1 to 4; x, y and size are fractions of the slide
+    slides: Array<{                                      // 1 to 20
+      timeMs: number,                                    // the moment of the video whose frame is this slide's photo
+      texts: Array<{
+        text: string,
+        x: number, y: number,                            // the text box's top-left corner, as fractions of the slide
+        size: number,                                    // font size, as a fraction of the slide's width
+      }>,
     }>,
   }
   ```
 
-  The prompt asks for slide 1 as the hook and lets the last slide be a call to action. It keeps text short (a slide's texts add up to at most about 25 words) and places it clear of faces and of any text already in the frame. Many creators burn captions into their videos (see "Tried on a real video"). Each `timeMs` falls inside the segment where the creator says that line, on the storyboard cell that shows it best. Glendy snaps it to a frame start.
+  Glendy clamps each `timeMs` to the video and snaps it to a frame start. Output that fails the schema, more than 20 slides for example, fails the draft as `script_failed`.
 - **Cutting the photos.** One call to the ffmpeg container cuts every slide's frame at full size. Each becomes a `carousel_photo` row with its JPEG in R2 (see "Photos" below).
 - **Building the document.** Plain code turns each text into a text layer in the default style (white TikTok Sans with a black outline, centered, 84% of the slide wide unless the text is short), at the model's position and size. Each slide gets `photo: { photoId, timeMs, crop: centered, zoom 1 }`. The whole draft is revision 1, written by the `system` actor. The model decides what the slides say and where the text goes. The creator changes everything else in the editor.
 - **Silent videos** still get a draft. The model writes from what it sees in the storyboard, and the "What you said" panels say "No speech here".
@@ -270,7 +284,7 @@ Changes from the Phase 1 sketch, and why:
 - **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
 - **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
-- **Limits:** 20 slides (Instagram's maximum), 100 layers per slide, 500 characters per text layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
+- **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
 
 ### Operations on the document
 
@@ -464,7 +478,7 @@ What worked unchanged:
 What the real video changed in the design:
 
 1. **The timeline must window long videos.** At 2:56 with 60 lines, every transcript block is a few pixels wide and shows no words. On a phone the whole track reads as one blank pill. The fix is the 30-second window with an overview bar, in "Pick a frame".
-2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. A headline in the lower third lands on them. The draft now places its text clear of on-frame text, **Adjust photo** zoom can crop a caption band out, and **Remove captions** erases them on request (see "The Photo panel").
+2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. A headline in the lower third lands on them. **Adjust photo** zoom can crop a caption band out, and **Remove captions** erases them on request (see "The Photo panel").
 3. **Whisper lines are fragments, not slide lines.** One line ends mid-thought ("…which sounds crazy, but by following"). The model has to merge and rewrite lines into short slide text. A raw line at the default size wraps to five lines and covers the face.
 
 ## Design language
@@ -539,7 +553,7 @@ Thomas answered two rounds of questions on 2026-11-16 and more on 2026-11-18. Wh
 10. **Text is free-form.** A slide has any number of text boxes, each with its own position and style. The draft's model output is a list of texts per slide, not a headline and a body, and layers have no `role`.
 11. **Remove captions is one option, never automatic,** in the Photo panel (direction A on the canvas). It is one call to `openai/gpt-image-2.6-flare` through AI Gateway with TanStack AI, run in the background, with no agent.
 12. **A new moment shows its frame as it is.** After Remove captions, moving the slide to another moment does not re-run it. The creator presses Remove captions again if they want.
-13. **The model picks the slide count.** No minimum or maximum beyond the document's 1 to 20. The first prompt stays unopinionated. A creator's own style instructions can set the count later.
+13. **The first prompt is bare bones:** "Convert this video into a carousel", plus how to read the inputs. No rules on slide count, hooks, calls to action or text length. The model picks the slide count within the document's 1 to 20. A creator's own instructions make it more opinionated later.
 
 Defaults chosen in the design without Thomas, easy to change:
 
