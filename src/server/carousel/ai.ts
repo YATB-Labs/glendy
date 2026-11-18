@@ -32,7 +32,8 @@ export class AiFailure extends Error {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-// AI_GATEWAY_BASE_URL and AI_GATEWAY_TOKEN are optional, so wrangler.jsonc doesn't declare them and Env doesn't type them.
+// AI_GATEWAY_BASE_URL is empty in production. It is declared in wrangler.jsonc because local dev reads only declared
+// keys from .dev.vars once `secrets` is set. AI_GATEWAY_TOKEN is an optional secret, so Env doesn't type it.
 type GatewayEnv = { AI_GATEWAY_ID: string; AI_GATEWAY_BASE_URL?: string; AI_GATEWAY_TOKEN?: string }
 
 /** The gateway's endpoint for one provider, with the gateway token header when a token is set. */

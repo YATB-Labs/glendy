@@ -3,7 +3,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type ConversionError, type ConversionStatus } from '#/lib/carousel'
+import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { PostSummary } from '#/server/carousel/conversions'
 
 export const BLOCK_COPY: Record<BlockReason, string> = {
@@ -31,9 +31,16 @@ export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
   not_found: "Glendy can't find that post anymore. Pick another video.",
 }
 
-/** The converting checklist, and which step each status is on. */
-export const STEPS = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second', 'Ready to make slides'] as const
+/** The converting checklist, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
+export const STEPS = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second', 'Writing your slides', 'Ready to edit'] as const
 export const STEP_OF: Record<ConversionStatus, number> = { queued: 0, downloading: 0, transcribing: 1, storyboarding: 2, ready: 3, failed: 3 }
+
+export const CAROUSEL_ERROR_COPY: Record<CarouselError, string> = {
+  script_failed: "Glendy couldn't write a script for this video. Your video is still prepped, so trying again takes about a minute.",
+  frames_failed: "Glendy couldn't cut the photos from your video. Try again.",
+  not_ready: "This video isn't prepped yet. Glendy writes slides as soon as it is.",
+  unknown: "Something went wrong on Glendy's side. Try again.",
+}
 
 const PILL: Record<'busy' | 'ready' | 'failed', [label: string, tone: string]> = {
   busy: ['Converting', 'bg-brand-50 text-brand-700'],

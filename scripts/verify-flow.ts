@@ -846,9 +846,34 @@ async function main() {
     )
     await shots(page, 'converting')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    ok('the page polls until the conversion is ready')
+    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
+    // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
+    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
+    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    ok('the page polls until the video is ready and its first carousel is written, then opens it')
+    const [draftRow] = d1Rows(`select status, revision, attempt, json_array_length(doc, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
+    expectEqual('D1 holds one carousel, a draft at revision 1', JSON.stringify(draftRow), JSON.stringify({ status: 'draft', revision: 1, attempt: 1, slides: draftRow?.slides }))
+    const photos = d1Rows(`select id, r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`)
+    expectEqual(
+      'every slide photo is a JPEG frame in the local R2 bucket under the conversion',
+      photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
+      photos.map(() => 'true ffd8').join(' '),
+    )
+    await page.getByRole('list', { name: 'Slides' }).waitFor()
+    expectEqual(
+      'the carousel page shows each slide on its photo from the photo route',
+      await page.waitForFunction(() => [...document.querySelectorAll('ol[aria-label=Slides] img')].every((i) => (i as HTMLImageElement).naturalWidth > 0), null, { timeout: 15_000 }).then(() =>
+        page.locator('ol[aria-label=Slides] img').evaluateAll((imgs) => imgs.map((i) => new URL((i as HTMLImageElement).src).pathname.split('/').slice(0, 4).join('/')).join(' ')),
+      ),
+      Array.from({ length: Number(draftRow?.slides) }, () => `/api/conversions/${conversionId}`).join(' '),
+    )
+    const photoPath = `/api/conversions/${conversionId}/photos/${String(photos[0]?.id)}`
+    const photo = await page.request.get(BASE + photoPath)
+    expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
+    await shots(page, 'carousel-draft')
+    expectEqual('a request without a session gets 404 for a photo', (await fetch(BASE + photoPath)).status, 404)
+    await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     const [converted] = d1Rows(
       `select c.status, c.scrape_run_id as runId, c.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size,
        a.duration_ms as durationMs from video_conversion c
@@ -974,11 +999,11 @@ async function main() {
     await page.getByRole('button', { name: 'Try again' }).click()
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
-      'Try again retries the same conversion under a new attempt and ends ready',
-      JSON.stringify(d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`)),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }]),
+      'Try again retries the same conversion under a new attempt, ends ready and opens the carousel it already has',
+      JSON.stringify([...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`), ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`)]),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 1 }]),
     )
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
@@ -990,7 +1015,7 @@ async function main() {
     await filterBy(picked.chip || '@dana.kim · TikTok')
     await grid.getByRole('button', { name: /Converted/ }).first().click()
     await page.getByRole('link', { name: 'Open conversion' }).click()
-    await page.waitForURL(`${BASE}/carousels/${conversionId}`)
+    await page.waitForURL(editorUrl)
     ok('a converted post is marked in the picker and opens its conversion')
 
     const stranger = await browser.newContext()
@@ -1010,6 +1035,7 @@ async function main() {
     )
     await stranger.close()
 
+    await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
@@ -1020,6 +1046,15 @@ async function main() {
       d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
       0,
     )
+    const gone = (key: string) => {
+      try {
+        r2Object(key)
+        return false
+      } catch {
+        return true
+      }
+    }
+    expectEqual('Delete also removes the slide photos from R2', photos.every((p) => gone(String(p.key))), true)
 
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Analytics' }).click()
     await page.waitForURL(`${BASE}/analytics`)

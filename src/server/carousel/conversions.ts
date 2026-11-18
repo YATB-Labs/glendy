@@ -8,6 +8,7 @@ import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform, SocialAccountId } from '#/server/social/types'
+import { conversionPhotosPrefix, deleteAll } from './photos'
 
 type Actor = { userId: string }
 
@@ -314,7 +315,7 @@ export const deleteConversionInput = z.object({ conversionId: z.string().min(1) 
  */
 export async function deleteConversion(actor: Actor, input: z.infer<typeof deleteConversionInput>): Promise<{ ok: true }> {
   const row = await db
-    .select({ id: videoConversion.id, postId: videoConversion.postId, attempt: videoConversion.attempt, accountId: post.socialAccountId })
+    .select({ id: videoConversion.id, brandId: videoConversion.brandId, postId: videoConversion.postId, attempt: videoConversion.attempt })
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
     .innerJoin(post, eq(post.id, videoConversion.postId))
@@ -324,6 +325,8 @@ export async function deleteConversion(actor: Actor, input: z.infer<typeof delet
   await env.CONVERT.get(instanceId(row.id, row.attempt))
     .then((instance) => instance.terminate())
     .catch(() => {}) // Finished, or never started.
+  // Its carousels go with the row, and a CAROUSEL run still going finds no row and writes nothing. Photos are files.
+  await deleteAll(conversionPhotosPrefix(row.brandId, row.id))
   await db.delete(videoConversion).where(eq(videoConversion.id, row.id))
 
   const others = await db.select({ id: videoConversion.id }).from(videoConversion).where(eq(videoConversion.postId, row.postId)).get()

@@ -4,8 +4,9 @@
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { MAX_VIDEO_MS, type ConversionError } from '#/lib/carousel'
 import { getRun, runFinished, startRun, type ApifyRun } from './apify'
+import { startFirstCarousel } from './carousels'
 import { conversionForRun, updateConversion, type ConversionForRun } from './conversions'
-import { hasSheet, hasTranscript, saveDuration, saveSheet, saveTranscript } from './analysis'
+import { hasSheet, hasTranscript, saveProbe, saveSheet, saveTranscript } from './analysis'
 import { downloadItem, findAsset } from './download'
 import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from './media'
 import { ConversionFailure } from './failure'
@@ -60,8 +61,8 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
       const { id: assetId, r2Key } = video
       stage.error = 'storyboard_failed'
       // The file's own length and sound, from ffprobe: exact where the scrape's was rounded or missing.
-      const { durationMs, hasAudio } = unwrap(await step.do('probe', RETRY, () => outcome(() => probe(r2Key))))
-      await step.do('duration', () => saveDuration(assetId, durationMs))
+      const { durationMs, hasAudio, fps } = unwrap(await step.do('probe', RETRY, () => outcome(() => probe(r2Key))))
+      await step.do('duration', () => saveProbe(assetId, { durationMs, fps }))
       if (durationMs > MAX_VIDEO_MS) throw new ConversionFailure('too_long', `${durationMs} ms`)
 
       stage.error = 'transcribe_failed'
@@ -88,6 +89,11 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
       }
 
       await step.do('ready', () => updateConversion(conversionId, attempt, { status: 'ready' }))
+      // The creator picked this video to get a carousel, so Glendy writes the first one now. Its own failures show on
+      // the carousel; the conversion stays ready.
+      await step.do('carousel', RETRY, () => startFirstCarousel(conversionId)).catch((error: unknown) =>
+        console.error('Could not start the first carousel', { conversionId, error: String(error) }),
+      )
       return { status: 'ready' }
     } catch (error) {
       const failure = error instanceof ConversionFailure ? error : new ConversionFailure(stage.error, String(error).slice(0, 500))

@@ -1,17 +1,26 @@
-import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute, notFound, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useRef, useState } from 'react'
-import { Cover, ERROR_COPY, STEPS, STEP_OF, duration, titleLine, useRefreshWhile, START_ERROR_COPY } from '#/components/carousel'
+import { CAROUSEL_ERROR_COPY, Cover, ERROR_COPY, STEPS, STEP_OF, duration, titleLine, useRefreshWhile, START_ERROR_COPY } from '#/components/carousel'
 import { Button, CARD, FormError, GlendyMark, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
+import type { CarouselView } from '#/server/carousel/carousels'
 import type { AssetView, ConversionView, SheetView, TranscriptView } from '#/server/carousel/conversions'
-import { fetchConversion, removeConversion, startConversion } from '#/server/carousel/functions'
+import { fetchCarousels, fetchConversion, removeConversion, startCarousel, startConversion } from '#/server/carousel/functions'
 
 export const Route = createFileRoute('/_app/carousels/$conversionId')({
-  loader: async ({ params }) => {
-    const result = await fetchConversion({ data: { conversionId: params.conversionId } })
+  // `?source=true` keeps the prepped video (video, transcript, storyboard) reachable once a draft exists.
+  validateSearch: (search: Record<string, unknown>): { source?: true } => (search.source ? { source: true } : {}),
+  loaderDeps: ({ search }) => ({ source: search.source }),
+  loader: async ({ params: { conversionId }, deps }) => {
+    const [result, list] = await Promise.all([fetchConversion({ data: { conversionId } }), fetchCarousels({ data: { conversionId, limit: 100 } })])
     if (!result.ok) throw notFound()
-    return result
+    const carousels = list.ok ? list.carousels : []
+    const newest = carousels.at(0)
+    if (!deps.source && result.conversion.status === 'ready' && newest && carousels.some((c) => c.status === 'draft')) {
+      throw redirect({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: newest.id } })
+    }
+    return { ...result, carousel: newest ?? null }
   },
   gcTime: 0,
   head: () => ({ meta: [{ title: 'Video to carousel' }] }),
@@ -19,19 +28,23 @@ export const Route = createFileRoute('/_app/carousels/$conversionId')({
 })
 
 function ConversionPage() {
-  const { conversion, assets, transcript, sheets } = Route.useLoaderData()
-  useRefreshWhile(!isFinal(conversion.status), 2000)
+  const { conversion, assets, transcript, sheets, carousel } = Route.useLoaderData()
+  const { source } = Route.useSearch()
+  const first = source ? null : carousel
+  useRefreshWhile(!isFinal(conversion.status) || first?.status === 'generating', 2000)
   return (
     <main className="mx-auto max-w-4xl px-4 pt-8 pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
         ← Video to carousel
       </Link>
-      {conversion.status === 'ready' ? (
-        <Ready conversion={conversion} assets={assets} transcript={transcript} sheets={sheets} />
-      ) : conversion.status === 'failed' ? (
+      {conversion.status === 'failed' ? (
         <Failed conversion={conversion} />
-      ) : (
+      ) : conversion.status !== 'ready' || first?.status === 'generating' ? (
         <Converting conversion={conversion} />
+      ) : first?.status === 'failed' ? (
+        <CarouselFailed conversion={conversion} carousel={first} />
+      ) : (
+        <Ready conversion={conversion} assets={assets} transcript={transcript} sheets={sheets} />
       )}
     </main>
   )
@@ -46,7 +59,7 @@ function Converting({ conversion }: { conversion: ConversionView }) {
         <div className="flex items-center gap-4">
           <GlendyMark size={56} className="motion-safe:animate-bob" />
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Getting your video ready</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{conversion.status === 'ready' ? 'Writing your slides' : 'Getting your video ready'}</h1>
             <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
           </div>
         </div>
@@ -96,9 +109,7 @@ function Ready({ conversion, assets, transcript, sheets }: ReadyProps) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled className={buttonClass('secondary', 'sm')}>
-            Make slides · coming soon
-          </button>
+          <MakeSlides conversionId={conversion.id} />
           <DeleteConversion conversionId={conversion.id} />
         </div>
       </div>
@@ -242,6 +253,70 @@ function Failed({ conversion }: { conversion: ConversionView }) {
           </Button>
           <Link to="/carousels/new" className={buttonClass('secondary')}>
             Pick another video
+          </Link>
+        </div>
+        <FormError message={error} />
+        <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>
+      </div>
+    </div>
+  )
+}
+
+function MakeSlides({ conversionId }: { conversionId: string }) {
+  const start = useServerFn(startCarousel)
+  const navigate = useNavigate()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function make() {
+    setPending(true)
+    setError(null)
+    const result = await start({ data: { conversionId } }).catch(() => null)
+    if (result?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: result.carousel.id } })
+    setError(CAROUSEL_ERROR_COPY[result?.ok === false && result.error === 'not_ready' ? 'not_ready' : 'unknown'])
+    setPending(false)
+  }
+
+  return (
+    <>
+      <button type="button" onClick={make} disabled={pending} className={buttonClass('secondary', 'sm')}>
+        {pending ? 'Starting…' : 'Make slides'}
+      </button>
+      <FormError message={error} />
+    </>
+  )
+}
+
+function CarouselFailed({ conversion, carousel }: { conversion: ConversionView; carousel: CarouselView }) {
+  const router = useRouter()
+  const start = useServerFn(startCarousel)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function retry() {
+    setPending(true)
+    setError(null)
+    const result = await start({ data: { carouselId: carousel.id } }).catch(() => null)
+    if (result?.ok) await router.invalidate()
+    else setError(CAROUSEL_ERROR_COPY.unknown)
+    setPending(false)
+  }
+
+  return (
+    <div className={`mt-6 flex gap-8 p-6 sm:p-8 ${CARD}`}>
+      <Cover post={conversion.post} className="hidden w-36 rounded-2xl grayscale sm:block" />
+      <div className="min-w-0 flex-1">
+        <h1 className="text-xl font-semibold tracking-tight">Glendy couldn't write your slides</h1>
+        <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
+        <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
+        </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button type="button" onClick={retry} disabled={pending} className="w-auto!">
+            {pending ? 'Starting…' : 'Try again'}
+          </Button>
+          <Link to="/carousels/$conversionId" params={{ conversionId: conversion.id }} search={{ source: true }} className={buttonClass('secondary')}>
+            Back to your video
           </Link>
         </div>
         <FormError message={error} />

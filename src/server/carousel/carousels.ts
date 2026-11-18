@@ -4,11 +4,13 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { CarouselError, CarouselStatus } from '#/lib/carousel'
-import { applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, type InvalidOpReason } from '#/lib/carousel-doc'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, type InvalidOpReason } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselPhoto, carouselRevision, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { cursor, cursorOf, decode } from './conversions'
+import { snapToFrame } from './media'
+import { deleteAll, framePhotos, sourceVideo } from './photos'
 
 type Actor = { userId: string }
 type ActorVia = (typeof ACTOR_VIAS)[number]
@@ -390,19 +392,152 @@ export const deleteCarouselInput = z.object({ carouselId: z.string().min(1) })
 export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteCarouselInput>): Promise<{ ok: true }> {
   const row = await owned(actor, input.carouselId)
   if (!row) return { ok: true }
+  await env.CAROUSEL.get(instanceId(row.id, row.attempt))
+    .then((instance) => instance.terminate())
+    .catch(() => {}) // Finished, or never started. A run that slips past this finds no row and writes nothing.
   // Files first: a failure leaves the row, so a retry finds what is left.
-  const prefix = `brands/${row.brandId}/carousels/${row.id}/`
-  let page: string | undefined
-  do {
-    const listed = await env.MEDIA.list({ prefix, cursor: page })
-    if (listed.objects.length) await env.MEDIA.delete(listed.objects.map((o) => o.key))
-    page = listed.truncated ? listed.cursor : undefined
-  } while (page)
+  await deleteAll(`brands/${row.brandId}/carousels/${row.id}/`)
   await db.delete(carousel).where(eq(carousel.id, row.id))
   return { ok: true }
 }
 
-// Row writes for the CAROUSEL Workflow.
+export const generateCarouselInput = z.union([
+  z.object({ conversionId: z.string().min(1), aspect: Aspect.optional() }),
+  /** Retries a failed draft under a new attempt. */
+  z.object({ carouselId: z.string().min(1) }),
+])
+
+/**
+ * Starts writing a new carousel for a prepared conversion, or retries a failed one. The draft is written by the
+ * CAROUSEL Workflow; poll getCarousel until its status leaves `generating`.
+ */
+export async function generateCarousel(
+  actor: Actor,
+  input: z.infer<typeof generateCarouselInput>,
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' }> {
+  let id: string
+  // shortcut: a retry writes 4:5 whatever the first attempt asked, until a version can ask for another aspect.
+  let aspect: Aspect | undefined
+  if ('carouselId' in input) {
+    const row = await owned(actor, input.carouselId)
+    if (!row) return { ok: false, error: 'not_found' }
+    id = row.id
+    // Only one of two concurrent retries matches.
+    await db
+      .update(carousel)
+      .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null })
+      .where(and(eq(carousel.id, id), eq(carousel.status, 'failed')))
+  } else {
+    const conversion = await db
+      .select({ brandId: videoConversion.brandId, status: videoConversion.status })
+      .from(videoConversion)
+      .innerJoin(brand, eq(brand.id, videoConversion.brandId))
+      .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
+      .get()
+    if (!conversion) return { ok: false, error: 'not_found' }
+    if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
+    id = crypto.randomUUID()
+    aspect = input.aspect
+    await db.insert(carousel).values({ id, conversionId: input.conversionId, brandId: conversion.brandId, createdByUserId: actor.userId, status: 'generating' })
+  }
+  const view = await db.select(VIEW).from(carousel).where(eq(carousel.id, id)).get()
+  if (!view) return { ok: false, error: 'not_found' }
+  // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
+  if (view.status === 'generating') await startCarouselWorkflow({ carouselId: id, attempt: view.attempt, aspect })
+  return { ok: true, carousel: view }
+}
+
+const instanceId = (carouselId: string, attempt: number) => `${carouselId}-${attempt}`
+
+export type CarouselParams = { carouselId: string; attempt: number; aspect?: Aspect }
+
+async function startCarouselWorkflow(params: CarouselParams) {
+  await env.CAROUSEL.create({ id: instanceId(params.carouselId, params.attempt), params }).catch((error: unknown) => {
+    // Miniflare says "already exists"; the error code is instance.already_exists.
+    if (!/already.exists/i.test(String(error))) throw error
+  })
+}
+
+/**
+ * The CONVERT Workflow's last step: the conversion's first carousel, written as its creator. Idempotent, so a rerun
+ * step finds the carousel it made instead of making a second one.
+ */
+export async function startFirstCarousel(conversionId: string) {
+  const first = await db
+    .select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt })
+    .from(carousel)
+    .where(eq(carousel.conversionId, conversionId))
+    .orderBy(carousel.createdAt)
+    .get()
+  if (first?.status === 'generating') return startCarouselWorkflow({ carouselId: first.id, attempt: first.attempt })
+  if (first) return
+  const conversion = await db.select({ userId: videoConversion.createdByUserId }).from(videoConversion).where(eq(videoConversion.id, conversionId)).get()
+  if (conversion) await generateCarousel({ userId: conversion.userId }, { conversionId })
+}
+
+export const captureFrameInput = z.object({
+  carouselId: z.string().min(1),
+  slideId: z.string().min(1),
+  /** The moment of the video, in ms. Glendy snaps it to the start of the frame on screen then. */
+  timeMs: z.number(),
+})
+
+/** Saves the frame at a moment of the video as a slide's photo: cuts it, or reuses the stored one, in one revision. */
+export async function captureFrame(
+  actor: Actor,
+  input: z.infer<typeof captureFrameInput>,
+): Promise<
+  | { ok: true; photoId: string; revision: number; doc: CarouselDoc }
+  | { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
+  | InvalidOp
+> {
+  const row = await owned(actor, input.carouselId)
+  if (!row) return { ok: false, error: 'not_found' }
+  if (row.status !== 'draft' || !row.doc) return { ok: false, error: 'not_draft' }
+  if (!row.doc.slides.some((s) => s.id === input.slideId)) return { ok: false, error: 'not_found' }
+  const video = await sourceVideo(row.conversionId)
+  if (!video?.durationMs) return { ok: false, error: 'frame_failed' }
+  if (!(input.timeMs >= 0 && input.timeMs < video.durationMs)) return { ok: false, error: 'out_of_range' }
+  const timeMs = Math.floor(snapToFrame(input.timeMs, video.fps))
+  let photoId: string | undefined
+  try {
+    const photos = await framePhotos({ conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key }, [timeMs])
+    photoId = photos.get(timeMs)
+  } catch (error) {
+    console.error('Frame cut failed', { carouselId: row.id, timeMs, error: String(error) })
+  }
+  if (!photoId) return { ok: false, error: 'frame_failed' }
+  const applied = await applyCarouselOps(actor, {
+    carouselId: row.id,
+    batchId: crypto.randomUUID(),
+    ops: [{ op: 'slide.setPhoto', slideId: input.slideId, photoId, timeMs }],
+  })
+  return applied.ok ? { ...applied, photoId } : applied
+}
+
+// Row reads and writes for the CAROUSEL Workflow.
+
+/** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
+export async function carouselForRun(carouselId: string, attempt: number) {
+  const row = await db
+    .select({ conversionId: carousel.conversionId, brandId: carousel.brandId, status: carousel.status, attempt: carousel.attempt })
+    .from(carousel)
+    .where(eq(carousel.id, carouselId))
+    .get()
+  if (!row || row.status !== 'generating' || row.attempt !== attempt) return null
+  const video = await sourceVideo(row.conversionId)
+  if (!video?.durationMs) throw new Error(`conversion ${row.conversionId} has no probed video`)
+  return { conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps }
+}
+
+/** Ends this attempt as failed. Never touches a draft or a newer attempt. */
+export async function failCarousel(carouselId: string, attempt: number, errorCode: CarouselError, errorDetail: string | null) {
+  await db
+    .update(carousel)
+    .set({ status: 'failed', errorCode, errorDetail })
+    .where(and(eq(carousel.id, carouselId), eq(carousel.attempt, attempt), eq(carousel.status, 'generating')))
+}
+
 
 /**
  * Saves the generated draft as revision 1, written by the `system` actor. False when this attempt is stale or the

@@ -495,6 +495,8 @@ export const postAsset = sqliteTable(
     width: integer('width'),
     height: integer('height'),
     durationMs: integer('duration_ms'),
+    // A video's frame rate from ffprobe, so a chosen moment snaps to a frame start. Null when ffprobe couldn't tell.
+    fps: real('fps'),
     // Where the URL came from: 'apify' or 'graph'. For support.
     source: text('source').notNull(),
     createdAt: timestamps.createdAt,

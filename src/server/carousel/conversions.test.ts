@@ -41,6 +41,7 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 const created: string[] = []
 const terminated: string[] = []
+const carouselRuns: string[] = []
 const bucket = new Map<string, number>()
 Object.assign(env, {
   APIFY_API_ORIGIN: 'https://apify.test',
@@ -53,7 +54,14 @@ Object.assign(env, {
     },
     get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
   },
+  CAROUSEL: {
+    create: async ({ id }: { id: string }) => {
+      if (carouselRuns.includes(id)) throw new Error('instance.already_exists')
+      carouselRuns.push(id)
+    },
+  },
   MEDIA: {
+    list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     put: async (key: string, body: ReadableStream | ArrayBuffer) => {
       const size = body instanceof ArrayBuffer ? body.byteLength : (await new Response(body).arrayBuffer()).byteLength
       bucket.set(key, size)
@@ -94,10 +102,14 @@ const tiktokVideo = {
 
 const sleeps: string[] = []
 
-/** Runs the Workflow inline: each step once, sleeps return at once, retries not simulated. */
-async function runWorkflow(conversionId: string, attempt = 1) {
+/** Runs the Workflow inline: each step once (twice for `rerun`), sleeps return at once, retries not simulated. */
+async function runWorkflow(conversionId: string, attempt = 1, rerun?: string) {
   const step = {
-    do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)(),
+    do: async (name: string, ...args: unknown[]) => {
+      const fn = args.at(-1) as () => Promise<unknown>
+      if (name === rerun) await fn()
+      return fn()
+    },
     sleep: async (_name: string, duration: string) => void sleeps.push(duration),
   }
   return new ConversionWorkflow({} as never, {} as never).run({ payload: { conversionId, attempt } } as never, step as never)
@@ -110,6 +122,7 @@ beforeEach(() => {
   sleeps.length = 0
   created.length = 0
   terminated.length = 0
+  carouselRuns.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -319,6 +332,15 @@ describe('ConversionWorkflow', () => {
     vi.stubGlobal('fetch', async () => new Response('{"error":{"type":"token-not-valid"}}', { status: 401 }))
     expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: 'scrape_failed' })
     expect(rows(`SELECT error_detail FROM video_conversion`)).toEqual([{ error_detail: 'Apify refused the token (401)' }])
+  })
+
+  it("starts writing one carousel as the conversion's creator once ready, even when that step reruns", async () => {
+    stubNetwork()
+    const id = await converted()
+    expect(await runWorkflow(id, 1, 'carousel')).toEqual({ status: 'ready' })
+    const carousels = rows(`SELECT id, conversion_id, created_by_user_id, status, attempt FROM carousel`) as { id: string }[]
+    expect(carousels).toEqual([{ id: expect.any(String), conversion_id: id, created_by_user_id: 'u1', status: 'generating', attempt: 1 }])
+    expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
   })
 
   it('skips a stale attempt', async () => {

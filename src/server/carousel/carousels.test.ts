@@ -10,6 +10,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
+vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
+
 const { applyCarouselOps, deleteCarousel, duplicateCarousel, getCarousel, listCarouselRevisions, listCarousels, redoCarousel, undoCarousel, writeDraft } =
   await import('./carousels')
 
@@ -19,6 +21,7 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 const bucket = new Set<string>()
 Object.assign(env, {
+  CAROUSEL: { get: async () => ({ terminate: async () => {} }) },
   MEDIA: {
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     delete: async (keys: string[]) => keys.forEach((k) => bucket.delete(k)),
