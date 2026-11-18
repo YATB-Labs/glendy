@@ -315,7 +315,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
                 onDuplicate={duplicateSlide}
                 onRemove={removeSlide}
                 onMove={moveSlide}
-                overlay={(s) => <SlideOverlay edits={edits} slide={s} current={s.id === slide.id} />}
+                overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
                 renderCurrent={(width) => (
                   <Canvas
                     slide={edits.shown}

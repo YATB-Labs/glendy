@@ -255,8 +255,8 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   )
 }
 
-/** Drawn over a slide on the canvas: a shimmer while its captions come off, and which version is being compared. */
-export function SlideOverlay({ edits, slide, current }: { edits: PhotoEdits; slide: Slide; current: boolean }) {
+/** Drawn over a slide on the canvas: a shimmer while its captions come off. */
+export function SlideOverlay({ edits, slide }: { edits: PhotoEdits; slide: Slide }) {
   if (edits.working.has(slide.id)) {
     return (
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl bg-white/15">
@@ -265,12 +265,7 @@ export function SlideOverlay({ edits, slide, current }: { edits: PhotoEdits; sli
       </div>
     )
   }
-  if (!current || !edits.comparedLabel) return null
-  return (
-    <span className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-900/80 px-3 py-1 text-xs font-medium whitespace-nowrap text-white">
-      Comparing: {edits.comparedLabel}
-    </span>
-  )
+  return null
 }
 
 /** "Captions removed from slide 4 · Undo". Undo puts the photo the edit started from back, as one slide.setPhoto. */

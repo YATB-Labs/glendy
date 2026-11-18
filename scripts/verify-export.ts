@@ -257,7 +257,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   )
   await show.getByRole('radio', { name: 'No captions' }).click()
   await showing(String(done.result))
-  await page.getByText('Comparing: No captions').waitFor()
+  await panel.getByRole('button', { name: 'Use this version' }).waitFor()
   expectEqual('picking a version only compares it on the slide and saves nothing', Number(row().revision), revision)
   await panel.getByRole('button', { name: 'Back to current' }).click()
   await showing(original)
