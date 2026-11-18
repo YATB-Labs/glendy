@@ -1,0 +1,307 @@
+// Screen recordings of video to carousel (docs/design/carousel-editor.md) for PR review: one paced recording per flow,
+// against a local Worker, the fake TikTok, Apify and AI servers, and the fixture video, the way verify:flow runs.
+// verify:flow proves the behavior; this only films it, so a viewer can follow each step.
+// Usage: npm run record:carousel   (needs the fake-server .dev.vars verify:flow uses, ffmpeg, a running Docker engine;
+// run it at least a minute after verify:flow, which shares the code-send limit)
+// Writes <flow>.mp4, <flow>-preview.gif and export-vs-editor.png to OUT (default .pr-artifacts/<branch>).
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseEnv } from 'node:util'
+import { type Browser, type BrowserContextOptions, chromium, type Locator, type Page } from 'playwright-core'
+import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
+import { startFakeApify } from './fake-apify.ts'
+import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
+import { d1Rows, hydrated, until } from './verify-harness.ts'
+
+const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
+const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
+// Model calls cost money, so the recording never reaches a real gateway.
+if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) throw new Error('Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server, as in .dev.vars.example')
+if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
+
+const branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim().replaceAll('/', '-')
+const OUT = resolve(process.env.OUT ?? `.pr-artifacts/${branch}`)
+mkdirSync(OUT, { recursive: true })
+const raw = mkdtempSync(join(tmpdir(), 'glendy-record-'))
+const DESKTOP = { width: 1280, height: 800 }
+const PHONE = { width: 390, height: 844 }
+
+const fakes = [await startFakeTiktok(), await startFakeApify(), await startFakeAi()]
+const fakeAi = (path: string) => fetch(`http://localhost:${FAKE_AI_PORT}${path}`, { method: 'POST' })
+let serverLog = ''
+const server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
+server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
+
+// Headless Chrome draws no pointer, so the page draws one: a dot that follows the pointer and shrinks on press.
+const POINTER = `addEventListener('DOMContentLoaded', () => {
+  const dot = document.createElement('div')
+  const at = JSON.parse(sessionStorage.getItem('pointer') || '[-40,-40]')
+  dot.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(239,68,68,.45);border:2px solid #fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.35);transition:transform .12s'
+  const place = (x, y) => { dot.style.left = x + 'px'; dot.style.top = y + 'px'; sessionStorage.setItem('pointer', JSON.stringify([x, y])) }
+  place(at[0], at[1])
+  document.documentElement.append(dot)
+  addEventListener('pointermove', (e) => place(e.clientX, e.clientY), true)
+  addEventListener('pointerdown', (e) => { place(e.clientX, e.clientY); dot.style.transform = 'scale(.55)' }, true)
+  addEventListener('pointerup', () => (dot.style.transform = ''), true)
+})`
+
+const beat = (page: Page, ms = 900) => page.waitForTimeout(ms)
+
+/** Glides the pointer to the middle of `target`, so a viewer sees where the click lands. */
+async function glide(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  const box = (await target.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 18 })
+  await beat(page, 250)
+}
+
+async function click(page: Page, target: Locator, after = 900) {
+  await glide(page, target)
+  await target.click()
+  await beat(page, after)
+}
+
+async function signUpAndConnect(browser: Browser) {
+  const context = await browser.newContext({ viewport: DESKTOP })
+  const page = await context.newPage()
+  const email = `record+${Date.now()}@example.com`
+  await page.goto(`${BASE}/signup`)
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill('record-password-123')
+  const since = serverLog.length
+  const create = page.getByRole('button', { name: 'Create account', exact: true })
+  await until('Turnstile token', async () => ((await create.isEnabled()) ? true : null))
+  await create.click()
+  await page.getByText('Check your email').waitFor()
+  const pattern = new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Your sign-in code: (\\d{6})`)
+  const code = await until('the emailed sign-in code', () => serverLog.slice(since).match(pattern)?.[1] ?? null)
+  await page.getByLabel('Code').fill(code)
+  await create.click()
+  await page.waitForURL(`${BASE}/onboarding/you`)
+  await hydrated(page, 'input[name=displayName]')
+  await page.getByLabel('Your name').fill('Dana Kim')
+  await page.getByRole('radio', { name: /Myself/ }).check()
+  await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/brand`)
+  await hydrated(page, 'input[name=brandName]')
+  await page.getByLabel('Brand name').fill('Dana Kim')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/connect`)
+  const tiktok = page.getByRole('region', { name: 'TikTok' })
+  await tiktok.getByRole('link', { name: '+ Add a TikTok account' }).click()
+  await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
+  await page.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
+  await tiktok.getByText('@dana.kim is connected.').waitFor()
+  // The page comes back from TikTok server-rendered; a click before hydration does nothing.
+  await hydrated(page, 'button')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/analytics`)
+  const state = await context.storageState()
+  await context.close()
+  return state
+}
+
+/** Records one flow in a fresh signed-in context, then writes <name>.mp4 and <name>-preview.gif. */
+async function record(browser: Browser, storageState: BrowserContextOptions['storageState'], name: string, options: BrowserContextOptions, flow: (page: Page) => Promise<void>) {
+  console.log(`recording ${name}`)
+  const size = options.viewport!
+  const context = await browser.newContext({ ...options, storageState, acceptDownloads: true, recordVideo: { dir: raw, size } })
+  await context.addInitScript(POINTER)
+  const page = await context.newPage()
+  try {
+    await flow(page)
+    await beat(page, 1500)
+  } finally {
+    // Converted even when the flow fails, so the recording shows where it stopped.
+    await context.close()
+    const mp4 = join(OUT, `${name}.mp4`)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', await page.video()!.path(), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4])
+    // GitHub plays a GIF inline; keep it under about 8 MB with a two-pass palette at 8 fps.
+    const width = size.width > 600 ? 800 : size.width
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp4, '-vf', `fps=8,scale=${width}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer`, join(OUT, `${name}-preview.gif`)])
+  }
+}
+
+async function main() {
+  await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 60_000)
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const storageState = await signUpAndConnect(browser)
+    const desktop = { viewport: DESKTOP }
+    let editor = ''
+    const openEditor = async (page: Page) => {
+      await page.goto(editor)
+      await page.locator('[data-canvas]').waitFor()
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-workspace] img')].every((i) => (i as HTMLImageElement).naturalWidth > 0))
+      await beat(page, 1200)
+    }
+    const canvas = (page: Page) => page.locator('[data-canvas]')
+    const layer = (page: Page, text: string) => canvas(page).getByRole('button', { name: `Text: ${text}` })
+
+    await record(browser, storageState, 'a-draft', desktop, async (page) => {
+      await page.goto(`${BASE}/carousels/new`)
+      await hydrated(page, 'main [role=group] button')
+      await beat(page, 1200)
+      await click(page, page.getByRole('region', { name: 'Your posts' }).getByRole('listitem').getByRole('button', { name: /^Video/ }).first())
+      await page.waitForURL((url) => url.searchParams.has('post'))
+      await page.getByRole('complementary', { name: 'Selected video' }).getByText('@dana.kim').first().waitFor()
+      await beat(page, 1500)
+      // A conversion of this fake post from an earlier run would skip the download; start it fresh.
+      const post = new URL(page.url()).searchParams.get('post')!
+      d1Rows(`delete from video_conversion where post_id = '${post}'`)
+      d1Rows(`delete from post_asset where post_id = '${post}'`)
+      await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
+      await page.getByRole('heading', { name: 'Getting your video ready' }).waitFor()
+      await page.waitForURL(/\/carousels\/[^/]+\/[^/?]+$/, { timeout: 240_000 })
+      editor = page.url()
+      await page.locator('[data-canvas]').waitFor()
+      await beat(page, 3000)
+    })
+
+    await record(browser, storageState, 'b-editing', desktop, async (page) => {
+      await openEditor(page)
+      await click(page, page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Text' }))
+      const added = layer(page, 'Your words here')
+      await glide(page, added)
+      await added.dblclick()
+      await canvas(page).getByRole('textbox', { name: 'Text' }).waitFor()
+      await page.keyboard.type('Ship it', { delay: 120 })
+      await beat(page, 500)
+      await page.keyboard.press('Escape')
+      await beat(page)
+      const box = (await layer(page, 'Ship it').boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2 - 30, box.y + box.height / 2 - 110, { steps: 25 })
+      await page.mouse.up()
+      await beat(page)
+      await click(page, page.getByRole('radiogroup', { name: 'Text color' }).getByRole('radio', { name: '#facc15' }), 1200)
+      await click(page, page.getByRole('button', { name: 'Add slide' }), 1200)
+      await click(page, page.getByRole('button', { name: 'Move slide left' }), 1200)
+      await click(page, page.getByRole('radiogroup', { name: 'Slide shape' }).getByRole('radio', { name: '1:1' }), 1500)
+      await click(page, page.getByRole('button', { name: 'Undo' }), 1500)
+      await click(page, page.getByRole('button', { name: 'Redo' }), 1500)
+      await page.locator('header [role=status]:visible').filter({ hasText: /^Saved$/ }).waitFor()
+      await beat(page)
+      await page.reload()
+      await page.getByRole('radiogroup', { name: 'Slide shape' }).getByRole('radio', { name: '1:1', checked: true }).waitFor()
+      await beat(page, 1200)
+      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }))
+      await layer(page, 'Ship it').waitFor()
+      await beat(page, 2000)
+    })
+
+    await record(browser, storageState, 'c-moment', desktop, async (page) => {
+      await openEditor(page)
+      const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
+      await glide(page, handle)
+      const box = (await handle.boundingBox())!
+      await page.mouse.down()
+      await page.mouse.move(box.x + 160, box.y + box.height / 2, { steps: 40 })
+      await page.mouse.up()
+      await page.getByText(/^Previewing/).waitFor()
+      await beat(page, 2500)
+      await click(page, page.getByRole('button', { name: 'Cancel', exact: true }), 1500)
+      for (let i = 0; i < 3; i++) await click(page, page.getByRole('button', { name: 'One second later' }), 700)
+      await beat(page, 1500)
+      await click(page, page.getByRole('button', { name: 'Use this moment' }))
+      await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
+      await beat(page, 2500)
+    })
+
+    await record(browser, storageState, 'd-script', desktop, async (page) => {
+      await openEditor(page)
+      await click(page, page.getByRole('button', { name: 'Script', exact: true }), 1500)
+      const field = page.getByRole('textbox', { name: 'Slide 1 text' }).first()
+      await click(page, field, 300)
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.type('Scripted in one pass', { delay: 90 })
+      await page.keyboard.press('Tab')
+      await beat(page, 1200)
+      await click(page, page.getByRole('button', { name: 'Script', exact: true }))
+      await layer(page, 'Scripted in one pass').waitFor()
+      await beat(page, 2500)
+    })
+
+    await record(browser, storageState, 'e-export', desktop, async (page) => {
+      await openEditor(page)
+      await click(page, page.getByRole('button', { name: 'Export', exact: true }), 1800)
+      const sheet = page.getByRole('dialog')
+      const downloaded = page.waitForEvent('download', { timeout: 120_000 })
+      await click(page, sheet.getByRole('button', { name: 'Export and download' }), 0)
+      const zip = join(raw, 'carousel.zip')
+      await (await downloaded).saveAs(zip)
+      await sheet.getByRole('heading', { name: /carousel is ready/ }).waitFor()
+      await beat(page, 3000)
+      await click(page, sheet.getByRole('button', { name: 'Keep editing' }))
+      await page.mouse.move(1, 1)
+      await beat(page, 400)
+      const slide = join(raw, 'editor-slide.png')
+      await canvas(page).screenshot({ path: slide })
+      execFileSync('unzip', ['-o', '-q', zip, '01.jpg', '-d', raw])
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', slide, '-i', join(raw, '01.jpg'), '-filter_complex', '[0]scale=-2:720,pad=iw+40:ih:0:0:white[a];[1]scale=-2:720[b];[a][b]hstack', join(OUT, 'export-vs-editor.png')])
+    })
+
+    await record(browser, storageState, 'f-captions', desktop, async (page) => {
+      await fakeAi('/__fake/reset')
+      await fakeAi('/__fake/edit-delay?ms=7000')
+      await openEditor(page)
+      const inspector = page.getByRole('region', { name: 'Inspector' })
+      const panel = inspector.getByRole('region', { name: 'Remove captions' })
+      await click(page, inspector.getByRole('button', { name: /^Photo/ }), 1500)
+      await click(page, panel.getByRole('button', { name: 'Remove captions' }), 0)
+      await panel.getByText('Removing captions…').waitFor()
+      await page.getByRole('status').filter({ hasText: 'Captions removed from slide 1' }).waitFor({ timeout: 60_000 })
+      await beat(page, 2500)
+      const hold = page.getByRole('button', { name: 'Hold to see original' })
+      await glide(page, hold)
+      await page.mouse.down()
+      await beat(page, 2000)
+      await page.mouse.up()
+      await beat(page, 1200)
+      const show = panel.getByRole('radiogroup', { name: 'Show on the slide' })
+      await click(page, show.getByRole('radio', { name: 'Original' }), 1800)
+      await click(page, show.getByRole('radio', { name: 'No captions' }), 1800)
+      await fakeAi('/__fake/reset')
+      await fakeAi('/__fake/fail-next-edit')
+      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }))
+      await click(page, inspector.getByRole('button', { name: /^Photo/ }), 1200)
+      await click(page, panel.getByRole('button', { name: 'Remove captions' }), 0)
+      await panel.getByRole('alert').waitFor({ timeout: 60_000 })
+      await beat(page, 3500)
+    })
+
+    await record(browser, storageState, 'g-phone', { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, async (page) => {
+      await openEditor(page)
+      const tools = page.getByRole('toolbar', { name: 'Tools' })
+      const tap = async (target: Locator, after = 2200) => {
+        await target.tap()
+        await beat(page, after)
+      }
+      await tap(tools.getByRole('button', { name: 'Frame' }))
+      await page.getByRole('region', { name: 'Frame' }).getByRole('slider', { name: 'Frame for slide 1' }).waitFor()
+      await tap(tools.getByRole('button', { name: 'Edit' }))
+      await tap(tools.getByRole('button', { name: 'Photo' }))
+      await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Remove captions' }).scrollIntoViewIfNeeded()
+      await beat(page, 2200)
+    })
+    console.log(`recordings in ${OUT}`)
+  } finally {
+    await browser.close()
+  }
+}
+
+try {
+  await main()
+} catch (error) {
+  console.error(error)
+  process.exitCode = 1
+} finally {
+  if (server.pid) process.kill(-server.pid, 'SIGTERM')
+  for (const fake of fakes) fake.close()
+  rmSync(raw, { recursive: true, force: true })
+}
