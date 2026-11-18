@@ -1,7 +1,8 @@
 // One renderer for a carousel slide (docs/design/carousel-editor.md, "One renderer"). The editor canvas, thumbnails,
 // the Script view and the export's render route all draw a slide with these pieces, from the document alone, at any
 // width: geometry is stored as fractions of the slide, so a 48px cover and a 1080px export are the same picture.
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ASPECT_RATIO, type Aspect, type Crop, type Layer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 
 /** Where a photo of `mediaAspect` (width over height) sits so it covers a `width` × `height` slide, zoomed on the crop's focus point. */
@@ -40,23 +41,27 @@ export function SlidePhoto({ src, crop, width, height, onLoad }: { src: string; 
     setShown(src)
     setAspect(aspectOf.get(src) ?? null)
   }
-  useEffect(() => {
-    if (aspect) onLoad?.()
-  }, [aspect, onLoad])
-  const measure = (img: HTMLImageElement | null) => {
+  const reported = useRef<string | null>(null)
+  // `update` draws the photo in place before onLoad says it is: flushSync from the load event, while the ref's update
+  // is flushed with the commit it runs in.
+  const measure = (img: HTMLImageElement | null, update: (draw: () => void) => void) => {
     if (!img?.complete || !img.naturalWidth) return
-    aspectOf.set(src, img.naturalWidth / img.naturalHeight)
-    setAspect(img.naturalWidth / img.naturalHeight)
+    const next = img.naturalWidth / img.naturalHeight
+    aspectOf.set(src, next)
+    update(() => setAspect(next))
+    if (reported.current === src) return
+    reported.current = src
+    onLoad?.()
   }
   const box = aspect ? coverBox(crop, aspect, width, height) : null
   return (
     <img
       // An image cached before hydration fires onLoad before React listens, so the ref measures it too.
-      ref={measure}
+      ref={(img) => measure(img, (draw) => draw())}
       src={src}
       alt=""
       draggable={false}
-      onLoad={(e) => measure(e.currentTarget)}
+      onLoad={(e) => measure(e.currentTarget, flushSync)}
       className="absolute max-w-none select-none"
       style={box ? { width: box.w, height: box.h, left: box.left, top: box.top } : { width, height, left: 0, top: 0, visibility: 'hidden' }}
     />

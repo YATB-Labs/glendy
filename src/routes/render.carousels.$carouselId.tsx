@@ -1,5 +1,4 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { useCallback } from 'react'
 import { z } from 'zod'
 import { CarouselSlide } from '#/components/carousel-slide'
 import type { Slide } from '#/lib/carousel-doc'
@@ -34,6 +33,5 @@ async function markReady(slide: Slide) {
 
 function RenderSlide() {
   const { slide, aspect, width, photoUrl } = Route.useLoaderData()
-  const onPhotoLoad = useCallback(() => void markReady(slide), [slide])
-  return <CarouselSlide slide={slide} aspect={aspect} width={width} photoUrl={photoUrl} onPhotoLoad={onPhotoLoad} />
+  return <CarouselSlide slide={slide} aspect={aspect} width={width} photoUrl={photoUrl} onPhotoLoad={() => void markReady(slide)} />
 }
