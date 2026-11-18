@@ -197,6 +197,20 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     expect(await runWorkflow(started.id)).toEqual({ status: 'skipped' })
   })
 
+  it("marks only the brand's first ready export as the first", async () => {
+    const one = await exported()
+    expect(one.first).toBe(false)
+    await runWorkflow(one.id)
+    await setText('Edited')
+    const two = await exported()
+    await runWorkflow(two.id)
+    const firsts = async () => Promise.all([one, two].map(async (e) => ((r) => r.ok && r.export.first)(await getExport(dana, { exportId: e.id }))))
+    expect(await firsts()).toEqual([true, false])
+    // Same second, so insertion order decides, not the id.
+    harness.current.sqlite.exec(`UPDATE carousel_export SET finished_at = (SELECT max(finished_at) FROM carousel_export)`)
+    expect(await firsts()).toEqual([true, false])
+  })
+
   it('removes the files of an export whose carousel was deleted while it rendered', async () => {
     const started = await exported()
     const step = { do: async (name: string, ...args: unknown[]) => {

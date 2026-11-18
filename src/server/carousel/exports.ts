@@ -1,7 +1,7 @@
 // Export (docs/design/carousel-editor.md, "Export and download"): every slide rendered to a 1080-wide JPEG by the
 // editor's own slide component in Browser Run, plus a zip of them, once per carousel revision.
 import { env } from 'cloudflare:workers'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { ExportError, ExportStatus } from '#/lib/carousel'
 import { Aspect, CarouselDoc, EXPORT_SIZE, type Slide } from '#/lib/carousel-doc'
@@ -25,6 +25,8 @@ export type ExportView = {
   images: { ordinal: number; url: string; width: number; height: number }[]
   /** The download, once `ready`. */
   zipUrl: string | null
+  /** The brand's first ready export: the milestone the success screen celebrates. */
+  first: boolean
   createdAt: Date
   finishedAt: Date | null
 }
@@ -67,6 +69,16 @@ const ownedExport = (actor: Actor, exportId: string) =>
     .where(and(eq(carouselExport.id, exportId), eq(brand.ownerUserId, actor.userId)))
     .get()
 
+/** The brand's earliest ready export. finished_at has whole seconds, so insertion order breaks a tie. */
+const firstReady = (brandId: string) =>
+  db
+    .select({ id: carouselExport.id })
+    .from(carouselExport)
+    .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
+    .where(and(eq(carousel.brandId, brandId), eq(carouselExport.status, 'ready')))
+    .orderBy(asc(carouselExport.finishedAt), sql`${carouselExport}.rowid`)
+    .get()
+
 async function viewOf(row: NonNullable<Awaited<ReturnType<typeof exportAt>>>): Promise<ExportView> {
   const ready = row.status === 'ready'
   const images = ready
@@ -85,6 +97,7 @@ async function viewOf(row: NonNullable<Awaited<ReturnType<typeof exportAt>>>): P
     errorCode: row.errorCode as ExportError | null,
     images: images.map((image) => ({ ...image, url: `/api/exports/${row.id}/images/${image.ordinal}` })),
     zipUrl: ready ? `/api/exports/${row.id}/zip` : null,
+    first: ready && (await firstReady(row.brandId))?.id === row.id,
     createdAt: row.createdAt,
     finishedAt: row.finishedAt,
   }
