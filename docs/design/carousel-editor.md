@@ -143,7 +143,7 @@ The editor fills the window below the app bar, and the page never scrolls.
 
 Thomas asked for a per-slide scrubber with the transcript alongside. Glendy shows the whole source video as one horizontal track, because a timeline answers two questions at once. It shows where this slide sits, and it shows how the whole carousel maps onto the video.
 
-- **The track** is the video's length. Transcript segments sit on it as soft blocks with their text. The block under the handle turns `brand-100`.
+- **The track** is the video's length, drawn as its storyboard frames. It carries no transcript text: the line at the handle shows under the track, and the slide panel lists the lines around it.
 - **Markers** show every other slide's moment as a numbered circle. Clicking a marker selects that slide.
 - **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"

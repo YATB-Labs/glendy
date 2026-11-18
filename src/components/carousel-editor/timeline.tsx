@@ -204,18 +204,6 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
         onPointerCancel={() => setDragging(false)}
       >
         <Filmstrip from={from} to={to} width={width} />
-        {transcript
-          .filter((s) => s.endMs > from && s.startMs < to)
-          .map((s) => (
-            <span
-              key={s.startMs}
-              aria-hidden
-              className={`absolute inset-y-2 overflow-hidden rounded-xl px-2 py-1 text-[11px] leading-tight ${said === s ? 'bg-brand-100/90 text-brand-700' : 'bg-white/85 text-zinc-600'}`}
-              style={{ left: `calc(${pct(Math.max(from, s.startMs))} + 2px)`, width: `calc(${pct(from + Math.min(to, s.endMs) - Math.max(from, s.startMs))} - 4px)` }}
-            >
-              <span className="line-clamp-2">{s.text}</span>
-            </span>
-          ))}
         {doc.slides.map((s, i) =>
           s.id === slide.id || s.photo.timeMs === null || !inside(s.photo.timeMs) ? null : (
             <button
