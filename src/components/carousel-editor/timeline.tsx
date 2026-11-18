@@ -1,7 +1,7 @@
 // Pick a frame (docs/design/carousel-editor.md, "Pick a frame: the timeline"): the source video as one track with
 // what was said, where every slide's photo was cut, and a handle for the current slide. Moving it only previews;
 // Use this moment cuts the frame on the server and saves it as the slide's photo.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { duration } from '#/components/carousel'
 import { coverBox } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
@@ -117,8 +117,34 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
   const around = (ms: number) => (windowed ? clamp(ms - WINDOW_MS / 2, 0, durationMs - WINDOW_MS) : 0)
   const [from, setFrom] = useState(() => around(timeMs))
   const to = windowed ? from + WINDOW_MS : durationMs
-  // The window follows the handle, but holds still under a drag so the track doesn't slide under the pointer.
-  if (!dragging && (timeMs < from || timeMs > to)) setFrom(around(timeMs))
+  // The window follows the handle when the handle moves, but holds still under a drag so the track doesn't slide
+  // under the pointer, and stays where the creator scrolled it otherwise.
+  const [followed, setFollowed] = useState(timeMs)
+  if (timeMs !== followed) {
+    setFollowed(timeMs)
+    if (!dragging && (timeMs < from || timeMs > to)) setFrom(around(timeMs))
+  }
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !windowed) return
+    // Native and non-passive, so the wheel scrolls the timeline instead of panning the canvas behind it.
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+      if (!delta) return
+      e.preventDefault()
+      e.stopPropagation()
+      setFrom((f) => clamp(f + (delta * WINDOW_MS) / el.clientWidth, 0, durationMs - WINDOW_MS))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [windowed, durationMs])
+  const [scrubbing, setScrubbing] = useState(false)
+  const overviewAt = (e: PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setFrom(around(clamp((e.clientX - r.left) / r.width) * durationMs))
+  }
   const step = (ms: number) => onPreview(Math.round(clamp(timeMs + ms, 0, durationMs - 1)))
   const at = (clientX: number) => {
     const r = track.current!.getBoundingClientRect()
@@ -143,14 +169,19 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
           </button>
         </div>
       </div>
+      <div ref={scroller}>
       {windowed && (
         <div
           role="presentation"
-          className="relative mt-3 h-2 cursor-pointer rounded-full bg-zinc-100"
+          className="relative mt-3 h-2 cursor-grab touch-none rounded-full bg-zinc-100 active:cursor-grabbing"
           onPointerDown={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            setFrom(around(clamp((e.clientX - r.left) / r.width) * durationMs))
+            e.currentTarget.setPointerCapture(e.pointerId)
+            setScrubbing(true)
+            overviewAt(e)
           }}
+          onPointerMove={(e) => scrubbing && overviewAt(e)}
+          onPointerUp={() => setScrubbing(false)}
+          onPointerCancel={() => setScrubbing(false)}
         >
           <span aria-hidden className="absolute inset-y-0 rounded-full bg-brand-100 ring-1 ring-brand-500/40" style={{ left: `${(from / durationMs) * 100}%`, width: `${(WINDOW_MS / durationMs) * 100}%` }} />
           {doc.slides.map((s) =>
@@ -217,10 +248,11 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
             }
           }}
           className="absolute -top-1.5 -bottom-1.5 w-1.5 -translate-x-1/2 rounded-full bg-brand-600 outline-none after:absolute after:-inset-x-4 after:inset-y-0 focus-visible:ring-4 focus-visible:ring-brand-100"
-          style={{ left: pct(timeMs) }}
+          style={{ left: pct(timeMs), visibility: inside(timeMs) ? undefined : 'hidden' }}
         >
           <span className="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">{index + 1}</span>
         </div>
+      </div>
       </div>
       <p className="mt-5 text-sm text-zinc-600">
         <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{said.text}”
