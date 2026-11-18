@@ -198,9 +198,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.reload()
   await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
   expectEqual(
-    'a failed draft shows the editor shell with the error, Try again and Back to your video, and the bean line',
-    `${await page.getByRole('link', { name: 'Back to your video' }).getAttribute('href')} ${await page.getByText('Even beans have off days.').count()} ${await page.getByRole('button', { name: 'Export' }).isDisabled()}`,
-    `/carousels/${conversionId}?source=true 1 true`,
+    'a failed draft shows the editor shell with the error, Try again and Back to your video, and the bean line, and no edit controls',
+    `${await page.getByRole('link', { name: 'Back to your video' }).getAttribute('href')} ${await page.getByText('Even beans have off days.').count()} ${await page.getByRole('button', { name: 'Export' }).count()}`,
+    `/carousels/${conversionId}?source=true 1 0`,
   )
   await shots(page, 'editor-failed')
   await page.getByRole('button', { name: 'Try again' }).click()
