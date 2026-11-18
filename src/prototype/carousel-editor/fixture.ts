@@ -22,33 +22,34 @@ export const TRANSCRIPT: Segment[] = [
   { startMs: 13_600, endMs: 17_000, text: 'Three. The best founders are the most curious people in the room.' },
 ]
 
-const headline = (text: string, patch: Partial<TextLayer> = {}) => textLayer({ text, ...patch })
+const text = (words: string, patch: Partial<TextLayer> = {}) => textLayer({ text: words, ...patch })
 const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
 
-const slide = (id: string, timeMs: number, layers: TextLayer[]): Slide => ({ id, frame: { timeMs, crop }, layers })
+// generateCarousel cuts each slide's frame from the video and stores it as a photo. The ids here stand in for those.
+const slide = (id: string, timeMs: number, layers: TextLayer[]): Slide => ({ id, photo: { photoId: `ph_${id.slice(3)}`, timeMs, crop }, layers })
 
 export const DRAFT: CarouselDoc = {
   v: 1,
   title: 'A week in the Bay',
   aspect: '4:5',
   slides: [
-    slide('sl_hook', 1500, [headline('I spent a week with Bay Area founders', { box: { x: 0.08, y: 0.58, w: 0.84, h: 0.2 }, size: 0.078 })]),
-    slide('sl_intro', 5000, [headline('3 things every one of them told me', { box: { x: 0.08, y: 0.62, w: 0.84, h: 0.16 } })]),
+    slide('sl_hook', 1500, [text('I spent a week with Bay Area founders', { box: { x: 0.08, y: 0.58, w: 0.84, h: 0.2 }, size: 0.078 })]),
+    slide('sl_intro', 5000, [text('3 things every one of them told me', { box: { x: 0.08, y: 0.62, w: 0.84, h: 0.16 } })]),
     slide('sl_one', 8600, [
-      headline('1', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null, role: null }),
-      headline('Ship before you feel ready', { box: { x: 0.08, y: 0.66, w: 0.84, h: 0.14 } }),
+      text('1', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null }),
+      text('Ship before you feel ready', { box: { x: 0.08, y: 0.66, w: 0.84, h: 0.14 } }),
     ]),
     slide('sl_two', 12_000, [
-      headline('2', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null, role: null }),
-      headline('Talk to your users every single week', { box: { x: 0.08, y: 0.62, w: 0.84, h: 0.16 } }),
+      text('2', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null }),
+      text('Talk to your users every single week', { box: { x: 0.08, y: 0.62, w: 0.84, h: 0.16 } }),
     ]),
     slide('sl_three', 15_200, [
-      headline('3', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null, role: null }),
-      headline('The best founders are the most curious people in the room', { box: { x: 0.08, y: 0.58, w: 0.84, h: 0.2 } }),
+      text('3', { box: { x: 0.08, y: 0.08, w: 0.16, h: 0.1 }, size: 0.09, background: '#548cff', outline: null }),
+      text('The best founders are the most curious people in the room', { box: { x: 0.08, y: 0.58, w: 0.84, h: 0.2 } }),
     ]),
     slide('sl_cta', 16_600, [
-      headline('Which one hits hardest?', { box: { x: 0.08, y: 0.4, w: 0.84, h: 0.12 } }),
-      headline('Save this for your next build week', { box: { x: 0.14, y: 0.56, w: 0.72, h: 0.08 }, size: 0.042, weight: 700, role: 'body' }),
+      text('Which one hits hardest?', { box: { x: 0.08, y: 0.4, w: 0.84, h: 0.12 } }),
+      text('Save this for your next build week', { box: { x: 0.14, y: 0.56, w: 0.72, h: 0.08 }, size: 0.042, weight: 700 }),
     ]),
   ],
 }

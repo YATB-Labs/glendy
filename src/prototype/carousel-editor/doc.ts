@@ -29,7 +29,6 @@ export type TextLayer = LayerBase & {
   background: string | null
   /** The stroke around each letter, or none. Its width follows the font size. */
   outline: string | null
-  role: 'headline' | 'body' | null
 }
 export type ShapeLayer = LayerBase & { type: 'shape'; shape: 'rect' | 'ellipse'; fill: string }
 export type Layer = TextLayer | ShapeLayer
@@ -37,7 +36,15 @@ export type Layer = TextLayer | ShapeLayer
 /** Which part of the frame shows: a zoom of at least 1 and the point it centers on, in fractions of the frame. */
 export type Crop = { zoom: number; cx: number; cy: number }
 
-export type Slide = { id: string; frame: { timeMs: number; crop: Crop }; layers: Layer[] }
+/**
+ * The image behind the layers. `photoId` names a stored image (a frame cut from the video, an edit of one, later an
+ * upload), and `timeMs` is the video moment it came from, kept so the timeline and "what you said" need no lookup.
+ * shortcut: the prototype has no photo store, so it draws a photo as the paused video at its timeMs; the real
+ * build shows the stored JPEG, and timeMs is null for uploads.
+ */
+export type Photo = { photoId: string; timeMs: number; crop: Crop }
+
+export type Slide = { id: string; photo: Photo; layers: Layer[] }
 
 export type CarouselDoc = { v: 1; title: string; aspect: Aspect; slides: Slide[] }
 
@@ -47,7 +54,7 @@ export type Op =
   | { op: 'slide.add'; after: string | null; slide: Slide }
   | { op: 'slide.remove'; slideId: string }
   | { op: 'slide.move'; slideId: string; toIndex: number }
-  | { op: 'slide.setFrame'; slideId: string; timeMs: number }
+  | { op: 'slide.setPhoto'; slideId: string; photoId: string; timeMs: number }
   | { op: 'slide.setCrop'; slideId: string; crop: Crop }
   | { op: 'layer.add'; slideId: string; layer: Layer; index?: number }
   | { op: 'layer.update'; slideId: string; layerId: string; patch: LayerPatch }
@@ -98,10 +105,13 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       )
     case 'slide.move':
       return setSlides(move(doc.slides, index, op.toIndex), { op: 'slide.move', slideId: slide.id, toIndex: index })
-    case 'slide.setFrame':
-      return withSlide({ ...slide, frame: { ...slide.frame, timeMs: op.timeMs } }, { op: 'slide.setFrame', slideId: slide.id, timeMs: slide.frame.timeMs })
+    case 'slide.setPhoto':
+      return withSlide(
+        { ...slide, photo: { ...slide.photo, photoId: op.photoId, timeMs: op.timeMs } },
+        { op: 'slide.setPhoto', slideId: slide.id, photoId: slide.photo.photoId, timeMs: slide.photo.timeMs },
+      )
     case 'slide.setCrop':
-      return withSlide({ ...slide, frame: { ...slide.frame, crop: op.crop } }, { op: 'slide.setCrop', slideId: slide.id, crop: slide.frame.crop })
+      return withSlide({ ...slide, photo: { ...slide.photo, crop: op.crop } }, { op: 'slide.setCrop', slideId: slide.id, crop: slide.photo.crop })
     case 'layer.add': {
       if (slide.layers.some((l) => l.id === op.layer.id)) return { ok: false, error: 'id_taken' }
       const layers = [...slide.layers]
@@ -157,7 +167,6 @@ export const textLayer = (patch: Partial<TextLayer> = {}): TextLayer => ({
   align: 'center',
   background: null,
   outline: '#000000',
-  role: 'headline',
   ...patch,
 })
 

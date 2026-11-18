@@ -53,7 +53,8 @@ export function CarouselEditorPrototype({ screen, onScreen, source = FIXTURE_SOU
   const [log, setLog] = useState<Logged[]>([])
   const [slideId, setSlideId] = useState(draft.slides[0].id)
   const [layerId, setLayerId] = useState<string | null>(null)
-  const [scrubMs, setScrubMs] = useState<number | null>(null)
+  // A moment the creator is previewing on the timeline. Nothing is cut from the video until they press Use this moment.
+  const [previewMs, setPreviewMs] = useState<number | null>(null)
   const [adjusting, setAdjusting] = useState(false)
   const [scriptView, setScriptView] = useState(false)
   const [showOps, setShowOps] = useState(false)
@@ -97,13 +98,14 @@ export function CarouselEditorPrototype({ screen, onScreen, source = FIXTURE_SOU
 
   const selectSlide = (id: string) => {
     setSlideId(id)
+    setPreviewMs(null)
     setLayerId(null)
     setAdjusting(false)
   }
   const slideIndex = doc.slides.findIndex((s) => s.id === slide.id)
 
   function addSlide() {
-    const fresh: Slide = { id: newId('sl'), frame: { timeMs: slide.frame.timeMs, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [textLayer()] }
+    const fresh: Slide = { id: newId('sl'), photo: { ...slide.photo, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [textLayer()] }
     if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
   }
   function duplicateSlide(target: Slide) {
@@ -121,9 +123,13 @@ export function CarouselEditorPrototype({ screen, onScreen, source = FIXTURE_SOU
   const updateLayer = (patch: Partial<Layer>, target = layer) =>
     target && dispatch({ op: 'layer.update', slideId: slide.id, layerId: target.id, patch })
 
-  const commitFrame = (timeMs: number) => {
-    setScrubMs(null)
-    if (timeMs !== slide.frame.timeMs) dispatch({ op: 'slide.setFrame', slideId: slide.id, timeMs })
+  const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo.timeMs ? null : timeMs)
+  // The real build calls captureFrame: the server cuts this moment from the video, stores it as a photo and applies
+  // slide.setPhoto, about 1 to 3 seconds later. The prototype applies it at once with a made-up photo id.
+  function saveMoment() {
+    if (previewMs === null) return
+    dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: newId('ph'), timeMs: previewMs })
+    setPreviewMs(null)
   }
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
@@ -184,30 +190,20 @@ export function CarouselEditorPrototype({ screen, onScreen, source = FIXTURE_SOU
       index={slideIndex}
       layer={layer}
       onUpdate={(patch) => updateLayer(patch)}
-      onApplyToAll={() => {
-        if (layer?.type !== 'text' || !layer.role) return
-        const { font, size, weight, color, background, outline, align } = layer
-        const ops: Op[] = doc.slides.flatMap((s) =>
-          s.layers
-            .filter((l) => l.type === 'text' && l.role === layer.role && l.id !== layer.id)
-            .map((l) => ({ op: 'layer.update' as const, slideId: s.id, layerId: l.id, patch: { font, size, weight, color, background, outline, align } })),
-        )
-        if (ops.length) dispatch(...ops)
-      }}
       onOrder={(toIndex) => layer && dispatch({ op: 'layer.move', slideId: slide.id, layerId: layer.id, toIndex })}
       onRemoveLayer={() => {
         if (!layer) return
         dispatch({ op: 'layer.remove', slideId: slide.id, layerId: layer.id })
         setLayerId(null)
       }}
-      onFrame={(timeMs) => dispatch({ op: 'slide.setFrame', slideId: slide.id, timeMs })}
-      onZoom={(zoom) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop: { ...slide.frame.crop, zoom } })}
+      onFrame={preview}
+      onZoom={(zoom) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop: { ...slide.photo.crop, zoom } })}
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
       onSelectLayer={setLayerId}
     />
   )
-  const timeline = <FrameTimeline doc={doc} slide={slide} scrubMs={scrubMs} onScrub={setScrubMs} onCommit={commitFrame} onPick={selectSlide} />
+  const timeline = <FrameTimeline doc={doc} slide={slide} previewMs={previewMs} onPreview={preview} onCancel={() => setPreviewMs(null)} onSave={saveMoment} onPick={selectSlide} />
   const editing = screen === 'editor' || screen === 'export'
 
   return (
@@ -258,7 +254,7 @@ export function CarouselEditorPrototype({ screen, onScreen, source = FIXTURE_SOU
                       slide={slide}
                       aspect={doc.aspect}
                       width={width}
-                      timeMs={scrubMs ?? slide.frame.timeMs}
+                      timeMs={previewMs ?? slide.photo.timeMs}
                       selected={layerId}
                       adjusting={adjusting}
                       onSelect={setLayerId}
@@ -268,6 +264,11 @@ export function CarouselEditorPrototype({ screen, onScreen, source = FIXTURE_SOU
                     />
                   )}
                 />
+                {!desktop && sheet !== 'frame' && previewMs !== null && (
+                  <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-4 shadow-soft">
+                    <PreviewBar ms={previewMs} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
+                  </div>
+                )}
                 {notice && (
                   <p role="alert" className="absolute inset-x-4 top-20 mx-auto max-w-md rounded-2xl bg-red-50 px-4 py-2 text-center text-sm text-red-800">
                     {notice}
@@ -404,7 +405,7 @@ function TopBar({ doc, busy, canUndo, canRedo, onUndo, onRedo, onTitle, onAspect
 }
 
 function Pending({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
-  const steps = ['Reading what you said', 'Writing a script, one line per slide', 'Picking the frame for each line']
+  const steps = ['Reading what you said', 'Writing your slides', 'Saving a photo for each slide']
   return (
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-50 p-6">
       <ul aria-hidden className="absolute inset-0 flex items-center justify-center gap-10">
@@ -481,12 +482,12 @@ function SlideThumb({ slide, aspect }: { slide: Slide; aspect: CarouselDoc['aspe
   const [ref, { width }] = useSize<HTMLDivElement>()
   return (
     <div ref={ref} className="overflow-hidden rounded-2xl" style={{ aspectRatio: ASPECT_RATIO[aspect] }}>
-      {width > 0 && <SlideView slide={slide} width={width} height={width / ASPECT_RATIO[aspect]} timeMs={slide.frame.timeMs} />}
+      {width > 0 && <SlideView slide={slide} width={width} height={width / ASPECT_RATIO[aspect]} timeMs={slide.photo.timeMs} />}
     </div>
   )
 }
 
-/** The frame from the source video, cropped to cover the slide. The real build shows the extracted JPEG and plays the video only while scrubbing. */
+/** The slide's photo, cropped to cover the slide. Stands in for the stored JPEG (see Photo in doc.ts); the real build plays the video only while previewing a moment. */
 function Frame({ timeMs, crop, width, height }: { timeMs: number; crop: Crop; width: number; height: number }) {
   const video = useRef<HTMLVideoElement>(null)
   useEffect(() => {
@@ -547,7 +548,7 @@ function TextContent({ layer, width, editing, onDone }: { layer: TextLayer; widt
 function SlideView({ slide, width, height, timeMs }: { slide: Slide; width: number; height: number; timeMs: number }) {
   return (
     <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
-      <Frame timeMs={timeMs} crop={slide.frame.crop} width={width} height={height} />
+      <Frame timeMs={timeMs} crop={slide.photo.crop} width={width} height={height} />
       {slide.layers.map((l) => (
         <div key={l.id} className="absolute" style={{ left: l.box.x * width, top: l.box.y * height, width: l.box.w * width, height: l.type === 'shape' ? l.box.h * height : undefined, opacity: l.opacity }}>
           <LayerView layer={l} width={width} />
@@ -714,7 +715,7 @@ function Workspace({ doc, current, showZoom, onPick, onBackground, onAdd, onDupl
             <div key={s.id} data-slide={i + 1} className="absolute" style={{ left, top: sy(0) - HEADER, width: w }}>
               <div className="flex h-10 items-center justify-between gap-2 pb-2">
                 <button type="button" onClick={() => onPick(s.id)} className={`truncate text-xs font-semibold tabular-nums ${isCurrent ? 'text-brand-700' : 'text-zinc-500 hover:text-zinc-900'}`}>
-                  Slide {i + 1} <span className="font-normal">· {duration(s.frame.timeMs)}</span>
+                  Slide {i + 1} <span className="font-normal">· {duration(s.photo.timeMs)}</span>
                 </button>
                 {isCurrent && w > 200 && (
                   <div className="flex shrink-0 gap-1">
@@ -737,7 +738,7 @@ function Workspace({ doc, current, showZoom, onPick, onBackground, onAdd, onDupl
                 renderCurrent(w)
               ) : (
                 <button type="button" aria-label={`Slide ${i + 1}`} onClick={() => onPick(s.id)} className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none">
-                  <SlideView slide={s} width={w} height={h} timeMs={s.frame.timeMs} />
+                  <SlideView slide={s} width={w} height={h} timeMs={s.photo.timeMs} />
                 </button>
               )}
             </div>
@@ -929,7 +930,7 @@ function Canvas({ slide, aspect, width, timeMs, selected, adjusting, onSelect, o
     setGuides({ x: [], y: [] })
   }
 
-  const crop = cropPreview ?? slide.frame.crop
+  const crop = cropPreview ?? slide.photo.crop
   return (
         <div
           className={`relative shadow-soft select-none ${adjusting ? 'cursor-grab ring-2 ring-brand-500' : 'ring-2 ring-brand-500/25'}`}
@@ -941,7 +942,7 @@ function Canvas({ slide, aspect, width, timeMs, selected, adjusting, onSelect, o
             if (!adjusting) return
             e.stopPropagation()
             e.currentTarget.setPointerCapture(e.pointerId)
-            setPan({ startX: e.clientX, startY: e.clientY, crop: slide.frame.crop })
+            setPan({ startX: e.clientX, startY: e.clientY, crop: slide.photo.crop })
           }}
           onPointerMove={(e) => {
             if (drag) return moveDrag(e)
@@ -956,7 +957,7 @@ function Canvas({ slide, aspect, width, timeMs, selected, adjusting, onSelect, o
             setCropPreview(null)
           }}
         >
-          <SlideView slide={{ ...slide, frame: { ...slide.frame, crop }, layers: [] }} width={width} height={height} timeMs={timeMs} />
+          <SlideView slide={{ ...slide, photo: { ...slide.photo, crop }, layers: [] }} width={width} height={height} timeMs={timeMs} />
           {slide.layers.map((l) => {
             const box = preview?.id === l.id ? preview.box : l.box
             const shown = preview?.id === l.id && preview.size && l.type === 'text' ? { ...l, size: preview.size } : l
@@ -1020,14 +1021,32 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n))
 const NO_SPEECH: Segment = { startMs: 0, endMs: 0, text: 'No speech here' }
 const segmentAt = (transcript: Segment[], ms: number) => transcript.find((s) => ms >= s.startMs && ms < s.endMs) ?? transcript.filter((s) => s.startMs <= ms).at(-1) ?? NO_SPEECH
 
-type TimelineProps = { doc: CarouselDoc; slide: Slide; scrubMs: number | null; onScrub: (ms: number) => void; onCommit: (ms: number) => void; onPick: (id: string) => void }
+type TimelineProps = { doc: CarouselDoc; slide: Slide; previewMs: number | null; onPreview: (ms: number) => void; onCancel: () => void; onSave: () => void; onPick: (id: string) => void }
 
-/** The source video as a track: what was said, where every slide's frame sits, and a handle for this slide. */
-function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: TimelineProps) {
+/** Moving to another moment only previews it. Use this moment cuts the frame and saves it as the slide's photo. */
+function PreviewBar({ ms, onCancel, onSave, oneLine }: { ms: number; onCancel: () => void; onSave: () => void; oneLine?: boolean }) {
+  return (
+    <div role="status" className={`flex items-center justify-end gap-2 text-sm whitespace-nowrap ${oneLine ? '' : 'flex-wrap'}`}>
+      <span className="mr-auto text-zinc-700">
+        Previewing <span className="font-semibold tabular-nums">{duration(ms)}</span>
+      </span>
+      <button type="button" onClick={onCancel} className={buttonClass('secondary', 'sm')}>
+        Cancel
+      </button>
+      <button type="button" onClick={onSave} className={buttonClass('primary', 'sm')}>
+        Use this moment
+      </button>
+    </div>
+  )
+}
+
+/** The source video as a track: what was said, where every slide's photo was cut, and a handle for this slide. Moving it only previews. */
+function FrameTimeline({ doc, slide, previewMs, onPreview, onCancel, onSave, onPick }: TimelineProps) {
   const { durationMs: DURATION_MS, transcript } = use(SourceContext)
   const track = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
-  const timeMs = scrubMs ?? slide.frame.timeMs
+  const timeMs = previewMs ?? slide.photo.timeMs
+  const step = (ms: number) => onPreview(Math.min(DURATION_MS, Math.max(0, timeMs + ms)))
   const at = (clientX: number) => {
     const r = track.current!.getBoundingClientRect()
     return Math.round((clamp((clientX - r.left) / r.width) * DURATION_MS) / 100) * 100
@@ -1041,10 +1060,10 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
           Frame for slide {index + 1} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
         </h2>
         <div className="flex gap-1">
-          <button type="button" onClick={() => onCommit(Math.max(0, slide.frame.timeMs - 1000))} className={buttonClass('secondary', 'sm')} aria-label="One second earlier">
+          <button type="button" onClick={() => step(-1000)} className={buttonClass('secondary', 'sm')} aria-label="One second earlier">
             −1s
           </button>
-          <button type="button" onClick={() => onCommit(Math.min(DURATION_MS, slide.frame.timeMs + 1000))} className={buttonClass('secondary', 'sm')} aria-label="One second later">
+          <button type="button" onClick={() => step(1000)} className={buttonClass('secondary', 'sm')} aria-label="One second later">
             +1s
           </button>
         </div>
@@ -1055,13 +1074,10 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           setDragging(true)
-          onScrub(at(e.clientX))
+          onPreview(at(e.clientX))
         }}
-        onPointerMove={(e) => dragging && onScrub(at(e.clientX))}
-        onPointerUp={(e) => {
-          setDragging(false)
-          onCommit(at(e.clientX))
-        }}
+        onPointerMove={(e) => dragging && onPreview(at(e.clientX))}
+        onPointerUp={() => setDragging(false)}
       >
         {transcript.map((s) => (
           <span
@@ -1078,11 +1094,11 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
             <button
               key={s.id}
               type="button"
-              aria-label={`Slide ${i + 1} at ${duration(s.frame.timeMs)}`}
+              aria-label={`Slide ${i + 1} at ${duration(s.photo.timeMs)}`}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => onPick(s.id)}
               className="absolute -bottom-3 flex size-6 -translate-x-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-600 hover:border-brand-500"
-              style={{ left: pct(s.frame.timeMs) }}
+              style={{ left: pct(s.photo.timeMs) }}
             >
               {i + 1}
             </button>
@@ -1097,11 +1113,11 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
           aria-valuenow={timeMs / 1000}
           aria-valuetext={`${duration(timeMs)}: ${segmentAt(transcript, timeMs).text}`}
           onKeyDown={(e) => {
-            const step = e.shiftKey ? 100 : 1000
+            const by = e.shiftKey ? 100 : 1000
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
               e.preventDefault()
               e.stopPropagation()
-              onCommit(Math.min(DURATION_MS, Math.max(0, slide.frame.timeMs + (e.key === 'ArrowLeft' ? -step : step))))
+              step(e.key === 'ArrowLeft' ? -by : by)
             }
           }}
           className="absolute -top-1.5 -bottom-1.5 w-1.5 -translate-x-1/2 rounded-full bg-brand-600 outline-none focus-visible:ring-4 focus-visible:ring-brand-100"
@@ -1113,6 +1129,11 @@ function FrameTimeline({ doc, slide, scrubMs, onScrub, onCommit, onPick }: Timel
       <p className="mt-5 text-sm text-zinc-600">
         <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{segmentAt(transcript, timeMs).text}”
       </p>
+      {previewMs !== null && (
+        <div className="mt-3 border-t border-zinc-100 pt-3">
+          <PreviewBar ms={previewMs} onCancel={onCancel} onSave={onSave} />
+        </div>
+      )}
     </section>
   )
 }
@@ -1123,7 +1144,6 @@ type InspectorProps = {
   index: number
   layer: Layer | null
   onUpdate: (patch: Partial<Layer>) => void
-  onApplyToAll: () => void
   onOrder: (toIndex: number) => void
   onRemoveLayer: () => void
   onFrame: (timeMs: number) => void
@@ -1143,7 +1163,7 @@ function Inspector(props: InspectorProps) {
           Layers on slide {index + 1}
         </h3>
         <ol className="mt-2 flex flex-col-reverse gap-1">
-          <li className="rounded-xl px-3 py-2 text-sm text-zinc-500">Photo · {duration(slide.frame.timeMs)}</li>
+          <li className="rounded-xl px-3 py-2 text-sm text-zinc-500">Photo · {duration(slide.photo.timeMs)}</li>
           {slide.layers.map((l) => (
             <li key={l.id}>
               <button
@@ -1164,7 +1184,7 @@ function Inspector(props: InspectorProps) {
 
 function SlidePanel({ slide, index, onFrame, onZoom, onDuplicate, onRemove }: InspectorProps) {
   const { transcript } = use(SourceContext)
-  const near = transcript.filter((s) => s.endMs > slide.frame.timeMs - 4000 && s.startMs < slide.frame.timeMs + 4000)
+  const near = transcript.filter((s) => s.endMs > slide.photo.timeMs - 4000 && s.startMs < slide.photo.timeMs + 4000)
   return (
     <>
       <h2 className="font-semibold">Slide {index + 1}</h2>
@@ -1174,7 +1194,7 @@ function SlidePanel({ slide, index, onFrame, onZoom, onDuplicate, onRemove }: In
         </h3>
         <ol className="mt-2 space-y-1">
           {near.map((s) => {
-            const current = slide.frame.timeMs >= s.startMs && slide.frame.timeMs < s.endMs
+            const current = slide.photo.timeMs >= s.startMs && slide.photo.timeMs < s.endMs
             return (
               <li key={s.startMs}>
                 <button
@@ -1190,11 +1210,11 @@ function SlidePanel({ slide, index, onFrame, onZoom, onDuplicate, onRemove }: In
             )
           })}
         </ol>
-        <p className="mt-1 px-2.5 text-xs text-zinc-500">Pick a line to move this slide's frame to it.</p>
+        <p className="mt-1 px-2.5 text-xs text-zinc-500">Pick a line to preview that moment.</p>
       </section>
       <label className="mt-5 block text-sm">
         <span className="mb-1.5 block font-medium text-zinc-700">Zoom photo</span>
-        <input type="range" min={1} max={3} step={0.05} value={slide.frame.crop.zoom} onChange={(e) => onZoom(Number(e.currentTarget.value))} className="w-full accent-brand-600" />
+        <input type="range" min={1} max={3} step={0.05} value={slide.photo.crop.zoom} onChange={(e) => onZoom(Number(e.currentTarget.value))} className="w-full accent-brand-600" />
       </label>
       <div className="mt-5 flex gap-2">
         <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
@@ -1208,7 +1228,7 @@ function SlidePanel({ slide, index, onFrame, onZoom, onDuplicate, onRemove }: In
   )
 }
 
-function LayerPanel({ slide, layer, onUpdate, onApplyToAll, onOrder, onRemoveLayer }: InspectorProps & { layer: Layer }) {
+function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer }: InspectorProps & { layer: Layer }) {
   const at = slide.layers.indexOf(layer)
   return (
     <>
@@ -1225,11 +1245,6 @@ function LayerPanel({ slide, layer, onUpdate, onApplyToAll, onOrder, onRemoveLay
           <Swatches label="Text color" value={layer.color} onChange={(color) => color && onUpdate({ color })} />
           <Swatches label="Outline" value={layer.outline} onChange={(outline) => onUpdate({ outline })} allowNone />
           <Swatches label="Pill behind text" value={layer.background} onChange={(background) => onUpdate({ background })} allowNone />
-          {layer.role && (
-            <button type="button" onClick={onApplyToAll} className={`w-full ${buttonClass('secondary', 'sm')}`}>
-              Use this style on every {layer.role}
-            </button>
-          )}
         </div>
       )}
       {layer.type === 'shape' && (
@@ -1312,11 +1327,11 @@ function ScriptView({ doc, onSelect, onText }: { doc: CarouselDoc; onSelect: (id
             </button>
             <div className="min-w-0 flex-1 space-y-2">
               <p className="text-xs text-zinc-500">
-                <span className="font-semibold text-brand-700 tabular-nums">{duration(s.frame.timeMs)}</span> · “{segmentAt(transcript, s.frame.timeMs).text}”
+                <span className="font-semibold text-brand-700 tabular-nums">{duration(s.photo.timeMs)}</span> · “{segmentAt(transcript, s.photo.timeMs).text}”
               </p>
               {s.layers.map((l) =>
-                l.type === 'text' && l.role ? (
-                  <textarea key={l.id + l.text} aria-label={`Slide ${i + 1} text`} defaultValue={l.text} rows={1} onBlur={(e) => e.currentTarget.value !== l.text && onText(s.id, l.id, e.currentTarget.value)} className={`${TEXTAREA} ${l.role === 'headline' ? 'font-semibold' : ''}`} />
+                l.type === 'text' ? (
+                  <textarea key={l.id + l.text} aria-label={`Slide ${i + 1} text`} defaultValue={l.text} rows={1} onBlur={(e) => e.currentTarget.value !== l.text && onText(s.id, l.id, e.currentTarget.value)} className={TEXTAREA} />
                 ) : null,
               )}
             </div>
@@ -1431,7 +1446,7 @@ function ShortcutSheet({ onClose }: { onClose: () => void }) {
     ['⌥← / ⌥→', 'Move the slide left or right'],
     ['Scroll, or drag the background', 'Pan the canvas'],
     ['⌘ + scroll, or pinch', 'Zoom the canvas'],
-    ['← / → on the frame handle', 'Frame one second earlier or later (Shift: 0.1 s)'],
+    ['← / → on the frame handle', 'Preview one second earlier or later (Shift: 0.1 s)'],
     ['Esc', 'Deselect'],
   ]
   return (
