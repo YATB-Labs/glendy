@@ -6,7 +6,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { createInterface } from 'node:readline/promises'
 import { parseEnv, stripVTControlCharacters, styleText } from 'node:util'
 import { findDrift, NOT_YET_REQUIRED, SOURCE_LABELS, SOURCES, type Source } from './env-drift.ts'
-import { readWranglerConfig, WORKER, YATB_ACCOUNT_ID, YATB_CONFIG, YK_LABS_ACCOUNT_ID, YK_LABS_CONFIG } from './wrangler-config.ts'
+import { PRODUCTION_CONFIG, readWranglerConfig, WORKER, YATB_ACCOUNT_ID, YATB_CONFIG } from './wrangler-config.ts'
 
 const PROJECT_ID = 'd0febc96-b2ea-4a16-b7b2-031226ff9809'
 const DEV_VARS = '.dev.vars'
@@ -50,8 +50,8 @@ function infisicalExport(env: InfisicalEnv) {
 const emptyKeys = (vars: Record<string, string>) => Object.keys(vars).filter((k) => !vars[k].trim()).sort()
 
 function wrangler(yatb: boolean, args: string[], options: { input?: string } = {}) {
-  const accountId = yatb ? YATB_ACCOUNT_ID : YK_LABS_ACCOUNT_ID
-  const config = yatb ? YATB_CONFIG : YK_LABS_CONFIG
+  const accountId = YATB_ACCOUNT_ID
+  const config = yatb ? YATB_CONFIG : PRODUCTION_CONFIG
   const res = spawnSync('npx', ['wrangler', ...args, '--config', config], {
     encoding: 'utf8',
     input: options.input,
@@ -66,8 +66,8 @@ function wrangler(yatb: boolean, args: string[], options: { input?: string } = {
 }
 
 function configFor(yatb: boolean) {
-  const path = yatb ? YATB_CONFIG : YK_LABS_CONFIG
-  const accountId = yatb ? YATB_ACCOUNT_ID : YK_LABS_ACCOUNT_ID
+  const path = yatb ? YATB_CONFIG : PRODUCTION_CONFIG
+  const accountId = YATB_ACCOUNT_ID
   try {
     return readWranglerConfig(path, accountId)
   } catch {
@@ -143,7 +143,7 @@ async function pushProd(args: string[]) {
   const { vars } = infisicalExport('prod')
   const skipped = emptyKeys(vars)
   const toPush = Object.keys(vars).filter((k) => !skipped.includes(k)).sort()
-  console.log(`Worker "${WORKER}" in ${yatb ? 'YATB' : 'YK Labs'} (${accountId}).`)
+  console.log(`Worker "${WORKER}" in YATB (${accountId}).`)
   console.log(`Would push ${toPush.length} secrets from Infisical prod:\n${list(toPush)}`)
   if (skipped.length) warn(`Skipping ${skipped.length} keys with empty values in Infisical prod:\n${list(skipped)}`)
   if (dryRun) {

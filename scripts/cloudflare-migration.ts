@@ -3,7 +3,7 @@ import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { readWranglerConfig, YATB_ACCOUNT_ID, YATB_CONFIG, YK_LABS_ACCOUNT_ID, YK_LABS_CONFIG } from './wrangler-config.ts'
+import { PRODUCTION_CONFIG, readWranglerConfig, YATB_ACCOUNT_ID, YATB_CONFIG, YK_LABS_ACCOUNT_ID, YK_LABS_CONFIG } from './wrangler-config.ts'
 
 const bucketName = z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/)
 const databaseName = z.string().regex(/^[a-z0-9][a-z0-9_-]*$/)
@@ -47,9 +47,9 @@ try {
       if (args.length !== 4 || (phase !== 'preview' && phase !== 'cutover')) {
         throw new Error('Usage: config preview|cutover <D1 name> <D1 UUID> <R2 bucket>')
       }
-      const base = sourceConfig()
+      const base = readWranglerConfig(PRODUCTION_CONFIG, YATB_ACCOUNT_ID)
       const databaseId = z.uuid().parse(dbId)
-      if (databaseId === bindingId(base)) throw new Error('Use a D1 database in YATB.')
+      if (databaseId === bindingId(sourceConfig())) throw new Error('Use a D1 database in YATB.')
       writeFileSync(YATB_CONFIG, JSON.stringify({
         ...base,
         account_id: YATB_ACCOUNT_ID,
@@ -89,7 +89,9 @@ try {
         "SELECT COUNT(*) AS tables FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_cf_KV'"], local, dir)
       const emptyDatabase = z.tuple([z.object({ success: z.literal(true), results: z.tuple([z.object({ tables: z.literal(0) })]) })])
       if (!emptyDatabase.safeParse(JSON.parse(output)).success) throw new Error('Import requires an empty YATB D1 database.')
-      d1(YATB_CONFIG, YATB_ACCOUNT_ID, ['execute', 'DB', '--file', file, '--yes'], local, dir)
+      const ordered = join(dir, 'ordered.sql')
+      run('python3', ['scripts/order-d1-export.py', file, ordered], process.env)
+      d1(YATB_CONFIG, YATB_ACCOUNT_ID, ['execute', 'DB', '--file', ordered, '--yes'], local, dir)
       console.log(`Imported snapshot into ${local ? 'local' : 'YATB'} D1 ${id}.`)
       break
     }

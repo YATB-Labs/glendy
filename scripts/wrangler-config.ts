@@ -3,7 +3,8 @@ import { z } from 'zod'
 
 export const YK_LABS_ACCOUNT_ID = '32967fffa44c1d38bc86ab6e4e419edb'
 export const YATB_ACCOUNT_ID = '2a59d9e0842dc0b3d920f591fe82702c'
-export const YK_LABS_CONFIG = 'wrangler.jsonc'
+export const PRODUCTION_CONFIG = 'wrangler.jsonc'
+export const YK_LABS_CONFIG = 'scripts/wrangler.yk-labs-data.json'
 export const YATB_CONFIG = '.wrangler-yatb.jsonc'
 export const WORKER = 'glendy'
 

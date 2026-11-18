@@ -1,0 +1,13 @@
+{
+  "name": "glendy",
+  "account_id": "32967fffa44c1d38bc86ab6e4e419edb",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "glendy",
+      "database_id": "70f505f3-2354-4768-8160-69ad2186d47c",
+      "migrations_dir": "../drizzle"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }]
+}

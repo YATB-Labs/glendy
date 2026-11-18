@@ -4,8 +4,8 @@ Use a fresh checkout with no local glendy data. Run `npm ci` first. These comman
 
 ```sh
 npm run -s cf:migrate -- config preview glendy-migration-fixture 214404d0-519d-40a2-aa25-e3a54187a87b glendy-migration-fixture
-npx wrangler d1 migrations apply DB --local
-npx wrangler d1 execute DB --local \
+npx wrangler d1 migrations apply DB --local --config scripts/wrangler.yk-labs-data.json
+npx wrangler d1 execute DB --local --config scripts/wrangler.yk-labs-data.json \
   --command "CREATE TABLE migration_fixture (value TEXT); INSERT INTO migration_fixture VALUES ('fixture-only');"
 npm run -s cf:migrate -- d1-export --local
 npm run -s cf:migrate -- d1-import "$SNAPSHOT" --local

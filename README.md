@@ -31,20 +31,20 @@ KV is not used. Sessions live in D1 because KV is eventually consistent, so a si
 
 ## Cloudflare account
 
-Every Glendy resource belongs in the **YK Labs** account, ID `32967fffa44c1d38bc86ab6e4e419edb`. `wrangler.jsonc` pins this with `account_id`, so Wrangler never prompts for an account or falls back to a different one. Never use the personal account "Thomas@yklabs.io's Account" (`4b0de17a66c8e2cf1ff11fba44d1d829`).
+Every Glendy resource belongs in the **YATB** account, ID `2a59d9e0842dc0b3d920f591fe82702c`. `wrangler.jsonc` pins this with `account_id`, so Wrangler never prompts for an account or falls back to a different one. Never use the personal account "Thomas@yklabs.io's Account" (`4b0de17a66c8e2cf1ff11fba44d1d829`).
 
 See the [YATB migration runbook](docs/infra/cloudflare-account-migration.md) for the opt-in migration config and cutover instructions.
 
-Before any remote command, run `npx wrangler whoami` and confirm the list includes YK Labs. If it doesn't, stop and get access first.
+Before any remote command, run `npx wrangler whoami` and confirm the list includes YATB. If it doesn't, stop and get access first.
 
-These resources exist in YK Labs.
+These are the YATB production resources.
 
 | Resource | Identifier | Notes |
 | --- | --- | --- |
-| D1 database `glendy` | `70f505f3-2354-4768-8160-69ad2186d47c` | Region ENAM. Migration `0000_init` applied. |
-| Zone `glendy.ai` | `c82b69bb414640158dc8d3be9c1658c1` | Free plan. Already on Cloudflare DNS (registered at Namecheap). `www` points to Vercel and root MX is Namecheap forwarding; both untouched. |
+| D1 database `glendy` | `f319fae2-e037-408e-be38-be4da286f095` | Region ENAM. The imported database includes the migration ledger. |
+| Zone `glendy.ai` | `b4b750160f6c322b304b5112ebbc3735` | Free plan. Already on Cloudflare DNS (registered at Namecheap). `www` points to Vercel and root MX is Namecheap forwarding; both untouched. |
 | Email Sending on `glendy.ai` | Return-path `cf-bounce.glendy.ai` | MX, SPF and DKIM on `cf-bounce`. `_dmarc` is `p=none` (monitor only) so other mail sent as @glendy.ai is not rejected. Tighten to `p=quarantine` or `p=reject` once only Glendy sends as this domain. |
-| Turnstile widget "Glendy" | Site key `0x4AAAAAAF-0JyyoD_5TzBvO` | Managed mode, hostnames `glendy.ai`, `localhost` and `glendy.dohyun.workers.dev` (unused since the move to `glendy.ai`). The secret key is in the dashboard under Turnstile > Glendy. |
+| Turnstile widget "Glendy" | Managed | YATB widget for `glendy.ai`. Both values are in Infisical `prod`. |
 | Workers plan | Workers Paid | Already active on the account, so Email Service can send to any recipient. |
 
 Google OAuth lives in Google Cloud project `glendy` (`glendy-514522`), owned by `thomas@yorby.ai`:
@@ -122,7 +122,7 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 
 ## Deployments
 
-Live at **https://glendy.ai** (Worker `glendy` in YK Labs). The domain is a Workers custom domain declared in `wrangler.jsonc` `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` is a separate site on Vercel.
+Live at **https://glendy.ai** (Worker `glendy` in YATB). The domain is a Workers custom domain declared in `wrangler.jsonc` `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` is a separate site on Vercel.
 
 Every merge to `main` deploys automatically through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), Cloudflare's Git integration for Workers. The Worker is connected to `YK-Labs-Inc/glendy` with these settings:
 
@@ -142,7 +142,7 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 - `BETTER_AUTH_URL=https://glendy.ai`
 - `EMAIL_FROM=no-reply@glendy.ai`
-- `TURNSTILE_SITE_KEY=0x4AAAAAAF-0JyyoD_5TzBvO` and the widget's secret key.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are the paired YATB widget values.
 - The Google client ID and secret.
 - Its own `BETTER_AUTH_SECRET`, separate from the local one.
 - Its own `TOKEN_ENCRYPTION_KEY`, separate from the local one. Set it before the first deploy that requires it.

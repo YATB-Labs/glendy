@@ -5,7 +5,7 @@
 | Infisical environment | Feeds | Command |
 | --- | --- | --- |
 | `dev` | Your local `.dev.vars` | `npm run env:pull` |
-| `prod` | Secrets on the Worker `glendy` in the YK Labs Cloudflare account | `npm run env:push:prod` |
+| `prod` | Secrets on the Worker `glendy` in the YATB Cloudflare account | `npm run env:push:prod` |
 | `staging` | Nothing. Unused. | |
 
 The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226ff9809`). Every key lives at path `/`.
@@ -99,6 +99,6 @@ The command exits 0 when there is no drift. It exits 1 on drift, or when a sourc
 ## Safety rules in the scripts
 
 - No command prints a value. Output shows key names and counts only.
-- `env:push:prod` aborts unless `wrangler.jsonc` pins the YK Labs account (`32967fffa44c1d38bc86ab6e4e419edb`), `CLOUDFLARE_ACCOUNT_ID` is unset or matches it, and `wrangler whoami` lists it. Wrangler runs with the selected account ID and config pinned. During the approved migration, `--yatb` selects the generated YATB config for `env:check` and `env:push:prod`. See the [migration runbook](infra/cloudflare-account-migration.md).
+- `env:push:prod` aborts unless `wrangler.jsonc` pins the YATB account (`2a59d9e0842dc0b3d920f591fe82702c`), `CLOUDFLARE_ACCOUNT_ID` is unset or matches it, and `wrangler whoami` lists it. Wrangler runs with the selected account ID and config pinned. During the approved migration, `--yatb` selects the generated YATB config for `env:check` and `env:push:prod`. See the [migration runbook](infra/cloudflare-account-migration.md).
 - Push sends values to `wrangler secret bulk` on stdin, never in arguments or a file.
 - Push never sends an empty value, and never deletes a Worker secret.

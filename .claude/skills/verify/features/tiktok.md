@@ -26,7 +26,7 @@ TikTok only redirects to registered https URLs, so a live connect goes through t
 1. **Sandbox tester.** The TikTok account under test must be added as a sandbox tester of the Glendy Dev sandbox app in the TikTok developer portal (developers.tiktok.com → Glendy → Sandbox → Glendy Dev → Target users). An account that isn't a tester gets an error from TikTok on the consent screen.
 2. **Signed in to that account.** Ask the human to open tiktok.com in the same browser they'll use for Glendy and confirm they're signed in to that exact account. TikTok's consent screen authorizes whichever account is signed in.
 3. **Point `.dev.vars` at real TikTok.** `BETTER_AUTH_URL=https://dev.glendy.ai`, `TIKTOK_AUTH_ORIGIN=https://www.tiktok.com`, `TIKTOK_API_ORIGIN=https://open.tiktokapis.com`, and the sandbox app's real `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`. Keep a copy of the previous file first, never print it, and don't run `fake:tiktok`.
-4. **Start the app and the tunnel.** `npm run dev` on port 3000, then `cloudflared tunnel --config ~/.cloudflared/glendy-dev.yml run`. Ready when `curl -s -o /dev/null -w '%{http_code}' https://dev.glendy.ai/` prints `200`.
+4. **Start the app and the tunnel.** `npm run dev` on port 3000, then `cloudflared tunnel run --token-file ~/.cloudflared/glendy-yatb.token`. Ready when `curl -s -o /dev/null -w '%{http_code}' https://dev.glendy.ai/` prints `200`.
 5. **Start from a clean account.** If the account was connected before, delete its hub row so the connect counts as new: `npx wrangler d1 execute DB --local --command "delete from social_account where handle = '<handle>'"`. That removes its connection, tokens and posts.
 
 Then the human signs in at `https://dev.glendy.ai` (email code or password; Google won't work on that origin), goes to `/onboarding/connect`, and adds the TikTok account. Prove the import from D1. It's done when `last_synced_at` is set:
@@ -43,4 +43,4 @@ Expect `posts` near `post_count` (TikTok lists only public posts), `covers` near
 - `verify:flow` refuses to start unless `TIKTOK_AUTH_ORIGIN` points at the fake. Switch `.dev.vars` back after a live run.
 - The hub account is shared across runs, so `verify:flow` counts only the snapshots taken since its own connect.
 - Photo carousels come back from TikTok's video list as ordinary items with `duration`, `width` and `height` of 0. They're stored with `media_type = 'video'`.
-- The tunnel and the Glendy Dev app live in the YK Labs Cloudflare account and the `glendy.ai` zone only. Never add `dev.glendy.ai` as a route in `wrangler.jsonc`.
+- The tunnel and the Glendy Dev app live in the YATB Cloudflare account and the `glendy.ai` zone only. Never add `dev.glendy.ai` as a route in `wrangler.jsonc`.
