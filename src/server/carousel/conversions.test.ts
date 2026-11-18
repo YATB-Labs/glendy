@@ -415,6 +415,23 @@ describe('listConversions and deleteConversion', () => {
     expect(await listConversions(eve, {})).toMatchObject({ ok: true, conversions: [] })
   })
 
+  it('counts each conversion carousels and covers it with the first slide of the newest draft', async () => {
+    const result = await convertPost(dana, { postId: 'p1' })
+    if (!result.ok) throw new Error('expected ok')
+    const id = result.conversion.id
+    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 0, cover: null }] })
+    const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, photo: { photoId, timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] })
+    const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc, created_at, updated_at) VALUES
+        ('k1', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('4:5', 'ph_older001')}', 1000, 1000),
+        ('k2', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('1:1', 'ph_newer001')}', 2000, 2000),
+        ('k3', '${id}', 'b1', 'u1', 'generating', '', 0, NULL, 3000, 3000);`)
+    expect(await listConversions(dana, {})).toMatchObject({
+      conversions: [{ carouselCount: 3, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
+    })
+  })
+
   it('deletes the conversion and the files no other conversion uses, and is idempotent', async () => {
     stubNetwork()
     const result = await convertPost(dana, { postId: 'p1' })

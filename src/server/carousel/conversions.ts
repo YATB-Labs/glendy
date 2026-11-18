@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { blockReason, type BlockReason, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
+import type { Aspect, Slide } from '#/lib/carousel-doc'
+import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 import { conversionPhotosPrefix, deleteAll } from './photos'
 
@@ -158,11 +159,14 @@ export const listConversionsInput = z.object({
   limit: z.number().int().min(1).max(100).default(30),
 })
 
+/** A conversion in the list, with how many carousels it has and the first slide of its newest one, its cover. */
+export type ConversionListItem = ConversionView & { carouselCount: number; cover: { aspect: Aspect; slide: Slide } | null }
+
 /** The brand's conversions, newest first. */
 export async function listConversions(
   actor: Actor,
   input: z.input<typeof listConversionsInput>,
-): Promise<{ ok: true; brandId: string; conversions: ConversionView[]; next: string | null } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; brandId: string; conversions: ConversionListItem[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { brandId, before: after, limit } = listConversionsInput.parse(input)
   const before = after ? decode(after) : undefined
   const owned = await ownedBrand(actor.userId, brandId)
@@ -180,10 +184,28 @@ export async function listConversions(
     .limit(limit + 1)
   const page = rows.slice(0, limit)
   const last = page.at(-1)
+  // One query for the whole page, not one per row.
+  const carousels = page.length
+    ? await db
+        .select({
+          id: videoConversion.id,
+          // Spelled out: in a one-table select drizzle writes the column without its table, and c.id would shadow it.
+          count: sql<number>`(select count(*) from ${carousel} c where c.conversion_id = video_conversion.id)`,
+          cover: sql<string | null>`(select json_object('aspect', json_extract(c.doc, '$.aspect'), 'slide', json(json_extract(c.doc, '$.slides[0]')))
+            from ${carousel} c where c.conversion_id = video_conversion.id and c.doc is not null order by c.created_at desc limit 1)`,
+        })
+        .from(videoConversion)
+        .where(inArray(videoConversion.id, page.map((r) => r.id)))
+    : []
+  const extras = new Map(carousels.map((c) => [c.id, c]))
   return {
     ok: true,
     brandId: owned.id,
-    conversions: page.map(toView),
+    conversions: page.map((row) => ({
+      ...toView(row),
+      carouselCount: extras.get(row.id)?.count ?? 0,
+      cover: extras.get(row.id)?.cover ? JSON.parse(extras.get(row.id)!.cover!) : null,
+    })),
     next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null,
   }
 }
