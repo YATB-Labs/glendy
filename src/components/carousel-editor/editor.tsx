@@ -329,6 +329,7 @@ function DraftEditor({ carousel, doc: initial, carousels, onExport, photoTools }
                 doc={doc}
                 current={slide.id}
                 showZoom={desktop || !sheet}
+                touch={!desktop}
                 onPick={selectSlide}
                 onBackground={() => (setSelected(null), setAdjusting(false), setEditing(null))}
                 onAdd={addSlide}

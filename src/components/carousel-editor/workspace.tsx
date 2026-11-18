@@ -23,6 +23,8 @@ type WorkspaceProps = {
   doc: CarouselDoc
   current: string
   showZoom: boolean
+  /** Touch-sized slide header buttons, which need a wider slide to fit beside its label. */
+  touch: boolean
   onPick: (id: string) => void
   onBackground: () => void
   onAdd: () => void
@@ -33,7 +35,7 @@ type WorkspaceProps = {
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
-export function Workspace({ doc, current, showZoom, onPick, onBackground, onAdd, onDuplicate, onRemove, onMove, renderCurrent }: WorkspaceProps) {
+export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, onDuplicate, onRemove, onMove, renderCurrent }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
@@ -176,7 +178,7 @@ export function Workspace({ doc, current, showZoom, onPick, onBackground, onAdd,
                 >
                   Slide {i + 1} {s.photo.timeMs !== null && <span className="font-normal">· {duration(s.photo.timeMs)}</span>}
                 </button>
-                {isCurrent && w > 200 && (
+                {isCurrent && w > (touch ? 270 : 200) && (
                   <div role="group" aria-label={`Slide ${i + 1} actions`} className="flex shrink-0 gap-1">
                     <MiniButton label="Move slide left" disabled={i === 0} onClick={() => onMove(s.id, i - 1)}>
                       ←
