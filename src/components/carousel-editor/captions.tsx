@@ -1,7 +1,7 @@
 // Remove captions (docs/design/carousel-editor.md, "The Photo panel: Remove captions"). The edit runs on the server;
 // the editor tracks the newest edit per slide, polls the working ones, and when one is applied reads the carousel
 // again so the clean photo shows without a reload.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
 import { ASPECT_RATIO, type Aspect, type Op, type Slide } from '#/lib/carousel-doc'
@@ -11,66 +11,68 @@ import { fetchCarousel, fetchPhotoEdit, fetchPhotoVersions, removeSlideCaptions,
 import { useSource } from './shared'
 
 type PhotoRef = { photoId: string; timeMs: number | null }
-/** What the server knows about one slide's current photo: the frame it came from and its No captions version. */
-type Versions = { key: string; original: PhotoRef; noCaptions: PhotoRef | null }
+/** What the server knows about one slide's photo: the frame it came from and its No captions version. */
+type Versions = { original: PhotoRef; noCaptions: PhotoRef | null }
 type Toast = { slideId: string; sourcePhotoId: string; resultPhotoId: string; index: number }
 
-const versionsKey = (slide: Slide) => `${slide.id}:${slide.photo.photoId}`
+const versionsKey = (slideId: string, photoId: string) => `${slideId}:${photoId}`
 
 export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string; slide: Slide; sync: CarouselSync }) {
   const { conversionId } = useSource()
   // The newest edit asked for on each slide, null when there is none for its current photo.
   const [edits, setEdits] = useState<Record<string, PhotoEditView | null>>({})
-  const [versions, setVersions] = useState<Versions | null>(null)
+  // By versionsKey, so a read that lands after the creator moved on files itself under the photo it was for.
+  const [versions, setVersions] = useState<Record<string, Versions>>({})
   const [toast, setToast] = useState<Toast | null>(null)
   const [holding, setHolding] = useState(false)
   const [problem, setProblem] = useState(false)
-  const [polls, setPolls] = useState(0)
-  // Bumped on every edit started here, so a versions read that began before it can't hide that edit.
-  const started = useRef(0)
-  const key = versionsKey(slide)
-  // An edit that finishes without being applied (the slide moved on) still adds a No captions version, so read again.
-  const status = edits[slide.id]?.status
 
+  const photoOf = (slideId: string) => sync.getState().doc.slides.find((s) => s.id === slideId)?.photo.photoId
+  function readVersions(slideId: string) {
+    const photoId = photoOf(slideId)
+    return fetchPhotoVersions({ data: { carouselId, slideId } }).then((result) => {
+      if (!photoId || !result.ok) return
+      setVersions((all) => ({ ...all, [versionsKey(slideId, photoId)]: { original: result.original, noCaptions: result.noCaptions } }))
+      // An edit started here on this photo is at least as new as the read, and a read for a photo the slide left is stale.
+      setEdits((all) => (photoOf(slideId) !== photoId || all[slideId]?.sourcePhotoId === photoId ? all : { ...all, [slideId]: result.edit }))
+    }, () => {})
+  }
+  const readCurrent = useEffectEvent(() => readVersions(slide.id))
   useEffect(() => {
-    let live = true
-    const at = started.current
-    fetchPhotoVersions({ data: { carouselId, slideId: slide.id } })
-      .then((result) => {
-        if (!live || !result.ok) return
-        setVersions({ key, original: result.original, noCaptions: result.noCaptions })
-        if (at === started.current) setEdits((all) => ({ ...all, [slide.id]: result.edit }))
-      })
-      .catch(() => {})
-    return () => void (live = false)
-  }, [carouselId, slide.id, key, status])
+    void readCurrent()
+  }, [slide.id, slide.photo.photoId])
 
   const working = Object.values(edits).filter((e) => e?.status === 'working') as PhotoEditView[]
+  const poll = useEffectEvent(async () => {
+    for (const { id } of working) {
+      const result = await fetchPhotoEdit({ data: { editId: id } }).catch(() => null)
+      if (!result?.ok || result.edit.status === 'working') continue
+      const edit = result.edit
+      if (edit.status === 'ready' && edit.applied && edit.resultPhotoId) {
+        const [fresh] = await Promise.all([fetchCarousel({ data: { carouselId } }).catch(() => null), preloadPhoto(photoUrl(conversionId, edit.resultPhotoId))])
+        if (fresh?.ok && fresh.doc) sync.resync({ doc: fresh.doc, revision: fresh.carousel.revision })
+        const index = sync.getState().doc.slides.findIndex((s) => s.id === edit.slideId)
+        setToast({ slideId: edit.slideId, sourcePhotoId: edit.sourcePhotoId, resultPhotoId: edit.resultPhotoId, index })
+      } else if (edit.status === 'ready') {
+        // An edit that finishes without being applied (the slide moved on) still adds a No captions version, so read again.
+        void readVersions(edit.slideId)
+      }
+      // Replaced only if it is still the slide's newest edit.
+      setEdits((all) => (all[edit.slideId]?.id === edit.id ? { ...all, [edit.slideId]: edit } : all))
+    }
+  })
   const workingIds = working.map((e) => e.id).join()
   useEffect(() => {
     if (!workingIds) return
-    let live = true
-    const timer = setTimeout(async () => {
-      for (const editId of workingIds.split(',')) {
-        const result = await fetchPhotoEdit({ data: { editId } }).catch(() => null)
-        if (!live || !result?.ok || result.edit.status === 'working') continue
-        const edit = result.edit
-        if (edit.status === 'ready' && edit.applied && edit.resultPhotoId) {
-          const [fresh] = await Promise.all([fetchCarousel({ data: { carouselId } }).catch(() => null), preloadPhoto(photoUrl(conversionId, edit.resultPhotoId))])
-          if (fresh?.ok && fresh.doc) sync.resync({ doc: fresh.doc, revision: fresh.carousel.revision })
-          const index = sync.getState().doc.slides.findIndex((s) => s.id === edit.slideId)
-          setToast({ slideId: edit.slideId, sourcePhotoId: edit.sourcePhotoId, resultPhotoId: edit.resultPhotoId, index })
-        }
-        // Replaced only if it is still the slide's newest edit.
-        setEdits((all) => (all[edit.slideId]?.id === edit.id ? { ...all, [edit.slideId]: edit } : all))
-      }
-      if (live) setPolls((n) => n + 1)
+    let polling = false
+    const timer = setInterval(async () => {
+      if (polling) return
+      polling = true
+      await poll()
+      polling = false
     }, 1000)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [workingIds, polls, carouselId, conversionId, sync])
+    return () => clearInterval(timer)
+  }, [workingIds])
 
   useEffect(() => {
     if (!toast) return
@@ -80,7 +82,6 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
 
   /** Starts Remove captions on each slide. The server works on its saved document, so queued edits go first. */
   async function remove(slideIds: string[]) {
-    started.current++
     setProblem(false)
     await sync.whenSaved()
     const results = await Promise.all(slideIds.map((slideId) => removeSlideCaptions({ data: { carouselId, slideId } }).catch(() => null)))
@@ -95,7 +96,7 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     if (result?.ok) setEdits((all) => ({ ...all, [edit.slideId]: result.edit }))
   }
 
-  const loaded = versions?.key === key ? versions : null
+  const loaded = versions[versionsKey(slide.id, slide.photo.photoId)] ?? null
   const edit = edits[slide.id] ?? null
   return {
     versions: loaded,
