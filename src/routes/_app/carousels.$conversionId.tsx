@@ -2,7 +2,8 @@ import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tansta
 import { useServerFn } from '@tanstack/react-start'
 import { useRef, useState } from 'react'
 import { Cover, ERROR_COPY, STEPS, STEP_OF, duration, titleLine, useRefreshWhile, START_ERROR_COPY } from '#/components/carousel'
-import { Button, CARD, FormError, GlendyMark, buttonClass } from '#/components/ui'
+import { GlendyMark } from '#/components/glendy-mark'
+import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
 import type { AssetView, ConversionView, SheetView, TranscriptView } from '#/server/carousel/conversions'
 import { fetchConversion, removeConversion, startConversion } from '#/server/carousel/functions'
@@ -45,7 +46,7 @@ function Converting({ conversion }: { conversion: ConversionView }) {
       <Cover post={conversion.post} className="hidden w-36 rounded-2xl sm:block" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-4">
-          <GlendyMark size={56} className="motion-safe:animate-bob" />
+          <GlendyMark size={56} mood="thinking" />
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">Getting your video ready</h1>
             <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
@@ -90,7 +91,7 @@ function Ready({ conversion, assets, transcript, sheets }: ReadyProps) {
     <>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <GlendyMark size={48} />
+          <GlendyMark size={48} mood="happy" />
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">Your video is prepped</h1>
             <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
@@ -232,8 +233,13 @@ function Failed({ conversion }: { conversion: ConversionView }) {
     <div className={`mt-6 flex gap-8 p-6 sm:p-8 ${CARD}`}>
       <Cover post={conversion.post} className="hidden w-36 rounded-2xl grayscale sm:block" />
       <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name} couldn't get this video</h1>
-        <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
+        <div className="flex items-center gap-4">
+          <GlendyMark size={56} mood="error" />
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name} couldn't get this video</h1>
+            <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
+          </div>
+        </div>
         <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
           {ERROR_COPY[conversion.errorCode ?? 'unknown']}
         </p>

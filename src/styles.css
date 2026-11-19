@@ -23,13 +23,6 @@
     50% { transform: rotate(6deg) scale(1.06); }
     75% { transform: rotate(-3deg) scale(1.03); }
   }
-
-  /* A gentle float for busy states. */
-  --animate-bob: bob 1.6s ease-in-out infinite;
-  @keyframes bob {
-    0%, 100% { transform: translateY(0) rotate(0deg); }
-    50% { transform: translateY(-6px) rotate(-4deg); }
-  }
 }
 
 /* Native select arrows ignore padding and crowd a pill's curved edge, so draw our own (zinc-500). */

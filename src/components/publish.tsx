@@ -5,7 +5,8 @@ import type { JobView, PublishTarget } from '#/server/publish/jobs'
 import type { MediaView } from '#/server/publish/media'
 import { completeMediaUpload, getPublishedPost, startMediaUpload } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
-import { CARD, FormError, GlendyMark } from './ui'
+import { GlendyMark } from './glendy-mark'
+import { CARD, FormError } from './ui'
 import { siteConfig } from '#/lib/site'
 
 export type SettingsFormProps = {

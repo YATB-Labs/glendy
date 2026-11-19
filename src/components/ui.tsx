@@ -1,30 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { siteConfig } from '#/lib/site'
-
-// Transparent mascot sizes shipped in public/brand/.
-const MARK_SIZES = [16, 32, 48, 64, 128, 180, 192, 256, 512, 1024] as const
-
-export function markSrcSet(size: number) {
-  const at = (px: number) => MARK_SIZES.find((s) => s >= px) ?? MARK_SIZES[MARK_SIZES.length - 1]
-  return [1, 2, 3].map((x) => `/brand/glendy-${at(size * x)}.png ${x}x`).join(', ')
-}
-
-// The Glendy mascot. Wiggles on hover of itself or of the nearest `group` ancestor.
-export function GlendyMark({ size = 32, alt = '', className = '' }: { size?: number; alt?: string; className?: string }) {
-  const srcSet = markSrcSet(size)
-  return (
-    <img
-      src={srcSet.split(' ')[0]}
-      srcSet={srcSet}
-      width={size}
-      height={size}
-      alt={alt}
-      draggable={false}
-      className={`shrink-0 select-none motion-safe:hover:animate-wiggle motion-safe:group-hover:animate-wiggle ${className}`}
-    />
-  )
-}
+import { GlendyMark } from './glendy-mark'
 
 export function GlendyLogo() {
   return (
