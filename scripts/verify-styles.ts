@@ -2,9 +2,10 @@
 // creates a style, uploads, reorders, writes instructions, hits the upload refusals, removes a slide, and deletes the
 // style, at 1280px and again on a 390px phone. Every step is checked in D1 and local R2.
 // Usage: node scripts/verify-styles.ts   (needs .dev.vars and `npm run db:migrate:local`)
-// VERIFY_MEDIA=<dir> sets where the videos and screenshots go. VERIFY_VITE_CONFIG=<file> starts vite with that config.
+// VERIFY_MEDIA=<dir> sets where the videos and screenshots go (default $TMPDIR/glendy-verify/styles-<run>). VERIFY_VITE_CONFIG=<file> starts vite with that config.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
@@ -15,8 +16,8 @@ const authUrl = devVars.BETTER_AUTH_URL?.trim()
 if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
 const BASE = new URL(authUrl).origin
 const PORT = new URL(authUrl).port || '80'
-const MEDIA = process.env.VERIFY_MEDIA ?? join(process.cwd(), 'verify-styles-media')
 const run = Date.now()
+const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `styles-${run}`)
 const user = { email: `styles+${run}@example.com`, password: 'verify-password-123', name: 'Style Person' }
 
 rmSync(MEDIA, { recursive: true, force: true })
