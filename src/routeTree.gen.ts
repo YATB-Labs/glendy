@@ -20,6 +20,7 @@ import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
+import { Route as DevTastesRouteImport } from './routes/dev.tastes'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
@@ -97,6 +98,11 @@ const GuestSignupRoute = GuestSignupRouteImport.update({
 const DevMascotRoute = DevMascotRouteImport.update({
   id: '/dev/mascot',
   path: '/dev/mascot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevTastesRoute = DevTastesRouteImport.update({
+  id: '/dev/tastes',
+  path: '/dev/tastes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
@@ -245,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/dev/tastes': typeof DevTastesRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/dev/tastes': typeof DevTastesRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/dev/tastes': typeof DevTastesRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -357,6 +366,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/dev/mascot'
+    | '/dev/tastes'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -392,6 +402,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/dev/mascot'
+    | '/dev/tastes'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -430,6 +441,7 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/_guest/signup'
     | '/dev/mascot'
+    | '/dev/tastes'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -465,6 +477,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
   DevMascotRoute: typeof DevMascotRoute
+  DevTastesRoute: typeof DevTastesRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
@@ -558,6 +571,13 @@ declare module '@tanstack/react-router' {
       path: '/dev/mascot'
       fullPath: '/dev/mascot'
       preLoaderRoute: typeof DevMascotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/tastes': {
+      id: '/dev/tastes'
+      path: '/dev/tastes'
+      fullPath: '/dev/tastes'
+      preLoaderRoute: typeof DevTastesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding/': {
@@ -832,6 +852,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
   DevMascotRoute: DevMascotRoute,
+  DevTastesRoute: DevTastesRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
