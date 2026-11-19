@@ -4,7 +4,7 @@ A **style** is a saved look a creator wants their carousels to have. It has a na
 
 This round designs creating and managing styles, and the data they are stored as. A follow-up passes the chosen style into [carousel generation](carousel-editor.md#how-the-draft-is-written) for the first draft. Nothing here changes generation.
 
-- Prototype: `/dev/styles` in a dev build (`src/routes/dev.styles.tsx`). Fake data, no server calls. `?screen=` picks a screen; a switcher sits in the bottom-right corner on desktop.
+- Routes: `/styles` (`src/routes/_app/styles.index.tsx`), `/styles/new` (`styles.new.tsx`) and `/styles/$styleId` (`styles.$styleId.tsx`), with the components in `src/components/styles.tsx`. `node scripts/verify-styles.ts` drives every flow below in Chrome and checks D1 and R2 after each step.
 - Screenshots: [`docs/design/styles/`](styles/), every screen at 1280px (`desktop-*`) and 390px (`phone-*`).
 
 ## Scope
@@ -14,7 +14,7 @@ This round designs creating and managing styles, and the data they are stored as
 | Styles | Create, edit, list, delete | A default style, duplicate a style, share a style between brands |
 | Instructions | One free-form text field | glendy drafts instructions by reading the reference slides |
 | Reference slides | Upload, reorder, remove, up to 20 | A note per slide ("love the hook type"), import a whole carousel from a link |
-| Carousel creation | A mocked style picker on `/carousels/new` | The picker is wired: the style goes into the draft prompt, and the carousel keeps a snapshot of it |
+| Carousel creation | Nothing yet | A style picker on `/carousels/new` (designed under 6), wired so the style goes into the draft prompt, and the carousel keeps a snapshot of it |
 
 ## Instructions: one free-form field
 
@@ -39,7 +39,7 @@ A style's guidance is one plain-text field, **Instructions**. The creator writes
 A sidebar entry, **Styles** at `/styles`, after Video to carousel. `NAV` in `src/routes/_app.tsx` gains `{ label: 'Styles', to: '/styles' }`.
 
 - A style belongs to the brand, not to one conversion, and later features (captions, publish) can use it too. Tucking it inside Video to carousel would hide it.
-- The picker on `/carousels/new` links to **New style**, so a creator can find styles from the place they need one.
+- The follow-up picker on `/carousels/new` will link to **New style**, so a creator can find styles from the place they need one.
 - On phones, four entries overflow the nav row, and "Video to carousel" wraps to two lines. The row already scrolls horizontally. Renaming that entry to "Carousels" (video-to-carousel open question 9) fixes the wrap.
 
 ## Flows, screen by screen
@@ -99,7 +99,7 @@ Slides come first because dropping screenshots is the easiest way to start. Inst
 
 Deleting returns to `/styles`. The mascot shows `mood="error"` on desktop only.
 
-### 6. Picking a style during carousel creation (mock only)
+### 6. Picking a style during carousel creation (follow-up, not built)
 
 ![Picker open, desktop](styles/desktop-picker-open.png)
 
@@ -120,7 +120,7 @@ Generation starts by itself when the conversion is ready, so the style has to be
 | --- | --- |
 | Ways in | Drop on the drop zone or anywhere on the slides section, **choose files** (multi-select), or paste (⌘V / Ctrl+V) anywhere on the page outside the textarea |
 | Types | JPEG, PNG, WebP. GIFs, HEIC and video are refused with a reason |
-| Size | Up to 10 MB a file. Longest side up to 4096 px kept as is; larger images are scaled down on upload |
+| Size | Up to 10 MB a file, stored as uploaded. The server does not scale images down |
 | Count | 20 a style. The counter reads "6 of 20" and turns brand-blue at 20 |
 | Order | Drag a tile to move it. Keyboard and screen readers get **← Earlier** and **Later →** buttons when a tile has focus. The first tile is the cover |
 | Remove | ✕ on each tile: on hover or focus on desktop, always shown on touch. No confirmation; it is the creator's own screenshot and they still have it |
@@ -141,9 +141,8 @@ Generation starts by itself when the conversion is ready, so the style has to be
 
 | Case | Behavior and copy |
 | --- | --- |
-| Title empty | Allowed while editing. Saved as "Untitled style" |
+| Title empty | Allowed while editing. Saved as "Untitled style". Titles need not be unique |
 | Title over 60 characters | The field stops at 60 |
-| Title already used by another style in the brand (case-insensitive) | Red under the title: "You already have a style called "Bold hot takes". Pick another name." The previous title stays saved until the new one is free. Error code `title_taken` |
 | Instructions over 4,000 characters | The textarea stops at 4,000. A counter appears past 3,600. A paste that runs over is cut at 4,000 |
 | Instructions only whitespace | Saved as empty |
 | Wrong file type | Grouped in one alert under the grid, one line per file: "IMG_2210.HEIC: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again." |
@@ -187,7 +186,7 @@ Glendy is written lowercase, "glendy", everywhere in copy, as `siteConfig.name` 
 
 ## Data model (D1)
 
-Two tables. Styles belong to the **brand**, like conversions and carousels, so every operation checks ownership through `requireBrand`. Brand scope matches the rest of the app and keeps a manager's styles for each client separate. `created_by_user_id` still records who made it.
+Two tables (migration `drizzle/0012_carousel_style.sql`). Styles belong to the **brand**, like conversions and carousels, so every operation checks ownership by joining the brand on `owner_user_id`. Brand scope matches the rest of the app and keeps a manager's styles for each client separate. `created_by_user_id` still records who made it.
 
 ```
 brand 1──* carousel_style 1──* carousel_style_image
@@ -202,12 +201,11 @@ The tables are named `carousel_style` and `carousel_style_image`, because a bare
 | `id` | text pk | Generated by the client, so a double create is one row |
 | `brand_id` | text fk `brand` cascade | Ownership |
 | `created_by_user_id` | text fk `user` | |
-| `title` | text | 1 to 60 characters, trimmed. "Untitled style" when created without one |
-| `title_key` | text | `lower(trim(title))`, for the uniqueness check |
-| `instructions` | text | Free-form, up to 4,000 characters. Empty string when none |
+| `title` | text | 1 to 60 characters after trimming (CHECK). "Untitled style" when created without one. Not unique |
+| `instructions` | text | Free-form, up to 4,000 characters (CHECK). Empty string when none or only whitespace |
 | `created_at`, `updated_at` | ms | `updated_at` moves on any change, including images, and orders the library |
 
-- Unique `(brand_id, title_key)`. Index `(brand_id, updated_at)`.
+- Index `(brand_id, updated_at)`. At most 50 styles a brand, checked by `createStyle`.
 - No status column. "Empty" (no instructions and no images) is computed, not stored.
 
 ### `carousel_style_image`
@@ -218,47 +216,48 @@ A reference slide. A row exists only once its bytes are in R2, like `post_asset`
 | --- | --- | --- |
 | `id` | text pk | Generated by the client before upload, so a retried upload is the same row |
 | `style_id` | text fk `carousel_style` cascade | |
-| `r2_key` | text unique | `brands/{brandId}/styles/{styleId}/{imageId}.{ext}` |
-| `position` | real | Fractional index: moving a tile writes one row, between its new neighbors. Ordered ascending |
-| `content_type`, `size_bytes` | text, int | From the upload |
-| `width`, `height` | int | Read from the image header on upload (`jpegSize` in `src/lib/jpeg.ts` already reads JPEG sizes) |
-| `original_name` | text | For the error list and support |
+| `ordinal` | int | 0 is the cover. Dense: removing an image renumbers the rest 0..n-1 |
+| `r2_key` | text unique | `brands/{brandId}/styles/{styleId}/{imageId}` |
+| `file_name` | text | For the error list and support |
+| `content_type` | text | `image/jpeg`, `image/png` or `image/webp` (CHECK) |
+| `size_bytes` | int | 1 byte to 10 MB (CHECK) |
+| `width`, `height` | int | Read from the image header on upload by `imageSize` in `src/lib/styles.ts` (JPEG, PNG, and WebP VP8, VP8L and VP8X) |
 | `created_at` | ms | |
 
-- Index `(style_id, position)`. At most 20 rows a style, checked by `addStyleImage`.
-- A float `position` instead of an integer `order` keeps a drag to one write. When two neighbors get too close, `moveStyleImage` renumbers the style's rows, which is at most 20 writes.
+- Index `(style_id, ordinal)`. At most 20 rows a style: `addStyleImage` checks the count before the upload and again inside the insert, so parallel uploads can't pass it.
+- An integer `ordinal` keeps the order easy to read. A style holds at most 20 images, so `reorderStyleImages` rewrites them all in one batch.
 - The follow-up adds `note` (text, null) for "what I love about this one", which the model reads beside the image.
 
 ### R2 layout (`MEDIA` bucket)
 
 ```
-brands/{brandId}/styles/{styleId}/{imageId}.{jpg|png|webp}
+brands/{brandId}/styles/{styleId}/{imageId}
 ```
 
-Under the brand prefix, so deleting a brand or a style is one prefix delete. Bytes reach the browser only through `/api/styles/$styleId/images/$imageId`, which checks ownership through an operation, as the conversion asset route does.
+Under the brand prefix, so deleting a style is one prefix delete. Bytes reach the browser only through `GET /api/styles/$styleId/images/$imageId`, which checks ownership through `styleImageKey` and answers with `cache-control: private`.
 
 ## Operations (headless)
 
-Every operation takes `actor: { userId }`, parses a zod input, checks the brand, and returns `{ ok: true, … } | { ok: false, error }`. Each user action in the UI is one of these. The UI never reaches D1 or R2 any other way.
+Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }` and a zod-parsed input, checks ownership, and returns `{ ok: true, … } | { ok: false, error }`. The error codes are `StyleError` in `src/lib/styles.ts`, which also holds their UI copy. Server functions in `src/server/styles/functions.ts` and the image route are thin adapters.
 
 | Operation | Input | Result | Errors |
 | --- | --- | --- | --- |
-| `listStyles` | `brandId?` | `StyleView[]`, most recently edited first | `not_found` |
-| `getStyle` | `styleId` | `StyleView` with `instructions` and `images` | `not_found` |
-| `createStyle` | `brandId`, `id` (client-made), `title?`, `instructions?` | `StyleView`, `created: boolean` | `not_found`, `title_taken`, `too_many_styles` |
-| `updateStyle` | `styleId`, `title?`, `instructions?` | `StyleView` | `not_found`, `title_taken`, `too_long` |
-| `addStyleImage` | `styleId`, `imageId`, the file | `StyleImageView` | `not_found`, `too_many_images`, `unsupported_type`, `too_large` |
-| `moveStyleImage` | `styleId`, `imageId`, `after: imageId \| null` | `StyleImageView[]` | `not_found` |
-| `removeStyleImage` | `styleId`, `imageId` | `{ ok: true }` | none (idempotent) |
+| `listStyles` | `brandId?` | `StyleListItem[]` (title, instructions start, `imageCount`, first 3 image ids, `isEmpty`), most recently edited first | `not_found` |
+| `getStyle` | `styleId` | `StyleView` | `not_found` |
+| `createStyle` | `brandId?`, `id` (client-made), `title?`, `instructions?` | `StyleView`, `created: boolean` | `not_found`, `too_many_styles`, `too_long` |
+| `updateStyle` | `styleId`, `title?`, `instructions?` | `StyleView` | `not_found`, `too_long` |
 | `deleteStyle` | `styleId` | `{ ok: true }` | none (idempotent) |
-| `getStyleImage` | `styleId`, `imageId` | The R2 object | `not_found` |
+| `addStyleImage` | `styleId`, `imageId`, `fileName`, `contentType`, `bytes` | `StyleImageView`, `created: boolean` | `not_found`, `unsupported_type`, `too_large`, `too_many_images` |
+| `removeStyleImage` | `styleId`, `imageId` | `{ ok: true }` | none (idempotent) |
+| `reorderStyleImages` | `styleId`, `imageIds` (every image id of the style, in the new order) | `StyleImageView[]` | `not_found`, `invalid_order` |
+| `styleImageKey` | `styleId`, `imageId` | The R2 key and content type | `not_found` |
 
 - **Idempotent creates.** `createStyle` and `addStyleImage` take client-made ids, so a double submit or a retried upload returns the existing row with `created: false`.
 - **Partial updates.** `updateStyle` writes only the fields it is given, so a title save never overwrites instructions typed in another tab.
-- **Uploads** go through `POST /api/styles/$styleId/images` (a thin adapter over `addStyleImage`) with the image as the body, streamed into R2 before the row is written. At 10 MB a file, the single-request path is enough; Publish's multipart upload is for videos.
-- **Deleting** removes the row (images cascade) and then the R2 prefix.
+- **Uploads** go through `POST /api/styles/$styleId/images/$imageId` with the file as the body and `content-type` and `x-file-name` headers. The route refuses a `content-length` over 10 MB before reading the body. `addStyleImage` checks the type, size and header, puts the bytes in R2, then inserts the row at the end. Error codes map to 4xx JSON `{ error }`.
+- **Deleting** removes the R2 prefix and then the row (images cascade).
 
-`StyleView` is `{ id, title, instructions, images: { id, width, height, position }[], imageCount, isEmpty, createdAt, updatedAt }`.
+`StyleView` is `{ id, title, instructions, images: { id, width, height, ordinal }[], isEmpty, createdAt, updatedAt }`.
 
 ## Handing off to generation (the follow-up, not built here)
 
@@ -270,15 +269,14 @@ So the follow-up has no surprises:
 
 ## Verification plan for the build
 
-- Unit tests for the title uniqueness check, the instructions length limit, `moveStyleImage`'s fractional positions and renumbering, and the 20-image limit.
-- Upload tests for each refusal (`unsupported_type`, `too_large`, `too_many_images`) and for a retried `imageId`.
-- Screenshots of every screen at 1280px and 390px in the UI PR, as in this one.
+- Unit tests: `imageSize` for each format and for garbage (`src/lib/styles.test.ts`); the table CHECKs and the cascade from the brand (`src/server/db/schema.test.ts`); the operations' ownership, idempotency, limits, reorder validation and renumbering (`src/server/styles/styles.test.ts`); and the editor's working copy (`src/lib/style-session.test.ts`).
+- `node scripts/verify-styles.ts` signs up a new user and runs every flow in Chrome at 1280px and 390px, checking D1 and local R2 after each step. `VERIFY_MEDIA=<dir>` keeps its videos and screenshots.
 
 ## Delivery
 
-1. This document and the prototype (this PR).
-2. Tables, operations and the image route, with tests.
-3. The sidebar entry, list, create and edit pages.
+1. This document and the prototype. Done; the prototype is replaced by the real pages.
+2. Tables, operations and the image route, with tests. Done.
+3. The sidebar entry, list, create and edit pages. Done.
 4. The picker on `/carousels/new`, then the generation hand-off.
 
 ## Open questions for Thomas
