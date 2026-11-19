@@ -1,0 +1,21 @@
+$ npm run check
+> typecheck
+> lint
+> test
+ Test Files  30 passed (30)
+      Tests  316 passed (316)
+> check:migrations
+> build
+✓ built in 395ms
+✓ built in 470ms
+
+Generated Wrangler configuration verified
+Account 32967fffa44c1d38bc86ab6e4e419edb, D1 827d9b0d-b2e8-4fb8-a336-babef9f20384, apex glendy.ai, six Workflows.
+
+Remote D1 snapshot imported
+43 user tables, 12 recorded migrations, zero rows from PRAGMA foreign_key_check.
+
+Remote R2 comparison
+Objects YK/YATB: 1402 1402
+Matching metadata and key set: True
+ETag differences checked by bytes: 4 all match: True
