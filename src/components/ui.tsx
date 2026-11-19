@@ -12,24 +12,26 @@ export function GlendyLogo() {
   )
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger'
-type ButtonSize = 'md' | 'sm'
+type ButtonVariant = 'primary' | 'secondary' | 'inverse' | 'danger'
+type ButtonSize = 'lg' | 'md' | 'sm'
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-brand-600 text-white shadow-sm shadow-brand-600/25 hover:bg-brand-700 disabled:bg-brand-500/60 disabled:shadow-none',
   secondary: 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400',
+  inverse: 'bg-white text-zinc-950 shadow-sm hover:bg-zinc-100 disabled:bg-white/60',
   danger: 'bg-red-700 text-white hover:bg-red-800 disabled:opacity-60',
 }
 
 // `sm` stays a 44px touch target on phones.
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  md: 'h-11 px-5',
-  sm: 'h-11 px-4 sm:h-9',
+  lg: 'h-12 px-6 text-base',
+  md: 'h-11 px-5 text-sm',
+  sm: 'h-11 px-4 text-sm sm:h-9',
 }
 
 /** Pill button styles, for `<button>` and for links that look like buttons. Presses with a small springy squish. */
 export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
-  return `inline-flex items-center justify-center gap-2 rounded-full text-sm font-medium transition duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed motion-safe:not-disabled:active:scale-[0.96] ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]}`
+  return `inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed motion-safe:not-disabled:active:scale-[0.96] ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]}`
 }
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }

@@ -3,6 +3,7 @@
 /* Brand tokens. Change these to rebrand; components only use `brand-*` and Tailwind neutrals. */
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: ui-rounded, "SF Pro Rounded", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --color-brand-50: oklch(0.97 0.02 265);
   --color-brand-100: oklch(0.93 0.04 265);
   --color-brand-500: #548cff; /* Cornflower Blue, the mascot's color */
