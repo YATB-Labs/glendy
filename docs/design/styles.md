@@ -1,6 +1,6 @@
 # Styles
 
-A **style** is a saved look a creator wants their carousels to have. It has a name, free-form **instructions** that describe the style in the creator's own words, and up to 20 **reference slides**: screenshots of carousels or single slides they love. A creator can keep several styles and mark one as their go-to.
+A **style** is a saved look a creator wants their carousels to have. It has a name, free-form **instructions** that describe the style in the creator's own words, and up to 20 **reference slides**: screenshots of carousels or single slides they love. A creator can keep several styles. This round covers create, update and delete; nothing else.
 
 This round designs creating and managing styles, and the data they are stored as. A follow-up passes the chosen style into [carousel generation](carousel-editor.md#how-the-draft-is-written) for the first draft. Nothing here changes generation.
 
@@ -11,7 +11,7 @@ This round designs creating and managing styles, and the data they are stored as
 
 | | This design | Follow-up |
 | --- | --- | --- |
-| Styles | Create, edit, list, delete, go-to style | Duplicate a style, share a style between brands |
+| Styles | Create, edit, list, delete | A default style, duplicate a style, share a style between brands |
 | Instructions | One free-form text field | glendy drafts instructions by reading the reference slides |
 | Reference slides | Upload, reorder, remove, up to 20 | A note per slide ("love the hook type"), import a whole carousel from a link |
 | Carousel creation | A mocked style picker on `/carousels/new` | The picker is wired: the style goes into the draft prompt, and the carousel keeps a snapshot of it |
@@ -60,7 +60,7 @@ The mascot (happy), "What's your style?", one sentence, and **New style**. Same 
 
 - A grid of `CARD`s, 3 across on desktop, 1 on phones, most recently edited first.
 - Each card shows its first three reference slides **fanned like a hand of cards**. On hover the fan opens a little more (`motion-safe:` only). This is the page's one moment of whimsy.
-- Under the fan: the title, a **Go-to** pill on the go-to style, "6 slides · edited 2 days ago", and the first two lines of the instructions.
+- Under the fan: the title, "6 slides · edited 2 days ago", and the first two lines of the instructions.
 - An empty style (no instructions, no slides) shows a dashed placeholder with a grey mascot and "Empty so far. Add a slide or some instructions." It stays listed so the creator can finish or delete it.
 - The whole card links to the style. **New style** sits top right.
 
@@ -82,7 +82,7 @@ If the first thing added is an image or instructions, the style is created as "U
 
 ![Edit, desktop](styles/desktop-edit.png)
 
-- **Header:** ← Styles, the inline title, the save state, **★ Go-to style** (a toggle), and **Delete**.
+- **Header:** ← Styles, the inline title, the save state, and **Delete**.
 - **Slides you love:** a grid of 4:5 tiles, 6 across on desktop and 3 on phones, with a "6 of 20" count. The first tile has a **Cover** pill, because it fronts the library card and the picker. A dashed **Add slides** tile ends the grid.
 - **Instructions:** one full-width textarea, 10 rows tall and resizable. Instructions save after a pause in typing and on blur.
 
@@ -97,7 +97,7 @@ Slides come first because dropping screenshots is the easiest way to start. Inst
 > **Delete "Cozy explainer"?** Its 6 reference slides and instructions go with it. Carousels you already made with this style keep their look.
 > [Keep it] [Delete style]
 
-Deleting returns to `/styles`. The mascot shows `mood="error"` on desktop only. A deleted go-to style leaves no go-to; nothing is promoted in its place.
+Deleting returns to `/styles`. The mascot shows `mood="error"` on desktop only.
 
 ### 6. Picking a style during carousel creation (mock only)
 
@@ -106,8 +106,8 @@ Deleting returns to `/styles`. The mascot shows `mood="error"` on desktop only. 
 On `/carousels/new`, the selection panel gains a **Style** control above **Convert to carousel**:
 
 - A pill showing the chosen style's mini fan and name, with a chevron. It opens a listbox (a popover on desktop, a bottom sheet on phones).
-- The first option is **glendy's call**: "No style. glendy decides from the video." Then every style with its fan, slide count and the start of its instructions, the go-to marked. Empty styles are listed but disabled with "Empty. Add a slide or instructions first." **New style** ends the list.
-- The go-to style is preselected. With no go-to, glendy's call is preselected. The choice goes in the URL (`?post=…&style=…`), like the selected post.
+- The first option is **glendy's call**: "No style. glendy decides from the video." Then every style with its fan, slide count and the start of its instructions. Empty styles are listed but disabled with "Empty. Add a slide or instructions first." **New style** ends the list.
+- glendy's call is preselected. The choice goes in the URL (`?post=…&style=…`), like the selected post. The screenshots show the picker after a creator picked "Cozy explainer".
 - The hint under the button becomes "glendy writes the draft in your "Cozy explainer" style."
 
 ![Picker sheet, phone](styles/phone-picker-open.png)
@@ -154,10 +154,9 @@ Generation starts by itself when the conversion is ready, so the style has to be
 | Upload fails | The tile shows **Retry**. A retry with the same image id never makes a second row |
 | Leaving with uploads or unsaved instructions | The browser's leave-page prompt. Finished uploads and saved text are kept |
 | More than 50 styles in a brand | **New style** is disabled with "50 styles is the most a brand can keep." `too_many_styles` |
-| Two tabs editing one style | Title, instructions, go-to and slide order save separately, so edits to different parts both land. The same part is last write wins |
+| Two tabs editing one style | Title, instructions and slide order save separately, so edits to different parts both land. The same part is last write wins |
 | Style deleted in another tab | The editor shows "This style was deleted." with a link back to Styles. Its pending saves return `not_found` |
 | Empty style in the picker | Listed, disabled, with the reason |
-| Go-to style deleted | No go-to. The picker falls back to glendy's call |
 
 ![At the 20-slide limit](styles/desktop-limit.png)
 
@@ -181,7 +180,6 @@ Glendy is written lowercase, "glendy", everywhere in copy, as `siteConfig.name` 
 | Instructions heading | Instructions |
 | Instructions help | In your own words: tone, layout, type, color, do's and don'ts, anything glendy should know. |
 | Instructions placeholder | The example brief under "Instructions: one free-form field" |
-| Go-to | ★ Go-to style |
 | Picker label | Style |
 | Picker default | glendy's call · No style. glendy decides from the video. |
 | Picker hint | glendy writes the draft in your "{title}" style. |
@@ -207,10 +205,9 @@ The tables are named `carousel_style` and `carousel_style_image`, because a bare
 | `title` | text | 1 to 60 characters, trimmed. "Untitled style" when created without one |
 | `title_key` | text | `lower(trim(title))`, for the uniqueness check |
 | `instructions` | text | Free-form, up to 4,000 characters. Empty string when none |
-| `is_go_to` | bool | At most one a brand, by a partial unique index |
 | `created_at`, `updated_at` | ms | `updated_at` moves on any change, including images, and orders the library |
 
-- Unique `(brand_id, title_key)`. Unique `(brand_id) WHERE is_go_to = 1`. Index `(brand_id, updated_at)`.
+- Unique `(brand_id, title_key)`. Index `(brand_id, updated_at)`.
 - No status column. "Empty" (no instructions and no images) is computed, not stored.
 
 ### `carousel_style_image`
@@ -249,7 +246,7 @@ Every operation takes `actor: { userId }`, parses a zod input, checks the brand,
 | `listStyles` | `brandId?` | `StyleView[]`, most recently edited first | `not_found` |
 | `getStyle` | `styleId` | `StyleView` with `instructions` and `images` | `not_found` |
 | `createStyle` | `brandId`, `id` (client-made), `title?`, `instructions?` | `StyleView`, `created: boolean` | `not_found`, `title_taken`, `too_many_styles` |
-| `updateStyle` | `styleId`, `title?`, `instructions?`, `isGoTo?` | `StyleView` | `not_found`, `title_taken`, `too_long` |
+| `updateStyle` | `styleId`, `title?`, `instructions?` | `StyleView` | `not_found`, `title_taken`, `too_long` |
 | `addStyleImage` | `styleId`, `imageId`, the file | `StyleImageView` | `not_found`, `too_many_images`, `unsupported_type`, `too_large` |
 | `moveStyleImage` | `styleId`, `imageId`, `after: imageId \| null` | `StyleImageView[]` | `not_found` |
 | `removeStyleImage` | `styleId`, `imageId` | `{ ok: true }` | none (idempotent) |
@@ -259,10 +256,9 @@ Every operation takes `actor: { userId }`, parses a zod input, checks the brand,
 - **Idempotent creates.** `createStyle` and `addStyleImage` take client-made ids, so a double submit or a retried upload returns the existing row with `created: false`.
 - **Partial updates.** `updateStyle` writes only the fields it is given, so a title save never overwrites instructions typed in another tab.
 - **Uploads** go through `POST /api/styles/$styleId/images` (a thin adapter over `addStyleImage`) with the image as the body, streamed into R2 before the row is written. At 10 MB a file, the single-request path is enough; Publish's multipart upload is for videos.
-- **Setting a go-to** clears the brand's previous go-to in the same batch.
 - **Deleting** removes the row (images cascade) and then the R2 prefix.
 
-`StyleView` is `{ id, title, instructions, isGoTo, images: { id, width, height, position }[], imageCount, isEmpty, createdAt, updatedAt }`.
+`StyleView` is `{ id, title, instructions, images: { id, width, height, position }[], imageCount, isEmpty, createdAt, updatedAt }`.
 
 ## Handing off to generation (the follow-up, not built here)
 
@@ -289,8 +285,7 @@ So the follow-up has no surprises:
 
 1. **Brand or user.** Styles belong to the brand here. Should a creator's styles follow them across brands instead?
 2. **Sidebar.** Styles gets its own entry. Should Video to carousel join the sidebar in the same PR, and be renamed "Carousels" so phones don't wrap?
-3. **Go-to style.** Worth having, or should the picker always start on glendy's call?
-4. **Limits.** 20 slides a style, 10 MB a slide, 4,000 characters of instructions, 50 styles a brand. Any you want different? 20 images in one prompt costs real tokens; the follow-up may send only the first 8.
-5. **Notes on slides.** A short "what I love here" note per reference slide would help the model a lot. Add it now or in the follow-up?
-6. **Brand voice.** I read "lowercase glendy voice" as lowercase *glendy* with sentence-case UI, matching the app. Did you mean all-lowercase copy?
-7. **Mascot poses.** The design uses the existing `idle`, `happy` and `error` moods. A new pose for the empty state would be a new brand asset, if you want one.
+3. **Limits.** 20 slides a style, 10 MB a slide, 4,000 characters of instructions, 50 styles a brand. Any you want different? 20 images in one prompt costs real tokens; the follow-up may send only the first 8.
+4. **Notes on slides.** A short "what I love here" note per reference slide would help the model a lot. Add it now or in the follow-up?
+5. **Brand voice.** I read "lowercase glendy voice" as lowercase *glendy* with sentence-case UI, matching the app. Did you mean all-lowercase copy?
+6. **Mascot poses.** The design uses the existing `idle`, `happy` and `error` moods. A new pose for the empty state would be a new brand asset, if you want one.

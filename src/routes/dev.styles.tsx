@@ -35,12 +35,11 @@ export const Route = createFileRoute('/dev/styles')({
 // Fake data. A reference "slide" is drawn as a colored card with words on it, standing in for an uploaded image.
 
 type Ref = { id: string; bg: string; fg: string; words: string; state?: 'uploading' | 'failed'; progress?: number }
-type Style = { id: string; title: string; goTo?: boolean; instructions: string; refs: Ref[]; edited: string }
+type Style = { id: string; title: string; instructions: string; refs: Ref[]; edited: string }
 
 const COZY: Style = {
   id: 't1',
   title: 'Cozy explainer',
-  goTo: true,
   edited: '2 days ago',
   instructions:
     'Talk like a friend texting you. Short sentences, all lowercase, no corporate words.\n\nOne idea per slide, text in the top third so the photo can breathe. Slide 1 is a big question; the last slide asks people to save it.\n\nHeavy rounded sans, never more than 12 words on a slide. Highlight one word in a soft pill.\n\nNo emojis on slides, no hashtags, never "in this post".',
@@ -206,9 +205,6 @@ function summary(t: Style) {
   return t.refs.length ? `${t.refs.length} ${t.refs.length === 1 ? 'slide' : 'slides'}` : 'Instructions only'
 }
 
-function GoToPill() {
-  return <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">Go-to</span>
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // 1. List and empty state (/styles)
@@ -257,7 +253,6 @@ function ListPage({ styles, go }: { styles: Style[]; go: Go }) {
                 </div>
                 <div className="mt-4 flex items-center gap-2">
                   <span className="truncate font-medium text-zinc-900">{t.title}</span>
-                  {t.goTo && <GoToPill />}
                 </div>
                 <p className="mt-0.5 truncate text-sm text-zinc-500">
                   {isReady(t) ? `${summary(t)} · edited ${t.edited}` : 'Empty so far. Add a slide or some instructions.'}
@@ -354,9 +349,6 @@ function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
         </div>
         {!fresh && (
           <div className="flex items-center gap-2">
-            <button type="button" aria-pressed className="h-9 rounded-full border border-brand-100 bg-brand-50 px-4 text-sm font-medium text-brand-700">
-              ★ Go-to style
-            </button>
             <button type="button" onClick={() => setConfirming(true)} className={buttonClass('secondary', 'sm')}>
               Delete
             </button>
@@ -626,7 +618,6 @@ function StyleList({ selected, onPick, go }: { selected: string | null; onPick: 
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium">{t ? t.title : 'glendy’s call'}</span>
-                  {t?.goTo && <GoToPill />}
                 </span>
                 <span className="block truncate text-xs text-zinc-500">
                   {t ? (ready ? [t.refs.length ? summary(t) : '', t.instructions].filter(Boolean).join(' · ') : 'Empty. Add a slide or instructions first.') : 'No style. glendy decides from the video.'}
