@@ -1,0 +1,24 @@
+✓ desktop 1280px: zero horizontal overflow (delta 0px)
+✓ desktop 1280px: hero h1 renders verbatim positioning
+✓ desktop 1280px: brand stays lowercase in rendered text
+✓ desktop 1280px: no unsourced percentage claims rendered
+✓ mobile 390px: zero horizontal overflow (delta 0px)
+✓ mobile 390px: hero h1 renders verbatim positioning
+✓ mobile 390px: brand stays lowercase in rendered text
+✓ mobile 390px: no unsourced percentage claims rendered
+✓ splitter mascot starts in idle bean pose
+✓ Prev from slide 1 wraps to slide 5/5
+✓ flipping slides shifts splitter mascot to happy
+✓ Next from slide 5 wraps back to slide 1/5
+✓ switching niche updates format and resets to 1/5
+✓ ArrowRight advances carousel deck to 2/5
+✓ Get started CTA navigates to /signup
+✓ /login serves 200 (Log in)
+✓ /privacy serves 200 (Privacy Policy | glendy)
+✓ /terms serves 200 (Terms of Service | glendy)
+✓ splitter mascot holds still under prefers-reduced-motion
+wrote .pr-artifacts/landing-double-views-gemini/landing-desktop-walkthrough.mp4 and .pr-artifacts/landing-double-views-gemini/landing-desktop-walkthrough-preview.gif
+wrote .pr-artifacts/landing-double-views-gemini/landing-mobile-walkthrough.mp4 and .pr-artifacts/landing-double-views-gemini/landing-mobile-walkthrough-preview.gif
+✓ no page errors
+
+PASS: 20 checks
