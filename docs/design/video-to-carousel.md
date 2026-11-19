@@ -74,10 +74,10 @@ Videos from your connected accounts.                 │  phone     │
 - The mascot bobs gently (`motion-safe:` only). This is the screen's one moment of whimsy.
 - "You can leave this page. Glendy keeps going." The page polls `getConversion` every 2 seconds.
 
-### 4. Ready (Phase 1)
+### 4. Ready
 
-- The source video (served from R2), the transcript with timestamps (clicking a line seeks the video), and the storyboard sheets labelled with their time ranges.
-- In Phase 2 the page opens the conversion's newest carousel once its draft exists, and this view stays reachable as **Source** from the editor. **Delete** removes the conversion after an inline confirmation.
+- In Phase 2 the page opens the conversion's newest carousel once its draft exists. The editor shows the video through **Original post**, and its frame timeline draws the storyboard.
+- A prepped video with no carousel (its last one was deleted) shows a small card: "Your video is prepped", **Make slides** and **Delete**. **Delete** removes the conversion after an inline confirmation.
 - No confetti. A first conversion is not yet a carousel, so it is not the milestone.
 
 ### 5. Couldn't convert

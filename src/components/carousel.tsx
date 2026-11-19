@@ -1,9 +1,9 @@
 // Shared pieces of the video-to-carousel pages: the copy for every status, block reason and error code, and the
 // cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { Button, CARD, FormError, buttonClass } from '#/components/ui'
+import { Button, CARD, FormError } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
@@ -163,9 +163,6 @@ export function CarouselFailedCard({ carousel, post, className = '' }: { carouse
           <Button type="button" onClick={() => void start({ carouselId: carousel.id })} disabled={pending} className="w-auto!">
             {pending ? 'Starting…' : 'Try again'}
           </Button>
-          <Link to="/carousels/$conversionId" params={{ conversionId: carousel.conversionId }} search={{ source: true }} className={buttonClass('secondary')}>
-            Back to your video
-          </Link>
         </div>
         <FormError message={error} />
         <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>

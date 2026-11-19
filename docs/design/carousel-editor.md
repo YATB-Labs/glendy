@@ -79,7 +79,7 @@ generating ─► draft
 ```
 
 - **Generating.** The editor shell is already in place, with skeleton slides on the canvas and a card in front of them. The card shows the mascot bobbing (`motion-safe:` only), "Glendy's writing your slides", and three steps: Reading what you said, Writing your slides, Saving a photo for each slide. Below it: "About a minute. You can leave this page." The page polls `getCarousel` every 2 seconds. Undo, the slide shape, Script and Export are disabled.
-- **Failed.** The same shell with a card. The card states the error, offers **Try again** and **Back to your video**, and ends with "Even beans have off days."
+- **Failed.** The same shell with a card. The card states the error, offers **Try again**, and ends with "Even beans have off days."
 
 | `CarouselError` | Shown as |
 | --- | --- |
@@ -101,7 +101,7 @@ A slide shows a stored image, its **photo**, never the video itself. A photo is 
 ### Routes and versions
 
 - `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line.
-- `/carousels/$conversionId` shows progress until the first carousel is a draft, then redirects to the newest carousel. The Phase 1 ready view (video, transcript, storyboard) stays reachable as **Source** from the editor's title menu.
+- `/carousels/$conversionId` shows progress until the first carousel is a draft, then redirects to the newest carousel. Once the last carousel is deleted it shows "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
 - `/carousels/$conversionId/$carouselId` is the editor.
 - The title menu lists the conversion's other carousels, **Write another version** and **Duplicate**. **Write another version** calls `generateCarousel` again. It never downloads or transcribes again. There is no cap on versions.
 

@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
-import { checksPassed, clock, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, until } from './verify-harness.ts'
+import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -803,8 +803,6 @@ async function main() {
     const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
     await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
-    await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     const [converted] = d1Rows(
       `select c.status, c.scrape_run_id as runId, c.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size,
        a.duration_ms as durationMs from video_conversion c
@@ -823,13 +821,16 @@ async function main() {
     )
     expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
     const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`
+    await page.getByRole('button', { name: 'Original post' }).click()
+    const original = page.locator('#source-video video')
     expectEqual(
-      'the ready page plays the video from the asset route',
+      'Original post plays the video from the asset route',
       await page
-        .waitForFunction(() => document.querySelector('video')!.readyState >= 1, null, { timeout: 15_000 })
-        .then(() => page.locator('video').evaluate((v: HTMLVideoElement, ms) => `${new URL(v.src).pathname} ${Math.abs(v.duration - ms / 1000) < 1.5}`, durationMs)),
+        .waitForFunction(() => document.querySelector<HTMLVideoElement>('#source-video video')!.readyState >= 1, null, { timeout: 15_000 })
+        .then(() => original.evaluate((v: HTMLVideoElement, ms) => `${new URL(v.src).pathname} ${Math.abs(v.duration - ms / 1000) < 1.5}`, durationMs)),
       `${assetPath} true`,
     )
+    await page.getByRole('button', { name: 'Close original post' }).click()
     const ranged = await page.request.get(BASE + assetPath, { headers: { range: 'bytes=0-99' } })
     expectEqual(
       'the asset route answers a Range request with 206 and just those bytes',
@@ -867,52 +868,52 @@ async function main() {
     )
     expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
     const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
-    // Sheets load lazily, so bring each into view before checking it loaded.
-    for (const img of await page.locator('section[aria-labelledby=storyboard] img').all()) await img.scrollIntoViewIfNeeded()
+    const sheetPath = (sheet: number) => `/api/conversions/${conversionId}/storyboards/${sheet}`
     expectEqual(
-      'the ready page shows every sheet at 4 × 4 tiles, with its time range',
-      await page.waitForFunction(() => [...document.querySelectorAll('#storyboard ~ ul img')].every((i) => (i as HTMLImageElement).naturalWidth > 0), null, { timeout: 15_000 }).then(() =>
-        page.locator('section[aria-labelledby=storyboard] figure').evaluateAll((figures) =>
-          figures.map((f) => `${(f.querySelector('img') as HTMLImageElement).naturalWidth}x${(f.querySelector('img') as HTMLImageElement).naturalHeight} ${f.querySelector('figcaption')!.textContent}`).join(', '),
-        ),
+      'the storyboard route serves every sheet at 4 × 4 tiles',
+      await page.evaluate(
+        (paths) =>
+          Promise.all(
+            paths.map(
+              (src) =>
+                new Promise<string>((done) => {
+                  const img = Object.assign(new Image(), { src })
+                  img.onload = () => done(`${img.naturalWidth}x${img.naturalHeight}`)
+                  img.onerror = () => done('error')
+                }),
+            ),
+          ).then((sizes) => sizes.join(', ')),
+        expectedSheets.map((s) => sheetPath(s.sheet)),
       ),
-      expectedSheets
-        .map((s) => `${Number(tile.w) * 4}x${Number(tile.h) * 4} ${s.frames > 1 ? `${clock(s.startMs)} to ${clock(s.startMs + (s.frames - 1) * 1000)}` : clock(s.startMs)}`)
-        .join(', '),
+      expectedSheets.map(() => `${Number(tile.w) * 4}x${Number(tile.h) * 4}`).join(', '),
     )
     const lastFrames = expectedSheets.at(-1)!.frames
     if (lastFrames < 16) {
       expectEqual(
         'the last sheet has its frames first and black empty cells after them',
-        await page
-          .locator('section[aria-labelledby=storyboard] img')
-          .last()
-          .evaluate((img: HTMLImageElement, n) => {
-            const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
-            c.drawImage(img, 0, 0)
-            const cell = (i: number) => {
-              const [r, g, b] = c.getImageData((((i % 4) + 0.5) * img.naturalWidth) / 4, ((Math.floor(i / 4) + 0.5) * img.naturalHeight) / 4, 1, 1).data
-              return r + g + b < 40 ? 'black' : 'frame'
-            }
-            return [cell(0), cell(n), cell(15)].join(' ')
-          }, lastFrames),
+        await page.evaluate(
+          ({ src, n }) =>
+            new Promise<string>((done) => {
+              const img = Object.assign(new Image(), { src })
+              img.onload = () => {
+                const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
+                c.drawImage(img, 0, 0)
+                const cell = (i: number) => {
+                  const [r, g, b] = c.getImageData((((i % 4) + 0.5) * img.naturalWidth) / 4, ((Math.floor(i / 4) + 0.5) * img.naturalHeight) / 4, 1, 1).data
+                  return r + g + b < 40 ? 'black' : 'frame'
+                }
+                done([cell(0), cell(n), cell(15)].join(' '))
+              }
+            }),
+          { src: sheetPath(expectedSheets.at(-1)!.sheet), n: lastFrames },
+        ),
         'frame black black',
       )
     }
-    const lines = page.getByRole('region', { name: 'Transcript' }).getByRole('button')
-    if ((await lines.count()) > 1) {
-      const lineStart = (await lines.nth(1).locator('span').first().textContent())!.split(':').reduce((m, part) => m * 60 + Number(part), 0)
-      await lines.nth(1).click()
-      expectEqual(
-        'clicking a transcript line seeks the video to it',
-        await page.locator('video').evaluate((v: HTMLVideoElement, start) => Math.abs(v.currentTime - start) < 1, lineStart),
-        true,
-      )
-    }
-    await shots(page, 'ready')
+
 
     d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
-    await page.reload()
+    await page.goto(`${BASE}/carousels/${conversionId}`)
     await page.getByRole('alert').getByText('The post looks private or deleted, so the download failed. Make it public, then try again.').waitFor()
     ok('a failed conversion says what went wrong and what to do')
     await shots(page, 'failed')
@@ -973,7 +974,19 @@ async function main() {
     await stranger.close()
 
     const held = heldInR2(conversionId)
-    await page.goto(`${BASE}/carousels/${conversionId}?source=true`)
+    // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
+    await page.goto(`${BASE}/carousels/${conversionId}`)
+    for (let left = 2; left > 0; left--) {
+      await page.waitForURL(editorUrl)
+      const before = page.url()
+      await page.locator('[data-canvas]').waitFor()
+      await page.getByRole('button', { name: 'Carousel menu' }).click()
+      await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+      await page.getByRole('button', { name: 'Yes, delete' }).click()
+      await page.waitForURL((url) => url.href !== before)
+    }
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
+    ok('deleting the last carousel leaves the prepped video with Make slides and Delete')
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()

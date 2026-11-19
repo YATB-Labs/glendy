@@ -110,7 +110,7 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onE
   )
 }
 
-/** The title menu: the conversion's other carousels, a new version, a copy, the source video and Delete. */
+/** The title menu: the conversion's other carousels, a new version, a copy and Delete. */
 function TitleMenu({ carousel, carousels, whenSaved }: Pick<TopBarProps, 'carousel' | 'carousels' | 'whenSaved'>) {
   const navigate = useNavigate()
   const version = useStartCarousel()
@@ -192,9 +192,6 @@ function TitleMenu({ carousel, carousels, whenSaved }: Pick<TopBarProps, 'carous
             <button type="button" role="menuitem" onClick={duplicate} disabled={busy || carousel.status !== 'draft'} className={item}>
               {pending === 'duplicate' ? 'Duplicating…' : 'Duplicate'}
             </button>
-            <Link role="menuitem" to="/carousels/$conversionId" params={{ conversionId }} search={{ source: true }} className={item}>
-              Source video
-            </Link>
             <hr className="my-2 border-zinc-100" />
             {confirming ? (
               <div role="group" aria-label="Delete this carousel" className="px-3 py-1">
