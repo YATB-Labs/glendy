@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { z } from 'zod'
 import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -535,9 +535,13 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
     }
   }
 
-  const moveBy = (index: number, by: number) => {
+  function moveWithKeys(e: ReactKeyboardEvent, index: number, id: string) {
+    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
+    if (e.target !== e.currentTarget || !by || index + by < 0 || index + by >= tiles.length) return
+    e.preventDefault()
     session.move(index, index + by)
     session.commitOrder()
+    requestAnimationFrame(() => elements.current.get(id)?.focus())
   }
 
   return (
@@ -556,8 +560,11 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
             else elements.current.delete(tile.id)
           }}
           onPointerDown={(e) => start(e, tile.id)}
+          tabIndex={0}
+          aria-label={`Slide ${index + 1} of ${tiles.length}. Arrow keys move it.`}
+          onKeyDown={(e) => moveWithKeys(e, index, tile.id)}
           data-tile={tile.id}
-          className={`group relative cursor-grab touch-manipulation select-none ${lifted === tile.id ? 'z-10 cursor-grabbing motion-safe:scale-105 motion-safe:rotate-2 shadow-xl' : ''} transition-transform motion-reduce:transition-none`}
+          className={`group relative cursor-grab touch-manipulation select-none rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${lifted === tile.id ? 'z-10 cursor-grabbing motion-safe:scale-105 motion-safe:rotate-2 shadow-xl' : ''} transition-transform motion-reduce:transition-none`}
         >
           <div className={`overflow-hidden rounded-2xl ring-1 ring-black/5 ${lifted === tile.id ? 'ring-3 ring-brand-500' : ''}`}>
             <img
@@ -600,19 +607,6 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
               <X />
             </span>
           </button>
-          <div className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:inset-x-1 focus-within:bottom-1 focus-within:flex focus-within:justify-between focus-within:gap-1">
-            <button type="button" disabled={index === 0} onClick={() => moveBy(index, -1)} className="h-11 rounded-full bg-white px-2 text-xs font-medium shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-40">
-              ← Earlier
-            </button>
-            <button
-              type="button"
-              disabled={index === tiles.length - 1}
-              onClick={() => moveBy(index, 1)}
-              className="h-11 rounded-full bg-white px-2 text-xs font-medium shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-40"
-            >
-              Later →
-            </button>
-          </div>
         </li>
       ))}
       {tiles.length < MAX_IMAGES && (

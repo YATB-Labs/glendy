@@ -230,15 +230,25 @@ async function desktop(browser: Browser, files: Awaited<ReturnType<typeof makeFi
     await saved(page)
     expectEqual('dragging the third tile to the front shows it first', await shownOrder(page, styleId), 'diary.webp sourdough.png hot-take.jpg')
     expectEqual('D1 saved the dragged order', savedOrder(styleId), '0:diary.webp 1:sourdough.png 2:hot-take.jpg')
-    await page.getByRole('button', { name: 'Remove slide 1' }).focus()
-    await page.keyboard.press('Tab')
-    expectEqual('Tab from the first tile skips the disabled Earlier and lands on Later', await page.evaluate(() => document.activeElement?.textContent), 'Later →')
-    await shot(page, 'desktop-reorder-keyboard')
-    await page.keyboard.press('Enter')
+    expectEqual('there are no Earlier or Later buttons', await page.getByRole('button', { name: /Earlier|Later/ }).count(), 0)
+    const first = (await tile(0).boundingBox())!
+    const last = (await tile(2).boundingBox())!
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(first.x + first.width / 2 + 20, first.y + first.height / 2, { steps: 4 })
+    await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 16 })
+    await shot(page, 'desktop-reorder-again')
+    await page.mouse.up()
     await saved(page)
-    expectEqual('Later moves the first tile one place on', await shownOrder(page, styleId), 'sourdough.png diary.webp hot-take.jpg')
-    expectEqual('D1 saved the keyboard order', savedOrder(styleId), '0:sourdough.png 1:diary.webp 2:hot-take.jpg')
-    expectEqual('focus follows the moved tile', await page.evaluate(() => document.activeElement?.closest('li')?.getAttribute('data-tile')), imagesOf(styleId)[1].id)
+    expectEqual('dragging the cover to the end shows it last', await shownOrder(page, styleId), 'sourdough.png hot-take.jpg diary.webp')
+    expectEqual('D1 saved the second drag', savedOrder(styleId), '0:sourdough.png 1:hot-take.jpg 2:diary.webp')
+    const diaryId = imagesOf(styleId)[2].id
+    await page.locator(`li[data-tile="${diaryId}"]`).focus()
+    await page.keyboard.press('ArrowLeft')
+    await saved(page)
+    expectEqual('ArrowLeft on a focused slide moves it one place back', await shownOrder(page, styleId), 'sourdough.png diary.webp hot-take.jpg')
+    expectEqual('D1 saved the arrow-key order', savedOrder(styleId), '0:sourdough.png 1:diary.webp 2:hot-take.jpg')
+    expectEqual('focus follows the moved slide', await page.evaluate(() => document.activeElement?.getAttribute('data-tile')), diaryId)
 
     console.log('\nInstructions')
     const brief = 'Talk like a friend texting you.\n\nOne idea per slide, text in the top third.'

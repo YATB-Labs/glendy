@@ -122,7 +122,7 @@ Generation starts by itself when the conversion is ready, so the style has to be
 | Types | JPEG, PNG, WebP. GIFs, HEIC and video are refused with a reason |
 | Size | Up to 10 MB a file, stored as uploaded. The server does not scale images down |
 | Count | 20 a style. The counter reads "6 of 20" and turns brand-blue at 20 |
-| Order | Drag a tile to move it. Keyboard and screen readers get **← Earlier** and **Later →** buttons when a tile has focus. The first tile is the cover |
+| Order | Drag a tile to move it (long-press first on touch). There are no reorder buttons; a focused tile moves one place with the arrow keys. The first tile is the cover |
 | Remove | ✕ on each tile: on hover or focus on desktop, always shown on touch. No confirmation; it is the creator's own screenshot and they still have it |
 | Progress | Each file gets its tile right away at 50% opacity, with a progress bar. Uploads run three at a time |
 | Failure | The tile shows "Upload failed" and **Retry**. Removing it cancels |
