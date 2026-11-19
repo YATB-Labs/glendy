@@ -1,15 +1,263 @@
-// Single place for product name and marketing copy, so branding can change without touching pages.
+// Single place for product name and marketing copy, so branding and positioning can change without touching pages.
+
+const NAME = 'glendy'
+
+// TODO(stats): Swap this qualitative phrase (e.g. '200% more engagement') once we have a citable source.
+export const CAROUSEL_ENGAGEMENT_CLAIM = 'way more engagement'
+
 export const siteConfig = {
-  name: 'glendy',
+  name: NAME,
   url: 'https://glendy.ai',
   company: 'YK Labs LLC',
   contactEmail: 'support@yorby.ai',
-  tagline: 'A short, clear promise goes here.',
-  description:
-    'One or two sentences about what this product does and who it helps. Replace once the product direction is set.',
-  highlights: [
-    { title: 'First benefit', body: 'A sentence describing the first thing people get.' },
-    { title: 'Second benefit', body: 'A sentence describing the second thing people get.' },
-    { title: 'Third benefit', body: 'A sentence describing the third thing people get.' },
-  ],
+  tagline: 'Double the amount of views for zero additional work',
+  description: `${NAME} automatically turns every video you post on TikTok or Instagram into a swipeable carousel — two posts, two audience pockets, zero extra filming.`,
+  landing: {
+    nav: {
+      howItWorks: 'How it works',
+      whyCarousels: 'Why it works',
+      login: 'Log in',
+      signup: 'Sign up',
+    },
+    hero: {
+      eyebrow: 'Built for solo TikTok & Instagram creators',
+      headlineLead: 'Double the amount of views for',
+      headlineHighlight: 'zero additional work',
+      subhead: `Post your video like you always do. ${NAME} automatically turns every video you post into a swipeable carousel — so every take goes out twice and reaches a whole second crowd.`,
+      primaryCta: 'Get started',
+      secondaryCta: 'See a video split',
+      trustNote: `Works with TikTok & Instagram · ${NAME} only posts when you tap Publish`,
+    },
+    splitter: {
+      eyebrow: 'One recording, two native posts',
+      title: 'Watch one video become two chances to take off',
+      subtitle: `Pick a creator niche below, then flip through the slides ${NAME} pulls straight from the spoken hook and frames.`,
+      sourceBadge: '1× work · What you filmed',
+      outputVideoBadge: 'Post #1 · Original video',
+      outputCarouselBadge: 'Post #2 · Auto-built carousel',
+      bridgeLabel: `${NAME} splits it`,
+      bridgeHint: 'Transcript + sharpest frames → swipeable deck',
+      examples: [
+        {
+          id: 'studio',
+          tab: 'Studio tips',
+          platform: 'TikTok',
+          handle: '@maya.makes',
+          duration: '0:38',
+          videoTitle: '3 lighting mistakes flattening your home studio videos',
+          spokenQuote: '“Stop sitting right under your ceiling light — pull your desk two feet forward…”',
+          carouselFormat: 'TikTok Photo Mode',
+          slides: [
+            {
+              tag: 'Cover hook',
+              stamp: '0:02',
+              headline: '3 lighting mistakes making your desk videos look flat',
+              body: 'Fix all three in two minutes without buying a single new light.',
+            },
+            {
+              tag: 'Mistake 01',
+              stamp: '0:09',
+              headline: 'Leaving the overhead room light switched on',
+              body: 'Top-down glare carves dark shadows under your eyes. Flip the wall switch off first.',
+            },
+            {
+              tag: 'Mistake 02',
+              stamp: '0:17',
+              headline: 'Mixing a warm lamp with a blue monitor',
+              body: 'Two color temperatures confuse your phone camera. Dim your screen or match warmth.',
+            },
+            {
+              tag: 'Mistake 03',
+              stamp: '0:26',
+              headline: 'Pushing your desk flush against a white wall',
+              body: 'Step two feet back from the wall so the background drops softly out of focus.',
+            },
+            {
+              tag: 'The 2-min fix',
+              stamp: '0:34',
+              headline: 'Face a window at 45° and hit record',
+              body: 'Save this slide before your next take so you never have to re-shoot.',
+            },
+          ],
+        },
+        {
+          id: 'recipe',
+          tab: '30s recipe',
+          platform: 'Instagram Reel',
+          handle: '@santi.cooks',
+          duration: '0:44',
+          videoTitle: 'Cold-pan crispy chili-garlic eggs over hot rice',
+          spokenQuote: '“Spoon the chili crisp into a cold skillet first so the garlic toasts instead of burning…”',
+          carouselFormat: 'Instagram Carousel',
+          slides: [
+            {
+              tag: 'Saveable recipe',
+              stamp: '0:03',
+              headline: '5-minute crispy chili-garlic eggs (one cold pan)',
+              body: 'Lacy edges, jammy yolks, zero burnt garlic. Swipe for the exact timing.',
+            },
+            {
+              tag: 'Step 01',
+              stamp: '0:11',
+              headline: 'Start 1 tbsp chili crisp in a cold nonstick skillet',
+              body: 'Heating from cold wakes up the aromatics gently before the oil smokes.',
+            },
+            {
+              tag: 'Step 02',
+              stamp: '0:20',
+              headline: 'Crack two eggs right onto the bubbling chili ring',
+              body: 'Season the whites with flaky salt and let the edges turn lacy and bronze.',
+            },
+            {
+              tag: 'Step 03',
+              stamp: '0:31',
+              headline: 'Tilt the pan and spoon hot chili oil for 45 seconds',
+              body: 'Sets the whites right around the yolk while keeping the center molten.',
+            },
+            {
+              tag: 'Plate it',
+              stamp: '0:40',
+              headline: 'Slide over steamed rice + scallions + sesame',
+              body: 'Bookmark for busy weeknights when you have zero groceries left.',
+            },
+          ],
+        },
+        {
+          id: 'founder',
+          tab: 'Creator log',
+          platform: 'TikTok',
+          handle: '@jules.builds',
+          duration: '0:52',
+          videoTitle: 'How my weekend side project found its first 1,000 users',
+          spokenQuote: '“Nobody cared about my polished launch trailer — they cared about the messy screen recording…”',
+          carouselFormat: 'TikTok Photo Mode',
+          slides: [
+            {
+              tag: 'Playbook',
+              stamp: '0:02',
+              headline: 'Weekend project → first 1,000 users with $0 ad spend',
+              body: 'Four honest lessons from posting in public as a solo builder.',
+            },
+            {
+              tag: 'Lesson 01',
+              stamp: '0:13',
+              headline: 'Cut every feature except the single sharp promise',
+              body: 'If you cannot explain the outcome in one breath on camera, keep cutting.',
+            },
+            {
+              tag: 'Lesson 02',
+              stamp: '0:25',
+              headline: 'Film the raw screen, skip the cinematic trailer',
+              body: 'Real cursors and honest voiceovers beat motion-graphics hype every time.',
+            },
+            {
+              tag: 'Lesson 03',
+              stamp: '0:37',
+              headline: 'Ship every video twice: once to watch, once to swipe',
+              body: 'Half of builders scroll silently at work — carousels catch everyone video misses.',
+            },
+            {
+              tag: 'Lesson 04',
+              stamp: '0:48',
+              headline: 'Answer the first 20 comments like DMs from friends',
+              body: 'Every reply sharpens your next post and tells the feed people care.',
+            },
+          ],
+        },
+      ],
+    },
+    howItWorks: {
+      eyebrow: 'How it works',
+      title: 'Keep filming once. Let the second post happen on its own.',
+      subtitle: 'No timeline scrubbing, no retyping captions into slide templates, no learning a new design tool.',
+      steps: [
+        {
+          number: '01',
+          title: 'Connect TikTok or Instagram',
+          body: `Link your creator account in two taps. ${NAME} syncs your public videos automatically so your library is always waiting.`,
+        },
+        {
+          number: '02',
+          title: 'Pick a video you already posted',
+          body: `${NAME} listens to what you said, watches your video second by second, and pairs your best lines with crisp frames.`,
+        },
+        {
+          number: '03',
+          title: 'Get a carousel and post it',
+          body: 'Give the slides a quick glance, tweak a headline if you feel like it, and publish to TikTok or Instagram. Done.',
+        },
+      ],
+    },
+    whyItWorks: {
+      eyebrow: 'Why it works',
+      title: 'Why one take in two formats beats filming twice as much',
+      subtitle: 'You do not need twice as many ideas to grow twice as fast. You need every good idea to travel twice as far.',
+      wave: {
+        badge: 'The carousel wave',
+        title: `Carousels are having a moment — and getting ${CAROUSEL_ENGAGEMENT_CLAIM} right now.`,
+        body: 'TikTok Photo Mode and Instagram carousels reward every swipe, pause-to-read, and save. Viewers flip at their own pace, screenshot their favorite slide, and bookmark checklists they would have scrolled right past in a video.',
+        videoLabel: 'Single video post',
+        videoNote: '1 fast scroll decision',
+        carouselLabel: 'Video + swipeable carousel',
+        carouselNote: 'Swipes · pauses · saves · DMs',
+      },
+      twoForOne: {
+        badge: '2-for-1 output',
+        title: 'Two posts for the price of one.',
+        body: 'You already wrote the hook, lit the room, and nailed the take. Leaving that story trapped inside a single video throws away a second post you already paid for in effort.',
+      },
+      pockets: {
+        badge: 'Infinite feed math',
+        title: 'The internet is infinitely big. Reach two completely different audience pockets.',
+        body: 'Even your own followers miss most of what you post — and strangers cluster by how they browse. Posting both a video and a carousel of the same idea lands in two separate corners of the algorithm without ever feeling repetitive.',
+        leftPocketTitle: 'Sound-on watchers',
+        leftPocketSub: 'Reels & For You video bingers',
+        rightPocketTitle: 'Silent swipers & savers',
+        rightPocketSub: 'Commuters, readers & bookmarkers',
+      },
+      automated: {
+        badge: 'Zero busywork',
+        title: `${NAME} automates the whole process.`,
+        body: 'Turning a video into slides by hand takes 45 tedious minutes of pausing, screenshotting, cropping, and pasting text. Here it takes a tap.',
+        manualTasks: ['Pause & screenshot clean frames', 'Transcribe your own hook by hand', 'Line up text boxes in Canva'],
+        donePill: `Handled automatically by ${NAME}`,
+      },
+    },
+    socialProof: {
+      badge: 'Placeholder — real creator stories coming soon',
+      title: 'Where solo creator receipts will live',
+      subtitle: 'Placeholder slots reserved for real solo creator quotes and before-and-after view stories.',
+      items: [
+        {
+          id: 'slot-1',
+          placeholderTag: 'Placeholder quote #1',
+          quote: '“[Insert quote from a solo TikTok creator on posting carousels alongside every talking-head video without adding editing hours.]”',
+          handle: '@creator_handle_one',
+          niche: 'TikTok creator · Niche & follower count placeholder',
+        },
+        {
+          id: 'slot-2',
+          placeholderTag: 'Placeholder quote #2',
+          quote: '“[Insert quote from an Instagram Reels creator on saves and reach from readers who prefer swiping through slides.]”',
+          handle: '@creator_handle_two',
+          niche: 'Instagram creator · Niche & follower count placeholder',
+        },
+        {
+          id: 'slot-3',
+          placeholderTag: 'Placeholder quote #3',
+          quote: '“[Insert quote on how fast picking an existing video feels compared to rebuilding every post in a slide editor.]”',
+          handle: '@creator_handle_three',
+          niche: 'Solo creator · Niche & follower count placeholder',
+        },
+      ],
+    },
+    finalCta: {
+      eyebrow: 'Zero extra filming required',
+      title: 'Your next carousel is already sitting on your profile.',
+      subtitle: `Connect TikTok or Instagram, pick a video you already posted, and let ${NAME} turn one take into two posts.`,
+      primaryCta: 'Start doubling your views',
+      secondaryCta: 'Log in to your account',
+      reassurance: `${NAME} never posts on its own — nothing goes live until you press Publish.`,
+    },
+  },
 } as const

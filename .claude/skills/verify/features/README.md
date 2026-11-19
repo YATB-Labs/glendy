@@ -2,6 +2,7 @@
 
 | Feature | File | Harness |
 | --- | --- | --- |
+| Public landing page: hero, interactive video-to-carousel splitter, responsive layout | [landing.md](landing.md) | `npm run verify:landing`, `npm run verify:flow` |
 | Sign-up, email code and onboarding | [auth-onboarding.md](auth-onboarding.md) | `npm run verify:flow` |
 | Login (password and email code) and route guards | [login-guards.md](login-guards.md) | `npm run verify:flow` |
 | Favicon, manifest, OG/Twitter tags, mascot logo | [brand.md](brand.md) | `npm run verify:flow` |
