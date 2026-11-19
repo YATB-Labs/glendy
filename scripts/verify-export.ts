@@ -278,7 +278,9 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   expectEqual('comparing Original and using it switches back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
 
   const second = doc().slides[1]
-  await page.getByRole('button', { name: 'Slide 2', exact: true }).click()
+  // Page Down makes slide 2 current wherever the canvas is panned; a click on it can land on the inspector.
+  await page.keyboard.press('PageDown')
+  await page.getByRole('region', { name: 'Inspector' }).getByRole('heading', { name: 'Slide 2', exact: true }).waitFor()
   await openPhoto()
   await fakeAi('/__fake/edit-delay?ms=6000')
   await panel.getByRole('button', { name: 'Remove captions' }).click()
@@ -294,7 +296,9 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   )
 
   await fakeAi('/__fake/reset')
-  await page.getByRole('button', { name: 'Slide 1', exact: true }).click()
+  // Slide 1 may sit off screen behind the app bar by now; Page Up makes it current and pans it into view.
+  await page.keyboard.press('PageUp')
+  await page.getByRole('region', { name: 'Inspector' }).getByRole('heading', { name: 'Slide 1', exact: true }).waitFor()
   const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
   await handle.focus()
   await page.keyboard.press('ArrowRight')
