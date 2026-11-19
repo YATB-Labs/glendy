@@ -22,7 +22,7 @@ export type Pose = {
 export const MOODS = ['idle', 'thinking', 'happy', 'error'] as const
 export type Mood = (typeof MOODS)[number]
 
-export const BODY: readonly Point[] = [
+const BODY: readonly Point[] = [
   [67.7, 18.3], [56.2, 25.8], [43.2, 29.8], [31.6, 43.9], [17.1, 58.2], [17.8, 74.4],
   [33.0, 83.7], [55.5, 82.6], [71.8, 75.2], [81.4, 62.5], [84.5, 43.8], [79.3, 25.1],
 ]
@@ -88,7 +88,7 @@ type Knobs = {
 type KnobSpec = Partial<Knobs>
 const REST: Knobs = { sx: 1, sy: 1, lean: 0, lift: 0, circle: 0, star: 0, rect: 0, look: [0, 0], open: 1, smile: 1 }
 
-export function pose(spec: KnobSpec = {}): Pose {
+function pose(spec: KnobSpec = {}): Pose {
   const { sx, sy, lean, lift, circle, star, rect, look, open, smile } = { ...REST, ...spec }
   const move = ([x, y]: Point): Point => [
     GROUND[0] + (x - GROUND[0]) * sx + (lean * (GROUND[1] - y)) / HEIGHT,
@@ -212,7 +212,7 @@ export function poseAt(mood: Mood, ms: number, blinkAt = 0): Pose {
 const n = (v: number) => +v.toFixed(2)
 
 /** The outline as cubic Béziers through every anchor (closed uniform Catmull-Rom). */
-export function bodyPath(points: readonly Point[]) {
+function bodyPath(points: readonly Point[]) {
   const at = (i: number) => points[(i + points.length) % points.length]
   let d = `M${n(points[0][0])} ${n(points[0][1])}`
   for (let i = 0; i < points.length; i++) {
@@ -223,7 +223,7 @@ export function bodyPath(points: readonly Point[]) {
 }
 
 /** The mouth as a quadratic curve that sags (smiles) by `smile` times the drawn bend. */
-export function mouthPath(smile: number) {
+function mouthPath(smile: number) {
   const [[fx, fy], [tx, ty]] = [MOUTH.from, MOUTH.to]
   const len = Math.hypot(tx - fx, ty - fy)
   const sag = 2 * MOUTH.bend * smile
