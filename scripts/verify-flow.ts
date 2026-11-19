@@ -9,6 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
+import { landingCopy } from '../src/lib/site.ts'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -282,9 +283,9 @@ async function main() {
     console.log('\nNew user: landing -> sign up -> verify email -> onboarding -> app')
     await page.goto(BASE)
     await shots(page, 'landing')
-    await page.getByRole('link', { name: 'Get started' }).click()
+    await page.getByRole('link', { name: landingCopy.hero.cta }).first().click()
     await page.waitForURL(`${BASE}/signup`)
-    ok('Get started opens /signup')
+    ok('the hero CTA opens /signup')
     await shots(page, 'signup')
     await page.getByLabel('Email').fill(user.email)
     await page.getByLabel('Password').fill(user.password)
