@@ -117,7 +117,7 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 ├────────────────────────────────────────────────────────────────────┬─────────────────┤
 │               ( Text  Box  Circle │ Adjust photo  ? )               │ Slide 1          │
 │                                                                     │ Zoom photo ──●── │
-│                 Slide 1 · 0:02  ← → ⧉ ×     Slide 2 · 0:05          │ Duplicate Delete │
+│                 Slide 1 · 0:02              Slide 2 · 0:05          │ Duplicate Delete │
 │                 ┌───────────────────────┐   ┌──────────────┐        │                  │
 │                 │   the current slide   │   │  next slide  │        │ Layers on slide 1│
 │                 │   (editable)          │   │              │        │  Text · I spent… │
@@ -134,7 +134,7 @@ The editor fills the window below the app bar, and the page never scrolls.
 
 - **Top bar.** A back arrow, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo as icon buttons, **Original post**, the slide shape as a dropdown (4:5 Portrait, 1:1 Square, 9:16 Tall), and **Export** as the one primary button.
 - **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
-- **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. Its header carries Move left, Move right, Duplicate and Delete. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
+- **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. The header's time is the moment in the source video its photo was cut from (`photo.timeMs`). Duplicate and Delete live in the slide panel, and ⌥← and ⌥→ move the slide. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
 - **Original post, from the top bar.** An **Original post** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
 - **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
@@ -219,7 +219,7 @@ Phones get the whole editor, on the same infinite canvas.
 - **The canvas** fills the rest of the screen and opens with the current slide fitted to the width (about 340px at 390px). One finger pans and two fingers pinch to zoom, so the creator can zoom into a text box to place it exactly.
 - **A tool bar along the bottom:** Text, Box, Circle, Photo (the slide panel), Frame and Edit. Text, Box and Circle add a layer and open the Edit sheet. With no slide current, the tools are disabled until a tap on a slide.
 - **Sheets.** Frame and Edit open a sheet above the tool bar, up to 38% of the screen. Frame holds the timeline. Edit holds the inspector: the layer panel when a layer is selected, the slide panel otherwise. While a sheet is open, the canvas refits to the space above it, so the slide being edited stays in view. Tapping the same tool again closes the sheet.
-- Every gesture is touch-sized: the slide header buttons, the resize handles and the timeline handle. Shortcuts and the `?` button are hidden.
+- Every gesture is touch-sized: the resize handles and the timeline handle. Shortcuts and the `?` button are hidden.
 
 ## Export and download
 

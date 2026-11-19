@@ -21,21 +21,18 @@ type WorkspaceProps = {
   /** The focused slide, drawn editable, or null when the creator clicked off every slide. */
   current: string | null
   showZoom: boolean
-  /** Touch-sized slide header buttons, which need a wider slide to fit beside its label. */
+  /** A phone: the canvas refits when a sheet opens or closes. */
   touch: boolean
   onPick: (id: string) => void
   onBackground: () => void
   onAdd: () => void
-  onDuplicate: (s: Slide) => void
-  onRemove: (s: Slide) => void
-  onMove: (id: string, toIndex: number) => void
   /** Drawn over each slide, such as the shimmer while its captions come off. */
   overlay: (slide: Slide) => ReactNode
   renderCurrent: (width: number) => ReactNode
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
-export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, onDuplicate, onRemove, onMove, overlay, renderCurrent }: WorkspaceProps) {
+export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
@@ -169,7 +166,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
           const isCurrent = s.id === current
           return (
             <div key={s.id} data-slide={i + 1} className="absolute" style={{ left, top: sy(0) - HEADER, width: w }}>
-              <div className="flex h-12 items-center justify-between gap-2 pb-2">
+              <div className="flex h-12 items-center pb-2">
                 <button
                   type="button"
                   onClick={() => onPick(s.id)}
@@ -178,22 +175,6 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                 >
                   Slide {i + 1} {s.photo.timeMs !== null && <span className="font-normal">· {duration(s.photo.timeMs)}</span>}
                 </button>
-                {isCurrent && w > (touch ? 270 : 200) && (
-                  <div role="group" aria-label={`Slide ${i + 1} actions`} className="flex shrink-0 gap-1">
-                    <MiniButton label="Move slide left" disabled={i === 0} onClick={() => onMove(s.id, i - 1)}>
-                      ←
-                    </MiniButton>
-                    <MiniButton label="Move slide right" disabled={i === doc.slides.length - 1} onClick={() => onMove(s.id, i + 1)}>
-                      →
-                    </MiniButton>
-                    <MiniButton label={`Duplicate slide ${i + 1}`} onClick={() => onDuplicate(s)}>
-                      ⧉
-                    </MiniButton>
-                    <MiniButton label={`Delete slide ${i + 1}`} disabled={doc.slides.length === 1} onClick={() => onRemove(s)}>
-                      ×
-                    </MiniButton>
-                  </div>
-                )}
               </div>
               <div className="relative">
                 {isCurrent ? (

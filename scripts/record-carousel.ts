@@ -181,7 +181,8 @@ async function main() {
       await beat(page)
       await click(page, page.getByRole('radiogroup', { name: 'Text color' }).getByRole('radio', { name: '#facc15' }), 1200)
       await click(page, page.getByRole('button', { name: 'Add slide' }), 1200)
-      await click(page, page.getByRole('button', { name: 'Move slide left' }), 1200)
+      await page.keyboard.press('Alt+ArrowLeft')
+      await beat(page, 1200)
       await page.getByRole('combobox', { name: 'Slide shape' }).selectOption('1:1')
       await beat(page, 1500)
       await click(page, page.getByRole('button', { name: 'Undo' }), 1500)
@@ -216,6 +217,26 @@ async function main() {
       await click(page, page.getByRole('button', { name: 'Use this moment' }))
       await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
       await beat(page, 2500)
+    })
+
+    await record(browser, storageState, 'd-panel', desktop, async (page) => {
+      await openEditor(page)
+      // One click on another slide opens everything for it; a click on the empty canvas closes the panel.
+      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }), 2000)
+      // The gap just right of the current slide is empty canvas.
+      const slide = (await canvas(page).boundingBox())!
+      const [x, y] = [slide.x + slide.width + 20, slide.y + slide.height / 2]
+      await page.mouse.move(x, y, { steps: 18 })
+      await page.mouse.click(x, y)
+      await page.getByRole('region', { name: 'Inspector' }).waitFor({ state: 'detached' })
+      await beat(page, 2000)
+      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }), 1500)
+      // Original post opens the source video in a popover from the top bar.
+      await click(page, page.getByRole('button', { name: 'Original post' }), 800)
+      const video = page.locator('#source-video video')
+      await video.evaluate((v: HTMLVideoElement) => ((v.muted = true), v.play()))
+      await beat(page, 3500)
+      await click(page, page.getByRole('button', { name: 'Close original post' }), 1500)
     })
 
     await record(browser, storageState, 'e-export', desktop, async (page) => {

@@ -93,14 +93,15 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     `slide.add ${start.slides.length + 1} true Your words here`,
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
-  await page.getByRole('button', { name: 'Duplicate slide 2' }).click()
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  await inspector.getByRole('button', { name: 'Duplicate slide', exact: true }).click()
   edit = await landed(++revision)
   const copy = edit.doc.slides[2]
   expectEqual('Duplicate puts a copy with new ids after it', `${edit.ops} ${edit.doc.slides.length} ${copy.id !== fresh.id} ${copy.layers[0]?.text}`, `slide.add ${start.slides.length + 2} true Your words here`)
-  await page.getByRole('button', { name: 'Move slide left' }).click()
+  await page.keyboard.press('Alt+ArrowLeft')
   edit = await landed(++revision)
-  expectEqual('Move slide left reorders it', `${edit.ops} ${edit.doc.slides.slice(0, 3).map((s) => s.id).join()}`, `slide.move ${[a.id, copy.id, fresh.id].join()}`)
-  await page.getByRole('button', { name: 'Delete slide 2' }).click()
+  expectEqual('⌥← moves the slide left', `${edit.ops} ${edit.doc.slides.slice(0, 3).map((s) => s.id).join()}`, `slide.move ${[a.id, copy.id, fresh.id].join()}`)
+  await inspector.getByRole('button', { name: 'Delete slide', exact: true }).click()
   edit = await landed(++revision)
   expectEqual('Delete removes it', `${edit.ops} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.remove ${[a.id, fresh.id, ...start.slides.slice(1).map((s) => s.id)].join()}`)
 
@@ -109,9 +110,11 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   expectEqual('the slide shape control sets the aspect', `${edit.ops} ${edit.doc.aspect}`, 'doc.setAspect 1:1')
 
   const firstText = start.slides[0].layers.find((l) => l.type === 'text')!
-  await page.getByRole('button', { name: 'Slide 1', exact: true }).click()
+  // Slide 1 is off screen to the left by now; Page Up makes it current and pans it into view.
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  await page.keyboard.press('PageUp')
   await layer(firstText.text!).click()
-  const textField = page.getByRole('region', { name: 'Inspector' }).getByRole('textbox', { name: 'Text' })
+  const textField = page.getByRole('region', { name: 'Inspector' }).getByRole('textbox', { name: 'Text', exact: true })
   expectEqual("one click on slide 1's text opens its words in the layer panel", await textField.inputValue(), firstText.text)
   await textField.fill('Rewritten in the panel')
   await page.keyboard.press('Tab')
