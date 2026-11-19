@@ -738,12 +738,9 @@ export const carouselExportImage = sqliteTable(
   (t) => [primaryKey({ columns: [t.exportId, t.ordinal] })],
 )
 
-// A saved look for a brand's carousels (docs/design/styles.md): free-form instructions and reference slides.
-// Named carousel_style because a bare `style` reads like CSS. Any change to its images bumps updated_at.
 export const carouselStyle = sqliteTable(
   'carousel_style',
   {
-    // Made by the client, so a double create is one row.
     id: text('id').primaryKey(),
     brandId: text('brand_id')
       .notNull()
@@ -762,16 +759,13 @@ export const carouselStyle = sqliteTable(
   ],
 )
 
-// A reference slide. A row exists only once its bytes are in R2, so it has no status.
 export const carouselStyleImage = sqliteTable(
   'carousel_style_image',
   {
-    // Made by the client before the upload, so a retried upload is the same row.
     id: text('id').primaryKey(),
     styleId: text('style_id')
       .notNull()
       .references(() => carouselStyle.id, { onDelete: 'cascade' }),
-    // 0 is the cover.
     ordinal: integer('ordinal').notNull(),
     r2Key: text('r2_key').notNull().unique(),
     fileName: text('file_name').notNull(),

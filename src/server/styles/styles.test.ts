@@ -24,7 +24,6 @@ Object.assign(env, {
   },
 })
 
-/** A real PNG header: 1080 × 1350. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 4, 0x38, 0, 0, 5, 0x46, 8, 6, 0, 0, 0])
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`

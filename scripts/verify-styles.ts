@@ -1,8 +1,3 @@
-// End-to-end proof of Styles (docs/design/styles.md) against a real local Worker, in installed Chrome: a new user
-// creates a style, uploads, reorders, writes instructions, hits the upload refusals, removes a slide, and deletes the
-// style, at 1280px and again on a 390px phone. Every step is checked in D1 and local R2.
-// Usage: node scripts/verify-styles.ts   (needs .dev.vars and `npm run db:migrate:local`)
-// VERIFY_MEDIA=<dir> sets where the videos and screenshots go (default $TMPDIR/glendy-verify/styles-<run>). VERIFY_VITE_CONFIG=<file> starts vite with that config.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,7 +51,6 @@ const imagesOf = (styleId: string) =>
     `select id, ordinal, file_name as fileName, content_type as contentType, size_bytes as sizeBytes, width, height, r2_key as r2Key from carousel_style_image where style_id = ${sql(styleId)} order by ordinal`,
   ) as { id: string; ordinal: number; fileName: string; contentType: string; sizeBytes: number; width: number; height: number; r2Key: string }[]
 
-/** The tiles shown, as their file names: each tile's image id mapped through D1. */
 async function shownOrder(page: Page, styleId: string) {
   const ids = await page.locator('li[data-tile]').evaluateAll((els) => els.map((el) => el.getAttribute('data-tile')))
   const names = new Map(imagesOf(styleId).map((i) => [i.id, i.fileName]))
@@ -69,7 +63,6 @@ async function saved(page: Page) {
   await page.locator('[data-save="saved"]').waitFor()
 }
 
-/** Three 1080x1350 slides drawn in Chrome and encoded as PNG, JPEG and WebP, plus a GIF and a 12 MB "PNG". */
 async function makeFixtures(browser: Browser) {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } })
   const slide = async (bg: string, fg: string, words: string) => {
@@ -109,7 +102,6 @@ async function makeFixtures(browser: Browser) {
 }
 type Fixture = Awaited<ReturnType<typeof makeFixtures>>['png']
 
-/** Drops files on the page the way Finder does: a drop event whose DataTransfer carries them. */
 async function dropFiles(page: Page, files: Fixture[]) {
   const payload = files.map((f) => ({ name: f.name, type: f.mimeType, bytes: [...f.buffer] }))
   await page.evaluate((list) => {
@@ -143,7 +135,6 @@ async function signUp(page: Page) {
   await page.getByLabel('Brand name').fill(`${user.name} Studio`)
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/connect`)
-  // Connecting a social account is the last onboarding step and has nothing to do with Styles: mark onboarding done.
   d1Rows(`update profile set onboarding_completed_at = ${Date.now()} where user_id = (select id from user where email = ${sql(user.email)})`)
   ok(`signed up ${user.email} and finished onboarding`)
 }

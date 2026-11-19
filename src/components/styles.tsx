@@ -35,8 +35,6 @@ function X() {
   )
 }
 
-// The library: cards, each fronted by its first three slides fanned like a hand of cards.
-
 const TILT = [
   '-rotate-6 -translate-x-1/3 motion-safe:group-hover:-rotate-12 motion-safe:group-hover:-translate-x-1/2',
   'z-10',
@@ -138,9 +136,6 @@ export function StyleLibrary({ styles }: { styles: StyleListItem[] }) {
   )
 }
 
-// The editor. Its working copy lives in a StyleSession, kept here by style id so an upload started on /styles/new
-// carries on after the URL becomes /styles/$styleId.
-
 const UploadResponse = z.union([
   z.object({ ok: z.literal(true), image: z.object({ width: z.number(), height: z.number() }) }),
   z.object({ error: z.enum(STYLE_ERRORS) }),
@@ -173,8 +168,6 @@ const transport: StyleTransport<File> = {
 }
 
 const sessions = new Map<string, StyleSession<File>>()
-/** The field that had focus when /styles/new became /styles/$styleId. The route change remounts the editor, and the
- *  creator is mid-word, so the new field takes the focus and caret over. */
 const handoffs = new Map<string, { field: string; start: number | null; end: number | null } | null>()
 const isTextField = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
 
@@ -201,7 +194,6 @@ function useStyleSession(id: string, initial: StyleView | null, onCreated?: (sty
     return () => {
       unsubscribe()
       window.removeEventListener('beforeunload', warn)
-      // An idle style is read fresh next time; one still uploading is picked up again.
       if (!session.unsaved()) sessions.delete(id)
     }
   }, [id, session])
@@ -239,7 +231,6 @@ export function StyleEditor({ id, initial, onCreated }: { id: string; initial: S
   const [deleting, setDeleting] = useState(false)
   const [dragFiles, setDragFiles] = useState<number | null>(null)
 
-  // Files dropped anywhere on the page, or pasted outside a text field, become slides.
   useEffect(() => {
     const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
     const over = (e: DragEvent) => {
@@ -484,19 +475,17 @@ function DropZone({ big = false, dragging, onFiles }: { big?: boolean; dragging:
 
 type Drag = { id: string; pointerId: number; x: number; y: number; active: boolean; hold?: ReturnType<typeof setTimeout> }
 
-/** The slides, reordered by dragging a tile (a long press on touch) or with its Earlier and Later buttons. */
 function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession<File>; tiles: Tile[]; dragging: boolean; onFiles: (files: File[]) => void }) {
   const [lifted, setLifted] = useState<string | null>(null)
   const drag = useRef<Drag | null>(null)
   const elements = useRef(new Map<string, HTMLLIElement>())
   const grid = useRef<HTMLUListElement>(null)
 
-  // Once a touch drag starts, the finger moves the tile instead of scrolling the page.
   useEffect(() => {
     const el = grid.current
-    const hold = (e: TouchEvent) => drag.current?.active && e.preventDefault()
-    el?.addEventListener('touchmove', hold, { passive: false })
-    return () => el?.removeEventListener('touchmove', hold)
+    const blockScrollWhileDragging = (e: TouchEvent) => drag.current?.active && e.preventDefault()
+    el?.addEventListener('touchmove', blockScrollWhileDragging, { passive: false })
+    return () => el?.removeEventListener('touchmove', blockScrollWhileDragging)
   }, [])
 
   function start(e: ReactPointerEvent, id: string) {
@@ -611,7 +600,6 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
               <X />
             </span>
           </button>
-          {/* Keyboard and screen-reader reorder. Pointer users drag the tile itself. */}
           <div className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:inset-x-1 focus-within:bottom-1 focus-within:flex focus-within:justify-between focus-within:gap-1">
             <button type="button" disabled={index === 0} onClick={() => moveBy(index, -1)} className="h-11 rounded-full bg-white px-2 text-xs font-medium shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-40">
               ← Earlier

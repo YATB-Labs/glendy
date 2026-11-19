@@ -4,7 +4,6 @@ import { SAVE_DELAY_MS, createStyleSession, type FileLike, type StyleTransport, 
 
 type Call = { kind: string; [key: string]: unknown }
 
-/** A server that records each call and lets a test settle uploads by hand. */
 function fakeServer(images: string[] = []) {
   const calls: Call[] = []
   let order = [...images]
@@ -122,7 +121,6 @@ describe('uploads', () => {
     expect(server.of('upload').map((c) => c.imageId)).toContain('img-4')
     for (const id of ['img-1', 'img-3', 'img-4']) await server.finish(id)
     expect(s.getState().tiles.every((t) => t.status === 'ready')).toBe(true)
-    // img-2 landed first, so the server had it first; the order shown wins.
     expect(server.order()).toEqual(['img-1', 'img-2', 'img-3', 'img-4'])
     expect(s.unsaved()).toBe(false)
   })

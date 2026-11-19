@@ -1,5 +1,3 @@
-// The Styles vocabulary (docs/design/styles.md), shared by the operations and the UI: limits, error codes and
-// their copy, and reading an image's size from its header.
 import { jpegSize } from './jpeg'
 import { siteConfig } from './site'
 
@@ -17,7 +15,6 @@ export type StyleError = (typeof STYLE_ERRORS)[number]
 
 export const isImageType = (type: string): type is ImageType => (IMAGE_TYPES as readonly string[]).includes(type)
 
-/** Why a file can't be a reference slide before reading it, or null. The server checks the same, and the header too. */
 export function refusal(file: { type: string; size: number }): 'unsupported_type' | 'too_large' | null {
   if (!isImageType(file.type)) return 'unsupported_type'
   if (file.size < 1 || file.size > MAX_IMAGE_BYTES) return 'too_large'
@@ -38,7 +35,6 @@ export const STYLE_ERROR_COPY: Record<StyleError, string> = {
 
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
 
-/** One line of the "didn't make it in" alert. */
 export function fileRefusalCopy(file: { name: string; size: number }, error: StyleError) {
   return error === 'too_large' ? `${file.name} is ${megabytes(file.size)}. ${STYLE_ERROR_COPY.too_large}` : `${file.name}: ${STYLE_ERROR_COPY[error]}`
 }
@@ -73,7 +69,6 @@ function webpSize(b: Uint8Array): Size | null {
   return null
 }
 
-/** The pixel size from the image header, or null when the bytes aren't a readable image of `contentType`. */
 export function imageSize(bytes: Uint8Array, contentType: string): Size | null {
   const size = contentType === 'image/jpeg' ? jpegSize(bytes) : contentType === 'image/png' ? pngSize(bytes) : contentType === 'image/webp' ? webpSize(bytes) : null
   return size && size.width > 0 && size.height > 0 ? size : null

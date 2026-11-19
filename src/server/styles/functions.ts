@@ -1,5 +1,3 @@
-// The web app's adapter for Styles: server functions that resolve the signed-in user and call the operations.
-// Image bytes go through the route in src/routes/api/styles/. A headless client calls the same operations.
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
 import {

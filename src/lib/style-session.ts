@@ -1,8 +1,3 @@
-// The style editor's working copy (docs/design/styles.md, "Create" and "Reference slide upload"). Text autosaves
-// after a pause; files upload three at a time; removals and the slide order sync through one queue, so the server
-// always ends up in the order shown. Nothing is created until the first change. Framework-free: the editor reads it
-// through useSyncExternalStore, and the store outlives the page, so /styles/new can hand an upload in flight to
-// /styles/$styleId.
 import type { StyleView } from '#/server/styles/styles'
 import { MAX_IMAGES, UNTITLED, fileRefusalCopy, refusal, type StyleError } from './styles'
 
@@ -31,14 +26,12 @@ export type Tile = {
 
 export type StyleSessionState = {
   id: string
-  /** False on /styles/new until the first change creates the style. */
   created: boolean
   title: string
   instructions: string
   tiles: Tile[]
   save: 'pristine' | 'saving' | 'saved' | 'retrying'
   problem: 'deleted' | 'too_many_styles' | 'too_long' | null
-  /** The files the last add turned away, one alert line each, and how many didn't fit. */
   refused: { lines: string[]; overflow: number } | null
 }
 
@@ -68,9 +61,7 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
     problem: null,
     refused: null,
   }
-  /** The text the server has. */
-  let saved = { title: state.title, instructions: state.instructions }
-  /** The image ids the server has, in its order. */
+  let serverText = { title: state.title, instructions: state.instructions }
   let serverOrder = state.tiles.map((t) => t.id)
   const files = new Map<string, F>()
   const uploads = new Map<string, AbortController>()
@@ -88,7 +79,7 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
     for (const listener of listeners) listener()
   }
   const setTile = (tileId: string, patch: Partial<Tile>) => set({ tiles: state.tiles.map((t) => (t.id === tileId ? { ...t, ...patch } : t)) })
-  const textDirty = () => state.title !== saved.title || state.instructions !== saved.instructions
+  const textDirty = () => state.title !== serverText.title || state.instructions !== serverText.instructions
   const busy = () => textDirty() || saving || syncing || state.tiles.some((t) => t.status === 'queued' || t.status === 'uploading')
   const settle = () => {
     if (state.save !== 'pristine' && state.save !== 'retrying' && !state.problem) set({ save: busy() ? 'saving' : 'saved' })
@@ -104,7 +95,7 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
         creating = null
         return false
       }
-      saved = fields
+      serverText = fields
       set({ created: true })
       options.onCreated?.(id)
       settle()
@@ -121,13 +112,13 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
     const result = await transport
       .save({
         styleId: id,
-        ...(sent.title !== saved.title && { title: sent.title }),
-        ...(sent.instructions !== saved.instructions && { instructions: sent.instructions }),
+        ...(sent.title !== serverText.title && { title: sent.title }),
+        ...(sent.instructions !== serverText.instructions && { instructions: sent.instructions }),
       })
       .catch(() => null)
     saving = false
     if (result?.ok) {
-      saved = sent
+      serverText = sent
       if (state.save === 'retrying') set({ save: 'saving' })
       if (textDirty()) void saveText()
     } else if (result?.error === 'not_found') {
@@ -198,7 +189,6 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
     set({ tiles: state.tiles.filter((t) => t.id !== imageId) })
   }
 
-  /** Removals first, then the order: sends the order shown whenever the server has the same images in another order. */
   async function syncImages() {
     if (syncing) {
       syncAgain = true
@@ -220,7 +210,6 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
       if (result?.ok) serverOrder = result.images.map((i) => i.id)
       else if (result?.error === 'not_found') set({ problem: 'deleted' })
       else {
-        // An upload landed or a removal happened that this tab hadn't heard of yet: read the server's order and try again.
         const fresh = await transport.load(id).catch(() => null)
         if (fresh?.ok) {
           serverOrder = fresh.style.images.map((i) => i.id)
@@ -240,7 +229,6 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
     },
     setTitle: (title: string) => edit({ title }),
     setInstructions: (instructions: string) => edit({ instructions }),
-    /** Saves now instead of after the pause, as on blur. */
     flush: () => void saveText(),
     addFiles(added: F[]) {
       if (state.problem === 'deleted') return
@@ -281,7 +269,6 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
       }
       pump()
     },
-    /** Moves the tile at `from` to `to`, as a drag or the Earlier and Later buttons do. */
     move(from: number, to: number) {
       if (from === to || to < 0 || to >= state.tiles.length) return
       const tiles = [...state.tiles]
@@ -289,10 +276,8 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
       tiles.splice(to, 0, tile)
       set({ tiles })
     },
-    /** Sends the order shown, once a drag ends or a button moved a tile. */
     commitOrder: () => void syncImages(),
     dismissRefused: () => set({ refused: null }),
-    /** Whether leaving now would lose an upload or unsaved text. */
     unsaved: busy,
     dispose() {
       disposed = true

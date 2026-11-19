@@ -1,4 +1,3 @@
-// Styles (docs/design/styles.md): the operations behind every client. functions.ts and the image route are thin adapters.
 import { env } from 'cloudflare:workers'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -13,8 +12,8 @@ type Fail<E extends StyleError> = { ok: false; error: E }
 
 const stylePrefix = (brandId: string, styleId: string) => `brands/${brandId}/styles/${styleId}/`
 const imageKey = (brandId: string, styleId: string, imageId: string) => `${stylePrefix(brandId, styleId)}${imageId}`
+const CARD_INSTRUCTIONS_CHARS = 300
 
-/** The style, if `userId` owns its brand. */
 function ownedStyle(userId: string, styleId: string) {
   return db
     .select({ id: carouselStyle.id, brandId: carouselStyle.brandId })
@@ -26,9 +25,7 @@ function ownedStyle(userId: string, styleId: string) {
 
 const touch = (styleId: string) => db.update(carouselStyle).set({ updatedAt: new Date() }).where(eq(carouselStyle.id, styleId))
 
-/** A title as stored: trimmed, and "Untitled style" when blank. */
 const storedTitle = (title: string) => title.trim() || UNTITLED
-/** Instructions as stored: line breaks kept, and empty when only whitespace. */
 const storedInstructions = (instructions: string) => (instructions.trim() ? instructions : '')
 
 const tooLong = (fields: { title?: string; instructions?: string }) =>
@@ -67,7 +64,6 @@ export const listStylesInput = z.object({
   brandId: z.string().min(1).optional(),
 })
 
-/** A style in the library: its first three images fan out on the card, and the instructions start under it. */
 export type StyleListItem = {
   id: string
   title: string
@@ -78,7 +74,6 @@ export type StyleListItem = {
   updatedAt: Date
 }
 
-/** The brand's styles, most recently edited first. */
 export async function listStyles(
   actor: Actor,
   input: z.input<typeof listStylesInput>,
@@ -90,8 +85,7 @@ export async function listStyles(
     .select({
       id: carouselStyle.id,
       title: carouselStyle.title,
-      // The card shows two lines; the rest stays on the edit page.
-      instructions: sql<string>`substr(${carouselStyle.instructions}, 1, 300)`,
+      instructions: sql<string>`substr(${carouselStyle.instructions}, 1, ${CARD_INSTRUCTIONS_CHARS})`,
       updatedAt: carouselStyle.updatedAt,
       // Spelled out: drizzle writes no table alias in a subquery, and i.id would shadow carousel_style.id.
       imageCount: sql<number>`(select count(*) from ${carouselStyleImage} i where i.style_id = carousel_style.id)`,
@@ -184,7 +178,6 @@ export const deleteStyleInput = z.object({ styleId: z.string().min(1) })
 export async function deleteStyle(actor: Actor, input: z.infer<typeof deleteStyleInput>): Promise<{ ok: true }> {
   const owned = await ownedStyle(actor.userId, input.styleId)
   if (!owned) return { ok: true }
-  // Bytes first: if the prefix delete fails, the row is still there for a retry to find.
   await deleteAll(stylePrefix(owned.brandId, owned.id))
   await db.delete(carouselStyle).where(eq(carouselStyle.id, owned.id))
   return { ok: true }
@@ -213,13 +206,13 @@ export async function addStyleImage(
   if (refused) return { ok: false, error: refused }
   const size = imageSize(input.bytes, input.contentType)
   if (!size) return { ok: false, error: 'unsupported_type' }
-  const imagesIn = sql<number>`(select count(*) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${owned.id})`
+  const imageCount = sql<number>`(select count(*) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${owned.id})`
+  const stillUnderImageLimit = sql`${imageCount} < ${MAX_IMAGES}`
   const [{ n }] = await db.select({ n: count() }).from(carouselStyleImage).where(eq(carouselStyleImage.styleId, owned.id))
   if (n >= MAX_IMAGES) return { ok: false, error: 'too_many_images' }
 
   const key = imageKey(owned.brandId, owned.id, input.imageId)
   await env.MEDIA.put(key, input.bytes, { httpMetadata: { contentType: input.contentType } })
-  // The count is checked again in the insert, so parallel uploads from two tabs can't pass 20.
   const [inserted] = await db.batch([
     db
       .insert(carouselStyleImage)
@@ -238,7 +231,7 @@ export async function addStyleImage(
             createdAt: sql`(unixepoch() * 1000)`.as('created_at'),
           })
           .from(carouselStyle)
-          .where(and(eq(carouselStyle.id, owned.id), sql`${imagesIn} < ${MAX_IMAGES}`)),
+          .where(and(eq(carouselStyle.id, owned.id), stillUnderImageLimit)),
       )
       .onConflictDoNothing()
       .returning({ id: carouselStyleImage.id }),
@@ -275,7 +268,6 @@ export async function removeStyleImage(actor: Actor, input: z.infer<typeof remov
   if (!row) return { ok: true }
   await db.batch([
     db.delete(carouselStyleImage).where(eq(carouselStyleImage.id, input.imageId)),
-    // Each image's new ordinal is how many images of the style come before it.
     db
       .update(carouselStyleImage)
       .set({ ordinal: sql`(select count(*) from ${carouselStyleImage} o where o.style_id = carousel_style_image.style_id and o.ordinal < carousel_style_image.ordinal)` })
@@ -310,7 +302,6 @@ export async function reorderStyleImages(
 
 export const styleImageKeyInput = z.object({ styleId: z.string().min(1), imageId: z.string().min(1) })
 
-/** Where a reference slide of the actor's style lives in R2, for the route that streams it. */
 export async function styleImageKey(actor: Actor, input: z.infer<typeof styleImageKeyInput>) {
   const row = await db
     .select({ key: carouselStyleImage.r2Key, contentType: carouselStyleImage.contentType })
