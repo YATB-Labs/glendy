@@ -1,12 +1,12 @@
 
 > verify:mascot
-> node scripts/verify-mascot.ts /Users/yatb/.t3/worktrees/glendy/brand-code-icon-60e4a1500f8f726c/.pr-artifacts/brand-code-icon/rec2
+> node scripts/verify-mascot.ts
 
-✓ mood-idle morphs while animated
+✓ mood-idle moves while animated
 ✓ mood-idle with animated={false} stays still
-✓ mood-thinking morphs while animated
+✓ mood-thinking moves while animated
 ✓ mood-thinking with animated={false} stays still
-✓ mood-happy morphs while animated
+✓ mood-happy moves while animated
 ✓ mood-happy with animated={false} stays still
 ✓ mood-error settles after its one-time shake
 ✓ mood-error with animated={false} stays still
@@ -18,9 +18,4 @@
 ✓ mood-happy with animated={false} stays still
 ✓ mood-error holds still under reduced motion
 ✓ mood-error with animated={false} stays still
-wrote /Users/yatb/.t3/worktrees/glendy/brand-code-icon-60e4a1500f8f726c/.pr-artifacts/brand-code-icon/rec2/idle.gif and .mp4 (115 frames)
-wrote /Users/yatb/.t3/worktrees/glendy/brand-code-icon-60e4a1500f8f726c/.pr-artifacts/brand-code-icon/rec2/happy.gif and .mp4 (90 frames)
-wrote /Users/yatb/.t3/worktrees/glendy/brand-code-icon-60e4a1500f8f726c/.pr-artifacts/brand-code-icon/rec2/thinking.gif and .mp4 (140 frames)
-wrote /Users/yatb/.t3/worktrees/glendy/brand-code-icon-60e4a1500f8f726c/.pr-artifacts/brand-code-icon/rec2/error.gif and .mp4 (50 frames)
-wrote /Users/yatb/.t3/worktrees/glendy/brand-code-icon-60e4a1500f8f726c/.pr-artifacts/brand-code-icon/rec2/mood-switch.gif and .mp4 (195 frames)
 ✓ no page errors 
