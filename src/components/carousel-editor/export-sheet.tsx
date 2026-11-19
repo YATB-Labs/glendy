@@ -2,7 +2,8 @@
 // then one export of the saved revision, polled until its zip is ready, and the download.
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { CARD, GlendyMark, buttonClass } from '#/components/ui'
+import { GlendyMark } from '#/components/glendy-mark'
+import { CARD, buttonClass } from '#/components/ui'
 import type { ExportError } from '#/lib/carousel'
 import { EXPORT_SIZE, type Aspect, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
@@ -84,7 +85,7 @@ export function ExportSheet({ carouselId, doc, sync, onClose }: { carouselId: st
         {step.at === 'ready' ? (
           <div className="flex flex-col items-center text-center">
             {step.export.first && <Confetti />}
-            <GlendyMark size={72} className="motion-safe:animate-wiggle" />
+            <GlendyMark size={72} mood="happy" />
             <h2 id="export-heading" className="mt-4 text-xl font-semibold tracking-tight">
               {step.export.first ? 'Your first carousel is ready' : 'Your carousel is ready'}
             </h2>

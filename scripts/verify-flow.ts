@@ -206,7 +206,7 @@ async function main() {
     '<meta name="twitter:card" content="summary_large_image"/>',
   ]
   expectEqual('landing head has icon, manifest, theme, OG and Twitter tags', headTags.filter((t) => !landing.body.includes(t)).join(' '), '')
-  expectEqual('landing shows the Glendy mascot', landing.body.includes('src="/brand/glendy-'), true)
+  expectEqual('landing shows the Glendy mascot', landing.body.includes('data-mood="idle"'), true)
   const assets: Array<[string, string]> = [
     ['/favicon.ico', 'image/x-icon'],
     ['/favicon-32.png', 'image/png'],

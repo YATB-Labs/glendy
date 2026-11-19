@@ -38,13 +38,6 @@
     80% { opacity: 1; }
     100% { transform: translate(var(--to-x), var(--to-y)) rotate(var(--spin)); opacity: 0; }
   }
-
-  /* A gentle float for busy states. */
-  --animate-bob: bob 1.6s ease-in-out infinite;
-  @keyframes bob {
-    0%, 100% { transform: translateY(0) rotate(0deg); }
-    50% { transform: translateY(-6px) rotate(-4deg); }
-  }
 }
 
 /* Slide text (docs/design/carousel-editor.md, "One renderer"). One variable file per script covers weights 400 to 800,

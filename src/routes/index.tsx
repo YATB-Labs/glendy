@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { GlendyLogo, GlendyMark, buttonClass } from '#/components/ui'
+import { GlendyMark } from '#/components/glendy-mark'
+import { GlendyLogo, buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/')({ component: Landing })

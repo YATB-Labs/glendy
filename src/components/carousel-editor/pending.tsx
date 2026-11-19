@@ -1,7 +1,8 @@
 // The editor shell while the draft is written, or after it failed (docs/design/carousel-editor.md, "The editor"):
 // the header, and skeleton slides behind a card.
 import { CarouselFailedCard } from '#/components/carousel'
-import { CARD, GlendyMark } from '#/components/ui'
+import { GlendyMark } from '#/components/glendy-mark'
+import { CARD } from '#/components/ui'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { SHELL, TopBar } from './chrome'
 import { siteConfig } from '#/lib/site'
@@ -31,7 +32,7 @@ export function Pending({ carousel, videoLine }: PendingProps) {
           ) : (
             <div className={`max-w-md p-6 sm:p-8 ${CARD}`}>
               <div className="flex items-center gap-4">
-                <GlendyMark size={56} className="motion-safe:animate-bob" />
+                <GlendyMark size={56} mood="thinking" />
                 <div className="min-w-0">
                   <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name}'s writing your slides</h1>
                   <p className="mt-0.5 truncate text-sm text-zinc-600">{videoLine}</p>
