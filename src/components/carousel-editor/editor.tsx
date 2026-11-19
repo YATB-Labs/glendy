@@ -110,7 +110,8 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
 function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
-  const [slideId, setSlideId] = useState(initial.slides[0].id)
+  // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
+  const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
   const [selection, setSelection] = useState<Selection>(NONE)
   // A moment the creator is previewing on the timeline. Nothing is cut from the video until Use this moment.
   const [previewMs, setPreviewMs] = useState<number | null>(null)
@@ -123,10 +124,12 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
   const [exporting, setExporting] = useState(false)
   const desktop = useIsDesktop()
 
+  const focused = slideId !== null
+  // With no slide focused, the slide-level handlers below fall back to slide 1, but nothing on screen reaches them.
   const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
   const slideIndex = doc.slides.indexOf(slide)
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
-  const adjusting = selection.kind === 'photo' && selection.adjusting
+  const adjusting = selection.kind === 'crop'
   const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
   const notice = problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null
   useEffect(() => {
@@ -136,10 +139,11 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
   }, [problem])
 
   const dispatch = (...ops: Op[]) => sync.dispatch(ops)
-  const selectSlide = (id: string) => {
+  const selectSlide = (id: string | null) => {
     setSlideId(id)
     setPreviewMs(null)
     setSelection(NONE)
+    if (id === null) setSheet(null)
   }
 
   function addSlide() {
@@ -191,10 +195,21 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       if (showKeys) return setShowKeys(false)
       if (previewMs !== null && !capturing) return setPreviewMs(null)
       if (sheet) return setSheet(null)
-      return setSelection(NONE)
+      return selection.kind === 'none' ? selectSlide(null) : setSelection(NONE)
     }
     if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || scriptView) return
     const mod = e.metaKey || e.ctrlKey
+    if (!focused) {
+      if (e.key === 'PageDown' || e.key === 'PageUp') {
+        e.preventDefault()
+        selectSlide(doc.slides[e.key === 'PageDown' ? 0 : doc.slides.length - 1].id)
+      } else if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+      } else if (e.key === '?') setShowKeys((v) => !v)
+      return
+    }
     const nudge = e.shiftKey ? 0.05 : 0.005
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault()
@@ -244,7 +259,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
-      onAdjust={() => setSelection({ kind: 'photo', adjusting: !adjusting })}
+      onAdjust={() => setSelection(adjusting ? NONE : { kind: 'crop' })}
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
       onSelect={setSelection}
@@ -263,9 +278,9 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       onSave={saveMoment}
     />
   )
-  const adjustPhoto = () => setSelection({ kind: 'photo', adjusting: !adjusting })
+  const adjustPhoto = () => setSelection(adjusting ? NONE : { kind: 'crop' })
   // Only a photo cut from the video has a moment to move, so only it gets the frame timeline.
-  const fromVideo = slide.photo.timeMs !== null
+  const fromVideo = focused && slide.photo.timeMs !== null
 
   return (
     <div className={SHELL}>
@@ -297,6 +312,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
               {desktop && (
                 <div className="flex justify-center pt-4">
                   <CanvasTools
+                    disabled={!focused}
                     adjusting={adjusting}
                     onText={() => addLayer(defaultTextLayer())}
                     onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
@@ -307,11 +323,11 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
               )}
               <Workspace
                 doc={doc}
-                current={slide.id}
+                current={focused ? slide.id : null}
                 showZoom={desktop || !sheet}
                 touch={!desktop}
                 onPick={selectSlide}
-                onBackground={() => setSelection(NONE)}
+                onBackground={() => selectSlide(null)}
                 onAdd={addSlide}
                 onDuplicate={duplicateSlide}
                 onRemove={removeSlide}
@@ -349,17 +365,18 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
             </p>
           )}
         </section>
-        {desktop && <aside className="w-80 shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
+        {desktop && focused && <aside className="w-80 shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
       </div>
       {!desktop && !scriptView && (
         <PhoneDock
           sheet={sheet}
+          disabled={!focused}
           frame={fromVideo}
           onSheet={(next) => setSheet((v) => (v === next ? null : next))}
-          photo={selection.kind === 'photo'}
+          photo={!layer}
           onText={() => (addLayer(defaultTextLayer()), setSheet('edit'))}
           onShape={(shape) => (addLayer(shapeLayer(shape, doc.aspect)), setSheet('edit'))}
-          onPhoto={() => (selection.kind !== 'photo' && setSelection({ kind: 'photo', adjusting: false }), setSheet('edit'))}
+          onPhoto={() => (layer && setSelection(NONE), setSheet('edit'))}
         >
           {sheet === 'frame' && fromVideo ? timeline : sheet === 'edit' ? inspector : null}
         </PhoneDock>
@@ -376,6 +393,9 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
 type DockProps = {
   sheet: 'frame' | 'edit' | null
   onSheet: (s: 'frame' | 'edit') => void
+  /** No slide is focused, so no tool has a slide to act on. */
+  disabled: boolean
+  /** The Edit sheet shows the slide panel rather than a layer's. */
   photo: boolean
   frame: boolean
   onText: () => void
@@ -385,8 +405,8 @@ type DockProps = {
 }
 
 /** Phones get every tool: a bar along the bottom, and a sheet above it for the frame timeline or the inspector. */
-function PhoneDock({ sheet, onSheet, photo, frame, onText, onShape, onPhoto, children }: DockProps) {
-  const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-xs font-medium text-zinc-700 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
+function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, onPhoto, children }: DockProps) {
+  const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-xs font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div className="border-t border-zinc-100 bg-white">
       {children && (
@@ -395,7 +415,7 @@ function PhoneDock({ sheet, onSheet, photo, frame, onText, onShape, onPhoto, chi
           {children}
         </section>
       )}
-      <div role="toolbar" aria-label="Tools" className="flex gap-1 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+      <fieldset disabled={disabled} role="toolbar" aria-label="Tools" className="flex min-w-0 gap-1 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
         <button type="button" onClick={onText} className={tool}>
           Text
         </button>
@@ -413,29 +433,31 @@ function PhoneDock({ sheet, onSheet, photo, frame, onText, onShape, onPhoto, chi
             Frame
           </button>
         )}
-        <button type="button" aria-pressed={sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
+        <button type="button" aria-pressed={!photo && sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
           Edit
         </button>
-      </div>
+      </fieldset>
     </div>
   )
 }
 
-function CanvasTools({ adjusting, onText, onShape, onAdjust, onKeys }: { adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }) {
-  const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
+type CanvasToolsProps = { disabled: boolean; adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }
+
+function CanvasTools({ disabled, adjusting, onText, onShape, onAdjust, onKeys }: CanvasToolsProps) {
+  const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 not-disabled:hover:bg-zinc-100 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div role="toolbar" aria-label="Add to slide" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
-      <button type="button" onClick={onText} className={tool} title="Add text (T)">
+      <button type="button" disabled={disabled} onClick={onText} className={tool} title="Add text (T)">
         Text
       </button>
-      <button type="button" onClick={() => onShape('rect')} className={tool}>
+      <button type="button" disabled={disabled} onClick={() => onShape('rect')} className={tool}>
         Box
       </button>
-      <button type="button" onClick={() => onShape('ellipse')} className={tool}>
+      <button type="button" disabled={disabled} onClick={() => onShape('ellipse')} className={tool}>
         Circle
       </button>
       <span className="mx-1 h-5 w-px bg-zinc-200" />
-      <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={tool}>
+      <button type="button" disabled={disabled} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
         Adjust photo
       </button>
       <button type="button" onClick={onKeys} className={tool} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">

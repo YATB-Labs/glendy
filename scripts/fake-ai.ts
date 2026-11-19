@@ -3,7 +3,7 @@
 // the transcript in the request. OpenAI image edits (Remove captions) answer the input photo with the fixture video's burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers image edits: POST /__fake/fail-next-edit makes the next one fail the way a model refusal does, and
-// POST /__fake/edit-delay?ms=N holds each answer N ms so the Photo panel's working state can be seen and cancelled.
+// POST /__fake/edit-delay?ms=N holds each answer N ms so the slide panel's working state can be seen and cancelled.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { spawnSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'

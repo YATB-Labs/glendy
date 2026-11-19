@@ -18,7 +18,8 @@ type View = { zoom: number; cx: number; cy: number }
 
 type WorkspaceProps = {
   doc: CarouselDoc
-  current: string
+  /** The focused slide, drawn editable, or null when the creator clicked off every slide. */
+  current: string | null
   showZoom: boolean
   /** Touch-sized slide header buttons, which need a wider slide to fit beside its label. */
   touch: boolean
@@ -44,19 +45,27 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
     const zoom = clamp(Math.min((size.height - HEADER - 48) / height, (size.width - 48) / SLIDE_W), MIN_ZOOM, MAX_ZOOM)
     return { zoom, cx: slideX(i) + SLIDE_W / 2, cy: height / 2 - HEADER / 2 / zoom }
   }
+  // Pans the current slide into view if any of it is off screen. A slide already on screen stays put.
+  const follow = (v: View): View => {
+    if (index < 0) return v
+    const left = (slideX(index) - v.cx) * v.zoom + size.width / 2
+    return left < 0 || left + SLIDE_W * v.zoom > size.width ? { ...v, cx: slideX(index) + SLIDE_W / 2 } : v
+  }
   const [view, setView] = useState<View | null>(null)
   const [focused, setFocused] = useState(current)
-  const [fitted, setFitted] = useState({ height: 0, aspect: doc.aspect })
-  // Fit on first measure, when the height changes (a phone sheet opens) and when the shape changes.
-  if (size.width > 0 && (size.height !== fitted.height || doc.aspect !== fitted.aspect)) {
-    setFitted({ height: size.height, aspect: doc.aspect })
-    setView(fit(index))
+  const [fitted, setFitted] = useState({ width: 0, height: 0, aspect: doc.aspect })
+  // Fit on first measure, when the shape changes, and on phones when a sheet opens or closes. On desktop the inspector
+  // and the timeline come and go with the focused slide, and the slides stay where they were on screen.
+  if (size.width > 0 && (fitted.width === 0 || doc.aspect !== fitted.aspect || (touch && size.height !== fitted.height))) {
+    setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
+    setView(fit(Math.max(index, 0)))
+  } else if (view && (size.width !== fitted.width || size.height !== fitted.height)) {
+    setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
+    setView(follow({ ...view, cx: view.cx + (size.width - fitted.width) / 2 / view.zoom, cy: view.cy + (size.height - fitted.height) / 2 / view.zoom }))
   }
-  // Picking a slide that is off screen pans it into view. A slide already on screen stays put.
   if (view && focused !== current) {
     setFocused(current)
-    const left = (slideX(index) - view.cx) * view.zoom + size.width / 2
-    if (left < 0 || left + SLIDE_W * view.zoom > size.width) setView({ ...view, cx: slideX(index) + SLIDE_W / 2 })
+    setView(follow(view))
   }
 
   const zoomAt = (v: View, factor: number, px: number, py: number): View => {
@@ -228,7 +237,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
           <MiniButton label="Zoom in" onClick={() => setView(zoomAt(v, 1.25, size.width / 2, size.height / 2))}>
             +
           </MiniButton>
-          <button type="button" onClick={() => setView(fit(index))} className="h-11 rounded-full px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 lg:h-7">
+          <button type="button" onClick={() => setView(fit(Math.max(index, 0)))} className="h-11 rounded-full px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 lg:h-7">
             Fit
           </button>
         </div>
@@ -291,7 +300,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
   const { conversionId, videoUrl } = useSource()
   const selected = selection.kind === 'layer' ? selection.id : null
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
-  const adjusting = selection.kind === 'photo' && selection.adjusting
+  const adjusting = selection.kind === 'crop'
   const height = width / ASPECT_RATIO[aspect]
   const [drag, setDrag] = useState<Drag | null>(null)
   const [moved, setMoved] = useState<{ id: string; geometry: Geometry } | null>(null)
@@ -370,7 +379,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
   return (
     <div
       data-canvas
-      className={`relative shadow-soft select-none ${adjusting ? 'cursor-grab ring-2 ring-brand-500' : selection.kind === 'photo' ? 'ring-2 ring-brand-500' : 'ring-2 ring-brand-500/25'}`}
+      className={`relative shadow-soft ring-2 ring-brand-500 select-none ${adjusting ? 'cursor-grab' : ''}`}
       style={{ width, height, borderRadius: 12, overflow: 'hidden' }}
       onPointerDown={(e) => {
         finishTyping()
@@ -392,7 +401,8 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
       onPointerUp={(e) => {
         if (drag) return endDrag()
         if (pan && cropPreview) onCrop(cropPreview)
-        else if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind !== 'photo') onSelect({ kind: 'photo', adjusting: false })
+        // A tap on the slide off any layer goes back to the slide itself.
+        else if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind === 'layer') onSelect({ kind: 'none' })
         tap.current = null
         setPan(null)
         setCropPreview(null)

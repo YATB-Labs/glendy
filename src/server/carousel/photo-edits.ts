@@ -1,4 +1,4 @@
-// Remove captions (docs/design/carousel-editor.md, "The Photo panel: Remove captions"): a photo_edit row per request,
+// Remove captions (docs/design/carousel-editor.md, "The slide panel: Remove captions"): a photo_edit row per request,
 // run by the PHOTO_EDIT Workflow. The result is a new carousel_photo from the slide's original frame, put on the slide
 // only if the slide still shows the photo it was asked for.
 import { env } from 'cloudflare:workers'
@@ -132,7 +132,7 @@ type PhotoRef = { photoId: string; timeMs: number | null }
 const NEWEST_ROW = sql`rowid desc`
 
 /**
- * What the Photo panel shows for a slide: its original frame, the newest No captions version of that frame, and the
+ * What the slide panel shows for a slide: its original frame, the newest No captions version of that frame, and the
  * newest edit asked for on it, so a reload resumes "Removing captions…" or shows the failure.
  */
 export async function getPhotoVersions(

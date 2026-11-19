@@ -1,5 +1,5 @@
-// The inspector (docs/design/carousel-editor.md, "Layout", "The layer panel", "The Photo panel"): the slide panel with
-// nothing selected, the layer panel for a layer, the Photo panel for the photo, and the slide's layer list under each.
+// The inspector (docs/design/carousel-editor.md, "Layout", "The layer panel", "The slide panel: Remove captions"): the
+// slide panel, with everything for the slide and its photo, or the layer panel for a layer, and the layer list under each.
 // Every control keeps its value local while it moves and sends one op when it settles.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
@@ -186,7 +186,7 @@ type InspectorProps = {
   onRemove: () => void
   onSelect: (selection: Selection) => void
   canRemove: boolean
-  /** More cards for the Photo panel, such as Remove captions. */
+  /** More cards for the slide's photo, such as Remove captions. */
   photoTools?: ReactNode
 }
 
@@ -194,10 +194,9 @@ export function Inspector(props: InspectorProps) {
   const { slide, index, selection, onSelect } = props
   const selected = selection.kind === 'layer' ? selection.id : null
   const layer = slide.layers.find((l) => l.id === selected)
-  const photo = selection.kind === 'photo'
   return (
     <div aria-label="Inspector" role="region">
-      {layer ? <LayerPanel {...props} layer={layer} /> : photo ? <PhotoPanel {...props} adjusting={selection.adjusting} /> : <SlidePanel {...props} />}
+      {layer ? <LayerPanel {...props} layer={layer} /> : <SlidePanel {...props} adjusting={selection.kind === 'crop'} />}
       <section aria-labelledby="layers-heading" className="mt-6">
         <h3 id="layers-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
           Layers on slide {index + 1}
@@ -206,8 +205,8 @@ export function Inspector(props: InspectorProps) {
           <li>
             <button
               type="button"
-              aria-current={photo ? 'true' : undefined}
-              onClick={() => !photo && onSelect({ kind: 'photo', adjusting: false })}
+              aria-current={layer ? undefined : 'true'}
+              onClick={() => layer && onSelect({ kind: 'none' })}
               className="w-full truncate rounded-xl px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
             >
               Photo{slide.photo.timeMs !== null && ` · ${duration(slide.photo.timeMs)}`}
@@ -235,33 +234,20 @@ function ZoomPhoto({ slide, onCrop }: Pick<InspectorProps, 'slide' | 'onCrop'>) 
   return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={slide.photo.crop.zoom} onCommit={(zoom) => onCrop({ ...slide.photo.crop, zoom })} />
 }
 
-function SlidePanel({ slide, index, onCrop, onDuplicate, onRemove, canRemove }: InspectorProps) {
+function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, onRemove, canRemove, photoTools }: InspectorProps & { adjusting: boolean }) {
   return (
     <>
       <h2 className="font-semibold">Slide {index + 1}</h2>
-      <div className="mt-5">
-        <ZoomPhoto slide={slide} onCrop={onCrop} />
-      </div>
-      <div className="mt-5 flex gap-2">
+      <p className="mt-1 text-sm text-zinc-600">{slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
+          Adjust photo
+        </button>
         <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
           Duplicate slide
         </button>
         <button type="button" onClick={onRemove} disabled={!canRemove} className={buttonClass('secondary', 'sm')}>
           Delete slide
-        </button>
-      </div>
-    </>
-  )
-}
-
-function PhotoPanel({ slide, adjusting, onAdjust, onCrop, photoTools }: InspectorProps & { adjusting: boolean }) {
-  return (
-    <>
-      <h2 className="font-semibold">Photo</h2>
-      <p className="mt-1 text-sm text-zinc-600">{slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
-          Adjust photo
         </button>
       </div>
       {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}

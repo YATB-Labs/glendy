@@ -1,5 +1,5 @@
 // Model calls for video to carousel, through Cloudflare AI Gateway with TanStack AI (docs/design/carousel-editor.md,
-// "How the draft is written" and "The Photo panel"). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
+// "How the draft is written" and "The slide panel: Remove captions"). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
 import { chat } from '@tanstack/ai'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'

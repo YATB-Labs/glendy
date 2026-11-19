@@ -1,4 +1,4 @@
-// PhotoEditWorkflow (docs/design/carousel-editor.md, "The Photo panel: Remove captions"): one image-model call on the
+// PhotoEditWorkflow (docs/design/carousel-editor.md, "The slide panel: Remove captions"): one image-model call on the
 // slide's original frame, the result stored as a new photo, then put on the slide if the slide still shows the photo
 // the creator asked about. No agent and no check step.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'

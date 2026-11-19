@@ -26,8 +26,8 @@ export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min
 /** Rounds a stored fraction to 4 decimals: about 0.1 px at 1080 wide. */
 export const round = (n: number) => Math.round(n * 1e4) / 1e4
 
-/** What the canvas and the inspector act on: nothing, a layer (maybe being typed in), or the photo (maybe in crop mode). */
-export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'photo'; adjusting: boolean }
+/** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or its photo in crop mode. */
+export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'crop' }
 
 export const NONE: Selection = { kind: 'none' }
 export const layerSelection = (id: string): Selection => ({ kind: 'layer', id, editing: false })

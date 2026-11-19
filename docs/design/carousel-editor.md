@@ -5,7 +5,7 @@ Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video:
 Every edit is a typed operation on one document. The editor, a future MCP server and Glendy's built-in agent all send the same operations. So when agentic editing arrives later, an agent can do anything a person can, and a person can undo anything an agent did.
 
 - Design canvas: [Glendy carousel editor](https://claude.ai/artifact/1FQ2ijP162DediygLCYgi1), the editor at desktop and 390px phone sizes.
-- Design canvas: [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP), the Photo panel with Remove captions (screens F1 to F6) and the directions it replaced.
+- Design canvas: [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP), Remove captions in the panel (screens F1 to F6) and the directions it replaced.
 
 ## Scope
 
@@ -134,11 +134,11 @@ The editor fills the window below the app bar, and the page never scrolls.
 
 - **Top bar.** Back link, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo, the slide shape as a pill segmented control, the **Script** toggle, and **Export** as the one primary button.
 - **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
-- **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a soft `brand-500` ring and is the one whose layers are live. Its header carries Move left, Move right, Duplicate and Delete. Clicking any other slide makes it current. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
+- **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. Its header carries Move left, Move right, Duplicate and Delete. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
 - **Your video, floating over the canvas.** The source video with its own controls, as a reference while the creator edits. Playing it never changes a slide. It opens at the top left on desktop and as a "Your video" pill at the bottom left on phones, and its – button folds it into the pill.
 - **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
-- **Inspector, right.** With nothing selected it shows the **slide panel**: photo zoom, Duplicate and Delete. With a layer selected it shows the **layer panel**, and with the photo selected the **Photo panel** (both below). Both end with the slide's layer list, front to back, with the photo at the bottom.
+- **Inspector, right, only while a slide is current.** It shows the **slide panel**: the photo's moment, Adjust photo, Duplicate and Delete, Remove captions (below), and photo zoom. With a layer selected it shows the **layer panel** (below) instead. Both end with the slide's layer list, front to back, with the photo at the bottom.
 
 ### Pick a frame: the timeline
 
@@ -154,19 +154,19 @@ Thomas asked for a per-slide scrubber with the transcript alongside. Glendy show
 
 The handle is a real `role="slider"` with `aria-valuetext` set to the time and the line, for example "0:08: One. Ship before you feel ready."
 
-### The Photo panel: Remove captions
+### The slide panel: Remove captions
 
 Many creators burn captions into their videos, so a photo can carry the video's own subtitles under the slide's text. **Remove captions** erases them from one slide's photo. It never runs on its own: some creators want those captions, a podcast clip for example. Screens F1 to F6 on the [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP) canvas show every state.
 
-- **Where.** Selecting the photo (a click on the slide where no layer is, or the Photo row in the layer list) opens the Photo panel: "From your video at 1:10", and one card, "Captions in the photo?", with **Remove captions**. On phones the Photo tool opens the same panel as a sheet, with **Adjust photo** for crop mode beside it.
+- **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Photo row in the layer list, goes back to it from a layer. On phones the Photo tool opens the same panel as a sheet.
 - **Working.** The slide shimmers with "Removing captions…" and the panel says "About 20 seconds" with **Cancel**. The creator keeps editing, or leaves: the job runs on the server and swaps in the clean photo when it is done.
 - **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `slide.setPhoto`, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
-- **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the Photo panel offers Remove captions again. Nothing runs or costs money until they press it.
+- **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the slide panel offers Remove captions again. Nothing runs or costs money until they press it.
 
 **How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use TanStack AI: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
 
-The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the Photo panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
+The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the slide panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
 
 ### The layer panel
 
@@ -185,7 +185,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 - **Pan.** Scroll with a mouse wheel or trackpad, or drag the background. On a slide, a drag that starts off any layer also pans. On a phone, drag with one finger.
 - **Zoom.** ⌘ or Ctrl and scroll, a trackpad pinch, or a two-finger pinch on a phone, from 15% to 400%, centered on the pointer or between the fingers. The zoom pill does the same in steps of 25%.
 - **Follow.** Picking a slide that is off screen (with Page Down, for example) pans it into view. A slide already on screen stays where it is, so the canvas never jumps under the pointer.
-- Click selects. Drag moves. A right-edge handle sets a text box's width, so the text rewraps. A corner handle scales a text layer (box and font size together) or a shape.
+- Click selects: a slide, then a layer on it. Drag moves. A right-edge handle sets a text box's width, so the text rewraps. A corner handle scales a text layer (box and font size together) or a shape.
 - A click or tap on text that is already selected, a double-click, or Enter edits the text in place. Esc or a click outside commits it as one `layer.update`.
 - **Adjust photo** puts the slide in crop mode with a `brand-500` ring and the hint "Drag to move the photo. Zoom in the panel." Dragging pans `crop.cx` and `crop.cy`. The zoom slider sets `crop.zoom` from 1 to 3. The photo always covers the slide, so no gaps appear.
 - **Snapping guides:** while a layer moves, its left edge, center and right edge snap to the slide's center line and to a 6% safe margin, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Layer-to-layer snapping and equal spacing come later.
@@ -221,7 +221,7 @@ Phones get the whole editor, on the same infinite canvas.
 
 - **Top bar** in two rows: back, title, Undo, Redo and Export on the first, then the slide shape and Script.
 - **The canvas** fills the rest of the screen and opens with the current slide fitted to the width (about 340px at 390px). One finger pans and two fingers pinch to zoom, so the creator can zoom into a text box to place it exactly.
-- **A tool bar along the bottom:** Text, Box, Circle, Photo (the Photo panel and crop mode), Frame and Edit. Text, Box and Circle add a layer and open the Edit sheet.
+- **A tool bar along the bottom:** Text, Box, Circle, Photo (the slide panel), Frame and Edit. Text, Box and Circle add a layer and open the Edit sheet. With no slide current, the tools are disabled until a tap on a slide.
 - **Sheets.** Frame and Edit open a sheet above the tool bar, up to 38% of the screen. Frame holds the timeline. Edit holds the inspector: the layer panel when a layer is selected, the slide panel otherwise. While a sheet is open, the canvas refits to the space above it, so the slide being edited stays in view. Tapping the same tool again closes the sheet.
 - Every gesture is touch-sized: the slide header buttons, the resize handles and the timeline handle. Shortcuts and the `?` button are hidden.
 
@@ -474,7 +474,7 @@ Photos sit under the conversion because every carousel of that conversion can us
 On 2026-11-16 an Instagram Reel from @youraveragetechbro, 2:56 long with 60 transcript lines, went through Phase 1 in local dev and opened in an early version of the editor. Three things it showed shaped the design:
 
 1. **The timeline must window long videos.** At 2:56 with 60 lines, every transcript block is a few pixels wide and shows no words. On a phone the whole track reads as one blank pill. The fix is the 30-second window with an overview bar, in "Pick a frame".
-2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. Text in the lower third lands on them. **Adjust photo** zoom can crop a caption band out, and **Remove captions** erases them on request (see "The Photo panel").
+2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. Text in the lower third lands on them. **Adjust photo** zoom can crop a caption band out, and **Remove captions** erases them on request (see "The slide panel: Remove captions").
 3. **Whisper lines are fragments, not slide lines.** One line ends mid-thought ("…which sounds crazy, but by following"). The model has to merge and rewrite lines into short slide text.
 
 ## Design language
@@ -516,7 +516,7 @@ Yorby's `ugc-studio` carousel editor is the closest prior work. Glendy keeps thr
 4. The `CAROUSEL` Workflow and `generateCarousel`, plus the fifth progress step.
 5. The editor on real data at `/carousels/$conversionId/$carouselId`.
 6. Export: the render route, `exportCarousel` and the Export sheet.
-7. Remove captions: `photo_edit`, the `PHOTO_EDIT` Workflow and the Photo panel.
+7. Remove captions: `photo_edit`, the `PHOTO_EDIT` Workflow and its card in the slide panel.
 8. Later: MCP adapters, then agentic editing and "Ask Glendy".
 
 ## Decisions
@@ -533,7 +533,7 @@ Thomas answered two rounds of questions on 2026-11-16 and more on 2026-11-18. Wh
 8. **Slides show stored photos.** A frame is cut when the draft is generated and when the creator presses Use this moment. Dragging the timeline only previews. (On 2026-11-16 frames were cut only at export. Thomas reversed that on 2026-11-18, so the slide points at the image it renders.)
 9. **Phones get full editing,** on a Canva-style infinite canvas that desktop shares.
 10. **Text is free-form.** A slide has any number of text boxes, each with its own position and style. The draft's model output is a list of texts per slide, not a headline and a body, and layers have no `role`.
-11. **Remove captions is one option, never automatic,** in the Photo panel (direction A on the canvas). It is one call to `openai/gpt-image-2.6-flare` through AI Gateway's catalog (`env.AI.run`), run in the background, with no agent. TanStack AI covers the draft, not this call (see "How it runs").
+11. **Remove captions is one option, never automatic,** in the slide panel (direction A on the canvas). It is one call to `openai/gpt-image-2.6-flare` through AI Gateway's catalog (`env.AI.run`), run in the background, with no agent. TanStack AI covers the draft, not this call (see "How it runs").
 12. **A new moment shows its frame as it is.** After Remove captions, moving the slide to another moment does not re-run it. The creator presses Remove captions again if they want.
 13. **The first prompt is bare bones:** "Convert this video into a carousel", plus how to read the inputs. No rules on slide count, hooks, calls to action or text length. The model picks the slide count within the document's 1 to 20. A creator's own instructions make it more opinionated later.
 

@@ -178,7 +178,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const inspector = page.getByRole('region', { name: 'Inspector' })
   const panel = inspector.getByRole('region', { name: 'Remove captions' })
   const openPhoto = () => inspector.getByRole('button', { name: /^Photo/ }).click()
-  /** The Photo panel at 1280 and, through the phone's Photo tool, at 390. */
+  /** The slide panel at 1280 and, through the phone's Photo tool, at 390. */
   const photoShots = async (name: string) => {
     const dir = process.env.VERIFY_SHOTS
     if (!dir) return
@@ -199,7 +199,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await openPhoto()
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   expectEqual(
-    'selecting the photo opens the Photo panel: its moment, and the Captions in the photo? card with Remove captions',
+    'the slide panel shows the photo\'s moment and the Captions in the photo? card with Remove captions',
     `${await inspector.getByText('From your video at').textContent()} ${await panel.getByRole('button', { name: 'Remove captions' }).count()}`,
     `From your video at ${clock(slide.photo.timeMs ?? 0)} 1`,
   )
@@ -230,7 +230,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await page.locator('[data-canvas]').waitFor()
   await openPhoto()
   await panel.getByText('Removing captions…').waitFor()
-  ok('after a reload the Photo panel picks the working edit back up from getPhotoVersions')
+  ok('after a reload the slide panel picks the working edit back up from getPhotoVersions')
   const toast = page.getByRole('status').filter({ hasText: 'Captions removed from slide 1' })
   await toast.waitFor({ timeout: 60_000 })
   const done = newestEdit(slide.id)

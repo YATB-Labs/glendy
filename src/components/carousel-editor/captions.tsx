@@ -1,4 +1,4 @@
-// Remove captions (docs/design/carousel-editor.md, "The Photo panel: Remove captions"). The edit runs on the server;
+// Remove captions (docs/design/carousel-editor.md, "The slide panel: Remove captions"). The edit runs on the server;
 // the editor tracks the newest edit per slide, polls the working ones, and when one is applied reads the carousel
 // again so the clean photo shows without a reload.
 import { useEffect, useEffectEvent, useState } from 'react'
@@ -127,7 +127,7 @@ const versionLabel = (versions: Versions, photoId: string) => (photoId === versi
 
 type CaptionToolsProps = { edits: PhotoEdits; slide: Slide; slides: Slide[]; aspect: Aspect; dispatch: (op: Op) => void }
 
-/** The Photo panel's Remove captions card, in whichever state the slide's newest edit is. */
+/** The slide panel's Remove captions card, in whichever state the slide's newest edit is. */
 export function CaptionTools({ edits, slide, slides, aspect, dispatch }: CaptionToolsProps) {
   const { conversionId } = useSource()
   const [bulk, setBulk] = useState<string | null>(null)
