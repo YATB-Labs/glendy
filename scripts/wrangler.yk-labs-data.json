@@ -4,8 +4,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "glendy",
-      "database_id": "70f505f3-2354-4768-8160-69ad2186d47c",
+      "database_name": "glendy-return",
+      "database_id": "827d9b0d-b2e8-4fb8-a336-babef9f20384",
       "migrations_dir": "../drizzle"
     }
   ],
