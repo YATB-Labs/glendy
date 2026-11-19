@@ -9,7 +9,7 @@ The Glendy mascot is the favicon, home-screen icon, social card, and in-app logo
 - `npm run brand:assets` draws the favicons, `favicon.ico`, the touch and Android icons, and the 1200x630 `public/og-image.png` from the mascot geometry and `siteConfig`. It first checks the geometry against the source art `public/brand/glendy-1024.png` (body and face IoU) and stops if the trace drifted.
 - The name. The brand is lowercase "glendy", from `siteConfig.name` in `src/lib/site.ts`. It is the `<title>`, `og:site_name`, the wordmark, the manifest `name`, and the OTP email sender. ESLint rejects "Glendy" in strings and JSX under `src/`, and `src/lib/site.test.ts` keeps the manifest in step.
 - The mascot logo on the landing, auth, onboarding, and `/analytics` pages, with a hover wiggle that stops under reduced motion.
-- Mascot moods. It blinks and breathes when idle, thinks on the `/carousels/$id` converting screen (`thinking`: a lump rises along its back and pops out the top), hops when the video is ready (`happy`), and frowns on the failed screen (`error`). Under reduced motion every mood holds a still pose.
+- Mascot moods. It blinks and breathes when idle, thinks on the `/carousels/$id` converting screen (`thinking`: it shapeshifts into a circle, a star, and a rounded rectangle while its eyes look around), hops when the video is ready (`happy`), and frowns on the failed screen (`error`). Under reduced motion every mood holds a still pose.
 - `/dev/mascot`, a dev-only playground with every mood, the blend between moods, sizes, tones, and the trace over the source art. It 404s outside `vite dev`.
 
 ## How to get to it (user POV)
@@ -22,7 +22,7 @@ Open `/` and look at the tab icon, the header logo, and the hero mascot. Share t
 
 ## Driving the mascot
 
-With `vite dev` running, `npm run verify:mascot` opens `/dev/mascot` in headless Chrome. It checks that every mood morphs, that `animated={false}` and reduced motion hold still, and that the error shake plays once. Pass looks like 16 `✓` lines, `✓ no page errors`, and exit 0. `npm run verify:mascot -- <dir>` also records each mood and a mood switch as GIF and mp4 at 25 fps from a fake clock (needs `ffmpeg`). `MASCOT_URL` overrides `http://localhost:3000`.
+With `vite dev` running, `npm run verify:mascot` opens `/dev/mascot` in headless Chrome. It checks that every mood moves, that `animated={false}` and reduced motion hold still, and that the error shake plays once. Pass looks like 16 `✓` lines, `✓ no page errors`, and exit 0. `npm run verify:mascot -- <dir>` also records each mood and a mood switch as GIF and mp4 at 25 fps from a fake clock (needs `ffmpeg`). `MASCOT_URL` overrides `http://localhost:3000`.
 
 ## Gotchas
 

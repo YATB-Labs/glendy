@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANIMATIONS, BLINK_EVERY, BODY, MOODS, bodyPath, poseAt, poseAttrs } from './mascot'
+import { ANIMATIONS, BLINK_EVERY, MOODS, poseAt, poseAttrs } from './mascot'
 
 const commands = (d: string) => d.replace(/[^A-Z]/g, '')
 
@@ -14,7 +14,6 @@ describe('poseAt', () => {
         expect(`${a.body}${a.face}${a.eyes}${a.ry}${a.mouth}`).not.toMatch(/NaN/)
       }
     }
-    expect(rest.body).toBe(bodyPath(BODY))
   })
 
   it('plays the error shake once, then holds a frown', () => {

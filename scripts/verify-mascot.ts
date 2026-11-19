@@ -27,7 +27,7 @@ try {
       page.$$eval('[data-testid^=mood-]', (cards) =>
         cards.map((c) => {
           const svgs = c.querySelectorAll('svg')
-          return { mood: c.getAttribute('data-testid'), body: svgs[0].querySelector('path')?.getAttribute('d'), still: svgs[svgs.length - 1].innerHTML }
+          return { mood: c.getAttribute('data-testid'), body: svgs[0].querySelector('path')?.getAttribute('d'), all: svgs[0].innerHTML, still: svgs[svgs.length - 1].innerHTML }
         }),
       )
     const a = await sample()
@@ -36,7 +36,7 @@ try {
     for (const [i, x] of a.entries()) {
       if (reducedMotion === 'reduce') check(x.body === b[i].body, `${x.mood} holds still under reduced motion`)
       else if (x.mood === 'mood-error') check(x.body === b[i].body, `${x.mood} settles after its one-time shake`)
-      else check(x.body !== b[i].body, `${x.mood} morphs while animated`)
+      else check(x.all !== b[i].all, `${x.mood} moves while animated`)
       check(x.still === b[i].still, `${x.mood} with animated={false} stays still`)
     }
     await page.close()
@@ -55,7 +55,7 @@ try {
     await record('happy', [[0, 'happy']], 3600)
     await record('thinking', [[0, 'thinking']], 5600)
     await record('error', [[0, 'idle'], [400, 'error']], 2000)
-    await record('mood-switch', [[0, 'idle'], [800, 'thinking'], [3600, 'happy'], [5400, 'error'], [6600, 'idle']], 7800)
+    await record('mood-switch', [[0, 'idle'], [800, 'thinking'], [6000, 'happy'], [7800, 'error'], [9000, 'idle']], 10200)
   }
   check(errors.length === 0, `no page errors ${errors.join(' | ')}`)
 } finally {

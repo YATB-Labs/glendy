@@ -7,7 +7,7 @@ export type Point = readonly [x: number, y: number]
 
 /** Everything that can change about the mascot in one frame. */
 export type Pose = {
-  /** Closed Catmull-Rom anchors of the outline. Always BODY.length points, so any two poses morph. */
+  /** Closed Catmull-Rom anchors of the outline, one per ray. Every pose has the same count, so any two poses morph. */
   body: readonly Point[]
   /** Offset of the whole face, so it rides along when the body squashes. */
   face: Point
@@ -33,8 +33,40 @@ export const MOUTH = { from: [60.85, 47.57] as Point, to: [67.02, 44.55] as Poin
 // Squash and lean pivot on the bottom middle, so the bean stays planted.
 const GROUND: Point = [50, 84.3]
 const HEIGHT = 66
-const CENTER: Point = [50, 52]
 const FACE: Point = [61, 42]
+
+// Every shape is a distance from CENTER along the same RAYS, so morphing only moves points in and out and nothing twists.
+// 30 rays, starting straight up, put a five-point star's tips and valleys exactly on rays.
+const CENTER: Point = [50, 52]
+const RAYS = Array.from({ length: 30 }, (_, i) => -Math.PI / 2 - (i * 2 * Math.PI) / 30)
+
+/** A point on the closed Catmull-Rom spline through `points`, `t` of the way along segment `i`. */
+function splineAt(points: readonly Point[], i: number, t: number): Point {
+  const at = (k: number) => points[(k + points.length) % points.length]
+  const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)]
+  const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
+  const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
+  const u = 1 - t
+  const b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+  return [b[0] * p1[0] + b[1] * c1[0] + b[2] * c2[0] + b[3] * p2[0], b[0] * p1[1] + b[1] * c1[1] + b[2] * c2[1] + b[3] * p2[1]]
+}
+
+const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+const traced = BODY.flatMap((_, i) => Array.from({ length: 40 }, (_, k) => splineAt(BODY, i, k / 40)))
+const polar = ([x, y]: Point) => ({ a: Math.atan2(y - CENTER[1], x - CENTER[0]), r: Math.hypot(x - CENTER[0], y - CENTER[1]) })
+
+/** Distance from CENTER to the edge along each ray, per shape. The bean is the traced art. */
+const SHAPES = {
+  bean: RAYS.map((ray) => traced.map(polar).reduce((best, p) => (angleGap(p.a, ray) < angleGap(best.a, ray) ? p : best)).r),
+  circle: RAYS.map(() => 31),
+  star: RAYS.map((ray) => {
+    const [tip, valley, spread] = [42, 26, Math.PI / 5]
+    const off = (((ray + Math.PI / 2) % (2 * spread)) + 2 * spread) % (2 * spread)
+    const f = Math.min(off, 2 * spread - off)
+    return (tip * valley * Math.sin(spread)) / (tip * Math.sin(f) + valley * Math.sin(spread - f))
+  }),
+  rect: RAYS.map((ray) => (Math.abs(Math.cos(ray) / 36) ** 5 + Math.abs(Math.sin(ray) / 28) ** 5) ** (-1 / 5)),
+}
 
 /** The knobs a pose is built from. Keyframes set some of them and inherit the rest from REST. */
 type Knobs = {
@@ -45,38 +77,36 @@ type Knobs = {
   lean: number
   /** Hop height. */
   lift: number
-  /** A lump pushed out of the outline, `bump` high, centered at angle `bumpAt` (radians, screen coordinates). */
-  bump: number
-  bumpAt: number
+  /** How far the outline has turned into each shape, 0..1. Whatever is left over is the bean. */
+  circle: number
+  star: number
+  rect: number
   look: Point
   open: number
   smile: number
 }
 type KnobSpec = Partial<Knobs>
-const REST: Knobs = { sx: 1, sy: 1, lean: 0, lift: 0, bump: 0, bumpAt: 0, look: [0, 0], open: 1, smile: 1 }
-const BUMP_WIDTH = 0.45
+const REST: Knobs = { sx: 1, sy: 1, lean: 0, lift: 0, circle: 0, star: 0, rect: 0, look: [0, 0], open: 1, smile: 1 }
 
 export function pose(spec: KnobSpec = {}): Pose {
-  const { sx, sy, lean, lift, bump, bumpAt, look, open, smile } = { ...REST, ...spec }
+  const { sx, sy, lean, lift, circle, star, rect, look, open, smile } = { ...REST, ...spec }
   const move = ([x, y]: Point): Point => [
     GROUND[0] + (x - GROUND[0]) * sx + (lean * (GROUND[1] - y)) / HEIGHT,
     GROUND[1] + (y - GROUND[1]) * sy - lift,
   ]
-  const swell = ([x, y]: Point): Point => {
-    const a = Math.atan2(y - CENTER[1], x - CENTER[0])
-    const off = Math.atan2(Math.sin(a - bumpAt), Math.cos(a - bumpAt))
-    const r = bump * Math.exp(-(off * off) / (2 * BUMP_WIDTH * BUMP_WIDTH))
-    return [x + Math.cos(a) * r, y + Math.sin(a) * r]
-  }
+  const bean = 1 - circle - star - rect
+  const body = RAYS.map((ray, i): Point => {
+    const r = bean * SHAPES.bean[i] + circle * SHAPES.circle[i] + star * SHAPES.star[i] + rect * SHAPES.rect[i]
+    return move([CENTER[0] + r * Math.cos(ray), CENTER[1] + r * Math.sin(ray)])
+  })
   const face = move(FACE)
-  return { body: BODY.map((p) => move(swell(p))), face: [face[0] - FACE[0], face[1] - FACE[1]], look, open, smile }
+  return { body, face: [face[0] - FACE[0], face[1] - FACE[1]], look, open, smile }
 }
 
 type Animation = { still: Pose; ms: number; loop: boolean; frames: ReadonlyArray<readonly [at: number, spec: KnobSpec]> }
 
-const deg = (d: number) => (d * Math.PI) / 180
 const happy = { smile: 1.9 }
-const hmm = { smile: 0.3 }
+const hmm = { smile: 0.4 }
 const sad = { smile: -0.9, open: 0.85, look: [0, 0.5] as Point, sy: 0.97 }
 
 /** How each mood holds still (`still`) and moves: keyframes at 0..1 of `ms`, looping or played once. */
@@ -87,18 +117,21 @@ export const ANIMATIONS: Record<Mood, Animation> = {
     loop: true,
     frames: [[0, {}], [0.5, { sx: 0.99, sy: 1.025 }], [1, {}]],
   },
-  // An idea bubbles up: a lump rises along the back while the eyes follow it, then it pops out the top as a little "aha".
+  // Turning an idea over: the bean shapeshifts into a circle, a star, and a rounded rectangle while its eyes look around.
   thinking: {
     still: pose({ ...hmm, look: [0.9, -1.1] }),
-    ms: 2800,
+    ms: 5200,
     loop: true,
     frames: [
-      [0, { ...hmm, bumpAt: deg(110) }],
-      [0.15, { ...hmm, bump: 6, bumpAt: deg(150), look: [-1.5, 0.7] }],
-      [0.6, { ...hmm, bump: 6, bumpAt: deg(295), look: [0.8, -1.6] }],
-      [0.7, { sx: 0.95, sy: 1.1, lift: 3, bumpAt: deg(300), open: 1.25, smile: 1.8, look: [0.4, -1] }],
-      [0.82, { sx: 1.04, sy: 0.96, smile: 1.3, bumpAt: deg(110) }],
-      [1, { ...hmm, bumpAt: deg(110) }],
+      [0, {}],
+      [0.1, { ...hmm, circle: 1, look: [-1.4, -0.6] }],
+      [0.24, { ...hmm, circle: 1, look: [1.4, -0.9] }],
+      [0.34, { ...hmm, star: 1, look: [1.2, 0.8] }],
+      [0.48, { ...hmm, star: 1, look: [-1.4, 0.5] }],
+      [0.58, { ...hmm, rect: 1, look: [-0.5, -1.4] }],
+      [0.72, { ...hmm, rect: 1, look: [1.4, 0] }],
+      [0.84, { look: [0.3, -0.4] }],
+      [1, {}],
     ],
   },
   happy: {
@@ -145,8 +178,9 @@ function mixKnobs(a: Knobs, b: Knobs, t: number): Knobs {
     sy: mix(a.sy, b.sy, t),
     lean: mix(a.lean, b.lean, t),
     lift: mix(a.lift, b.lift, t),
-    bump: mix(a.bump, b.bump, t),
-    bumpAt: mix(a.bumpAt, b.bumpAt, t),
+    circle: mix(a.circle, b.circle, t),
+    star: mix(a.star, b.star, t),
+    rect: mix(a.rect, b.rect, t),
     look: mixPoint(a.look, b.look, t),
     open: mix(a.open, b.open, t),
     smile: mix(a.smile, b.smile, t),
@@ -170,7 +204,6 @@ export function poseAt(mood: Mood, ms: number, blinkAt = 0): Pose {
   const next = Math.max(1, list.findIndex(([at]) => at >= t))
   const [aAt, a] = list[next - 1]
   const [bAt, b] = list[next]
-  // Mixing knobs rather than points lets a lump travel along the outline instead of fading between spots.
   const frame = pose(mixKnobs({ ...REST, ...a }, { ...REST, ...b }, ease((t - aAt) / (bAt - aAt))))
   const blink = (ms + blinkAt) % BLINK_EVERY
   return blink < BLINK_MS ? { ...frame, open: frame.open * (1 - 0.92 * Math.sin((Math.PI * blink) / BLINK_MS)) } : frame
