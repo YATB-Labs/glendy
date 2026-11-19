@@ -13,7 +13,6 @@ import { Inspector } from './inspector'
 import { Pending } from './pending'
 import { ScriptView, ShortcutSheet } from './script-view'
 import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
-import { SourcePlayer } from './source-player'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
 import { siteConfig } from '#/lib/site'
@@ -351,7 +350,6 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
                   <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
                 </div>
               )}
-              <SourcePlayer compact={!desktop} />
               {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
             </>
           )}

@@ -9,6 +9,7 @@ import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { copyCarousel, removeCarousel } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
+import { SourceVideo } from './source-video'
 
 /** Below md the app bar is a top strip, so the editor covers it and keeps its own back link. */
 export const SHELL = 'flex h-dvh flex-col overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20'
@@ -71,26 +72,27 @@ type EditControlsProps = {
   onExport: () => void
 }
 
-/** A draft's header controls: save state, undo and redo, the slide shape, Script and Export. */
+/** A draft's header controls: save state, undo and redo, your video, the slide shape, Script and Export. */
 export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, scriptView, onScriptView, onExport }: EditControlsProps) {
   return (
     <>
       <span role="status" className="hidden text-xs whitespace-nowrap text-zinc-500 sm:inline">
         {SAVE_COPY[save]}
       </span>
-      <button type="button" aria-label="Undo" onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} max-sm:px-3 sm:ml-auto`} title="Undo (⌘Z)">
-        <span aria-hidden className="sm:hidden">
+      <button type="button" aria-label="Undo" onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} max-xl:px-3 sm:ml-auto`} title="Undo (⌘Z)">
+        <span aria-hidden className="xl:hidden">
           ↶
         </span>
-        <span className="hidden sm:inline">Undo</span>
+        <span className="hidden xl:inline">Undo</span>
       </button>
-      <button type="button" aria-label="Redo" onClick={onRedo} disabled={busy} className={`${buttonClass('secondary', 'sm')} max-sm:px-3`} title="Redo (⇧⌘Z)">
-        <span aria-hidden className="sm:hidden">
+      <button type="button" aria-label="Redo" onClick={onRedo} disabled={busy} className={`${buttonClass('secondary', 'sm')} max-xl:px-3`} title="Redo (⇧⌘Z)">
+        <span aria-hidden className="xl:hidden">
           ↷
         </span>
-        <span className="hidden sm:inline">Redo</span>
+        <span className="hidden xl:inline">Redo</span>
       </button>
       <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
+        <SourceVideo />
         <div role="radiogroup" aria-label="Slide shape" className="flex rounded-full bg-zinc-100 p-1">
           {ASPECTS.map((a) => (
             <button

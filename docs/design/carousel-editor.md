@@ -113,13 +113,13 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ ← Video to carousel   A week in the Bay   Saved      Undo Redo  [4:5|1:1|9:16] Script Export │
+│ ← Video to carousel   A week in the Bay   Saved  Undo Redo ▶Video [4:5|1:1|9:16] Script Export │
 ├────────────────────────────────────────────────────────────────────┬─────────────────┤
 │               ( Text  Box  Circle │ Adjust photo  ? )               │ Slide 1          │
-│ ┌ Your video ─┐                                                     │ Zoom photo ──●── │
-│ │ ▶ 0:12      │ Slide 1 · 0:02  ← → ⧉ ×     Slide 2 · 0:05          │ Duplicate Delete │
-│ │             │ ┌───────────────────────┐   ┌──────────────┐        │                  │
-│ └─────────────┘ │   the current slide   │   │  next slide  │        │ Layers on slide 1│
+│                                                                     │ Zoom photo ──●── │
+│                 Slide 1 · 0:02  ← → ⧉ ×     Slide 2 · 0:05          │ Duplicate Delete │
+│                 ┌───────────────────────┐   ┌──────────────┐        │                  │
+│                 │   the current slide   │   │  next slide  │        │ Layers on slide 1│
 │                 │   (editable)          │   │              │        │  Text · I spent… │
 │                 └───────────────────────┘   └──────────────┘        │  Photo · 0:02    │
 │                                              [ − 104% + Fit ]       │                  │
@@ -132,11 +132,11 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 
 The editor fills the window below the app bar, and the page never scrolls.
 
-- **Top bar.** Back link, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo, the slide shape as a pill segmented control, the **Script** toggle, and **Export** as the one primary button.
+- **Top bar.** Back link, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo, **Video**, the slide shape as a pill segmented control, the **Script** toggle, and **Export** as the one primary button.
 - **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
 - **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. Its header carries Move left, Move right, Duplicate and Delete. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
-- **Your video, floating over the canvas.** The source video with its own controls, as a reference while the creator edits. Playing it never changes a slide. It opens at the top left on desktop and as a "Your video" pill at the bottom left on phones, and its – button folds it into the pill.
+- **Your video, from the top bar.** A **Video** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
 - **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
 - **Inspector, right, only while a slide is current.** It shows the **slide panel**: the photo's moment, Adjust photo, Duplicate and Delete, Remove captions (below), and photo zoom. With a layer selected it shows the **layer panel** (below) instead. Both end with the slide's layer list, front to back, with the photo at the bottom.
 
