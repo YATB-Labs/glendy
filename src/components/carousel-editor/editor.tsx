@@ -42,8 +42,6 @@ export type CarouselEditorProps = {
   carousel: CarouselView
   doc: CarouselDoc | null
   source: EditorSource
-  /** The conversion's carousels, newest first, for the title menu. */
-  carousels: CarouselView[]
   /** "My video · TikTok · 0:48", under the generating card. */
   videoLine: string
 }
@@ -106,7 +104,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   fill: '#548cff',
 })
 
-function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
@@ -282,7 +280,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
 
   return (
     <div className={SHELL}>
-      <TopBar carousel={carousel} carousels={carousels} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
+      <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
           busy={busy}

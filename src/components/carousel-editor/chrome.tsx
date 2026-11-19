@@ -2,7 +2,6 @@
 // a draft shows. The shell while a draft is written shows the header alone.
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
-import { useStartCarousel } from '#/components/carousel'
 import { CARD, FormError, SELECT, buttonClass } from '#/components/ui'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
@@ -22,8 +21,6 @@ const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 t
 
 type TopBarProps = {
   carousel: CarouselView
-  /** The conversion's carousels, newest first, for the title menu. */
-  carousels: CarouselView[]
   title: string
   /** Renames the carousel. Without it the title is shown, not edited. */
   onTitle?: (title: string) => void
@@ -33,7 +30,7 @@ type TopBarProps = {
   children?: ReactNode
 }
 
-export function TopBar({ carousel, carousels, title, onTitle, whenSaved, children }: TopBarProps) {
+export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBarProps) {
   // Phones: back, title, undo, redo and Export on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
@@ -59,7 +56,7 @@ export function TopBar({ carousel, carousels, title, onTitle, whenSaved, childre
         ) : (
           <p className={`${TITLE} truncate leading-11 sm:leading-9`}>{title}</p>
         )}
-        <TitleMenu carousel={carousel} carousels={carousels} whenSaved={whenSaved} />
+        <TitleMenu carousel={carousel} whenSaved={whenSaved} />
       </div>
       {children}
     </header>
@@ -110,16 +107,15 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onE
   )
 }
 
-/** The title menu: the conversion's other carousels, a new version, a copy and Delete. */
-function TitleMenu({ carousel, carousels, whenSaved }: Pick<TopBarProps, 'carousel' | 'carousels' | 'whenSaved'>) {
+/** The title menu: a copy and Delete. Other carousels of the same video are listed on /carousels. */
+function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'whenSaved'>) {
   const navigate = useNavigate()
-  const version = useStartCarousel()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState<'duplicate' | 'delete' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { conversionId } = carousel
-  const busy = pending !== null || version.pending
+  const busy = pending !== null
 
   async function run(kind: NonNullable<typeof pending>, action: () => Promise<boolean>) {
     setPending(kind)
@@ -144,7 +140,6 @@ function TitleMenu({ carousel, carousels, whenSaved }: Pick<TopBarProps, 'carous
     })
 
   const item = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 lg:min-h-9'
-  const others = carousels.filter((c) => c.id !== carousel.id)
   return (
     <div
       className="relative"
@@ -170,25 +165,6 @@ function TitleMenu({ carousel, carousels, whenSaved }: Pick<TopBarProps, 'carous
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div role="menu" aria-label="Carousel" className={`absolute top-full left-0 z-40 mt-2 w-72 p-2 ${CARD}`}>
-            {others.length > 0 && (
-              <>
-                <p className="px-3 pt-1 pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Other versions</p>
-                <ul>
-                  {others.map((c) => (
-                    <li key={c.id}>
-                      <Link role="menuitem" to="/carousels/$conversionId/$carouselId" params={{ conversionId, carouselId: c.id }} onClick={() => setOpen(false)} className={item}>
-                        <span className="min-w-0 flex-1 truncate">{c.title || (c.status === 'generating' ? 'Writing…' : 'Untitled carousel')}</span>
-                        <span className="shrink-0 text-xs text-zinc-500">{c.status === 'draft' ? `${c.revision} edits` : c.status === 'generating' ? 'Writing' : "Couldn't write"}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <hr className="my-2 border-zinc-100" />
-              </>
-            )}
-            <button type="button" role="menuitem" onClick={() => void version.start({ conversionId }, whenSaved)} disabled={busy} className={item}>
-              {version.pending ? 'Starting…' : 'Write another version'}
-            </button>
             <button type="button" role="menuitem" onClick={duplicate} disabled={busy || carousel.status !== 'draft'} className={item}>
               {pending === 'duplicate' ? 'Duplicating…' : 'Duplicate'}
             </button>
@@ -210,7 +186,7 @@ function TitleMenu({ carousel, carousels, whenSaved }: Pick<TopBarProps, 'carous
                 Delete carousel
               </button>
             )}
-            <FormError message={error ?? version.error} />
+            <FormError message={error} />
           </div>
         </>
       )}

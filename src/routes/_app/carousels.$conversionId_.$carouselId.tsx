@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 })
 
 function CarouselPage() {
-  const { carousel, doc, carousels, source, videoLine } = Route.useLoaderData()
+  const { carousel, doc, source, videoLine } = Route.useLoaderData()
   useRefreshWhile(carousel.status === 'generating', 2000)
   return (
     <CarouselEditor
@@ -25,7 +25,6 @@ function CarouselPage() {
       key={`${carousel.id}-${carousel.status}`}
       carousel={carousel}
       doc={doc}
-      carousels={carousels}
       source={source}
       videoLine={videoLine}
     />

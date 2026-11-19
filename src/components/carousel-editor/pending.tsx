@@ -10,17 +10,15 @@ const STEPS = ['Reading what you said', 'Writing your slides', 'Saving a photo f
 
 type PendingProps = {
   carousel: CarouselView
-  /** The conversion's carousels, newest first, for the title menu. */
-  carousels: CarouselView[]
   /** "My video · TikTok · 0:48", under the generating card. */
   videoLine: string
 }
 
-export function Pending({ carousel, carousels, videoLine }: PendingProps) {
+export function Pending({ carousel, videoLine }: PendingProps) {
   const failed = carousel.status === 'failed'
   return (
     <div className={SHELL}>
-      <TopBar carousel={carousel} carousels={carousels} title={carousel.title || (failed ? 'Untitled carousel' : 'Writing your slides…')} />
+      <TopBar carousel={carousel} title={carousel.title || (failed ? 'Untitled carousel' : 'Writing your slides…')} />
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-50 p-6">
         <ul aria-hidden className="absolute inset-0 flex items-center justify-center gap-10">
           {[0, 1, 2, 3, 4].map((i) => (

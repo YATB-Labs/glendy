@@ -176,14 +176,14 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await shots(page, 'editor-new-frame')
 
   await page.getByRole('button', { name: 'Carousel menu' }).click()
-  await page.getByRole('menuitem', { name: 'Write another version' }).click()
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click()
   await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(carouselId))
   const versionId = new URL(page.url()).pathname.split('/').at(-1)!
   // The old editor stays on screen until the new route has loaded; its open menu goes with it.
   await page.getByRole('menu').waitFor({ state: 'detached' })
   await canvas.waitFor({ timeout: 90_000 })
   expectEqual(
-    'Write another version writes a second carousel through the fake AI and opens it once it is a draft',
+    'Duplicate in the title menu makes a second carousel and opens it',
     JSON.stringify(d1Rows(`select id, status from carousel where conversion_id = '${conversionId}' order by created_at`)),
     JSON.stringify([
       { id: carouselId, status: 'draft' },
