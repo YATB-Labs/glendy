@@ -1,0 +1,61 @@
+// Pieces every part of the carousel editor shares: the prepped video it works on, transcript lookups, and sizing.
+import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { SheetView } from '#/server/carousel/conversions'
+
+export type Segment = { startMs: number; endMs: number; text: string }
+
+/** The prepped video behind the carousel: its file for previews, its length, what was said and its storyboard. */
+export type EditorSource = { conversionId: string; videoUrl: string | null; durationMs: number; transcript: Segment[]; sheets: SheetView[] }
+
+export const SourceContext = createContext<EditorSource | null>(null)
+
+export function useSource() {
+  const source = use(SourceContext)
+  if (!source) throw new Error('useSource needs a SourceContext')
+  return source
+}
+
+const NO_SPEECH: Segment = { startMs: 0, endMs: 0, text: 'No speech here' }
+
+/** The line said at `ms`, or the last one before it. */
+export const segmentAt = (transcript: Segment[], ms: number | null) =>
+  ms === null ? NO_SPEECH : (transcript.find((s) => ms >= s.startMs && ms < s.endMs) ?? transcript.filter((s) => s.startMs <= ms).at(-1) ?? NO_SPEECH)
+
+export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
+
+/** Rounds a stored fraction to 4 decimals: about 0.1 px at 1080 wide. */
+export const round = (n: number) => Math.round(n * 1e4) / 1e4
+
+/** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or its photo in crop mode. */
+export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'crop' }
+
+export const NONE: Selection = { kind: 'none' }
+export const layerSelection = (id: string): Selection => ({ kind: 'layer', id, editing: false })
+
+/** Measures an element, so a slide renders at any size from the same document. */
+export function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    if (!ref.current) return
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }))
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, size] as const
+}
+
+export function MiniButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="flex size-11 items-center justify-center rounded-full bg-white text-sm text-zinc-700 shadow-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-40 lg:size-7"
+    >
+      {children}
+    </button>
+  )
+}

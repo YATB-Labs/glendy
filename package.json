@@ -26,15 +26,20 @@
     "env:push:prod": "node scripts/env.ts push:prod",
     "env:check": "node scripts/env.ts check",
     "verify:flow": "node scripts/verify-flow.ts",
+    "record:carousel": "node scripts/record-carousel.ts",
+    "og:image": "node scripts/og-image.ts",
     "verify:mascot": "node scripts/verify-mascot.ts",
     "brand:assets": "node scripts/brand-assets.ts",
     "fake:tiktok": "node scripts/fake-tiktok.ts",
     "fake:meta": "node scripts/fake-meta.ts",
-    "fake:apify": "node scripts/fake-apify.ts"
+    "fake:apify": "node scripts/fake-apify.ts",
+    "fake:ai": "node scripts/fake-ai.ts"
   },
   "dependencies": {
     "@cloudflare/containers": "0.3.7",
     "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/ai": "1.5.0",
+    "@tanstack/ai-anthropic": "1.2.0",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-start": "1.169.5",
     "better-auth": "^1.7.22",

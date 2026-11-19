@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts Glendy's local dev environment: OrbStack (the Docker engine for the video-to-carousel ffmpeg container),
-# a .dev.vars if there is none, local D1 migrations, the fake TikTok, Meta and Apify servers that .dev.vars points
+# a .dev.vars if there is none, local D1 migrations, the fake TikTok, Meta, Apify and AI servers that .dev.vars points
 # at, and `vite dev`. Ctrl-C stops everything it started.
 # Usage: scripts/run-glendy   (or npm run run-glendy)
 set -euo pipefail
@@ -33,6 +33,10 @@ if [ ! -f .dev.vars ]; then
     fs.writeFileSync(".dev.vars", s, { mode: 0o600 })')
 fi
 var() { node -e 'const v = require("util").parseEnv(require("fs").readFileSync(".dev.vars", "utf8")); process.stdout.write(v[process.argv[1]] ?? "")' "$1"; }
+if [ -z "$(var AI_GATEWAY_BASE_URL)" ]; then
+  say "AI_GATEWAY_BASE_URL is empty in .dev.vars: pointing it at the fake AI on :3104, so no model call spends money"
+  node -e 'const fs = require("fs"); const s = fs.readFileSync(".dev.vars", "utf8").replace(/^AI_GATEWAY_BASE_URL=.*\n?/m, ""); fs.writeFileSync(".dev.vars", s.replace(/\n*$/, "\n") + "AI_GATEWAY_BASE_URL=http://localhost:3104\n")'
+fi
 PORT=$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "80")' "$(var BETTER_AUTH_URL)")
 
 say "Applying local D1 migrations"
@@ -59,6 +63,7 @@ start_fake() {
 start_fake tiktok TIKTOK_AUTH_ORIGIN 3101
 start_fake meta META_AUTH_ORIGIN 3102
 start_fake apify APIFY_API_ORIGIN 3103
+start_fake ai AI_GATEWAY_BASE_URL 3104
 
 lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && fail "Port $PORT is in use. Stop that server, or set BETTER_AUTH_URL in .dev.vars to another port."
 say "Starting Glendy on http://localhost:$PORT (the first start builds the media container image; on Apple Silicon that takes a few minutes)"

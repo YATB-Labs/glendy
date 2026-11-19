@@ -1,19 +1,24 @@
-import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute, notFound, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useRef, useState } from 'react'
-import { Cover, ERROR_COPY, STEPS, STEP_OF, duration, titleLine, useRefreshWhile, START_ERROR_COPY } from '#/components/carousel'
+import { useState } from 'react'
+import { CarouselFailedCard, Cover, ERROR_COPY, STEPS, STEP_OF, titleLine, useRefreshWhile, useStartCarousel, START_ERROR_COPY } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
-import type { AssetView, ConversionView, SheetView, TranscriptView } from '#/server/carousel/conversions'
-import { fetchConversion, removeConversion, startConversion } from '#/server/carousel/functions'
+import type { ConversionView } from '#/server/carousel/conversions'
+import { fetchCarousels, fetchConversion, removeConversion, startConversion } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/$conversionId')({
-  loader: async ({ params }) => {
-    const result = await fetchConversion({ data: { conversionId: params.conversionId } })
+  loader: async ({ params: { conversionId } }) => {
+    const [result, list] = await Promise.all([fetchConversion({ data: { conversionId } }), fetchCarousels({ data: { conversionId, limit: 100 } })])
     if (!result.ok) throw notFound()
-    return result
+    const carousels = list.ok ? list.carousels : []
+    const newest = carousels.at(0)
+    if (result.conversion.status === 'ready' && newest && carousels.some((c) => c.status === 'draft')) {
+      throw redirect({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: newest.id } })
+    }
+    return { ...result, carousel: newest ?? null }
   },
   gcTime: 0,
   head: () => ({ meta: [{ title: 'Video to carousel' }] }),
@@ -21,19 +26,21 @@ export const Route = createFileRoute('/_app/carousels/$conversionId')({
 })
 
 function ConversionPage() {
-  const { conversion, assets, transcript, sheets } = Route.useLoaderData()
-  useRefreshWhile(!isFinal(conversion.status), 2000)
+  const { conversion, carousel: first } = Route.useLoaderData()
+  useRefreshWhile(!isFinal(conversion.status) || first?.status === 'generating', 2000)
   return (
     <main className="mx-auto max-w-4xl px-4 pt-8 pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
         ← Video to carousel
       </Link>
-      {conversion.status === 'ready' ? (
-        <Ready conversion={conversion} assets={assets} transcript={transcript} sheets={sheets} />
-      ) : conversion.status === 'failed' ? (
+      {conversion.status === 'failed' ? (
         <Failed conversion={conversion} />
-      ) : (
+      ) : conversion.status !== 'ready' || first?.status === 'generating' ? (
         <Converting conversion={conversion} />
+      ) : first?.status === 'failed' ? (
+        <CarouselFailedCard carousel={first} post={conversion.post} className="mt-6" />
+      ) : (
+        <Ready conversion={conversion} />
       )}
     </main>
   )
@@ -48,7 +55,7 @@ function Converting({ conversion }: { conversion: ConversionView }) {
         <div className="flex items-center gap-4">
           <GlendyMark size={56} mood="thinking" />
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Getting your video ready</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{conversion.status === 'ready' ? 'Writing your slides' : 'Getting your video ready'}</h1>
             <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
           </div>
         </div>
@@ -78,103 +85,22 @@ function Converting({ conversion }: { conversion: ConversionView }) {
   )
 }
 
-const assetUrl = (conversionId: string, assetId: string) => `/api/conversions/${conversionId}/assets/${assetId}`
-
-type ReadyProps = { conversion: ConversionView; assets: AssetView[]; transcript: TranscriptView | null; sheets: SheetView[] }
-
-function Ready({ conversion, assets, transcript, sheets }: ReadyProps) {
-  const player = useRef<HTMLVideoElement>(null)
-  const video = assets.find((a) => a.role === 'video')
-  const cover = assets.find((a) => a.role === 'cover')
-  const poster = cover ? assetUrl(conversion.id, cover.id) : conversion.post.hasCover ? `/api/posts/${conversion.post.id}/cover` : undefined
+/** A prepped video with no carousel: the first draft was deleted, so offer a new one or deleting the whole thing. */
+function Ready({ conversion }: { conversion: ConversionView }) {
   return (
-    <>
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <GlendyMark size={48} mood="happy" />
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Your video is prepped</h1>
-            <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled className={buttonClass('secondary', 'sm')}>
-            Make slides · coming soon
-          </button>
-          <DeleteConversion conversionId={conversion.id} />
+    <div className={`mt-6 flex flex-wrap items-center justify-between gap-4 p-6 ${CARD}`}>
+      <div className="flex min-w-0 items-center gap-3">
+        <GlendyMark size={48} mood="happy" />
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold tracking-tight">Your video is prepped</h1>
+          <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
         </div>
       </div>
-      <div className="mt-8 grid gap-8 md:grid-cols-[18rem_minmax(0,1fr)]">
-        {video ? (
-          <video
-            ref={player}
-            controls
-            playsInline
-            preload="metadata"
-            poster={poster}
-            src={assetUrl(conversion.id, video.id)}
-            aria-label="Your video"
-            className="aspect-[9/16] w-full max-w-72 rounded-3xl bg-zinc-900"
-          />
-        ) : (
-          <p className="rounded-3xl border-2 border-dashed border-zinc-200 p-6 text-sm text-zinc-500">The video file is missing. Delete this and convert it again.</p>
-        )}
-        <section aria-labelledby="transcript" className={`p-5 ${CARD}`}>
-          <h2 id="transcript" className="font-semibold">
-            Transcript
-          </h2>
-          {transcript?.hasSpeech ? (
-            <ol className="mt-3 space-y-1">
-              {transcript.segments.map((s) => (
-                <li key={s.startMs}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!player.current) return
-                      player.current.currentTime = s.startMs / 1000
-                      void player.current.play().catch(() => {})
-                    }}
-                    className="flex w-full gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
-                  >
-                    <span className="w-10 shrink-0 pt-0.5 text-xs font-semibold text-brand-700 tabular-nums">{duration(s.startMs)}</span>
-                    <span className="text-sm leading-relaxed">{s.text}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="mt-3 text-sm text-zinc-600">No speech in this one. The storyboard below still shows every second.</p>
-          )}
-        </section>
+      <div className="flex flex-wrap items-center gap-2">
+        <MakeSlides conversionId={conversion.id} />
+        <DeleteConversion conversionId={conversion.id} />
       </div>
-      {sheets.length > 0 && (
-        <section aria-labelledby="storyboard" className="mt-10">
-          <h2 id="storyboard" className="font-semibold">
-            Storyboard <span className="text-sm font-normal text-zinc-500">· one frame per second, 16 per sheet</span>
-          </h2>
-          <ul className="mt-4 flex flex-wrap gap-4">
-            {sheets.map((s) => {
-              const range = `${duration(s.startMs)} to ${duration(s.startMs + (s.frameCount - 1) * s.intervalMs)}`
-              return (
-                <li key={s.sheet}>
-                  <figure>
-                    <img
-                      src={`/api/conversions/${conversion.id}/storyboards/${s.sheet}`}
-                      alt={`Frames from ${range}`}
-                      width={s.tileWidth * s.columns}
-                      height={s.tileHeight * s.rows}
-                      loading="lazy"
-                      className="w-56 rounded-2xl bg-zinc-900"
-                    />
-                    <figcaption className="mt-1.5 text-xs text-zinc-500">{s.frameCount > 1 ? range : duration(s.startMs)}</figcaption>
-                  </figure>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-    </>
+    </div>
   )
 }
 
@@ -255,5 +181,17 @@ function Failed({ conversion }: { conversion: ConversionView }) {
         <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>
       </div>
     </div>
+  )
+}
+
+function MakeSlides({ conversionId }: { conversionId: string }) {
+  const { start, pending, error } = useStartCarousel()
+  return (
+    <>
+      <button type="button" onClick={() => void start({ conversionId })} disabled={pending} className={buttonClass('secondary', 'sm')}>
+        {pending ? 'Starting…' : 'Make slides'}
+      </button>
+      <FormError message={error} />
+    </>
   )
 }

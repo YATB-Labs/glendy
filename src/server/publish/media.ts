@@ -8,6 +8,7 @@ import { MEDIA_CONTENT_TYPES, MEDIA_TYPES, mediaKindOf } from '#/lib/publish'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media } from '#/server/db/schema'
+import { signUntil, verifyUntil } from '#/server/signing'
 import type { Actor } from '#/server/social/connect'
 
 /** R2 needs every part but the last to be the same size, and at least 5 MiB. Well under the Worker body limit. */
@@ -142,45 +143,21 @@ export async function completeUpload(
   return { ok: true, media: { ...row, status: 'ready' } }
 }
 
-let signingKey: Promise<CryptoKey> | undefined
-/** An HMAC key derived from TOKEN_ENCRYPTION_KEY, so signed URLs need no secret of their own. */
-function urlKey() {
-  signingKey ??= crypto.subtle
-    .importKey('raw', Buffer.from(env.TOKEN_ENCRYPTION_KEY, 'base64'), 'HKDF', false, ['deriveKey'])
-    .then((base) =>
-      crypto.subtle.deriveKey(
-        { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: new TextEncoder().encode('glendy media url v1') },
-        base,
-        { name: 'HMAC', hash: 'SHA-256' },
-        false,
-        ['sign', 'verify'],
-      ),
-    )
-  return signingKey
-}
-
-const signed = (mediaId: string, expires: number) => new TextEncoder().encode(`${mediaId}.${expires}`)
+const URL_PURPOSE = 'glendy media url v1'
 
 /** A URL that serves the file to anyone holding it, for an hour. For platforms that fetch media themselves. */
 export async function signedMediaUrl(mediaId: string, now = Date.now()) {
-  const expires = Math.floor(now / 1000) + URL_TTL_S
-  const sig = Buffer.from(await crypto.subtle.sign('HMAC', await urlKey(), signed(mediaId, expires))).toString('base64url')
+  const { expires, sig } = await signUntil(URL_PURPOSE, mediaId, URL_TTL_S, now)
   const url = new URL(`/api/media/${mediaId}/file`, env.BETTER_AUTH_URL)
   url.search = new URLSearchParams({ expires: String(expires), sig }).toString()
   return url.toString()
-}
-
-async function validSignature(mediaId: string, expires: string, sig: string, now: number) {
-  const at = Number(expires)
-  if (!Number.isInteger(at) || at * 1000 < now) return false
-  return crypto.subtle.verify('HMAC', await urlKey(), Buffer.from(sig, 'base64url'), signed(mediaId, at))
 }
 
 /** Serves a signed media URL, with Range support. Anything wrong is a bare 404, so a URL reveals nothing. */
 export async function serveSignedMedia(mediaId: string, request: Request, now = Date.now()) {
   const query = new URL(request.url).searchParams
   const notFound = new Response('Not found', { status: 404 })
-  if (!(await validSignature(mediaId, query.get('expires') ?? '', query.get('sig') ?? '', now))) return notFound
+  if (!(await verifyUntil(URL_PURPOSE, mediaId, query.get('expires') ?? '', query.get('sig') ?? '', now))) return notFound
   const row = await db.select({ brandId: media.brandId, status: media.status }).from(media).where(eq(media.id, mediaId)).get()
   if (row?.status !== 'ready') return notFound
   const object = await env.MEDIA.get(mediaKey(row.brandId, mediaId), { range: request.headers })

@@ -1,9 +1,10 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ERROR_COPY, STEPS, STEP_OF, StatusPill, Cover, ago, day, duration, sourceLabel, useRefreshWhile } from '#/components/carousel'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
-import type { ConversionView } from '#/server/carousel/conversions'
+import type { ConversionListItem } from '#/server/carousel/conversions'
 import { fetchConversions } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
@@ -66,13 +67,16 @@ function ConversionsPage() {
   )
 }
 
-function detail(c: ConversionView) {
-  if (c.status === 'ready') return [duration(c.post.durationMs), 'Video ready for slides'].filter(Boolean).join(' · ')
+function detail(c: ConversionListItem) {
+  if (c.status === 'ready') {
+    const versions = c.carouselCount > 0 && `${c.carouselCount} ${c.carouselCount === 1 ? 'carousel' : 'carousels'}`
+    return [duration(c.post.durationMs), versions || 'Video ready for slides'].filter(Boolean).join(' · ')
+  }
   if (c.status === 'failed') return ERROR_COPY[c.errorCode ?? 'unknown']
   return `${STEPS[STEP_OF[c.status]]}…`
 }
 
-function ConversionRow({ conversion: c }: { conversion: ConversionView }) {
+function ConversionRow({ conversion: c }: { conversion: ConversionListItem }) {
   const when = isFinal(c.status) ? ago(new Date(c.finishedAt ?? c.updatedAt)) : `Started ${ago(new Date(c.createdAt))}`
   return (
     <li>
@@ -81,7 +85,13 @@ function ConversionRow({ conversion: c }: { conversion: ConversionView }) {
         params={{ conversionId: c.id }}
         className={`flex items-center gap-4 p-3 pr-5 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
       >
-        <Cover post={c.post} className="w-12 rounded-xl" />
+        {c.cover ? (
+          <div className="w-12 shrink-0 overflow-hidden rounded-xl" aria-hidden>
+            <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={48} photoUrl={photoUrl(c.id, c.cover.slide.photo.photoId)} />
+          </div>
+        ) : (
+          <Cover post={c.post} className="w-12 rounded-xl" />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <StatusPill status={c.status} />

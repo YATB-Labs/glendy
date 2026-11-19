@@ -9,7 +9,7 @@
 | Instagram and Facebook Page connect through Meta's Unified Login | [meta.md](meta.md) | `npm run verify:flow` (fake Meta), manual live run through `dev.glendy.ai` |
 | Analytics page: accounts, newest posts with metrics, covers from R2, managing connected accounts, and the app sidebar around it | [analytics.md](analytics.md) | `npm run verify:flow`, manual run through `dev.glendy.ai` |
 | Publishing: media upload, publish jobs, the PUBLISH Workflow | [publish.md](publish.md) | `npm run verify:flow` |
-| Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
+| Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes, the first draft, and the carousel editor | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
 | Cloudflare migration config and copy commands | [cloudflare-migration.md](cloudflare-migration.md) | Local Wrangler and rclone fixtures |
 

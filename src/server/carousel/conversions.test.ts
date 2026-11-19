@@ -41,6 +41,7 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 const created: string[] = []
 const terminated: string[] = []
+const carouselRuns: string[] = []
 const bucket = new Map<string, number>()
 Object.assign(env, {
   APIFY_API_ORIGIN: 'https://apify.test',
@@ -53,7 +54,16 @@ Object.assign(env, {
     },
     get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
   },
+  CAROUSEL: {
+    create: async ({ id }: { id: string }) => {
+      if (carouselRuns.includes(id)) throw new Error('instance.already_exists')
+      carouselRuns.push(id)
+    },
+    get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
+  },
+  PHOTO_EDIT: { get: async (id: string) => ({ terminate: async () => void terminated.push(id) }) },
   MEDIA: {
+    list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     put: async (key: string, body: ReadableStream | ArrayBuffer) => {
       const size = body instanceof ArrayBuffer ? body.byteLength : (await new Response(body).arrayBuffer()).byteLength
       bucket.set(key, size)
@@ -94,10 +104,14 @@ const tiktokVideo = {
 
 const sleeps: string[] = []
 
-/** Runs the Workflow inline: each step once, sleeps return at once, retries not simulated. */
-async function runWorkflow(conversionId: string, attempt = 1) {
+/** Runs the Workflow inline: each step once (twice for `rerun`), sleeps return at once, retries not simulated. */
+async function runWorkflow(conversionId: string, attempt = 1, rerun?: string) {
   const step = {
-    do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)(),
+    do: async (name: string, ...args: unknown[]) => {
+      const fn = args.at(-1) as () => Promise<unknown>
+      if (name === rerun) await fn()
+      return fn()
+    },
     sleep: async (_name: string, duration: string) => void sleeps.push(duration),
   }
   return new ConversionWorkflow({} as never, {} as never).run({ payload: { conversionId, attempt } } as never, step as never)
@@ -110,6 +124,7 @@ beforeEach(() => {
   sleeps.length = 0
   created.length = 0
   terminated.length = 0
+  carouselRuns.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -321,6 +336,15 @@ describe('ConversionWorkflow', () => {
     expect(rows(`SELECT error_detail FROM video_conversion`)).toEqual([{ error_detail: 'Apify refused the token (401)' }])
   })
 
+  it("starts writing one carousel as the conversion's creator once ready, even when that step reruns", async () => {
+    stubNetwork()
+    const id = await converted()
+    expect(await runWorkflow(id, 1, 'carousel')).toEqual({ status: 'ready' })
+    const carousels = rows(`SELECT id, conversion_id, created_by_user_id, status, attempt FROM carousel`) as { id: string }[]
+    expect(carousels).toEqual([{ id: expect.any(String), conversion_id: id, created_by_user_id: 'u1', status: 'generating', attempt: 1 }])
+    expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
+  })
+
   it('skips a stale attempt', async () => {
     stubNetwork({ dataset: [] })
     const id = await converted()
@@ -393,12 +417,37 @@ describe('listConversions and deleteConversion', () => {
     expect(await listConversions(eve, {})).toMatchObject({ ok: true, conversions: [] })
   })
 
+  it('counts each conversion carousels and covers it with the first slide of the newest draft', async () => {
+    const result = await convertPost(dana, { postId: 'p1' })
+    if (!result.ok) throw new Error('expected ok')
+    const id = result.conversion.id
+    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 0, cover: null }] })
+    const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, photo: { photoId, timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] })
+    const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc, created_at, updated_at) VALUES
+        ('k1', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('4:5', 'ph_older001')}', 1000, 1000),
+        ('k2', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('1:1', 'ph_newer001')}', 2000, 2000),
+        ('k3', '${id}', 'b1', 'u1', 'generating', '', 0, NULL, 3000, 3000);`)
+    expect(await listConversions(dana, {})).toMatchObject({
+      conversions: [{ carouselCount: 3, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
+    })
+  })
+
   it('deletes the conversion and the files no other conversion uses, and is idempotent', async () => {
     stubNetwork()
     const result = await convertPost(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     await runWorkflow(result.conversion.id)
     expect(bucket.size).toBe(5)
+    // The first carousel is still being written, Remove captions works on a slide, and an earlier export left files.
+    const [first] = rows(`SELECT id, attempt FROM carousel`) as { id: string; attempt: number }[]
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height)
+        VALUES ('ph_frame0001', '${result.conversion.id}', 'b1', 'frame', 0, 'k', 1, 1);
+      INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e1', '${first.id}', 'sl_slide0001', 'ph_frame0001', 'remove_captions', 'working');`)
+    const exportFiles = ['01.jpg', 'doc.json', 'carousel.zip'].map((f) => `brands/b1/carousels/${first.id}/exports/x1/${f}`)
+    for (const key of exportFiles) bucket.set(key, 1)
 
     expect(await deleteConversion(eve, { conversionId: result.conversion.id })).toEqual({ ok: true })
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
@@ -407,7 +456,7 @@ describe('listConversions and deleteConversion', () => {
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
     expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 0 }])
     expect(bucket.size).toBe(0)
-    expect(terminated).toEqual([`${result.conversion.id}-1`])
+    expect(terminated.sort()).toEqual([`${result.conversion.id}-1`, `${first.id}-${first.attempt}`, 'e1-1'].sort())
     expect(await deleteConversion(dana, { conversionId: result.conversion.id })).toEqual({ ok: true })
   })
 
