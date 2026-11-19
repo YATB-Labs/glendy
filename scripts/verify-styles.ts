@@ -1,0 +1,423 @@
+// End-to-end proof of Styles (docs/design/styles.md) against a real local Worker, in installed Chrome: a new user
+// creates a style, uploads, reorders, writes instructions, hits the upload refusals, removes a slide, and deletes the
+// style, at 1280px and again on a 390px phone. Every step is checked in D1 and local R2.
+// Usage: node scripts/verify-styles.ts   (needs .dev.vars and `npm run db:migrate:local`)
+// VERIFY_MEDIA=<dir> sets where the videos and screenshots go. VERIFY_VITE_CONFIG=<file> starts vite with that config.
+import { spawn } from 'node:child_process'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseEnv } from 'node:util'
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
+import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, until } from './verify-harness.ts'
+
+const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
+const authUrl = devVars.BETTER_AUTH_URL?.trim()
+if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
+const BASE = new URL(authUrl).origin
+const PORT = new URL(authUrl).port || '80'
+const MEDIA = process.env.VERIFY_MEDIA ?? join(process.cwd(), 'verify-styles-media')
+const run = Date.now()
+const user = { email: `styles+${run}@example.com`, password: 'verify-password-123', name: 'Style Person' }
+
+rmSync(MEDIA, { recursive: true, force: true })
+mkdirSync(join(MEDIA, 'fixtures'), { recursive: true })
+
+let serverLog = ''
+const config = process.env.VERIFY_VITE_CONFIG ? ['--config', process.env.VERIFY_VITE_CONFIG] : []
+const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort', ...config], { stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
+server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
+
+let shotCount = 0
+async function shot(page: Page, name: string) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const file = `${String(++shotCount).padStart(2, '0')}-${name}.png`
+  await page.screenshot({ path: join(MEDIA, file), fullPage: true })
+}
+
+const sql = (value: string) => `'${value.replaceAll("'", "''")}'`
+
+function codeSentTo(email: string, since: number) {
+  const pattern = new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Your sign-in code: (\\d{6})`, 'g')
+  return until(`sign-in code to ${email}`, () => [...serverLog.slice(since).matchAll(pattern)].at(-1)?.[1] ?? null)
+}
+
+function brandOf(email: string) {
+  const [row] = d1Rows(`select b.id from brand b join user u on u.id = b.owner_user_id where u.email = ${sql(email)}`)
+  return String(row.id)
+}
+
+const stylesIn = (brandId: string) =>
+  d1Rows(`select id, title, instructions from carousel_style where brand_id = ${sql(brandId)} order by updated_at desc`) as { id: string; title: string; instructions: string }[]
+
+const imagesOf = (styleId: string) =>
+  d1Rows(
+    `select id, ordinal, file_name as fileName, content_type as contentType, size_bytes as sizeBytes, width, height, r2_key as r2Key from carousel_style_image where style_id = ${sql(styleId)} order by ordinal`,
+  ) as { id: string; ordinal: number; fileName: string; contentType: string; sizeBytes: number; width: number; height: number; r2Key: string }[]
+
+/** The tiles shown, as their file names: each tile's image id mapped through D1. */
+async function shownOrder(page: Page, styleId: string) {
+  const ids = await page.locator('li[data-tile]').evaluateAll((els) => els.map((el) => el.getAttribute('data-tile')))
+  const names = new Map(imagesOf(styleId).map((i) => [i.id, i.fileName]))
+  return ids.map((id) => names.get(id ?? '') ?? `unsaved:${id}`).join(' ')
+}
+
+const savedOrder = (styleId: string) => imagesOf(styleId).map((i) => `${i.ordinal}:${i.fileName}`).join(' ')
+
+async function saved(page: Page) {
+  await page.locator('[data-save="saved"]').waitFor()
+}
+
+/** Three 1080x1350 slides drawn in Chrome and encoded as PNG, JPEG and WebP, plus a GIF and a 12 MB "PNG". */
+async function makeFixtures(browser: Browser) {
+  const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } })
+  const slide = async (bg: string, fg: string, words: string) => {
+    await page.setContent(
+      `<body style="margin:0;width:1080px;height:1350px;background:${bg};color:${fg};font:800 120px/1.05 system-ui;display:flex;align-items:flex-start;padding:110px;box-sizing:border-box">${words}</body>`,
+    )
+  }
+  await slide('#fef3c7', '#c2410c', 'why is my sourdough flat?')
+  const png = await page.screenshot({ type: 'png' })
+  await slide('#18181b', '#fde047', 'stop posting daily')
+  const jpeg = await page.screenshot({ type: 'jpeg', quality: 85 })
+  const webp = Buffer.from(
+    await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 })
+      const c = canvas.getContext('2d')!
+      c.fillStyle = '#ede9fe'
+      c.fillRect(0, 0, 1080, 1350)
+      c.fillStyle = '#6d28d9'
+      c.font = '800 120px system-ui'
+      c.fillText('a slow sunday', 110, 260)
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/webp', 0.9))
+      return [...new Uint8Array(await blob.arrayBuffer())]
+    }),
+  )
+  await page.close()
+  const gif = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
+  const files = {
+    png: { name: 'sourdough.png', mimeType: 'image/png', buffer: png },
+    jpeg: { name: 'hot-take.jpg', mimeType: 'image/jpeg', buffer: jpeg },
+    webp: { name: 'diary.webp', mimeType: 'image/webp', buffer: webp },
+    gif: { name: 'party.gif', mimeType: 'image/gif', buffer: gif },
+    huge: { name: 'whole-deck.png', mimeType: 'image/png', buffer: Buffer.alloc(12 * 1024 * 1024, 7) },
+  }
+  for (const f of Object.values(files)) writeFileSync(join(MEDIA, 'fixtures', f.name), f.buffer)
+  expectEqual('fixture WebP is a real WebP', webp.subarray(8, 12).toString(), 'WEBP')
+  return files
+}
+type Fixture = Awaited<ReturnType<typeof makeFixtures>>['png']
+
+/** Drops files on the page the way Finder does: a drop event whose DataTransfer carries them. */
+async function dropFiles(page: Page, files: Fixture[]) {
+  const payload = files.map((f) => ({ name: f.name, type: f.mimeType, bytes: [...f.buffer] }))
+  await page.evaluate((list) => {
+    const data = new DataTransfer()
+    for (const f of list) data.items.add(new File([new Uint8Array(f.bytes)], f.name, { type: f.type }))
+    const target = document.querySelector('main') ?? document.body
+    target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }))
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
+  }, payload)
+}
+
+async function signUp(page: Page) {
+  await page.goto(`${BASE}/signup`)
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Password').fill(user.password)
+  const since = serverLog.length
+  const submit = page.getByRole('button', { name: 'Create account', exact: true })
+  await until('Turnstile token', async () => ((await submit.isEnabled()) ? true : null))
+  await submit.click()
+  await page.getByText('Check your email').waitFor()
+  await page.getByLabel('Code').fill(await codeSentTo(user.email, since))
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.waitForURL(`${BASE}/onboarding/you`)
+  await hydrated(page, 'input[name=displayName]')
+  await page.getByLabel('Your name').fill(user.name)
+  await page.getByRole('radio', { name: /Myself/ }).check()
+  await page.getByLabel('How did you hear about glendy?').selectOption('friend')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/brand`)
+  await hydrated(page, 'input[name=brandName]')
+  await page.getByLabel('Brand name').fill(`${user.name} Studio`)
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/connect`)
+  // Connecting a social account is the last onboarding step and has nothing to do with Styles: mark onboarding done.
+  d1Rows(`update profile set onboarding_completed_at = ${Date.now()} where user_id = (select id from user where email = ${sql(user.email)})`)
+  ok(`signed up ${user.email} and finished onboarding`)
+}
+
+async function recorded(browser: Browser, name: string, options: Parameters<Browser['newContext']>[0], journey: (page: Page, context: BrowserContext) => Promise<void>) {
+  const dir = join(MEDIA, `video-${name}`)
+  const context = await browser.newContext({ ...options, recordVideo: { dir, size: options?.viewport ?? undefined } })
+  const page = await context.newPage()
+  try {
+    await journey(page, context)
+  } finally {
+    const video = page.video()
+    await context.close()
+    if (video) renameSync(await video.path(), join(MEDIA, `${name}.webm`))
+    rmSync(dir, { recursive: true, force: true })
+  }
+  return context
+}
+
+async function desktop(browser: Browser, files: Awaited<ReturnType<typeof makeFixtures>>) {
+  let session: Awaited<ReturnType<BrowserContext['storageState']>> | undefined
+  await recorded(browser, 'desktop', { viewport: { width: 1280, height: 860 } }, async (page, context) => {
+    await signUp(page)
+    const brandId = brandOf(user.email)
+
+    console.log('\nEmpty state')
+    await page.goto(`${BASE}/styles`)
+    await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
+    await page.getByRole('link', { name: 'Styles', exact: true }).waitFor()
+    expectEqual('the sidebar marks Styles as the current page', await page.getByRole('link', { name: 'Styles', exact: true }).getAttribute('aria-current'), 'page')
+    expectEqual('D1 has no styles for the brand', stylesIn(brandId).length, 0)
+    await shot(page, 'desktop-list-empty')
+
+    console.log('\nCreate')
+    await page.getByRole('link', { name: 'New style' }).click()
+    await page.waitForURL(`${BASE}/styles/new`)
+    await page.getByText('Starts saving once you add something').waitFor()
+    await hydrated(page, '#style-title')
+    await shot(page, 'desktop-new')
+    expectEqual('opening New style creates nothing', stylesIn(brandId).length, 0)
+    await page.locator('#style-title').pressSequentially('Cozy explainer', { delay: 30 })
+    await page.waitForURL(/\/styles\/[0-9a-f-]{36}$/)
+    const styleId = new URL(page.url()).pathname.split('/').at(-1)!
+    ok(`the first keystroke creates the style and the URL becomes /styles/${styleId}`)
+    await saved(page)
+    expectEqual('every keystroke made it into the field across the URL change', await page.locator('#style-title').inputValue(), 'Cozy explainer')
+    const created = await until('the whole title in D1', () => (stylesIn(brandId)[0]?.title === 'Cozy explainer' ? stylesIn(brandId) : null), 5000).catch(() => stylesIn(brandId))
+    expectEqual('D1 holds one style with the typed title', JSON.stringify(created), JSON.stringify([{ id: styleId, title: 'Cozy explainer', instructions: '' }]))
+    await page.goBack()
+    await page.waitForURL(`${BASE}/styles`)
+    ok('Back skips /styles/new, which the style replaced in history')
+    await page.goForward()
+    await page.waitForURL(`${BASE}/styles/${styleId}`)
+    await hydrated(page, '#style-title')
+
+    console.log('\nUpload')
+    await page.getByLabel('Choose files').setInputFiles([files.png, files.jpeg])
+    await until('two uploaded tiles', async () => ((await page.locator('li[data-tile]').count()) === 2 && (await page.getByRole('progressbar').count()) === 0 ? true : null))
+    await saved(page)
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 50, downloadThroughput: -1, uploadThroughput: 60 * 1024 })
+    await dropFiles(page, [files.webp])
+    await page.getByRole('progressbar', { name: 'Uploading slide 3' }).waitFor()
+    await shot(page, 'desktop-uploading')
+    ok('a dropped file gets its tile right away, with a progress bar')
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+    await until('three uploaded tiles', async () => ((await page.getByRole('progressbar').count()) === 0 ? true : null), 60_000)
+    await saved(page)
+    expectEqual('3 tiles are shown', await page.locator('li[data-tile]').count(), 3)
+    expectEqual('the count reads 3 of 20', await page.getByText('3 of 20').count(), 1)
+    expectEqual('D1 holds the three images in upload order', savedOrder(styleId), '0:sourdough.png 1:hot-take.jpg 2:diary.webp')
+    const images = imagesOf(styleId)
+    expectEqual(
+      'D1 reads each size and type from the file header',
+      images.map((i) => `${i.contentType} ${i.width}x${i.height}`).join(', '),
+      'image/png 1080x1350, image/jpeg 1080x1350, image/webp 1080x1350',
+    )
+    expectEqual('R2 holds the three objects under the style prefix', r2Keys(`brands/${brandId}/styles/${styleId}/`).sort().join(' '), images.map((i) => i.r2Key).sort().join(' '))
+    expectEqual('R2 holds the PNG byte for byte', r2Object(images[0].r2Key).equals(files.png.buffer), true)
+    expectEqual('the Cover pill is on the first tile', await page.locator('li[data-tile]').first().getByText('Cover').count(), 1)
+    await shot(page, 'desktop-edit')
+
+    console.log('\nReorder')
+    const tile = (n: number) => page.locator('li[data-tile]').nth(n)
+    const from = (await tile(2).boundingBox())!
+    const to = (await tile(0).boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from.x + from.width / 2 - 20, from.y + from.height / 2, { steps: 4 })
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
+    await shot(page, 'desktop-reorder')
+    await page.mouse.up()
+    await saved(page)
+    expectEqual('dragging the third tile to the front shows it first', await shownOrder(page, styleId), 'diary.webp sourdough.png hot-take.jpg')
+    expectEqual('D1 saved the dragged order', savedOrder(styleId), '0:diary.webp 1:sourdough.png 2:hot-take.jpg')
+    await page.getByRole('button', { name: 'Remove slide 1' }).focus()
+    await page.keyboard.press('Tab')
+    expectEqual('Tab from the first tile skips the disabled Earlier and lands on Later', await page.evaluate(() => document.activeElement?.textContent), 'Later →')
+    await shot(page, 'desktop-reorder-keyboard')
+    await page.keyboard.press('Enter')
+    await saved(page)
+    expectEqual('Later moves the first tile one place on', await shownOrder(page, styleId), 'sourdough.png diary.webp hot-take.jpg')
+    expectEqual('D1 saved the keyboard order', savedOrder(styleId), '0:sourdough.png 1:diary.webp 2:hot-take.jpg')
+    expectEqual('focus follows the moved tile', await page.evaluate(() => document.activeElement?.closest('li')?.getAttribute('data-tile')), imagesOf(styleId)[1].id)
+
+    console.log('\nInstructions')
+    const brief = 'Talk like a friend texting you.\n\nOne idea per slide, text in the top third.'
+    await page.getByRole('textbox', { name: 'Instructions' }).fill(brief)
+    await page.getByText('Saving…').waitFor()
+    await saved(page)
+    expectEqual('D1 saved the instructions with their line breaks', stylesIn(brandId)[0].instructions, brief)
+    expectEqual('the title was left alone', stylesIn(brandId)[0].title, 'Cozy explainer')
+
+    console.log('\nReload')
+    await page.reload()
+    await hydrated(page, '#style-title')
+    expectEqual('the title persisted', await page.locator('#style-title').inputValue(), 'Cozy explainer')
+    expectEqual('the instructions persisted', await page.getByRole('textbox', { name: 'Instructions' }).inputValue(), brief)
+    expectEqual('the slides persisted in order', await shownOrder(page, styleId), 'sourdough.png diary.webp hot-take.jpg')
+    await until('every slide image loads from the image route', () =>
+      page.locator('li[data-tile] img').evaluateAll((imgs) => imgs.every((i) => i instanceof HTMLImageElement && i.complete && i.naturalWidth === 1080) || null),
+    )
+    ok('every slide image loads from /api/styles/$styleId/images/$imageId at 1080px')
+    const served = await page.evaluate(async (url) => {
+      const res = await fetch(url)
+      return `${res.status} ${res.headers.get('content-type')} ${res.headers.get('cache-control')}`
+    }, `/api/styles/${styleId}/images/${images[0].id}`)
+    expectEqual('the image route serves the owner a private, cached image', served, '200 image/png private, max-age=31536000, immutable')
+    expectEqual('the image route refuses a signed-out request', (await fetch(`${BASE}/api/styles/${styleId}/images/${images[0].id}`)).status, 404)
+
+    console.log('\nRefusals')
+    await page.getByLabel('Add slides').setInputFiles([files.gif, files.huge])
+    const alert = page.getByRole('alert')
+    await alert.waitFor()
+    expectEqual(
+      'the alert lists each refused file in the design copy',
+      (await alert.innerText()).replace(/\s+/g, ' ').trim(),
+      '2 files didn’t make it in party.gif: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again. whole-deck.png is 12 MB. The limit is 10 MB a slide.',
+    )
+    await shot(page, 'desktop-errors')
+    expectEqual('nothing refused reached D1', imagesOf(styleId).length, 3)
+    const refused = await page.evaluate(async (url) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'image/gif', 'x-file-name': 'sneaky.gif' }, body: new Uint8Array([71, 73, 70, 56, 57, 97]) })
+      return `${res.status} ${await res.text()}`
+    }, `/api/styles/${styleId}/images/${crypto.randomUUID()}`)
+    expectEqual('the upload route refuses a GIF the client did not stop', refused, '415 {"error":"unsupported_type"}')
+    const oversized = await page.evaluate(async (url) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'image/png' }, body: new Uint8Array(10 * 1024 * 1024 + 1) })
+      return `${res.status} ${await res.text()}`
+    }, `/api/styles/${styleId}/images/${crypto.randomUUID()}`)
+    expectEqual('the upload route refuses a body over 10 MB', oversized, '413 {"error":"too_large"}')
+    expectEqual('R2 still holds three objects', r2Keys(`brands/${brandId}/styles/${styleId}/`).length, 3)
+
+    console.log('\nRemove')
+    const doomed = imagesOf(styleId)[1]
+    await tile(1).hover()
+    await page.getByRole('button', { name: 'Remove slide 2' }).click()
+    await saved(page)
+    expectEqual('the tile is gone', await page.locator('li[data-tile]').count(), 2)
+    expectEqual('D1 removed it and closed the gap', savedOrder(styleId), '0:sourdough.png 1:hot-take.jpg')
+    expectEqual('R2 deleted its object', r2Keys(`brands/${brandId}/styles/${styleId}/`).includes(doomed.r2Key), false)
+
+    console.log('\nLibrary')
+    await page.getByRole('link', { name: '← Styles' }).click()
+    await page.waitForURL(`${BASE}/styles`)
+    const card = page.getByRole('link', { name: /Cozy explainer/ })
+    await card.waitFor()
+    expectEqual('the card shows the count and when it was edited', await card.getByText('2 slides · edited just now').count(), 1)
+    expectEqual('the card starts the instructions', await card.getByText(/Talk like a friend texting you/).count(), 1)
+    await until('the fan images load', () => card.locator('img').evaluateAll((imgs) => (imgs.length === 2 && imgs.every((i) => i instanceof HTMLImageElement && i.naturalWidth > 0)) || null))
+    ok('the card fans its two slides')
+    await card.hover()
+    await shot(page, 'desktop-list')
+
+    console.log('\nDelete')
+    await card.click()
+    await page.waitForURL(`${BASE}/styles/${styleId}`)
+    await hydrated(page, '#style-title')
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    const dialog = page.getByRole('alertdialog')
+    await dialog.getByText('Delete “Cozy explainer”?').waitFor()
+    expectEqual('the confirmation counts the slides', await dialog.getByText('Its 2 reference slides and instructions go with it.', { exact: false }).count(), 1)
+    await shot(page, 'desktop-delete')
+    await dialog.getByRole('button', { name: 'Keep it' }).click()
+    expectEqual('Keep it closes the confirmation and keeps the style', `${await dialog.count()} ${stylesIn(brandId).length}`, '0 1')
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete style' }).click()
+    await page.waitForURL(`${BASE}/styles`)
+    await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
+    ok('Delete style returns to the empty library')
+    expectEqual('D1 has no style and no images left', `${stylesIn(brandId).length} ${imagesOf(styleId).length}`, '0 0')
+    expectEqual('R2 has nothing under the style prefix', r2Keys(`brands/${brandId}/styles/${styleId}/`).length, 0)
+    await page.goto(`${BASE}/styles/${styleId}`)
+    await page.getByText('This style was deleted.').waitFor()
+    ok('the deleted style’s URL says it was deleted')
+    await shot(page, 'desktop-deleted')
+
+    console.log('\nLeaving /styles/new untouched')
+    await page.goto(`${BASE}/styles/new`)
+    await hydrated(page, '#style-title')
+    await page.goto(`${BASE}/styles`)
+    await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
+    expectEqual('an untouched /styles/new leaves no row behind', stylesIn(brandId).length, 0)
+    session = await context.storageState()
+  })
+  return session
+}
+
+async function phone(browser: Browser, files: Awaited<ReturnType<typeof makeFixtures>>, storageState: Awaited<ReturnType<BrowserContext['storageState']>>) {
+  await recorded(browser, 'phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, storageState }, async (page) => {
+    const brandId = brandOf(user.email)
+    console.log('\nPhone (390x844)')
+    await page.goto(`${BASE}/styles`)
+    await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
+    expectEqual('no sideways scroll at 390px', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await shot(page, 'phone-list-empty')
+    await page.getByRole('link', { name: 'New style' }).tap()
+    await page.waitForURL(`${BASE}/styles/new`)
+    await hydrated(page, '#style-title')
+    await shot(page, 'phone-new')
+    await page.getByLabel('Choose files').setInputFiles([files.jpeg, files.webp])
+    await page.waitForURL(/\/styles\/[0-9a-f-]{36}$/)
+    const styleId = new URL(page.url()).pathname.split('/').at(-1)!
+    ok('adding files first creates an untitled style')
+    await until('two uploaded tiles', async () => ((await page.locator('li[data-tile]').count()) === 2 && (await page.getByRole('progressbar').count()) === 0 ? true : null), 60_000)
+    await saved(page)
+    expectEqual('D1 names it Untitled style and holds both images', `${stylesIn(brandId)[0]?.title} | ${savedOrder(styleId)}`, 'Untitled style | 0:hot-take.jpg 1:diary.webp')
+    expectEqual('the title field stays empty with its placeholder', await page.locator('#style-title').inputValue(), '')
+    expectEqual('the remove buttons are 44px touch targets', await page.getByRole('button', { name: 'Remove slide 1' }).evaluate((b) => b.getBoundingClientRect().width), 44)
+    await page.locator('#style-title').fill('Bold hot takes')
+    await page.getByRole('textbox', { name: 'Instructions' }).fill('Confident and a little spicy. Five words a slide.')
+    await page.locator('#style-title').focus()
+    await saved(page)
+    expectEqual('D1 saved the phone edits', JSON.stringify(stylesIn(brandId).map(({ title, instructions }) => ({ title, instructions }))), JSON.stringify([{ title: 'Bold hot takes', instructions: 'Confident and a little spicy. Five words a slide.' }]))
+    expectEqual('no sideways scroll on the editor', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await shot(page, 'phone-edit')
+    await page.getByRole('link', { name: '← Styles' }).tap()
+    await page.getByRole('link', { name: /Bold hot takes/ }).waitFor()
+    await shot(page, 'phone-list')
+    await page.getByRole('link', { name: /Bold hot takes/ }).tap()
+    await page.waitForURL(`${BASE}/styles/${styleId}`)
+    await hydrated(page, '#style-title')
+    await page.getByRole('button', { name: 'Delete', exact: true }).tap()
+    await page.getByRole('alertdialog').waitFor()
+    await shot(page, 'phone-delete')
+    await page.getByRole('button', { name: 'Delete style' }).tap()
+    await page.waitForURL(`${BASE}/styles`)
+    await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
+    expectEqual('D1 and R2 are empty again', `${stylesIn(brandId).length} ${r2Keys(`brands/${brandId}/styles/`).length}`, '0 0')
+  })
+}
+
+async function main() {
+  await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 90_000)
+  console.log(`dev server up on ${BASE}`)
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const files = await makeFixtures(browser)
+    const storageState = await desktop(browser, files)
+    if (!storageState) throw new Error('the desktop journey kept no session')
+    await phone(browser, files, storageState)
+  } finally {
+    await browser.close()
+  }
+  const errors = serverLog.split('\n').filter((line) => /\b(Error|TypeError|Uncaught)\b/.test(line))
+  expectEqual('the dev server logged no errors', errors.join('\n'), '')
+  console.log(`\nverify-styles passed: ${checksPassed()} checks. Media in ${MEDIA}`)
+}
+
+try {
+  await main()
+} catch (error) {
+  console.error('\nFAILED:', error instanceof Error ? error.message : error)
+  console.error('\nLast server output:\n', serverLog.slice(-3000))
+  process.exitCode = 1
+} finally {
+  if (server.pid) process.kill(-server.pid)
+}
