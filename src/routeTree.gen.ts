@@ -20,7 +20,6 @@ import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
-import { Route as DevStylesRouteImport } from './routes/dev.styles'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
@@ -28,6 +27,9 @@ import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
 import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
+import { Route as AppStylesIndexRouteImport } from './routes/_app/styles.index'
+import { Route as AppStylesStyleIdRouteImport } from './routes/_app/styles.$styleId'
+import { Route as AppStylesNewRouteImport } from './routes/_app/styles.new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
@@ -101,11 +103,6 @@ const DevMascotRoute = DevMascotRouteImport.update({
   path: '/dev/mascot',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DevStylesRoute = DevStylesRouteImport.update({
-  id: '/dev/styles',
-  path: '/dev/styles',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -140,6 +137,21 @@ const AppCarouselsConversionIdRoute =
 const AppCarouselsNewRoute = AppCarouselsNewRouteImport.update({
   id: '/carousels/new',
   path: '/carousels/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStylesIndexRoute = AppStylesIndexRouteImport.update({
+  id: '/styles/',
+  path: '/styles/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStylesStyleIdRoute = AppStylesStyleIdRouteImport.update({
+  id: '/styles/$styleId',
+  path: '/styles/$styleId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStylesNewRoute = AppStylesNewRouteImport.update({
+  id: '/styles/new',
+  path: '/styles/new',
   getParentRoute: () => AppRoute,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -258,19 +270,21 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/dev/mascot': typeof DevMascotRoute
-  '/dev/styles': typeof DevStylesRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/styles/$styleId': typeof AppStylesStyleIdRoute
+  '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
+  '/styles/': typeof AppStylesIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
@@ -295,19 +309,21 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/dev/mascot': typeof DevMascotRoute
-  '/dev/styles': typeof DevStylesRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/styles/$styleId': typeof AppStylesStyleIdRoute
+  '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
+  '/styles': typeof AppStylesIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
@@ -336,19 +352,21 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/dev/mascot': typeof DevMascotRoute
-  '/dev/styles': typeof DevStylesRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/_app/carousels/new': typeof AppCarouselsNewRoute
+  '/_app/styles/$styleId': typeof AppStylesStyleIdRoute
+  '/_app/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
+  '/_app/styles/': typeof AppStylesIndexRoute
   '/_app/carousels/$conversionId_/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
@@ -376,19 +394,21 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/dev/mascot'
-    | '/dev/styles'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/onboarding/'
     | '/carousels/$conversionId'
     | '/carousels/new'
+    | '/styles/$styleId'
+    | '/styles/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/carousels/'
+    | '/styles/'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
@@ -413,19 +433,21 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/dev/mascot'
-    | '/dev/styles'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/onboarding'
     | '/carousels/$conversionId'
     | '/carousels/new'
+    | '/styles/$styleId'
+    | '/styles/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/carousels'
+    | '/styles'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
@@ -453,19 +475,21 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/_guest/signup'
     | '/dev/mascot'
-    | '/dev/styles'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/onboarding/'
     | '/_app/carousels/$conversionId'
     | '/_app/carousels/new'
+    | '/_app/styles/$styleId'
+    | '/_app/styles/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/_app/carousels/'
+    | '/_app/styles/'
     | '/_app/carousels/$conversionId_/$carouselId'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
@@ -490,7 +514,6 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
   DevMascotRoute: typeof DevMascotRoute
-  DevStylesRoute: typeof DevStylesRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
@@ -587,13 +610,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevMascotRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dev/styles': {
-      id: '/dev/styles'
-      path: '/dev/styles'
-      fullPath: '/dev/styles'
-      preLoaderRoute: typeof DevStylesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/onboarding/': {
       id: '/onboarding/'
       path: '/'
@@ -641,6 +657,27 @@ declare module '@tanstack/react-router' {
       path: '/carousels/new'
       fullPath: '/carousels/new'
       preLoaderRoute: typeof AppCarouselsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/styles/': {
+      id: '/_app/styles/'
+      path: '/styles'
+      fullPath: '/styles/'
+      preLoaderRoute: typeof AppStylesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/styles/$styleId': {
+      id: '/_app/styles/$styleId'
+      path: '/styles/$styleId'
+      fullPath: '/styles/$styleId'
+      preLoaderRoute: typeof AppStylesStyleIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/styles/new': {
+      id: '/_app/styles/new'
+      path: '/styles/new'
+      fullPath: '/styles/new'
+      preLoaderRoute: typeof AppStylesNewRouteImport
       parentRoute: typeof AppRoute
     }
     '/api/auth/$': {
@@ -802,7 +839,10 @@ interface AppRouteChildren {
   AppPublishRoute: typeof AppPublishRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
   AppCarouselsNewRoute: typeof AppCarouselsNewRoute
+  AppStylesStyleIdRoute: typeof AppStylesStyleIdRoute
+  AppStylesNewRoute: typeof AppStylesNewRoute
   AppCarouselsIndexRoute: typeof AppCarouselsIndexRoute
+  AppStylesIndexRoute: typeof AppStylesIndexRoute
   AppCarouselsConversionIdCarouselIdRoute: typeof AppCarouselsConversionIdCarouselIdRoute
 }
 
@@ -811,7 +851,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppPublishRoute: AppPublishRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
   AppCarouselsNewRoute: AppCarouselsNewRoute,
+  AppStylesStyleIdRoute: AppStylesStyleIdRoute,
+  AppStylesNewRoute: AppStylesNewRoute,
   AppCarouselsIndexRoute: AppCarouselsIndexRoute,
+  AppStylesIndexRoute: AppStylesIndexRoute,
   AppCarouselsConversionIdCarouselIdRoute:
     AppCarouselsConversionIdCarouselIdRoute,
 }
@@ -873,7 +916,6 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
   DevMascotRoute: DevMascotRoute,
-  DevStylesRoute: DevStylesRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,

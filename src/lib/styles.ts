@@ -12,7 +12,8 @@ export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 export type ImageType = (typeof IMAGE_TYPES)[number]
 export const UNTITLED = 'Untitled style'
 
-export type StyleError = 'not_found' | 'too_many_styles' | 'too_long' | 'unsupported_type' | 'too_large' | 'too_many_images' | 'invalid_order'
+export const STYLE_ERRORS = ['not_found', 'too_many_styles', 'too_long', 'unsupported_type', 'too_large', 'too_many_images', 'invalid_order'] as const
+export type StyleError = (typeof STYLE_ERRORS)[number]
 
 export const isImageType = (type: string): type is ImageType => (IMAGE_TYPES as readonly string[]).includes(type)
 
