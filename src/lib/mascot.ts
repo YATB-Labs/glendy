@@ -1,0 +1,192 @@
+// The glendy mascot as geometry, so code can draw it, pose it, and morph it.
+// Traced from public/brand/glendy-1024.png into a 100×100 box with the same framing.
+// `npm run brand:assets` checks the trace against that art and regenerates the icons from it.
+// No imports: scripts run this file directly under Node.
+
+export type Point = readonly [x: number, y: number]
+
+/** Everything that can change about the mascot in one frame. */
+export type Pose = {
+  /** Closed Catmull-Rom anchors of the outline. Always BODY.length points, so any two poses morph. */
+  body: readonly Point[]
+  /** Offset of the whole face, so it rides along when the body squashes. */
+  face: Point
+  /** Extra offset of the eyes, for glances. */
+  look: Point
+  /** Eye openness. 1 is as drawn, 0 is shut. */
+  open: number
+  /** Mouth bend. 1 is the drawn smile, 0 is flat, negative frowns. */
+  smile: number
+}
+
+export const MOODS = ['idle', 'loading', 'happy', 'thinking', 'error'] as const
+export type Mood = (typeof MOODS)[number]
+
+export const BODY: readonly Point[] = [
+  [67.7, 18.3], [56.2, 25.8], [43.2, 29.8], [31.6, 43.9], [17.1, 58.2], [17.8, 74.4],
+  [33.0, 83.7], [55.5, 82.6], [71.8, 75.2], [81.4, 62.5], [84.5, 43.8], [79.3, 25.1],
+]
+export const EYES: readonly Point[] = [[52.93, 41.47], [68.17, 37.91]]
+export const EYE = { rx: 1.56, ry: 2.15 }
+export const MOUTH = { from: [60.85, 47.57] as Point, to: [67.02, 44.55] as Point, bend: 1.04, width: 1.53 }
+
+// Squash and lean pivot on the bottom middle, so the bean stays planted.
+const GROUND: Point = [50, 84.3]
+const HEIGHT = 66
+const CENTER: Point = [50, 52]
+const FACE: Point = [61, 42]
+
+type Squish = { sx?: number; sy?: number; lean?: number; lift?: number; wobble?: number; phase?: number }
+type PoseSpec = Squish & Partial<Pick<Pose, 'look' | 'open' | 'smile'>>
+
+/** A pose from squash and stretch (sx, sy), a lean, a hop (lift), and a wave around the outline (wobble at phase). */
+export function pose({ sx = 1, sy = 1, lean = 0, lift = 0, wobble = 0, phase = 0, look = [0, 0], open = 1, smile = 1 }: PoseSpec = {}): Pose {
+  const move = ([x, y]: Point): Point => [
+    GROUND[0] + (x - GROUND[0]) * sx + (lean * (GROUND[1] - y)) / HEIGHT,
+    GROUND[1] + (y - GROUND[1]) * sy - lift,
+  ]
+  const wave = ([x, y]: Point): Point => {
+    const a = Math.atan2(y - CENTER[1], x - CENTER[0])
+    const r = wobble * Math.sin(3 * a + phase)
+    return [x + Math.cos(a) * r, y + Math.sin(a) * r]
+  }
+  const face = move(FACE)
+  return { body: BODY.map((p) => move(wave(p))), face: [face[0] - FACE[0], face[1] - FACE[1]], look, open, smile }
+}
+
+type Frame = { at: number; pose: Pose }
+type Animation = { still: Pose; ms: number; loop: boolean; frames: readonly Frame[] }
+
+const frames = (...list: Array<[at: number, spec: PoseSpec]>): Frame[] => list.map(([at, spec]) => ({ at, pose: pose(spec) }))
+
+const LOADING_WOBBLE = 1.6
+const happy = { smile: 1.9 }
+const thinking = { look: [1.1, -1.3] as Point, smile: 0.35 }
+const sad = { smile: -0.9, open: 0.85, look: [0, 0.5] as Point, sy: 0.97 }
+
+/** How each mood holds still (`still`) and moves: keyframes at 0..1 of `ms`, looping or played once. */
+export const ANIMATIONS: Record<Mood, Animation> = {
+  idle: {
+    still: pose(),
+    ms: 3600,
+    loop: true,
+    frames: frames([0, {}], [0.5, { sx: 0.99, sy: 1.025 }], [1, {}]),
+  },
+  loading: {
+    still: pose(),
+    ms: 1600,
+    loop: true,
+    frames: frames(
+      [0, { wobble: LOADING_WOBBLE }],
+      [0.25, { sx: 1.05, sy: 0.94, wobble: LOADING_WOBBLE, phase: Math.PI / 2, look: [-0.6, 0.2] }],
+      [0.5, { wobble: LOADING_WOBBLE, phase: Math.PI }],
+      [0.75, { sx: 0.96, sy: 1.05, wobble: LOADING_WOBBLE, phase: (3 * Math.PI) / 2, look: [0.6, -0.2] }],
+      [1, { wobble: LOADING_WOBBLE, phase: 2 * Math.PI }],
+    ),
+  },
+  happy: {
+    still: pose(happy),
+    ms: 1800,
+    loop: true,
+    frames: frames(
+      [0, happy],
+      [0.15, { ...happy, sx: 1.08, sy: 0.9 }],
+      [0.35, { ...happy, sx: 0.95, sy: 1.07, lift: 4 }],
+      [0.55, { ...happy, sx: 1.05, sy: 0.95 }],
+      [0.7, happy],
+      [1, happy],
+    ),
+  },
+  thinking: {
+    still: pose(thinking),
+    ms: 3200,
+    loop: true,
+    frames: frames([0, thinking], [0.25, { ...thinking, lean: -1.5 }], [0.75, { ...thinking, lean: 1.5 }], [1, thinking]),
+  },
+  error: {
+    still: pose(sad),
+    ms: 900,
+    loop: false,
+    frames: frames(
+      [0, { smile: 1 }],
+      [0.15, { ...sad, lean: 1.4 }],
+      [0.3, { ...sad, lean: -1.2 }],
+      [0.45, { ...sad, lean: 0.8 }],
+      [0.6, { ...sad, lean: -0.4 }],
+      [1, sad],
+    ),
+  },
+}
+
+export const BLINK_EVERY = 4200
+const BLINK_MS = 160
+/** How long a mood change takes to blend into the new mood. */
+export const BLEND_MS = 280
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const mixPoint = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), mix(a[1], b[1], t)]
+/** Smoothstep, so motion eases in and out of every keyframe. */
+export const ease = (t: number) => t * t * (3 - 2 * t)
+
+export function mixPose(a: Pose, b: Pose, t: number): Pose {
+  return {
+    body: a.body.map((p, i) => mixPoint(p, b.body[i], t)),
+    face: mixPoint(a.face, b.face, t),
+    look: mixPoint(a.look, b.look, t),
+    open: mix(a.open, b.open, t),
+    smile: mix(a.smile, b.smile, t),
+  }
+}
+
+/** The pose `ms` into a mood, with a blink every few seconds (offset by `blinkAt` so mascots don't blink in sync). */
+export function poseAt(mood: Mood, ms: number, blinkAt = 0): Pose {
+  const { ms: length, loop, frames: list } = ANIMATIONS[mood]
+  const t = loop ? (ms % length) / length : Math.min(ms / length, 1)
+  const next = Math.max(1, list.findIndex((f) => f.at >= t))
+  const a = list[next - 1]
+  const b = list[next]
+  const frame = mixPose(a.pose, b.pose, ease((t - a.at) / (b.at - a.at)))
+  const blink = (ms + blinkAt) % BLINK_EVERY
+  return blink < BLINK_MS ? { ...frame, open: frame.open * (1 - 0.92 * Math.sin((Math.PI * blink) / BLINK_MS)) } : frame
+}
+
+const n = (v: number) => +v.toFixed(2)
+
+/** The outline as cubic Béziers through every anchor (closed uniform Catmull-Rom). */
+export function bodyPath(points: readonly Point[]) {
+  const at = (i: number) => points[(i + points.length) % points.length]
+  let d = `M${n(points[0][0])} ${n(points[0][1])}`
+  for (let i = 0; i < points.length; i++) {
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)]
+    d += `C${n(p1[0] + (p2[0] - p0[0]) / 6)} ${n(p1[1] + (p2[1] - p0[1]) / 6)} ${n(p2[0] - (p3[0] - p1[0]) / 6)} ${n(p2[1] - (p3[1] - p1[1]) / 6)} ${n(p2[0])} ${n(p2[1])}`
+  }
+  return `${d}Z`
+}
+
+/** The mouth as a quadratic curve that sags (smiles) by `smile` times the drawn bend. */
+export function mouthPath(smile: number) {
+  const [[fx, fy], [tx, ty]] = [MOUTH.from, MOUTH.to]
+  const len = Math.hypot(tx - fx, ty - fy)
+  const sag = 2 * MOUTH.bend * smile
+  const cx = (fx + tx) / 2 + ((ty - fy) / len) * -sag
+  const cy = (fy + ty) / 2 + ((tx - fx) / len) * sag
+  return `M${fx} ${fy}Q${n(cx)} ${n(cy)} ${tx} ${ty}`
+}
+
+/** The SVG attributes a pose sets. The component and the icon script both draw from this. */
+export function poseAttrs(p: Pose) {
+  return {
+    body: bodyPath(p.body),
+    face: `translate(${n(p.face[0])} ${n(p.face[1])})`,
+    eyes: `translate(${n(p.look[0])} ${n(p.look[1])})`,
+    ry: n(EYE.ry * Math.max(p.open, 0.06)),
+    mouth: mouthPath(p.smile),
+  }
+}
+
+/** A standalone SVG of a pose, for the static icons. */
+export function mascotSvg(p: Pose, colors: { body: string; ink: string }, viewBox = '0 0 100 100') {
+  const a = poseAttrs(p)
+  const eyes = EYES.map(([cx, cy]) => `<ellipse cx="${cx}" cy="${cy}" rx="${EYE.rx}" ry="${a.ry}"/>`).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"><path d="${a.body}" fill="${colors.body}"/><g transform="${a.face}"><g transform="${a.eyes}" fill="${colors.ink}">${eyes}</g><path d="${a.mouth}" fill="none" stroke="${colors.ink}" stroke-width="${MOUTH.width}" stroke-linecap="round"/></g></svg>`
+}

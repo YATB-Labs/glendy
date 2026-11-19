@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ERROR_COPY, STEPS, STEP_OF, StatusPill, Cover, ago, day, duration, sourceLabel, useRefreshWhile } from '#/components/carousel'
-import { CARD, GlendyMark, buttonClass } from '#/components/ui'
+import { GlendyMark } from '#/components/glendy-mark'
+import { CARD, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
 import type { ConversionView } from '#/server/carousel/conversions'
 import { fetchConversions } from '#/server/carousel/functions'
