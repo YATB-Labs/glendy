@@ -123,7 +123,7 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 │                 │   (editable)          │   │              │        │  Text · I spent… │
 │                 └───────────────────────┘   └──────────────┘        │  Photo · 0:02    │
 │                                              [ − 104% + Fit ]       │                  │
-│  ┌ Frame for slide 1 · 0:02                          −1s  +1s ┐     │                  │
+│  ┌ Frame for slide 1 · 0:02                                   ┐     │                  │
 │  │ [▒▒▒▒▒▒▒▒▒▒▮▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒]      │     │                  │
 │  └ At 0:02 you said: "I spent a week in the Bay meeting…"      ┘     │                  │
 └────────────────────────────────────────────────────────────────────┴─────────────────┘
@@ -149,7 +149,7 @@ Thomas asked for a per-slide scrubber with the transcript alongside. Glendy show
 - **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
 - **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and the handle's dot. Scrolling over the timeline (a trackpad swipe or the mouse wheel) moves the window through the whole video, and dragging or clicking the overview jumps it there, so the creator can browse the video without moving the handle. The window returns to the handle when the handle moves. Videos of 30 seconds or less show whole.
-- **Fine control:** −1s and +1s buttons. On the focused handle, ← and → step 1 second, and with Shift they step 0.1 second. All of them preview, like dragging.
+- **Fine control:** on the focused handle, ← and → step 1 second, and with Shift they step 0.1 second. Both preview, like dragging.
 - **Storyboard filmstrip:** the track's background shows the storyboard cells, one per second. They already exist, so this costs no new media work.
 
 The handle is a real `role="slider"` with `aria-valuetext` set to the time and the line, for example "0:08: One. Ship before you feel ready."

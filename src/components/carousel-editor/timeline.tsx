@@ -155,19 +155,9 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
   const said = segmentAt(transcript, timeMs)
   return (
     <section aria-labelledby="frame-heading" className={`w-full max-w-2xl p-4 ${CARD}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="frame-heading" className="text-sm font-semibold">
-          Frame for slide {index + 1} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
-        </h2>
-        <div className="flex gap-1">
-          <button type="button" onClick={() => step(-1000)} className={buttonClass('secondary', 'sm')} aria-label="One second earlier">
-            −1s
-          </button>
-          <button type="button" onClick={() => step(1000)} className={buttonClass('secondary', 'sm')} aria-label="One second later">
-            +1s
-          </button>
-        </div>
-      </div>
+      <h2 id="frame-heading" className="text-sm font-semibold">
+        Frame for slide {index + 1} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
+      </h2>
       <div ref={scroller}>
       {windowed && (
         <div

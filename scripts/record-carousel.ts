@@ -206,7 +206,11 @@ async function main() {
       await page.getByText(/^Previewing/).waitFor()
       await beat(page, 2500)
       await click(page, page.getByRole('button', { name: 'Cancel', exact: true }), 1500)
-      for (let i = 0; i < 3; i++) await click(page, page.getByRole('button', { name: 'One second later' }), 700)
+      await handle.focus()
+      for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('ArrowRight')
+        await beat(page, 700)
+      }
       await beat(page, 1500)
       await click(page, page.getByRole('button', { name: 'Use this moment' }))
       await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
