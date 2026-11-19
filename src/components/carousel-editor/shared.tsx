@@ -21,9 +21,6 @@ const NO_SPEECH: Segment = { startMs: 0, endMs: 0, text: 'No speech here' }
 export const segmentAt = (transcript: Segment[], ms: number | null) =>
   ms === null ? NO_SPEECH : (transcript.find((s) => ms >= s.startMs && ms < s.endMs) ?? transcript.filter((s) => s.startMs <= ms).at(-1) ?? NO_SPEECH)
 
-// 0.8 s into a line, or its middle when shorter, so the frame lands while the creator says it.
-export const lineFrame = (line: Segment) => Math.round(line.startMs + Math.min(800, (line.endMs - line.startMs) / 2))
-
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
 /** Rounds a stored fraction to 4 decimals: about 0.1 px at 1080 wide. */

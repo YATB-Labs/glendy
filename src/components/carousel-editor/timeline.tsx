@@ -1,6 +1,6 @@
 // Pick a frame (docs/design/carousel-editor.md, "Pick a frame: the timeline"): the source video as one track with
-// what was said, where every slide's photo was cut, and a handle for the current slide. Moving it only previews;
-// Use this moment cuts the frame on the server and saves it as the slide's photo.
+// a handle for the current slide's moment. Moving it only previews; Use this moment cuts the frame on the server and
+// saves it as the slide's photo.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { duration } from '#/components/carousel'
 import { coverBox } from '#/components/carousel-slide'
@@ -105,10 +105,9 @@ type TimelineProps = {
   onPreview: (ms: number) => void
   onCancel: () => void
   onSave: () => void
-  onPick: (id: string) => void
 }
 
-export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCancel, onSave, onPick }: TimelineProps) {
+export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCancel, onSave }: TimelineProps) {
   const { durationMs, transcript } = useSource()
   const [track, { width }] = useSize<HTMLDivElement>()
   const [dragging, setDragging] = useState(false)
@@ -184,11 +183,7 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
           onPointerCancel={() => setScrubbing(false)}
         >
           <span aria-hidden className="absolute inset-y-0 rounded-full bg-brand-100 ring-1 ring-brand-500/40" style={{ left: `${(from / durationMs) * 100}%`, width: `${(WINDOW_MS / durationMs) * 100}%` }} />
-          {doc.slides.map((s) =>
-            s.photo.timeMs === null ? null : (
-              <span key={s.id} aria-hidden className={`absolute top-0 size-2 -translate-x-1/2 rounded-full ${s.id === slide.id ? 'bg-brand-600' : 'bg-zinc-400'}`} style={{ left: `${(s.photo.timeMs / durationMs) * 100}%` }} />
-            ),
-          )}
+          <span aria-hidden className="absolute top-0 size-2 -translate-x-1/2 rounded-full bg-brand-600" style={{ left: `${(timeMs / durationMs) * 100}%` }} />
         </div>
       )}
       <div
@@ -204,21 +199,6 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
         onPointerCancel={() => setDragging(false)}
       >
         <Filmstrip from={from} to={to} width={width} />
-        {doc.slides.map((s, i) =>
-          s.id === slide.id || s.photo.timeMs === null || !inside(s.photo.timeMs) ? null : (
-            <button
-              key={s.id}
-              type="button"
-              aria-label={`Slide ${i + 1} at ${duration(s.photo.timeMs)}`}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => onPick(s.id)}
-              className="absolute -bottom-3 flex size-6 -translate-x-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-600 hover:border-brand-500 max-lg:size-8"
-              style={{ left: pct(s.photo.timeMs) }}
-            >
-              {i + 1}
-            </button>
-          ),
-        )}
         <div
           role="slider"
           tabIndex={0}

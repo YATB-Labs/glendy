@@ -13,6 +13,7 @@ import { Inspector } from './inspector'
 import { Pending } from './pending'
 import { ScriptView, ShortcutSheet } from './script-view'
 import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
+import { SourcePlayer } from './source-player'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
 import { siteConfig } from '#/lib/site'
@@ -242,7 +243,6 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       onUpdate={updateLayer}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
-      onPreview={preview}
       onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
       onAdjust={() => setSelection({ kind: 'photo', adjusting: !adjusting })}
       onDuplicate={() => duplicateSlide(slide)}
@@ -261,10 +261,11 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       onPreview={preview}
       onCancel={() => setPreviewMs(null)}
       onSave={saveMoment}
-      onPick={selectSlide}
     />
   )
   const adjustPhoto = () => setSelection({ kind: 'photo', adjusting: !adjusting })
+  // Only a photo cut from the video has a moment to move, so only it gets the frame timeline.
+  const fromVideo = slide.photo.timeMs !== null
 
   return (
     <div className={SHELL}>
@@ -334,7 +335,8 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
                   <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
                 </div>
               )}
-              {desktop && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
+              <SourcePlayer compact={!desktop} />
+              {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
             </>
           )}
           {!notice && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
@@ -352,13 +354,14 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       {!desktop && !scriptView && (
         <PhoneDock
           sheet={sheet}
+          frame={fromVideo}
           onSheet={(next) => setSheet((v) => (v === next ? null : next))}
           photo={selection.kind === 'photo'}
           onText={() => (addLayer(defaultTextLayer()), setSheet('edit'))}
           onShape={(shape) => (addLayer(shapeLayer(shape, doc.aspect)), setSheet('edit'))}
           onPhoto={() => (selection.kind !== 'photo' && setSelection({ kind: 'photo', adjusting: false }), setSheet('edit'))}
         >
-          {sheet === 'frame' ? timeline : sheet === 'edit' ? inspector : null}
+          {sheet === 'frame' && fromVideo ? timeline : sheet === 'edit' ? inspector : null}
         </PhoneDock>
       )}
       <p aria-live="polite" className="sr-only">
@@ -374,6 +377,7 @@ type DockProps = {
   sheet: 'frame' | 'edit' | null
   onSheet: (s: 'frame' | 'edit') => void
   photo: boolean
+  frame: boolean
   onText: () => void
   onShape: (s: 'rect' | 'ellipse') => void
   onPhoto: () => void
@@ -381,7 +385,7 @@ type DockProps = {
 }
 
 /** Phones get every tool: a bar along the bottom, and a sheet above it for the frame timeline or the inspector. */
-function PhoneDock({ sheet, onSheet, photo, onText, onShape, onPhoto, children }: DockProps) {
+function PhoneDock({ sheet, onSheet, photo, frame, onText, onShape, onPhoto, children }: DockProps) {
   const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-xs font-medium text-zinc-700 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div className="border-t border-zinc-100 bg-white">
@@ -404,9 +408,11 @@ function PhoneDock({ sheet, onSheet, photo, onText, onShape, onPhoto, children }
         <button type="button" aria-pressed={photo && sheet === 'edit'} onClick={onPhoto} className={tool}>
           Photo
         </button>
-        <button type="button" aria-pressed={sheet === 'frame'} onClick={() => onSheet('frame')} className={tool}>
-          Frame
-        </button>
+        {frame && (
+          <button type="button" aria-pressed={sheet === 'frame'} onClick={() => onSheet('frame')} className={tool}>
+            Frame
+          </button>
+        )}
         <button type="button" aria-pressed={sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
           Edit
         </button>

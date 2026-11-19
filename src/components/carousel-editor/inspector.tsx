@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
 import { MAX_TEXT, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { layerSelection, lineFrame, round, useSource, type Selection } from './shared'
+import { layerSelection, round, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -180,7 +180,6 @@ type InspectorProps = {
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
-  onPreview: (timeMs: number) => void
   onCrop: (crop: Crop) => void
   onAdjust: () => void
   onDuplicate: () => void
@@ -236,40 +235,10 @@ function ZoomPhoto({ slide, onCrop }: Pick<InspectorProps, 'slide' | 'onCrop'>) 
   return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={slide.photo.crop.zoom} onCommit={(zoom) => onCrop({ ...slide.photo.crop, zoom })} />
 }
 
-function SlidePanel({ slide, index, onPreview, onCrop, onDuplicate, onRemove, canRemove }: InspectorProps) {
-  const { transcript } = useSource()
-  const at = slide.photo.timeMs
-  const near = at === null ? [] : transcript.filter((s) => s.endMs > at - 4000 && s.startMs < at + 4000)
+function SlidePanel({ slide, index, onCrop, onDuplicate, onRemove, canRemove }: InspectorProps) {
   return (
     <>
       <h2 className="font-semibold">Slide {index + 1}</h2>
-      <section aria-labelledby="said-heading" className="mt-4">
-        <h3 id="said-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-          What you said around here
-        </h3>
-        {near.length === 0 ? (
-          <p className="mt-2 px-2.5 text-sm text-zinc-600">No speech here.</p>
-        ) : (
-          <>
-            <ol className="mt-2 space-y-1">
-              {near.map((s) => (
-                <li key={s.startMs}>
-                  <button
-                    type="button"
-                    onClick={() => onPreview(lineFrame(s))}
-                    aria-current={at !== null && at >= s.startMs && at < s.endMs ? 'true' : undefined}
-                    className="flex w-full gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=true]:bg-brand-50"
-                  >
-                    <span className="w-9 shrink-0 pt-0.5 text-xs font-semibold text-brand-700 tabular-nums">{duration(s.startMs)}</span>
-                    <span className="text-sm leading-relaxed">{s.text}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-1 px-2.5 text-xs text-zinc-500">Pick a line to preview that moment.</p>
-          </>
-        )}
-      </section>
       <div className="mt-5">
         <ZoomPhoto slide={slide} onCrop={onCrop} />
       </div>

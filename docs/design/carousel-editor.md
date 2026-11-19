@@ -67,7 +67,7 @@ When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `gen
   Glendy clamps each `timeMs` to the video and snaps it to a frame start. Output that fails the schema, more than 20 slides for example, fails the draft as `script_failed`.
 - **Cutting the photos.** One call to the ffmpeg container cuts every slide's frame at full size. Each becomes a `carousel_photo` row with its JPEG in R2 (see "Photos" below).
 - **Building the document.** Plain code turns each text into a text layer in the default style (white TikTok Sans with a black outline, centered, 84% of the slide wide unless the text is short), at the model's position and size. Each slide gets `photo: { photoId, timeMs, crop: centered, zoom 1 }`. The whole draft is revision 1, written by the `system` actor. The model decides what the slides say and where the text goes. The creator changes everything else in the editor.
-- **Silent videos** still get a draft. The model writes from what it sees in the storyboard, and the "What you said" panels say "No speech here".
+- **Silent videos** still get a draft. The model writes from what it sees in the storyboard, and the frame timeline says "No speech here".
 
 ### States and failures
 
@@ -116,15 +116,15 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 │ ← Video to carousel   A week in the Bay   Saved      Undo Redo  [4:5|1:1|9:16] Script Export │
 ├────────────────────────────────────────────────────────────────────┬─────────────────┤
 │               ( Text  Box  Circle │ Adjust photo  ? )               │ Slide 1          │
-│  Slide 1 · 0:02     ← → ⧉ ×           Slide 2 · 0:05      Slide 3   │ What you said    │
-│  ┌───────────────────────┐            ┌──────────────┐    ┌─────    │ around here      │
-│  │                       │            │              │    │         │  0:00 I spent…   │
-│  │   the current slide   │            │  next slide  │    │         │ Zoom photo ──●── │
-│  │   (editable)          │            │              │    │         │ Duplicate Delete │
-│  └───────────────────────┘            └──────────────┘    └─────    │                  │
-│                                              [ − 104% + Fit ]       │ Layers on slide 1│
-│  ┌ Frame for slide 1 · 0:02                          −1s  +1s ┐     │  Text · I spent… │
-│  │ [I spent…▮][Here are three…][One. Ship…][Two…][Three…]      │     │  Photo · 0:02    │
+│ ┌ Your video ─┐                                                     │ Zoom photo ──●── │
+│ │ ▶ 0:12      │ Slide 1 · 0:02  ← → ⧉ ×     Slide 2 · 0:05          │ Duplicate Delete │
+│ │             │ ┌───────────────────────┐   ┌──────────────┐        │                  │
+│ └─────────────┘ │   the current slide   │   │  next slide  │        │ Layers on slide 1│
+│                 │   (editable)          │   │              │        │  Text · I spent… │
+│                 └───────────────────────┘   └──────────────┘        │  Photo · 0:02    │
+│                                              [ − 104% + Fit ]       │                  │
+│  ┌ Frame for slide 1 · 0:02                          −1s  +1s ┐     │                  │
+│  │ [▒▒▒▒▒▒▒▒▒▒▮▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒]      │     │                  │
 │  └ At 0:02 you said: "I spent a week in the Bay meeting…"      ┘     │                  │
 └────────────────────────────────────────────────────────────────────┴─────────────────┘
                          canvas (zinc-50)                                   20rem
@@ -136,21 +136,21 @@ The editor fills the window below the app bar, and the page never scrolls.
 - **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
 - **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a soft `brand-500` ring and is the one whose layers are live. Its header carries Move left, Move right, Duplicate and Delete. Clicking any other slide makes it current. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
-- **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. See the next section.
-- **Inspector, right.** With nothing selected it shows the **slide panel**: what was said around this moment, photo zoom, Duplicate and Delete. With a layer selected it shows the **layer panel**, and with the photo selected the **Photo panel** (both below). Both end with the slide's layer list, front to back, with the photo at the bottom.
+- **Your video, floating over the canvas.** The source video with its own controls, as a reference while the creator edits. Playing it never changes a slide. It opens at the top left on desktop and as a "Your video" pill at the bottom left on phones, and its – button folds it into the pill.
+- **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
+- **Inspector, right.** With nothing selected it shows the **slide panel**: photo zoom, Duplicate and Delete. With a layer selected it shows the **layer panel**, and with the photo selected the **Photo panel** (both below). Both end with the slide's layer list, front to back, with the photo at the bottom.
 
 ### Pick a frame: the timeline
 
 Thomas asked for a per-slide scrubber with the transcript alongside. Glendy shows the whole source video as one horizontal track, because a timeline answers two questions at once. It shows where this slide sits, and it shows how the whole carousel maps onto the video.
 
-- **The track** is the video's length, drawn as its storyboard frames. It carries no transcript text: the line at the handle shows under the track, and the slide panel lists the lines around it.
-- **Markers** show every other slide's moment as a numbered circle. Clicking a marker selects that slide.
+- **Only for a frame.** The timeline shows only while the current slide's photo was cut from the video (`photo.timeMs` is set). A slide whose photo came from elsewhere has no moment, so it gets no timeline, and on phones no Frame tool.
+- **The track** is the video's length, drawn as its storyboard frames. It carries no transcript text and no other slide's moment: slides needn't follow the video's order, so the track shows the current slide's handle alone.
 - **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
-- **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and every slide's marker. Scrolling over the timeline (a trackpad swipe or the mouse wheel) moves the window through the whole video, and dragging or clicking the overview jumps it there, so the creator can browse every slide's moment without moving any of them. The window returns to the handle when the handle moves. Videos of 30 seconds or less show whole.
+- **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and the handle's dot. Scrolling over the timeline (a trackpad swipe or the mouse wheel) moves the window through the whole video, and dragging or clicking the overview jumps it there, so the creator can browse the video without moving the handle. The window returns to the handle when the handle moves. Videos of 30 seconds or less show whole.
 - **Fine control:** −1s and +1s buttons. On the focused handle, ← and → step 1 second, and with Shift they step 0.1 second. All of them preview, like dragging.
 - **Storyboard filmstrip:** the track's background shows the storyboard cells, one per second. They already exist, so this costs no new media work.
-- **From the transcript:** the slide panel lists the lines around the slide's moment. Clicking a line previews that line, 0.8 second in or at its middle.
 
 The handle is a real `role="slider"` with `aria-valuetext` set to the time and the line, for example "0:08: One. Ship before you feel ready."
 
@@ -184,7 +184,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 
 - **Pan.** Scroll with a mouse wheel or trackpad, or drag the background. On a slide, a drag that starts off any layer also pans. On a phone, drag with one finger.
 - **Zoom.** ⌘ or Ctrl and scroll, a trackpad pinch, or a two-finger pinch on a phone, from 15% to 400%, centered on the pointer or between the fingers. The zoom pill does the same in steps of 25%.
-- **Follow.** Picking a slide that is off screen (from a timeline marker or Page Down) pans it into view. A slide already on screen stays where it is, so the canvas never jumps under the pointer.
+- **Follow.** Picking a slide that is off screen (with Page Down, for example) pans it into view. A slide already on screen stays where it is, so the canvas never jumps under the pointer.
 - Click selects. Drag moves. A right-edge handle sets a text box's width, so the text rewraps. A corner handle scales a text layer (box and font size together) or a shape.
 - A click or tap on text that is already selected, a double-click, or Enter edits the text in place. Esc or a click outside commits it as one `layer.update`.
 - **Adjust photo** puts the slide in crop mode with a `brand-500` ring and the hint "Drag to move the photo. Zoom in the panel." Dragging pans `crop.cx` and `crop.cy`. The zoom slider sets `crop.zoom` from 1 to 3. The photo always covers the slide, so no gaps appear.
