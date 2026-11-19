@@ -19,7 +19,7 @@ export type Pose = {
   smile: number
 }
 
-export const MOODS = ['idle', 'loading', 'happy', 'thinking', 'error'] as const
+export const MOODS = ['idle', 'thinking', 'happy', 'error'] as const
 export type Mood = (typeof MOODS)[number]
 
 export const BODY: readonly Point[] = [
@@ -36,32 +36,47 @@ const HEIGHT = 66
 const CENTER: Point = [50, 52]
 const FACE: Point = [61, 42]
 
-type Squish = { sx?: number; sy?: number; lean?: number; lift?: number; wobble?: number; phase?: number }
-type PoseSpec = Squish & Partial<Pick<Pose, 'look' | 'open' | 'smile'>>
+/** The knobs a pose is built from. Keyframes set some of them and inherit the rest from REST. */
+type Knobs = {
+  /** Squash and stretch, about the ground. */
+  sx: number
+  sy: number
+  /** How far the top tips sideways while the bottom stays planted. */
+  lean: number
+  /** Hop height. */
+  lift: number
+  /** A lump pushed out of the outline, `bump` high, centered at angle `bumpAt` (radians, screen coordinates). */
+  bump: number
+  bumpAt: number
+  look: Point
+  open: number
+  smile: number
+}
+type KnobSpec = Partial<Knobs>
+const REST: Knobs = { sx: 1, sy: 1, lean: 0, lift: 0, bump: 0, bumpAt: 0, look: [0, 0], open: 1, smile: 1 }
+const BUMP_WIDTH = 0.45
 
-/** A pose from squash and stretch (sx, sy), a lean, a hop (lift), and a wave around the outline (wobble at phase). */
-export function pose({ sx = 1, sy = 1, lean = 0, lift = 0, wobble = 0, phase = 0, look = [0, 0], open = 1, smile = 1 }: PoseSpec = {}): Pose {
+export function pose(spec: KnobSpec = {}): Pose {
+  const { sx, sy, lean, lift, bump, bumpAt, look, open, smile } = { ...REST, ...spec }
   const move = ([x, y]: Point): Point => [
     GROUND[0] + (x - GROUND[0]) * sx + (lean * (GROUND[1] - y)) / HEIGHT,
     GROUND[1] + (y - GROUND[1]) * sy - lift,
   ]
-  const wave = ([x, y]: Point): Point => {
+  const swell = ([x, y]: Point): Point => {
     const a = Math.atan2(y - CENTER[1], x - CENTER[0])
-    const r = wobble * Math.sin(3 * a + phase)
+    const off = Math.atan2(Math.sin(a - bumpAt), Math.cos(a - bumpAt))
+    const r = bump * Math.exp(-(off * off) / (2 * BUMP_WIDTH * BUMP_WIDTH))
     return [x + Math.cos(a) * r, y + Math.sin(a) * r]
   }
   const face = move(FACE)
-  return { body: BODY.map((p) => move(wave(p))), face: [face[0] - FACE[0], face[1] - FACE[1]], look, open, smile }
+  return { body: BODY.map((p) => move(swell(p))), face: [face[0] - FACE[0], face[1] - FACE[1]], look, open, smile }
 }
 
-type Frame = { at: number; pose: Pose }
-type Animation = { still: Pose; ms: number; loop: boolean; frames: readonly Frame[] }
+type Animation = { still: Pose; ms: number; loop: boolean; frames: ReadonlyArray<readonly [at: number, spec: KnobSpec]> }
 
-const frames = (...list: Array<[at: number, spec: PoseSpec]>): Frame[] => list.map(([at, spec]) => ({ at, pose: pose(spec) }))
-
-const LOADING_WOBBLE = 1.6
+const deg = (d: number) => (d * Math.PI) / 180
 const happy = { smile: 1.9 }
-const thinking = { look: [1.1, -1.3] as Point, smile: 0.35 }
+const hmm = { smile: 0.3 }
 const sad = { smile: -0.9, open: 0.85, look: [0, 0.5] as Point, sy: 0.97 }
 
 /** How each mood holds still (`still`) and moves: keyframes at 0..1 of `ms`, looping or played once. */
@@ -70,51 +85,47 @@ export const ANIMATIONS: Record<Mood, Animation> = {
     still: pose(),
     ms: 3600,
     loop: true,
-    frames: frames([0, {}], [0.5, { sx: 0.99, sy: 1.025 }], [1, {}]),
+    frames: [[0, {}], [0.5, { sx: 0.99, sy: 1.025 }], [1, {}]],
   },
-  loading: {
-    still: pose(),
-    ms: 1600,
+  // An idea bubbles up: a lump rises along the back while the eyes follow it, then it pops out the top as a little "aha".
+  thinking: {
+    still: pose({ ...hmm, look: [0.9, -1.1] }),
+    ms: 2800,
     loop: true,
-    frames: frames(
-      [0, { wobble: LOADING_WOBBLE }],
-      [0.25, { sx: 1.05, sy: 0.94, wobble: LOADING_WOBBLE, phase: Math.PI / 2, look: [-0.6, 0.2] }],
-      [0.5, { wobble: LOADING_WOBBLE, phase: Math.PI }],
-      [0.75, { sx: 0.96, sy: 1.05, wobble: LOADING_WOBBLE, phase: (3 * Math.PI) / 2, look: [0.6, -0.2] }],
-      [1, { wobble: LOADING_WOBBLE, phase: 2 * Math.PI }],
-    ),
+    frames: [
+      [0, { ...hmm, bumpAt: deg(110) }],
+      [0.15, { ...hmm, bump: 6, bumpAt: deg(150), look: [-1.5, 0.7] }],
+      [0.6, { ...hmm, bump: 6, bumpAt: deg(295), look: [0.8, -1.6] }],
+      [0.7, { sx: 0.95, sy: 1.1, lift: 3, bumpAt: deg(300), open: 1.25, smile: 1.8, look: [0.4, -1] }],
+      [0.82, { sx: 1.04, sy: 0.96, smile: 1.3, bumpAt: deg(110) }],
+      [1, { ...hmm, bumpAt: deg(110) }],
+    ],
   },
   happy: {
     still: pose(happy),
     ms: 1800,
     loop: true,
-    frames: frames(
+    frames: [
       [0, happy],
       [0.15, { ...happy, sx: 1.08, sy: 0.9 }],
       [0.35, { ...happy, sx: 0.95, sy: 1.07, lift: 4 }],
       [0.55, { ...happy, sx: 1.05, sy: 0.95 }],
       [0.7, happy],
       [1, happy],
-    ),
-  },
-  thinking: {
-    still: pose(thinking),
-    ms: 3200,
-    loop: true,
-    frames: frames([0, thinking], [0.25, { ...thinking, lean: -1.5 }], [0.75, { ...thinking, lean: 1.5 }], [1, thinking]),
+    ],
   },
   error: {
     still: pose(sad),
     ms: 900,
     loop: false,
-    frames: frames(
-      [0, { smile: 1 }],
+    frames: [
+      [0, {}],
       [0.15, { ...sad, lean: 1.4 }],
       [0.3, { ...sad, lean: -1.2 }],
       [0.45, { ...sad, lean: 0.8 }],
       [0.6, { ...sad, lean: -0.4 }],
       [1, sad],
-    ),
+    ],
   },
 }
 
@@ -127,6 +138,20 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const mixPoint = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), mix(a[1], b[1], t)]
 /** Smoothstep, so motion eases in and out of every keyframe. */
 export const ease = (t: number) => t * t * (3 - 2 * t)
+
+function mixKnobs(a: Knobs, b: Knobs, t: number): Knobs {
+  return {
+    sx: mix(a.sx, b.sx, t),
+    sy: mix(a.sy, b.sy, t),
+    lean: mix(a.lean, b.lean, t),
+    lift: mix(a.lift, b.lift, t),
+    bump: mix(a.bump, b.bump, t),
+    bumpAt: mix(a.bumpAt, b.bumpAt, t),
+    look: mixPoint(a.look, b.look, t),
+    open: mix(a.open, b.open, t),
+    smile: mix(a.smile, b.smile, t),
+  }
+}
 
 export function mixPose(a: Pose, b: Pose, t: number): Pose {
   return {
@@ -142,10 +167,11 @@ export function mixPose(a: Pose, b: Pose, t: number): Pose {
 export function poseAt(mood: Mood, ms: number, blinkAt = 0): Pose {
   const { ms: length, loop, frames: list } = ANIMATIONS[mood]
   const t = loop ? (ms % length) / length : Math.min(ms / length, 1)
-  const next = Math.max(1, list.findIndex((f) => f.at >= t))
-  const a = list[next - 1]
-  const b = list[next]
-  const frame = mixPose(a.pose, b.pose, ease((t - a.at) / (b.at - a.at)))
+  const next = Math.max(1, list.findIndex(([at]) => at >= t))
+  const [aAt, a] = list[next - 1]
+  const [bAt, b] = list[next]
+  // Mixing knobs rather than points lets a lump travel along the outline instead of fading between spots.
+  const frame = pose(mixKnobs({ ...REST, ...a }, { ...REST, ...b }, ease((t - aAt) / (bAt - aAt))))
   const blink = (ms + blinkAt) % BLINK_EVERY
   return blink < BLINK_MS ? { ...frame, open: frame.open * (1 - 0.92 * Math.sin((Math.PI * blink) / BLINK_MS)) } : frame
 }

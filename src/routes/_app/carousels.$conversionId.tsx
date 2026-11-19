@@ -46,7 +46,7 @@ function Converting({ conversion }: { conversion: ConversionView }) {
       <Cover post={conversion.post} className="hidden w-36 rounded-2xl sm:block" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-4">
-          <GlendyMark size={56} mood="loading" />
+          <GlendyMark size={56} mood="thinking" />
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">Getting your video ready</h1>
             <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>

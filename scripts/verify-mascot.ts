@@ -52,11 +52,10 @@ try {
     const record = (name: string, script: Array<[ms: number, mood: string]>, ms: number) => recordStage(page, name, script, ms)
     // The blink lands at a random offset, so idle runs a little longer than one blink period.
     await record('idle', [[0, 'idle']], 4600)
-    await record('loading', [[0, 'loading']], 3200)
     await record('happy', [[0, 'happy']], 3600)
-    await record('thinking', [[0, 'thinking']], 3200)
+    await record('thinking', [[0, 'thinking']], 5600)
     await record('error', [[0, 'idle'], [400, 'error']], 2000)
-    await record('mood-switch', [[0, 'idle'], [800, 'loading'], [2400, 'happy'], [4200, 'thinking'], [5600, 'error'], [6800, 'idle']], 8000)
+    await record('mood-switch', [[0, 'idle'], [800, 'thinking'], [3600, 'happy'], [5400, 'error'], [6600, 'idle']], 7800)
   }
   check(errors.length === 0, `no page errors ${errors.join(' | ')}`)
 } finally {
