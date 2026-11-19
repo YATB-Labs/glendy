@@ -1,4 +1,4 @@
-// Your video (docs/design/carousel-editor.md, "Layout"): a top-bar button opens the source video in a popover, and Pop
+// Original post (docs/design/carousel-editor.md, "Layout"): a top-bar button opens the source video in a popover, and Pop
 // out moves it to the browser's picture-in-picture window, so it plays anywhere while the creator edits. Playing it never
 // changes a slide; picking a slide's moment stays with the frame timeline.
 import { useEffect, useRef, useState } from 'react'
@@ -59,17 +59,17 @@ export function SourceVideo() {
         aria-controls="source-video"
         onClick={toggle}
         data-on={open || popped}
-        className={`${buttonClass('secondary', 'sm')} data-[on=true]:bg-brand-50 data-[on=true]:text-brand-700`}
+        className={`${buttonClass('secondary', 'sm')} whitespace-nowrap data-[on=true]:bg-brand-50 data-[on=true]:text-brand-700`}
       >
         <span aria-hidden className="text-brand-600">
           ▶
         </span>
-        Video
+        Original post
       </button>
       {/* Always mounted, so the video keeps its place between opens and keeps playing once popped out. */}
-      <section id="source-video" aria-label="Your video" hidden={!open} className={`absolute top-full left-0 z-40 mt-2 w-72 p-3 sm:right-0 sm:left-auto sm:w-75 ${CARD}`}>
+      <section id="source-video" aria-label="Original post" hidden={!open} className={`absolute top-full left-0 z-40 mt-2 w-72 p-3 sm:right-0 sm:left-auto sm:w-75 ${CARD}`}>
         <div className="flex items-center gap-1 pb-2 pl-1.5">
-          <h2 className="flex-1 text-sm font-semibold">Your video</h2>
+          <h2 className="flex-1 text-sm font-semibold">Original post</h2>
           {canPop && (
             <button type="button" onClick={popOut} className={buttonClass('secondary', 'sm')}>
               Pop out
@@ -78,7 +78,7 @@ export function SourceVideo() {
           <button
             type="button"
             onClick={close}
-            aria-label="Close your video"
+            aria-label="Close original post"
             className="flex size-11 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
           >
             ×

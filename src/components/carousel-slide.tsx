@@ -1,5 +1,5 @@
 // One renderer for a carousel slide (docs/design/carousel-editor.md, "One renderer"). The editor canvas, thumbnails,
-// the Script view and the export's render route all draw a slide with these pieces, from the document alone, at any
+// and the export's render route all draw a slide with these pieces, from the document alone, at any
 // width: geometry is stored as fractions of the slide, so a 48px cover and a 1080px export are the same picture.
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'

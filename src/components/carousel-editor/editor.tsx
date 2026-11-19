@@ -11,7 +11,7 @@ import { EditControls, SHELL, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
 import { Inspector } from './inspector'
 import { Pending } from './pending'
-import { ScriptView, ShortcutSheet } from './script-view'
+import { ShortcutSheet } from './shortcut-sheet'
 import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
@@ -115,7 +115,6 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
   // A moment the creator is previewing on the timeline. Nothing is cut from the video until Use this moment.
   const [previewMs, setPreviewMs] = useState<number | null>(null)
   const [capturing, setCapturing] = useState(false)
-  const [scriptView, setScriptView] = useState(false)
   const [showKeys, setShowKeys] = useState(false)
   const [sheet, setSheet] = useState<'frame' | 'edit' | null>(null)
   const [dismissed, setDismissed] = useState(0)
@@ -196,7 +195,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
       if (sheet) return setSheet(null)
       return selection.kind === 'none' ? selectSlide(null) : setSelection(NONE)
     }
-    if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || scriptView) return
+    if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
     const mod = e.metaKey || e.ctrlKey
     if (!focused) {
       if (e.key === 'PageDown' || e.key === 'PageUp') {
@@ -291,68 +290,54 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
           onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
           onUndo={undo}
           onRedo={redo}
-          scriptView={scriptView}
-          onScriptView={() => setScriptView((v) => !v)}
           onExport={() => setExporting(true)}
         />
       </TopBar>
       <div className="flex min-h-0 flex-1">
         <section aria-label="Canvas" className="relative flex min-w-0 flex-1 flex-col bg-zinc-50">
-          {scriptView ? (
-            <div className="flex flex-1 justify-center overflow-y-auto px-4 py-5">
-              <ScriptView
-                doc={doc}
-                onSelect={(id) => (selectSlide(id), setScriptView(false))}
-                onText={(s, l, text) => dispatch({ op: 'layer.update', slideId: s, layerId: l, patch: { text } })}
+          {desktop && (
+            <div className="flex justify-center pt-4">
+              <CanvasTools
+                disabled={!focused}
+                adjusting={adjusting}
+                onText={() => addLayer(defaultTextLayer())}
+                onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
+                onAdjust={adjustPhoto}
+                onKeys={() => setShowKeys(true)}
               />
             </div>
-          ) : (
-            <>
-              {desktop && (
-                <div className="flex justify-center pt-4">
-                  <CanvasTools
-                    disabled={!focused}
-                    adjusting={adjusting}
-                    onText={() => addLayer(defaultTextLayer())}
-                    onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
-                    onAdjust={adjustPhoto}
-                    onKeys={() => setShowKeys(true)}
-                  />
-                </div>
-              )}
-              <Workspace
-                doc={doc}
-                current={focused ? slide.id : null}
-                showZoom={desktop || !sheet}
-                touch={!desktop}
-                onPick={selectSlide}
-                onBackground={() => selectSlide(null)}
-                onAdd={addSlide}
-                onDuplicate={duplicateSlide}
-                onRemove={removeSlide}
-                onMove={moveSlide}
-                overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
-                renderCurrent={(width) => (
-                  <Canvas
-                    slide={edits.shown}
-                    aspect={doc.aspect}
-                    width={width}
-                    previewMs={previewMs}
-                    selection={selection}
-                    onSelect={setSelection}
-                    onPatch={updateLayer}
-                    onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
-                  />
-                )}
-              />
-              {!desktop && sheet !== 'frame' && previewMs !== null && (
-                <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-4 shadow-soft">
-                  <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
-                </div>
-              )}
-              {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
-            </>
           )}
+          <Workspace
+            doc={doc}
+            current={focused ? slide.id : null}
+            showZoom={desktop || !sheet}
+            touch={!desktop}
+            onPick={selectSlide}
+            onBackground={() => selectSlide(null)}
+            onAdd={addSlide}
+            onDuplicate={duplicateSlide}
+            onRemove={removeSlide}
+            onMove={moveSlide}
+            overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
+            renderCurrent={(width) => (
+              <Canvas
+                slide={edits.shown}
+                aspect={doc.aspect}
+                width={width}
+                previewMs={previewMs}
+                selection={selection}
+                onSelect={setSelection}
+                onPatch={updateLayer}
+                onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
+              />
+            )}
+          />
+          {!desktop && sheet !== 'frame' && previewMs !== null && (
+            <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-4 shadow-soft">
+              <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
+            </div>
+          )}
+          {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
           {!notice && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
           {notice && (
             <p role="alert" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
@@ -365,7 +350,7 @@ function DraftEditor({ carousel, doc: initial, carousels }: CarouselEditorProps 
         </section>
         {desktop && focused && <aside className="w-80 shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
       </div>
-      {!desktop && !scriptView && (
+      {!desktop && (
         <PhoneDock
           sheet={sheet}
           disabled={!focused}

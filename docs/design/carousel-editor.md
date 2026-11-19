@@ -15,7 +15,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | Versions | Any number per conversion: **Write another version** and **Duplicate** | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Each slide's photo: any moment of the video, crop and zoom, **Remove captions** on request | Upload or generate a photo, other AI photo edits, slide templates, blank color slides |
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
-| Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts, Script view. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
+| Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
 | Export | 1080-wide JPEGs at 4:5, 1:1 or 9:16, downloaded as a zip | Video slides, PDF |
 | Publish | None. The creator posts the downloaded images | Hosting and carousel publishing (a separate workstream) |
 | Agents | Every operation exists headless, with an MCP-ready schema | Agentic editing, MCP server, "Ask Glendy" chat in the editor |
@@ -93,7 +93,7 @@ generating ─► draft
 A slide shows a stored image, its **photo**, never the video itself. A photo is a JPEG in R2 with a `carousel_photo` row that records where it came from: a frame cut from the video at a moment, or an edit of another photo (Remove captions). Uploaded and generated photos come later and fit the same row.
 
 - **When frames are cut.** Only when something needs a new image: when the draft is generated (every slide's frame in one ffmpeg call), and when the creator presses **Use this moment** for one slide (`captureFrame`, about 1 to 3 seconds). Dragging along the timeline never cuts a frame. It previews the moment from the source video until the creator saves it or cancels.
-- **One image everywhere.** The canvas, the thumbnails, the Script view and the export all draw the slide's stored photo. No slide keeps a video element, so a 20-slide carousel at any zoom costs 20 images, phones included.
+- **One image everywhere.** The canvas, the thumbnails and the export all draw the slide's stored photo. No slide keeps a video element, so a 20-slide carousel at any zoom costs 20 images, phones included.
 - **Preview.** While the creator previews another moment, only the current slide plays the source file, through `/api/conversions/$conversionId/assets/$assetId`. That route already answers Range requests, so the browser seeks without downloading the whole file.
 - **Same frame on both sides.** A browser seek and an ffmpeg seek can land one frame apart. Glendy snaps `timeMs` to the start of a video frame (Phase 1's probe gives the frame rate), so the preview and the saved photo show the same frame.
 - **Reuse.** Photos belong to the conversion, not to one carousel. Every version, duplicate and undo of the same moment reuses one frame instead of cutting it again.
@@ -113,7 +113,7 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ ← Video to carousel   A week in the Bay   Saved  Undo Redo ▶Video [4:5|1:1|9:16] Script Export │
+│ ←  A week in the Bay   Saved      ↶ ↷  ▶ Original post  [4:5 Portrait ▾]          Export │
 ├────────────────────────────────────────────────────────────────────┬─────────────────┤
 │               ( Text  Box  Circle │ Adjust photo  ? )               │ Slide 1          │
 │                                                                     │ Zoom photo ──●── │
@@ -132,11 +132,11 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 
 The editor fills the window below the app bar, and the page never scrolls.
 
-- **Top bar.** Back link, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo, **Video**, the slide shape as a pill segmented control, the **Script** toggle, and **Export** as the one primary button.
+- **Top bar.** A back arrow, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo as icon buttons, **Original post**, the slide shape as a dropdown (4:5 Portrait, 1:1 Square, 9:16 Tall), and **Export** as the one primary button.
 - **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
 - **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. Its header carries Move left, Move right, Duplicate and Delete. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
-- **Your video, from the top bar.** A **Video** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
+- **Original post, from the top bar.** An **Original post** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
 - **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
 - **Inspector, right, only while a slide is current.** It shows the **slide panel**: the photo's moment, Adjust photo, Duplicate and Delete, Remove captions (below), and photo zoom. With a layer selected it shows the **layer panel** (below) instead. Both end with the slide's layer list, front to back, with the photo at the bottom.
 
@@ -191,10 +191,6 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 - **Snapping guides:** while a layer moves, its left edge, center and right edge snap to the slide's center line and to a 6% safe margin, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Layer-to-layer snapping and equal spacing come later.
 - Drags, resizes and slider moves stay local until release and send one op. Typing sends one op on blur or after 1 second idle. One gesture is one undo step.
 
-### Script view
-
-**Script** swaps the canvas for every slide's words in one list: a thumbnail, the time and the line said there, and a field for each text layer. A writer can fix the whole script in one pass. Each field writes `layer.update { text }` to its layer. The slides keep one source of truth, so no script field exists apart from the layers.
-
 ### Keyboard shortcuts
 
 `?` opens this sheet. Shortcuts are skipped while focus is in a field or in text being edited.
@@ -219,7 +215,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 
 Phones get the whole editor, on the same infinite canvas.
 
-- **Top bar** in two rows: back, title, Undo, Redo and Export on the first, then the slide shape and Script.
+- **Top bar** in two rows: back, title, Undo, Redo and Export on the first, then Original post, the slide shape and the save state.
 - **The canvas** fills the rest of the screen and opens with the current slide fitted to the width (about 340px at 390px). One finger pans and two fingers pinch to zoom, so the creator can zoom into a text box to place it exactly.
 - **A tool bar along the bottom:** Text, Box, Circle, Photo (the slide panel), Frame and Edit. Text, Box and Circle add a layer and open the Edit sheet. With no slide current, the tools are disabled until a tap on a slide.
 - **Sheets.** Frame and Edit open a sheet above the tool bar, up to 38% of the screen. Frame holds the timeline. Edit holds the inspector: the layer panel when a layer is selected, the slide panel otherwise. While a sheet is open, the canvas refits to the space above it, so the slide being edited stays in view. Tapping the same tool again closes the sheet.
@@ -245,7 +241,7 @@ The shape belongs to the document (`doc.setAspect`) and not to the export, becau
 
 ### One renderer
 
-The canvas, the Script view thumbnails, the export preview and the exported JPEG all come from one slide component that draws a document slide at any width. Geometry is stored as fractions of the slide, and text size is a fraction of the slide's width, so a 160px thumbnail and a 1080px export are the same picture. Export loads that component on a render-only route and screenshots it with Cloudflare Browser Rendering, one browser session per export for all slides. Browser Rendering is headless Chrome, the same engine that draws the editor, so outlines, pills that wrap across lines and line breaks come out as the creator saw them. TikTok Sans is a bundled `woff2` file that the editor and the renderer both load, so neither falls back to another font.
+The canvas, the export preview and the exported JPEG all come from one slide component that draws a document slide at any width. Geometry is stored as fractions of the slide, and text size is a fraction of the slide's width, so a 160px thumbnail and a 1080px export are the same picture. Export loads that component on a render-only route and screenshots it with Cloudflare Browser Rendering, one browser session per export for all slides. Browser Rendering is headless Chrome, the same engine that draws the editor, so outlines, pills that wrap across lines and line breaks come out as the creator saw them. TikTok Sans is a bundled `woff2` file that the editor and the renderer both load, so neither falls back to another font.
 
 The render route is `/render/carousels/$carouselId?revision=N&slide=I&token=T`, with `I` counted from 0. It has no session. `T` is an HMAC over the carousel id, the revision and an expiry 15 minutes out, keyed from `TOKEN_ENCRYPTION_KEY` the way signed media URLs are, and the page loads its slide with `renderSlide`, which checks the token. The page shows one slide at the export size, with no other chrome, and sets `document.body.dataset.ready = '1'` once its photo and fonts have loaded. The photo comes from `/api/render/$carouselId/photos/$photoId` with the same token. The Workflow drives one page over the Chrome DevTools Protocol: it sets the viewport to the export size, opens each slide's URL, waits for `ready`, and captures a JPEG.
 

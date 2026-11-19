@@ -104,20 +104,19 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   edit = await landed(++revision)
   expectEqual('Delete removes it', `${edit.ops} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.remove ${[a.id, fresh.id, ...start.slides.slice(1).map((s) => s.id)].join()}`)
 
-  await page.getByRole('radiogroup', { name: 'Slide shape' }).getByRole('radio', { name: '1:1' }).click()
+  await page.getByRole('combobox', { name: 'Slide shape' }).selectOption('1:1')
   edit = await landed(++revision)
   expectEqual('the slide shape control sets the aspect', `${edit.ops} ${edit.doc.aspect}`, 'doc.setAspect 1:1')
 
-  await page.getByRole('button', { name: 'Script', exact: true }).click()
-  const scriptField = page.getByRole('textbox', { name: 'Slide 1 text' }).first()
   const firstText = start.slides[0].layers.find((l) => l.type === 'text')!
-  expectEqual("Script lists each slide's words", await scriptField.inputValue(), firstText.text)
-  await shots(page, 'editor-script')
-  await scriptField.fill('Scripted in one pass')
+  await page.getByRole('button', { name: 'Slide 1', exact: true }).click()
+  await layer(firstText.text!).click()
+  const textField = page.getByRole('region', { name: 'Inspector' }).getByRole('textbox', { name: 'Text' })
+  expectEqual("one click on slide 1's text opens its words in the layer panel", await textField.inputValue(), firstText.text)
+  await textField.fill('Rewritten in the panel')
   await page.keyboard.press('Tab')
   edit = await landed(++revision)
-  expectEqual('a Script field writes its own text layer', `${edit.ops} ${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text}`, 'layer.update Scripted in one pass')
-  await page.getByRole('button', { name: 'Script', exact: true }).click()
+  expectEqual("the layer panel's Text field writes its text layer", `${edit.ops} ${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text}`, 'layer.update Rewritten in the panel')
   await saved()
 
   await page.reload()
@@ -125,8 +124,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   expectEqual(
     'after a reload the editor shows every change: the shape, the words, the moved yellow text',
     [
-      await page.getByRole('radiogroup', { name: 'Slide shape' }).getByRole('radio', { checked: true }).textContent(),
-      await layer('Scripted in one pass').count(),
+      await page.getByRole('combobox', { name: 'Slide shape' }).inputValue(),
+      await layer('Rewritten in the panel').count(),
       await layer('Ship it').evaluate((el) => getComputedStyle(el.querySelector('div')!).color),
     ].join(' '),
     '1:1 1 rgb(250, 204, 21)',
@@ -136,7 +135,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   edit = await landed(++revision)
   const undone = d1Rows(`select undoes from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision}`)[0].undoes
   expectEqual(
-    'Undo asks the server: a new revision that undoes the Script edit, and the page shows the old words',
+    'Undo asks the server: a new revision that undoes the text edit, and the page shows the old words',
     `${undone} ${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text} ${await layer(firstText.text!).count()}`,
     `${revision - 1} ${firstText.text} 1`,
   )
@@ -144,8 +143,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   edit = await landed(++revision)
   expectEqual(
     'Redo undoes the undo: the words come back',
-    `${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text} ${await layer('Scripted in one pass').count()}`,
-    'Scripted in one pass 1',
+    `${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text} ${await layer('Rewritten in the panel').count()}`,
+    'Rewritten in the panel 1',
   )
 
   const was = edit.doc.slides[0].photo.timeMs ?? 0

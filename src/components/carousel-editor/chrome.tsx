@@ -3,7 +3,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { useStartCarousel } from '#/components/carousel'
-import { CARD, FormError, buttonClass } from '#/components/ui'
+import { CARD, FormError, SELECT, buttonClass } from '#/components/ui'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -15,6 +15,8 @@ import { SourceVideo } from './source-video'
 export const SHELL = 'flex h-dvh flex-col overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20'
 
 const SAVE_COPY: Record<SyncState['save'], string> = { saved: 'Saved', saving: 'Saving…', retrying: 'Not saved. Retrying.' }
+
+const ASPECT_NAMES: Record<Aspect, string> = { '4:5': 'Portrait', '1:1': 'Square', '9:16': 'Tall' }
 
 const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 text-base font-semibold sm:h-9 sm:px-3'
 
@@ -35,8 +37,13 @@ export function TopBar({ carousel, carousels, title, onTitle, whenSaved, childre
   // Phones: back, title, undo, redo and Export on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
-      <Link to="/carousels" aria-label="Back to Video to carousel" className="flex h-11 items-center px-1 text-sm font-medium text-brand-700 hover:underline sm:h-9">
-        ←<span className="ml-1 hidden sm:inline">Video to carousel</span>
+      <Link
+        to="/carousels"
+        aria-label="Back to Video to carousel"
+        title="Back to Video to carousel"
+        className="flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
+      >
+        <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
       </Link>
       <div className="flex min-w-0 flex-1 items-center sm:max-w-80 sm:flex-none">
         {onTitle ? (
@@ -67,52 +74,34 @@ type EditControlsProps = {
   onAspect: (aspect: Aspect) => void
   onUndo: () => void
   onRedo: () => void
-  scriptView: boolean
-  onScriptView: () => void
   onExport: () => void
 }
 
-/** A draft's header controls: save state, undo and redo, your video, the slide shape, Script and Export. */
-export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, scriptView, onScriptView, onExport }: EditControlsProps) {
+/** A draft's header controls: save state, undo and redo, the original post, the slide shape and Export. */
+export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onExport }: EditControlsProps) {
   return (
     <>
       <span role="status" className="hidden text-xs whitespace-nowrap text-zinc-500 sm:inline">
         {SAVE_COPY[save]}
       </span>
-      <button type="button" aria-label="Undo" onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} max-xl:px-3 sm:ml-auto`} title="Undo (⌘Z)">
-        <span aria-hidden className="xl:hidden">
-          ↶
-        </span>
-        <span className="hidden xl:inline">Undo</span>
+      <button type="button" aria-label="Undo" onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:ml-auto sm:size-9`} title="Undo (⌘Z)">
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
       </button>
-      <button type="button" aria-label="Redo" onClick={onRedo} disabled={busy} className={`${buttonClass('secondary', 'sm')} max-xl:px-3`} title="Redo (⇧⌘Z)">
-        <span aria-hidden className="xl:hidden">
-          ↷
-        </span>
-        <span className="hidden xl:inline">Redo</span>
+      <button type="button" aria-label="Redo" onClick={onRedo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:size-9`} title="Redo (⇧⌘Z)">
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
       </button>
       <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
         <SourceVideo />
-        <div role="radiogroup" aria-label="Slide shape" className="flex rounded-full bg-zinc-100 p-1">
+        <select aria-label="Slide shape" value={aspect} onChange={(e) => onAspect(e.currentTarget.value as Aspect)} className={`${SELECT} w-auto text-sm font-medium sm:h-9`}>
           {ASPECTS.map((a) => (
-            <button
-              key={a}
-              type="button"
-              role="radio"
-              aria-checked={aspect === a}
-              onClick={() => onAspect(a)}
-              className="h-9 rounded-full px-3 text-sm font-medium text-zinc-600 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm sm:h-7"
-            >
-              {a}
-            </button>
+            <option key={a} value={a}>
+              {a} {ASPECT_NAMES[a]}
+            </option>
           ))}
-        </div>
+        </select>
         <span role="status" className="text-xs text-zinc-500 sm:hidden">
           {SAVE_COPY[save]}
         </span>
-        <button type="button" aria-pressed={scriptView} onClick={onScriptView} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
-          Script
-        </button>
       </div>
       <button type="button" onClick={onExport} className={buttonClass('primary', 'sm')}>
         Export
