@@ -1,0 +1,3 @@
+Brand assets and social tags
+  ✓ landing shows the Glendy mascot
+PASS: 141 checks

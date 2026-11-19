@@ -1,0 +1,20 @@
+✓ mood-idle: morphs while animated
+✓ mood-idle: animated={false} stays still
+✓ mood-loading: morphs while animated
+✓ mood-loading: animated={false} stays still
+✓ mood-happy: morphs while animated
+✓ mood-happy: animated={false} stays still
+✓ mood-thinking: morphs while animated
+✓ mood-thinking: animated={false} stays still
+✓ mood-error: body has settled after the one-time shake
+✓ mood-error: animated={false} stays still
+✓ mood-idle: holds still under reduced motion
+✓ mood-idle: animated={false} stays still
+✓ mood-loading: holds still under reduced motion
+✓ mood-loading: animated={false} stays still
+✓ mood-happy: holds still under reduced motion
+✓ mood-happy: animated={false} stays still
+✓ mood-thinking: holds still under reduced motion
+✓ mood-thinking: animated={false} stays still
+✓ mood-error: holds still under reduced motion
+✓ mood-error: animated={false} stays still
