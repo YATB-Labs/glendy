@@ -3,14 +3,13 @@ import { useState, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, TEXTAREA, buttonClass } from '#/components/ui'
 
-// A dev-only clickable prototype of Tastes (docs/design/tastes.md). Fake data, no server calls, nothing saved.
+// A dev-only clickable prototype of Styles (docs/design/styles.md). Fake data, no server calls, nothing saved.
 // Every screen and state is one `?screen=` value, so screenshots and reviewers can deep-link to it.
 const SCREENS = [
   'list-empty',
   'list',
   'new',
   'edit',
-  'add-skill',
   'reorder',
   'drag',
   'errors',
@@ -21,14 +20,14 @@ const SCREENS = [
 ] as const
 type Screen = (typeof SCREENS)[number]
 
-export const Route = createFileRoute('/dev/tastes')({
+export const Route = createFileRoute('/dev/styles')({
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw notFound()
   },
   validateSearch: (search: Record<string, unknown>): { screen: Screen } => ({
     screen: SCREENS.includes(search.screen as Screen) ? (search.screen as Screen) : 'list',
   }),
-  head: () => ({ meta: [{ title: 'Tastes prototype' }] }),
+  head: () => ({ meta: [{ title: 'Styles prototype' }] }),
   component: Prototype,
 })
 
@@ -36,20 +35,15 @@ export const Route = createFileRoute('/dev/tastes')({
 // Fake data. A reference "slide" is drawn as a colored card with words on it, standing in for an uploaded image.
 
 type Ref = { id: string; bg: string; fg: string; words: string; state?: 'uploading' | 'failed'; progress?: number }
-type Skill = { id: string; name: string; body: string }
-type Taste = { id: string; title: string; goTo?: boolean; skills: Skill[]; refs: Ref[]; edited: string }
+type Style = { id: string; title: string; goTo?: boolean; instructions: string; refs: Ref[]; edited: string }
 
-const COZY: Taste = {
+const COZY: Style = {
   id: 't1',
   title: 'Cozy explainer',
   goTo: true,
   edited: '2 days ago',
-  skills: [
-    { id: 's1', name: 'Tone', body: 'Talk like a friend texting you. Short sentences, lowercase, no corporate words. One idea per slide.' },
-    { id: 's2', name: 'Layout', body: 'Text in the top third. Let the photo breathe underneath. Slide 1 is a big question, the last slide asks people to save it.' },
-    { id: 's3', name: 'Typography', body: 'Heavy rounded sans, all lowercase, never more than 12 words on a slide. Highlight one word in a soft pill.' },
-    { id: 's4', name: "Do's and don'ts", body: "Do: end with a question.\nDon't: emojis on slides, hashtags, \"in this post\"." },
-  ],
+  instructions:
+    'Talk like a friend texting you. Short sentences, all lowercase, no corporate words.\n\nOne idea per slide, text in the top third so the photo can breathe. Slide 1 is a big question; the last slide asks people to save it.\n\nHeavy rounded sans, never more than 12 words on a slide. Highlight one word in a soft pill.\n\nNo emojis on slides, no hashtags, never "in this post".',
   refs: [
     { id: 'r1', bg: 'bg-amber-50', fg: 'text-orange-700', words: 'why is my sourdough flat?' },
     { id: 'r2', bg: 'bg-orange-100', fg: 'text-zinc-900', words: 'it’s the starter. always.' },
@@ -60,17 +54,13 @@ const COZY: Taste = {
   ],
 }
 
-const TASTES: Taste[] = [
+const STYLES: Style[] = [
   COZY,
   {
     id: 't2',
     title: 'Bold hot takes',
     edited: 'last week',
-    skills: [
-      { id: 's1', name: 'Tone', body: 'Confident and a little spicy. Open with a claim people want to argue with.' },
-      { id: 's2', name: 'Color', body: 'Black slides, one electric yellow word each.' },
-      { id: 's3', name: 'Hook', body: 'First slide: 5 words max.' },
-    ],
+    instructions: 'Confident and a little spicy. Open with a claim people want to argue with, 5 words max. Black slides, one electric yellow word each.',
     refs: [
       { id: 'r1', bg: 'bg-zinc-900', fg: 'text-yellow-300', words: 'stop posting daily' },
       { id: 'r2', bg: 'bg-zinc-800', fg: 'text-white', words: 'nobody’s watching. yet.' },
@@ -82,10 +72,7 @@ const TASTES: Taste[] = [
     id: 't3',
     title: 'Soft pastel diary',
     edited: 'Nov 2',
-    skills: [
-      { id: 's1', name: 'Vibe', body: 'Journal pages. Handwritten feel, pastel paper, tiny doodles in the corners.' },
-      { id: 's2', name: 'Layout', body: 'Lots of empty space. Text bottom-left.' },
-    ],
+    instructions: 'Journal pages. Handwritten feel, pastel paper, tiny doodles in the corners. Lots of empty space, text bottom-left.',
     refs: [
       { id: 'r1', bg: 'bg-pink-100', fg: 'text-pink-700', words: 'a slow sunday' },
       { id: 'r2', bg: 'bg-violet-100', fg: 'text-violet-700', words: 'coffee, then pages' },
@@ -94,26 +81,26 @@ const TASTES: Taste[] = [
       { id: 'r5', bg: 'bg-lime-100', fg: 'text-lime-800', words: 'repeat' },
     ],
   },
-  { id: 't4', title: 'Untitled taste', edited: 'just now', skills: [], refs: [] },
+  { id: 't4', title: 'Untitled style', edited: 'just now', instructions: '', refs: [] },
 ]
 
-const isReady = (t: Taste) => t.refs.length > 0 || t.skills.some((s) => s.body.trim())
+const isReady = (t: Style) => t.refs.length > 0 || t.instructions.trim() !== ''
 
-const SUGGESTED: { name: string; hint: string }[] = [
-  { name: 'Tone', hint: 'e.g. Talk like a friend texting you. Short sentences, no corporate words.' },
-  { name: 'Layout', hint: 'e.g. One big idea per slide. Text in the top third, photo breathing below.' },
-  { name: 'Typography', hint: 'e.g. Heavy sans, all lowercase, 12 words max per slide.' },
-  { name: 'Color', hint: 'e.g. Cream backgrounds and one pop of tomato red. Never neon.' },
-  { name: 'Hook', hint: 'e.g. Slide 1 is a bold claim or a question. Never “in this post”.' },
-  { name: "Do's and don'ts", hint: "e.g. Do: end with a question. Don't: emojis or hashtags on slides." },
-]
+const PLACEHOLDER = `Describe the style the way you'd brief a designer. For example:
+
+Talk like a friend texting you. Short sentences, no corporate words.
+One big idea per slide, text in the top third.
+Cream backgrounds with one pop of tomato red.
+Slide 1 is a bold claim or a question. No emojis or hashtags on slides.`
+
+const MAX_INSTRUCTIONS = 4000
 
 const MAX_REFS = 20
 
 // ---------------------------------------------------------------------------------------------------------------
-// Shell: a copy of the app sidebar's look (src/routes/_app.tsx) with Tastes added, so screens read in context.
+// Shell: a copy of the app sidebar's look (src/routes/_app.tsx) with Styles added, so screens read in context.
 
-const NAV = ['Analytics', 'Publish', 'Video to carousel', 'Tastes'] as const
+const NAV = ['Analytics', 'Publish', 'Video to carousel', 'Styles'] as const
 const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium md:h-10'
 
 function Shell({ current, children }: { current: (typeof NAV)[number]; children: ReactNode }) {
@@ -215,9 +202,8 @@ function Fan({ refs, size = 'md' }: { refs: Ref[]; size?: 'sm' | 'md' }) {
   )
 }
 
-function summary(t: Taste) {
-  const s = t.skills.filter((k) => k.body.trim()).length
-  return [s && `${s} ${s === 1 ? 'skill' : 'skills'}`, t.refs.length && `${t.refs.length} ${t.refs.length === 1 ? 'slide' : 'slides'}`].filter(Boolean).join(' · ')
+function summary(t: Style) {
+  return t.refs.length ? `${t.refs.length} ${t.refs.length === 1 ? 'slide' : 'slides'}` : 'Instructions only'
 }
 
 function GoToPill() {
@@ -225,41 +211,41 @@ function GoToPill() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 1. List and empty state (/tastes)
+// 1. List and empty state (/styles)
 
-function NewTasteLink({ go }: { go: Go }) {
+function NewStyleLink({ go }: { go: Go }) {
   return (
     <button type="button" onClick={() => go('new')} className={buttonClass()}>
       <Plus />
-      New taste
+      New style
     </button>
   )
 }
 
-function ListPage({ tastes, go }: { tastes: Taste[]; go: Go }) {
+function ListPage({ styles, go }: { styles: Style[]; go: Go }) {
   return (
     <main className="mx-auto max-w-5xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Tastes</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Styles</h1>
           <p className="mt-1 text-sm text-zinc-600">Styles glendy follows when it writes your first draft.</p>
         </div>
-        {tastes.length > 0 && <NewTasteLink go={go} />}
+        {styles.length > 0 && <NewStyleLink go={go} />}
       </div>
-      {tastes.length === 0 ? (
+      {styles.length === 0 ? (
         <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
           <GlendyMark size={72} mood="happy" className="mx-auto" />
-          <h2 className="mt-4 text-lg font-semibold tracking-tight">What’s your taste?</h2>
+          <h2 className="mt-4 text-lg font-semibold tracking-tight">What’s your style?</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
             Show glendy the slides you wish you’d made and say what you love about them. Your first drafts start out looking like you.
           </p>
           <div className="mt-6">
-            <NewTasteLink go={go} />
+            <NewStyleLink go={go} />
           </div>
         </div>
       ) : (
         <ul className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {tastes.map((t) => (
+          {styles.map((t) => (
             <li key={t.id}>
               <button
                 type="button"
@@ -274,8 +260,9 @@ function ListPage({ tastes, go }: { tastes: Taste[]; go: Go }) {
                   {t.goTo && <GoToPill />}
                 </div>
                 <p className="mt-0.5 truncate text-sm text-zinc-500">
-                  {isReady(t) ? `${summary(t)} · edited ${t.edited}` : 'Empty so far. Add a slide or a skill.'}
+                  {isReady(t) ? `${summary(t)} · edited ${t.edited}` : 'Empty so far. Add a slide or some instructions.'}
                 </p>
+                {t.instructions && <p className="mt-2 line-clamp-2 text-sm text-zinc-600">{t.instructions}</p>}
               </button>
             </li>
           ))}
@@ -286,14 +273,14 @@ function ListPage({ tastes, go }: { tastes: Taste[]; go: Go }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 2. Create and edit (/tastes/new, /tastes/$tasteId). One page; it autosaves like the carousel editor.
+// 2. Create and edit (/styles/new, /styles/$styleId). One page; it autosaves like the carousel editor.
 
-type EditorMode = 'new' | 'edit' | 'add-skill' | 'reorder' | 'drag' | 'errors' | 'limit' | 'delete'
+type EditorMode = 'new' | 'edit' | 'reorder' | 'drag' | 'errors' | 'limit' | 'delete'
 
 function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
   const fresh = mode === 'new'
   const [title, setTitle] = useState(fresh ? '' : mode === 'errors' ? 'Bold hot takes' : COZY.title)
-  const [skills, setSkills] = useState<Skill[]>(fresh ? [] : COZY.skills)
+  const [instructions, setInstructions] = useState(fresh ? '' : COZY.instructions)
   const [refs, setRefs] = useState<Ref[]>(() => {
     if (fresh) return []
     if (mode === 'limit')
@@ -302,7 +289,6 @@ function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
       return [...COZY.refs.slice(0, 4), { id: 'up', bg: 'bg-orange-100', fg: 'text-zinc-900', words: 'knead less', state: 'uploading', progress: 0.62 }, { id: 'bad', bg: 'bg-stone-200', fg: 'text-zinc-700', words: 'proof overnight', state: 'failed' }]
     return COZY.refs
   })
-  const [menu, setMenu] = useState(mode === 'add-skill')
   const [confirming, setConfirming] = useState(mode === 'delete')
 
   function move(from: number, to: number) {
@@ -313,13 +299,12 @@ function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
     setRefs(next)
   }
 
-  const used = new Set(skills.map((s) => s.name))
   const saveState = fresh && !title ? 'Starts saving once you add something' : 'Saved'
 
   return (
     <main className="mx-auto max-w-5xl px-4 pt-8 pb-20">
       <button type="button" onClick={() => go('list')} className="text-sm font-medium text-brand-700 hover:underline">
-        ← Tastes
+        ← Styles
       </button>
 
       {confirming ? (
@@ -329,14 +314,14 @@ function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
             <div className="min-w-0 flex-1">
               <h2 id="del-title" className="text-lg font-semibold tracking-tight">Delete “{title}”?</h2>
               <p className="mt-1 text-sm text-zinc-600">
-                Its {refs.length} reference slides and {skills.length} skills go with it. Carousels you already made with this taste keep their look.
+                Its {refs.length} reference slides and instructions go with it. Carousels you already made with this style keep their look.
               </p>
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                 <button type="button" onClick={() => setConfirming(false)} className={buttonClass('secondary', 'sm')}>
                   Keep it
                 </button>
                 <button type="button" onClick={() => go('list')} className={buttonClass('danger', 'sm')}>
-                  Delete taste
+                  Delete style
                 </button>
               </div>
             </div>
@@ -346,22 +331,22 @@ function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
 
       <div className="mt-4 flex flex-wrap items-start gap-3">
         <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
-          <label htmlFor="taste-title" className="sr-only">
-            Taste name
+          <label htmlFor="style-title" className="sr-only">
+            Style name
           </label>
           <input
-            id="taste-title"
+            id="style-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={60}
-            placeholder="Name this taste"
+            placeholder="Name this style"
             aria-invalid={mode === 'errors' || undefined}
             aria-describedby={mode === 'errors' ? 'title-error' : undefined}
             className="-mx-3 w-full rounded-2xl border border-transparent px-3 py-1 text-2xl font-semibold tracking-tight placeholder:text-zinc-300 hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none aria-invalid:border-red-300"
           />
           {mode === 'errors' ? (
             <p id="title-error" className="mt-1 text-sm text-red-700">
-              You already have a taste called “Bold hot takes”. Pick another name.
+              You already have a style called “Bold hot takes”. Pick another name.
             </p>
           ) : (
             <p className="mt-1 text-sm text-zinc-500">{saveState}</p>
@@ -370,7 +355,7 @@ function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
         {!fresh && (
           <div className="flex items-center gap-2">
             <button type="button" aria-pressed className="h-9 rounded-full border border-brand-100 bg-brand-50 px-4 text-sm font-medium text-brand-700">
-              ★ Go-to taste
+              ★ Go-to style
             </button>
             <button type="button" onClick={() => setConfirming(true)} className={buttonClass('secondary', 'sm')}>
               Delete
@@ -430,91 +415,26 @@ function EditorPage({ mode, go }: { mode: EditorMode; go: Go }) {
         )}
       </section>
 
-      {/* Skills */}
-      <section aria-labelledby="skills-h" className="mt-10">
-        <h2 id="skills-h" className="text-lg font-semibold tracking-tight">
-          Skills
+      {/* Instructions */}
+      <section aria-labelledby="instr-h" className="mt-10">
+        <h2 id="instr-h" className="text-lg font-semibold tracking-tight">
+          <label htmlFor="instructions">Instructions</label>
         </h2>
-        <p className="mt-1 text-sm text-zinc-600">Say what makes it yours. One skill per idea: tone, layout, type, color, anything.</p>
-
-        {skills.length > 0 && (
-          <ul className="mt-4 grid gap-3 lg:grid-cols-2">
-            {skills.map((s) => (
-              <li key={s.id} className={`p-4 ${CARD}`}>
-                <div className="flex items-center gap-2">
-                  <input
-                    aria-label="Skill name"
-                    defaultValue={s.name}
-                    maxLength={40}
-                    className="min-w-0 flex-1 rounded-full border border-transparent px-2 py-1 text-sm font-semibold text-zinc-900 hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove ${s.name}`}
-                    onClick={() => setSkills(skills.filter((x) => x.id !== s.id))}
-                    className="flex size-9 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
-                  >
-                    <X />
-                  </button>
-                </div>
-                <textarea
-                  aria-label={`${s.name} guidance`}
-                  defaultValue={s.body}
-                  rows={3}
-                  maxLength={2000}
-                  placeholder={SUGGESTED.find((x) => x.name === s.name)?.hint ?? 'Describe it the way you’d brief a designer.'}
-                  className={`mt-2 resize-y text-sm ${TEXTAREA}`}
-                />
-              </li>
-            ))}
-          </ul>
+        <p className="mt-1 text-sm text-zinc-600">In your own words: tone, layout, type, color, do's and don'ts, anything glendy should know.</p>
+        <textarea
+          id="instructions"
+          value={instructions}
+          onChange={(e) => setInstructions(e.target.value)}
+          rows={10}
+          maxLength={MAX_INSTRUCTIONS}
+          placeholder={PLACEHOLDER}
+          className={`mt-4 resize-y text-sm leading-relaxed ${TEXTAREA}`}
+        />
+        {instructions.length > MAX_INSTRUCTIONS * 0.9 && (
+          <p className="mt-1.5 text-right text-xs text-zinc-500">
+            {instructions.length.toLocaleString()} / {MAX_INSTRUCTIONS.toLocaleString()}
+          </p>
         )}
-
-        <div className="relative mt-4">
-          <div className="flex flex-wrap gap-2">
-            {SUGGESTED.filter((x) => !used.has(x.name))
-              .slice(0, fresh ? 6 : 0)
-              .map((x) => (
-                <button
-                  key={x.name}
-                  type="button"
-                  onClick={() => setSkills([...skills, { id: crypto.randomUUID(), name: x.name, body: '' }])}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed border-zinc-300 px-4 text-sm text-zinc-700 hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700"
-                >
-                  <Plus />
-                  {x.name}
-                </button>
-              ))}
-            <button type="button" aria-expanded={menu} onClick={() => setMenu(!menu)} className={buttonClass('secondary', 'sm')}>
-              <Plus />
-              {fresh ? 'Your own skill' : 'Add a skill'}
-            </button>
-          </div>
-          {menu && (
-            <div role="menu" className={`absolute z-20 mt-2 w-72 p-2 ${CARD}`}>
-              {SUGGESTED.map((x) => (
-                <button
-                  key={x.name}
-                  role="menuitem"
-                  type="button"
-                  disabled={used.has(x.name)}
-                  onClick={() => {
-                    setSkills([...skills, { id: crypto.randomUUID(), name: x.name, body: '' }])
-                    setMenu(false)
-                  }}
-                  className="flex w-full items-center justify-between rounded-2xl px-3 py-2 text-left text-sm hover:bg-zinc-50 disabled:text-zinc-400 disabled:hover:bg-transparent"
-                >
-                  {x.name}
-                  {used.has(x.name) && <span className="text-xs">Added</span>}
-                </button>
-              ))}
-              <div className="my-1 h-px bg-zinc-100" />
-              <button role="menuitem" type="button" className="w-full rounded-2xl px-3 py-2 text-left text-sm font-medium text-brand-700 hover:bg-brand-50">
-                Blank skill
-              </button>
-            </div>
-          )}
-        </div>
       </section>
     </main>
   )
@@ -606,12 +526,12 @@ function RefTile({
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 3. Picking a taste in /carousels/new (mock only: nothing is passed to generation yet)
+// 3. Picking a style in /carousels/new (mock only: nothing is passed to generation yet)
 
 function PickerPage({ open, go }: { open: boolean; go: Go }) {
   const [selected, setSelected] = useState<string | null>(COZY.id)
   const [sheet, setSheet] = useState(open)
-  const taste = TASTES.find((t) => t.id === selected) ?? null
+  const style = STYLES.find((t) => t.id === selected) ?? null
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-56 lg:pb-20">
       <span className="text-sm font-medium text-brand-700">← Video to carousel</span>
@@ -647,29 +567,29 @@ function PickerPage({ open, go }: { open: boolean; go: Go }) {
             </div>
           </div>
 
-          {/* The taste control */}
+          {/* The style control */}
           <div className="relative">
-            <p id="taste-label" className="mb-1.5 text-sm font-medium text-zinc-700">
-              Taste
+            <p id="style-label" className="mb-1.5 text-sm font-medium text-zinc-700">
+              Style
             </p>
             <button
               type="button"
-              aria-labelledby="taste-label"
+              aria-labelledby="style-label"
               aria-haspopup="listbox"
               aria-expanded={sheet}
               onClick={() => setSheet(!sheet)}
               className="flex h-12 w-full items-center gap-3 rounded-full border border-zinc-200 bg-white pr-4 pl-2 text-left text-sm hover:border-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
-              <span className="flex w-10 justify-center">{taste ? <Fan refs={taste.refs} size="sm" /> : <GlendyMark size={28} />}</span>
-              <span className="min-w-0 flex-1 truncate font-medium">{taste ? taste.title : 'glendy’s call'}</span>
+              <span className="flex w-10 justify-center">{style ? <Fan refs={style.refs} size="sm" /> : <GlendyMark size={28} />}</span>
+              <span className="min-w-0 flex-1 truncate font-medium">{style ? style.title : 'glendy’s call'}</span>
               <Chevron />
             </button>
-            {sheet && <TasteList selected={selected} onPick={(id) => { setSelected(id); setSheet(false) }} go={go} />}
+            {sheet && <StyleList selected={selected} onPick={(id) => { setSelected(id); setSheet(false) }} go={go} />}
           </div>
 
           <span className={`w-full ${buttonClass()}`}>Convert to carousel</span>
           <p className="hidden text-center text-xs text-zinc-500 lg:block">
-            {taste ? `glendy writes the draft in your “${taste.title}” style.` : 'glendy downloads the video and gets it ready for slides. About a minute.'}
+            {style ? `glendy writes the draft in your “${style.title}” style.` : 'glendy downloads the video and gets it ready for slides. About a minute.'}
           </p>
         </aside>
       </div>
@@ -677,18 +597,18 @@ function PickerPage({ open, go }: { open: boolean; go: Go }) {
   )
 }
 
-function TasteList({ selected, onPick, go }: { selected: string | null; onPick: (id: string | null) => void; go: Go }) {
-  const options: (Taste | null)[] = [null, ...TASTES]
+function StyleList({ selected, onPick, go }: { selected: string | null; onPick: (id: string | null) => void; go: Go }) {
+  const options: (Style | null)[] = [null, ...STYLES]
   return (
     <>
       <div className="fixed inset-0 z-30 bg-zinc-950/30 lg:hidden" aria-hidden />
       <div
         role="listbox"
-        aria-label="Taste"
+        aria-label="Style"
         className="fixed inset-x-0 bottom-0 z-40 max-h-[75dvh] overflow-y-auto rounded-t-3xl bg-white p-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft lg:absolute lg:inset-x-auto lg:right-0 lg:bottom-auto lg:mt-2 lg:w-80 lg:rounded-3xl lg:border lg:border-zinc-100"
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-zinc-200 lg:hidden" />
-        <p className="px-3 pt-1 pb-2 text-sm font-semibold lg:hidden">Pick a taste</p>
+        <p className="px-3 pt-1 pb-2 text-sm font-semibold lg:hidden">Pick a style</p>
         {options.map((t) => {
           const ready = t === null || isReady(t)
           const id = t?.id ?? null
@@ -709,7 +629,7 @@ function TasteList({ selected, onPick, go }: { selected: string | null; onPick: 
                   {t?.goTo && <GoToPill />}
                 </span>
                 <span className="block truncate text-xs text-zinc-500">
-                  {t ? (ready ? summary(t) : 'Empty. Add a slide or a skill first.') : 'No taste. glendy picks a style from the video.'}
+                  {t ? (ready ? [t.refs.length ? summary(t) : '', t.instructions].filter(Boolean).join(' · ') : 'Empty. Add a slide or instructions first.') : 'No style. glendy decides from the video.'}
                 </span>
               </span>
               {selected === id && (
@@ -723,7 +643,7 @@ function TasteList({ selected, onPick, go }: { selected: string | null; onPick: 
         <div className="my-1 h-px bg-zinc-100" />
         <button type="button" onClick={() => go('new')} className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
           <Plus />
-          New taste
+          New style
         </button>
       </div>
     </>
@@ -741,9 +661,9 @@ function Prototype() {
   const picker = screen === 'picker' || screen === 'picker-open'
   return (
     <>
-      <Shell current={picker ? 'Video to carousel' : 'Tastes'}>
-        {screen === 'list-empty' && <ListPage tastes={[]} go={go} />}
-        {screen === 'list' && <ListPage tastes={TASTES} go={go} />}
+      <Shell current={picker ? 'Video to carousel' : 'Styles'}>
+        {screen === 'list-empty' && <ListPage styles={[]} go={go} />}
+        {screen === 'list' && <ListPage styles={STYLES} go={go} />}
         {picker && <PickerPage key={screen} open={screen === 'picker-open'} go={go} />}
         {!picker && screen !== 'list' && screen !== 'list-empty' && <EditorPage key={screen} mode={screen} go={go} />}
       </Shell>
@@ -753,7 +673,7 @@ function Prototype() {
         className="fixed right-3 bottom-3 z-50 hidden max-w-[22rem] flex-wrap gap-1 rounded-3xl border border-zinc-200 bg-white/95 p-2 text-xs shadow-soft md:flex"
       >
         {SCREENS.map((s) => (
-          <Link key={s} to="/dev/tastes" search={{ screen: s }} aria-current={s === screen ? 'page' : undefined} className="rounded-full px-2.5 py-1 text-zinc-600 hover:bg-zinc-100 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700">
+          <Link key={s} to="/dev/styles" search={{ screen: s }} aria-current={s === screen ? 'page' : undefined} className="rounded-full px-2.5 py-1 text-zinc-600 hover:bg-zinc-100 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700">
             {s}
           </Link>
         ))}
