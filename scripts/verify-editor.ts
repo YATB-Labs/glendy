@@ -175,26 +175,13 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   await shots(page, 'editor-new-frame')
 
-  await page.getByRole('button', { name: 'Carousel menu' }).click()
-  await page.getByRole('menuitem', { name: 'Duplicate' }).click()
-  await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(carouselId))
-  const versionId = new URL(page.url()).pathname.split('/').at(-1)!
-  // The old editor stays on screen until the new route has loaded; its open menu goes with it.
-  await page.getByRole('menu').waitFor({ state: 'detached' })
-  await canvas.waitFor({ timeout: 90_000 })
-  expectEqual(
-    'Duplicate in the title menu makes a second carousel and opens it',
-    JSON.stringify(d1Rows(`select id, status from carousel where conversion_id = '${conversionId}' order by created_at`)),
-    JSON.stringify([
-      { id: carouselId, status: 'draft' },
-      { id: versionId, status: 'draft' },
-    ]),
+  // A second carousel whose draft failed: the state a CAROUSEL run leaves when the model call fails. The UI has no way to
+  // start a second carousel, so it goes straight into D1, newer than the first.
+  const versionId = crypto.randomUUID()
+  d1Rows(
+    `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, doc, created_at, updated_at) select '${versionId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, null, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
   )
-
-  // A draft that failed: the state a CAROUSEL run leaves when the model call fails.
-  d1Rows(`delete from carousel_revision where carousel_id = '${versionId}'`)
-  d1Rows(`update carousel set status = 'failed', error_code = 'script_failed', doc = null, revision = 0 where id = '${versionId}'`)
-  await page.reload()
+  await page.goto(`${base}/carousels/${conversionId}/${versionId}`)
   await page.getByRole('alert').getByText("glendy couldn't write a script for this video.", { exact: false }).waitFor()
   expectEqual(
     'a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls',

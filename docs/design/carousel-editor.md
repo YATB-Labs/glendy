@@ -12,7 +12,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | | v1 | Later |
 | --- | --- | --- |
 | Draft | Generated from the video when it is prepped (Claude Sonnet 5.5): slides of free-form text, each on a photo cut from the video | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), an agent that checks its own frame picks |
-| Versions | Any number per conversion: **Duplicate** in the editor, listed on `/carousels` | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
+| Versions | One carousel per conversion in the UI for now. The data model allows many, and `generateCarousel` and `duplicateCarousel` still make more for a headless client | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Each slide's photo: any moment of the video, crop and zoom, **Remove captions** on request | Upload or generate a photo, other AI photo edits, slide templates, blank color slides |
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
@@ -103,7 +103,7 @@ A slide shows a stored image, its **photo**, never the video itself. A photo is 
 - `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line.
 - `/carousels/$conversionId` shows progress until the first carousel is a draft, then redirects to the newest carousel. Once the last carousel is deleted it shows "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
 - `/carousels/$conversionId/$carouselId` is the editor.
-- The title menu has **Duplicate** and **Delete carousel**. It doesn't list the conversion's other carousels or write a new version; `generateCarousel` still writes one for a headless client, and the UI may bring it back later.
+- The title menu has **Delete carousel** only. Writing another version, duplicating and browsing other versions are out of the UI for now; the operations stay for a headless client.
 
 ## The editor
 

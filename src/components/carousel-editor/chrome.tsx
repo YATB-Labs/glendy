@@ -6,7 +6,7 @@ import { CARD, FormError, SELECT, buttonClass } from '#/components/ui'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
-import { copyCarousel, removeCarousel } from '#/server/carousel/functions'
+import { removeCarousel } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 import { SourceVideo } from './source-video'
 
@@ -107,37 +107,28 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onE
   )
 }
 
-/** The title menu: a copy and Delete. Other carousels of the same video are listed on /carousels. */
+/** The title menu: Delete. */
 function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'whenSaved'>) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [pending, setPending] = useState<'duplicate' | 'delete' | null>(null)
+  const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { conversionId } = carousel
-  const busy = pending !== null
 
-  async function run(kind: NonNullable<typeof pending>, action: () => Promise<boolean>) {
-    setPending(kind)
+  async function remove() {
+    setPending(true)
     setError(null)
-    // A copy starts from what the server has, so send the edits first.
+    // Edits still in flight would land on a deleted carousel, so let them finish first.
     await whenSaved?.()
-    const done = await action().catch(() => false)
-    if (!done) setError(`${siteConfig.name} couldn't do that. Try again.`)
-    setPending(null)
+    const done = await removeCarousel({ data: { carouselId: carousel.id } }).then(
+      () => true,
+      () => false,
+    )
+    if (done) await navigate({ to: '/carousels/$conversionId', params: { conversionId } })
+    else setError(`${siteConfig.name} couldn't delete it. Try again.`)
+    setPending(false)
   }
-  const duplicate = () =>
-    run('duplicate', async () => {
-      const result = await copyCarousel({ data: { carouselId: carousel.id } })
-      if (result.ok) await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: result.carousel.id } })
-      return result.ok
-    })
-  const remove = () =>
-    run('delete', async () => {
-      await removeCarousel({ data: { carouselId: carousel.id } })
-      await navigate({ to: '/carousels/$conversionId', params: { conversionId } })
-      return true
-    })
 
   const item = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 lg:min-h-9'
   return (
@@ -165,18 +156,14 @@ function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'when
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div role="menu" aria-label="Carousel" className={`absolute top-full left-0 z-40 mt-2 w-72 p-2 ${CARD}`}>
-            <button type="button" role="menuitem" onClick={duplicate} disabled={busy || carousel.status !== 'draft'} className={item}>
-              {pending === 'duplicate' ? 'Duplicating…' : 'Duplicate'}
-            </button>
-            <hr className="my-2 border-zinc-100" />
             {confirming ? (
               <div role="group" aria-label="Delete this carousel" className="px-3 py-1">
                 <p className="text-sm text-zinc-700">Delete this carousel? Its slides and edits go with it.</p>
                 <div className="mt-2 flex gap-2">
-                  <button type="button" onClick={remove} disabled={busy} className={buttonClass('danger', 'sm')}>
-                    {pending === 'delete' ? 'Deleting…' : 'Yes, delete'}
+                  <button type="button" onClick={remove} disabled={pending} className={buttonClass('danger', 'sm')}>
+                    {pending ? 'Deleting…' : 'Yes, delete'}
                   </button>
-                  <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={buttonClass('secondary', 'sm')}>
+                  <button type="button" onClick={() => setConfirming(false)} disabled={pending} className={buttonClass('secondary', 'sm')}>
                     Cancel
                   </button>
                 </div>
