@@ -737,3 +737,53 @@ export const carouselExportImage = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.exportId, t.ordinal] })],
 )
+
+// A saved look for a brand's carousels (docs/design/styles.md): free-form instructions and reference slides.
+// Named carousel_style because a bare `style` reads like CSS. Any change to its images bumps updated_at.
+export const carouselStyle = sqliteTable(
+  'carousel_style',
+  {
+    // Made by the client, so a double create is one row.
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    title: text('title').notNull(),
+    instructions: text('instructions').notNull().default(''),
+    ...timestamps,
+  },
+  (t) => [
+    index('carousel_style_brand_idx').on(t.brandId, t.updatedAt),
+    check('carousel_style_title_length', sql`length(trim(${t.title})) BETWEEN 1 AND 60`),
+    check('carousel_style_instructions_length', sql`length(${t.instructions}) <= 4000`),
+  ],
+)
+
+// A reference slide. A row exists only once its bytes are in R2, so it has no status.
+export const carouselStyleImage = sqliteTable(
+  'carousel_style_image',
+  {
+    // Made by the client before the upload, so a retried upload is the same row.
+    id: text('id').primaryKey(),
+    styleId: text('style_id')
+      .notNull()
+      .references(() => carouselStyle.id, { onDelete: 'cascade' }),
+    // 0 is the cover.
+    ordinal: integer('ordinal').notNull(),
+    r2Key: text('r2_key').notNull().unique(),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index('carousel_style_image_style_idx').on(t.styleId, t.ordinal),
+    check('carousel_style_image_type', sql`${t.contentType} IN ('image/jpeg', 'image/png', 'image/webp')`),
+    check('carousel_style_image_size', sql`${t.sizeBytes} BETWEEN 1 AND 10485760`),
+  ],
+)
