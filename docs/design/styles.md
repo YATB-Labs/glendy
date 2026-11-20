@@ -12,7 +12,7 @@ This round designs creating and managing styles, and the data they are stored as
 | | This design | Follow-up |
 | --- | --- | --- |
 | Styles | Create, edit, list, delete | A default style, duplicate a style, share a style between brands |
-| Instructions | One free-form text field | glendy drafts instructions by reading the reference slides |
+| Instructions | One free-form text field | Glendy drafts instructions by reading the reference slides |
 | Reference slides | Upload, reorder, remove, up to 20 | A note per slide ("love the hook type"), import a whole carousel from a link |
 | Carousel creation | Nothing yet | A style picker on `/carousels/new` (designed under 6), wired so the style goes into the draft prompt, and the carousel keeps a snapshot of it |
 
@@ -52,7 +52,7 @@ Routes are files under `src/routes/_app/`: `styles.index.tsx` (`/styles`), `styl
 
 The mascot (happy), "What's your style?", one sentence, and **New style**. Same dashed panel as the Video to carousel empty state.
 
-> Show glendy the slides you wish you'd made and say what you love about them. Your first drafts start out looking like you.
+> Show Glendy the slides you wish you'd made and say what you love about them. Your first drafts start out looking like you.
 
 ### 2. Library (`/styles`)
 
@@ -106,9 +106,9 @@ Deleting returns to `/styles`. The mascot shows `mood="error"` on desktop only.
 On `/carousels/new`, the selection panel gains a **Style** control above **Convert to carousel**:
 
 - A pill showing the chosen style's mini fan and name, with a chevron. It opens a listbox (a popover on desktop, a bottom sheet on phones).
-- The first option is **glendy's call**: "No style. glendy decides from the video." Then every style with its fan, slide count and the start of its instructions. Empty styles are listed but disabled with "Empty. Add a slide or instructions first." **New style** ends the list.
-- glendy's call is preselected. The choice goes in the URL (`?post=…&style=…`), like the selected post. The screenshots show the picker after a creator picked "Cozy explainer".
-- The hint under the button becomes "glendy writes the draft in your "Cozy explainer" style."
+- The first option is **Glendy's call**: "No style. Glendy decides from the video." Then every style with its fan, slide count and the start of its instructions. Empty styles are listed but disabled with "Empty. Add a slide or instructions first." **New style** ends the list.
+- Glendy's call is preselected. The choice goes in the URL (`?post=…&style=…`), like the selected post. The screenshots show the picker after a creator picked "Cozy explainer".
+- The hint under the button becomes "Glendy writes the draft in your "Cozy explainer" style."
 
 ![Picker sheet, phone](styles/phone-picker-open.png)
 
@@ -145,9 +145,9 @@ Generation starts by itself when the conversion is ready, so the style has to be
 | Title over 60 characters | The field stops at 60 |
 | Instructions over 4,000 characters | The textarea stops at 4,000. A counter appears past 3,600. A paste that runs over is cut at 4,000 |
 | Instructions only whitespace | Saved as empty |
-| Wrong file type | Grouped in one alert under the grid, one line per file: "IMG_2210.HEIC: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again." |
+| Wrong file type | Grouped in one alert under the grid, one line per file: "IMG_2210.HEIC: Glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again." |
 | File over 10 MB | "whole-deck.png is 14 MB. The limit is 10 MB a slide." |
-| Image smaller than 320 px on its short side | Accepted with a note on the tile: "Tiny! glendy may not see much in this one." |
+| Image smaller than 320 px on its short side | Accepted with a note on the tile: "Tiny! Glendy may not see much in this one." |
 | Dropping more than fit | The first files up to 20 are added in drop order. The rest are listed: "3 slides didn't fit. A style holds 20." |
 | At 20 | The Add tile is gone, and drops are refused. "That's 20, a full mood board. Remove one to make room for another." |
 | Upload fails | The tile shows **Retry**. A retry with the same image id never makes a second row |
@@ -161,13 +161,13 @@ Generation starts by itself when the conversion is ready, so the style has to be
 
 ## Copy
 
-Glendy is written lowercase, "glendy", everywhere in copy, as `siteConfig.name` already is. The rest is sentence case, like the existing app. Whimsy goes in at most one place a screen: the empty state, the drag-over, the limit note.
+The brand comes from `siteConfig.name` ("Glendy"). The rest is sentence case, like the existing app. Whimsy goes in at most one place a screen: the empty state, the drag-over, the limit note.
 
 | Where | Copy |
 | --- | --- |
 | Sidebar | Styles |
-| Page subtitle | Styles glendy follows when it writes your first draft. |
-| Empty state | **What's your style?** Show glendy the slides you wish you'd made and say what you love about them. Your first drafts start out looking like you. |
+| Page subtitle | Styles Glendy follows when it writes your first draft. |
+| Empty state | **What's your style?** Show Glendy the slides you wish you'd made and say what you love about them. Your first drafts start out looking like you. |
 | Primary button | New style |
 | Empty style card | Empty so far. Add a slide or some instructions. |
 | Title placeholder | Name this style |
@@ -177,11 +177,11 @@ Glendy is written lowercase, "glendy", everywhere in copy, as `siteConfig.name` 
 | Drop zone | **Drop slides you love** or choose files, or paste a screenshot. JPEG, PNG or WebP, up to 10 MB each, 20 in all. |
 | Drag over | Ooh, let go! · Let go to add 3 slides |
 | Instructions heading | Instructions |
-| Instructions help | In your own words: tone, layout, type, color, do's and don'ts, anything glendy should know. |
+| Instructions help | In your own words: tone, layout, type, color, do's and don'ts, anything Glendy should know. |
 | Instructions placeholder | The example brief under "Instructions: one free-form field" |
 | Picker label | Style |
-| Picker default | glendy's call · No style. glendy decides from the video. |
-| Picker hint | glendy writes the draft in your "{title}" style. |
+| Picker default | Glendy's call · No style. Glendy decides from the video. |
+| Picker hint | Glendy writes the draft in your "{title}" style. |
 | Delete | Delete "{title}"? Its {n} reference slides and instructions go with it. Carousels you already made with this style keep their look. · Keep it · Delete style |
 
 ## Data model (D1)
@@ -263,7 +263,7 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 
 So the follow-up has no surprises:
 
-- `video_conversion` gains `style_id` (null for glendy's call), set by `convertPost`. The `CAROUSEL` Workflow reads it when it writes the draft.
+- `video_conversion` gains `style_id` (null for Glendy's call), set by `convertPost`. The `CAROUSEL` Workflow reads it when it writes the draft.
 - The carousel keeps a **snapshot** of the style it was made with (title, instructions, image keys). Editing or deleting a style later never changes an existing carousel, which is what the delete copy promises. Image bytes the snapshot names are copied to the carousel's prefix, or the style's images are kept until no snapshot uses them.
 - The prompt gets the instructions as written and the reference slides as images after the storyboard, labeled as style references, not content.
 
@@ -285,5 +285,5 @@ So the follow-up has no surprises:
 2. **Sidebar.** Styles gets its own entry. Should Video to carousel join the sidebar in the same PR, and be renamed "Carousels" so phones don't wrap?
 3. **Limits.** 20 slides a style, 10 MB a slide, 4,000 characters of instructions, 50 styles a brand. Any you want different? 20 images in one prompt costs real tokens; the follow-up may send only the first 8.
 4. **Notes on slides.** A short "what I love here" note per reference slide would help the model a lot. Add it now or in the follow-up?
-5. **Brand voice.** I read "lowercase glendy voice" as lowercase *glendy* with sentence-case UI, matching the app. Did you mean all-lowercase copy?
+5. **Brand voice.** Resolved: the brand is "Glendy", from `siteConfig.name`, with sentence-case UI.
 6. **Mascot poses.** The design uses the existing `idle`, `happy` and `error` moods. A new pose for the empty state would be a new brand asset, if you want one.

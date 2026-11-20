@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | Sign-up, email code and onboarding | [auth-onboarding.md](auth-onboarding.md) | `npm run verify:flow` |
 | Login (password and email code) and route guards | [login-guards.md](login-guards.md) | `npm run verify:flow` |
+| Landing page at `/`: hero, how it works, why it works, placeholders, CTAs | [landing.md](landing.md) | `npm run verify:landing` |
 | Favicon, manifest, OG/Twitter tags, mascot logo | [brand.md](brand.md) | `npm run verify:flow` |
 | TikTok connect, background import of profile and posts, covers in R2 | [tiktok.md](tiktok.md) | `npm run verify:flow` (fake TikTok), manual live run through `dev.glendy.ai` |
 | Instagram and Facebook Page connect through Meta's Unified Login | [meta.md](meta.md) | `npm run verify:flow` (fake Meta), manual live run through `dev.glendy.ai` |

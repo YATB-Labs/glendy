@@ -185,7 +185,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, doc, created_at, updated_at) select '${versionId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, null, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
   )
   await page.goto(`${base}/carousels/${conversionId}/${versionId}`)
-  await page.getByRole('alert').getByText("glendy couldn't write a script for this video.", { exact: false }).waitFor()
+  await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
   expectEqual(
     'a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls',
     `${await page.getByRole('button', { name: 'Try again' }).count()} ${await page.getByText('Even beans have off days.').count()} ${await page.getByRole('button', { name: 'Export' }).count()}`,

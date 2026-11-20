@@ -12,13 +12,15 @@ export function GlendyLogo() {
   )
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger'
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'inverse'
 type ButtonSize = 'md' | 'sm'
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-brand-600 text-white shadow-sm shadow-brand-600/25 hover:bg-brand-700 disabled:bg-brand-500/60 disabled:shadow-none',
   secondary: 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400',
   danger: 'bg-red-700 text-white hover:bg-red-800 disabled:opacity-60',
+  /** For a brand-colored panel. */
+  inverse: 'bg-white text-brand-700 shadow-sm hover:bg-brand-50 focus-visible:outline-white',
 }
 
 // `sm` stays a 44px touch target on phones.
