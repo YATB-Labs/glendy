@@ -47,7 +47,7 @@ try {
       if (args.length !== 4 || (phase !== 'preview' && phase !== 'cutover')) {
         throw new Error('Usage: config preview|cutover <D1 name> <D1 UUID> <R2 bucket>')
       }
-      const base = readWranglerConfig(PRODUCTION_CONFIG, YATB_ACCOUNT_ID)
+      const base = readWranglerConfig(PRODUCTION_CONFIG, YK_LABS_ACCOUNT_ID)
       const databaseId = z.uuid().parse(dbId)
       if (databaseId === bindingId(sourceConfig())) throw new Error('Use a D1 database in YATB.')
       writeFileSync(YATB_CONFIG, JSON.stringify({
