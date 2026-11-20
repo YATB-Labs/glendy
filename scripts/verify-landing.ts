@@ -78,6 +78,9 @@ try {
     await page.goto(BASE, { waitUntil: 'networkidle' })
     const running = await page.evaluate(() => document.getAnimations().length)
     check(reducedMotion === 'reduce' ? running === 0 : running > 0, `CSS animations ${reducedMotion === 'reduce' ? 'are off under reduced motion' : 'play by default'} (${running} running)`)
+    const panels = copy.how.steps.length + 4
+    const pinned = await page.evaluate(() => [...document.querySelectorAll('main ol > li')].filter((li) => getComputedStyle(li).position === 'sticky').length)
+    check(pinned === (reducedMotion === 'reduce' ? 0 : panels), `the ${panels} how and why panels ${reducedMotion === 'reduce' ? 'stack plainly under reduced motion' : 'pin as you scroll'} (${pinned} pinned)`)
     await page.close()
   }
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join('; ')}` : ''}`)

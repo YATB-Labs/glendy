@@ -7,7 +7,7 @@ The Glendy mascot is the favicon, home-screen icon, social card, and in-app logo
 - Favicons, `apple-touch-icon.png`, Android icons, and `site.webmanifest` at the `public/` root.
 - `theme-color`, Open Graph, and Twitter card tags with absolute `https://glendy.ai` URLs.
 - `npm run brand:assets` draws the favicons, `favicon.ico`, the touch and Android icons, and the 1200x630 `public/og-image.png` from the mascot geometry and `siteConfig`. It first checks the geometry against the source art `public/brand/glendy-1024.png` (body and face IoU) and stops if the trace drifted.
-- The name. The brand is lowercase "glendy", from `siteConfig.name` in `src/lib/site.ts`. It is the `<title>`, `og:site_name`, the wordmark, the manifest `name`, and the OTP email sender. ESLint rejects "Glendy" in strings and JSX under `src/`, and `src/lib/site.test.ts` keeps the manifest in step.
+- The name. The brand is "Glendy", from `siteConfig.name` in `src/lib/site.ts`. It is the `<title>`, `og:site_name`, the wordmark, the manifest `name`, and the OTP email sender. `src/lib/site.test.ts` keeps the manifest in step.
 - The mascot logo on the landing, auth, onboarding, and `/analytics` pages, with a hover wiggle that stops under reduced motion.
 - Mascot moods. It blinks and breathes when idle, thinks on the `/carousels/$id` converting screen (`thinking`: it shapeshifts into a circle, a star, and a rounded rectangle while its eyes look around), hops when the video is ready (`happy`), and frowns on the failed screen (`error`). Under reduced motion every mood holds a still pose.
 - `/dev/mascot`, a dev-only playground with every mood, the blend between moods, sizes, tones, and the trace over the source art. It 404s outside `vite dev`.
@@ -18,7 +18,7 @@ Open `/` and look at the tab icon, the header logo, and the hero mascot. Share t
 
 ## Driving it with verify:flow
 
-`npm run verify:flow` checks the head tags on `/` (including `<title>glendy</title>` and `og:site_name`), the mascot `<svg data-mood="idle">` in the landing HTML, and a 200 with the right content type for each icon, the manifest, the OG image, and the source art. Look for the `Brand assets and social tags` `✓` lines.
+`npm run verify:flow` checks the head tags on `/` (including `<title>Glendy</title>` and `og:site_name`), the mascot `<svg data-mood="idle">` in the landing HTML, and a 200 with the right content type for each icon, the manifest, the OG image, and the source art. Look for the `Brand assets and social tags` `✓` lines.
 
 ## Driving the mascot
 

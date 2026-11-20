@@ -30,7 +30,7 @@ function MascotPlayground() {
         <h2 className="text-lg font-semibold tracking-tight">Switch moods</h2>
         <p className="mt-1 text-sm text-zinc-600">Each change blends from wherever the mascot is.</p>
         <div className="mt-6 flex flex-col items-center gap-6 sm:flex-row sm:items-start">
-          <GlendyMark size={220} mood={mood} animated={animated} alt={`glendy, ${mood}`} />
+          <GlendyMark size={220} mood={mood} animated={animated} alt={`Glendy, ${mood}`} />
           <div className="flex flex-wrap gap-2">
             {MOODS.map((m) => (
               <button key={m} type="button" onClick={() => setMood(m)} aria-pressed={m === mood} className={buttonClass(m === mood ? 'primary' : 'secondary', 'sm')}>

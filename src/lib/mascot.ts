@@ -1,4 +1,4 @@
-// The glendy mascot as geometry, so code can draw it, pose it, and morph it.
+// The Glendy mascot as geometry, so code can draw it, pose it, and morph it.
 // Traced from public/brand/glendy-1024.png into a 100×100 box with the same framing.
 // `npm run brand:assets` checks the trace against that art and regenerates the icons from it.
 // No imports: scripts run this file directly under Node.

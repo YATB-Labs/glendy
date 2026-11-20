@@ -1,5 +1,5 @@
 // Single place for product name and marketing copy, so branding can change without touching pages.
-const name = 'glendy'
+const name = 'Glendy'
 
 export const siteConfig = {
   name,
@@ -13,13 +13,11 @@ export const siteConfig = {
 /** Copy for the public landing page at `/`, top to bottom. */
 export const landingCopy = {
   hero: {
-    eyebrow: 'For creators growing on TikTok and Instagram',
     // The headline renders as lead + middle + punch, so each part can carry its own emphasis.
     headline: { lead: 'Double', middle: ' the amount of views for ', punch: 'zero additional work.' },
     subhead: `${name} automatically turns every video you post into a carousel. Same idea, a second post, a whole new crowd.`,
     cta: 'Double my views',
     secondary: 'See how it works',
-    note: 'Works with TikTok and Instagram.',
   },
   split: {
     label: 'One video becomes two posts: the original video and a swipeable carousel.',
@@ -30,6 +28,9 @@ export const landingCopy = {
   how: {
     title: 'How it works',
     intro: 'Three steps, and you only really do the first one.',
+    panelLabel: 'Step',
+    // Shown in each step's art slot until its illustration exists.
+    artPlaceholder: 'Illustration goes here',
     steps: [
       { title: 'Connect your account', body: `Link TikTok or Instagram. ${name} pulls in the videos you've already posted.` },
       { title: 'Pick a video', body: 'Your newest post, or an old banger that deserves a second life.' },
@@ -39,6 +40,7 @@ export const landingCopy = {
   why: {
     title: 'Why it works',
     intro: "You're not making more content. You're letting the content you already made travel further.",
+    panelLabel: 'Reason',
     wave: {
       title: 'Carousels are having a moment',
       body: 'TikTok and Instagram are pushing swipeable posts, and right now carousels pull way more engagement than videos.',

@@ -24,16 +24,36 @@ function SectionHeading({ title, intro }: { title: string; intro: string }) {
   )
 }
 
-function Reason({ title, body, className = '', children }: { title: string; body: string; className?: string; children: ReactNode }) {
+type Panel = { title: string; body: string; art: ReactNode }
+
+// Full-screen cards that pin while you scroll, each next one sliding up over the last and leaving a sliver of
+// the ones under it showing. Pure CSS sticky, so under reduced motion they are plain cards one after another.
+function PanelStack({ section, label, panels }: { section: string; label: string; panels: Panel[] }) {
   return (
-    <article className={`flex flex-col gap-6 p-6 sm:p-8 ${CARD} ${className}`}>
-      <div>
-        <h3 className="font-display text-xl font-extrabold tracking-tight sm:text-2xl">{title}</h3>
-        <p className="mt-2 text-pretty text-zinc-600">{body}</p>
-      </div>
-      {children}
-    </article>
+    <ol>
+      {panels.map((panel, i) => (
+        <li key={panel.title} style={{ paddingTop: `${1 + i * 0.75}rem` }} className="top-0 flex h-svh flex-col px-4 pb-4 motion-safe:sticky">
+          <article className={`mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-6 p-6 sm:p-10 lg:grid-cols-2 lg:grid-rows-1 lg:gap-16 lg:p-16 ${CARD}`}>
+            <div className="relative isolate self-center">
+              <span aria-hidden className="absolute -top-4 -left-1 -z-10 font-display text-[7rem] leading-none font-extrabold text-brand-50 select-none sm:-top-10 sm:text-[11rem]">
+                {String(i + 1).padStart(2, '0')}
+              </span>
+              <p className="text-sm font-semibold text-brand-600">
+                {section} · {label} {i + 1} of {panels.length}
+              </p>
+              <h3 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">{panel.title}</h3>
+              <p className="mt-4 max-w-md text-lg text-pretty text-zinc-600">{panel.body}</p>
+            </div>
+            <div className="grid min-h-0 grid-cols-1 place-items-center">{panel.art}</div>
+          </article>
+        </li>
+      ))}
+    </ol>
   )
+}
+
+function ArtPlaceholder({ children }: { children: string }) {
+  return <div className="grid size-full min-h-32 place-items-center rounded-3xl border-2 border-dashed border-zinc-200 text-sm text-zinc-400">{children}</div>
 }
 
 function Landing() {
@@ -58,8 +78,7 @@ function Landing() {
           <div aria-hidden className="absolute inset-x-0 -top-16 -z-10 h-[44rem] bg-radial-[at_75%_10%] from-brand-100 to-transparent to-65%" />
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-6 pb-20 sm:gap-14 sm:pt-16 lg:grid-cols-[1.15fr_1fr] lg:gap-8 lg:pt-20 lg:pb-28">
             <div className="text-center lg:text-left">
-              <p className="inline-flex rounded-full bg-white/80 px-3 py-1 text-xs font-medium sm:text-sm text-brand-700 ring-1 ring-brand-100">{hero.eyebrow}</p>
-              <h1 className="mt-4 font-display sm:mt-5 text-[2.6rem] leading-[1.04] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-7xl">
+              <h1 className="font-display text-[2.6rem] leading-[1.04] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-7xl">
                 <span className="text-brand-600">{hero.headline.lead}</span>
                 {hero.headline.middle}
                 <span className="underline decoration-brand-500 decoration-wavy decoration-[0.07em] underline-offset-[0.2em] [text-decoration-skip-ink:none]">
@@ -76,57 +95,61 @@ function Landing() {
                   {hero.secondary}
                 </a>
               </div>
-              <p className="mt-3 text-sm text-zinc-500 sm:mt-4">{hero.note}</p>
             </div>
             <SplitArt />
           </div>
         </section>
 
         <section id="how" className="scroll-mt-4 border-y border-zinc-100 bg-zinc-50">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:py-24">
+          <div className="px-4 pt-20 pb-4 sm:pt-24">
             <SectionHeading title={how.title} intro={how.intro} />
-            <ol className="mt-12 grid gap-4 md:grid-cols-3">
-              {how.steps.map((step, i) => (
-                <li key={step.title} className={`p-6 sm:p-8 ${CARD}`}>
-                  <span aria-hidden className="grid size-12 place-items-center rounded-full bg-brand-50 font-display text-xl font-extrabold text-brand-600">
-                    {i + 1}
-                  </span>
-                  <h3 className="mt-5 text-lg font-semibold">{step.title}</h3>
-                  <p className="mt-2 text-pretty text-zinc-600">{step.body}</p>
-                </li>
-              ))}
-            </ol>
           </div>
+          <PanelStack section={how.title} label={how.panelLabel} panels={how.steps.map((step) => ({ ...step, art: <ArtPlaceholder>{how.artPlaceholder}</ArtPlaceholder> }))} />
         </section>
 
-        <section className="mx-auto max-w-6xl px-4 py-20 sm:py-24">
-          <SectionHeading title={why.title} intro={why.intro} />
-          <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Reason {...why.pockets} className="md:row-span-2">
-              <div className="mt-auto">
-                <PocketsArt />
-              </div>
-            </Reason>
-            <Reason {...why.wave}>
-              <SwipeStrip />
-              {stat ? (
-                <p className="text-sm text-zinc-600">
-                  <span className="font-display text-3xl font-extrabold text-brand-600">{stat.value}</span> {stat.label}.{' '}
-                  <a href={stat.href} className="underline underline-offset-2 hover:text-zinc-900">
-                    {stat.source}
-                  </a>
-                </p>
-              ) : null}
-            </Reason>
-            <Reason {...why.twoForOne}>
-              <p aria-hidden className="font-display text-5xl font-extrabold tracking-tight">
-                1 <span className="text-zinc-300">→</span> <span className="text-brand-600">2</span>
-              </p>
-            </Reason>
-            <Reason {...why.autopilot} className="md:col-span-2 md:flex-row md:items-center md:justify-between">
-              <AutopilotToggle />
-            </Reason>
+        <section className="bg-brand-50">
+          <div className="px-4 pt-20 pb-4 sm:pt-24">
+            <SectionHeading title={why.title} intro={why.intro} />
           </div>
+          <PanelStack
+            section={why.title}
+            label={why.panelLabel}
+            panels={[
+              {
+                ...why.wave,
+                art: (
+                  <div className="w-full max-w-md space-y-4">
+                    <SwipeStrip />
+                    {stat ? (
+                      <p className="text-sm text-zinc-600">
+                        <span className="font-display text-3xl font-extrabold text-brand-600">{stat.value}</span> {stat.label}.{' '}
+                        <a href={stat.href} className="underline underline-offset-2 hover:text-zinc-900">
+                          {stat.source}
+                        </a>
+                      </p>
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                ...why.twoForOne,
+                art: (
+                  <p aria-hidden className="font-display text-7xl font-extrabold tracking-tight sm:text-9xl">
+                    1 <span className="text-zinc-300">→</span> <span className="text-brand-600">2</span>
+                  </p>
+                ),
+              },
+              {
+                ...why.pockets,
+                art: (
+                  <div className="w-full max-w-md">
+                    <PocketsArt />
+                  </div>
+                ),
+              },
+              { ...why.autopilot, art: <AutopilotToggle /> },
+            ]}
+          />
         </section>
 
         <section className="border-y border-zinc-100 bg-zinc-50">

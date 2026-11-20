@@ -36,21 +36,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/**/*.test.ts'],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...['Literal[value=/\\bGlendy\\b/]', 'TemplateElement[value.raw=/\\bGlendy\\b/]', 'JSXText[value=/\\bGlendy\\b/]'].map(
-          (selector) => ({
-            selector,
-            message: "The brand is lowercase. Write siteConfig.name ('glendy') from src/lib/site.ts (AGENTS.md, Design).",
-          }),
-        ),
-      ],
-    },
-  },
-  {
     files: ['src/routes/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.ts'],
     rules: {

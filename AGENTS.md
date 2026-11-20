@@ -67,7 +67,7 @@ Add moments of whimsy and delight where they fit. Use judgment. A flow does not 
 
 ### Name
 
-- The brand is lowercase "glendy", even at the start of a sentence. Write it as `siteConfig.name` from `src/lib/site.ts`. ESLint rejects "Glendy" in strings and JSX under `src/`.
+- Write the brand name as `siteConfig.name` from `src/lib/site.ts`, so it lives in one place.
 
 ### Mascot
 
