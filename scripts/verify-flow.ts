@@ -1146,7 +1146,7 @@ async function main() {
     console.log('\nApp sidebar')
     const nav = page.getByRole('navigation', { name: 'App' })
     expectEqual(
-      'the sidebar marks Analytics active and links to Publish',
+      'the sidebar marks Analytics active and links to Publish and Styles',
       await nav.locator('li > *').evaluateAll((items) =>
         items
           .map((el) =>
@@ -1154,7 +1154,7 @@ async function main() {
           )
           .join(', '),
       ),
-      '/analytics page, /publish idle',
+      '/analytics page, /publish idle, /styles idle',
     )
     await page.getByRole('complementary').getByText(user.email).waitFor()
     ok('the sidebar shows the signed-in account')

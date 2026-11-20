@@ -128,7 +128,7 @@ async function signUp(page: Page) {
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill(user.name)
   await page.getByRole('radio', { name: /Myself/ }).check()
-  await page.getByLabel('How did you hear about glendy?').selectOption('friend')
+  await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/brand`)
   await hydrated(page, 'input[name=brandName]')
@@ -282,7 +282,7 @@ async function desktop(browser: Browser, files: Awaited<ReturnType<typeof makeFi
     expectEqual(
       'the alert lists each refused file in the design copy',
       (await alert.innerText()).replace(/\s+/g, ' ').trim(),
-      '2 files didn’t make it in party.gif: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again. whole-deck.png is 12 MB. The limit is 10 MB a slide.',
+      '2 files didn’t make it in party.gif: Glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again. whole-deck.png is 12 MB. The limit is 10 MB a slide.',
     )
     await shot(page, 'desktop-errors')
     expectEqual('nothing refused reached D1', imagesOf(styleId).length, 3)

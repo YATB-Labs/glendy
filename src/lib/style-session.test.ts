@@ -112,7 +112,7 @@ describe('uploads', () => {
     expect(server.of('upload').map((c) => c.imageId)).toEqual(['img-1', 'img-2', 'img-3'])
     expect(s.getState().tiles.map((t) => `${t.id}:${t.status}`)).toEqual(['img-1:uploading', 'img-2:uploading', 'img-3:uploading', 'img-4:queued'])
     expect(s.getState().refused).toEqual({
-      lines: ['b.gif: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.', 'big.png is 11 MB. The limit is 10 MB a slide.'],
+      lines: ['b.gif: Glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.', 'big.png is 11 MB. The limit is 10 MB a slide.'],
       overflow: 0,
     })
     expect(s.unsaved()).toBe(true)
@@ -153,7 +153,7 @@ describe('uploads', () => {
     await vi.runAllTimersAsync()
     await server.finish('img-1', { ok: false, error: 'unsupported_type' })
     expect(s.getState().tiles).toEqual([])
-    expect(s.getState().refused?.lines).toEqual(['fake.png: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.'])
+    expect(s.getState().refused?.lines).toEqual(['fake.png: Glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.'])
   })
 })
 
