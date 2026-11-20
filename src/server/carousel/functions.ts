@@ -3,6 +3,39 @@
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
 import {
+  applyCarouselOps,
+  applyCarouselOpsInput,
+  captureFrame,
+  captureFrameInput,
+  deleteCarousel,
+  deleteCarouselInput,
+  generateCarousel,
+  generateCarouselInput,
+  getCarousel,
+  getCarouselInput,
+  listCarouselRevisions,
+  listCarouselRevisionsInput,
+  listCarousels,
+  listCarouselsInput,
+  redoCarousel,
+  redoCarouselInput,
+  undoCarousel,
+  undoCarouselInput,
+} from './carousels'
+import { getCarouselEditor, getCarouselEditorInput } from './editor'
+import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
+import { renderSlide, renderSlideInput } from './render'
+import {
+  cancelPhotoEdit,
+  cancelPhotoEditInput,
+  getPhotoEdit,
+  getPhotoEditInput,
+  getPhotoVersions,
+  getPhotoVersionsInput,
+  removeCaptions,
+  removeCaptionsInput,
+} from './photo-edits'
+import {
   convertPost,
   convertPostInput,
   deleteConversion,
@@ -36,3 +69,72 @@ export const startConversion = createServerFn({ method: 'POST' })
 export const removeConversion = createServerFn({ method: 'POST' })
   .validator(deleteConversionInput)
   .handler(async ({ data }) => deleteConversion(await actor(), data))
+
+export const fetchCarousels = createServerFn({ method: 'GET' })
+  .validator(listCarouselsInput)
+  .handler(async ({ data }) => listCarousels(await actor(), data))
+
+export const fetchCarousel = createServerFn({ method: 'GET' })
+  .validator(getCarouselInput)
+  .handler(async ({ data }) => getCarousel(await actor(), data))
+
+export const fetchCarouselEditor = createServerFn({ method: 'GET' })
+  .validator(getCarouselEditorInput)
+  .handler(async ({ data }) => getCarouselEditor(await actor(), data))
+
+export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
+  .validator(listCarouselRevisionsInput)
+  .handler(async ({ data }) => listCarouselRevisions(await actor(), data))
+
+export const editCarousel = createServerFn({ method: 'POST' })
+  .validator(applyCarouselOpsInput)
+  .handler(async ({ data }) => applyCarouselOps(await actor(), data))
+
+export const undoCarouselEdit = createServerFn({ method: 'POST' })
+  .validator(undoCarouselInput)
+  .handler(async ({ data }) => undoCarousel(await actor(), data))
+
+export const redoCarouselEdit = createServerFn({ method: 'POST' })
+  .validator(redoCarouselInput)
+  .handler(async ({ data }) => redoCarousel(await actor(), data))
+
+export const removeCarousel = createServerFn({ method: 'POST' })
+  .validator(deleteCarouselInput)
+  .handler(async ({ data }) => deleteCarousel(await actor(), data))
+
+export const startCarousel = createServerFn({ method: 'POST' })
+  .validator(generateCarouselInput)
+  .handler(async ({ data }) => generateCarousel(await actor(), data))
+
+export const useThisMoment = createServerFn({ method: 'POST' })
+  .validator(captureFrameInput)
+  .handler(async ({ data }) => captureFrame(await actor(), data))
+
+export const removeSlideCaptions = createServerFn({ method: 'POST' })
+  .validator(removeCaptionsInput)
+  .handler(async ({ data }) => removeCaptions(await actor(), data))
+
+export const fetchPhotoEdit = createServerFn({ method: 'GET' })
+  .validator(getPhotoEditInput)
+  .handler(async ({ data }) => getPhotoEdit(await actor(), data))
+
+export const stopPhotoEdit = createServerFn({ method: 'POST' })
+  .validator(cancelPhotoEditInput)
+  .handler(async ({ data }) => cancelPhotoEdit(await actor(), data))
+
+export const fetchPhotoVersions = createServerFn({ method: 'GET' })
+  .validator(getPhotoVersionsInput)
+  .handler(async ({ data }) => getPhotoVersions(await actor(), data))
+
+export const startExport = createServerFn({ method: 'POST' })
+  .validator(exportCarouselInput)
+  .handler(async ({ data }) => exportCarousel(await actor(), data))
+
+export const fetchExport = createServerFn({ method: 'GET' })
+  .validator(getExportInput)
+  .handler(async ({ data }) => getExport(await actor(), data))
+
+// The render route has no session: Browser Run opens it with a render token, which renderSlide checks.
+export const fetchRenderSlide = createServerFn({ method: 'GET' })
+  .validator(renderSlideInput)
+  .handler(async ({ data }) => renderSlide(data))

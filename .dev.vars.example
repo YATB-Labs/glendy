@@ -47,3 +47,10 @@ META_PAGES_CONFIG_ID=fake-pages-config
 # (npm run fake:apify, started by verify:flow), which accepts any token.
 APIFY_API_TOKEN=fake-apify-token
 APIFY_API_ORIGIN=http://localhost:3103
+
+# Every model call (the carousel draft, Remove captions) goes through Cloudflare AI Gateway. Locally the base URL
+# points at the fake AI server (npm run fake:ai, started by verify:flow), so dev and verify never spend money.
+# In production, AI_GATEWAY_BASE_URL is unset and the secret AI_GATEWAY_TOKEN authenticates to the gateway. Glendy
+# refuses a model call when both are empty. Locally the token stays empty.
+AI_GATEWAY_BASE_URL=http://localhost:3104
+AI_GATEWAY_TOKEN=

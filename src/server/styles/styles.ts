@@ -1,0 +1,314 @@
+import { env } from 'cloudflare:workers'
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSize, refusal, type StyleError } from '#/lib/styles'
+import { ownedBrand } from '#/server/brands'
+import { deleteAll } from '#/server/carousel/keys'
+import { db } from '#/server/db/client'
+import { brand, carouselStyle, carouselStyleImage } from '#/server/db/schema'
+
+type Actor = { userId: string }
+type Fail<E extends StyleError> = { ok: false; error: E }
+
+const stylePrefix = (brandId: string, styleId: string) => `brands/${brandId}/styles/${styleId}/`
+const imageKey = (brandId: string, styleId: string, imageId: string) => `${stylePrefix(brandId, styleId)}${imageId}`
+const CARD_INSTRUCTIONS_CHARS = 300
+
+function ownedStyle(userId: string, styleId: string) {
+  return db
+    .select({ id: carouselStyle.id, brandId: carouselStyle.brandId })
+    .from(carouselStyle)
+    .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
+    .where(and(eq(carouselStyle.id, styleId), eq(brand.ownerUserId, userId)))
+    .get()
+}
+
+const touch = (styleId: string) => db.update(carouselStyle).set({ updatedAt: new Date() }).where(eq(carouselStyle.id, styleId))
+
+const storedTitle = (title: string) => title.trim() || UNTITLED
+const storedInstructions = (instructions: string) => (instructions.trim() ? instructions : '')
+
+const tooLong = (fields: { title?: string; instructions?: string }) =>
+  (fields.title !== undefined && storedTitle(fields.title).length > MAX_TITLE) ||
+  (fields.instructions !== undefined && storedInstructions(fields.instructions).length > MAX_INSTRUCTIONS)
+
+export type StyleImageView = { id: string; width: number; height: number; ordinal: number }
+
+export type StyleView = {
+  id: string
+  title: string
+  instructions: string
+  images: StyleImageView[]
+  isEmpty: boolean
+  createdAt: Date
+  updatedAt: Date
+}
+
+async function styleView(styleId: string): Promise<StyleView | null> {
+  const row = await db
+    .select({ id: carouselStyle.id, title: carouselStyle.title, instructions: carouselStyle.instructions, createdAt: carouselStyle.createdAt, updatedAt: carouselStyle.updatedAt })
+    .from(carouselStyle)
+    .where(eq(carouselStyle.id, styleId))
+    .get()
+  if (!row) return null
+  const images = await db
+    .select({ id: carouselStyleImage.id, width: carouselStyleImage.width, height: carouselStyleImage.height, ordinal: carouselStyleImage.ordinal })
+    .from(carouselStyleImage)
+    .where(eq(carouselStyleImage.styleId, styleId))
+    .orderBy(asc(carouselStyleImage.ordinal))
+  return { ...row, images, isEmpty: images.length === 0 && row.instructions === '' }
+}
+
+export const listStylesInput = z.object({
+  /** Defaults to the actor's first brand. */
+  brandId: z.string().min(1).optional(),
+})
+
+export type StyleListItem = {
+  id: string
+  title: string
+  instructions: string
+  imageCount: number
+  fanImageIds: string[]
+  isEmpty: boolean
+  updatedAt: Date
+}
+
+export async function listStyles(
+  actor: Actor,
+  input: z.input<typeof listStylesInput>,
+): Promise<{ ok: true; brandId: string; styles: StyleListItem[] } | Fail<'not_found'>> {
+  const { brandId } = listStylesInput.parse(input)
+  const owned = await ownedBrand(actor.userId, brandId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const rows = await db
+    .select({
+      id: carouselStyle.id,
+      title: carouselStyle.title,
+      instructions: sql<string>`substr(${carouselStyle.instructions}, 1, ${CARD_INSTRUCTIONS_CHARS})`,
+      updatedAt: carouselStyle.updatedAt,
+      // Spelled out: drizzle writes no table alias in a subquery, and i.id would shadow carousel_style.id.
+      imageCount: sql<number>`(select count(*) from ${carouselStyleImage} i where i.style_id = carousel_style.id)`,
+      fan: sql<string>`(select json_group_array(id) from (select i.id from ${carouselStyleImage} i where i.style_id = carousel_style.id order by i.ordinal limit 3))`,
+    })
+    .from(carouselStyle)
+    .where(eq(carouselStyle.brandId, owned.id))
+    .orderBy(desc(carouselStyle.updatedAt), desc(carouselStyle.id))
+  return {
+    ok: true,
+    brandId: owned.id,
+    styles: rows.map(({ fan, ...row }) => ({ ...row, fanImageIds: z.array(z.string()).parse(JSON.parse(fan)), isEmpty: row.imageCount === 0 && row.instructions === '' })),
+  }
+}
+
+export const getStyleInput = z.object({ styleId: z.string().min(1) })
+
+export async function getStyle(actor: Actor, input: z.infer<typeof getStyleInput>): Promise<{ ok: true; style: StyleView } | Fail<'not_found'>> {
+  const owned = await ownedStyle(actor.userId, input.styleId)
+  const style = owned ? await styleView(owned.id) : null
+  return style ? { ok: true, style } : { ok: false, error: 'not_found' }
+}
+
+export const createStyleInput = z.object({
+  brandId: z.string().min(1).optional(),
+  /** Made by the client, so a double submit is one style. */
+  id: z.uuid(),
+  title: z.string().optional(),
+  instructions: z.string().optional(),
+})
+
+/** Creates a style, or returns the one this id already made. */
+export async function createStyle(
+  actor: Actor,
+  input: z.infer<typeof createStyleInput>,
+): Promise<{ ok: true; style: StyleView; created: boolean } | Fail<'not_found' | 'too_many_styles' | 'too_long'>> {
+  const owned = await ownedBrand(actor.userId, input.brandId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const existing = await db.select({ brandId: carouselStyle.brandId }).from(carouselStyle).where(eq(carouselStyle.id, input.id)).get()
+  if (existing) {
+    const style = existing.brandId === owned.id ? await styleView(input.id) : null
+    return style ? { ok: true, style, created: false } : { ok: false, error: 'not_found' }
+  }
+  if (tooLong(input)) return { ok: false, error: 'too_long' }
+  const [{ n }] = await db.select({ n: count() }).from(carouselStyle).where(eq(carouselStyle.brandId, owned.id))
+  if (n >= MAX_STYLES) return { ok: false, error: 'too_many_styles' }
+  await db
+    .insert(carouselStyle)
+    .values({
+      id: input.id,
+      brandId: owned.id,
+      createdByUserId: actor.userId,
+      title: storedTitle(input.title ?? ''),
+      instructions: storedInstructions(input.instructions ?? ''),
+    })
+    .onConflictDoNothing()
+  const style = await styleView(input.id)
+  return style ? { ok: true, style, created: true } : { ok: false, error: 'not_found' }
+}
+
+export const updateStyleInput = z.object({
+  styleId: z.string().min(1),
+  title: z.string().optional(),
+  instructions: z.string().optional(),
+})
+
+/** Writes only the fields given, so a title save never overwrites instructions typed in another tab. */
+export async function updateStyle(
+  actor: Actor,
+  input: z.infer<typeof updateStyleInput>,
+): Promise<{ ok: true; style: StyleView } | Fail<'not_found' | 'too_long'>> {
+  const owned = await ownedStyle(actor.userId, input.styleId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  if (tooLong(input)) return { ok: false, error: 'too_long' }
+  await db
+    .update(carouselStyle)
+    .set({
+      updatedAt: new Date(),
+      ...(input.title !== undefined && { title: storedTitle(input.title) }),
+      ...(input.instructions !== undefined && { instructions: storedInstructions(input.instructions) }),
+    })
+    .where(eq(carouselStyle.id, owned.id))
+  const style = await styleView(owned.id)
+  return style ? { ok: true, style } : { ok: false, error: 'not_found' }
+}
+
+export const deleteStyleInput = z.object({ styleId: z.string().min(1) })
+
+/** Deletes a style and its images. Idempotent: a style that is gone, or was never the actor's, returns ok. */
+export async function deleteStyle(actor: Actor, input: z.infer<typeof deleteStyleInput>): Promise<{ ok: true }> {
+  const owned = await ownedStyle(actor.userId, input.styleId)
+  if (!owned) return { ok: true }
+  await deleteAll(stylePrefix(owned.brandId, owned.id))
+  await db.delete(carouselStyle).where(eq(carouselStyle.id, owned.id))
+  return { ok: true }
+}
+
+export const addStyleImageInput = z.object({
+  styleId: z.string().min(1),
+  /** Made by the client before the upload, so a retried upload is the same image. */
+  imageId: z.uuid(),
+  fileName: z.string().trim().min(1).max(200),
+  contentType: z.string(),
+  bytes: z.instanceof(Uint8Array),
+})
+
+/** Stores a reference slide at the end of the style. A retry with the same `imageId` returns the image it made. */
+export async function addStyleImage(
+  actor: Actor,
+  input: z.infer<typeof addStyleImageInput>,
+): Promise<{ ok: true; image: StyleImageView; created: boolean } | Fail<'not_found' | 'unsupported_type' | 'too_large' | 'too_many_images'>> {
+  const owned = await ownedStyle(actor.userId, input.styleId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const existing = await image(input.imageId)
+  if (existing) return existing.styleId === owned.id ? { ok: true, image: existing.view, created: false } : { ok: false, error: 'not_found' }
+
+  const refused = refusal({ type: input.contentType, size: input.bytes.byteLength })
+  if (refused) return { ok: false, error: refused }
+  const size = imageSize(input.bytes, input.contentType)
+  if (!size) return { ok: false, error: 'unsupported_type' }
+  const imageCount = sql<number>`(select count(*) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${owned.id})`
+  const stillUnderImageLimit = sql`${imageCount} < ${MAX_IMAGES}`
+  const [{ n }] = await db.select({ n: count() }).from(carouselStyleImage).where(eq(carouselStyleImage.styleId, owned.id))
+  if (n >= MAX_IMAGES) return { ok: false, error: 'too_many_images' }
+
+  const key = imageKey(owned.brandId, owned.id, input.imageId)
+  await env.MEDIA.put(key, input.bytes, { httpMetadata: { contentType: input.contentType } })
+  const [inserted] = await db.batch([
+    db
+      .insert(carouselStyleImage)
+      .select(
+        db
+          .select({
+            id: sql`${input.imageId}`.as('id'),
+            styleId: carouselStyle.id,
+            ordinal: sql`(select coalesce(max(${carouselStyleImage.ordinal}) + 1, 0) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${owned.id})`.as('ordinal'),
+            r2Key: sql`${key}`.as('r2_key'),
+            fileName: sql`${input.fileName}`.as('file_name'),
+            contentType: sql`${input.contentType}`.as('content_type'),
+            sizeBytes: sql`${input.bytes.byteLength}`.as('size_bytes'),
+            width: sql`${size.width}`.as('width'),
+            height: sql`${size.height}`.as('height'),
+            createdAt: sql`(unixepoch() * 1000)`.as('created_at'),
+          })
+          .from(carouselStyle)
+          .where(and(eq(carouselStyle.id, owned.id), stillUnderImageLimit)),
+      )
+      .onConflictDoNothing()
+      .returning({ id: carouselStyleImage.id }),
+    touch(owned.id),
+  ])
+  const saved = await image(input.imageId)
+  if (saved?.styleId === owned.id) return { ok: true, image: saved.view, created: inserted.length > 0 }
+  if (!saved) await env.MEDIA.delete(key)
+  return { ok: false, error: saved ? 'not_found' : 'too_many_images' }
+}
+
+async function image(imageId: string) {
+  const row = await db
+    .select({ styleId: carouselStyleImage.styleId, id: carouselStyleImage.id, width: carouselStyleImage.width, height: carouselStyleImage.height, ordinal: carouselStyleImage.ordinal })
+    .from(carouselStyleImage)
+    .where(eq(carouselStyleImage.id, imageId))
+    .get()
+  if (!row) return null
+  const { styleId, ...view } = row
+  return { styleId, view }
+}
+
+export const removeStyleImageInput = z.object({ styleId: z.string().min(1), imageId: z.string().min(1) })
+
+/** Removes a reference slide and closes the gap it leaves in the order. Idempotent. */
+export async function removeStyleImage(actor: Actor, input: z.infer<typeof removeStyleImageInput>): Promise<{ ok: true }> {
+  const owned = await ownedStyle(actor.userId, input.styleId)
+  if (!owned) return { ok: true }
+  const row = await db
+    .select({ key: carouselStyleImage.r2Key })
+    .from(carouselStyleImage)
+    .where(and(eq(carouselStyleImage.id, input.imageId), eq(carouselStyleImage.styleId, owned.id)))
+    .get()
+  if (!row) return { ok: true }
+  await db.batch([
+    db.delete(carouselStyleImage).where(eq(carouselStyleImage.id, input.imageId)),
+    db
+      .update(carouselStyleImage)
+      .set({ ordinal: sql`(select count(*) from ${carouselStyleImage} o where o.style_id = carousel_style_image.style_id and o.ordinal < carousel_style_image.ordinal)` })
+      .where(eq(carouselStyleImage.styleId, owned.id)),
+    touch(owned.id),
+  ])
+  await env.MEDIA.delete(row.key)
+  return { ok: true }
+}
+
+export const reorderStyleImagesInput = z.object({ styleId: z.string().min(1), imageIds: z.array(z.string().min(1)).max(MAX_IMAGES) })
+
+/** Puts the style's images in the order given, cover first. `imageIds` must name each of its images exactly once. */
+export async function reorderStyleImages(
+  actor: Actor,
+  input: z.infer<typeof reorderStyleImagesInput>,
+): Promise<{ ok: true; images: StyleImageView[] } | Fail<'not_found' | 'invalid_order'>> {
+  const owned = await ownedStyle(actor.userId, input.styleId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const current = await db.select({ id: carouselStyleImage.id }).from(carouselStyleImage).where(eq(carouselStyleImage.styleId, owned.id))
+  const ids = new Set(current.map((r) => r.id))
+  if (new Set(input.imageIds).size !== input.imageIds.length || input.imageIds.length !== ids.size || !input.imageIds.every((id) => ids.has(id))) {
+    return { ok: false, error: 'invalid_order' }
+  }
+  await db.batch([
+    touch(owned.id),
+    ...input.imageIds.map((id, ordinal) => db.update(carouselStyleImage).set({ ordinal }).where(eq(carouselStyleImage.id, id))),
+  ])
+  const style = await styleView(owned.id)
+  return style ? { ok: true, images: style.images } : { ok: false, error: 'not_found' }
+}
+
+export const styleImageKeyInput = z.object({ styleId: z.string().min(1), imageId: z.string().min(1) })
+
+export async function styleImageKey(actor: Actor, input: z.infer<typeof styleImageKeyInput>) {
+  const row = await db
+    .select({ key: carouselStyleImage.r2Key, contentType: carouselStyleImage.contentType })
+    .from(carouselStyleImage)
+    .innerJoin(carouselStyle, eq(carouselStyle.id, carouselStyleImage.styleId))
+    .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
+    .where(and(eq(carouselStyleImage.id, input.imageId), eq(carouselStyle.id, input.styleId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `post_asset` ADD `fps` real;

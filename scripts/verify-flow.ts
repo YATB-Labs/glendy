@@ -6,6 +6,10 @@ import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
+import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
+import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
+import { verifyExportAndCaptions } from './verify-export.ts'
+import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -39,9 +43,14 @@ if (LIVE_APIFY_URL) {
 } else if (devVars.APIFY_API_ORIGIN !== `http://localhost:${FAKE_APIFY_PORT}`) {
   throw new Error('Point APIFY_API_ORIGIN in .dev.vars at the fake Apify server, as in .dev.vars.example')
 }
+// Model calls cost money, so verify never reaches a real gateway.
+if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
+  throw new Error('Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server, as in .dev.vars.example')
+}
 const fakeTiktok = await startFakeTiktok()
 const fakeMeta = await startFakeMeta()
 const fakeApify = await startFakeApify()
+const fakeAi = await startFakeAi()
 if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
@@ -53,28 +62,6 @@ const server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPor
 })
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
-
-let passed = 0
-function ok(label: string) {
-  passed++
-  console.log(`  ✓ ${label}`)
-}
-function expectEqual<T>(label: string, actual: T, expected: T) {
-  if (actual !== expected) {
-    throw new Error(`${label}\n    expected: ${JSON.stringify(expected)}\n    actual:   ${JSON.stringify(actual)}`)
-  }
-  ok(label)
-}
-
-async function until<T>(what: string, fn: () => Promise<T | null> | T | null, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const value = await fn()
-    if (value !== null) return value
-    await new Promise((r) => setTimeout(r, 250))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 /** Reads the code from the Email Service binding's local log, for an email sent after `since`. */
 function codeSentTo(email: string, subject: string, since: number) {
@@ -99,17 +86,6 @@ async function landedOn(page: Page, path: string) {
   return new URL(page.url()).pathname
 }
 
-/** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */
-async function hydrated(page: Page, selector: string) {
-  await page.waitForFunction(
-    (sel) => {
-      const el = document.querySelector(sel)
-      return !!el && Object.keys(el).some((key) => key.startsWith('__reactProps'))
-    },
-    selector,
-  )
-}
-
 function serverFnUrl(file: string, exportName: string) {
   const id = Buffer.from(JSON.stringify({ file: `${file}?tss-serverfn-split`, export: exportName })).toString('base64url')
   return `/_serverFn/${id}`
@@ -131,13 +107,6 @@ function d1Profile(email: string) {
   return d1Rows(
     `select u.email_verified as verified, p.display_name as name, p.use_case as useCase, p.referral_source as heardFrom, p.product_updates as updates, p.onboarding_completed_at is not null as completed, (select group_concat(b.name) from brand b where b.owner_user_id = u.id) as brands from user u left join profile p on p.user_id = u.id where u.email = '${email}'`,
   )[0]
-}
-
-function d1Rows(sql: string) {
-  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {
-    encoding: 'utf8',
-  })
-  return JSON.parse(out)[0].results as Array<Record<string, unknown>>
 }
 
 /** A 4-second 720x1280 H.264 MP4, recorded from a canvas in the page, so the repo holds no video fixture. */
@@ -181,29 +150,6 @@ async function samplePng(page: Page) {
     return btoa(binary)
   })
   return Buffer.from(base64, 'base64')
-}
-
-/** With VERIFY_SHOTS=<dir>, saves a full-page screenshot there, for PR descriptions and review. */
-async function shot(page: Page, name: string) {
-  if (process.env.VERIFY_SHOTS) await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}.png`, fullPage: true })
-}
-
-/** shot() at 1280px, and the 390x844 phone screen (`<name>-390`): a full-page capture tiles a fixed bottom sheet. */
-async function shots(page: Page, name: string) {
-  if (!process.env.VERIFY_SHOTS) return
-  await shot(page, name)
-  const size = page.viewportSize()
-  await page.setViewportSize({ width: 390, height: 844 })
-  // Let the resized page paint, or the capture repeats stale tiles from the full-page shot.
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  await page.waitForTimeout(300)
-  await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}-390.png` })
-  if (size) await page.setViewportSize(size)
-}
-
-function r2Object(key: string) {
-  // Real videos run to tens of MB; the 1 MB default buffer fails with ENOBUFS.
-  return execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${key}`, '--local', '--pipe'], { maxBuffer: 256 * 1024 ** 2 })
 }
 
 async function main() {
@@ -849,9 +795,15 @@ async function main() {
     )
     await shots(page, 'converting')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    ok('the page polls until the conversion is ready')
+    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
+    // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
+    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
+    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    ok('the page polls until the video is ready and its first carousel is written, then opens it')
+    console.log('\nCarousel editor (on the draft, fake AI server)')
+    const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
+    console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
+    await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
     const [converted] = d1Rows(
       `select c.status, c.scrape_run_id as runId, c.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size,
        a.duration_ms as durationMs from video_conversion c
@@ -870,13 +822,16 @@ async function main() {
     )
     expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
     const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`
+    await page.getByRole('button', { name: 'Original post' }).click()
+    const original = page.locator('#source-video video')
     expectEqual(
-      'the ready page plays the video from the asset route',
+      'Original post plays the video from the asset route',
       await page
-        .waitForFunction(() => document.querySelector('video')!.readyState >= 1, null, { timeout: 15_000 })
-        .then(() => page.locator('video').evaluate((v: HTMLVideoElement, ms) => `${new URL(v.src).pathname} ${Math.abs(v.duration - ms / 1000) < 1.5}`, durationMs)),
+        .waitForFunction(() => document.querySelector<HTMLVideoElement>('#source-video video')!.readyState >= 1, null, { timeout: 15_000 })
+        .then(() => original.evaluate((v: HTMLVideoElement, ms) => `${new URL(v.src).pathname} ${Math.abs(v.duration - ms / 1000) < 1.5}`, durationMs)),
       `${assetPath} true`,
     )
+    await page.getByRole('button', { name: 'Close original post' }).click()
     const ranged = await page.request.get(BASE + assetPath, { headers: { range: 'bytes=0-99' } })
     expectEqual(
       'the asset route answers a Range request with 206 and just those bytes',
@@ -906,7 +861,6 @@ async function main() {
       columns: 4,
       rows: 4,
     }))
-    const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
     const sheets = d1Rows(`select sheet, start_ms as startMs, frame_count as frames, columns, rows, r2_key as key from storyboard_sheet where asset_id = '${String(converted.assetId)}' order by sheet`)
     expectEqual(
       `a ${frameTotal} s video gets ${expectedSheets.length} 4x4 sheets of ${expectedSheets.map((s) => s.frames).join(', ')} frames`,
@@ -915,52 +869,52 @@ async function main() {
     )
     expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
     const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
-    // Sheets load lazily, so bring each into view before checking it loaded.
-    for (const img of await page.locator('section[aria-labelledby=storyboard] img').all()) await img.scrollIntoViewIfNeeded()
+    const sheetPath = (sheet: number) => `/api/conversions/${conversionId}/storyboards/${sheet}`
     expectEqual(
-      'the ready page shows every sheet at 4 × 4 tiles, with its time range',
-      await page.waitForFunction(() => [...document.querySelectorAll('#storyboard ~ ul img')].every((i) => (i as HTMLImageElement).naturalWidth > 0), null, { timeout: 15_000 }).then(() =>
-        page.locator('section[aria-labelledby=storyboard] figure').evaluateAll((figures) =>
-          figures.map((f) => `${(f.querySelector('img') as HTMLImageElement).naturalWidth}x${(f.querySelector('img') as HTMLImageElement).naturalHeight} ${f.querySelector('figcaption')!.textContent}`).join(', '),
-        ),
+      'the storyboard route serves every sheet at 4 × 4 tiles',
+      await page.evaluate(
+        (paths) =>
+          Promise.all(
+            paths.map(
+              (src) =>
+                new Promise<string>((done) => {
+                  const img = Object.assign(new Image(), { src })
+                  img.onload = () => done(`${img.naturalWidth}x${img.naturalHeight}`)
+                  img.onerror = () => done('error')
+                }),
+            ),
+          ).then((sizes) => sizes.join(', ')),
+        expectedSheets.map((s) => sheetPath(s.sheet)),
       ),
-      expectedSheets
-        .map((s) => `${Number(tile.w) * 4}x${Number(tile.h) * 4} ${s.frames > 1 ? `${clock(s.startMs / 1000)} to ${clock(s.startMs / 1000 + s.frames - 1)}` : clock(s.startMs / 1000)}`)
-        .join(', '),
+      expectedSheets.map(() => `${Number(tile.w) * 4}x${Number(tile.h) * 4}`).join(', '),
     )
     const lastFrames = expectedSheets.at(-1)!.frames
     if (lastFrames < 16) {
       expectEqual(
         'the last sheet has its frames first and black empty cells after them',
-        await page
-          .locator('section[aria-labelledby=storyboard] img')
-          .last()
-          .evaluate((img: HTMLImageElement, n) => {
-            const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
-            c.drawImage(img, 0, 0)
-            const cell = (i: number) => {
-              const [r, g, b] = c.getImageData((((i % 4) + 0.5) * img.naturalWidth) / 4, ((Math.floor(i / 4) + 0.5) * img.naturalHeight) / 4, 1, 1).data
-              return r + g + b < 40 ? 'black' : 'frame'
-            }
-            return [cell(0), cell(n), cell(15)].join(' ')
-          }, lastFrames),
+        await page.evaluate(
+          ({ src, n }) =>
+            new Promise<string>((done) => {
+              const img = Object.assign(new Image(), { src })
+              img.onload = () => {
+                const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
+                c.drawImage(img, 0, 0)
+                const cell = (i: number) => {
+                  const [r, g, b] = c.getImageData((((i % 4) + 0.5) * img.naturalWidth) / 4, ((Math.floor(i / 4) + 0.5) * img.naturalHeight) / 4, 1, 1).data
+                  return r + g + b < 40 ? 'black' : 'frame'
+                }
+                done([cell(0), cell(n), cell(15)].join(' '))
+              }
+            }),
+          { src: sheetPath(expectedSheets.at(-1)!.sheet), n: lastFrames },
+        ),
         'frame black black',
       )
     }
-    const lines = page.getByRole('region', { name: 'Transcript' }).getByRole('button')
-    if ((await lines.count()) > 1) {
-      const lineStart = (await lines.nth(1).locator('span').first().textContent())!.split(':').reduce((m, part) => m * 60 + Number(part), 0)
-      await lines.nth(1).click()
-      expectEqual(
-        'clicking a transcript line seeks the video to it',
-        await page.locator('video').evaluate((v: HTMLVideoElement, start) => Math.abs(v.currentTime - start) < 1, lineStart),
-        true,
-      )
-    }
-    await shots(page, 'ready')
+
 
     d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
-    await page.reload()
+    await page.goto(`${BASE}/carousels/${conversionId}`)
     await page.getByRole('alert').getByText('The post looks private or deleted, so the download failed. Make it public, then try again.').waitFor()
     ok('a failed conversion says what went wrong and what to do')
     await shots(page, 'failed')
@@ -977,15 +931,22 @@ async function main() {
     await page.getByRole('button', { name: 'Try again' }).click()
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
-      'Try again retries the same conversion under a new attempt and ends ready',
-      JSON.stringify(d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`)),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }]),
+      'Try again retries the same conversion under a new attempt, ends ready and opens the carousels it already has',
+      JSON.stringify([...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`), ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`)]),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 2 }]),
     )
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
     ok('the list shows the ready conversion')
+    expectEqual(
+      'its cover is the first slide of its newest carousel, and its detail line counts the carousels',
+      await page
+        .waitForFunction(() => (document.querySelector('main li img') as HTMLImageElement | null)?.naturalWidth, null, { timeout: 15_000 })
+        .then(async () => `${new URL(await rows.first().locator('img').first().evaluate((i: HTMLImageElement) => i.src)).pathname.split('/').slice(0, 5).join('/')} ${/2 carousels/.test((await rows.first().textContent()) ?? '')}`),
+      `/api/conversions/${conversionId}/photos true`,
+    )
     await shots(page, 'carousels-list')
 
     await page.goto(`${BASE}/carousels/new`)
@@ -993,7 +954,7 @@ async function main() {
     await filterBy(picked.chip || '@dana.kim · TikTok')
     await grid.getByRole('button', { name: /Converted/ }).first().click()
     await page.getByRole('link', { name: 'Open conversion' }).click()
-    await page.waitForURL(`${BASE}/carousels/${conversionId}`)
+    await page.waitForURL(editorUrl)
     ok('a converted post is marked in the picker and opens its conversion')
 
     const stranger = await browser.newContext()
@@ -1013,6 +974,20 @@ async function main() {
     )
     await stranger.close()
 
+    const held = heldInR2(conversionId)
+    // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
+    await page.goto(`${BASE}/carousels/${conversionId}`)
+    for (let left = 2; left > 0; left--) {
+      await page.waitForURL(editorUrl)
+      const before = page.url()
+      await page.locator('[data-canvas]').waitFor()
+      await page.getByRole('button', { name: 'Carousel menu' }).click()
+      await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+      await page.getByRole('button', { name: 'Yes, delete' }).click()
+      await page.waitForURL((url) => url.href !== before)
+    }
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
+    ok('deleting the last carousel leaves the prepped video with Make slides and Delete')
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
@@ -1023,6 +998,7 @@ async function main() {
       d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
       0,
     )
+    verifyR2Cleared(held)
 
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Analytics' }).click()
     await page.waitForURL(`${BASE}/analytics`)
@@ -1263,13 +1239,13 @@ async function main() {
   }
   expectEqual(`OTP send endpoint returns 429 within 8 rapid calls (got ${codes.join(' ')})`, codes.includes(429), true)
 
-  console.log(`\nPASS: ${passed} checks`)
+  console.log(`\nPASS: ${checksPassed()} checks`)
 }
 
 main()
   .then(() => (process.exitCode = 0))
   .catch((error: unknown) => {
-    console.error(`\nFAIL after ${passed} passing checks:\n  ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`\nFAIL after ${checksPassed()} passing checks:\n  ${error instanceof Error ? error.message : String(error)}`)
     console.error('\n--- last dev server output ---\n' + serverLog.slice(-3000))
     process.exitCode = 1
   })
@@ -1277,5 +1253,6 @@ main()
     fakeTiktok.close()
     fakeMeta.close()
     fakeApify.close()
+    fakeAi.close()
     if (server.pid) process.kill(-server.pid, 'SIGTERM')
   })

@@ -1,0 +1,538 @@
+# Carousel editor
+
+Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video: Glendy downloads it, transcribes it, and draws one storyboard frame per second. Phase 2 turns that prepared video into a carousel the creator downloads. Glendy writes a first draft on its own: a few slides of free-form text, each on a photo cut from a moment of the video. The editor opens on that draft. The creator edits it by hand on a Canva-style infinite canvas, on desktop or phone: they preview other moments of the video and save a better one as a slide's photo, remove captions burned into a photo, add, remove and reorder slides, and add and restyle as many text boxes as they like. Then they download the slides as JPEGs.
+
+Every edit is a typed operation on one document. The editor, a future MCP server and Glendy's built-in agent all send the same operations. So when agentic editing arrives later, an agent can do anything a person can, and a person can undo anything an agent did.
+
+- Design canvas: [Glendy carousel editor](https://claude.ai/artifact/1FQ2ijP162DediygLCYgi1), the editor at desktop and 390px phone sizes.
+- Design canvas: [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP), Remove captions in the panel (screens F1 to F6) and the directions it replaced.
+
+## Scope
+
+| | v1 | Later |
+| --- | --- | --- |
+| Draft | Generated from the video when it is prepped (Claude Sonnet 5.5): slides of free-form text, each on a photo cut from the video | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), an agent that checks its own frame picks |
+| Versions | One carousel per conversion in the UI for now. The data model allows many, and `generateCarousel` and `duplicateCarousel` still make more for a headless client | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
+| Slides | Add, duplicate, delete, reorder. Each slide's photo: any moment of the video, crop and zoom, **Remove captions** on request | Upload or generate a photo, other AI photo edits, slide templates, blank color slides |
+| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
+| Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
+| Export | 1080-wide JPEGs at 4:5, 1:1 or 9:16, downloaded as a zip | Video slides, PDF |
+| Publish | None. The creator posts the downloaded images | Hosting and carousel publishing (a separate workstream) |
+| Agents | Every operation exists headless, with an MCP-ready schema | Agentic editing, MCP server, "Ask Glendy" chat in the editor |
+
+## From a prepared video to a draft
+
+### Generation starts on its own
+
+When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `generateCarousel` for it. The creator picked a video to get a carousel, so the first thing they see is one. The progress checklist on `/carousels/$conversionId` gains a fifth step, and the page opens the editor when the draft exists:
+
+1. Grabbing the video and its cover
+2. Listening for what you said
+3. Watching it second by second
+4. **Writing your slides** (new)
+5. Ready to edit
+
+### How the draft is written
+
+`generateCarousel` starts a `CAROUSEL` Workflow. The Workflow makes one model call, cuts each slide's photo from the video, and builds the document. It is a fixed pipeline, not an agent: no step decides what to do next.
+
+- **Model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI (`@tanstack/ai` and `@tanstack/ai-anthropic`, which lists `claude-sonnet-5-5`). The Anthropic adapter takes the gateway's Anthropic endpoint as `baseURL`. The gateway then adds caching, logs and spend limits with no code of Glendy's own. The production gateway is authenticated and holds the provider keys; Glendy sends the `AI_GATEWAY_TOKEN` secret with each call, and refuses to call a model when neither that token nor a fake server's `AI_GATEWAY_BASE_URL` is set.
+- **Input.** The transcript segments with their start and end times. Also the storyboard sheets as images, with the rule that maps a cell to a second (Phase 1 already gives a model this mapping).
+- **Prompt.** Bare bones on purpose. It says what to do and explains the inputs, nothing about style, slide count, hooks or text length. Those come later, as instructions a creator can change:
+
+  ```
+  Convert this video into a carousel.
+
+  The transcript is a list of lines, each with startMs and endMs.
+  The storyboard sheets show the video one frame per second. On a sheet, cell i
+  (left to right, top to bottom) is at startMs + i × intervalMs.
+  ```
+
+- **Output, checked by zod.** TanStack AI passes this schema as structured output. Its field descriptions tell the model what each field means. The only limits are the document's own (see "Limits"): 1 to 20 slides, up to 100 texts a slide, 500 characters a text.
+
+  ```ts
+  {
+    title: string,
+    slides: Array<{                                      // 1 to 20
+      timeMs: number,                                    // the moment of the video whose frame is this slide's photo
+      texts: Array<{
+        text: string,
+        x: number, y: number,                            // the text box's top-left corner, as fractions of the slide
+        size: number,                                    // font size, as a fraction of the slide's width
+      }>,
+    }>,
+  }
+  ```
+
+  Glendy clamps each `timeMs` to the video and snaps it to a frame start. Output that fails the schema, more than 20 slides for example, fails the draft as `script_failed`.
+- **Cutting the photos.** One call to the ffmpeg container cuts every slide's frame at full size. Each becomes a `carousel_photo` row with its JPEG in R2 (see "Photos" below).
+- **Building the document.** Plain code turns each text into a text layer in the default style (white TikTok Sans with a black outline, centered, 84% of the slide wide unless the text is short), at the model's position and size. Each slide gets `photo: { photoId, timeMs, crop: centered, zoom 1 }`. The whole draft is revision 1, written by the `system` actor. The model decides what the slides say and where the text goes. The creator changes everything else in the editor.
+- **Silent videos** still get a draft. The model writes from what it sees in the storyboard, and the frame timeline says "No speech here".
+
+### States and failures
+
+`carousel.status` is `generating`, `draft` or `failed`. A draft is the editable state. Export is a separate record, so a carousel never leaves `draft`.
+
+```
+generating ─► draft
+     └──────► failed ─(retry)─► generating (attempt + 1)
+```
+
+- **Generating.** The editor shell is already in place, with skeleton slides on the canvas and a card in front of them. The card shows the mascot bobbing (`motion-safe:` only), "Glendy's writing your slides", and three steps: Reading what you said, Writing your slides, Saving a photo for each slide. Below it: "About a minute. You can leave this page." The page polls `getCarousel` every 2 seconds. Undo, the slide shape, Script and Export are disabled.
+- **Failed.** The same shell with a card. The card states the error, offers **Try again**, and ends with "Even beans have off days."
+
+| `CarouselError` | Shown as |
+| --- | --- |
+| `script_failed` | Glendy couldn't write a script for this video. Your video is still prepped, so trying again takes about a minute. |
+| `frames_failed` | Glendy couldn't cut the photos from your video. Try again. |
+| `not_ready` | This video isn't prepped yet. Glendy writes slides as soon as it is. |
+| `unknown` | Something went wrong on Glendy's side. Try again. |
+
+### Photos: cut from the video, stored as images
+
+A slide shows a stored image, its **photo**, never the video itself. A photo is a JPEG in R2 with a `carousel_photo` row that records where it came from: a frame cut from the video at a moment, or an edit of another photo (Remove captions). Uploaded and generated photos come later and fit the same row.
+
+- **When frames are cut.** Only when something needs a new image: when the draft is generated (every slide's frame in one ffmpeg call), and when the creator presses **Use this moment** for one slide (`captureFrame`, about 1 to 3 seconds). Dragging along the timeline never cuts a frame. It previews the moment from the source video until the creator saves it or cancels.
+- **One image everywhere.** The canvas, the thumbnails and the export all draw the slide's stored photo. No slide keeps a video element, so a 20-slide carousel at any zoom costs 20 images, phones included.
+- **Preview.** While the creator previews another moment, only the current slide plays the source file, through `/api/conversions/$conversionId/assets/$assetId`. That route already answers Range requests, so the browser seeks without downloading the whole file.
+- **Same frame on both sides.** A browser seek and an ffmpeg seek can land one frame apart. Glendy snaps `timeMs` to the start of a video frame (Phase 1's probe gives the frame rate), so the preview and the saved photo show the same frame.
+- **Reuse.** Photos belong to the conversion, not to one carousel. Every version, duplicate and undo of the same moment reuses one frame instead of cutting it again.
+
+### Routes and versions
+
+- `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line.
+- `/carousels/$conversionId` shows progress until the first carousel is a draft, then redirects to the newest carousel. Once the last carousel is deleted it shows "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
+- `/carousels/$conversionId/$carouselId` is the editor.
+- The title menu has **Delete carousel** only. Writing another version, duplicating and browsing other versions are out of the UI for now; the operations stay for a headless client.
+
+## The editor
+
+### Layout: an infinite canvas
+
+Like Canva, the editor is one surface that holds every slide, in a row in carousel order. The creator pans and zooms around it instead of switching between a strip and a single slide.
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────────┐
+│ ←  A week in the Bay   Saved      ↶ ↷  ▶ Original post  [4:5 Portrait ▾]          Export │
+├────────────────────────────────────────────────────────────────────┬─────────────────┤
+│               ( Text  Box  Circle │ Adjust photo  ? )               │ Slide 1          │
+│                                                                     │ Zoom photo ──●── │
+│                 Slide 1 · 0:02              Slide 2 · 0:05          │ Duplicate Delete │
+│                 ┌───────────────────────┐   ┌──────────────┐        │                  │
+│                 │   the current slide   │   │  next slide  │        │ Layers on slide 1│
+│                 │   (editable)          │   │              │        │  Text · I spent… │
+│                 └───────────────────────┘   └──────────────┘        │  Photo · 0:02    │
+│                                              [ − 104% + Fit ]       │                  │
+│  ┌ Frame for slide 1 · 0:02                                   ┐     │                  │
+│  │ [▒▒▒▒▒▒▒▒▒▒▮▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒]      │     │                  │
+│  └ At 0:02 you said: "I spent a week in the Bay meeting…"      ┘     │                  │
+└────────────────────────────────────────────────────────────────────┴─────────────────┘
+                         canvas (zinc-50)                                   20rem
+```
+
+The editor fills the window below the app bar, and the page never scrolls.
+
+- **Top bar.** A back arrow, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo as icon buttons, **Original post**, the slide shape as a dropdown (4:5 Portrait, 1:1 Square, 9:16 Tall), and **Export** as the one primary button.
+- **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
+- **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. The header's time is the moment in the source video its photo was cut from (`photo.timeMs`). Duplicate and Delete live in the slide panel, and ⌥← and ⌥→ move the slide. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
+- **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
+- **Original post, from the top bar.** An **Original post** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
+- **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
+- **Inspector, right, only while a slide is current.** It shows the **slide panel**: the photo's moment, Adjust photo, Duplicate and Delete, Remove captions (below), and photo zoom. With a layer selected it shows the **layer panel** (below) instead. Both end with the slide's layer list, front to back, with the photo at the bottom.
+
+### Pick a frame: the timeline
+
+Thomas asked for a per-slide scrubber with the transcript alongside. Glendy shows the whole source video as one horizontal track, because a timeline answers two questions at once. It shows where this slide sits, and it shows how the whole carousel maps onto the video.
+
+- **Only for a frame.** The timeline shows only while the current slide's photo was cut from the video (`photo.timeMs` is set). A slide whose photo came from elsewhere has no moment, so it gets no timeline, and on phones no Frame tool.
+- **The track** is the video's length, drawn as its storyboard frames. It carries no transcript text and no other slide's moment: slides needn't follow the video's order, so the track shows the current slide's handle alone.
+- **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
+- **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
+- **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and the handle's dot. Scrolling over the timeline (a trackpad swipe or the mouse wheel) moves the window through the whole video, and dragging or clicking the overview jumps it there, so the creator can browse the video without moving the handle. The window returns to the handle when the handle moves. Videos of 30 seconds or less show whole.
+- **Fine control:** on the focused handle, ← and → step 1 second, and with Shift they step 0.1 second. Both preview, like dragging.
+- **Storyboard filmstrip:** the track's background shows the storyboard cells, one per second. They already exist, so this costs no new media work.
+
+The handle is a real `role="slider"` with `aria-valuetext` set to the time and the line, for example "0:08: One. Ship before you feel ready."
+
+### The slide panel: Remove captions
+
+Many creators burn captions into their videos, so a photo can carry the video's own subtitles under the slide's text. **Remove captions** erases them from one slide's photo. It never runs on its own: some creators want those captions, a podcast clip for example. Screens F1 to F6 on the [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP) canvas show every state.
+
+- **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Photo row in the layer list, goes back to it from a layer. On phones the Photo tool opens the same panel as a sheet.
+- **Working.** The slide shimmers with "Removing captions…" and the panel says "About 20 seconds" with **Cancel**. The creator keeps editing, or leaves: the job runs on the server and swaps in the clean photo when it is done.
+- **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `slide.setPhoto`, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
+- **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
+- **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the slide panel offers Remove captions again. Nothing runs or costs money until they press it.
+
+**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use TanStack AI: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
+
+The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the slide panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
+
+### The layer panel
+
+| Section | Controls |
+| --- | --- |
+| Text | The words (a textarea mirrors the inline edit), size in px at 1080 wide, weight (Regular, Bold, Heavy), align (Left, Center, Right), text color, outline (None or a color), pill behind text (None or a color). No font picker in v1: every layer is TikTok Sans |
+| Shape | Fill, opacity |
+| Order | Forward, Back, Delete |
+
+**Default text style.** TikTok Sans, white, with a black outline and no pill, the look of TikTok's classic caption text. The outline is `-webkit-text-stroke` at 14% of the font size with `paint-order: stroke fill`, so it grows outward and the letters keep their weight. The pill stays one click away for the boxed look.
+
+Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a hex field. They are the creator's content colors, stored in the document. The UI chrome keeps using `brand-*` and `zinc`.
+
+### Canvas interactions
+
+- **Pan.** Scroll with a mouse wheel or trackpad, or drag the background. On a slide, a drag that starts off any layer also pans. On a phone, drag with one finger.
+- **Zoom.** ⌘ or Ctrl and scroll, a trackpad pinch, or a two-finger pinch on a phone, from 15% to 400%, centered on the pointer or between the fingers. The zoom pill does the same in steps of 25%.
+- **Follow.** Picking a slide that is off screen (with Page Down, for example) pans it into view. A slide already on screen stays where it is, so the canvas never jumps under the pointer.
+- Click selects: a slide, then a layer on it. Drag moves. A right-edge handle sets a text box's width, so the text rewraps. A corner handle scales a text layer (box and font size together) or a shape.
+- A click or tap on text that is already selected, a double-click, or Enter edits the text in place. Esc or a click outside commits it as one `layer.update`.
+- **Adjust photo** puts the slide in crop mode with a `brand-500` ring and the hint "Drag to move the photo. Zoom in the panel." Dragging pans `crop.cx` and `crop.cy`. The zoom slider sets `crop.zoom` from 1 to 3. The photo always covers the slide, so no gaps appear.
+- **Snapping guides:** while a layer moves, its left edge, center and right edge snap to the slide's center line and to a 6% safe margin, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Layer-to-layer snapping and equal spacing come later.
+- Drags, resizes and slider moves stay local until release and send one op. Typing sends one op on blur or after 1 second idle. One gesture is one undo step.
+
+### Keyboard shortcuts
+
+`?` opens this sheet. Shortcuts are skipped while focus is in a field or in text being edited.
+
+| Keys | Does |
+| --- | --- |
+| T | Add text |
+| Enter, double-click | Edit the selected text |
+| Arrows, Shift+arrows | Nudge the selected layer 0.5% or 5% |
+| ⌘D | Duplicate the layer, or the slide when nothing is selected |
+| ⌘] and ⌘[ | Bring forward, send back |
+| Delete | Remove the selected layer |
+| ⌘Z and ⇧⌘Z | Undo and redo |
+| Page Up and Page Down | Previous and next slide |
+| ⌥← and ⌥→ | Move the slide left or right |
+| Scroll, or drag the background | Pan the canvas |
+| ⌘ and scroll, or pinch | Zoom the canvas |
+| ← and → on the frame handle | Preview 1 second earlier or later (Shift: 0.1 second) |
+| Esc | Deselect, leave crop mode, drop a preview, close a sheet |
+
+### Phones (390px)
+
+Phones get the whole editor, on the same infinite canvas.
+
+- **Top bar** in two rows: back, title, Undo, Redo and Export on the first, then Original post, the slide shape and the save state.
+- **The canvas** fills the rest of the screen and opens with the current slide fitted to the width (about 340px at 390px). One finger pans and two fingers pinch to zoom, so the creator can zoom into a text box to place it exactly.
+- **A tool bar along the bottom:** Text, Box, Circle, Photo (the slide panel), Frame and Edit. Text, Box and Circle add a layer and open the Edit sheet. With no slide current, the tools are disabled until a tap on a slide.
+- **Sheets.** Frame and Edit open a sheet above the tool bar, up to 38% of the screen. Frame holds the timeline. Edit holds the inspector: the layer panel when a layer is selected, the slide panel otherwise. While a sheet is open, the canvas refits to the space above it, so the slide being edited stays in view. Tapping the same tool again closes the sheet.
+- Every gesture is touch-sized: the resize handles and the timeline handle. Shortcuts and the `?` button are hidden.
+
+## Export and download
+
+v1 ends at a download. Hosting the images and publishing carousels to Instagram, Facebook and TikTok is a separate workstream that will start from the export records below.
+
+**Export** opens a sheet. It shows the slides in order and the size ("4:5 · 1080 × 1350 JPEG · best for Instagram and Facebook"). **Export and download** then renders.
+
+| Shape | Size | For |
+| --- | --- | --- |
+| 4:5 | 1080 × 1350 | Instagram and Facebook feed carousels (default) |
+| 1:1 | 1080 × 1080 | Square grids, Facebook |
+| 9:16 | 1080 × 1920 | TikTok photo posts, Stories |
+
+The shape belongs to the document (`doc.setAspect`) and not to the export, because it changes the layout the creator approves. When the creator switches to 9:16, the layers keep their relative positions and sizes, and the photo re-covers the slide around the same focus point. Export never reflows anything behind the creator's back.
+
+- `exportCarousel(actor, { carouselId, revision })` renders each slide from its stored photo to a JPEG (no frame is cut at export), and writes the JPEGs and a zip to R2. A `carousel_export` row records them in order. The same carousel at the same revision exports once, so a double click or a retried call returns the same export. A failed export is not final: asking again deletes it and starts over. Only the latest document is stored, so `revision` returns the export of that revision if there is one, and otherwise exports the latest. `exportCarousel` saves the document as it is at that revision next to the export (`doc.json`), so an edit made while the slides render does not leak into the zip.
+- When the export finishes, the browser starts the zip download, and the sheet turns into the success state: "Your first carousel is ready", the mascot wiggling, then **Download .zip** (again) and **Keep editing**. The first export a brand makes is the milestone, so it may get a confetti burst (`motion-safe:` only). Later exports say "Your carousel is ready" with no confetti.
+- The zip holds `01.jpg` to `NN.jpg`, so the images sort in slide order wherever they land.
+
+### One renderer
+
+The canvas, the export preview and the exported JPEG all come from one slide component that draws a document slide at any width. Geometry is stored as fractions of the slide, and text size is a fraction of the slide's width, so a 160px thumbnail and a 1080px export are the same picture. Export loads that component on a render-only route and screenshots it with Cloudflare Browser Rendering, one browser session per export for all slides. Browser Rendering is headless Chrome, the same engine that draws the editor, so outlines, pills that wrap across lines and line breaks come out as the creator saw them. TikTok Sans is a bundled `woff2` file that the editor and the renderer both load, so neither falls back to another font.
+
+The render route is `/render/carousels/$carouselId?revision=N&slide=I&token=T`, with `I` counted from 0. It has no session. `T` is an HMAC over the carousel id, the revision and an expiry 15 minutes out, keyed from `TOKEN_ENCRYPTION_KEY` the way signed media URLs are, and the page loads its slide with `renderSlide`, which checks the token. The page shows one slide at the export size, with no other chrome, and sets `document.body.dataset.ready = '1'` once its photo and fonts have loaded. The photo comes from `/api/render/$carouselId/photos/$photoId` with the same token. The Workflow drives one page over the Chrome DevTools Protocol: it sets the viewport to the export size, opens each slide's URL, waits for `ready`, and captures a JPEG.
+
+The alternative was Satori, a library that turns JSX into an SVG inside the Worker without a browser. It is cheaper and faster, but it implements only part of CSS. It has no `box-decoration-break`, so a pill that wraps renders differently, and its text layout is its own, so a line can break at a different word than in the editor. Thomas asked for an export that matches the editor exactly, which rules it out.
+
+## Agents and MCP: one operation layer
+
+### The document
+
+A carousel is one JSON document, checked by zod on every write. Geometry is normalized: `x` and `w` are fractions of the slide's width, and `y` is a fraction of its height. Every size (a text box's width, a shape's width and height, the font size) is a fraction of the slide's width, so a circle stays round and text keeps its size when the shape changes.
+
+```ts
+const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/) // made by the client, so retries and optimistic UI agree
+const Color = z.string().regex(/^#[0-9a-f]{6}$/)
+const Font = z.enum(['TikTok Sans']) // more fonts later are new enum values, so documents never migrate
+
+const Base = { id: Id, x: z.number(), y: z.number(), w: z.number().positive(), rotation: z.number().default(0), opacity: z.number().min(0).max(1) }
+const Layer = z.discriminatedUnion('type', [
+	z.object({
+		type: z.literal('text'), ...Base, // height follows the text
+		text: z.string().max(500), font: Font, size: z.number().positive(), weight: z.union([z.literal(400), z.literal(700), z.literal(800)]),
+		color: Color, align: z.enum(['left', 'center', 'right']), outline: Color.nullable(), background: Color.nullable(),
+	}),
+	z.object({ type: z.literal('shape'), ...Base, h: z.number().positive(), shape: z.enum(['rect', 'ellipse']), fill: Color }),
+	// later: { type: 'image', ...Base, h, assetId } for stickers and logos
+])
+const Crop = z.object({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
+// photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads), kept here so the
+// timeline, "what you said" and agents need no second lookup.
+const Photo = z.object({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
+const Slide = z.object({ id: Id, photo: Photo, layers: z.array(Layer).max(100) }) // back to front
+const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1).max(20) })
+```
+
+Changes from the Phase 1 sketch, and why:
+
+- **Crop is `{ zoom, cx, cy }`, not a box.** The crop names a zoom and a focus point, so it stays valid when the shape changes. A box would need to be recomputed for every shape.
+- **No `slide.script` or `transcriptRange`.** The words live in the text layers, and the slide's "what you said" comes from the transcript at `photo.timeMs`. Two copies of the script would drift apart the first time someone edited one.
+- **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
+- **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
+- **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
+- **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
+
+### Operations on the document
+
+```ts
+type Op =
+	| { op: 'slide.add'; after: SlideId | null; slide: Slide }
+	| { op: 'slide.remove'; slideId: SlideId }
+	| { op: 'slide.move'; slideId: SlideId; toIndex: number }
+	| { op: 'slide.setPhoto'; slideId: SlideId; photoId: PhotoId; timeMs: number | null }
+	| { op: 'slide.setCrop'; slideId: SlideId; crop: Crop }
+	| { op: 'layer.add'; slideId: SlideId; layer: Layer; index?: number }
+	| { op: 'layer.update'; slideId: SlideId; layerId: LayerId; patch: Partial<Omit<Layer, 'id' | 'type'>> }
+	| { op: 'layer.remove'; slideId: SlideId; layerId: LayerId }
+	| { op: 'layer.move'; slideId: SlideId; layerId: LayerId; toIndex: number }
+	| { op: 'doc.setAspect'; aspect: Aspect }
+	| { op: 'doc.setTitle'; title: string }
+```
+
+`slide.setPhoto` names a photo that must belong to the carousel's conversion, with the `timeMs` its row records. The server checks both and rejects anything else as `invalid_value`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these eleven ops:
+
+| Person does | Ops |
+| --- | --- |
+| Add, duplicate, delete, move a slide | `slide.add`, `slide.add` with a copy, `slide.remove`, `slide.move` |
+| Use this moment, pick Original or No captions | `slide.setPhoto` (after `captureFrame` or `removeCaptions` made the photo) |
+| Adjust photo, zoom | `slide.setCrop` |
+| Text, Box, Circle, ⌘D on a layer | `layer.add` |
+| Move, resize, type, restyle | `layer.update` |
+| Forward, Back, Delete | `layer.move`, `layer.remove` |
+| Slide shape, title | `doc.setAspect`, `doc.setTitle` |
+
+### Server operations
+
+Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zod input, checks ownership through the conversion's brand, and returns `{ ok: true, … } | { ok: false, error }`.
+
+| Operation | Input | Result | Errors |
+| --- | --- | --- | --- |
+| `generateCarousel` | `conversionId`, `aspect?`, or `carouselId` to retry a failed one | `CarouselView` (status `generating`) | `not_found`, `not_ready` |
+| `getCarousel` | `carouselId` | `CarouselView` with `doc` and `revision` | `not_found` |
+| `listCarousels` | `conversionId?`, `brandId?`, `before?`, `limit` | `CarouselView[]` without `doc`, newest first, and `next` | `not_found` |
+| `applyCarouselOps` | `carouselId`, `batchId` (uuid), `baseRevision?`, `ops` (1 to 200) | `{ revision, doc }` | `not_found`, `not_draft`, `invalid_op { index, reason }` |
+| `undoCarousel` | `carouselId`, `revision?` | `{ revision, doc }` | `not_found`, `nothing_to_undo`, `conflict` |
+| `redoCarousel` | `carouselId` | `{ revision, doc }` | `not_found`, `nothing_to_redo`, `conflict` |
+| `listCarouselRevisions` | `carouselId`, `before?`, `limit` | `{ revision, actor, opCount, undoes, createdAt }[]` | `not_found` |
+| `duplicateCarousel`, `deleteCarousel` | `carouselId` | `CarouselView`, `{ ok: true }` | `not_found` |
+| `exportCarousel` | `carouselId`, `revision?` | `ExportView` (status `rendering`) | `not_found` |
+| `getExport` | `exportId` | `ExportView` with the zip URL and ordered image URLs once `ready`, and `first` when it is the brand's first ready export | `not_found` |
+| `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and applies `slide.setPhoto` as one revision | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
+| `removeCaptions` | `carouselId`, `slideId` | `PhotoEditView` (status `working`) | `not_found`, `not_draft` |
+| `getPhotoEdit` | `editId` | `PhotoEditView`: status `working`, `ready` (with the new `photoId` and whether it was applied) or `failed` (with `edit_failed`) | `not_found` |
+| `cancelPhotoEdit` | `editId` | `PhotoEditView` (status `cancelled`) | `not_found`, `already_finished` |
+| `previewSlide` (later, for agents) | `carouselId`, `slideId`, `revision?` | A rendered JPEG, so a vision model can check its own work | `not_found` |
+
+`invalid_op.reason` is one of `slide_not_found`, `layer_not_found`, `last_slide`, `too_many_slides`, `too_many_layers`, `id_taken`, `photo_not_found`, `invalid_value`. The UI maps each to copy, such as "A carousel needs at least one slide."
+
+### How a batch is applied
+
+1. Parse the ops with zod. Load the carousel with its `revision`.
+2. If `(carousel_id, batch_id)` already exists in `carousel_revision`, return that revision. A retried request applies once.
+3. Run the reducer over the ops against the **latest** document. Ops name ids, not positions, so a batch made against an older revision still lands on the right slide. An op whose slide or layer is gone fails the whole batch with `invalid_op`.
+4. In one D1 batch, write `doc` and `revision + 1` with `WHERE revision = ?`, and insert the `carousel_revision` row with the ops and their inverse. If another write won the race, go back to step 1. Two writers on one carousel are rare, so a retry loop is enough.
+5. Return the new revision and the whole document. A document is small (a 20-slide carousel is about 30 KB), and returning it lets every client resync in one round trip.
+
+Conflicts resolve last write wins, per field. If the agent changes a text's color while the creator moves it, both changes land.
+
+### Undo and redo
+
+- Undo is per actor. ⌘Z calls `undoCarousel` with no revision, which takes the actor's newest revision that is not undone and applies its stored inverse as a new revision with `undoes` set. History is never rewritten.
+- Redo undoes that undo.
+- An inverse whose target is gone (the creator undoes a layer change after the agent deleted the slide) fails with `conflict`. The toast says "That slide changed since, so Glendy can't undo it." The undo stack moves past it.
+- An agent's batch is one revision. A toast "Glendy changed 3 slides · Undo" calls `undoCarousel` with that exact revision, so the creator can revert the agent without first reverting their own later edits.
+
+### Optimistic UI
+
+The editor holds the document and a queue of unsent batches. A gesture runs the reducer locally, renders at once, and queues its batch with a fresh `batchId`. One batch is in flight at a time.
+
+- **Normal case:** the server answers `revision = base + 1`. Nothing else changes.
+- **Someone else edited** (the answer skipped revisions): the client takes the returned document and replays its still-queued batches on top. The canvas updates in place without a reload.
+- **Rejected batch:** the client drops it, replays the queue on the server's document, and shows the mapped copy in a small alert under the canvas.
+- **Offline or 5xx:** the batch stays queued and retries with the same `batchId`. The save state reads "Saving…", then "Saved", or "Not saved. Retrying." after 10 seconds.
+- **Live updates** while an agent works (later): the editor polls `getCarousel` every 3 seconds while the tab is visible and a run is active. A Durable Object per carousel that pushes ops over a WebSocket comes when "Ask Glendy" ships.
+
+### Later: MCP and agentic editing
+
+v1 has two model calls, the draft and Remove captions, and no agent. Because every edit is already an op, adding an agent later changes no tables and no editor code.
+
+The MCP server and the built-in agent call the same operations through thin adapters. Their tools come from the same zod schemas:
+
+- `get_carousel`, `list_carousels`, `generate_carousel`, `undo_carousel`, `redo_carousel`, `capture_frame`, `remove_captions`, `get_photo_edit`, `export_carousel`, `get_export`, `preview_slide`.
+- `edit_carousel` takes a batch of ops, for atomic multi-step edits such as "make every slide's text yellow".
+- One tool per op variant (`set_slide_photo`, `add_slide`, `update_layer`, …), generated from the `Op` union. Each one sends a one-op batch. Small tools are easier for a model to call correctly, and the generated list never drifts from the union.
+
+`get_carousel` for agents adds two derived fields per slide: `said` (the transcript text at the photo's moment) and `photoUrl`. An agent can then reason about "the slide where I talk about users" without loading the transcript itself.
+
+Actors widen from `{ userId }` to `{ userId, via: 'web' | 'agent' | 'mcp', runId? }`. The operation checks ownership with `userId` alone. The revision log records `via` and `runId`, so the editor can show who made each change.
+
+**The model.** Agentic editing uses the same stack as the draft. A natural first use is the draft itself: an agent that looks at full-size frames and moves a bad pick before the creator sees it. Agentic editing uses Claude Sonnet 5.5 through Cloudflare AI Gateway, called with TanStack AI. The model gets the ops as tools. Each run is one revision, so one Undo removes everything it did.
+
+## Data model
+
+### One JSON document per carousel, plus an edit log
+
+Thomas cares most about this part. Four shapes were compared:
+
+| Shape | Good | Bad |
+| --- | --- | --- |
+| **A. Rows per slide and layer** (`carousel_slide`, `slide_layer`) | SQL can query single layers | Every op touches several rows, a reorder rewrites positions, layer types need nullable columns or JSON anyway, undo needs inverses per row. Yorby built this and has no undo or conflict handling |
+| **B. JSON document in D1, append-only op log** | One row read and one guarded write per batch, atomic with the log row, cheap undo and attribution | No SQL into slides |
+| **C. JSON document in R2, pointer in D1** | Huge documents | Two stores to keep consistent, slower reads. Documents are small |
+| **D. A Durable Object per carousel** | Live multiplayer, writes ordered for free | More infrastructure, a second source of truth |
+
+**B** is the choice. Nothing needs SQL into a slide: no query asks "which carousels use frame 0:08". A whole document is a few tens of KB, far under D1's 2 MB row limit, and every op already names ids. D stays as the upgrade path for live co-editing with the agent. The Durable Object would hold the same document and reducer and write through to the same tables.
+
+```
+video_conversion 1──* carousel 1──* carousel_revision
+                 │        1──* carousel_export 1──* carousel_export_image
+                 │        1──* photo_edit
+                 1──* carousel_photo (slides point at these by photoId)
+```
+
+### `carousel`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `conversion_id` | text fk `video_conversion` cascade | |
+| `brand_id` | text fk `brand` cascade | Copied from the conversion so lists and ownership checks need no join |
+| `created_by_user_id` | text fk `user` | |
+| `status` | text fk `carousel_status` | `generating`, `draft`, `failed` |
+| `attempt` | int | The Workflow instance id is `${id}-${attempt}`, as for conversions |
+| `error_code`, `error_detail` | text null | A `CarouselError`, and the provider's message for support |
+| `title` | text | A copy of `doc.title`, written in the same statement, for lists |
+| `revision` | int | 0 while generating. The optimistic lock |
+| `doc` | json null | Null until the first draft |
+| `model` | text null | The model that wrote the draft |
+| `created_at`, `updated_at` | ms | |
+
+Indexes `(conversion_id, created_at)` and `(brand_id, updated_at)`.
+
+### `carousel_revision`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `carousel_id` | text fk `carousel` cascade | |
+| `revision` | int | pk `(carousel_id, revision)` |
+| `batch_id` | text | The client's uuid. Unique `(carousel_id, batch_id)` makes a retried batch apply once |
+| `actor_via` | text fk `actor_via` | `web` and `system` (the draft) in v1. `agent` and `mcp` later |
+| `actor_user_id` | text fk `user` | |
+| `run_id` | text null | The agent run or MCP session |
+| `ops`, `inverse` | json | The batch as sent, and the batch that reverts it |
+| `undoes` | int null | The revision this one undoes |
+| `created_at` | ms | |
+
+Revision 1 is the generated draft (`system`, empty ops). The log explains how the document changed. It does not rebuild old documents. "Restore version from yesterday" would add periodic snapshots later. A long session writes about 0.5 KB per revision, so the log needs no pruning in v1.
+
+### `carousel_photo` and `photo_edit`
+
+| Table | Columns | Notes |
+| --- | --- | --- |
+| `carousel_photo` | `id`, `conversion_id` fk cascade, `brand_id`, `origin` fk `photo_origin` (`frame`, `edit`; later `upload`, `generated`), `time_ms` null (an edit copies its source's), `from_photo_id` null, `edit` null (`remove_captions`), `r2_key`, `width`, `height`, `created_at` | Unique `(conversion_id, time_ms)` where `origin = 'frame'`, so a moment is cut once. Belongs to the conversion, so versions and duplicates share photos |
+| `photo_edit` | `id`, `carousel_id` fk cascade, `slide_id`, `source_photo_id`, `edit` (`remove_captions`), `status` fk `photo_edit_status` (`working`, `ready`, `failed`, `cancelled`), `result_photo_id` null, `applied` bool, `error_code`, `model`, `attempt`, `created_at`, `finished_at` | The Workflow instance id is `${id}-${attempt}`. One `working` edit per slide at a time |
+
+### `carousel_export` and `carousel_export_image`
+
+| Table | Columns | Notes |
+| --- | --- | --- |
+| `carousel_export` | `id`, `carousel_id` fk cascade, `revision`, `aspect`, `status` (`rendering`, `ready`, `failed`), `error_code`, `zip_r2_key` (unused: the zip has a fixed key), `created_at`, `finished_at` | Unique `(carousel_id, revision)`: one export per revision |
+| `carousel_export_image` | `export_id` fk cascade, `ordinal`, `r2_key`, `width`, `height` | pk `(export_id, ordinal)`. The publishing workstream turns these into `media` rows or posts them directly |
+
+`carousel_status`, `actor_via`, `photo_origin`, `photo_edit_status` and the export status are lookup tables, as the README requires.
+
+### R2
+
+```
+brands/{brandId}/conversions/{conversionId}/photos/{photoId}.jpg        slide photos: cut frames and edits
+brands/{brandId}/carousels/{carouselId}/exports/{exportId}/{nn}.jpg     exported slides
+brands/{brandId}/carousels/{carouselId}/exports/{exportId}/carousel.zip  the download
+brands/{brandId}/carousels/{carouselId}/exports/{exportId}/doc.json    the document as exported
+```
+
+Photos sit under the conversion because every carousel of that conversion can use them. Deleting a carousel deletes its rows and its export files. Deleting the conversion deletes its photos and every carousel's files.
+
+## Lessons from a real video
+
+On 2026-11-16 an Instagram Reel from @youraveragetechbro, 2:56 long with 60 transcript lines, went through Phase 1 in local dev and opened in an early version of the editor. Three things it showed shaped the design:
+
+1. **The timeline must window long videos.** At 2:56 with 60 lines, every transcript block is a few pixels wide and shows no words. On a phone the whole track reads as one blank pill. The fix is the 30-second window with an overview bar, in "Pick a frame".
+2. **Creators burn captions into their videos.** This Reel has its own subtitles ("I merge code") and a title card at the top. Text in the lower third lands on them. **Adjust photo** zoom can crop a caption band out, and **Remove captions** erases them on request (see "The slide panel: Remove captions").
+3. **Whisper lines are fragments, not slide lines.** One line ends mid-thought ("…which sounds crazy, but by following"). The model has to merge and rewrite lines into short slide text.
+
+## Design language
+
+The editor follows the soft UI from PR #28: pill buttons and segmented controls, `rounded-3xl` panels with `shadow-soft`, `rounded-2xl` thumbnails and canvas, and `zinc-50` behind the canvas so the slide reads as the object. It uses `Button`, `buttonClass()`, `INPUT`, `SELECT`, `TEXTAREA` and `CARD` from `src/components/ui.tsx`. Selection, guides and the frame handle use `brand-500` and `brand-600`. The one filled button per screen is **Export**.
+
+Whimsy goes where the creator waits or wins, once per screen:
+
+| Screen | The moment |
+| --- | --- |
+| Writing your slides | The mascot bobs beside the steps |
+| Couldn't write slides | "Even beans have off days.", after the error and the fix |
+| Editor | None. The editor is a tool, and its delight is speed |
+| First export | The mascot wiggles. Confetti, once per brand, `motion-safe:` only |
+| Empty carousel list | The Phase 1 empty state, unchanged |
+
+Accessibility:
+
+- Every canvas layer is a focusable element with a label ("Text: Ship before you feel ready"). Tab moves between layers, the arrows nudge, and Enter edits.
+- Slide thumbnails are buttons with `aria-current`. A reorder announces "Slide 3 moved to position 2" in a live region.
+- The frame handle is a slider whose value text includes the spoken line.
+- Animation runs only under `motion-safe:`.
+- UI text meets AA. Text over a video frame is the creator's choice. The default style (white with a black outline) stays readable on light and dark frames alike, because the outline separates every letter from the photo. A "hard to read" hint is listed as later.
+
+## What Yorby's editor taught
+
+Yorby's `ugc-studio` carousel editor is the closest prior work. Glendy keeps three of its ideas: a chat agent beside the canvas, one shared text-layout module for the editor and the renderer, and a Chromium screenshot for export. Glendy avoids four of its problems:
+
+- **Two write paths.** Yorby's agent tools write to the database directly while the UI goes through tRPC, so validation exists twice. In Glendy, every client goes through `applyCarouselOps`.
+- **No undo, no history, last write wins without a check.** Glendy logs every batch with its inverse and guards writes with a revision.
+- **Mixed units.** Yorby stores a normalized center, a percent width and a font size in canvas pixels, so the font size changes meaning when the shape changes. Glendy stores every size as a fraction of the slide's width.
+- **A table column per style property.** Yorby's text blocks are rows, so a new layer type needs a migration. Glendy's layers are a zod union in one document.
+
+## Delivery
+
+1. This document.
+2. `src/lib/carousel-doc.ts`: the schemas, the reducer and its inverses, with unit tests.
+3. The tables, the document operations (`applyCarouselOps`, undo, redo, reads), and photos (`captureFrame` and an ffmpeg route that cuts several frames per call).
+4. The `CAROUSEL` Workflow and `generateCarousel`, plus the fifth progress step.
+5. The editor on real data at `/carousels/$conversionId/$carouselId`.
+6. Export: the render route, `exportCarousel` and the Export sheet.
+7. Remove captions: `photo_edit`, the `PHOTO_EDIT` Workflow and its card in the slide panel.
+8. Later: MCP adapters, then agentic editing and "Ask Glendy".
+
+## Decisions
+
+Thomas answered two rounds of questions on 2026-11-16 and more on 2026-11-18. Where a later answer changed an earlier one, the later one wins.
+
+1. **Glendy generates the first carousel** from the selected video, automatically when it is prepped. The creator then edits by hand. Agentic editing comes later.
+2. **The model** is Claude Sonnet 5.5 through Cloudflare AI Gateway, called with TanStack AI.
+3. **The export matches the editor exactly,** so it renders in Browser Rendering, not Satori.
+4. **Fonts.** TikTok Sans only. Custom fonts come later.
+5. **Default text style.** TikTok Sans, white, black outline, no background.
+6. **Download only.** Hosting and publishing are a separate workstream.
+7. **No cap** on versions per conversion.
+8. **Slides show stored photos.** A frame is cut when the draft is generated and when the creator presses Use this moment. Dragging the timeline only previews. (On 2026-11-16 frames were cut only at export. Thomas reversed that on 2026-11-18, so the slide points at the image it renders.)
+9. **Phones get full editing,** on a Canva-style infinite canvas that desktop shares.
+10. **Text is free-form.** A slide has any number of text boxes, each with its own position and style. The draft's model output is a list of texts per slide, not a headline and a body, and layers have no `role`.
+11. **Remove captions is one option, never automatic,** in the slide panel (direction A on the canvas). It is one call to `openai/gpt-image-2.6-flare` through AI Gateway's catalog (`env.AI.run`), run in the background, with no agent. TanStack AI covers the draft, not this call (see "How it runs").
+12. **A new moment shows its frame as it is.** After Remove captions, moving the slide to another moment does not re-run it. The creator presses Remove captions again if they want.
+13. **The first prompt is bare bones:** "Convert this video into a carousel", plus how to read the inputs. No rules on slide count, hooks, calls to action or text length. The model picks the slide count within the document's 1 to 20. A creator's own instructions make it more opinionated later.
+
+Defaults chosen in the design without Thomas, easy to change:
+
+- The draft starts on its own when the video is prepped, not from a button.

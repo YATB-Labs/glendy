@@ -1,8 +1,8 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "glendy",
-	// YATB account. See README "Cloudflare account".
-	"account_id": "2a59d9e0842dc0b3d920f591fe82702c",
+	// YK Labs account. See README "Cloudflare account".
+	"account_id": "32967fffa44c1d38bc86ab6e4e419edb",
 	"compatibility_date": "2026-11-10",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/server.ts",
@@ -15,8 +15,8 @@
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "glendy",
-			"database_id": "f319fae2-e037-408e-be38-be4da286f095",
+			"database_name": "glendy-return",
+			"database_id": "827d9b0d-b2e8-4fb8-a336-babef9f20384",
 			"migrations_dir": "drizzle"
 		}
 	],
@@ -33,7 +33,12 @@
 		"META_INSTAGRAM_CONFIG_ID": "29104111085865103",
 		"META_PAGES_CONFIG_ID": "2085548838749913",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
-		"APIFY_API_ORIGIN": "https://api.apify.com"
+		"APIFY_API_ORIGIN": "https://api.apify.com",
+		// Cloudflare AI Gateway that carries every model call (src/server/carousel/ai.ts). It holds the Anthropic and
+		// OpenAI keys and must be authenticated: Glendy sends the secret AI_GATEWAY_TOKEN. The var AI_GATEWAY_BASE_URL
+		// replaces the gateway's URL (.dev.vars points it at scripts/fake-ai.ts, so local dev needs no token).
+		"AI_GATEWAY_ID": "glendy",
+		"AI_GATEWAY_BASE_URL": ""
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the
@@ -48,8 +53,14 @@
 	"workflows": [
 		{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" },
 		{ "name": "glendy-publish", "binding": "PUBLISH", "class_name": "PublishWorkflow" },
-		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" }
+		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" },
+		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" },
+		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" },
+		{ "name": "glendy-export", "binding": "EXPORT", "class_name": "ExportWorkflow" }
 	],
+	// Export screenshots each slide's render route in Browser Run (src/server/carousel/browser.ts). Local dev runs a
+	// Chrome on the machine, so it is not remote.
+	"browser": { "binding": "BROWSER" },
 	"ratelimits": [
 		{
 			"name": "AUTH_LIMITER",
@@ -76,7 +87,8 @@
 			"TIKTOK_CLIENT_SECRET",
 			"META_APP_ID",
 			"META_APP_SECRET",
-			"APIFY_API_TOKEN"
+			"APIFY_API_TOKEN",
+			"AI_GATEWAY_TOKEN"
 		]
 	}
 }

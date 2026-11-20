@@ -131,7 +131,8 @@ describe('signed media URLs', () => {
     const { mediaId: other } = await uploaded(10)
     const url = await signedMediaUrl(mediaId)
     expect((await get(url, {}, Date.now() + 2 * 60 * 60_000)).status).toBe(404)
-    expect((await get(url.replace(/sig=./, 'sig=A'))).status).toBe(404)
+    // Change the first character for real: a fixed replacement is a no-op when the signature already starts with it.
+    expect((await get(url.replace(/sig=(.)/, (_, c) => `sig=${c === 'A' ? 'B' : 'A'}`))).status).toBe(404)
     expect((await get(url.replace(mediaId, other))).status).toBe(404)
   })
 })

@@ -71,6 +71,27 @@
       "when": 1794771878789,
       "tag": "0009_transcript_srt",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795025497835,
+      "tag": "0010_carousel_editor",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795026095626,
+      "tag": "0011_post_asset_fps",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795115936674,
+      "tag": "0012_carousel_style",
+      "breakpoints": true
     }
   ]
 }

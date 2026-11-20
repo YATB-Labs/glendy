@@ -197,3 +197,45 @@ describe('post', () => {
     }
   })
 })
+
+describe('carousel style', () => {
+  function withBrand() {
+    const db = fresh()
+    db.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana')`)
+    return db
+  }
+  const style = (db: ReturnType<typeof fresh>, id: string, title: string, instructions = '') =>
+    db.prepare(`INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES (?, 'b1', 'u1', ?, ?)`).run(id, title, instructions)
+  const image = (db: ReturnType<typeof fresh>, id: string, type: string, size: number) =>
+    db
+      .prepare(`INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height) VALUES (?, 's1', 0, ?, 'a', ?, ?, 10, 10)`)
+      .run(id, `k/${id}`, type, size)
+
+  it('rejects a blank or 61-character title and instructions over 4,000 characters, and allows duplicate titles', () => {
+    const db = withBrand()
+    style(db, 's1', 'Cozy', 'x'.repeat(4000))
+    expect(() => style(db, 's2', 'Cozy')).not.toThrow()
+    expect(() => style(db, 's3', 'x'.repeat(60))).not.toThrow()
+    expect(() => style(db, 's4', '   ')).toThrow(/CHECK/)
+    expect(() => style(db, 's5', 'x'.repeat(61))).toThrow(/CHECK/)
+    expect(() => style(db, 's6', 'Long', 'x'.repeat(4001))).toThrow(/CHECK/)
+  })
+
+  it('rejects an image of another type, an empty one, or one over 10 MB', () => {
+    const db = withBrand()
+    style(db, 's1', 'Cozy')
+    for (const type of ['image/jpeg', 'image/png', 'image/webp']) expect(() => image(db, type, type, 10485760)).not.toThrow()
+    expect(() => image(db, 'gif', 'image/gif', 10)).toThrow(/CHECK/)
+    expect(() => image(db, 'empty', 'image/png', 0)).toThrow(/CHECK/)
+    expect(() => image(db, 'big', 'image/png', 10485761)).toThrow(/CHECK/)
+  })
+
+  it('goes with its brand, and its images with it', () => {
+    const db = withBrand()
+    style(db, 's1', 'Cozy')
+    image(db, 'i1', 'image/png', 10)
+    db.exec(`DELETE FROM brand WHERE id = 'b1'`)
+    expect(db.prepare(`SELECT count(*) AS n FROM carousel_style`).get()).toEqual({ n: 0 })
+    expect(db.prepare(`SELECT count(*) AS n FROM carousel_style_image`).get()).toEqual({ n: 0 })
+  })
+})

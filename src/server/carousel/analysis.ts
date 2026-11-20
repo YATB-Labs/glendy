@@ -1,8 +1,10 @@
 // The transcript and storyboard rows the CONVERT Workflow writes for a video asset. Every write is an insert that
 // ignores a row already there, so a retried step or a second conversion of the same post changes nothing.
+import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
+import type { DraftInput } from './ai'
 import { SHEET, WHISPER, type TranscriptChunk } from './media'
 import { toSrt } from './srt'
 
@@ -29,9 +31,9 @@ export async function saveTranscript(assetId: string, chunks: TranscriptChunk[])
     .onConflictDoNothing()
 }
 
-/** Records the length ffprobe measured, which is exact where the scrape's was rounded or missing. */
-export async function saveDuration(assetId: string, durationMs: number) {
-  await db.update(postAsset).set({ durationMs }).where(eq(postAsset.id, assetId))
+/** Records the length ffprobe measured, which is exact where the scrape's was rounded or missing, and the frame rate. */
+export async function saveProbe(assetId: string, probed: { durationMs: number; fps: number | null }) {
+  await db.update(postAsset).set({ durationMs: probed.durationMs, fps: probed.fps }).where(eq(postAsset.id, assetId))
 }
 
 export async function hasSheet(assetId: string, sheet: number) {
@@ -55,4 +57,18 @@ export async function saveSheet(row: { assetId: string; sheet: number; r2Key: st
       rows: SHEET.rows,
     })
     .onConflictDoNothing()
+}
+
+/** What the draft model reads: the transcript lines and every storyboard sheet's JPEG with its cell-to-time rule. */
+export async function draftInput(assetId: string, durationMs: number): Promise<DraftInput> {
+  const transcript = await db.select({ segments: videoTranscript.segments }).from(videoTranscript).where(eq(videoTranscript.assetId, assetId)).get()
+  const rows = await db.select().from(storyboardSheet).where(eq(storyboardSheet.assetId, assetId)).orderBy(storyboardSheet.sheet)
+  const sheets = await Promise.all(
+    rows.map(async (row) => {
+      const object = await env.MEDIA.get(row.r2Key)
+      if (!object) throw new Error(`storyboard sheet ${row.r2Key} is missing from R2`)
+      return { jpeg: new Uint8Array(await object.arrayBuffer()), startMs: row.startMs, intervalMs: row.intervalMs, columns: row.columns, rows: row.rows }
+    }),
+  )
+  return { segments: transcript?.segments ?? [], sheets, durationMs }
 }

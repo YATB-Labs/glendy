@@ -1,19 +1,19 @@
 # Video to carousel
 
-A creator picks a video they already posted on TikTok, Instagram or a Facebook Page, and Glendy turns it into a carousel. Phase 1 gets the video ready: Glendy downloads the whole post, transcribes it, and draws storyboard sheets at one frame per second. Phase 2 writes a script, picks a frame for each slide from what is said at that moment, and opens an editor that the creator, a future MCP client and Glendy's own agent all drive through the same operations.
+A creator picks a video they already posted on TikTok, Instagram or a Facebook Page, and Glendy turns it into a carousel. Phase 1 gets the video ready: Glendy downloads the whole post, transcribes it, and draws storyboard sheets at one frame per second. Phase 2 writes a first draft of slides, each on a photo cut from the video, and opens an editor that the creator, a future MCP client and Glendy's own agent all drive through the same operations. [Carousel editor](carousel-editor.md) is Phase 2's design. This document covers Phase 1 and points there.
 
 Mockups: [Glendy video to carousel](https://claude.ai/artifact/C9e11x4kibuXHQAM89r7qZ) (8 screens, desktop and 390px phone). Inspiration came from Manychat's automation list and post picker. The layout is Glendy's own: a single picker page instead of a modal, soft pills and panels, and the mascot in empty and busy states.
 
 ## Scope
 
-| | Phase 1 (build now) | Phase 2 (designed here, built later) |
+| | Phase 1 | Phase 2 ([carousel editor](carousel-editor.md)) |
 | --- | --- | --- |
 | Sidebar | "Video to carousel" entry, `/carousels` | Same |
 | List | Every conversion with status | Adds carousel drafts per conversion |
 | Picker | Posts from connected accounts, phone preview, Convert | Same |
-| Pipeline | Scrape, download to R2, transcribe, storyboard | Script and carousel generation |
+| Pipeline | Scrape, download to R2, transcribe, storyboard | One model call writes the draft, ffmpeg cuts each slide's photo |
 | Result page | Video, transcript, storyboard sheets | Carousel editor |
-| Editing | None | Typed edit operations shared by UI, MCP and agent |
+| Editing | None | Typed edit operations shared by the UI and, later, MCP and an agent |
 
 ## UX, screen by screen
 
@@ -74,10 +74,10 @@ Videos from your connected accounts.                 │  phone     │
 - The mascot bobs gently (`motion-safe:` only). This is the screen's one moment of whimsy.
 - "You can leave this page. Glendy keeps going." The page polls `getConversion` every 2 seconds.
 
-### 4. Ready (Phase 1)
+### 4. Ready
 
-- The source video (served from R2), the transcript with timestamps (clicking a line seeks the video), and the storyboard sheets labelled with their time ranges.
-- **Make slides · coming soon** is disabled until Phase 2. **Delete** removes the conversion after an inline confirmation.
+- In Phase 2 the page opens the conversion's newest carousel once its draft exists. The editor shows the video through **Original post**, and its frame timeline draws the storyboard.
+- A prepped video with no carousel (its last one was deleted) shows a small card: "Your video is prepped", **Make slides** and **Delete**. **Delete** removes the conversion after an inline confirmation.
 - No confetti. A first conversion is not yet a carousel, so it is not the milestone.
 
 ### 5. Couldn't convert
@@ -203,12 +203,7 @@ Enumerations (`asset_role`, `conversion_status`) are lookup tables, per the READ
 
 ### Phase 2 tables
 
-| Table | Columns | Why |
-| --- | --- | --- |
-| `carousel` | `id`, `conversion_id` fk cascade, `title`, `status` (`generating`, `draft`, `failed`), `revision` int, `doc` json, timestamps | The current document. `revision` is the optimistic lock |
-| `carousel_revision` | `carousel_id`, `revision`, `actor_kind` (`user`, `agent`, `api`), `actor_id`, `ops` json, `inverse` json, `created_at`; pk `(carousel_id, revision)` | Append-only edit log: history, undo, and attribution of agent edits |
-
-A conversion has many carousels, so "make another version" is a new carousel from the same prepared video, never a new download.
+`carousel`, `carousel_revision`, `carousel_photo`, `photo_edit` and the export tables are in [Carousel editor](carousel-editor.md#data-model). A conversion has many carousels, so another version is a new carousel from the same prepared video, never a new download.
 
 ### Deletion
 
@@ -223,8 +218,8 @@ A conversion has many carousels, so "make another version" is a new carousel fro
 accounts/{accountId}/posts/{postId}/cover                                   existing
 accounts/{accountId}/posts/{postId}/source/{ordinal}-{role}.{ext}           post_asset
 accounts/{accountId}/posts/{postId}/derived/{assetId}/storyboard/{sheet}.jpg storyboard_sheet
-accounts/{accountId}/posts/{postId}/derived/{assetId}/frames/{ms}.jpg       Phase 2 slide frames
-brands/{brandId}/carousels/{carouselId}/…                                   Phase 2 exports and uploads
+brands/{brandId}/conversions/{conversionId}/photos/{photoId}.jpg            Phase 2 slide photos
+brands/{brandId}/carousels/{carouselId}/exports/…                           Phase 2 exports
 ```
 
 - Hub data sits under the account prefix, next to covers, so purging an account is one prefix delete.
@@ -319,62 +314,9 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 | `storyboard_failed` | Glendy couldn't read the video's frames. Try again. |
 | `unknown` | Something went wrong on Glendy's side. Try again. |
 
-## Phase 2: the edit model
+## Phase 2
 
-### The document
-
-```ts
-const Box = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }) // 0..1 of the slide
-const Layer = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), id, box: Box, rotation, opacity, text: z.string(), font, size, weight, color, align, background: Color.nullable() }),
-  z.object({ type: z.literal('shape'), id, box: Box, rotation, opacity, shape: z.enum(['rect', 'ellipse', 'line', 'arrow']), fill, stroke, strokeWidth, radius }),
-  z.object({ type: z.literal('image'), id, box: Box, rotation, opacity, assetId: z.string() }),
-])
-const Slide = z.object({
-  id: z.string(),
-  frame: z.object({ assetId: z.string(), timeMs: z.number().int(), crop: Box }), // the base image
-  layers: z.array(Layer),                                                        // back to front
-  script: z.string().nullable(),                                                 // the line this slide carries
-  transcriptRange: z.object({ startMs: z.number(), endMs: z.number() }).nullable(),
-})
-const CarouselDoc = z.object({ v: z.literal(1), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1).max(20) })
-```
-
-Geometry is normalized to the slide, so one document renders at any size. A slide's base image is a reference (`assetId`, `timeMs`, `crop`), never pixels. Changing the frame is one field.
-
-### Operations on the document
-
-```ts
-type Op =
-  | { op: 'slide.add'; after: SlideId | null; slide: Slide }
-  | { op: 'slide.remove'; slideId: SlideId }
-  | { op: 'slide.move'; slideId: SlideId; toIndex: number }
-  | { op: 'slide.setFrame'; slideId: SlideId; timeMs: number }
-  | { op: 'slide.setCrop'; slideId: SlideId; crop: Box }
-  | { op: 'slide.setScript'; slideId: SlideId; script: string | null }
-  | { op: 'layer.add'; slideId: SlideId; layer: Layer; index?: number }
-  | { op: 'layer.update'; slideId: SlideId; layerId: LayerId; patch: Partial<Layer> }
-  | { op: 'layer.remove'; slideId: SlideId; layerId: LayerId }
-  | { op: 'layer.move'; slideId: SlideId; layerId: LayerId; toIndex: number }
-  | { op: 'doc.setAspect'; aspect: Aspect }
-```
-
-- `applyCarouselOps(actor, { carouselId, baseRevision, ops })` validates the ops with zod and runs a pure reducer `apply(doc, op) → { doc, inverse } | { error }`. It then writes `doc`, `revision + 1` and a `carousel_revision` row in one D1 batch, guarded by `WHERE revision = ?`.
-- Ops name ids, not positions, so a stale `baseRevision` is rebased: the server applies the ops to the latest document and fails with `conflict` only when an op names a slide or layer that no longer exists. A human and the agent can edit the same carousel at once.
-- `undo` applies the stored `inverse` of the actor's last revision as a new revision. History is never rewritten.
-- The UI's editor, the MCP server and Glendy's agent all send these ops. The agent gets them as tools with the same zod schemas, so it can't make an edit a person couldn't.
-
-### Phase 2 operations
-
-| Operation | Does |
-| --- | --- |
-| `generateCarousel(actor, { conversionId, aspect?, guidance? })` | Starts a Workflow: a vision model reads the transcript segments and storyboard sheets with the frame-time mapping, returns a script and one `{ timeMs, script, headline }` per slide (zod-checked), and Glendy builds the first document from it |
-| `getCarousel`, `listCarousels` | Reads |
-| `applyCarouselOps`, `undoCarousel` | Edits, as above |
-| `getFrame(actor, { conversionId, timeMs })` | A full-size frame from the ffmpeg container, cached at `derived/{assetId}/frames/{ms}.jpg`. The editor's scrubber plays the source video in a `<video>` and asks for the frame only when the creator lets go |
-| `exportCarousel(actor, { carouselId })` | Renders each slide to an image under `brands/{brandId}/carousels/{id}/` |
-
-The slide renderer is one HTML and CSS component used by the editor and the export. Export screenshots it with Browser Rendering, so what the creator sees is what ships. That choice is open question 8.
+[Carousel editor](carousel-editor.md) designs Phase 2: the draft, the document and its operations, the editor, photos, Remove captions, export and the tables. It replaces the sketch this section used to hold.
 
 ## Verification plan
 
@@ -399,7 +341,7 @@ One job per PR, stacked, none merged while reviewers use glendy.ai:
 3. **Facebook Page video `source`.** The design reads it from Graph with the Page token. Meta may require `pages_read_user_content` for it, which the Pages configuration doesn't request today. Needs a live check.
 4. **Length cap.** Decided: ffmpeg on Containers, with videos up to 30 minutes and 1 GB.
 5. **Hub media retention.** Source media is deleted with the last conversion that uses it, and otherwise follows the post (connected-accounts open decision 1). Is that the policy you want?
-6. **Re-converting.** One conversion per brand and post; a fresh take in Phase 2 is a new carousel from the same prepared video. Or should Convert always start fresh?
+6. **Re-converting.** Decided: one conversion per brand and post. Another take is a new carousel from the same prepared video.
 7. **Cost tracking.** Apify cost is recorded per conversion. Workers AI and Containers costs aren't. Do you want per-brand quotas before launch?
-8. **Phase 2 rendering and model.** Browser Rendering screenshots for export (exact match with the editor), and which vision model writes the script: Claude through the API, or a Workers AI model.
+8. **Phase 2 rendering and model.** Decided: Browser Run screenshots for export, and Claude Sonnet 5.5 through Cloudflare AI Gateway for the draft. See [Carousel editor](carousel-editor.md#decisions).
 9. **Path and label.** `/carousels`, labelled "Video to carousel" in the sidebar. A shorter label, such as "Carousels", fits phones better.
