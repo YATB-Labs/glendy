@@ -85,6 +85,13 @@
       "when": 1795026095626,
       "tag": "0011_post_asset_fps",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795115936674,
+      "tag": "0012_carousel_style",
+      "breakpoints": true
     }
   ]
 }

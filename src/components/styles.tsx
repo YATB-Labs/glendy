@@ -1,0 +1,619 @@
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { z } from 'zod'
+import { ago } from '#/components/carousel'
+import { GlendyMark } from '#/components/glendy-mark'
+import { CARD, TEXTAREA, buttonClass } from '#/components/ui'
+import { siteConfig } from '#/lib/site'
+import { createStyleSession, type StyleSession, type StyleTransport, type Tile } from '#/lib/style-session'
+import { IMAGE_TYPES, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, STYLE_ERRORS, STYLE_ERROR_COPY, UNTITLED } from '#/lib/styles'
+import { fetchStyle, removeImage, removeStyle, reorderImages, saveStyle, startStyle } from '#/server/styles/functions'
+import type { StyleListItem, StyleView } from '#/server/styles/styles'
+
+export const styleImageUrl = (styleId: string, imageId: string) => `/api/styles/${styleId}/images/${imageId}`
+
+const INSTRUCTIONS_PLACEHOLDER = `Describe the style the way you'd brief a designer. For example:
+
+Talk like a friend texting you. Short sentences, no corporate words.
+One big idea per slide, text in the top third.
+Cream backgrounds with one pop of tomato red.
+Slide 1 is a bold claim or a question. No emojis or hashtags on slides.`
+
+function Plus() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+      <path d="M8 3v10M3 8h10" />
+    </svg>
+  )
+}
+
+function X() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+      <path d="M4 4l8 8M12 4l-8 8" />
+    </svg>
+  )
+}
+
+const TILT = [
+  '-rotate-6 -translate-x-1/3 motion-safe:group-hover:-rotate-12 motion-safe:group-hover:-translate-x-1/2',
+  'z-10',
+  'rotate-6 translate-x-1/3 motion-safe:group-hover:rotate-12 motion-safe:group-hover:translate-x-1/2',
+]
+
+function Fan({ styleId, imageIds }: { styleId: string; imageIds: string[] }) {
+  if (imageIds.length === 0) {
+    return (
+      <div className="flex aspect-[4/5] w-20 items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 sm:w-24">
+        <GlendyMark size={36} tone="muted" animated={false} />
+      </div>
+    )
+  }
+  return (
+    <div className="relative aspect-[4/5] w-20 sm:w-24">
+      {imageIds.map((imageId, i) => (
+        <img
+          key={imageId}
+          src={styleImageUrl(styleId, imageId)}
+          alt=""
+          className={`absolute inset-0 size-full origin-bottom rounded-xl object-cover shadow-md ring-1 ring-black/5 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${imageIds.length === 1 ? 'z-10' : TILT[imageIds.length === 2 ? i * 2 : i]}`}
+        />
+      ))}
+    </div>
+  )
+}
+
+function summary(style: StyleListItem) {
+  if (style.isEmpty) return 'Empty so far. Add a slide or some instructions.'
+  const slides = style.imageCount ? `${style.imageCount} ${style.imageCount === 1 ? 'slide' : 'slides'}` : 'Instructions only'
+  return `${slides} · edited ${ago(new Date(style.updatedAt))}`
+}
+
+function NewStyleLink({ count }: { count: number }) {
+  if (count >= MAX_STYLES) {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <button type="button" disabled className={buttonClass()}>
+          <Plus />
+          New style
+        </button>
+        <p className="text-xs text-zinc-500">{STYLE_ERROR_COPY.too_many_styles}</p>
+      </div>
+    )
+  }
+  return (
+    <Link to="/styles/new" className={buttonClass()}>
+      <Plus />
+      New style
+    </Link>
+  )
+}
+
+export function StyleLibrary({ styles }: { styles: StyleListItem[] }) {
+  return (
+    <main className="mx-auto max-w-5xl px-4 pt-10 pb-20">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Styles</h1>
+          <p className="mt-1 text-sm text-zinc-600">Styles {siteConfig.name} follows when it writes your first draft.</p>
+        </div>
+        {styles.length > 0 && <NewStyleLink count={styles.length} />}
+      </div>
+      {styles.length === 0 ? (
+        <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
+          <GlendyMark size={72} mood="happy" className="mx-auto" />
+          <h2 className="mt-4 text-lg font-semibold tracking-tight">What’s your style?</h2>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
+            Show {siteConfig.name} the slides you wish you’d made and say what you love about them. Your first drafts start out looking like you.
+          </p>
+          <div className="mt-6">
+            <NewStyleLink count={0} />
+          </div>
+        </div>
+      ) : (
+        <ul className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {styles.map((style) => (
+            <li key={style.id}>
+              <Link
+                to="/styles/$styleId"
+                params={{ styleId: style.id }}
+                className={`group flex h-full flex-col p-4 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
+              >
+                <div className="flex h-36 items-center justify-center rounded-2xl bg-zinc-50 group-hover:bg-white">
+                  <Fan styleId={style.id} imageIds={style.fanImageIds} />
+                </div>
+                <span className="mt-4 truncate font-medium text-zinc-900">{style.title}</span>
+                <span suppressHydrationWarning className="mt-0.5 truncate text-sm text-zinc-500">
+                  {summary(style)}
+                </span>
+                {style.instructions && <span className="mt-2 line-clamp-2 text-sm text-zinc-600">{style.instructions}</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  )
+}
+
+const UploadResponse = z.union([
+  z.object({ ok: z.literal(true), image: z.object({ width: z.number(), height: z.number() }) }),
+  z.object({ error: z.enum(STYLE_ERRORS) }),
+])
+
+const transport: StyleTransport<File> = {
+  create: (fields) => startStyle({ data: fields }),
+  save: (fields) => saveStyle({ data: fields }),
+  // XHR rather than fetch: only XHR reports upload progress.
+  upload: ({ styleId, imageId, file, signal }, onProgress) =>
+    new Promise((resolve) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', styleImageUrl(styleId, imageId))
+      xhr.responseType = 'json'
+      xhr.setRequestHeader('content-type', file.type)
+      xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name))
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+      xhr.onload = () => {
+        const body = UploadResponse.safeParse(xhr.response)
+        if (!body.success) resolve({ ok: false, error: 'network' })
+        else resolve('error' in body.data ? { ok: false, error: body.data.error } : body.data)
+      }
+      xhr.onerror = xhr.onabort = () => resolve({ ok: false, error: 'network' })
+      signal.addEventListener('abort', () => xhr.abort())
+      xhr.send(file)
+    }),
+  remove: (target) => removeImage({ data: target }),
+  reorder: (target) => reorderImages({ data: target }),
+  load: (styleId) => fetchStyle({ data: { styleId } }),
+}
+
+const sessions = new Map<string, StyleSession<File>>()
+const handoffs = new Map<string, { field: string; start: number | null; end: number | null } | null>()
+const isTextField = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+
+function useStyleSession(id: string, initial: StyleView | null, onCreated?: (styleId: string) => void) {
+  const [session] = useState(
+    () =>
+      sessions.get(id) ??
+      createStyleSession(id, initial, transport, {
+        preview: (file) => URL.createObjectURL(file),
+        imageUrl: styleImageUrl,
+        onCreated: (styleId) => {
+          handoffs.set(styleId, null)
+          onCreated?.(styleId)
+        },
+      }),
+  )
+  const state = useSyncExternalStore(session.subscribe, session.getState, session.getState)
+  useEffect(() => {
+    const keep = () => session.getState().created && sessions.set(id, session)
+    keep()
+    const unsubscribe = session.subscribe(keep)
+    const warn = (e: BeforeUnloadEvent) => session.unsaved() && e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('beforeunload', warn)
+      if (!session.unsaved()) sessions.delete(id)
+    }
+  }, [id, session])
+  return [session, state] as const
+}
+
+const SAVE_COPY = {
+  pristine: 'Starts saving once you add something',
+  saving: 'Saving…',
+  saved: 'Saved',
+  retrying: "Couldn't save. Retrying…",
+}
+
+const imageFiles = (list: FileList | null | undefined) => [...(list ?? [])]
+
+export function StyleEditor({ id, initial, onCreated }: { id: string; initial: StyleView | null; onCreated?: (styleId: string) => void }) {
+  const [session, state] = useStyleSession(id, initial, onCreated)
+  const navigate = useNavigate()
+
+  useLayoutEffect(() => {
+    const focus = handoffs.get(id)
+    handoffs.delete(id)
+    const field = focus ? document.getElementById(focus.field) : null
+    if (focus && isTextField(field)) {
+      field.focus()
+      field.setSelectionRange(focus.start, focus.end)
+    }
+    return () => {
+      if (!handoffs.has(id)) return
+      const el = document.activeElement
+      handoffs.set(id, isTextField(el) && el.id ? { field: el.id, start: el.selectionStart, end: el.selectionEnd } : null)
+    }
+  }, [id])
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [dragFiles, setDragFiles] = useState<number | null>(null)
+
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      setDragFiles(e.dataTransfer?.items.length ?? 0)
+    }
+    const leave = (e: DragEvent) => !e.relatedTarget && setDragFiles(null)
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      setDragFiles(null)
+      session.addFiles(imageFiles(e.dataTransfer?.files))
+    }
+    const paste = (e: ClipboardEvent) => {
+      if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return
+      const files = imageFiles(e.clipboardData?.files)
+      if (files.length === 0) return
+      e.preventDefault()
+      session.addFiles(files)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', drop)
+    document.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', drop)
+      document.removeEventListener('paste', paste)
+    }
+  }, [session])
+
+  if (state.problem === 'deleted') {
+    return (
+      <main className="mx-auto max-w-5xl px-4 pt-8 pb-20">
+        <StyleGone />
+      </main>
+    )
+  }
+
+  const full = state.tiles.length >= MAX_IMAGES
+  const shownTitle = state.title.trim() || UNTITLED
+  async function confirmDelete() {
+    setDeleting(true)
+    session.dispose()
+    sessions.delete(id)
+    await removeStyle({ data: { styleId: id } })
+    await navigate({ to: '/styles' })
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 pt-8 pb-20">
+      <Link to="/styles" className="text-sm font-medium text-brand-700 hover:underline">
+        ← Styles
+      </Link>
+
+      {confirming && (
+        <div role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-detail" className={`mt-4 border-red-100 p-5 sm:p-6 ${CARD}`}>
+          <div className="flex items-start gap-4">
+            <GlendyMark size={48} mood="error" className="hidden sm:block" />
+            <div className="min-w-0 flex-1">
+              <h2 id="delete-title" className="text-lg font-semibold tracking-tight">
+                Delete “{shownTitle}”?
+              </h2>
+              <p id="delete-detail" className="mt-1 text-sm text-zinc-600">
+                Its {state.tiles.length} reference {state.tiles.length === 1 ? 'slide' : 'slides'} and instructions go with it. Carousels you already made with
+                this style keep their look.
+              </p>
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <button type="button" onClick={() => setConfirming(false)} disabled={deleting} className={buttonClass('secondary', 'sm')}>
+                  Keep it
+                </button>
+                <button type="button" onClick={confirmDelete} disabled={deleting} className={buttonClass('danger', 'sm')}>
+                  {deleting ? 'Deleting…' : 'Delete style'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-start gap-3">
+        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+          <label htmlFor="style-title" className="sr-only">
+            Style name
+          </label>
+          <input
+            id="style-title"
+            value={state.title}
+            onChange={(e) => session.setTitle(e.target.value)}
+            onBlur={session.flush}
+            maxLength={MAX_TITLE}
+            placeholder="Name this style"
+            autoComplete="off"
+            className="-mx-3 w-full rounded-2xl border border-transparent px-3 py-1 text-2xl font-semibold tracking-tight placeholder:text-zinc-300 hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none"
+          />
+          {state.problem ? (
+            <p role="alert" className="mt-1 text-sm text-red-700">
+              {STYLE_ERROR_COPY[state.problem]}
+            </p>
+          ) : (
+            <p aria-live="polite" data-save={state.save} className="mt-1 text-sm text-zinc-500">
+              {SAVE_COPY[state.save]}
+            </p>
+          )}
+        </div>
+        {state.created && !confirming && (
+          <button type="button" onClick={() => setConfirming(true)} className={buttonClass('secondary', 'sm')}>
+            Delete
+          </button>
+        )}
+      </div>
+
+      <section aria-labelledby="slides-heading" className="mt-8">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="slides-heading" className="text-lg font-semibold tracking-tight">
+            Slides you love
+          </h2>
+          <span className={`text-sm ${full ? 'font-medium text-brand-700' : 'text-zinc-500'}`}>
+            {state.tiles.length} of {MAX_IMAGES}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-zinc-600">Screenshots of carousels or single slides. Drag to reorder; the first one is the cover.</p>
+
+        {state.tiles.length === 0 ? (
+          <DropZone big dragging={dragFiles !== null} onFiles={session.addFiles} />
+        ) : (
+          <TileGrid session={session} tiles={state.tiles} dragging={dragFiles !== null && !full} onFiles={session.addFiles} />
+        )}
+
+        {dragFiles !== null && state.tiles.length > 0 && !full && (
+          <p className="mt-3 text-center text-sm font-medium text-brand-700">
+            Let go to add {dragFiles} {dragFiles === 1 ? 'slide' : 'slides'}
+          </p>
+        )}
+        {state.refused && (
+          <div role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+            {state.refused.lines.length > 0 && (
+              <>
+                <p className="font-medium">
+                  {state.refused.lines.length} {state.refused.lines.length === 1 ? 'file' : 'files'} didn’t make it in
+                </p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {state.refused.lines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {state.refused.overflow > 0 && (
+              <p className={state.refused.lines.length ? 'mt-2' : ''}>
+                {state.refused.overflow} {state.refused.overflow === 1 ? 'slide' : 'slides'} didn’t fit. A style holds {MAX_IMAGES}.
+              </p>
+            )}
+          </div>
+        )}
+        {full && (
+          <p className="mt-4 flex items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
+            <GlendyMark size={28} mood="happy" />
+            {STYLE_ERROR_COPY.too_many_images}
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="instructions-heading" className="mt-10">
+        <h2 id="instructions-heading" className="text-lg font-semibold tracking-tight">
+          <label htmlFor="instructions">Instructions</label>
+        </h2>
+        <p className="mt-1 text-sm text-zinc-600">
+          In your own words: tone, layout, type, color, do's and don'ts, anything {siteConfig.name} should know.
+        </p>
+        <textarea
+          id="instructions"
+          value={state.instructions}
+          onChange={(e) => session.setInstructions(e.target.value)}
+          onBlur={session.flush}
+          rows={10}
+          maxLength={MAX_INSTRUCTIONS}
+          placeholder={INSTRUCTIONS_PLACEHOLDER}
+          className={`mt-4 resize-y text-sm leading-relaxed ${TEXTAREA}`}
+        />
+        {state.instructions.length > MAX_INSTRUCTIONS * 0.9 && (
+          <p className="mt-1.5 text-right text-xs text-zinc-500">
+            {state.instructions.length.toLocaleString()} / {MAX_INSTRUCTIONS.toLocaleString()}
+          </p>
+        )}
+      </section>
+    </main>
+  )
+}
+
+export function StyleGone() {
+  return (
+    <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
+      <GlendyMark size={64} mood="error" className="mx-auto" />
+      <h1 className="mt-4 text-lg font-semibold tracking-tight">{STYLE_ERROR_COPY.not_found}</h1>
+      <Link to="/styles" className={`mt-6 ${buttonClass('secondary')}`}>
+        Back to Styles
+      </Link>
+    </div>
+  )
+}
+
+function DropZone({ big = false, dragging, onFiles }: { big?: boolean; dragging: boolean; onFiles: (files: File[]) => void }) {
+  return (
+    <label
+      className={`flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed text-center transition-colors focus-within:outline-2 focus-within:outline-brand-500 ${
+        dragging ? 'border-brand-500 bg-brand-50/60' : 'border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50'
+      } ${big ? 'mt-4 px-6 py-12' : 'aspect-[4/5] h-full p-2'}`}
+    >
+      <input
+        type="file"
+        multiple
+        accept={IMAGE_TYPES.join(',')}
+        aria-label={big ? 'Choose files' : 'Add slides'}
+        className="sr-only"
+        onChange={(e) => {
+          onFiles(imageFiles(e.target.files))
+          e.target.value = ''
+        }}
+      />
+      {big ? (
+        <>
+          <GlendyMark size={56} mood={dragging ? 'happy' : 'idle'} />
+          <p className="mt-3 font-medium text-zinc-900">{dragging ? 'Ooh, let go!' : 'Drop slides you love'}</p>
+          <p className="mt-1 text-sm text-zinc-600">
+            or <span className="font-medium text-brand-700">choose files</span>, or paste a screenshot. JPEG, PNG or WebP, up to 10 MB each, 20 in all.
+          </p>
+        </>
+      ) : (
+        <>
+          <span className="flex size-9 items-center justify-center rounded-full bg-zinc-100 text-zinc-600">
+            <Plus />
+          </span>
+          <span className="mt-2 text-xs font-medium text-zinc-600">Add slides</span>
+        </>
+      )}
+    </label>
+  )
+}
+
+type Drag = { id: string; pointerId: number; x: number; y: number; active: boolean; hold?: ReturnType<typeof setTimeout> }
+
+function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession<File>; tiles: Tile[]; dragging: boolean; onFiles: (files: File[]) => void }) {
+  const [lifted, setLifted] = useState<string | null>(null)
+  const drag = useRef<Drag | null>(null)
+  const elements = useRef(new Map<string, HTMLLIElement>())
+  const grid = useRef<HTMLUListElement>(null)
+
+  useEffect(() => {
+    const el = grid.current
+    const blockScrollWhileDragging = (e: TouchEvent) => drag.current?.active && e.preventDefault()
+    el?.addEventListener('touchmove', blockScrollWhileDragging, { passive: false })
+    return () => el?.removeEventListener('touchmove', blockScrollWhileDragging)
+  }, [])
+
+  function start(e: ReactPointerEvent, id: string) {
+    if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button'))) return
+    const d: Drag = { id, pointerId: e.pointerId, x: e.clientX, y: e.clientY, active: false }
+    if (e.pointerType === 'touch') {
+      d.hold = setTimeout(() => {
+        d.active = true
+        setLifted(id)
+      }, 250)
+    }
+    drag.current = d
+  }
+
+  function move(e: ReactPointerEvent<HTMLUListElement>) {
+    const d = drag.current
+    if (!d || e.pointerId !== d.pointerId) return
+    if (!d.active) {
+      const far = Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6
+      if (far && e.pointerType === 'touch') return end()
+      if (!far) return
+      d.active = true
+      setLifted(d.id)
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    e.preventDefault()
+    for (const [id, el] of elements.current) {
+      const r = el.getBoundingClientRect()
+      if (id !== d.id && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        const all = session.getState().tiles
+        session.move(
+          all.findIndex((t) => t.id === d.id),
+          all.findIndex((t) => t.id === id),
+        )
+        return
+      }
+    }
+  }
+
+  function end() {
+    const d = drag.current
+    drag.current = null
+    clearTimeout(d?.hold)
+    if (d?.active) {
+      setLifted(null)
+      session.commitOrder()
+    }
+  }
+
+  function moveWithKeys(e: ReactKeyboardEvent, index: number, id: string) {
+    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
+    if (e.target !== e.currentTarget || !by || index + by < 0 || index + by >= tiles.length) return
+    e.preventDefault()
+    session.move(index, index + by)
+    session.commitOrder()
+    requestAnimationFrame(() => elements.current.get(id)?.focus())
+  }
+
+  return (
+    <ul
+      ref={grid}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      className={`mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 ${dragging ? 'rounded-3xl bg-brand-50/60 p-3 ring-2 ring-brand-500' : ''}`}
+    >
+      {tiles.map((tile, index) => (
+        <li
+          key={tile.id}
+          ref={(el) => {
+            if (el) elements.current.set(tile.id, el)
+            else elements.current.delete(tile.id)
+          }}
+          onPointerDown={(e) => start(e, tile.id)}
+          tabIndex={0}
+          aria-label={`Slide ${index + 1} of ${tiles.length}. Arrow keys move it.`}
+          onKeyDown={(e) => moveWithKeys(e, index, tile.id)}
+          data-tile={tile.id}
+          className={`group relative cursor-grab touch-manipulation select-none rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${lifted === tile.id ? 'z-10 cursor-grabbing motion-safe:scale-105 motion-safe:rotate-2 shadow-xl' : ''} transition-transform motion-reduce:transition-none`}
+        >
+          <div className={`overflow-hidden rounded-2xl ring-1 ring-black/5 ${lifted === tile.id ? 'ring-3 ring-brand-500' : ''}`}>
+            <img
+              src={tile.src}
+              alt={`Slide ${index + 1}`}
+              draggable={false}
+              className={`aspect-[4/5] w-full object-cover ${tile.status === 'ready' ? '' : 'opacity-50'}`}
+            />
+          </div>
+          {index === 0 && tile.status === 'ready' && (
+            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">Cover</span>
+          )}
+          {tile.status === 'ready' && tile.width !== null && tile.height !== null && Math.min(tile.width, tile.height) < 320 && (
+            <span className="absolute inset-x-1.5 top-1.5 mr-8 rounded-xl bg-white/90 px-2 py-1 text-[11px] leading-tight text-zinc-700">
+              Tiny! {siteConfig.name} may not see much in this one.
+            </span>
+          )}
+          {(tile.status === 'uploading' || tile.status === 'queued') && (
+            <div className="absolute inset-x-2 bottom-2" role="progressbar" aria-label={`Uploading slide ${index + 1}`} aria-valuenow={Math.round(tile.progress * 100)}>
+              <div className="h-1.5 overflow-hidden rounded-full bg-white/80">
+                <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${tile.progress * 100}%` }} />
+              </div>
+            </div>
+          )}
+          {tile.status === 'failed' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/80 p-2 text-center">
+              <p className="text-xs font-medium text-red-700">Upload failed</p>
+              <button type="button" onClick={() => session.retry(tile.id)} className={buttonClass('secondary', 'sm')}>
+                Retry
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            aria-label={`Remove slide ${index + 1}`}
+            onClick={() => session.remove(tile.id)}
+            className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-500 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          >
+            <span className="flex size-7 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm hover:bg-white">
+              <X />
+            </span>
+          </button>
+        </li>
+      ))}
+      {tiles.length < MAX_IMAGES && (
+        <li>
+          <DropZone dragging={dragging} onFiles={onFiles} />
+        </li>
+      )}
+    </ul>
+  )
+}
