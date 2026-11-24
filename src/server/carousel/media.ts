@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import type { TranscriptSegment } from '#/server/db/schema'
-import { ConversionFailure } from './failure'
+import { ProcessFailure } from './failure'
 import { processorFetch } from './processor'
 
 export const WHISPER = '@cf/openai/whisper-large-v3-turbo'
@@ -16,7 +16,7 @@ const PER_SHEET = SHEET.columns * SHEET.rows
 /** A container answer that isn't a success. A missing source means R2 lost the video; the retry downloads it again. */
 async function failed(response: Response, what: string): Promise<never> {
   const body = await response.text()
-  if (response.status === 404) throw new ConversionFailure('download_failed', `the source video is missing from R2 (${what})`)
+  if (response.status === 404) throw new ProcessFailure('download_failed', `the source video is missing from R2 (${what})`)
   throw new Error(`${what} failed with ${response.status}: ${body.slice(0, 300)}`)
 }
 
@@ -73,8 +73,7 @@ export const frameCount = (durationMs: number) => Math.max(1, Math.ceil(duration
 export const sheetCount = (durationMs: number) => Math.ceil(frameCount(durationMs) / PER_SHEET)
 export const framesInSheet = (durationMs: number, sheet: number) => Math.min(PER_SHEET, frameCount(durationMs) - sheet * PER_SHEET)
 
-export const storyboardKey = (accountId: string, postId: string, assetId: string, sheet: number) =>
-  `accounts/${accountId}/posts/${postId}/derived/${assetId}/storyboard/${sheet}.jpg`
+export const storyboardKey = (postId: string, assetId: string, sheet: number) => `posts/${postId}/derived/${assetId}/storyboard/${sheet}.jpg`
 
 /** One storyboard sheet as a JPEG: ffmpeg tiles `frames` frames 4×4 with each one's time burned in; empty cells are black. */
 export async function storyboardSheet(key: string, sheet: number, frames: number) {

@@ -14,7 +14,7 @@ export class MediaProcessor extends Container<Env> {
 MediaProcessor.outboundByHost = {
   'r2.internal': async (request: Request, env: Env) => {
     const key = decodeURIComponent(new URL(request.url).pathname.slice(1))
-    if (request.method !== 'GET' || !/^accounts\/[^/]+\/posts\/[^/]+\/source\//.test(key)) return new Response('Forbidden', { status: 403 })
+    if (request.method !== 'GET' || !/^posts\/[^/]+\/source\//.test(key)) return new Response('Forbidden', { status: 403 })
     const object = await env.MEDIA.get(key)
     return object ? new Response(object.body, { headers: { 'content-length': String(object.size) } }) : new Response('Not found', { status: 404 })
   },
