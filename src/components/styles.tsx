@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { z } from 'zod'
 import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
+import { InspirationCarousels } from '#/components/inspiration-carousels'
 import { CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { createStyleSession, type StyleSession, type StyleTransport, type Tile } from '#/lib/style-session'
@@ -345,16 +346,18 @@ export function StyleEditor({ id, initial, onCreated }: { id: string; initial: S
         )}
       </div>
 
-      <section aria-labelledby="slides-heading" className="mt-8">
+      <InspirationCarousels styleId={id} initial={initial?.inspirationCarousels ?? []} ensureCreated={session.ensureCreated} />
+
+      <section aria-labelledby="slides-heading" className="mt-10">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="slides-heading" className="text-lg font-semibold tracking-tight">
-            Slides you love
+            Inspiration images
           </h2>
           <span className={`text-sm ${full ? 'font-medium text-brand-700' : 'text-zinc-500'}`}>
             {state.tiles.length} of {MAX_IMAGES}
           </span>
         </div>
-        <p className="mt-1 text-sm text-zinc-600">Screenshots of carousels or single slides. Drag to reorder; the first one is the cover.</p>
+        <p className="mt-1 text-sm text-zinc-600">Single screenshots. Drag to reorder; the first one is the cover.</p>
 
         {state.tiles.length === 0 ? (
           <DropZone big dragging={dragFiles !== null} onFiles={session.addFiles} />

@@ -230,6 +230,8 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
     setTitle: (title: string) => edit({ title }),
     setInstructions: (instructions: string) => edit({ instructions }),
     flush: () => void saveText(),
+    /** Saves a brand-new style now, so something other than a field edit or upload can be its first change. */
+    ensureCreated,
     addFiles(added: F[]) {
       if (state.problem === 'deleted') return
       const lines: string[] = []

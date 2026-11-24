@@ -20,6 +20,8 @@ export type InspirationCarouselView = {
   author: string | null
   caption: string | null
   state: InspirationState
+  /** What the scrape found, so a client can say why a post isn't a carousel. Null until scraped. */
+  mediaType: (typeof post.$inferSelect)['mediaType']
   /** Why the download failed, when `state` is failed. */
   errorCode: PostError | null
   /** The carousel's image slides in order, once downloaded. */
@@ -60,6 +62,7 @@ export async function inspirationCarousels(styleId: string, postId?: string): Pr
       ...row,
       author: authorHandle ?? accountHandle,
       state,
+      mediaType,
       errorCode: state === 'failed' ? errorCode : null,
       slides: state === 'ready' ? slides.filter((s) => s.postId === row.postId).map(({ assetId }) => ({ assetId })) : [],
     }
