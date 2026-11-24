@@ -1,0 +1,2 @@
+  ✓ D1 marks the connection disconnected and its sealed tokens are deleted
+PASS: 212 checks
