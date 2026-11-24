@@ -226,6 +226,29 @@ export function Inspector(props: InspectorProps) {
           ))}
         </ol>
       </section>
+      {!layer && <DeleteSlide onRemove={props.onRemove} canRemove={props.canRemove} />}
+    </div>
+  )
+}
+
+/** Last in the slide panel, apart from the everyday tools. Undo brings the slide back, so there is no confirm step. */
+function DeleteSlide({ onRemove, canRemove }: Pick<InspectorProps, 'onRemove' | 'canRemove'>) {
+  return (
+    <div className="mt-6 border-t border-zinc-100 pt-4">
+      <button type="button" onClick={onRemove} disabled={!canRemove} aria-describedby={canRemove ? undefined : 'delete-slide-hint'} className={`w-full ${buttonClass('dangerSoft', 'sm')}`}>
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+          <path d="M4 7h16" />
+          <path d="M10 11v6M14 11v6" />
+          <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+          <path d="M9 7V4h6v3" />
+        </svg>
+        Delete slide
+      </button>
+      {!canRemove && (
+        <p id="delete-slide-hint" className="mt-1.5 text-center text-xs text-zinc-500">
+          A carousel needs at least one slide.
+        </p>
+      )}
     </div>
   )
 }
@@ -234,7 +257,7 @@ function ZoomPhoto({ slide, onCrop }: Pick<InspectorProps, 'slide' | 'onCrop'>) 
   return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={slide.photo.crop.zoom} onCommit={(zoom) => onCrop({ ...slide.photo.crop, zoom })} />
 }
 
-function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, onRemove, canRemove, photoTools }: InspectorProps & { adjusting: boolean }) {
+function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, photoTools }: InspectorProps & { adjusting: boolean }) {
   return (
     <>
       <h2 className="font-semibold">Slide {index + 1}</h2>
@@ -245,9 +268,6 @@ function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, on
         </button>
         <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
           Duplicate slide
-        </button>
-        <button type="button" onClick={onRemove} disabled={!canRemove} className={buttonClass('secondary', 'sm')}>
-          Delete slide
         </button>
       </div>
       {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
