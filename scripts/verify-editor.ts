@@ -101,6 +101,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.keyboard.press('Alt+ArrowLeft')
   edit = await landed(++revision)
   expectEqual('⌥← moves the slide left', `${edit.ops} ${edit.doc.slides.slice(0, 3).map((s) => s.id).join()}`, `slide.move ${[a.id, copy.id, fresh.id].join()}`)
+  if (process.env.VERIFY_SHOTS) await inspector.screenshot({ path: `${process.env.VERIFY_SHOTS}/editor-inspector.png` })
   await inspector.getByRole('button', { name: 'Delete slide', exact: true }).click()
   edit = await landed(++revision)
   expectEqual('Delete removes it', `${edit.ops} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.remove ${[a.id, fresh.id, ...start.slides.slice(1).map((s) => s.id)].join()}`)
