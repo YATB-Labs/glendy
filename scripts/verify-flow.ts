@@ -508,6 +508,25 @@ async function main() {
       404,
     )
 
+    const convertState = (region: string) =>
+      page.getByRole('region', { name: region }).locator('li').evaluateAll((cards) =>
+        cards.map((li) => {
+          const button = li.querySelector('button')
+          const reason = button?.getAttribute('aria-describedby')
+          return `${button?.textContent}${button?.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
+        }),
+      )
+    expectEqual(
+      'a video post card on /analytics offers Convert to carousel',
+      (await convertState('TikTok @dana.kim'))[0],
+      'Convert to carousel',
+    )
+    expectEqual(
+      'carousel, photo and text posts on /analytics show Convert disabled with a short reason',
+      [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
+      'Convert to carousel (disabled): Already a carousel | Convert to carousel (disabled): No video to convert | Convert to carousel (disabled): Photos are already slides',
+    )
+
     console.log('\nPublishing: uploading media')
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Publish' }).click()
     await page.waitForURL(`${BASE}/publish`)

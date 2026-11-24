@@ -17,6 +17,14 @@ export const BLOCK_COPY: Record<BlockReason, string> = {
   too_long: `This video is longer than ${MAX_VIDEO_MINUTES} minutes. ${siteConfig.name} handles up to ${MAX_VIDEO_MINUTES} for now.`,
 }
 
+/** The reason in a word or two, for a disabled Convert button on a small card. */
+export const BLOCK_SHORT: Record<BlockReason, string> = {
+  already_carousel: 'Already a carousel',
+  photo: 'Photos are already slides',
+  no_video: 'No video to convert',
+  too_long: `Over ${MAX_VIDEO_MINUTES} minutes`,
+}
+
 export const ERROR_COPY: Record<ConversionError, string> = {
   post_unavailable: 'The post looks private or deleted, so the download failed. Make it public, then try again.',
   not_a_video: 'This post turned out to be a slideshow, not a video.',
