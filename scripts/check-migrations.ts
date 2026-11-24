@@ -9,10 +9,12 @@ export type Migration = { name: string; sql: string }
 
 const REFERENCES = /REFERENCES\s+[`"]?(\w+)[`"]?/gi
 const DROP_TABLE = /DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?[`"]?(\w+)[`"]?/gi
+// Rebuilds accepted on purpose. 0013 made post the hub before launch (2026-11-24): no production data to lose.
+const ALLOWED = new Set(['0013_post_hub.sql'])
 
 export function unsafeDrops(migrations: readonly Migration[]): string[] {
   const referenced = new Set(migrations.flatMap((m) => [...m.sql.matchAll(REFERENCES)].map((r) => r[1])))
-  return migrations.flatMap((m) =>
+  return migrations.filter((m) => !ALLOWED.has(m.name)).flatMap((m) =>
     [...m.sql.matchAll(DROP_TABLE)]
       .map((d) => d[1])
       .filter((table) => referenced.has(table))

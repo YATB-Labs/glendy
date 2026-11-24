@@ -57,8 +57,8 @@ beforeEach(() => {
 
 describe('savePostPage', () => {
   it('re-running a page in the same sync keeps one post and one snapshot each, with the latest values', async () => {
-    await savePostPage(account, [video('v1', 100), video('v2', 50)], first)
-    await savePostPage(account, [video('v1', 120), video('v2', 50)], first)
+    await savePostPage(account, 'tiktok', [video('v1', 100), video('v2', 50)], first)
+    await savePostPage(account, 'tiktok', [video('v1', 120), video('v2', 50)], first)
     expect(rows(`SELECT platform_post_id AS id, cover_url AS cover FROM post ORDER BY id`)).toEqual([
       { id: 'v1', cover: 'https://cdn.example/v1-120.jpg' },
       { id: 'v2', cover: 'https://cdn.example/v2-50.jpg' },
@@ -70,9 +70,9 @@ describe('savePostPage', () => {
   })
 
   it('a later sync adds a snapshot and keeps the post id', async () => {
-    await savePostPage(account, [video('v1', 100)], first)
+    await savePostPage(account, 'tiktok', [video('v1', 100)], first)
     const [{ id }] = rows(`SELECT id FROM post`) as Array<{ id: string }>
-    await savePostPage(account, [video('v1', 300)], second)
+    await savePostPage(account, 'tiktok', [video('v1', 300)], second)
     expect(rows(`SELECT id FROM post`)).toEqual([{ id }])
     expect(rows(`SELECT captured_at AS at, view_count AS views FROM post_metric_snapshot ORDER BY at`)).toEqual([
       { at: first.getTime(), views: 100 },
@@ -80,8 +80,16 @@ describe('savePostPage', () => {
     ])
   })
 
+  it('claims a post pasted by URL before its author connected, keeping its id', async () => {
+    harness.current.sqlite.exec(
+      `INSERT INTO post (id, platform, platform_post_id, permalink) VALUES ('pasted', 'tiktok', 'v1', 'https://www.tiktok.com/@dana/video/v1')`,
+    )
+    await savePostPage(account, 'tiktok', [video('v1', 100)], first)
+    expect(rows(`SELECT id, social_account_id AS account, media_type AS type FROM post`)).toEqual([{ id: 'pasted', account: 'a1', type: 'video' }])
+  })
+
   it('accepts an empty page', async () => {
-    await savePostPage(account, [], first)
+    await savePostPage(account, 'tiktok', [], first)
     expect(rows(`SELECT count(*) AS n FROM post`)).toEqual([{ n: 0 }])
   })
 })

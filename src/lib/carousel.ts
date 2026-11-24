@@ -21,7 +21,7 @@ export const MAX_VIDEO_BYTES = MAX_VIDEO_GB * 1024 ** 3
 export const BLOCK_REASONS = ['already_carousel', 'photo', 'no_video', 'too_long'] as const
 export type BlockReason = (typeof BLOCK_REASONS)[number]
 
-export function blockReason(mediaType: PostMediaType, durationMs: number | null): BlockReason | null {
+export function blockReason(mediaType: PostMediaType | null, durationMs: number | null): BlockReason | null {
   if (mediaType === 'carousel') return 'already_carousel'
   if (mediaType === 'image') return 'photo'
   if (mediaType !== 'video') return 'no_video'

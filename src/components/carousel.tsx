@@ -61,7 +61,7 @@ type PostLike = Pick<PostSummary, 'platform' | 'accountName' | 'mediaType' | 'su
 
 export function kindLabel(post: Pick<PostSummary, 'mediaType' | 'surface'>) {
   if (post.mediaType === 'video') return post.surface === 'reel' ? 'Reel' : 'Video'
-  return { carousel: 'Carousel', image: 'Photo', text: 'Post', link: 'Post' }[post.mediaType]
+  return post.mediaType ? { carousel: 'Carousel', image: 'Photo', text: 'Post', link: 'Post' }[post.mediaType] : 'Post'
 }
 
 /** "@dana.cooks" for a handle; a Facebook Page goes by its name. */
