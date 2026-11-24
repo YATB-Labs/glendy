@@ -508,6 +508,25 @@ async function main() {
       404,
     )
 
+    const convertState = (region: string) =>
+      page.getByRole('region', { name: region }).locator('li').evaluateAll((cards) =>
+        cards.map((li) => {
+          const button = li.querySelector('button')
+          const reason = button?.getAttribute('aria-describedby')
+          return `${button?.textContent}${button?.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
+        }),
+      )
+    expectEqual(
+      'a video post card on /analytics offers Convert to carousel',
+      (await convertState('TikTok @dana.kim'))[0],
+      'Convert to carousel',
+    )
+    expectEqual(
+      'carousel, photo and text posts on /analytics show Convert disabled with a short reason',
+      [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
+      'Convert to carousel (disabled): Already a carousel | Convert to carousel (disabled): No video to convert | Convert to carousel (disabled): Photos are already slides',
+    )
+
     console.log('\nPublishing: uploading media')
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Publish' }).click()
     await page.waitForURL(`${BASE}/publish`)
@@ -727,10 +746,10 @@ async function main() {
     )
 
     console.log('\nVideo to carousel (fake Apify server)')
-    expectEqual('the sidebar has no Video to carousel entry until Phase 2', await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Video to carousel' }).count(), 0)
-    await page.goto(`${BASE}/carousels`)
+    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Carousels' }).click()
+    await page.waitForURL(`${BASE}/carousels`)
     await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
-    ok('/carousels opens by URL and starts empty with the mascot')
+    ok('Carousels in the sidebar opens /carousels, which starts empty with the mascot')
     await shots(page, 'carousels-empty')
     await page.getByRole('link', { name: 'Convert a video' }).click()
     await page.waitForURL(`${BASE}/carousels/new`)
@@ -1146,7 +1165,7 @@ async function main() {
     console.log('\nApp sidebar')
     const nav = page.getByRole('navigation', { name: 'App' })
     expectEqual(
-      'the sidebar marks Analytics active and links to Publish and Styles',
+      'the sidebar marks Analytics active and links to Carousels, Publish and Styles',
       await nav.locator('li > *').evaluateAll((items) =>
         items
           .map((el) =>
@@ -1154,7 +1173,7 @@ async function main() {
           )
           .join(', '),
       ),
-      '/analytics page, /publish idle, /styles idle',
+      '/analytics page, /carousels idle, /publish idle, /styles idle',
     )
     await page.getByRole('complementary').getByText(user.email).waitFor()
     ok('the sidebar shows the signed-in account')

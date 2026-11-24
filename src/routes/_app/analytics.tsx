@@ -1,9 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useServerFn } from '@tanstack/react-start'
+import { useState } from 'react'
 import { AccountsStrip } from '#/components/accounts-sheet'
+import { BLOCK_SHORT, ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
 import { GlendyMark } from '#/components/glendy-mark'
-import { CARD } from '#/components/ui'
+import { CARD, Button, FormError, buttonClass } from '#/components/ui'
 import { getBrandOverview } from '#/server/analytics/functions'
+import { startConversion } from '#/server/carousel/functions'
 import type { BrandOverview } from '#/server/analytics/overview'
 import { getAccounts } from '#/server/social/functions'
 
@@ -41,7 +45,7 @@ function AppHome() {
       ) : (
         <div className="mt-8 space-y-12">
           {accounts.map((account) => (
-            <AccountSection key={account.id} account={account} />
+            <AccountSection key={account.id} brandId={brand.id} account={account} />
           ))}
         </div>
       )}
@@ -49,7 +53,7 @@ function AppHome() {
   )
 }
 
-function AccountSection({ account }: { account: Account }) {
+function AccountSection({ brandId, account }: { brandId: string; account: Account }) {
   const name = account.handle ? `@${account.handle}` : (account.displayName ?? PLATFORM[account.platform])
   const stats = [
     account.followerCount !== null && `${compact.format(account.followerCount)} followers`,
@@ -86,7 +90,7 @@ function AccountSection({ account }: { account: Account }) {
       ) : (
         <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {account.posts.map((p) => (
-            <PostCard key={p.id} post={p} platform={account.platform} />
+            <PostCard key={p.id} brandId={brandId} post={p} platform={account.platform} />
           ))}
         </ul>
       )}
@@ -94,7 +98,7 @@ function AccountSection({ account }: { account: Account }) {
   )
 }
 
-function PostCard({ post, platform }: { post: Post; platform: Account['platform'] }) {
+function PostCard({ brandId, post, platform }: { brandId: string; post: Post; platform: Account['platform'] }) {
   const metrics = [
     ['views', post.views],
     ['likes', post.likes],
@@ -123,7 +127,62 @@ function PostCard({ post, platform }: { post: Post; platform: Account['platform'
           ))}
         </dl>
         {post.postedAt && <p className="text-xs text-zinc-400">{day.format(post.postedAt)}</p>}
+        <ConvertAction brandId={brandId} post={post} />
       </div>
     </li>
+  )
+}
+
+/** Starts the video to carousel conversion for one post, through the same operation as the /carousels/new picker. */
+function ConvertAction({ brandId, post }: { brandId: string; post: Post }) {
+  const navigate = useNavigate()
+  const start = useServerFn(startConversion)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (post.conversionId) {
+    return (
+      <Link
+        to="/carousels/$conversionId"
+        params={{ conversionId: post.conversionId }}
+        className={`w-full ${buttonClass('secondary', 'sm')}`}
+      >
+        Open conversion
+      </Link>
+    )
+  }
+
+  if (post.blocked) {
+    const reason = `convert-reason-${post.id}`
+    return (
+      <div className="space-y-1">
+        <Button type="button" variant="secondary" size="sm" disabled aria-describedby={reason}>
+          Convert to carousel
+        </Button>
+        <p id={reason} className="text-center text-xs text-zinc-500">
+          {BLOCK_SHORT[post.blocked]}
+        </p>
+      </div>
+    )
+  }
+
+  async function convert() {
+    setPending(true)
+    setError(null)
+    const result = await start({ data: { brandId, postId: post.id } }).catch(() => null)
+    if (!result?.ok) {
+      setPending(false)
+      return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
+    }
+    await navigate({ to: '/carousels/$conversionId', params: { conversionId: result.conversion.id } })
+  }
+
+  return (
+    <div className="space-y-1">
+      <Button type="button" variant="secondary" size="sm" onClick={convert} disabled={pending}>
+        {pending ? 'Starting…' : 'Convert to carousel'}
+      </Button>
+      <FormError message={error} />
+    </div>
   )
 }

@@ -12,7 +12,7 @@ On `/carousels` a creator lists their conversions, picks a posted video on `/car
 
 ## How to get to it (user POV)
 
-Finish onboarding, then open `/carousels`. The sidebar has no entry for it until Phase 2 can make slides.
+Finish onboarding, then choose **Carousels** in the sidebar (`/carousels`).
 
 ## Driving it with verify:flow
 

@@ -5,6 +5,7 @@
 ## Sub-features
 
 - `brandOverview(actor, input)` in `src/server/analytics/overview.ts`: the brand's visible connections (`active`, `needs_reauth`, `revoked`) and each account's newest posts joined to their latest metric snapshot. `getBrandOverview` in `functions.ts` is the server function the route loader calls.
+- Convert to carousel on each post card: `brandOverview` returns each post's `blocked` reason (`blockReason` from `src/lib/carousel.ts`) and the brand's `conversionId`. A video starts the conversion through `startConversion` → `convertPost`, the same operation as the `/carousels/new` picker, and goes to `/carousels/$conversionId`. A converted post links there with **Open conversion**. A carousel, photo or text post shows the button disabled with a short reason (`BLOCK_SHORT` in `src/components/carousel.tsx`) linked by `aria-describedby`.
 - `postCover(actor, postId)` and `GET /api/posts/$postId/cover`: streams the cover from R2 (`MEDIA`) to a user who owns a brand that can see the post; 404 otherwise.
 - Empty states: no accounts connected, and an account whose import hasn't finished ("Importing your posts…").
 - A "Needs reconnect" badge on a connection that isn't `active`.
@@ -17,7 +18,7 @@ Finish onboarding with at least one account connected and land on `/analytics`.
 
 ## Driving it with verify:flow
 
-After onboarding, `verify:flow` checks the heading and brand name, the account sections with their post counts (`TikTok @dana.kim:24,…,Facebook Dana's Bakery:4`), a 200 for every cover on the page, and a 404 for a cover fetched without a session. The "App sidebar" group then checks the nav entries and their states, the account email, and the top-bar layout at 390px wide. Look for the `✓` lines after "finishing onboarding lands on /analytics".
+After onboarding, `verify:flow` checks the heading and brand name, the account sections with their post counts (`TikTok @dana.kim:24,…,Facebook Dana's Bakery:4`), a 200 for every cover on the page, a 404 for a cover fetched without a session, Convert to carousel enabled on a `@dana.kim` video, and Convert disabled with its short reason on every Facebook Page post (carousel, photo, link, text). The "App sidebar" group then checks the nav entries and their states, the account email, and the top-bar layout at 390px wide. Look for the `✓` lines after "finishing onboarding lands on /analytics".
 
 Then, under "Managing connected accounts on /analytics", it opens the sheet and checks each account's state, disconnects @dana.cooks from a second tab (D1 row `disconnected`, tokens deleted, TikTok revoked), proves the server refuses the last TikTok from the first, now stale, tab, disconnects @dana.makes and revokes its Meta login token, which no other connection holds after onboarding re-shared @dana.studio in a newer login (its covers then 404), sets @dana.studio to `needs_reauth` in D1 and reconnects it through the sheet, and disconnects the Facebook Page with a revoke. It first disconnects connections left by earlier `verify+…` users in local D1, so the TikTok grant is unused by anyone else.
 
