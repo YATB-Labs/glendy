@@ -30,6 +30,36 @@ describe('writeDraft', () => {
     expect(draft.title).toBe('Line 0')
   })
 
+  it('adds the style after the sheets: its words, then its reference images as images, and leaves the request alone without one', async () => {
+    type Block = { type: string; text?: string; cache_control?: unknown; source?: { media_type: string; data: string } }
+    const real = globalThis.fetch
+    const bodies: { messages: { content: Block[] }[] }[] = []
+    globalThis.fetch = async (input, init) => {
+      if (String(input instanceof Request ? input.url : input).includes('/anthropic/v1/messages')) bodies.push(JSON.parse(String(init?.body ?? (await (input as Request).clone().text()))))
+      return real(input, init)
+    }
+    try {
+      await writeDraft({ segments, sheets: [sheet], durationMs: 8000 })
+      await writeDraft({
+        segments,
+        sheets: [sheet],
+        durationMs: 8000,
+        style: { title: 'Cozy explainer', instructions: 'Short sentences.\nNo emoji.', images: [{ bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png' }] },
+      })
+    } finally {
+      globalThis.fetch = real
+    }
+    // The SDK marks the last block for caching, wherever it is.
+    const [plain, styled] = bodies.map((b) => b.messages[0].content.map(({ cache_control: _, ...block }) => block))
+    expect(styled.slice(0, plain.length)).toEqual(plain)
+    const [words, image, ...rest] = styled.slice(plain.length)
+    expect(rest).toEqual([])
+    expect(words.text).toContain('"Cozy explainer"')
+    expect(words.text).toContain('Short sentences.\nNo emoji.')
+    expect(words.text).toMatch(/next 1 images are style references.*not the content/)
+    expect(image).toMatchObject({ type: 'image', source: { media_type: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') } })
+  })
+
   it('still writes a draft for a video without speech', async () => {
     const draft = await writeDraft({ segments: [], sheets: [sheet], durationMs: 3000 })
     expect(draft.slides).toHaveLength(3)

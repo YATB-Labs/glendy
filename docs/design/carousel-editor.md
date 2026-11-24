@@ -48,6 +48,7 @@ When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `gen
   (left to right, top to bottom) is at startMs + i × intervalMs.
   ```
 
+- **Style, optional.** When the carousel has a style (see `docs/design/styles.md`, "Handing off to generation"), the request adds text parts after the storyboard sheets. The first names the style, gives its instructions verbatim and says the next N images are style references for look, layout, text length and tone, not content. The reference images follow. The prompt above is unchanged. With no style the request is exactly what it was.
 - **Output, checked by zod.** TanStack AI passes this schema as structured output. Its field descriptions tell the model what each field means. The only limits are the document's own (see "Limits"): 1 to 20 slides, up to 100 texts a slide, 500 characters a text.
 
   ```ts

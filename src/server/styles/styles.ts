@@ -1,11 +1,11 @@
 import { env } from 'cloudflare:workers'
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSize, refusal, type StyleError } from '#/lib/styles'
 import { ownedBrand } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
-import { brand, carouselStyle, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
+import { brand, carouselStyle, carouselStyleImage, carouselStylePost, post, postAsset, type StyleSnapshot } from '#/server/db/schema'
 import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
 
 type Actor = { userId: string }
@@ -336,4 +336,31 @@ export async function styleImageKey(actor: Actor, input: z.infer<typeof styleIma
     .where(and(eq(carouselStyleImage.id, input.imageId), eq(carouselStyle.id, input.styleId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
+}
+
+// shortcut: 20 references, the most one upload can add; the generation step skips what the request can't carry.
+const MAX_REFERENCES = MAX_IMAGES
+
+/**
+ * Freezes a brand's style for the model: its title and instructions, and the R2 keys of its reference images, the
+ * uploaded ones by ordinal and then the slides of its ready inspiration carousels in link order. Null when the style
+ * is not that brand's, so a caller checks ownership and snapshots in one call.
+ */
+export async function styleSnapshot(brandId: string, styleId: string): Promise<StyleSnapshot | null> {
+  const style = await db
+    .select({ id: carouselStyle.id, title: carouselStyle.title, instructions: carouselStyle.instructions })
+    .from(carouselStyle)
+    .where(and(eq(carouselStyle.id, styleId), eq(carouselStyle.brandId, brandId)))
+    .get()
+  if (!style) return null
+  const images = await db
+    .select({ key: carouselStyleImage.r2Key, contentType: carouselStyleImage.contentType })
+    .from(carouselStyleImage)
+    .where(eq(carouselStyleImage.styleId, styleId))
+    .orderBy(asc(carouselStyleImage.ordinal))
+  const slideIds = (await inspirationCarousels(styleId)).flatMap((c) => c.slides.map((s) => s.assetId))
+  const rows = slideIds.length ? await db.select({ id: postAsset.id, key: postAsset.r2Key, contentType: postAsset.contentType }).from(postAsset).where(inArray(postAsset.id, slideIds)) : []
+  const byId = new Map(rows.map((r) => [r.id, { key: r.key, contentType: r.contentType }]))
+  const slides = slideIds.flatMap((id) => byId.get(id) ?? [])
+  return { ...style, references: [...images, ...slides].slice(0, MAX_REFERENCES) }
 }

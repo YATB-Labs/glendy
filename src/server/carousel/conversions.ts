@@ -10,6 +10,7 @@ import { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { styleSnapshot } from '#/server/styles/styles'
 import { stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
@@ -282,11 +283,16 @@ export async function getConversion(
   return { ok: true, conversion: toView(row), assets, transcript: transcript ?? null, sheets }
 }
 
-export const convertPostInput = z.object({ brandId: z.string().min(1).optional(), postId: z.string().min(1) })
+export const convertPostInput = z.object({
+  brandId: z.string().min(1).optional(),
+  postId: z.string().min(1),
+  /** One of the brand's carousel styles for the first draft. Null or absent is Glendy's call. */
+  styleId: z.string().min(1).nullable().optional(),
+})
 
 type ConvertPostResult =
   | { ok: true; conversion: ConversionView; created: boolean }
-  | { ok: false; error: 'not_found' | BlockReason }
+  | { ok: false; error: 'not_found' | 'style_not_found' | BlockReason }
 
 /**
  * Starts converting a post, or returns the brand's conversion of it: in progress, ready, or retried when it
@@ -303,16 +309,17 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   if (!target) return { ok: false, error: 'not_found' }
   const blocked = blockReason(target.mediaType, target.durationMs)
   if (blocked) return { ok: false, error: blocked }
+  if (input.styleId && !(await styleSnapshot(owned.id, input.styleId))) return { ok: false, error: 'style_not_found' }
 
   const id = crypto.randomUUID()
   await db
     .insert(videoConversion)
-    .values({ id, brandId: owned.id, postId: target.id, createdByUserId: actor.userId, status: 'queued' })
+    .values({ id, brandId: owned.id, postId: target.id, createdByUserId: actor.userId, status: 'queued', styleId: input.styleId })
     .onConflictDoNothing()
   // A failed conversion goes back to queued under a new attempt. Only one of two concurrent retries matches.
   await db
     .update(videoConversion)
-    .set({ status: 'queued', attempt: sql`${videoConversion.attempt} + 1`, errorCode: null, errorDetail: null, finishedAt: null })
+    .set({ status: 'queued', attempt: sql`${videoConversion.attempt} + 1`, errorCode: null, errorDetail: null, finishedAt: null, ...(input.styleId !== undefined && { styleId: input.styleId }) })
     .where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id), eq(videoConversion.status, 'failed')))
   const row = await conversionViews()
     .where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id)))

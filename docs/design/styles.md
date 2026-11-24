@@ -259,13 +259,20 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 
 `StyleView` is `{ id, title, instructions, images: { id, width, height, ordinal }[], isEmpty, createdAt, updatedAt }`.
 
-## Handing off to generation (the follow-up, not built here)
+## Handing off to generation
 
-So the follow-up has no surprises:
+Built. The style travels from the convert click to the draft prompt like this:
 
-- `video_conversion` gains `style_id` (null for Glendy's call), set by `convertPost`. The `CAROUSEL` Workflow reads it when it writes the draft.
-- The carousel keeps a **snapshot** of the style it was made with (title, instructions, image keys). Editing or deleting a style later never changes an existing carousel, which is what the delete copy promises. Image bytes the snapshot names are copied to the carousel's prefix, or the style's images are kept until no snapshot uses them.
-- The prompt gets the instructions as written and the reference slides as images after the storyboard, labeled as style references, not content.
+- `video_conversion.style_id` is the style chosen at convert time, or null for Glendy's call. `convertPost` takes `styleId`, refuses a style of another brand with `style_not_found`, and sets it on insert and on the retry of a failed conversion. A conversion already in progress or ready keeps its style. Deleting the style sets it to null.
+- `carousel.style` is a **snapshot** (`StyleSnapshot`, built by `styleSnapshot(brandId, styleId)` in `styles.ts`): the title, the instructions and the R2 keys of the references. `generateCarousel` takes it when it inserts the carousel, and `startFirstCarousel` passes the conversion's style. Editing or deleting the style later never changes the carousel, and a retry reuses the stored snapshot.
+- The references are the style's uploaded images by ordinal, then every image slide of its ready inspiration carousels in link order, at most 20. The snapshot holds keys, not copies. The R2 prefix of a deleted style goes with it, so the draft step skips a key that is gone.
+- The `CAROUSEL` Workflow's draft step loads the reference bytes and `writeDraft` adds them to the request after the storyboard sheets, under a text part that gives the instructions as written and says they are style references, not content.
+
+Shortcuts, named in `analysis.ts` and `styles.ts`:
+
+- A reference over 3.5 MB is skipped, because Anthropic caps an image at 5 MB of base64. References stop when the total passes 15 MB, to stay under the request limit. Nothing is resized, so a style of large screenshots can lose its later references. Resize on upload or at draft time if that happens.
+- Skipped and missing references are not reported to the creator.
+- A style deleted between convert and the first draft leaves a conversion with no style, so the draft is Glendy's call.
 
 ## Verification plan for the build
 
