@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { CarouselViewer, type ViewerCarousel } from '#/components/carousel-viewer'
 import { CARD, INPUT, buttonClass } from '#/components/ui'
 import type { PostError } from '#/lib/carousel'
 import { siteConfig } from '#/lib/site'
@@ -46,6 +47,7 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
   const [url, setUrl] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<StyleError | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
   const downloading = carousels.some((c) => c.state === 'processing')
 
   const refresh = () => load(styleId).then((latest) => latest && setCarousels(latest))
@@ -74,6 +76,7 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
     await refresh()
   }
 
+  const viewed = carousels.find((c) => c.postId === viewing && c.slides.length > 0)
   const ready = carousels.filter((c) => c.state === 'ready').length
   const full = carousels.length >= MAX_CAROUSELS
   return (
@@ -121,57 +124,171 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
 
       {carousels.length > 0 && (
         <ul className="mt-4 flex flex-col gap-3">
-          {carousels.map((c) => {
-            const handle = c.author ? `@${c.author}` : PLATFORM[c.platform]
-            const note = c.state === 'failed' ? failedCopy(c.errorCode) : c.state === 'not_a_carousel' ? NOT_A_CAROUSEL[c.mediaType === 'video' ? 'video' : 'other'] : null
-            return (
-              <li key={c.postId} data-carousel={c.postId} className={`flex flex-wrap items-center gap-4 p-4 ${CARD}`}>
-                <div className="flex min-w-0 flex-[1_1_15rem] flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700">{PLATFORM[c.platform]}</span>
-                    <a href={c.permalink} target="_blank" rel="noreferrer" className="text-sm font-semibold hover:underline">
-                      {handle}
-                    </a>
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[c.state]}`}>{status(c)}</span>
-                  </div>
-                  {c.caption && <p className="truncate text-sm text-zinc-600">{c.caption}</p>}
-                  {note && <p className="text-sm text-red-700">{note}</p>}
-                </div>
-                {c.slides.length > 0 && (
-                  <div className="flex max-w-full gap-1.5 overflow-x-auto">
-                    {c.slides.map((s, i) => (
-                      <img
-                        key={s.assetId}
-                        src={`/api/styles/${styleId}/slides/${s.assetId}`}
-                        alt={`Slide ${i + 1}`}
-                        loading="lazy"
-                        className="aspect-[4/5] w-14 flex-none rounded-xl bg-zinc-100 object-cover"
-                      />
-                    ))}
-                  </div>
-                )}
-                {c.state === 'processing' && (
-                  <div aria-hidden className="flex gap-1.5">
-                    {[0, 1, 2, 3, 4].map((i) => (
-                      <div key={i} className="aspect-[4/5] w-14 flex-none rounded-xl bg-zinc-100 motion-safe:animate-pulse" />
-                    ))}
-                  </div>
-                )}
-                <div className="flex gap-2">
-                  {c.state === 'failed' && (
-                    <button type="button" onClick={() => void act(retryCarousel, c.postId)} className={buttonClass('secondary', 'sm')}>
-                      Try again
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void act(removeCarousel, c.postId)} aria-label={`Remove ${handle}`} className={buttonClass('secondary', 'sm')}>
-                    Remove
-                  </button>
-                </div>
-              </li>
-            )
-          })}
+          {carousels.map((c) => (
+            <CarouselCard
+              key={c.postId}
+              carousel={c}
+              styleId={styleId}
+              onView={() => setViewing(c.postId)}
+              onRetry={() => void act(retryCarousel, c.postId)}
+              onRemove={() => void act(removeCarousel, c.postId)}
+            />
+          ))}
         </ul>
       )}
+      <CarouselViewer carousel={viewed ? toViewer(styleId, viewed) : null} onClose={() => setViewing(null)} />
     </section>
+  )
+}
+
+const handleOf = (c: InspirationCarouselView) => (c.author ? `@${c.author}` : PLATFORM[c.platform])
+export const slideUrl = (styleId: string, assetId: string) => `/api/styles/${styleId}/slides/${assetId}`
+
+const toViewer = (styleId: string, c: InspirationCarouselView): ViewerCarousel => ({
+  title: handleOf(c),
+  eyebrow: `${PLATFORM[c.platform]} · ${status(c)}`,
+  caption: c.caption,
+  link: { href: c.permalink, label: `Open on ${PLATFORM[c.platform]}` },
+  slides: c.slides.map((s) => ({ id: s.assetId, src: slideUrl(styleId, s.assetId) })),
+})
+
+// How many 4rem tiles fit the card at each container width, smallest first. The class names are spelled out so
+// Tailwind generates them.
+const TIERS = [
+  { slots: 3, show: 'flex', hide: 'hidden' },
+  { slots: 4, show: '@2xs:flex', hide: '@2xs:hidden' },
+  { slots: 5, show: '@sm:flex', hide: '@sm:hidden' },
+  { slots: 6, show: '@md:flex', hide: '@md:hidden' },
+  { slots: 7, show: '@lg:flex', hide: '@lg:hidden' },
+  { slots: 8, show: '@xl:flex', hide: '@xl:hidden' },
+  { slots: 9, show: '@2xl:flex', hide: '@2xl:hidden' },
+]
+/** Slides shown at a tier: all of them if they fit, else one slot fewer to leave room for "+N". */
+const shownAt = (slots: number, total: number) => (total <= slots ? total : slots - 1)
+const tierClass = (visible: (slots: number) => boolean) => TIERS.map((t) => (visible(t.slots) ? t.show : t.hide)).join(' ')
+
+const TILE = 'aspect-[4/5] w-16 flex-none overflow-hidden rounded-xl bg-zinc-100'
+
+function SlideStrip({ styleId, slides }: { styleId: string; slides: InspirationCarouselView['slides'] }) {
+  const total = slides.length
+  return (
+    <ul aria-hidden className="flex gap-2">
+      {slides.slice(0, TIERS.at(-1)!.slots).map((s, i) => (
+        <li key={s.assetId} className={`${TILE} ${tierClass((slots) => i < shownAt(slots, total))}`}>
+          <img src={slideUrl(styleId, s.assetId)} alt="" loading="lazy" className="size-full object-cover" />
+        </li>
+      ))}
+      {TIERS.filter((t) => total > t.slots).map((t) => (
+        <li key={t.slots} className={`${TILE} items-center justify-center text-sm font-medium text-zinc-600 ${tierClass((slots) => slots === t.slots)}`}>
+          +{total - shownAt(t.slots, total)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Dots() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-current">
+      <circle cx="3" cy="8" r="1.5" />
+      <circle cx="8" cy="8" r="1.5" />
+      <circle cx="13" cy="8" r="1.5" />
+    </svg>
+  )
+}
+
+function CardMenu({ label, link, onRemove }: { label: string; link: { href: string; label: string }; onRemove: () => void }) {
+  const [open, setOpen] = useState(false)
+  const item = 'flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
+  return (
+    <div
+      className="relative z-10"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        e.stopPropagation()
+        setOpen(false)
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`More for ${label}`}
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((v) => !v)}
+        className="flex size-11 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
+      >
+        <Dots />
+      </button>
+      {open && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div role="menu" aria-label={label} className={`absolute top-full right-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
+            <a role="menuitem" href={link.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}>
+              {link.label} ↗
+            </a>
+            <button type="button" role="menuitem" onClick={() => (setOpen(false), onRemove())} className={`${item} text-red-700`}>
+              Remove from style
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function CarouselCard({
+  carousel: c,
+  styleId,
+  onView,
+  onRetry,
+  onRemove,
+}: {
+  carousel: InspirationCarouselView
+  styleId: string
+  onView: () => void
+  onRetry: () => void
+  onRemove: () => void
+}) {
+  const handle = handleOf(c)
+  const note = c.state === 'failed' ? failedCopy(c.errorCode) : c.state === 'not_a_carousel' ? NOT_A_CAROUSEL[c.mediaType === 'video' ? 'video' : 'other'] : null
+  const viewable = c.slides.length > 0
+  return (
+    <li data-carousel={c.postId} className={`@container relative flex flex-col gap-3 p-4 transition-colors has-[>button:hover]:bg-zinc-50 ${CARD}`}>
+      {viewable && (
+        <button
+          type="button"
+          onClick={onView}
+          aria-label={`View ${handle}'s carousel`}
+          className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-brand-500"
+        />
+      )}
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700">{PLATFORM[c.platform]}</span>
+            <span className="text-sm font-semibold">{handle}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[c.state]}`}>{status(c)}</span>
+          </div>
+          {c.caption && <p className="truncate text-sm text-zinc-600">{c.caption}</p>}
+        </div>
+        <CardMenu label={handle} link={{ href: c.permalink, label: `Open on ${PLATFORM[c.platform]}` }} onRemove={onRemove} />
+      </div>
+      {viewable && <SlideStrip styleId={styleId} slides={c.slides} />}
+      {c.state === 'processing' && (
+        <div aria-hidden className="flex gap-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={`${TILE} motion-safe:animate-pulse`} />
+          ))}
+        </div>
+      )}
+      {note && <p className="text-sm text-red-700">{note}</p>}
+      {c.state === 'failed' && (
+        <div>
+          <button type="button" onClick={onRetry} className={buttonClass('secondary', 'sm')}>
+            Try again
+          </button>
+        </div>
+      )}
+    </li>
   )
 }

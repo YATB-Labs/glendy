@@ -164,8 +164,8 @@ async function desktop(browser: Browser, files: Awaited<ReturnType<typeof makeFi
     console.log('\nEmpty state')
     await page.goto(`${BASE}/styles`)
     await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
-    await page.getByRole('link', { name: 'Styles', exact: true }).waitFor()
-    expectEqual('the sidebar marks Styles as the current page', await page.getByRole('link', { name: 'Styles', exact: true }).getAttribute('aria-current'), 'page')
+    await page.getByRole('link', { name: 'Carousel Styles', exact: true }).waitFor()
+    expectEqual('the sidebar marks Carousel Styles as the current page', await page.getByRole('link', { name: 'Carousel Styles', exact: true }).getAttribute('aria-current'), 'page')
     expectEqual('D1 has no styles for the brand', stylesIn(brandId).length, 0)
     await shot(page, 'desktop-list-empty')
 
@@ -309,7 +309,7 @@ async function desktop(browser: Browser, files: Awaited<ReturnType<typeof makeFi
     expectEqual('R2 deleted its object', r2Keys(`brands/${brandId}/styles/${styleId}/`).includes(doomed.r2Key), false)
 
     console.log('\nLibrary')
-    await page.getByRole('link', { name: '← Styles' }).click()
+    await page.getByRole('link', { name: '← Carousel Styles' }).click()
     await page.waitForURL(`${BASE}/styles`)
     const card = page.getByRole('link', { name: /Cozy explainer/ })
     await card.waitFor()
@@ -382,7 +382,7 @@ async function phone(browser: Browser, files: Awaited<ReturnType<typeof makeFixt
     expectEqual('D1 saved the phone edits', JSON.stringify(stylesIn(brandId).map(({ title, instructions }) => ({ title, instructions }))), JSON.stringify([{ title: 'Bold hot takes', instructions: 'Confident and a little spicy. Five words a slide.' }]))
     expectEqual('no sideways scroll on the editor', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await shot(page, 'phone-edit')
-    await page.getByRole('link', { name: '← Styles' }).tap()
+    await page.getByRole('link', { name: '← Carousel Styles' }).tap()
     await page.getByRole('link', { name: /Bold hot takes/ }).waitFor()
     await shot(page, 'phone-list')
     await page.getByRole('link', { name: /Bold hot takes/ }).tap()
@@ -517,6 +517,15 @@ async function inspirationUi(browser: Browser, storageState: Awaited<ReturnType<
       })
       ok('the card polls to "2 slides" and shows both slides from the slide route')
 
+      await card('@studio.notes').getByRole('button', { name: "View @studio.notes's carousel" }).click()
+      const viewer = page.locator('dialog[open]')
+      expectEqual('clicking the card opens the viewer with every slide', await viewer.locator('[aria-roledescription="slide"]').count(), 2)
+      await viewer.getByRole('button', { name: 'Next slide' }).click()
+      await until('the viewer moves to slide 2', () => viewer.getByRole('button', { name: 'Go to slide 2' }).getAttribute('aria-current').then((v) => v === 'true' || null))
+      await shot(page, 'inspiration-viewer')
+      await page.keyboard.press('Escape')
+      await viewer.waitFor({ state: 'detached' })
+
       await paste(`https://www.tiktok.com/@chef.marco/video/77${run}`)
       await card('@chef.marco').getByText('Not a carousel', { exact: true }).waitFor({ timeout: 60_000 })
       await card('@chef.marco').getByText("That's a video, so it can't be an inspiration carousel.", { exact: false }).waitFor()
@@ -537,7 +546,8 @@ async function inspirationUi(browser: Browser, storageState: Awaited<ReturnType<
       ok('a profile link is refused with what to paste instead')
       await shot(page, 'inspiration-bad-link')
 
-      await card('@chef.marco').getByRole('button', { name: 'Remove @chef.marco' }).click()
+      await card('@chef.marco').getByRole('button', { name: 'More for @chef.marco' }).click()
+      await page.getByRole('menuitem', { name: 'Remove from style' }).click()
       await card('@chef.marco').waitFor({ state: 'detached' })
       expectEqual('Remove takes the card away; 2 links and 1 ready remain', await page.getByText('2 links · 1 ready').count(), 1)
       const styleId = new URL(page.url()).pathname.split('/').at(-1)!

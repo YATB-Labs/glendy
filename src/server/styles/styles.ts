@@ -5,7 +5,7 @@ import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSiz
 import { ownedBrand } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
-import { brand, carouselStyle, carouselStyleImage, carouselStylePost } from '#/server/db/schema'
+import { brand, carouselStyle, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
 import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
 
 type Actor = { userId: string }
@@ -67,15 +67,22 @@ export const listStylesInput = z.object({
   brandId: z.string().min(1).optional(),
 })
 
+export type StyleFanTile = { kind: 'image' | 'slide'; id: string }
+
 export type StyleListItem = {
   id: string
   title: string
   instructions: string
   imageCount: number
-  fanImageIds: string[]
+  carouselCount: number
+  /** Up to three tiles for the card: uploaded images and the first slide of each ready inspiration carousel, alternating. */
+  fan: StyleFanTile[]
   isEmpty: boolean
   updatedAt: Date
 }
+
+const ids = z.array(z.string())
+const interleave = <T>(a: T[], b: T[]) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter((t): t is T => t !== undefined)
 
 export async function listStyles(
   actor: Actor,
@@ -94,6 +101,13 @@ export async function listStyles(
       imageCount: sql<number>`(select count(*) from ${carouselStyleImage} i where i.style_id = carousel_style.id)`,
       carouselCount: sql<number>`(select count(*) from ${carouselStylePost} l where l.style_id = carousel_style.id)`,
       fan: sql<string>`(select json_group_array(id) from (select i.id from ${carouselStyleImage} i where i.style_id = carousel_style.id order by i.ordinal limit 3))`,
+      // The first image slide of each ready linked carousel, oldest link first. Readiness matches inspirationState.
+      slides: sql<string>`(select json_group_array(id) from (
+        select a.id from ${carouselStylePost} l
+        join ${post} p on p.id = l.post_id and p.process_status = 'ready' and p.media_type = 'carousel'
+        join ${postAsset} a on a.post_id = l.post_id and a.role = 'image'
+          and a.ordinal = (select min(f.ordinal) from ${postAsset} f where f.post_id = l.post_id and f.role = 'image')
+        where l.style_id = carousel_style.id order by l.created_at, l.post_id limit 3))`,
     })
     .from(carouselStyle)
     .where(eq(carouselStyle.brandId, owned.id))
@@ -101,10 +115,13 @@ export async function listStyles(
   return {
     ok: true,
     brandId: owned.id,
-    styles: rows.map(({ fan, carouselCount, ...row }) => ({
+    styles: rows.map(({ fan, slides, ...row }) => ({
       ...row,
-      fanImageIds: z.array(z.string()).parse(JSON.parse(fan)),
-      isEmpty: row.imageCount === 0 && carouselCount === 0 && row.instructions === '',
+      fan: interleave<StyleFanTile>(
+        ids.parse(JSON.parse(fan)).map((id) => ({ kind: 'image' as const, id })),
+        ids.parse(JSON.parse(slides)).map((id) => ({ kind: 'slide' as const, id })),
+      ).slice(0, 3),
+      isEmpty: row.imageCount === 0 && row.carouselCount === 0 && row.instructions === '',
     })),
   }
 }

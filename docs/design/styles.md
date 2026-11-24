@@ -36,7 +36,7 @@ A style's guidance is one plain-text field, **Instructions**. The creator writes
 
 ## Where styles live
 
-A sidebar entry, **Styles** at `/styles`, after Video to carousel. `NAV` in `src/routes/_app.tsx` gains `{ label: 'Styles', to: '/styles' }`.
+A sidebar entry, **Carousel Styles** at `/styles`, after Video to carousel. `NAV` in `src/routes/_app.tsx` gains `{ label: 'Carousel Styles', to: '/styles' }`.
 
 - A style belongs to the brand, not to one conversion, and later features (captions, publish) can use it too. Tucking it inside Video to carousel would hide it.
 - The follow-up picker on `/carousels/new` will link to **New style**, so a creator can find styles from the place they need one.

@@ -3,13 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { z } from 'zod'
 import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
-import { InspirationCarousels } from '#/components/inspiration-carousels'
+import { InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
 import { CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { createStyleSession, type StyleSession, type StyleTransport, type Tile } from '#/lib/style-session'
 import { IMAGE_TYPES, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, STYLE_ERRORS, STYLE_ERROR_COPY, UNTITLED } from '#/lib/styles'
 import { fetchStyle, removeImage, removeStyle, reorderImages, saveStyle, startStyle } from '#/server/styles/functions'
-import type { StyleListItem, StyleView } from '#/server/styles/styles'
+import type { StyleFanTile, StyleListItem, StyleView } from '#/server/styles/styles'
 
 export const styleImageUrl = (styleId: string, imageId: string) => `/api/styles/${styleId}/images/${imageId}`
 
@@ -42,8 +42,10 @@ const TILT = [
   'rotate-6 translate-x-1/3 motion-safe:group-hover:rotate-12 motion-safe:group-hover:translate-x-1/2',
 ]
 
-function Fan({ styleId, imageIds }: { styleId: string; imageIds: string[] }) {
-  if (imageIds.length === 0) {
+const tileUrl = (styleId: string, tile: StyleFanTile) => (tile.kind === 'image' ? styleImageUrl(styleId, tile.id) : slideUrl(styleId, tile.id))
+
+function Fan({ styleId, tiles }: { styleId: string; tiles: StyleFanTile[] }) {
+  if (tiles.length === 0) {
     return (
       <div className="flex aspect-[4/5] w-20 items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 sm:w-24">
         <GlendyMark size={36} tone="muted" animated={false} />
@@ -52,22 +54,24 @@ function Fan({ styleId, imageIds }: { styleId: string; imageIds: string[] }) {
   }
   return (
     <div className="relative aspect-[4/5] w-20 sm:w-24">
-      {imageIds.map((imageId, i) => (
+      {tiles.map((tile, i) => (
         <img
-          key={imageId}
-          src={styleImageUrl(styleId, imageId)}
+          key={tile.id}
+          src={tileUrl(styleId, tile)}
           alt=""
-          className={`absolute inset-0 size-full origin-bottom rounded-xl object-cover shadow-md ring-1 ring-black/5 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${imageIds.length === 1 ? 'z-10' : TILT[imageIds.length === 2 ? i * 2 : i]}`}
+          className={`absolute inset-0 size-full origin-bottom rounded-xl object-cover shadow-md ring-1 ring-black/5 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${tiles.length === 1 ? 'z-10' : TILT[tiles.length === 2 ? i * 2 : i]}`}
         />
       ))}
     </div>
   )
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
 function summary(style: StyleListItem) {
   if (style.isEmpty) return 'Empty so far. Add a slide or some instructions.'
-  const slides = style.imageCount ? `${style.imageCount} ${style.imageCount === 1 ? 'slide' : 'slides'}` : 'Instructions only'
-  return `${slides} · edited ${ago(new Date(style.updatedAt))}`
+  const parts = [style.imageCount && plural(style.imageCount, 'slide'), style.carouselCount && plural(style.carouselCount, 'carousel')].filter(Boolean)
+  return `${parts.join(' · ') || 'Instructions only'} · edited ${ago(new Date(style.updatedAt))}`
 }
 
 function NewStyleLink({ count }: { count: number }) {
@@ -95,7 +99,7 @@ export function StyleLibrary({ styles }: { styles: StyleListItem[] }) {
     <main className="mx-auto max-w-5xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Styles</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Carousel Styles</h1>
           <p className="mt-1 text-sm text-zinc-600">Styles {siteConfig.name} follows when it writes your first draft.</p>
         </div>
         {styles.length > 0 && <NewStyleLink count={styles.length} />}
@@ -121,7 +125,7 @@ export function StyleLibrary({ styles }: { styles: StyleListItem[] }) {
                 className={`group flex h-full flex-col p-4 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
               >
                 <div className="flex h-36 items-center justify-center rounded-2xl bg-zinc-50 group-hover:bg-white">
-                  <Fan styleId={style.id} imageIds={style.fanImageIds} />
+                  <Fan styleId={style.id} tiles={style.fan} />
                 </div>
                 <span className="mt-4 truncate font-medium text-zinc-900">{style.title}</span>
                 <span suppressHydrationWarning className="mt-0.5 truncate text-sm text-zinc-500">
@@ -286,7 +290,7 @@ export function StyleEditor({ id, initial, onCreated }: { id: string; initial: S
   return (
     <main className="mx-auto max-w-5xl px-4 pt-8 pb-20">
       <Link to="/styles" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Styles
+        ← Carousel Styles
       </Link>
 
       {confirming && (
