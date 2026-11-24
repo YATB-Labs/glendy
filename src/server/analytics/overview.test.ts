@@ -37,11 +37,11 @@ beforeEach(() => {
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
       ('c1', 'b1', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0),
       ('c2', 'b2', 'a1', 'tiktok', 'active', 'video.list', 'u2', 0);
-    INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
-      ('p1', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 4000),
-      ('p2', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 3000),
-      ('p3', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 2000),
-      ('p4', 'a1', 'v4', 'https://www.tiktok.com/@dana.cooks/photo/v4', 'image', 'Plated', NULL, 1000);
+    INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
+      ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 4000),
+      ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 3000),
+      ('p3', 'tiktok', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 2000),
+      ('p4', 'tiktok', 'a1', 'v4', 'https://www.tiktok.com/@dana.cooks/photo/v4', 'image', 'Plated', NULL, 1000);
   `)
 })
 
