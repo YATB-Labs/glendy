@@ -1,7 +1,7 @@
 // A stand-in for the Apify API (start a run, check it, read its dataset) and for the CDN the scraped files live on,
 // for local development and verify:flow. Every video post scrapes to scripts/fixtures/talking.mp4, a 17 s clip with
 // speech, so a local conversion transcribes and storyboards real media. A TikTok `/photo/` URL scrapes to a
-// slideshow and a URL containing `private` to Apify's not-found item.
+// slideshow, an Instagram `/p/` URL to a 3-image carousel, and a URL containing `private` to Apify's not-found item.
 // Point APIFY_API_ORIGIN in .dev.vars at it. Usage: npm run fake:apify
 import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -20,12 +20,17 @@ function item(actor: string, url: string) {
   const cover = `${origin}/__fake/cover.png`
   const video = `${origin}/__fake/talking.mp4`
   if (actor === 'shu8hvrXbJbY3Eb9W') {
-    return { type: 'Video', url, videoUrl: video, displayUrl: cover, videoDuration: 17, dimensionsWidth: 360, dimensionsHeight: 640 }
+    const about = { ownerUsername: 'daily.design.tips', caption: '5 layout rules I never break' }
+    if (url.includes('/p/')) {
+      return { type: 'Sidecar', url, ...about, displayUrl: cover, childPosts: [1, 2, 3].map(() => ({ type: 'Image', displayUrl: cover })) }
+    }
+    return { type: 'Video', url, ...about, videoUrl: video, displayUrl: cover, videoDuration: 17, dimensionsWidth: 360, dimensionsHeight: 640 }
   }
+  const about = { authorMeta: { name: url.match(/@([\w.-]+)/)?.[1] ?? 'creator' }, text: 'Why your carousel needs one idea' }
   if (url.includes('/photo/')) {
-    return { isSlideshow: true, webVideoUrl: url, slideshowImageLinks: [{ downloadLink: cover }, { downloadLink: cover }], videoMeta: { coverUrl: cover } }
+    return { isSlideshow: true, webVideoUrl: url, ...about, slideshowImageLinks: [{ downloadLink: cover }, { downloadLink: cover }], videoMeta: { coverUrl: cover } }
   }
-  return { isSlideshow: false, webVideoUrl: url, mediaUrls: [video], videoMeta: { coverUrl: cover, duration: 17, width: 360, height: 640 } }
+  return { isSlideshow: false, webVideoUrl: url, ...about, mediaUrls: [video], videoMeta: { coverUrl: cover, duration: 17, width: 360, height: 640 } }
 }
 
 export function startFakeApify(port = FAKE_APIFY_PORT): Promise<Server> {

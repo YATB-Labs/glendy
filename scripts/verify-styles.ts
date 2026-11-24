@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
+import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, until } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -397,6 +398,95 @@ async function phone(browser: Browser, files: Awaited<ReturnType<typeof makeFixt
   })
 }
 
+type Carousel = { postId: string; state: string; author: string | null; caption: string | null; errorCode: string | null; slides: { assetId: string }[] }
+
+/** Inspiration carousels through their server functions, as a headless client would: the real Worker, the PROCESS
+ *  Workflow, local D1 and R2, and the fake Apify server. */
+async function inspiration(browser: Browser, storageState: Awaited<ReturnType<BrowserContext['storageState']>>) {
+  if (devVars.APIFY_API_ORIGIN !== `http://localhost:${FAKE_APIFY_PORT}`) throw new Error(`point APIFY_API_ORIGIN at http://localhost:${FAKE_APIFY_PORT}`)
+  const apify = await startFakeApify()
+  const context = await browser.newContext({ storageState })
+  const page = await context.newPage()
+  try {
+    console.log('\nInspiration carousels (server functions, fake Apify)')
+    await page.goto(`${BASE}/styles`)
+    await hydrated(page, 'main')
+    // The client build of the server functions module: each export calls the Worker over RPC.
+    const call = <T = { ok: boolean; error?: string; created?: boolean; carousel: Carousel }>(name: string, data: unknown) =>
+      page.evaluate(async ([fn, input]) => {
+        const path = '/src/server/styles/functions.ts'
+        const fns = (await import(/* @vite-ignore */ path)) as Record<string, (arg: { data: unknown }) => Promise<unknown>>
+        return fns[fn]({ data: input })
+      }, [name, data] as const) as Promise<T>
+    const styleId = crypto.randomUUID()
+    const otherId = crypto.randomUUID()
+    await call('startStyle', { id: styleId, title: 'Listicle' })
+    await call('startStyle', { id: otherId, title: 'Hot takes' })
+    const carousels = async (id = styleId) => (await call<{ style: { inspirationCarousels: Carousel[] } }>('fetchStyle', { styleId: id })).style.inspirationCarousels
+    const settled = (label: string, postId: string, state: string, id = styleId) =>
+      until(label, async () => (await carousels(id)).find((c) => c.postId === postId && c.state === state) ?? null, 60_000)
+    const hub = (platformPostId: string) =>
+      d1Rows(`select id, process_status as status, process_attempt as attempt, media_type as type, scrape_run_id as runId, author_handle as author from post where platform_post_id = ${sql(platformPostId)}`) as {
+        id: string
+        status: string
+        attempt: number
+        type: string
+        runId: string
+        author: string
+      }[]
+
+    const photoId = `73${run}`
+    const photo = `https://www.tiktok.com/@studio.notes/photo/${photoId}`
+    const added = await call('addCarousel', { styleId, url: `${photo}?is_from_webapp=1` })
+    expectEqual('adding a TikTok photo link links it and starts its download', `${added.ok} ${added.created} ${added.carousel.state} ${added.carousel.author}`, 'true true processing studio.notes')
+    const ready = await settled('the photo post downloaded', added.carousel.postId, 'ready')
+    expectEqual('it turns ready with both slides and the scraped caption', `${ready.slides.length} ${ready.caption}`, '2 Why your carousel needs one idea')
+    const [post] = hub(photoId)
+    expectEqual('D1 holds one hub post, processed as a carousel through one Apify run', `${hub(photoId).length} ${post.status} ${post.type} ${Boolean(post.runId)}`, '1 ready carousel true')
+    expectEqual('R2 holds its 2 slides and cover under posts/', r2Keys(`posts/${post.id}/source/`).sort().join(' '), ['0-cover.png', '0-image.png', '1-image.png'].map((f) => `posts/${post.id}/source/${f}`).join(' '))
+    const slide = await page.request.get(`${BASE}/api/styles/${styleId}/slides/${ready.slides[0].assetId}`)
+    expectEqual('the slide route serves the slide to the style owner', `${slide.status()} ${slide.headers()['content-type']}`, '200 image/png')
+    const stranger = await browser.newContext()
+    expectEqual('and not without a session', (await stranger.request.get(`${BASE}/api/styles/${styleId}/slides/${ready.slides[0].assetId}`)).status(), 404)
+    await stranger.close()
+
+    const again = await call('addCarousel', { styleId, url: photo })
+    const elsewhere = await call('addCarousel', { styleId: otherId, url: photo })
+    expectEqual(
+      'the same link again is one link, and another style gets it ready at once',
+      `${again.created} ${(await carousels()).length} ${elsewhere.created} ${elsewhere.carousel.state}`,
+      'false 1 true ready',
+    )
+    expectEqual('no second scrape: the hub post kept its one run and attempt', `${hub(photoId)[0].runId === post.runId} ${hub(photoId)[0].attempt}`, 'true 1')
+
+    const video = await call('addCarousel', { styleId, url: `https://www.tiktok.com/@chef.marco/video/74${run}` })
+    const notCarousel = await settled('the video scraped', video.carousel.postId, 'not_a_carousel')
+    expectEqual('a video shows as not a carousel, without a download error', `${notCarousel.errorCode} ${hub(`74${run}`)[0].type}`, 'null video')
+
+    const gone = await call('addCarousel', { styleId, url: `https://www.tiktok.com/@private.account/photo/75${run}` })
+    const failed = await settled('the private post failed', gone.carousel.postId, 'failed')
+    expectEqual("a private post fails with post_unavailable", failed.errorCode, 'post_unavailable')
+    const retried = await call('retryCarousel', { styleId, postId: gone.carousel.postId })
+    expectEqual('Try again starts a second attempt', `${retried.carousel.state} ${hub(`75${run}`)[0].attempt}`, 'processing 2')
+    await settled('the retry failed again', gone.carousel.postId, 'failed')
+
+    const insta = await call('addCarousel', { styleId, url: `https://www.instagram.com/p/C${run}/?img_index=2` })
+    const igReady = await settled('the Instagram carousel downloaded', insta.carousel.postId, 'ready')
+    expectEqual('an Instagram carousel turns ready with 3 slides and its author', `${igReady.slides.length} ${igReady.author}`, '3 daily.design.tips')
+
+    expectEqual('a link to a profile is refused as unsupported', (await call('addCarousel', { styleId, url: 'https://www.tiktok.com/@studio.notes' })).error, 'unsupported_url')
+    await call('removeCarousel', { styleId, postId: added.carousel.postId })
+    expectEqual(
+      'Remove unlinks the post from this style only, and the hub keeps it',
+      `${(await carousels()).some((c) => c.postId === added.carousel.postId)} ${(await carousels(otherId)).length} ${hub(photoId).length}`,
+      'false 1 1',
+    )
+  } finally {
+    await context.close()
+    apify.close()
+  }
+}
+
 async function main() {
   await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 90_000)
   console.log(`dev server up on ${BASE}`)
@@ -406,6 +496,7 @@ async function main() {
     const storageState = await desktop(browser, files)
     if (!storageState) throw new Error('the desktop journey kept no session')
     await phone(browser, files, storageState)
+    await inspiration(browser, storageState)
   } finally {
     await browser.close()
   }

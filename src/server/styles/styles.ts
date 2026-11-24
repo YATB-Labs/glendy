@@ -5,7 +5,8 @@ import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSiz
 import { ownedBrand } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
-import { brand, carouselStyle, carouselStyleImage } from '#/server/db/schema'
+import { brand, carouselStyle, carouselStyleImage, carouselStylePost } from '#/server/db/schema'
+import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
 
 type Actor = { userId: string }
 type Fail<E extends StyleError> = { ok: false; error: E }
@@ -14,7 +15,7 @@ const stylePrefix = (brandId: string, styleId: string) => `brands/${brandId}/sty
 const imageKey = (brandId: string, styleId: string, imageId: string) => `${stylePrefix(brandId, styleId)}${imageId}`
 const CARD_INSTRUCTIONS_CHARS = 300
 
-function ownedStyle(userId: string, styleId: string) {
+export function ownedStyle(userId: string, styleId: string) {
   return db
     .select({ id: carouselStyle.id, brandId: carouselStyle.brandId })
     .from(carouselStyle)
@@ -23,7 +24,7 @@ function ownedStyle(userId: string, styleId: string) {
     .get()
 }
 
-const touch = (styleId: string) => db.update(carouselStyle).set({ updatedAt: new Date() }).where(eq(carouselStyle.id, styleId))
+export const touch = (styleId: string) => db.update(carouselStyle).set({ updatedAt: new Date() }).where(eq(carouselStyle.id, styleId))
 
 const storedTitle = (title: string) => title.trim() || UNTITLED
 const storedInstructions = (instructions: string) => (instructions.trim() ? instructions : '')
@@ -39,6 +40,7 @@ export type StyleView = {
   title: string
   instructions: string
   images: StyleImageView[]
+  inspirationCarousels: InspirationCarouselView[]
   isEmpty: boolean
   createdAt: Date
   updatedAt: Date
@@ -56,7 +58,8 @@ async function styleView(styleId: string): Promise<StyleView | null> {
     .from(carouselStyleImage)
     .where(eq(carouselStyleImage.styleId, styleId))
     .orderBy(asc(carouselStyleImage.ordinal))
-  return { ...row, images, isEmpty: images.length === 0 && row.instructions === '' }
+  const carousels = await inspirationCarousels(styleId)
+  return { ...row, images, inspirationCarousels: carousels, isEmpty: images.length === 0 && carousels.length === 0 && row.instructions === '' }
 }
 
 export const listStylesInput = z.object({
@@ -89,6 +92,7 @@ export async function listStyles(
       updatedAt: carouselStyle.updatedAt,
       // Spelled out: drizzle writes no table alias in a subquery, and i.id would shadow carousel_style.id.
       imageCount: sql<number>`(select count(*) from ${carouselStyleImage} i where i.style_id = carousel_style.id)`,
+      carouselCount: sql<number>`(select count(*) from ${carouselStylePost} l where l.style_id = carousel_style.id)`,
       fan: sql<string>`(select json_group_array(id) from (select i.id from ${carouselStyleImage} i where i.style_id = carousel_style.id order by i.ordinal limit 3))`,
     })
     .from(carouselStyle)
@@ -97,7 +101,11 @@ export async function listStyles(
   return {
     ok: true,
     brandId: owned.id,
-    styles: rows.map(({ fan, ...row }) => ({ ...row, fanImageIds: z.array(z.string()).parse(JSON.parse(fan)), isEmpty: row.imageCount === 0 && row.instructions === '' })),
+    styles: rows.map(({ fan, carouselCount, ...row }) => ({
+      ...row,
+      fanImageIds: z.array(z.string()).parse(JSON.parse(fan)),
+      isEmpty: row.imageCount === 0 && carouselCount === 0 && row.instructions === '',
+    })),
   }
 }
 

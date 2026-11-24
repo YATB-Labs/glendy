@@ -49,6 +49,7 @@ import { Route as ApiExportsExportIdImagesOrdinalRouteImport } from './routes/ap
 import { Route as ApiMediaMediaIdPartsPartNumberRouteImport } from './routes/api/media/$mediaId.parts.$partNumber'
 import { Route as ApiRenderCarouselIdPhotosPhotoIdRouteImport } from './routes/api/render/$carouselId.photos.$photoId'
 import { Route as ApiStylesStyleIdImagesImageIdRouteImport } from './routes/api/styles/$styleId.images.$imageId'
+import { Route as ApiStylesStyleIdSlidesAssetIdRouteImport } from './routes/api/styles/$styleId.slides.$assetId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -259,6 +260,12 @@ const ApiStylesStyleIdImagesImageIdRoute =
     path: '/api/styles/$styleId/images/$imageId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiStylesStyleIdSlidesAssetIdRoute =
+  ApiStylesStyleIdSlidesAssetIdRouteImport.update({
+    id: '/api/styles/$styleId/slides/$assetId',
+    path: '/api/styles/$styleId/slides/$assetId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -299,6 +306,7 @@ export interface FileRoutesByFullPath {
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
+  '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -338,6 +346,7 @@ export interface FileRoutesByTo {
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
+  '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -381,6 +390,7 @@ export interface FileRoutesById {
   '/api/media/$mediaId/parts/$partNumber': typeof ApiMediaMediaIdPartsPartNumberRoute
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
+  '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -423,6 +433,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/parts/$partNumber'
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
+    | '/api/styles/$styleId/slides/$assetId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -462,6 +473,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/parts/$partNumber'
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
+    | '/api/styles/$styleId/slides/$assetId'
   id:
     | '__root__'
     | '/'
@@ -504,6 +516,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/parts/$partNumber'
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
+    | '/api/styles/$styleId/slides/$assetId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -529,6 +542,7 @@ export interface RootRouteChildren {
   ApiMediaMediaIdPartsPartNumberRoute: typeof ApiMediaMediaIdPartsPartNumberRoute
   ApiRenderCarouselIdPhotosPhotoIdRoute: typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   ApiStylesStyleIdImagesImageIdRoute: typeof ApiStylesStyleIdImagesImageIdRoute
+  ApiStylesStyleIdSlidesAssetIdRoute: typeof ApiStylesStyleIdSlidesAssetIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -813,6 +827,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStylesStyleIdImagesImageIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/styles/$styleId/slides/$assetId': {
+      id: '/api/styles/$styleId/slides/$assetId'
+      path: '/api/styles/$styleId/slides/$assetId'
+      fullPath: '/api/styles/$styleId/slides/$assetId'
+      preLoaderRoute: typeof ApiStylesStyleIdSlidesAssetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -934,6 +955,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMediaMediaIdPartsPartNumberRoute: ApiMediaMediaIdPartsPartNumberRoute,
   ApiRenderCarouselIdPhotosPhotoIdRoute: ApiRenderCarouselIdPhotosPhotoIdRoute,
   ApiStylesStyleIdImagesImageIdRoute: ApiStylesStyleIdImagesImageIdRoute,
+  ApiStylesStyleIdSlidesAssetIdRoute: ApiStylesStyleIdSlidesAssetIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
