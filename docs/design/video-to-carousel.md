@@ -8,7 +8,7 @@ Mockups: [Glendy video to carousel](https://claude.ai/artifact/C9e11x4kibuXHQAM8
 
 | | Phase 1 | Phase 2 ([carousel editor](carousel-editor.md)) |
 | --- | --- | --- |
-| Sidebar | "Video to carousel" entry, `/carousels` | Same |
+| Sidebar | "Carousels" entry, `/carousels` | Same |
 | List | Every conversion with status | Adds carousel drafts per conversion |
 | Picker | Posts from connected accounts, phone preview, Convert | Same |
 | Pipeline | Scrape, download to R2, transcribe, storyboard | One model call writes the draft, ffmpeg cuts each slide's photo |
@@ -17,7 +17,7 @@ Mockups: [Glendy video to carousel](https://claude.ai/artifact/C9e11x4kibuXHQAM8
 
 ## UX, screen by screen
 
-Routes are files under `src/routes/_app/`. `NAV` in `src/routes/_app.tsx` gains `{ label: 'Video to carousel', to: '/carousels' }`.
+Routes are files under `src/routes/_app/`. `NAV` in `src/routes/_app.tsx` has `{ label: 'Carousels', to: '/carousels' }`, after Analytics.
 
 ### 1. List (`/carousels`)
 

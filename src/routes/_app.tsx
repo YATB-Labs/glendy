@@ -9,9 +9,9 @@ type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: st
 
 const NAV: readonly NavItem[] = [
   { label: 'Analytics', to: '/analytics' },
+  { label: 'Carousels', to: '/carousels' },
   { label: 'Publish', to: '/publish' },
   { label: 'Styles', to: '/styles' },
-  // Video to carousel (/carousels) joins the sidebar once Phase 2 can make slides; until then it is reachable by URL.
 ]
 
 export const Route = createFileRoute('/_app')({
