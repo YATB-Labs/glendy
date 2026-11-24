@@ -807,3 +807,22 @@ export const carouselStyleImage = sqliteTable(
     check('carousel_style_image_size', sql`${t.sizeBytes} BETWEEN 1 AND 10485760`),
   ],
 )
+
+// A spoke of post: a carousel a creator linked to a style as inspiration. No status of its own: the post's processing
+// and media type say whether it is ready, failed or not a carousel.
+export const carouselStylePost = sqliteTable(
+  'carousel_style_post',
+  {
+    styleId: text('style_id')
+      .notNull()
+      .references(() => carouselStyle.id, { onDelete: 'cascade' }),
+    postId: text('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    addedByUserId: text('added_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.styleId, t.postId] })],
+)

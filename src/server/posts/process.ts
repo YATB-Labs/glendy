@@ -89,7 +89,6 @@ export async function updatePost(
   attempt: number,
   patch:
     | { processStatus: 'scraping' | 'downloading' | 'transcribing' | 'storyboarding' }
-    | { mediaType: 'video' | 'carousel' | 'image' }
     | { scrapeRunId: string; scrapeCostUsd?: number | null }
     | { processStatus: 'ready' }
     | { processStatus: 'failed'; processErrorCode: PostError; processErrorDetail: string | null },
@@ -98,5 +97,21 @@ export async function updatePost(
   await db
     .update(post)
     .set({ ...patch, ...(finished ? { processedAt: new Date() } : {}) })
+    .where(and(eq(post.id, postId), eq(post.processAttempt, attempt), ne(post.processStatus, 'ready'), ne(post.processStatus, 'failed')))
+}
+
+/** Saves what the scrape says the post is. Its author and caption fill in only what a sync didn't already know. */
+export async function saveScrape(
+  postId: string,
+  attempt: number,
+  scraped: { mediaType: 'video' | 'carousel' | 'image'; author?: string | null; caption?: string | null },
+) {
+  await db
+    .update(post)
+    .set({
+      mediaType: scraped.mediaType,
+      authorHandle: sql`coalesce(${post.authorHandle}, ${scraped.author ?? null})`,
+      caption: sql`coalesce(${post.caption}, ${scraped.caption ?? null})`,
+    })
     .where(and(eq(post.id, postId), eq(post.processAttempt, attempt), ne(post.processStatus, 'ready'), ne(post.processStatus, 'failed')))
 }

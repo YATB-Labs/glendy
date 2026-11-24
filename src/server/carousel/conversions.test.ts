@@ -442,9 +442,12 @@ describe('Instagram downloads', () => {
 describe('post processing', () => {
   it('processes a pasted post with no account through Apify by its permalink', async () => {
     harness.current.sqlite.exec(`INSERT INTO post (id, platform, platform_post_id, permalink) VALUES ('p7', 'tiktok', 'v7', 'https://www.tiktok.com/@chef/photo/v7')`)
-    const calls = stubNetwork({ dataset: [{ isSlideshow: true, slideshowImageLinks: [{ downloadLink: 'https://cdn.test/1.jpg' }] }] })
+    const calls = stubNetwork({
+      dataset: [{ isSlideshow: true, slideshowImageLinks: [{ downloadLink: 'https://cdn.test/1.jpg' }], authorMeta: { name: 'chef' }, text: 'Pasta, 3 ways' }],
+    })
     expect(await processPost('p7')).toEqual({ status: 'queued', attempt: 1 })
     expect(postRow('p7')).toMatchObject({ process_status: 'ready', media_type: 'carousel', scrape_cost_usd: 0.004 })
+    expect(rows(`SELECT author_handle, caption FROM post WHERE id = 'p7'`)).toEqual([{ author_handle: 'chef', caption: 'Pasta, 3 ways' }])
     expect(calls[0]).toBe('POST /v2/acts/OtzYfK1ndEGdwWFKQ/runs')
     expect(rows(`SELECT r2_key, source FROM post_asset WHERE post_id = 'p7'`)).toEqual([{ r2_key: 'posts/p7/source/0-image.jpg', source: 'apify' }])
   })

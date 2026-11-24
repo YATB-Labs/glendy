@@ -1,3 +1,5 @@
+import type { POST_MEDIA_TYPES } from '#/server/db/schema'
+import type { PostProcessStatus } from './carousel'
 import { jpegSize } from './jpeg'
 import { siteConfig } from './site'
 
@@ -6,12 +8,24 @@ export const MAX_INSTRUCTIONS = 4000
 export const MAX_IMAGES = 20
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 export const MAX_STYLES = 50
+export const MAX_CAROUSELS = 10
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 export type ImageType = (typeof IMAGE_TYPES)[number]
 export const UNTITLED = 'Untitled style'
 
-export const STYLE_ERRORS = ['not_found', 'too_many_styles', 'too_long', 'unsupported_type', 'too_large', 'too_many_images', 'invalid_order'] as const
+export const STYLE_ERRORS = [
+  'not_found',
+  'too_many_styles',
+  'too_long',
+  'unsupported_type',
+  'too_large',
+  'too_many_images',
+  'invalid_order',
+  'unsupported_url',
+  'too_many_carousels',
+] as const
 export type StyleError = (typeof STYLE_ERRORS)[number]
+type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
 export const isImageType = (type: string): type is ImageType => (IMAGE_TYPES as readonly string[]).includes(type)
 
@@ -31,6 +45,18 @@ export const STYLE_ERROR_COPY: Record<StyleError, string> = {
   too_large: 'The limit is 10 MB a slide.',
   too_many_images: "That's 20, a full mood board. Remove one to make room for another.",
   invalid_order: "Couldn't move that slide. Reload and try again.",
+  unsupported_url: 'Paste a link to one TikTok or Instagram post, like tiktok.com/@name/photo/… or instagram.com/p/….',
+  too_many_carousels: "That's 10 carousels, plenty to learn from. Remove one to add another.",
+}
+
+/** Where an inspiration carousel stands, from its post: still downloading, failed, ready, or a post that isn't a carousel. */
+export type InspirationState = 'processing' | 'failed' | 'ready' | 'not_a_carousel'
+
+export function inspirationState(post: { processStatus: PostProcessStatus | null; mediaType: PostMediaType | null }): InspirationState {
+  // The scrape says what the post is before its files are down, so a video shows as one at once.
+  if (post.mediaType && post.mediaType !== 'carousel') return 'not_a_carousel'
+  if (post.processStatus === 'failed') return 'failed'
+  return post.processStatus === 'ready' ? 'ready' : 'processing'
 }
 
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`

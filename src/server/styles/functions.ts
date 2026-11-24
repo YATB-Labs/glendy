@@ -16,6 +16,13 @@ import {
   updateStyle,
   updateStyleInput,
 } from './styles'
+import {
+  addInspirationCarousel,
+  addInspirationCarouselInput,
+  inspirationCarouselInput,
+  removeInspirationCarousel,
+  retryInspirationCarousel,
+} from './inspiration'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -46,3 +53,15 @@ export const removeImage = createServerFn({ method: 'POST' })
 export const reorderImages = createServerFn({ method: 'POST' })
   .validator(reorderStyleImagesInput)
   .handler(async ({ data }) => reorderStyleImages(await actor(), data))
+
+export const addCarousel = createServerFn({ method: 'POST' })
+  .validator(addInspirationCarouselInput)
+  .handler(async ({ data }) => addInspirationCarousel(await actor(), data))
+
+export const removeCarousel = createServerFn({ method: 'POST' })
+  .validator(inspirationCarouselInput)
+  .handler(async ({ data }) => removeInspirationCarousel(await actor(), data))
+
+export const retryCarousel = createServerFn({ method: 'POST' })
+  .validator(inspirationCarouselInput)
+  .handler(async ({ data }) => retryInspirationCarousel(await actor(), data))

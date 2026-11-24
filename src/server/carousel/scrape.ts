@@ -11,6 +11,9 @@ import { ProcessFailure } from './failure'
 export type ScrapedItem = { role: AssetRole; ordinal: number; url: string; contentType: string | null }
 export type ScrapedPost = {
   kind: 'video' | 'carousel' | 'image'
+  /** Who posted it and what it says, for a post pasted by URL. Null when the source doesn't say. */
+  author?: string | null
+  caption?: string | null
   durationMs: number | null
   width: number | null
   height: number | null
@@ -33,17 +36,21 @@ const tiktokItem = z.object({
   videoUrl: str,
   slideshowImageLinks: z.array(z.object({ downloadLink: str, tiktokLink: str })).nullish(),
   videoMeta: z.object({ coverUrl: str, duration: num, width: num, height: num }).nullish(),
+  authorMeta: z.object({ name: str }).nullish(),
+  text: str,
 })
 
 export function parseTiktok(raw: unknown): ScrapedPost {
   const t = tiktokItem.parse(raw)
   const cover = item('cover', 0, t.videoMeta?.coverUrl, 'image/jpeg')
+  const about = { author: t.authorMeta?.name ?? null, caption: t.text ?? null }
   if (t.isSlideshow) {
     const images = (t.slideshowImageLinks ?? []).flatMap((l, i) => item('image', i, l.downloadLink ?? l.tiktokLink, 'image/jpeg'))
-    return { kind: 'carousel', durationMs: null, width: null, height: null, items: [...images, ...cover] }
+    return { kind: 'carousel', ...about, durationMs: null, width: null, height: null, items: [...images, ...cover] }
   }
   return {
     kind: 'video',
+    ...about,
     durationMs: seconds(t.videoMeta?.duration),
     width: t.videoMeta?.width ?? null,
     height: t.videoMeta?.height ?? null,
@@ -61,11 +68,13 @@ const instagramItem = z.object({
   videoDuration: num,
   dimensionsWidth: num,
   dimensionsHeight: num,
+  ownerUsername: str,
+  caption: str,
 })
 
 export function parseInstagram(raw: unknown): ScrapedPost {
   const p = instagramItem.parse(raw)
-  const size = { width: p.dimensionsWidth ?? null, height: p.dimensionsHeight ?? null }
+  const size = { width: p.dimensionsWidth ?? null, height: p.dimensionsHeight ?? null, author: p.ownerUsername ?? null, caption: p.caption ?? null }
   const cover = item('cover', 0, p.displayUrl, 'image/jpeg')
   if (p.childPosts?.length) {
     const children = p.childPosts.flatMap((c, i) =>

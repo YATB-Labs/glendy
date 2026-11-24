@@ -10,7 +10,7 @@ import { ProcessFailure } from '#/server/carousel/failure'
 import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from '#/server/carousel/media'
 import { APIFY_ACTORS, apifyResult, graphInstagramMedia, graphPageVideo, usesApify, type ScrapedPost, type ScrapeSource } from '#/server/carousel/scrape'
 import { outcome, RETRY, unwrap } from '#/server/workflows'
-import { postForRun, updatePost, type PostForRun, type ProcessParams } from './process'
+import { postForRun, saveScrape, updatePost, type PostForRun, type ProcessParams } from './process'
 
 const POLL_INTERVAL = '10 seconds'
 /** 12 checks, 10 seconds apart. A single-post scrape takes well under a minute. */
@@ -93,8 +93,8 @@ export class PostWorkflow extends WorkflowEntrypoint<Env, ProcessParams> {
     for (let round = 0; round <= RESCRAPE_WAITS.length; round++) {
       if (round > 0) await step.sleep(`rescrape:${round}:wait`, RESCRAPE_WAITS[round - 1])
       const { scraped, source } = await this.scrape(step, p, round, (cost) => (costUsd += cost))
-      const kind = scraped.kind
-      await step.do(`scrape:${round}:kind`, () => updatePost(p.id, p.attempt, { mediaType: kind }))
+      const { kind, author, caption } = scraped
+      await step.do(`scrape:${round}:kind`, () => saveScrape(p.id, p.attempt, { mediaType: kind, author, caption }))
       const durationMs = scraped.durationMs ?? p.durationMs
       if (kind === 'video' && durationMs !== null && durationMs > MAX_VIDEO_MS) throw new ProcessFailure('too_long', `${durationMs} ms`)
       stage.error = 'download_failed'

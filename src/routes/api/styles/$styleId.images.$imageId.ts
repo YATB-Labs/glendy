@@ -12,6 +12,8 @@ const STATUS: Record<StyleError, number> = {
   too_large: 413,
   too_many_images: 409,
   invalid_order: 400,
+  unsupported_url: 400,
+  too_many_carousels: 409,
 }
 const refuse = (error: StyleError) => Response.json({ error }, { status: STATUS[error] })
 
