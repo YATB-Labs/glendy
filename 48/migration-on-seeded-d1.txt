@@ -1,0 +1,4 @@
+Seeded local D1 at 0012 (1 social_account, 1 post, 1 post_asset), then applied 0013_post_hub.sql (wrangler d1 migrations apply --local, exit 0):
+  posts=1, platform=tiktok (filled from social_account), social_account_id=a1, post_asset=0
+D1 ignores PRAGMA foreign_keys=OFF, so DROP TABLE post cascades to post_asset, post_metric_snapshot and video_conversion rows.
+Accepted on purpose: unreleased app, no production data (scripts/check-migrations.ts ALLOWED).

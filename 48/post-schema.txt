@@ -1,0 +1,32 @@
+
+ ⛅️ wrangler 4.161.0 (update available 4.168.0)
+───────────────────────────────────────────────
+Resource location: local 
+
+Use --remote if you want to access the remote instance.
+
+🌀 Executing on local database DB (827d9b0d-b2e8-4fb8-a336-babef9f20384) from .wrangler/state/v3/d1:
+🌀 To execute on your remote database, add a --remote flag to your wrangler command.
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "sql": "CREATE TABLE \"post\" (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`platform` text NOT NULL,\n\t`social_account_id` text,\n\t`platform_post_id` text NOT NULL,\n\t`permalink` text NOT NULL,\n\t`author_handle` text,\n\t`media_type` text,\n\t`surface` text,\n\t`title` text,\n\t`caption` text,\n\t`duration_ms` integer,\n\t`width` integer,\n\t`height` integer,\n\t`embed_url` text,\n\t`is_ai_generated` integer,\n\t`posted_at` integer,\n\t`cover_url` text,\n\t`cover_url_expires_at` integer,\n\t`cover_key` text,\n\t`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n\t`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n\tFOREIGN KEY (`platform`) REFERENCES `platform`(`code`) ON UPDATE no action ON DELETE no action,\n\tFOREIGN KEY (`media_type`) REFERENCES `post_media_type`(`code`) ON UPDATE no action ON DELETE no action,\n\tFOREIGN KEY (`surface`) REFERENCES `post_surface`(`code`) ON UPDATE no action ON DELETE no action,\n\tFOREIGN KEY (`social_account_id`,`platform`) REFERENCES `social_account`(`id`,`platform`) ON UPDATE no action ON DELETE cascade,\n\tCONSTRAINT \"post_cover_pair\" CHECK((\"post\".\"cover_url\" IS NULL) = (\"post\".\"cover_url_expires_at\" IS NULL))\n)"
+      },
+      {
+        "sql": null
+      },
+      {
+        "sql": "CREATE INDEX `post_account_posted_idx` ON `post` (`social_account_id`,`posted_at`)"
+      },
+      {
+        "sql": "CREATE UNIQUE INDEX `post_platform_post_unique` ON `post` (`platform`,`platform_post_id`)"
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]

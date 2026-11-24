@@ -1,0 +1,3 @@
+  ✓ the page polls until the video is ready and its first carousel is written, then opens it
+  ✓ D1 holds the ready conversion, its post processed, and a video asset under the post the size of the downloaded file
+PASS: 212 checks

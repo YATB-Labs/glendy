@@ -1,0 +1,11 @@
+Inspiration carousels on the style page (fake Apify)
+  ✓ a link pasted on a new style creates the style first
+  ✓ the card polls to "2 slides" and shows both slides from the slide route
+  ✓ a video link says it is not a carousel, with what to link instead
+  ✓ Try again downloads the post again under a new attempt
+  ✓ a profile link is refused with what to paste instead
+  ✓ Remove takes the card away; 2 links and 1 ready remain
+  ✓ no sideways scroll at 390 px
+  ✓ the dev server logged no errors
+
+verify-styles passed: 81 checks. Media in /Users/yatb/.t3/worktrees/glendy/post-hub/.pr-artifacts/post-hub-4/media

@@ -1,0 +1,14 @@
+[
+ {
+  "platform": "tiktok",
+  "media_type": "video",
+  "process_status": "ready",
+  "process_attempt": 1,
+  "process_error_code": null,
+  "scrape_run_id": "run-1",
+  "scrape_cost_usd": 0.0042,
+  "assets": "cover:posts/29fc5b08-a652-48b8-ae2a-95f5e64c49f1/source/0-cover.png video:posts/29fc5b08-a652-48b8-ae2a-95f5e64c49f1/source/0-video.mp4",
+  "transcripts": 1,
+  "sheets": 2
+ }
+]

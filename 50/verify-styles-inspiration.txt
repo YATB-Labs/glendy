@@ -1,0 +1,18 @@
+Inspiration carousels (server functions, fake Apify)
+  ✓ adding a TikTok photo link links it and starts its download
+  ✓ it turns ready with both slides and the scraped caption
+  ✓ D1 holds one hub post, processed as a carousel through one Apify run
+  ✓ R2 holds its 2 slides and cover under posts/
+  ✓ the slide route serves the slide to the style owner
+  ✓ and not without a session
+  ✓ the same link again is one link, and another style gets it ready at once
+  ✓ no second scrape: the hub post kept its one run and attempt
+  ✓ a video shows as not a carousel, without a download error
+  ✓ a private post fails with post_unavailable
+  ✓ Try again starts a second attempt
+  ✓ an Instagram carousel turns ready with 3 slides and its author
+  ✓ a link to a profile is refused as unsupported
+  ✓ Remove unlinks the post from this style only, and the hub keeps it
+  ✓ the dev server logged no errors
+
+verify-styles passed: 74 checks. Media in /Users/yatb/.t3/worktrees/glendy/post-hub/.pr-artifacts/post-hub-3/media
