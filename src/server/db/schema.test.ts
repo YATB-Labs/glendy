@@ -174,8 +174,8 @@ describe('post', () => {
   }
   const insert = (db: ReturnType<typeof fresh>, id: string, mediaType: string, coverUrl: string | null, expiresAt: number | null) =>
     db
-      .prepare(`INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, posted_at, cover_url, cover_url_expires_at)
-                VALUES (?, 'a1', ?, 'https://t.co/x', ?, 1, ?, ?)`)
+      .prepare(`INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at, cover_url, cover_url_expires_at)
+                VALUES (?, 'tiktok', 'a1', ?, 'https://t.co/x', ?, 1, ?, ?)`)
       .run(id, id, mediaType, coverUrl, expiresAt)
 
   it('rejects an unknown media type and a cover URL without its expiry', () => {

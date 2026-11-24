@@ -133,10 +133,10 @@ beforeEach(() => {
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
       VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0);
-    INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
-      ('p1', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
-      ('p2', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
-      ('p3', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 1000);
+    INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
+      ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
+      ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
+      ('p3', 'tiktok', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 1000);
   `)
 })
 
@@ -376,8 +376,8 @@ describe('Instagram downloads', () => {
       INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'instagram', '1784', 'dana.studio');
       INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
         VALUES ('c3', 'b1', 'a2', 'instagram', 'active', 'instagram_basic', 'u1', 0);
-      INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, surface, caption, posted_at)
-        VALUES ('p9', 'a2', 'ig-media-1', 'https://www.instagram.com/reel/abc/', 'video', 'reel', 'A reel', 4000);`)
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, surface, caption, posted_at)
+        VALUES ('p9', 'instagram', 'a2', 'ig-media-1', 'https://www.instagram.com/reel/abc/', 'video', 'reel', 'A reel', 4000);`)
     const result = await convertPost(dana, { postId: 'p9' })
     if (!result.ok) throw new Error('expected ok')
     return runWorkflow(result.conversion.id)

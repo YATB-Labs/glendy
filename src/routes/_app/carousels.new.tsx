@@ -160,7 +160,7 @@ function PostCard({ post, selected, onSelect }: { post: ConvertiblePost; selecte
         )}
       </div>
       <p className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || 'No caption'}</p>
-      <p className="mt-0.5 hidden text-xs text-zinc-500 sm:block">{[day.format(new Date(post.postedAt)), length].filter(Boolean).join(' · ')}</p>
+      <p className="mt-0.5 hidden text-xs text-zinc-500 sm:block">{[post.postedAt && day.format(new Date(post.postedAt)), length].filter(Boolean).join(' · ')}</p>
     </button>
   )
 }
@@ -184,7 +184,7 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
     await navigate({ to: '/carousels/$conversionId', params: { conversionId: result.conversion.id } })
   }
 
-  const meta = post && [kindLabel(post), day.format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
+  const meta = post && [kindLabel(post), post.postedAt && day.format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
   return (
     <aside
       aria-label="Selected video"

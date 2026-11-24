@@ -35,8 +35,8 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 function addPost(id: string, coverUrl: string | null, expiresAt = now.getTime() + 60_000) {
   harness.current.sqlite
-    .prepare(`INSERT INTO post (id, social_account_id, platform_post_id, permalink, media_type, posted_at, cover_url, cover_url_expires_at)
-              VALUES (?, 'a1', ?, 'https://t.co/x', 'video', 1, ?, ?)`)
+    .prepare(`INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at, cover_url, cover_url_expires_at)
+              VALUES (?, 'tiktok', 'a1', ?, 'https://t.co/x', 'video', 1, ?, ?)`)
     .run(id, `tt-${id}`, coverUrl, coverUrl ? expiresAt : null)
 }
 

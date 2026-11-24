@@ -98,7 +98,8 @@ function ConversionRow({ conversion: c }: { conversion: ConversionListItem }) {
             <span className="truncate font-medium text-zinc-900">{c.post.caption || 'Untitled video'}</span>
           </div>
           <p className="mt-1 truncate text-sm text-zinc-500">
-            {sourceLabel(c.post)} · posted {day.format(new Date(c.post.postedAt))}
+            {sourceLabel(c.post)}
+            {c.post.postedAt && ` · posted ${day.format(new Date(c.post.postedAt))}`}
           </p>
           <p className={`mt-0.5 truncate text-sm ${c.status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(c)}</p>
         </div>

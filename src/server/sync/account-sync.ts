@@ -69,7 +69,7 @@ export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncPara
       const page: { next: string | null; count: number } = await step.do(`page:${n}`, RETRY, () =>
         platformCall(async () => {
           const { posts: batch, next } = await client.posts(await token(), target.platformAccountId, cursor)
-          await savePostPage(accountId, batch, capturedAt)
+          await savePostPage(accountId, target.platform, batch, capturedAt)
           await storeCovers(accountId, batch.map((p) => p.platformPostId))
           return { next, count: batch.length }
         }),

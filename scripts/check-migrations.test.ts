@@ -15,6 +15,10 @@ describe('unsafeDrops', () => {
     expect(unsafeDrops([base, rebuild])).toEqual([expect.stringContaining('0002_rebuild.sql: drops `post`')])
   })
 
+  it('allows the listed pre-launch rebuild of post', () => {
+    expect(unsafeDrops([base, { name: '0013_post_hub.sql', sql: 'DROP TABLE `post`;' }])).toEqual([])
+  })
+
   it('allows dropping a table nothing references', () => {
     expect(unsafeDrops([base, { name: '0002_drop.sql', sql: 'DROP TABLE IF EXISTS `snapshot`;' }])).toEqual([])
   })

@@ -1,7 +1,7 @@
 // Video-to-carousel conversions (docs/design/video-to-carousel.md): the operations behind every client, and the
 // row writes the CONVERT Workflow makes. functions.ts and the asset route are thin adapters.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { blockReason, type BlockReason, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
@@ -53,7 +53,7 @@ type PostRow = {
   surface: (typeof post.$inferSelect)['surface']
   durationMs: number | null
   permalink: string
-  postedAt: Date
+  postedAt: Date | null
   hasCover: boolean
 }
 
@@ -93,6 +93,8 @@ export async function listConvertiblePosts(
       and(
         inArray(post.socialAccountId, visibleTo(owned.id)),
         accountId ? eq(post.socialAccountId, accountId) : undefined,
+        // A synced post always has one; the cursor needs it.
+        isNotNull(post.postedAt),
         before ? or(lt(post.postedAt, before.at), and(eq(post.postedAt, before.at), lt(post.id, before.id))) : undefined,
       ),
     )
@@ -108,7 +110,7 @@ export async function listConvertiblePosts(
       blocked: blockReason(row.mediaType, row.durationMs),
       conversionId,
     })),
-    next: rows.length > limit && last ? cursorOf(last.postedAt, last.id) : null,
+    next: rows.length > limit && last?.postedAt ? cursorOf(last.postedAt, last.id) : null,
   }
 }
 

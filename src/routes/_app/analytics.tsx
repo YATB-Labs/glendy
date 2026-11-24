@@ -122,7 +122,7 @@ function PostCard({ post, platform }: { post: Post; platform: Account['platform'
             </div>
           ))}
         </dl>
-        <p className="text-xs text-zinc-400">{day.format(post.postedAt)}</p>
+        {post.postedAt && <p className="text-xs text-zinc-400">{day.format(post.postedAt)}</p>}
       </div>
     </li>
   )

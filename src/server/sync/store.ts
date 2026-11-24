@@ -4,7 +4,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { accountMetricSnapshot, post, postMetricSnapshot, socialAccount } from '#/server/db/schema'
 import { profileColumns } from '#/server/social/connections'
-import type { PlatformPost, PlatformProfile, SocialAccountId } from '#/server/social/types'
+import type { Platform, PlatformPost, PlatformProfile, SocialAccountId } from '#/server/social/types'
 
 export async function saveProfile(accountId: SocialAccountId, profile: PlatformProfile, capturedAt: Date) {
   const counts = {
@@ -25,8 +25,11 @@ export async function saveProfile(accountId: SocialAccountId, profile: PlatformP
   ])
 }
 
-/** Upserts one page of posts and writes each one's snapshot for this sync, in one atomic batch. */
-export async function savePostPage(accountId: SocialAccountId, posts: PlatformPost[], capturedAt: Date) {
+/**
+ * Upserts one page of posts and writes each one's snapshot for this sync, in one atomic batch. A post someone pasted
+ * by URL before its author connected is the same hub row, so the sync claims it for the account.
+ */
+export async function savePostPage(accountId: SocialAccountId, platform: Platform, posts: PlatformPost[], capturedAt: Date) {
   const now = new Date()
   const statements = posts.flatMap((p) => {
     const fields = {
@@ -48,8 +51,8 @@ export async function savePostPage(accountId: SocialAccountId, posts: PlatformPo
     return [
       db
         .insert(post)
-        .values({ id: crypto.randomUUID(), socialAccountId: accountId, platformPostId: p.platformPostId, ...fields })
-        .onConflictDoUpdate({ target: [post.socialAccountId, post.platformPostId], set: { ...fields, updatedAt: now } }),
+        .values({ id: crypto.randomUUID(), platform, socialAccountId: accountId, platformPostId: p.platformPostId, ...fields })
+        .onConflictDoUpdate({ target: [post.platform, post.platformPostId], set: { ...fields, socialAccountId: accountId, updatedAt: now } }),
       // Selects the post's id, which the upsert above may have just created, so both fit in one batch.
       db
         .insert(postMetricSnapshot)
@@ -66,7 +69,7 @@ export async function savePostPage(accountId: SocialAccountId, posts: PlatformPo
               reach: sql`${m.reach}`.as('reach'),
             })
             .from(post)
-            .where(and(eq(post.socialAccountId, accountId), eq(post.platformPostId, p.platformPostId))),
+            .where(and(eq(post.platform, platform), eq(post.platformPostId, p.platformPostId))),
         )
         .onConflictDoUpdate({ target: [postMetricSnapshot.postId, postMetricSnapshot.capturedAt], set: m }),
     ]

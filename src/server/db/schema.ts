@@ -333,20 +333,24 @@ export const oauthState = sqliteTable('oauth_state', {
   expiresAt: ms('expires_at').notNull(),
 })
 
-// One row per platform post, from the official APIs. Posts hang off the hub, so a shared account syncs once.
+// Hub: one row per platform post, shared by everything that uses it: a brand's own synced posts and posts pasted by URL.
+// social_account_id is set when the author is an account Glendy knows; a pasted post may have none.
 export const post = sqliteTable(
   'post',
   {
     id: text('id').primaryKey(),
-    socialAccountId: text('social_account_id')
+    platform: text('platform', { enum: PLATFORMS })
       .notNull()
-      .references(() => socialAccount.id, { onDelete: 'cascade' }),
-    // The API's own id: the TikTok video id.
+      .references(() => platform.code),
+    socialAccountId: text('social_account_id'),
+    // The platform's own id: the TikTok video id, the Instagram Graph media id for synced posts.
+    // shortcut: a pasted Instagram post is keyed by its shortcode, so an own Instagram post pasted by URL gets a second
+    // row; store the shortcode for synced posts when that matters.
     platformPostId: text('platform_post_id').notNull(),
     permalink: text('permalink').notNull(),
-    mediaType: text('media_type', { enum: POST_MEDIA_TYPES })
-      .notNull()
-      .references(() => postMediaType.code),
+    authorHandle: text('author_handle'),
+    // Null until a pasted post is scraped.
+    mediaType: text('media_type', { enum: POST_MEDIA_TYPES }).references(() => postMediaType.code),
     surface: text('surface', { enum: POST_SURFACES }).references(() => postSurface.code),
     title: text('title'),
     caption: text('caption'),
@@ -355,7 +359,8 @@ export const post = sqliteTable(
     height: integer('height'),
     embedUrl: text('embed_url'),
     isAiGenerated: integer('is_ai_generated', { mode: 'boolean' }),
-    postedAt: ms('posted_at').notNull(),
+    // Null until a pasted post is scraped.
+    postedAt: ms('posted_at'),
     // Short-lived platform URLs (TikTok: 6 hours), so each sync rewrites them.
     coverUrl: text('cover_url'),
     coverUrlExpiresAt: ms('cover_url_expires_at'),
@@ -364,7 +369,12 @@ export const post = sqliteTable(
     ...timestamps,
   },
   (t) => [
-    unique('post_account_platform_post_unique').on(t.socialAccountId, t.platformPostId),
+    unique('post_platform_post_unique').on(t.platform, t.platformPostId),
+    foreignKey({
+      columns: [t.socialAccountId, t.platform],
+      foreignColumns: [socialAccount.id, socialAccount.platform],
+    }).onDelete('cascade'),
+    index('post_account_posted_idx').on(t.socialAccountId, t.postedAt),
     check('post_cover_pair', sql`(${t.coverUrl} IS NULL) = (${t.coverUrlExpiresAt} IS NULL)`),
   ],
 )
