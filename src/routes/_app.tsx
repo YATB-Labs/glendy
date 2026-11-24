@@ -11,7 +11,7 @@ const NAV: readonly NavItem[] = [
   { label: 'Analytics', to: '/analytics' },
   { label: 'Carousels', to: '/carousels' },
   { label: 'Publish', to: '/publish' },
-  { label: 'Styles', to: '/styles' },
+  { label: 'Carousel Styles', to: '/styles' },
 ]
 
 export const Route = createFileRoute('/_app')({

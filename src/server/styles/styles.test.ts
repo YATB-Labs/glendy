@@ -170,11 +170,44 @@ describe('listStyles', () => {
       ok: true,
       brandId: 'b1',
       styles: [
-        { id: S1, imageCount: 4, fanImageIds: [uuid(13), uuid(10), uuid(11)], isEmpty: false },
-        { id: uuid(2), imageCount: 0, fanImageIds: [], isEmpty: true },
+        { id: S1, imageCount: 4, carouselCount: 0, fan: [uuid(13), uuid(10), uuid(11)].map((id) => ({ kind: 'image', id })), isEmpty: false },
+        { id: uuid(2), imageCount: 0, carouselCount: 0, fan: [], isEmpty: true },
       ],
     })
     expect(await listStyles(eve, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('fans out images and ready inspiration carousels in turn, each carousel by its first image slide', async () => {
+    for (const n of [10, 11]) await add(uuid(n))
+    harness.current.sqlite.exec(`
+      INSERT INTO post (id, platform, platform_post_id, permalink, media_type, process_status) VALUES
+        ('p1', 'tiktok', '1', 'https://t/1', 'carousel', 'ready'),
+        ('p2', 'tiktok', '2', 'https://t/2', 'carousel', 'downloading'),
+        ('p3', 'tiktok', '3', 'https://t/3', 'carousel', 'ready');
+      INSERT INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, source) VALUES
+        ('p1c', 'p1', 'cover', 0, 'k/p1c', 'image/jpeg', 9, 'apify'),
+        ('p1b', 'p1', 'image', 2, 'k/p1b', 'image/jpeg', 9, 'apify'),
+        ('p1a', 'p1', 'image', 1, 'k/p1a', 'image/jpeg', 9, 'apify'),
+        ('p2a', 'p2', 'image', 0, 'k/p2a', 'image/jpeg', 9, 'apify'),
+        ('p3a', 'p3', 'image', 0, 'k/p3a', 'image/jpeg', 9, 'apify');
+      INSERT INTO carousel_style_post (style_id, post_id, added_by_user_id, created_at) VALUES
+        ('${S1}', 'p3', 'u1', 3), ('${S1}', 'p2', 'u1', 2), ('${S1}', 'p1', 'u1', 1);
+    `)
+    expect(await listStyles(dana, {})).toMatchObject({
+      ok: true,
+      styles: [
+        {
+          id: S1,
+          imageCount: 2,
+          carouselCount: 3,
+          fan: [
+            { kind: 'image', id: uuid(10) },
+            { kind: 'slide', id: 'p1a' },
+            { kind: 'image', id: uuid(11) },
+          ],
+        },
+      ],
+    })
   })
 })
 

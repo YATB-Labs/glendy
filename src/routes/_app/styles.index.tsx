@@ -3,7 +3,7 @@ import { StyleLibrary } from '#/components/styles'
 import { fetchStyles } from '#/server/styles/functions'
 
 export const Route = createFileRoute('/_app/styles/')({
-  head: () => ({ meta: [{ title: 'Styles' }] }),
+  head: () => ({ meta: [{ title: 'Carousel Styles' }] }),
   loader: async () => {
     const result = await fetchStyles({ data: {} })
     if (!result.ok) throw new Error('No brand')
