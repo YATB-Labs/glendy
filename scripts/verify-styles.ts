@@ -487,6 +487,74 @@ async function inspiration(browser: Browser, storageState: Awaited<ReturnType<Br
   }
 }
 
+/** Design B on the style page: paste links, watch them download, try again, remove. Recorded at desktop width. */
+async function inspirationUi(browser: Browser, storageState: Awaited<ReturnType<BrowserContext['storageState']>>) {
+  const apify = await startFakeApify()
+  try {
+    await recorded(browser, 'inspiration', { viewport: { width: 1280, height: 900 }, storageState }, async (page) => {
+      console.log('\nInspiration carousels on the style page (fake Apify)')
+      const brandId = brandOf(user.email)
+      const before = stylesIn(brandId).length
+      await page.goto(`${BASE}/styles/new`)
+      await hydrated(page, '#carousel-url')
+      await page.getByRole('heading', { name: 'Inspiration carousels' }).waitFor()
+      await page.getByRole('heading', { name: 'Inspiration images' }).waitFor()
+      const card = (handle: string) => page.locator('li[data-carousel]').filter({ hasText: handle })
+      const paste = async (url: string) => {
+        await page.locator('#carousel-url').fill(url)
+        await page.getByRole('button', { name: 'Add carousel' }).click()
+      }
+
+      await paste(`https://www.tiktok.com/@studio.notes/photo/76${run}`)
+      await page.waitForURL(/\/styles\/[0-9a-f-]{36}$/)
+      expectEqual('a link pasted on a new style creates the style first', stylesIn(brandId).length, before + 1)
+      await card('@studio.notes').getByText('Downloading…', { exact: true }).waitFor()
+      await shot(page, 'inspiration-downloading')
+      await card('@studio.notes').getByText('2 slides', { exact: true }).waitFor({ timeout: 60_000 })
+      await until('both slide images loaded', async () => {
+        const loaded = await card('@studio.notes').locator('img').evaluateAll((imgs) => imgs.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length)
+        return loaded === 2 || null
+      })
+      ok('the card polls to "2 slides" and shows both slides from the slide route')
+
+      await paste(`https://www.tiktok.com/@chef.marco/video/77${run}`)
+      await card('@chef.marco').getByText('Not a carousel', { exact: true }).waitFor({ timeout: 60_000 })
+      await card('@chef.marco').getByText("That's a video, so it can't be an inspiration carousel.", { exact: false }).waitFor()
+      ok('a video link says it is not a carousel, with what to link instead')
+
+      await paste(`https://www.tiktok.com/@private.account/photo/78${run}`)
+      await card('@private.account').getByText("Couldn't download", { exact: true }).waitFor({ timeout: 60_000 })
+      await card('@private.account').getByText('This post is private or was deleted', { exact: false }).waitFor()
+      await shot(page, 'inspiration-states')
+      await card('@private.account').getByRole('button', { name: 'Try again' }).click()
+      await card('@private.account').getByText('Downloading…', { exact: true }).waitFor()
+      await card('@private.account').getByText("Couldn't download", { exact: true }).waitFor({ timeout: 60_000 })
+      const [{ attempt }] = d1Rows(`select process_attempt as attempt from post where platform_post_id = '78${run}'`) as { attempt: number }[]
+      expectEqual('Try again downloads the post again under a new attempt', attempt, 2)
+
+      await paste('https://www.tiktok.com/@studio.notes')
+      await page.getByRole('alert').filter({ hasText: 'Paste a link to one TikTok or Instagram post' }).waitFor()
+      ok('a profile link is refused with what to paste instead')
+      await shot(page, 'inspiration-bad-link')
+
+      await card('@chef.marco').getByRole('button', { name: 'Remove @chef.marco' }).click()
+      await card('@chef.marco').waitFor({ state: 'detached' })
+      expectEqual('Remove takes the card away; 2 links and 1 ready remain', await page.getByText('2 links · 1 ready').count(), 1)
+      const styleId = new URL(page.url()).pathname.split('/').at(-1)!
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.reload()
+      await hydrated(page, '#carousel-url')
+      await card('@studio.notes').getByText('2 slides', { exact: true }).waitFor()
+      expectEqual('no sideways scroll at 390 px', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      await shot(page, 'phone-inspiration')
+      d1Rows(`delete from carousel_style where id = ${sql(styleId)}`)
+    })
+  } finally {
+    apify.close()
+  }
+}
+
 async function main() {
   await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 90_000)
   console.log(`dev server up on ${BASE}`)
@@ -497,6 +565,7 @@ async function main() {
     if (!storageState) throw new Error('the desktop journey kept no session')
     await phone(browser, files, storageState)
     await inspiration(browser, storageState)
+    await inspirationUi(browser, storageState)
   } finally {
     await browser.close()
   }
