@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { MAX_VIDEO_BYTES, type AssetRole } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { postAsset } from '#/server/db/schema'
-import { ConversionFailure } from './failure'
+import { ProcessFailure } from './failure'
 import type { ScrapedItem, ScrapedPost, ScrapeSource } from './scrape'
 
 const EXTENSIONS: Record<string, string> = {
@@ -23,9 +23,9 @@ const DEFAULT_TYPE: Record<AssetRole, string> = { video: 'video/mp4', image: 'im
 const MAX_OTHER_BYTES = 30 * 1024 ** 2
 const HEADERS_TIMEOUT_MS = 90_000
 
-// Under the account, next to the cover, so purging an account's data is one prefix delete.
-export const sourceKey = (accountId: string, postId: string, item: Pick<ScrapedItem, 'role' | 'ordinal'>, contentType: string) =>
-  `accounts/${accountId}/posts/${postId}/source/${item.ordinal}-${item.role}.${EXTENSIONS[contentType] ?? 'bin'}`
+// Under the post, the hub every user shares, so purging a post's files is one prefix delete.
+export const sourceKey = (postId: string, item: Pick<ScrapedItem, 'role' | 'ordinal'>, contentType: string) =>
+  `posts/${postId}/source/${item.ordinal}-${item.role}.${EXTENSIONS[contentType] ?? 'bin'}`
 
 type Downloaded = { assetId: string } | { expired: true }
 
@@ -34,7 +34,7 @@ type Downloaded = { assetId: string } | { expired: true }
  * caller scrapes again. Other HTTP failures throw, so the step retries.
  */
 export async function downloadItem(
-  target: { accountId: string; postId: string; source: ScrapeSource },
+  target: { postId: string; source: ScrapeSource },
   scraped: Pick<ScrapedPost, 'durationMs' | 'width' | 'height'>,
   item: ScrapedItem,
 ): Promise<Downloaded> {
@@ -54,14 +54,14 @@ export async function downloadItem(
   const length = Number(response.headers.get('content-length') ?? NaN)
   if (length > max) {
     await response.body.cancel()
-    throw new ConversionFailure(item.role === 'video' ? 'too_large' : 'download_failed', `${item.role} is ${length} bytes`)
+    throw new ProcessFailure(item.role === 'video' ? 'too_large' : 'download_failed', `${item.role} is ${length} bytes`)
   }
   const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || item.contentType || DEFAULT_TYPE[item.role]
-  const key = sourceKey(target.accountId, target.postId, item, contentType)
+  const key = sourceKey(target.postId, item, contentType)
   // R2 streams a body of known length; without one, buffer it and check the size first.
   const body = Number.isFinite(length) ? response.body : await response.arrayBuffer()
   if (body instanceof ArrayBuffer && body.byteLength > max) {
-    throw new ConversionFailure(item.role === 'video' ? 'too_large' : 'download_failed', `${item.role} is ${body.byteLength} bytes`)
+    throw new ProcessFailure(item.role === 'video' ? 'too_large' : 'download_failed', `${item.role} is ${body.byteLength} bytes`)
   }
   const stored = await env.MEDIA.put(key, body, { httpMetadata: { contentType } })
 

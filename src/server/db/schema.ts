@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CarouselError, ConversionError, ExportError, PhotoEditError } from '#/lib/carousel'
+import type { CarouselError, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 
@@ -135,8 +135,13 @@ export const publishStatus = lookupTable('publish_status', PUBLISH_STATUSES)
 export const ASSET_ROLES = ['video', 'image', 'audio', 'cover'] as const
 export const assetRole = lookupTable('asset_role', ASSET_ROLES)
 
-// queued → downloading → transcribing → storyboarding → ready, or failed from any of them (docs/design/video-to-carousel.md).
-export const CONVERSION_STATUSES = ['queued', 'downloading', 'transcribing', 'storyboarding', 'ready', 'failed'] as const
+// queued → scraping → downloading → (a video: transcribing → storyboarding) → ready, or failed from any of them.
+// A post nobody asked to process has none (docs/design/video-to-carousel.md).
+export const POST_PROCESS_STATUSES = ['queued', 'scraping', 'downloading', 'transcribing', 'storyboarding', 'ready', 'failed'] as const
+export const postProcessStatus = lookupTable('post_process_status', POST_PROCESS_STATUSES)
+
+// A conversion waits (queued) while its post is processed, then ends ready or failed. Clients see the post's stage.
+export const CONVERSION_STATUSES = ['queued', 'ready', 'failed'] as const
 export const conversionStatus = lookupTable('conversion_status', CONVERSION_STATUSES)
 
 // generating → draft, or failed → generating again under a new attempt (docs/design/carousel-editor.md).
@@ -172,6 +177,7 @@ export const LOOKUP_TABLES = [
   [mediaStatus, MEDIA_STATUSES],
   [publishStatus, PUBLISH_STATUSES],
   [assetRole, ASSET_ROLES],
+  [postProcessStatus, POST_PROCESS_STATUSES],
   [conversionStatus, CONVERSION_STATUSES],
   [carouselStatus, CAROUSEL_STATUSES],
   [actorVia, ACTOR_VIAS],
@@ -366,6 +372,18 @@ export const post = sqliteTable(
     coverUrlExpiresAt: ms('cover_url_expires_at'),
     // Glendy's copy of the cover in the MEDIA bucket. Null until a sync downloads it.
     coverKey: text('cover_key'),
+    // Downloading and analysing the post, by the PROCESS Workflow. Null until something asks for it.
+    processStatus: text('process_status', { enum: POST_PROCESS_STATUSES }).references(() => postProcessStatus.code),
+    // Bumped by each run. The Workflow instance id is `${id}-${attempt}`, so an old instance can't write.
+    processAttempt: integer('process_attempt').notNull().default(0),
+    // A PostError from src/lib/carousel.ts. Free text, like video_conversion.error_code.
+    processErrorCode: text('process_error_code').$type<PostError>(),
+    // The provider's message, for support. Never shown as copy.
+    processErrorDetail: text('process_error_detail'),
+    scrapeRunId: text('scrape_run_id'),
+    // Apify's usageTotalUsd for this post's scrapes. Null when no Apify run was needed.
+    scrapeCostUsd: real('scrape_cost_usd'),
+    processedAt: ms('processed_at'),
     ...timestamps,
   },
   (t) => [
@@ -514,7 +532,8 @@ export const postAsset = sqliteTable(
   (t) => [unique('post_asset_post_role_ordinal_unique').on(t.postId, t.role, t.ordinal)],
 )
 
-// A brand's request to turn one post into a carousel. The CONVERT Workflow moves it through its statuses.
+// A brand's request to turn one post into a carousel. A spoke of post: the CONVERT Workflow waits for the post's
+// processing, then checks the post is a video and writes the first carousel.
 export const videoConversion = sqliteTable(
   'video_conversion',
   {
@@ -537,9 +556,6 @@ export const videoConversion = sqliteTable(
     errorCode: text('error_code').$type<ConversionError>(),
     // The provider's message, for support. Never shown as copy.
     errorDetail: text('error_detail'),
-    scrapeRunId: text('scrape_run_id'),
-    // Apify's usageTotalUsd for this conversion's scrape. Null when the assets already existed.
-    scrapeCostUsd: real('scrape_cost_usd'),
     finishedAt: ms('finished_at'),
     ...timestamps,
   },

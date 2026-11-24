@@ -6,7 +6,7 @@ import { publishToken } from '#/server/publish/platforms'
 import { metaInstagramMedia, metaPageVideoSource } from '#/server/social/meta'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 import { datasetItems } from './apify'
-import { ConversionFailure } from './failure'
+import { ProcessFailure } from './failure'
 
 export type ScrapedItem = { role: AssetRole; ordinal: number; url: string; contentType: string | null }
 export type ScrapedPost = {
@@ -112,18 +112,18 @@ export const usesApify = (platform: Platform): platform is ApifyPlatform => plat
 export async function apifyResult(platform: ApifyPlatform, datasetId: string): Promise<ScrapedPost> {
   const [first] = await datasetItems(datasetId)
   const error = failed.safeParse(first)
-  if (first === undefined || error.success) throw new ConversionFailure('post_unavailable', error.success ? error.data.error : 'empty dataset')
+  if (first === undefined || error.success) throw new ProcessFailure('post_unavailable', error.success ? error.data.error : 'empty dataset')
   try {
     return APIFY_ACTORS[platform].parse(first)
   } catch (e) {
-    throw new ConversionFailure('scrape_failed', `unexpected dataset item: ${String(e).slice(0, 200)}`)
+    throw new ProcessFailure('scrape_failed', `unexpected dataset item: ${String(e).slice(0, 200)}`)
   }
 }
 
 /** A Facebook Page video, read with the Page's own token. */
 export async function graphPageVideo(accountId: SocialAccountId, pageId: string, platformPostId: string): Promise<ScrapedPost> {
   const video = await metaPageVideoSource(await publishToken(accountId), pageId, platformPostId)
-  if (!video) throw new ConversionFailure('not_a_video', 'Graph returned no video source')
+  if (!video) throw new ProcessFailure('post_unavailable', 'Graph returned no video source')
   return {
     kind: 'video',
     durationMs: seconds(video.lengthSeconds),

@@ -1,14 +1,14 @@
 // Video-to-carousel conversions (docs/design/video-to-carousel.md): the operations behind every client, and the
 // row writes the CONVERT Workflow makes. functions.ts and the asset route are thin adapters.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { blockReason, type BlockReason, type ConversionError, type ConversionStatus } from '#/lib/carousel'
+import { blockReason, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
-import type { Platform, SocialAccountId } from '#/server/social/types'
+import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
@@ -135,6 +135,7 @@ const VIEW = {
   createdAt: videoConversion.createdAt,
   updatedAt: videoConversion.updatedAt,
   finishedAt: videoConversion.finishedAt,
+  postStatus: post.processStatus,
   post: POST_FIELDS,
 }
 
@@ -147,7 +148,24 @@ const conversionViews = <Extra extends object = object>(extra?: Extra) =>
     .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
     .$dynamic()
 
-const toView = <Row extends { post: PostRow }>(row: Row) => ({ ...row, post: toPost(row.post) })
+/** While a conversion waits, clients see its post's stage: the same statuses whoever started the processing. */
+const STAGE: Record<PostProcessStatus, ConversionStatus> = {
+  queued: 'queued',
+  scraping: 'downloading',
+  downloading: 'downloading',
+  transcribing: 'transcribing',
+  storyboarding: 'storyboarding',
+  ready: 'storyboarding',
+  failed: 'queued',
+}
+
+const toView = <Row extends { status: StoredStatus; postStatus: PostProcessStatus | null; post: PostRow }>({ postStatus, ...row }: Row) => ({
+  ...row,
+  status: row.status === 'queued' && postStatus ? STAGE[postStatus] : row.status,
+  post: toPost(row.post),
+})
+
+type StoredStatus = (typeof videoConversion.$inferSelect)['status']
 
 export const listConversionsInput = z.object({
   brandId: z.string().min(1).optional(),
@@ -310,15 +328,14 @@ const startWorkflow = (conversionId: string, attempt: number) => startOnce(env.C
 export const deleteConversionInput = z.object({ conversionId: z.string().min(1) })
 
 /**
- * Deletes a conversion, and the post's downloaded files when no other conversion uses them. Idempotent:
+ * Deletes a conversion with its carousels and photos. The post's files stay: the post, the hub, owns them. Idempotent:
  * a conversion that is already gone, or was never the actor's, returns ok without a trace of whether it existed.
  */
 export async function deleteConversion(actor: Actor, input: z.infer<typeof deleteConversionInput>): Promise<{ ok: true }> {
   const row = await db
-    .select({ id: videoConversion.id, brandId: videoConversion.brandId, postId: videoConversion.postId, attempt: videoConversion.attempt })
+    .select({ id: videoConversion.id, brandId: videoConversion.brandId, attempt: videoConversion.attempt })
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .innerJoin(post, eq(post.id, videoConversion.postId))
     .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
     .get()
   if (!row) return { ok: true }
@@ -329,18 +346,6 @@ export async function deleteConversion(actor: Actor, input: z.infer<typeof delet
   for (const id of carousels) await deleteAll(carouselPrefix(row.brandId, id))
   await deleteAll(photosPrefix(row.brandId, row.id))
   await db.delete(videoConversion).where(eq(videoConversion.id, row.id))
-
-  const others = await db.select({ id: videoConversion.id }).from(videoConversion).where(eq(videoConversion.postId, row.postId)).get()
-  if (others) return { ok: true }
-  const assets = await db.select({ key: postAsset.r2Key }).from(postAsset).where(eq(postAsset.postId, row.postId))
-  const sheets = await db
-    .select({ key: storyboardSheet.r2Key })
-    .from(storyboardSheet)
-    .innerJoin(postAsset, eq(postAsset.id, storyboardSheet.assetId))
-    .where(eq(postAsset.postId, row.postId))
-  const keys = [...assets, ...sheets].map((a) => a.key)
-  if (keys.length) await env.MEDIA.delete(keys)
-  await db.delete(postAsset).where(eq(postAsset.postId, row.postId))
   return { ok: true }
 }
 
@@ -377,66 +382,26 @@ export async function conversionAssetKey(actor: Actor, input: z.infer<typeof get
 
 // Row writes for the Workflow.
 
-export type ConversionForRun = {
-  id: string
-  attempt: number
-  postId: string
-  accountId: SocialAccountId
-  platform: Platform
-  /** TikTok union_id, Instagram account id, Facebook Page id. */
-  platformAccountId: string
-  platformPostId: string
-  permalink: string
-  mediaType: (typeof post.$inferSelect)['mediaType']
-  durationMs: number | null
-}
+export type ConversionForRun = { id: string; attempt: number; postId: string }
 
 /** The conversion as the Workflow needs it, or null when this attempt is stale or already finished. */
 export async function conversionForRun(conversionId: string, attempt: number): Promise<ConversionForRun | null> {
   const row = await db
-    .select({
-      id: videoConversion.id,
-      attempt: videoConversion.attempt,
-      status: videoConversion.status,
-      postId: post.id,
-      accountId: socialAccount.id,
-      platform: socialAccount.platform,
-      platformAccountId: socialAccount.platformAccountId,
-      platformPostId: post.platformPostId,
-      permalink: post.permalink,
-      mediaType: post.mediaType,
-      durationMs: post.durationMs,
-    })
+    .select({ id: videoConversion.id, attempt: videoConversion.attempt, postId: videoConversion.postId })
     .from(videoConversion)
-    .innerJoin(post, eq(post.id, videoConversion.postId))
-    .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
-    .where(and(eq(videoConversion.id, conversionId), eq(videoConversion.attempt, attempt)))
+    .where(and(eq(videoConversion.id, conversionId), eq(videoConversion.attempt, attempt), eq(videoConversion.status, 'queued')))
     .get()
-  if (!row || row.status === 'ready' || row.status === 'failed') return null
-  const { status: _, ...run } = row
-  return { ...run, accountId: run.accountId as SocialAccountId }
+  return row ?? null
 }
 
-/** Moves this attempt forward. Never touches a finished conversion or a newer attempt. */
+/** Ends this attempt. Never touches a finished conversion or a newer attempt. */
 export async function updateConversion(
   conversionId: string,
   attempt: number,
-  patch:
-    | { status: 'downloading' | 'transcribing' | 'storyboarding' }
-    | { scrapeRunId: string; scrapeCostUsd?: number | null }
-    | { status: 'ready' }
-    | { status: 'failed'; errorCode: ConversionError; errorDetail: string | null },
+  patch: { status: 'ready' } | { status: 'failed'; errorCode: ConversionError; errorDetail: string | null },
 ) {
-  const finished = 'status' in patch && (patch.status === 'ready' || patch.status === 'failed')
   await db
     .update(videoConversion)
-    .set({ ...patch, ...(finished ? { finishedAt: new Date() } : {}) })
-    .where(
-      and(
-        eq(videoConversion.id, conversionId),
-        eq(videoConversion.attempt, attempt),
-        ne(videoConversion.status, 'ready'),
-        ne(videoConversion.status, 'failed'),
-      ),
-    )
+    .set({ ...patch, finishedAt: new Date() })
+    .where(and(eq(videoConversion.id, conversionId), eq(videoConversion.attempt, attempt), eq(videoConversion.status, 'queued')))
 }

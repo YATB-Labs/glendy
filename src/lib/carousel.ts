@@ -1,8 +1,10 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md.
-import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, CONVERSION_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES } from '#/server/db/schema'
+import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES } from '#/server/db/schema'
 
-export type ConversionStatus = (typeof CONVERSION_STATUSES)[number]
+/** A conversion as clients see it: its own queued, ready or failed, with the post's stage while it waits. */
+export type ConversionStatus = 'queued' | 'downloading' | 'transcribing' | 'storyboarding' | 'ready' | 'failed'
+export type PostProcessStatus = (typeof POST_PROCESS_STATUSES)[number]
 export type CarouselStatus = (typeof CAROUSEL_STATUSES)[number]
 export type PhotoEditStatus = (typeof PHOTO_EDIT_STATUSES)[number]
 export type ExportStatus = (typeof CAROUSEL_EXPORT_STATUSES)[number]
@@ -28,9 +30,9 @@ export function blockReason(mediaType: PostMediaType | null, durationMs: number 
   return durationMs !== null && durationMs > MAX_VIDEO_MS ? 'too_long' : null
 }
 
-export const CONVERSION_ERRORS = [
+/** Why processing a post failed: the scrape, a download, or the video's analysis. */
+export const POST_ERRORS = [
   'post_unavailable',
-  'not_a_video',
   'too_long',
   'too_large',
   'scrape_failed',
@@ -39,6 +41,10 @@ export const CONVERSION_ERRORS = [
   'storyboard_failed',
   'unknown',
 ] as const
+export type PostError = (typeof POST_ERRORS)[number]
+
+/** Why a conversion failed: its post's processing failed, or the post is not a video. */
+export const CONVERSION_ERRORS = [...POST_ERRORS, 'not_a_video'] as const
 export type ConversionError = (typeof CONVERSION_ERRORS)[number]
 
 /** Why a carousel draft failed (docs/design/carousel-editor.md, "States and failures"). */

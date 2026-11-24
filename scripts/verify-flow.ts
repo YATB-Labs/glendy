@@ -805,8 +805,8 @@ async function main() {
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
     await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
     const [converted] = d1Rows(
-      `select c.status, c.scrape_run_id as runId, c.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size,
-       a.duration_ms as durationMs from video_conversion c
+      `select c.status, p.process_status as postStatus, p.scrape_run_id as runId, p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key,
+       a.size_bytes as size, a.duration_ms as durationMs from video_conversion c join post p on p.id = c.post_id
        join post_asset a on a.post_id = c.post_id and a.role = 'video' where c.id = '${conversionId}'`,
     )
     const videoBytes = LIVE_APIFY_URL ? Number(converted?.size) : statSync('scripts/fixtures/talking.mp4').size
@@ -816,9 +816,9 @@ async function main() {
       ok(`Apify run ${String(converted?.runId)} cost usageTotalUsd ${String(converted?.cost)}`)
     }
     expectEqual(
-      'D1 holds the ready conversion and a video asset the size of the downloaded file',
-      `${converted?.status} ${converted?.size}`,
-      `ready ${videoBytes}`,
+      'D1 holds the ready conversion, its post processed, and a video asset under the post the size of the downloaded file',
+      `${converted?.status} ${converted?.postStatus} ${String(converted?.key).startsWith('posts/')} ${converted?.size}`,
+      `ready ready true ${videoBytes}`,
     )
     expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
     const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`

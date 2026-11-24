@@ -91,13 +91,16 @@ Videos from your connected accounts.                 │  phone     │
 UI (server fns) ─┐
 MCP tool ────────┼─► operations (src/server/carousel/conversions.ts) ─► D1
 agent ───────────┘           │
-                             └─► CONVERT Workflow ─► Apify / Graph ─► R2 (source/)
-                                        │                 ffmpeg container ─► audio ─► Workers AI Whisper ─► D1
-                                        │                 ffmpeg container ─► storyboard sheets ─► R2 + D1
-                                        └─► conversion.status in D1 (polled by every client)
+                             └─► CONVERT Workflow ─► processPost ─► PROCESS Workflow (once per post)
+                                        │                                ├─► Apify / Graph ─► R2 (posts/{id}/source/)
+                                        │                                ├─► ffmpeg container ─► audio ─► Workers AI Whisper ─► D1
+                                        │                                ├─► ffmpeg container ─► storyboard sheets ─► R2 + D1
+                                        │                                └─► post.process_status in D1
+                                        └─► waits on post.process_status, checks it's a video, writes the first carousel
 ```
 
 - `src/lib/carousel.ts`: the shared vocabulary (statuses, error codes, block reasons) the UI imports.
+- `src/server/posts/`: `process.ts` (`processPost` and the post's row writes), `workflow.ts` (`PostWorkflow`).
 - `src/server/carousel/`: `conversions.ts` (operations), `workflow.ts` (`ConversionWorkflow`), `scrape.ts` (per-platform source fetchers), `apify.ts` (the Apify client), `media.ts` (ffmpeg container calls and Whisper), `processor.ts` (the container's Durable Object), `functions.ts` (server functions), plus `/api/conversions/$conversionId/assets/$assetId` for bytes.
 - Nothing in `publish/` or `onboarding` changes.
 
@@ -106,7 +109,9 @@ agent ───────────┘           │
 Two levels, because the work has two owners:
 
 - **What a post is** belongs to the platform post, on the hub, like `post` and its cover. Downloaded media, the transcript and the storyboard depend only on the post's bytes. They are the same for every brand and every retry, so they hang off `post` and are computed once.
-- **What a brand asked for** belongs to the brand: the conversion (and in Phase 2 its carousels). It carries status, errors, cost and ownership.
+- **What a brand asked for** belongs to the brand: the conversion (and in Phase 2 its carousels). It is a spoke of the post: it carries its own outcome and ownership, and reads progress from the post.
+
+Processing is on the post too: `process_status` (`queued → scraping → downloading → transcribing → storyboarding → ready`, or `failed`; null until something asks), `process_attempt`, `process_error_code` (a `PostError`), `process_error_detail`, `scrape_run_id`, `scrape_cost_usd` and `processed_at`. A carousel or image post stops after `downloading`: one `image` asset per slide. Every spoke (a conversion, an inspiration carousel on a style) calls `processPost(postId)`, which starts the run or joins it, and gives a failed post a new attempt.
 
 ```
 post (hub, existing) 1──* post_asset 1──? video_transcript
@@ -171,12 +176,10 @@ Primary key `(asset_id, sheet)`. Frames get no rows: frame `i` of a sheet is at 
 | `brand_id` | text fk `brand` cascade | Ownership: every read and write checks `brand.owner_user_id` |
 | `post_id` | text fk `post` cascade | |
 | `created_by_user_id` | text fk `user` | |
-| `status` | text fk `conversion_status` | See the state machine |
+| `status` | text fk `conversion_status` | `queued`, `ready` or `failed`. See the state machine |
 | `attempt` | int | Starts at 1. The Workflow instance id is `${id}-${attempt}` |
-| `error_code` | text null | A `ConversionError` |
+| `error_code` | text null | A `ConversionError`: the post's `PostError`, or `not_a_video` |
 | `error_detail` | text null | Provider message for support. Never shown as copy |
-| `scrape_run_id` | text null | The Apify run, for support and cost |
-| `scrape_cost_usd` | real null | Apify's `usageTotalUsd`. Null when the assets already existed |
 | `created_at`, `updated_at`, `finished_at` | ms | |
 
 Unique `(brand_id, post_id)`. Index `(brand_id, created_at)`.
@@ -184,22 +187,22 @@ Unique `(brand_id, post_id)`. Index `(brand_id, created_at)`.
 ### State machine
 
 ```
-queued ─► downloading ─► transcribing ─► storyboarding ─► ready
-   └──────────┴──────────────┴───────────────┴──────────► failed ─(convertPost)─► queued (attempt + 1)
+queued ─(post ready and a video)─► ready
+   └──(post failed, or not a video)─► failed ─(convertPost)─► queued (attempt + 1)
 ```
 
-- `queued` to `storyboarding` are the stage names the UI shows. `ready` and `failed` are final.
-- Only the Workflow moves a conversion forward, and only from a non-final status, with `WHERE status IN (...) AND attempt = ?`. A stale instance from an older attempt can't overwrite a newer one.
+- Stored, a conversion is `queued`, `ready` or `failed`. While it is `queued`, `ConversionView.status` shows the post's stage: `scraping` and `downloading` as `downloading`, then `transcribing` and `storyboarding` (a ready post whose conversion hasn't caught up shows `storyboarding`). Clients see the same statuses as before the post hub.
+- Only the Workflow ends a conversion, and only a queued one, with `WHERE status = 'queued' AND attempt = ?`. A stale instance from an older attempt can't overwrite a newer one. The post's run is guarded the same way by `process_attempt`.
 - Retry is one conditional `UPDATE ... SET status = 'queued', attempt = attempt + 1, error_code = NULL WHERE id = ? AND status = 'failed'`. Two concurrent retries produce one new attempt.
 
-Enumerations (`asset_role`, `conversion_status`) are lookup tables, per the README's rule that adding a value must be an `INSERT`, never a table rebuild. Error codes are free text typed in TypeScript, like `publish_job.error_code`.
+Enumerations (`asset_role`, `post_process_status`, `conversion_status`) are lookup tables, per the README's rule that adding a value must be an `INSERT`, never a table rebuild. Error codes are free text typed in TypeScript, like `publish_job.error_code`.
 
 ### Idempotency and dedupe
 
 - **Converting the same post twice** returns the brand's existing conversion: in progress, ready, or retried if it failed. The unique `(brand_id, post_id)` makes a double submit insert one row; the loser reads the winner's.
-- **Downloading once:** each Workflow stage first checks for its output (`post_asset` video row, `video_transcript` row, all `storyboard_sheet` rows) and skips if present. A second brand converting a shared account's post, or a retry after a storyboard failure, reuses everything already done.
+- **Processing once:** a post is processed once for everyone. `processPost` leaves a ready post alone, and each stage of a run first checks for its output (`post_asset` video row, `video_transcript` row, all `storyboard_sheet` rows) and skips if present. A second brand converting the post, a style linking it, or a retry after a storyboard failure reuses everything already done. A carousel is scraped again on a retry; slides already downloaded are kept.
 - **Converging writes:** R2 keys are deterministic and rows are upserts on their unique keys. Two Workflows racing on the same post write the same bytes to the same keys and end in the same state.
-- **Starting the Workflow:** the instance id is `${conversionId}-${attempt}`, so a retried `convertPost` call finds the running instance ("already exists") instead of starting a second one, as `createPublishJob` does.
+- **Starting the Workflows:** the instance ids are `${conversionId}-${attempt}` and `${postId}-${process_attempt}`, so a retried `convertPost` call finds the running instance ("already exists") instead of starting a second one, as `createPublishJob` does.
 
 ### Phase 2 tables
 
@@ -208,44 +211,58 @@ Enumerations (`asset_role`, `conversion_status`) are lookup tables, per the READ
 ### Deletion
 
 - `deleteConversion` deletes the conversion row (and in Phase 2 its carousels, by cascade) and their brand-scoped R2 prefix. It is idempotent: deleting a missing conversion returns `ok`.
-- Then, if no other conversion references the post, it deletes the post's `post_asset` rows (cascading to transcript and sheets) and the post's `source/` and `derived/` R2 prefixes. Bytes a creator asked Glendy to download leave when they delete the last conversion.
-- A brand deleted from D1 cascades its conversions. Hub media of a disconnected account stays with its posts, which is the existing open decision 1 in `docs/design/connected-accounts.md`; the hub purge, when it comes, takes the `accounts/{id}/` prefix and with it everything here.
-- One race is tolerated: brand A deletes the last conversion while brand B starts converting the same post. B's next stage fails reading R2, and B's retry downloads again.
+- The post's files, transcript and storyboard stay: the post owns them, and the next spoke that uses it needs no new scrape.
+- A brand deleted from D1 cascades its conversions. Hub media stays with its post; a purge, when it comes, takes the `posts/{id}/` prefix.
 
 ## R2 layout (`MEDIA` bucket)
 
 ```
 accounts/{accountId}/posts/{postId}/cover                                   existing
-accounts/{accountId}/posts/{postId}/source/{ordinal}-{role}.{ext}           post_asset
-accounts/{accountId}/posts/{postId}/derived/{assetId}/storyboard/{sheet}.jpg storyboard_sheet
+posts/{postId}/source/{ordinal}-{role}.{ext}                               post_asset
+posts/{postId}/derived/{assetId}/storyboard/{sheet}.jpg                     storyboard_sheet
 brands/{brandId}/conversions/{conversionId}/photos/{photoId}.jpg            Phase 2 slide photos
 brands/{brandId}/carousels/{carouselId}/exports/…                           Phase 2 exports
 ```
 
-- Hub data sits under the account prefix, next to covers, so purging an account is one prefix delete.
+- Hub data sits under the post, which may have no account, so purging a post is one prefix delete.
 - Brand data sits under the brand prefix, so deleting a brand or carousel is one prefix delete.
 - Extracted audio is never stored. It goes from the container straight to Whisper inside one step.
 - Bytes reach the browser only through `/api/conversions/$conversionId/assets/$assetId`, which checks ownership through an operation, the way the cover route does.
 
-## Workflow (`CONVERT`, `ConversionWorkflow`)
+## Workflows
 
-Same shape as `PublishWorkflow`: one step per external call, status saved on the row between stages, `NonRetryableError` for definite failures, a `finished` step that records the error.
+### `CONVERT`, `ConversionWorkflow`
+
+| Step | Does |
+| --- | --- |
+| `load` | Reads the conversion. Stops if the attempt is stale or final |
+| `process` | `processPost(postId)`: starts or joins the post's run |
+| `post:{n}` + `step.sleep('10 seconds')` | Reads the post's progress until it is `ready` or `failed`; up to 360 polls (an hour) |
+| `find-video` | A ready post must be a video with a video asset, else `not_a_video` |
+| `ready` / `finished` | Final status, `finished_at`; a failed post's code and detail are copied |
+| `carousel` | Starts the first carousel |
+
+### `PROCESS`, `PostWorkflow`
+
+Same shape as `PublishWorkflow`: one step per external call, status saved on the post between stages, known failures returned as data, a `finished` step that records the error.
 
 | Step | Does | Retries |
 | --- | --- | --- |
-| `load` | Reads the conversion, post and account. Stops if the attempt is stale or final | none |
-| `status:downloading` | Moves the row | |
-| `scrape:start` | Skipped when the video asset exists. Facebook: Graph `/{video-id}?fields=source,length` answers at once. TikTok and Instagram: starts an Apify run, saves `scrape_run_id` | 3, exponential |
+| `load` | Reads the post and, when it has one, its account. Stops if the attempt is stale or final | none |
+| `find-video` | A video already downloaded skips the scrape | |
+| `status:scraping` | Moves the post | |
+| `scrape:start` | Facebook: Graph `/{video-id}?fields=source,length` answers at once. Instagram with a connected author: Instagram's own API first. Otherwise starts an Apify run on the permalink, saves `scrape_run_id` | 3, exponential |
 | `scrape:poll:{n}` + `step.sleep('10 seconds')` | `GET /v2/actor-runs/{id}` until `SUCCEEDED`; up to 12 polls | Apify 502/503/504 HTML is transient |
-| `scrape:result` | Pages the dataset, parses the item with zod into `ScrapedPost`, saves `scrape_cost_usd`. A slideshow or carousel ends with `not_a_video` | 3 |
-| `download:{role}:{ordinal}` | Streams each URL into R2 at once (signed CDN URLs expire), upserts `post_asset`. A video that gets a 403, 404 or 410, or runs out of retries, gets a fresh scrape of that one post: up to 3, after waits of 30, 60 and 120 s, then `download_failed` | 3 |
-| `status:transcribing` | | |
+| `scrape:result` | Pages the dataset, parses the item with zod into `ScrapedPost`, saves `scrape_cost_usd` | 3 |
+| `scrape:{round}:kind` | Saves `media_type` from what was scraped | |
+| `download:{role}:{ordinal}` | Streams each URL into R2 at once (signed CDN URLs expire), upserts `post_asset`. A video or slide that gets a 403, 404 or 410, or runs out of retries, gets a fresh scrape of that one post: up to 3, after waits of 30, 60 and 120 s, then `download_failed`. A carousel or image is `ready` here | 3 |
 | `probe` | ffprobe in the container: the exact length (saved on the asset) and whether there is sound. Over 30 minutes ends `too_long` | 3 |
+| `status:transcribing` | | |
 | `transcribe:{chunk}` | The container cuts 60 s of mono 16 kHz audio at `60 × chunk` s, then Whisper transcribes it; timestamps shifted by the chunk start. A video without sound skips this | 3 |
 | `transcript` | Once every chunk is done, writes the video's one `video_transcript` row: the text, an `srt` file numbered across the whole video, and the segments | |
 | `status:storyboarding` | | |
 | `storyboard:{sheet}` | The container draws the sheet from `16 × sheet` s in one ffmpeg pass; the Workflow stores the JPEG in R2 and inserts the sheet row | 3 |
-| `ready` / `finished` | Final status, `finished_at`, error code | |
+| `ready` / `finished` | Final status, `processed_at`, error code | |
 
 Workflows keep each step's return value, so a resumed instance never repeats a finished download or transcription. Step outputs are ids and keys only, well under the 1 MiB step limit.
 
@@ -279,7 +296,7 @@ All video work runs in **ffmpeg on Cloudflare Containers**. Thomas chose this ov
   - `POST /audio`: a slice of mono 16 kHz M4A for Whisper.
   - `POST /storyboard`: one 4×4 sheet in a single ffmpeg pass, `fps=1,scale,drawtext,tile=4x4`. Each frame has its time burned in, and cells past the end stay black.
 - `src/server/carousel/processor.ts`: `MediaProcessor`, the Durable Object that runs the container (`standard-1`: ½ vCPU, 4 GiB, 8 GB disk; up to 10 instances). There is one instance per source video, so the video downloads into the container once and its audio chunks and sheets reuse it.
-- **R2 access without credentials.** The container has no internet. Its only outbound route is `http://r2.internal/<key>`, which the Worker answers from the `MEDIA` binding, read-only and only for `accounts/*/posts/*/source/*` keys. Results come back in the HTTP response, and the Workflow writes them to R2 and D1.
+- **R2 access without credentials.** The container has no internet. Its only outbound route is `http://r2.internal/<key>`, which the Worker answers from the `MEDIA` binding, read-only and only for `posts/*/source/*` keys. Results come back in the HTTP response, and the Workflow writes them to R2 and D1.
 - **Limits:** 30 minutes and 1 GB per video (`MAX_VIDEO_MINUTES`, `MAX_VIDEO_GB` in `src/lib/carousel.ts`). That is 30 transcription chunks and 113 sheets at most.
 - **Local dev** builds the image with Docker. On Apple Silicon it builds for `linux/amd64` under emulation, so the first `vite dev` takes several minutes; later runs reuse the cached layers. Whisper still runs on Workers AI through the `AI` binding (`remote: true`).
 

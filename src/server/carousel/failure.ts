@@ -1,9 +1,9 @@
-import type { ConversionError } from '#/lib/carousel'
+import type { PostError } from '#/lib/carousel'
 
-/** A failure with a known cause. The Workflow ends the conversion with `code` instead of retrying. */
-export class ConversionFailure extends Error {
+/** A failure with a known cause. The PROCESS Workflow ends the post's processing with `code` instead of retrying. */
+export class ProcessFailure extends Error {
   constructor(
-    readonly code: ConversionError,
+    readonly code: PostError,
     readonly detail: string | null = null,
   ) {
     super(code)
