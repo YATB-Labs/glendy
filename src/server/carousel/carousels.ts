@@ -438,7 +438,7 @@ export const generateCarouselInput = z.union([
     aspect: Aspect.optional(),
     /** The client's id for this request, which becomes the carousel's id: a retry returns the same carousel. */
     requestId: z.uuid().optional(),
-    /** One of the brand's carousel styles, frozen into the carousel. Null or absent is Glendy's call. */
+    /** One of the brand's carousel styles, frozen into the carousel. Null or absent is no style. */
     styleId: z.string().min(1).nullable().optional(),
   }),
   /** Retries a failed draft under a new attempt. */

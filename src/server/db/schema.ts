@@ -556,7 +556,7 @@ export const videoConversion = sqliteTable(
     errorCode: text('error_code').$type<ConversionError>(),
     // The provider's message, for support. Never shown as copy.
     errorDetail: text('error_detail'),
-    // The carousel style the first draft is written in. Null is "Glendy's call", and what a deleted style leaves.
+    // The carousel style the first draft is written in. Null is no style (None), and what a deleted style leaves.
     styleId: text('style_id').references(() => carouselStyle.id, { onDelete: 'set null' }),
     finishedAt: ms('finished_at'),
     ...timestamps,

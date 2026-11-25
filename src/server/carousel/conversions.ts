@@ -286,7 +286,7 @@ export async function getConversion(
 export const convertPostInput = z.object({
   brandId: z.string().min(1).optional(),
   postId: z.string().min(1),
-  /** One of the brand's carousel styles for the first draft. Null or absent is Glendy's call. */
+  /** One of the brand's carousel styles for the first draft. Null or absent is no style. */
   styleId: z.string().min(1).nullable().optional(),
 })
 

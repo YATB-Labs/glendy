@@ -23,7 +23,7 @@ const segments = [0, 1, 2, 3].map((i) => ({ startMs: i * 2000, endMs: i * 2000 +
 describe('writeDraft', () => {
   it('sends the bare prompt, the model and the sheets, and returns the checked draft', async () => {
     const draft = await writeDraft({ segments, sheets: [sheet, sheet], durationMs: 8000 })
-    expect(await recorded()).toEqual([{ provider: 'anthropic', model: DRAFT_MODEL, prompt: DRAFT_PROMPT, images: 2, structured: true }])
+    expect(await recorded()).toEqual([{ provider: 'anthropic', model: DRAFT_MODEL, prompt: DRAFT_PROMPT, images: 2, structured: true, style: null }])
     expect(DRAFT_PROMPT).toMatch(/^Convert this video into a carousel\./)
     expect(draft.slides.map((s) => s.timeMs)).toEqual([0, 6000])
     expect(draft.slides[0].texts).toHaveLength(2)
