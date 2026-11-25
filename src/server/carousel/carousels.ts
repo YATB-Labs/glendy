@@ -438,7 +438,7 @@ export const generateCarouselInput = z.union([
     aspect: Aspect.optional(),
     /** The client's id for this request, which becomes the carousel's id: a retry returns the same carousel. */
     requestId: z.uuid().optional(),
-    /** One of the brand's carousel styles, frozen into the carousel. Null or absent is no style. */
+    /** One of the brand's carousel styles, frozen into the carousel. Absent is the conversion's style; null is none. */
     styleId: z.string().min(1).nullable().optional(),
   }),
   /** Retries a failed draft under a new attempt. */
@@ -468,15 +468,16 @@ export async function generateCarousel(
       .where(and(eq(carousel.id, id), eq(carousel.status, 'failed')))
   } else {
     const conversion = await db
-      .select({ brandId: videoConversion.brandId, status: videoConversion.status })
+      .select({ brandId: videoConversion.brandId, status: videoConversion.status, styleId: videoConversion.styleId })
       .from(videoConversion)
       .innerJoin(brand, eq(brand.id, videoConversion.brandId))
       .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
       .get()
     if (!conversion) return { ok: false, error: 'not_found' }
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
-    if (input.styleId) {
-      style = await styleSnapshot(conversion.brandId, input.styleId)
+    const styleId = input.styleId === undefined ? conversion.styleId : input.styleId
+    if (styleId) {
+      style = await styleSnapshot(conversion.brandId, styleId)
       if (!style) return { ok: false, error: 'style_not_found' }
     }
     id = input.requestId ?? crypto.randomUUID()
@@ -516,11 +517,11 @@ export async function startFirstCarousel(conversionId: string) {
   if (first?.status === 'generating') return startCarouselWorkflow({ carouselId: first.id, attempt: first.attempt })
   if (first) return
   const conversion = await db
-    .select({ userId: videoConversion.createdByUserId, styleId: videoConversion.styleId })
+    .select({ userId: videoConversion.createdByUserId })
     .from(videoConversion)
     .where(eq(videoConversion.id, conversionId))
     .get()
-  if (conversion) await generateCarousel({ userId: conversion.userId }, { conversionId, styleId: conversion.styleId })
+  if (conversion) await generateCarousel({ userId: conversion.userId }, { conversionId })
 }
 
 export const captureFrameInput = z.object({

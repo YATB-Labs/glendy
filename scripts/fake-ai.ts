@@ -14,7 +14,8 @@ export const FAKE_AI_PORT = 3104
 const origin = `http://localhost:${FAKE_AI_PORT}`
 
 export type FakeAiRequest =
-  | { provider: 'anthropic'; model: string; prompt: string; images: number; structured: boolean; style: string | null }
+  /** `style` is the style text part; `styleImages` counts the images after it, the style's references. */
+  | { provider: 'anthropic'; model: string; prompt: string; images: number; structured: boolean; style: string | null; styleImages: number }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
 
 type Line = { startMs: number; endMs: number; text: string }
@@ -89,8 +90,11 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const info = texts.find((t) => t.startsWith('The video is '))
         const transcript = info?.split('\n\nTranscript:\n')[1] ?? ''
         const durationMs = Number(info?.match(/^The video is (\d+) ms/)?.[1] ?? 1000)
-        const style = texts.find((t) => t.startsWith("The creator's style")) ?? null
-        requests.push({ provider: 'anthropic', model: body.model, prompt, images: content.filter((b) => b.type === 'image').length, structured: body.output_config?.format?.type === 'json_schema', style })
+        const styleAt = content.findIndex((b) => b.type === 'text' && b.text?.startsWith("The creator's style"))
+        const style = styleAt < 0 ? null : (content[styleAt].text ?? '')
+        const styleImages = styleAt < 0 ? 0 : content.slice(styleAt).filter((b) => b.type === 'image').length
+        const images = content.filter((b) => b.type === 'image').length
+        requests.push({ provider: 'anthropic', model: body.model, prompt, images, structured: body.output_config?.format?.type === 'json_schema', style, styleImages })
         const lines: Line[] = transcript.startsWith('[') ? JSON.parse(transcript) : []
         // TanStack AI asks for the draft as a streamed message whose text is the JSON.
         const id = `msg_fake_${requests.length}`

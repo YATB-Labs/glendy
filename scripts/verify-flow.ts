@@ -138,6 +138,14 @@ async function sampleVideo(page: Page) {
 }
 
 /** A 1080x1350 PNG drawn in the page. */
+/** The style part of the fake AI's latest draft request: whether it holds the marker in its guidance tags, and its reference image count. */
+async function lastDraftStyle() {
+  const requests = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
+  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.structured).at(-1)
+  const guidance = draft?.style?.includes(`<style_guidance>\n${STYLE_MARKER}\n</style_guidance>`) ? 'guidance' : 'no guidance'
+  return `${guidance} + ${draft?.styleImages} image`
+}
+
 async function samplePng(page: Page) {
   const base64 = await page.evaluate(async () => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 })
@@ -846,6 +854,7 @@ async function main() {
     )
     await newStyle.getByLabel('Style name').fill('Verify voice')
     await newStyle.getByRole('textbox', { name: 'Instructions' }).fill(STYLE_MARKER)
+    await newStyle.getByLabel('Choose files').setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: png })
     await newStyle.getByRole('button', { name: 'Use this style' }).click()
     await newStyle.waitFor({ state: 'detached' })
     expectEqual('Use this style closes the dialog with the new style picked', await until('the new style to be picked', async () => ((await pickedLabel()) === 'Verify voice' ? true : null), 5_000), true)
@@ -868,11 +877,10 @@ async function main() {
     await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     ok('the page polls until the video is ready and its first carousel is written, then opens it')
     console.log('\nCarousel editor (on the draft, fake AI server)')
-    const drafts = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
     expectEqual(
-      "the first draft's request carries the picked style's instructions after the storyboard",
-      drafts.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.structured).at(-1)?.style?.includes(STYLE_MARKER),
-      true,
+      "the first draft's request carries the picked style's guidance and its reference image after the storyboard",
+      await lastDraftStyle(),
+      'guidance + 1 image',
     )
     const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
@@ -1061,6 +1069,15 @@ async function main() {
     }
     await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     ok('deleting the last carousel leaves the prepped video with Make slides and Delete')
+    await hydrated(page, 'main button')
+    await page.getByRole('button', { name: 'Make slides' }).click()
+    await page.waitForURL(editorUrl)
+    await page.locator('[data-canvas]').waitFor()
+    expectEqual("Make slides drafts again in the conversion's style, without asking for it", await lastDraftStyle(), "guidance + 1 image")
+    await page.getByRole('button', { name: 'Carousel menu' }).click()
+    await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+    await page.getByRole('button', { name: 'Yes, delete' }).click()
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()

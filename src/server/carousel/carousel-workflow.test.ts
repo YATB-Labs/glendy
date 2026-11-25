@@ -117,6 +117,24 @@ beforeEach(() => {
 })
 
 describe('generateCarousel and the CAROUSEL Workflow', () => {
+  it("drafts a new carousel in the conversion's style unless the request says null", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.');
+      INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
+        VALUES ('i1', 's1', 0, 'brands/b1/styles/s1/i1', 'a.png', 'image/png', 3, 1080, 1350);
+      UPDATE video_conversion SET style_id = 's1' WHERE id = 'vc1';
+    `)
+    bucket.set('brands/b1/styles/s1/i1', new Uint8Array([7, 8, 9]))
+    expect(await runWorkflow(await generated())).toEqual({ status: 'draft' })
+    const none = await generateCarousel(dana, { conversionId: 'vc1', styleId: null })
+    if (!none.ok) throw new Error(none.error)
+    expect(await runWorkflow(none.carousel.id)).toEqual({ status: 'draft' })
+    expect(fake.drafts.map((d) => d.style)).toEqual([
+      { title: 'Cozy explainer', instructions: 'Short sentences.', images: [{ bytes: new Uint8Array([7, 8, 9]), mimeType: 'image/png' }] },
+      null,
+    ])
+  })
+
   it('writes revision 1 from the transcript and sheets, with one photo per unique moment', async () => {
     const id = await generated()
     expect(rows(`SELECT status, attempt, revision FROM carousel`)).toEqual([{ status: 'generating', attempt: 1, revision: 0 }])
@@ -128,6 +146,7 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
         segments: [{ startMs: 0, endMs: 1200, text: 'Hi, I am Dana.', words: [] }],
         sheets: [{ jpeg: new Uint8Array([1, 2, 3]), startMs: 0, intervalMs: 1000, columns: 4, rows: 4 }],
         durationMs: 10_000,
+        style: null,
       },
     ])
     expect(fake.cuts).toEqual([[1234, 9967]])

@@ -262,9 +262,9 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 Built. The style travels from the convert click to the draft prompt like this:
 
 - `video_conversion.style_id` is the style chosen at convert time, or null for None. `convertPost` takes `styleId`, refuses a style of another brand with `style_not_found`, and sets it on insert and on the retry of a failed conversion. A conversion already in progress or ready keeps its style. Deleting the style sets it to null.
-- `carousel.style` is a **snapshot** (`StyleSnapshot`, built by `styleSnapshot(brandId, styleId)` in `styles.ts`): the title, the instructions and the R2 keys of the references. `generateCarousel` takes it when it inserts the carousel, and `startFirstCarousel` passes the conversion's style. Editing or deleting the style later never changes the carousel, and a retry reuses the stored snapshot.
+- `carousel.style` is a **snapshot** (`StyleSnapshot`, built by `styleSnapshot(brandId, styleId)` in `styles.ts`): the title, the instructions and the R2 keys of the references. `generateCarousel` takes it when it inserts the carousel. Its `styleId` defaults to the conversion's style, so the first draft and every later **Make slides** use it. An explicit `null` drafts with no style. Editing or deleting the style later never changes the carousel, and a retry reuses the stored snapshot.
 - The references are the style's uploaded images by ordinal, then every image slide of its ready inspiration carousels in link order, at most 20. The snapshot holds keys, not copies. The R2 prefix of a deleted style goes with it, so the draft step skips a key that is gone.
-- The `CAROUSEL` Workflow's draft step loads the reference bytes and `writeDraft` adds them to the request after the storyboard sheets, under a text part that gives the instructions as written and says they are style references, not content.
+- The `CAROUSEL` Workflow's draft step loads the reference bytes and `writeDraft` adds them to the request after the storyboard sheets, under a text part that gives the instructions as written inside `<style_guidance>` tags and says the images are style references, not content. No image model sees the references: slide photos are video frames, and Remove captions edits one photo with nothing else changed.
 
 Shortcuts, named in `analysis.ts` and `styles.ts`:
 

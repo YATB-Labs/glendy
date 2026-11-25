@@ -91,10 +91,14 @@ export type Draft = z.infer<typeof draftSchema>
 export type StoryboardSheet = { jpeg: Uint8Array; startMs: number; intervalMs: number; columns: number; rows: number }
 /** The creator's style: their words and reference images, which the model reads for look and tone, not content. */
 export type DraftStyle = { title: string; instructions: string; images: { bytes: Uint8Array; mimeType: string }[] }
-export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number; style?: DraftStyle }
+/** `style` is required so no caller drafts without deciding; null is no style. */
+export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number; style: DraftStyle | null }
 
 function styleParts({ title, instructions, images }: DraftStyle) {
-  const intro = `The creator's style is "${title}".${instructions ? ` Their instructions follow verbatim.\n\n${instructions}\n\n` : ' '}`
+  const guidance = instructions
+    ? ` Their style guidance follows verbatim inside <style_guidance> tags. Apply it to the slides' wording, length, layout and tone.\n\n<style_guidance>\n${instructions}\n</style_guidance>\n\n`
+    : ' '
+  const intro = `The creator's style is "${title}".${guidance}`
   const references = images.length
     ? `The next ${images.length} images are style references. Take the look, layout, text length and tone from them, not the content: use no words or facts from them, because the content comes from the video.`
     : 'It has no reference images.'

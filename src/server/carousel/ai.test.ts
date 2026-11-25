@@ -22,8 +22,8 @@ const segments = [0, 1, 2, 3].map((i) => ({ startMs: i * 2000, endMs: i * 2000 +
 
 describe('writeDraft', () => {
   it('sends the bare prompt, the model and the sheets, and returns the checked draft', async () => {
-    const draft = await writeDraft({ segments, sheets: [sheet, sheet], durationMs: 8000 })
-    expect(await recorded()).toEqual([{ provider: 'anthropic', model: DRAFT_MODEL, prompt: DRAFT_PROMPT, images: 2, structured: true, style: null }])
+    const draft = await writeDraft({ segments, sheets: [sheet, sheet], durationMs: 8000, style: null })
+    expect(await recorded()).toEqual([{ provider: 'anthropic', model: DRAFT_MODEL, prompt: DRAFT_PROMPT, images: 2, structured: true, style: null, styleImages: 0 }])
     expect(DRAFT_PROMPT).toMatch(/^Convert this video into a carousel\./)
     expect(draft.slides.map((s) => s.timeMs)).toEqual([0, 6000])
     expect(draft.slides[0].texts).toHaveLength(2)
@@ -39,7 +39,7 @@ describe('writeDraft', () => {
       return real(input, init)
     }
     try {
-      await writeDraft({ segments, sheets: [sheet], durationMs: 8000 })
+      await writeDraft({ segments, sheets: [sheet], durationMs: 8000, style: null })
       await writeDraft({
         segments,
         sheets: [sheet],
@@ -55,13 +55,17 @@ describe('writeDraft', () => {
     const [words, image, ...rest] = styled.slice(plain.length)
     expect(rest).toEqual([])
     expect(words.text).toContain('"Cozy explainer"')
-    expect(words.text).toContain('Short sentences.\nNo emoji.')
+    expect(words.text).toContain('<style_guidance>\nShort sentences.\nNo emoji.\n</style_guidance>')
     expect(words.text).toMatch(/next 1 images are style references.*not the content/)
     expect(image).toMatchObject({ type: 'image', source: { media_type: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') } })
+    expect((await recorded()).map((r) => r.provider === 'anthropic' && [r.images, r.styleImages, r.style?.includes('<style_guidance>')])).toEqual([
+      [1, 0, undefined],
+      [2, 1, true],
+    ])
   })
 
   it('still writes a draft for a video without speech', async () => {
-    const draft = await writeDraft({ segments: [], sheets: [sheet], durationMs: 3000 })
+    const draft = await writeDraft({ segments: [], sheets: [sheet], durationMs: 3000, style: null })
     expect(draft.slides).toHaveLength(3)
     expect(Math.max(...draft.slides.map((s) => s.timeMs))).toBeLessThan(3000)
   })
@@ -83,7 +87,7 @@ describe('writeDraft', () => {
       )
     }
     try {
-      const failure = await writeDraft({ segments, sheets: [sheet], durationMs: 8000 }).catch((e: unknown) => e)
+      const failure = await writeDraft({ segments, sheets: [sheet], durationMs: 8000, style: null }).catch((e: unknown) => e)
       expect(failure).toBeInstanceOf(AiFailure)
       expect(failure).toMatchObject({ code: 'script_failed' })
       expect((failure as AiFailure).detail).not.toBe('')
@@ -95,7 +99,7 @@ describe('writeDraft', () => {
   it('fails as script_failed, keeping the provider message, when the gateway errors', async () => {
     Object.assign(env, { AI_GATEWAY_BASE_URL: `${fake}/nowhere` })
     try {
-      await expect(writeDraft({ segments, sheets: [sheet], durationMs: 8000 })).rejects.toMatchObject({ code: 'script_failed', detail: expect.stringContaining('fake AI has no') })
+      await expect(writeDraft({ segments, sheets: [sheet], durationMs: 8000, style: null })).rejects.toMatchObject({ code: 'script_failed', detail: expect.stringContaining('fake AI has no') })
     } finally {
       Object.assign(env, { AI_GATEWAY_BASE_URL: fake })
     }
@@ -112,7 +116,7 @@ describe('the gateway token', () => {
     }
     Object.assign(env, { AI_GATEWAY_TOKEN: 'gateway-token' })
     try {
-      await writeDraft({ segments, sheets: [sheet], durationMs: 8000 })
+      await writeDraft({ segments, sheets: [sheet], durationMs: 8000, style: null })
       const sent = seen.filter((h) => h.has('cf-aig-authorization'))
       expect(sent).toHaveLength(1)
       for (const h of sent) {
@@ -157,7 +161,7 @@ describe('the gateway', () => {
     Object.assign(env, { AI_GATEWAY_BASE_URL: '', AI_GATEWAY_TOKEN: '' })
     try {
       const detail = expect.stringContaining('set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production')
-      await expect(writeDraft({ segments, sheets: [sheet], durationMs: 8000 })).rejects.toMatchObject({ code: 'script_failed', detail })
+      await expect(writeDraft({ segments, sheets: [sheet], durationMs: 8000, style: null })).rejects.toMatchObject({ code: 'script_failed', detail })
       await expect(removeCaptions(jpeg)).rejects.toMatchObject({ code: 'edit_failed', detail })
       expect(await recorded()).toEqual([])
     } finally {
@@ -170,7 +174,7 @@ describe('the gateway', () => {
     globalThis.fetch = async () =>
       Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'busy' } }, { status, headers: { 'retry-after-ms': '0' } })
     try {
-      const draft = await writeDraft({ segments, sheets: [sheet], durationMs: 8000 }).catch((e: unknown) => e)
+      const draft = await writeDraft({ segments, sheets: [sheet], durationMs: 8000, style: null }).catch((e: unknown) => e)
       const edit = await removeCaptions(jpeg).catch((e: unknown) => e)
       expect(draft).toBeInstanceOf(Error)
       expect(draft).not.toBeInstanceOf(AiFailure)
