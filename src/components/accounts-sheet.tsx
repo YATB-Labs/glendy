@@ -7,6 +7,7 @@ import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
 import { ADD, connectNotice, LABEL, MISSING_SCOPE, TONE, type ConnectReturn, type Notice } from './connect-card'
+import { useBackdropClose } from './sheet'
 import { Button, buttonClass } from './ui'
 import { siteConfig } from '#/lib/site'
 
@@ -34,6 +35,7 @@ export function AccountsStrip({ list, result }: { list: AccountList; result: Con
   // The OAuth callback lands here with ?platform=…; show its result where the user started.
   const [open, setOpen] = useState(result.platform !== undefined)
   const dialog = useRef<HTMLDialogElement>(null)
+  const backdropClose = useBackdropClose()
   const attention = list.accounts.filter((a) => a.health !== 'ok').length
 
   useEffect(() => {
@@ -70,7 +72,7 @@ export function AccountsStrip({ list, result }: { list: AccountList; result: Con
         ref={dialog}
         aria-labelledby="accounts-title"
         onClose={closed}
-        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+        {...backdropClose}
         className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-white p-0 shadow-xl backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-3xl"
       >
         {open && <Sheet list={list} result={result} onClose={() => dialog.current?.close()} />}

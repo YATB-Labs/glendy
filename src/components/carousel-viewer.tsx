@@ -1,6 +1,7 @@
 // A carousel shown in full: a side sheet on desktop, a bottom sheet on mobile. Any carousel with image slides can
 // open in it, whatever it came from.
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { Sheet, SheetHeader } from '#/components/sheet'
 
 export type ViewerCarousel = {
   title: string
@@ -13,7 +14,7 @@ export type ViewerCarousel = {
 }
 
 const MAX_DOTS = 10
-const reducedMotion =() => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function Chevron({ flip }: { flip?: boolean }) {
   return (
@@ -25,28 +26,14 @@ function Chevron({ flip }: { flip?: boolean }) {
 
 /** Opens while `carousel` is set; `onClose` runs on Escape, the close button, or a click outside. */
 export function CarouselViewer({ carousel, onClose }: { carousel: ViewerCarousel | null; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-
-  useEffect(() => {
-    const d = dialog.current
-    if (carousel && !d?.open) d?.showModal()
-    if (!carousel && d?.open) d.close()
-  }, [carousel])
-
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="carousel-viewer-title"
-      onClose={onClose}
-      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:left-auto sm:h-[calc(100dvh-1rem)] sm:max-h-none sm:max-w-md sm:rounded-3xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out max-sm:motion-safe:starting:open:translate-y-full sm:motion-safe:starting:open:translate-x-full"
-    >
-      {carousel && <Sheet carousel={carousel} onClose={() => dialog.current?.close()} />}
-    </dialog>
+    <Sheet open={carousel !== null} onClose={onClose} labelledBy="carousel-viewer-title">
+      {carousel && <Slides carousel={carousel} onClose={onClose} />}
+    </Sheet>
   )
 }
 
-function Sheet({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () => void }) {
+function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () => void }) {
   const pager = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(0)
   const count = carousel.slides.length
@@ -59,24 +46,12 @@ function Sheet({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =>
 
   return (
     <div
-      className="flex h-full max-h-[92dvh] flex-col overflow-y-auto outline-none sm:max-h-none"
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight') go(index + 1)
         else if (e.key === 'ArrowLeft') go(index - 1)
       }}
     >
-      <div aria-hidden className="mx-auto mt-2 h-1.5 w-10 flex-none rounded-full bg-zinc-200 sm:hidden" />
-      <div className="flex items-start justify-between gap-3 px-6 pt-4 sm:pt-6">
-        <div className="min-w-0">
-          {carousel.eyebrow && <p className="text-xs font-medium text-zinc-500">{carousel.eyebrow}</p>}
-          <h2 id="carousel-viewer-title" className="truncate text-lg font-semibold">
-            {carousel.title}
-          </h2>
-        </div>
-        <button type="button" aria-label="Close" onClick={onClose} className="size-11 flex-none rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
-          ×
-        </button>
-      </div>
+      <SheetHeader id="carousel-viewer-title" eyebrow={carousel.eyebrow} title={carousel.title} onClose={onClose} />
 
       <div className="relative mt-4 px-6">
         <div
