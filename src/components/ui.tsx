@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { siteConfig } from '#/lib/site'
 import { GlendyMark } from './glendy-mark'
 
@@ -50,6 +50,174 @@ export const SELECT = `${INPUT} select-chevron pr-10`
 export const TEXTAREA = `${CONTROL} rounded-3xl py-3`
 /** A soft raised panel. Callers add padding. */
 export const CARD = 'rounded-3xl border border-zinc-100 bg-white shadow-soft'
+
+export type PickerOption = { value: string; label: string; detail?: string; icon?: ReactNode; disabled?: boolean }
+
+const pickerIcon = (icon: ReactNode) => (
+  <span aria-hidden className="flex w-7 flex-none items-center justify-center">
+    {icon}
+  </span>
+)
+
+/**
+ * A select in the house style: options can carry an icon and a detail line, and an optional action ends the list (such
+ * as "New style…"). A select-only combobox per the WAI-ARIA APG: focus stays on the button, arrows move, Enter picks.
+ */
+export function Picker({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder = 'Pick one',
+  action,
+  disabled,
+}: {
+  label: string
+  value: string
+  options: PickerOption[]
+  onChange: (value: string) => void
+  placeholder?: string
+  action?: { label: string; icon?: ReactNode; onSelect: () => void }
+  disabled?: boolean
+}) {
+  const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [up, setUp] = useState(false)
+  const [active, setActive] = useState(0)
+  // The action is the row after the options.
+  const rows = options.length + (action ? 1 : 0)
+  const enabled = (i: number) => i === options.length || !options[i]?.disabled
+  const step = (from: number, dir: 1 | -1) => {
+    for (let i = from + dir; i >= 0 && i < rows; i += dir) if (enabled(i)) return i
+    return from
+  }
+  const selected = options.find((o) => o.value === value)
+
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [open, active, id])
+
+  function show() {
+    const box = button.current?.getBoundingClientRect()
+    // Open upward when the list would run off the bottom and there's more room above.
+    if (box) setUp(window.innerHeight - box.bottom < 320 && box.top > window.innerHeight - box.bottom)
+    const current = options.findIndex((o) => o.value === value)
+    setActive(current >= 0 ? current : step(-1, 1))
+    setOpen(true)
+  }
+
+  function choose(i: number) {
+    if (!enabled(i)) return
+    setOpen(false)
+    if (i === options.length) action?.onSelect()
+    else onChange(options[i].value)
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+    if (!open) {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      e.preventDefault()
+      return show()
+    }
+    if (e.key === 'Tab') return setOpen(false)
+    if (e.key === 'ArrowDown') setActive((a) => step(a, 1))
+    else if (e.key === 'ArrowUp') setActive((a) => step(a, -1))
+    else if (e.key === 'Home') setActive(step(-1, 1))
+    else if (e.key === 'End') setActive(step(rows, -1))
+    else if (e.key === 'Enter' || e.key === ' ') choose(active)
+    else if (e.key === 'Escape') {
+      // Stopped, so a dialog around the picker stays open.
+      e.stopPropagation()
+      setOpen(false)
+    } else return
+    e.preventDefault()
+  }
+
+  const row = (i: number) =>
+    `flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-3 py-1.5 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${i === active ? 'bg-zinc-100' : ''}`
+  return (
+    <div className="relative">
+      <span id={`${id}-label`} className="mb-1.5 block text-sm font-medium text-zinc-700">
+        {label}
+      </span>
+      <button
+        ref={button}
+        id={id}
+        type="button"
+        role="combobox"
+        aria-labelledby={`${id}-label ${id}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open ? `${id}-${active}` : undefined}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={onKeyDown}
+        // Firefox clicks on Space's keyup; a pick made on keydown must not reopen the list.
+        onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
+        className={`${CONTROL} flex h-12 cursor-pointer items-center gap-3 rounded-full pr-3 pl-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60`}
+      >
+        {selected?.icon && pickerIcon(selected.icon)}
+        <span className={`min-w-0 flex-1 truncate ${selected ? 'font-medium text-zinc-900' : 'pl-1 text-zinc-400'}`}>{selected?.label ?? placeholder}</span>
+        <svg aria-hidden viewBox="0 0 16 16" className={`size-4 flex-none fill-none stroke-zinc-500 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] motion-safe:transition-transform ${open ? 'rotate-180' : ''}`}>
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </button>
+      {open && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <ul
+            id={`${id}-list`}
+            role="listbox"
+            aria-labelledby={`${id}-label`}
+            className={`absolute inset-x-0 z-40 max-h-80 overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:scale-95 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top'} ${CARD}`}
+          >
+            {options.map((o, i) => (
+              <li
+                key={o.value}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={o.value === value}
+                aria-disabled={o.disabled || undefined}
+                onClick={() => choose(i)}
+                onMouseMove={() => enabled(i) && setActive(i)}
+                // Keeps focus on the button.
+                onMouseDown={(e) => e.preventDefault()}
+                className={row(i)}
+              >
+                {pickerIcon(o.icon)}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-zinc-900">{o.label}</span>
+                  {o.detail && <span className="block truncate text-xs text-zinc-500">{o.detail}</span>}
+                </span>
+                {o.value === value && (
+                  <svg aria-hidden viewBox="0 0 16 16" className="size-4 flex-none fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+                    <path d="m3.5 8.5 3 3 6-7" />
+                  </svg>
+                )}
+              </li>
+            ))}
+            {action && (
+              <li
+                id={`${id}-${options.length}`}
+                role="option"
+                aria-selected={false}
+                onClick={() => choose(options.length)}
+                onMouseMove={() => setActive(options.length)}
+                onMouseDown={(e) => e.preventDefault()}
+                className={`mt-1.5 border-t border-zinc-100 font-medium text-brand-700 ${row(options.length)}`}
+              >
+                {pickerIcon(action.icon)}
+                {action.label}
+              </li>
+            )}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
 
 export function Field({
   label,

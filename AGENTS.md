@@ -90,4 +90,4 @@ Add moments of whimsy and delight where they fit. Use judgment. A flow does not 
 ### Shape
 
 - Soft and round, like the mascot. Buttons and single-line inputs are pills, panels use large radii, and `src/styles.css` sets a softer radius scale than Tailwind's default.
-- Use the primitives in `src/components/ui.tsx`: `Button`, or `buttonClass()` for a link styled as a button, plus `Field`, `INPUT`, `SELECT`, `TEXTAREA`, and `CARD`. Do not hand-roll button, input, or card classes in a screen.
+- Use the primitives in `src/components/ui.tsx`: `Button`, or `buttonClass()` for a link styled as a button, plus `Field`, `INPUT`, `SELECT`, `TEXTAREA`, and `CARD`. For a choice whose options need a picture or a detail line, or an action such as "New style…" at the end, use `Picker`. Do not hand-roll button, input, or card classes in a screen.
