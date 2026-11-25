@@ -1,0 +1,151 @@
+// The Convert button for one video, with the Carousel Style its first draft follows picked right above it. "New
+// style…" opens the full style editor in a dialog, and the new style is picked once it's used.
+import { useNavigate } from '@tanstack/react-router'
+import { useServerFn } from '@tanstack/react-start'
+import { useEffect, useRef, useState } from 'react'
+import { ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
+import { SheetHeader, useBackdropClose } from '#/components/sheet'
+import { StyleCover, StyleEditor } from '#/components/styles'
+import { Button, FormError, Picker } from '#/components/ui'
+import { siteConfig } from '#/lib/site'
+import { startConversion } from '#/server/carousel/functions'
+import { fetchStyles } from '#/server/styles/functions'
+import type { StyleListItem } from '#/server/styles/styles'
+
+const name = siteConfig.name
+const NONE = 'none'
+const usable = (list: StyleListItem[]) => list.find((s) => !s.isEmpty)?.id ?? ''
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+function detail(style: StyleListItem) {
+  if (style.isEmpty) return 'Empty. Add a slide or instructions first.'
+  const counts = [style.imageCount && plural(style.imageCount, 'slide'), style.carouselCount && plural(style.carouselCount, 'carousel')].filter(Boolean)
+  return [...counts, style.instructions].filter(Boolean).join(' · ')
+}
+
+/** A blank slide, for None and for a style with nothing to show yet. */
+const Tile = () => <span className="block aspect-[4/5] w-6 rounded-md border-2 border-dashed border-zinc-200" />
+
+/** The brand's styles, or null when they couldn't be read. */
+const readStyles = (brandId: string) =>
+  fetchStyles({ data: { brandId } }).then(
+    (r) => (r.ok ? r.styles : null),
+    () => null,
+  )
+
+export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId: string }) {
+  const navigate = useNavigate()
+  const start = useServerFn(startConversion)
+  const [styles, setStyles] = useState<StyleListItem[]>([])
+  const [loadFailed, setLoadFailed] = useState(false)
+  // A style id, NONE for no style, or '' until the creator picks one. Their first usable style is picked for them.
+  const [chosen, setChosen] = useState('')
+  // The style the New style dialog is editing, while it's open.
+  const [newStyle, setNewStyle] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = () =>
+    readStyles(brandId).then((list) => {
+      setLoadFailed(!list)
+      if (list) setStyles(list)
+      return list
+    })
+
+  useEffect(() => {
+    let live = true
+    void readStyles(brandId).then((list) => {
+      if (!live) return
+      setLoadFailed(!list)
+      if (!list) return
+      setStyles(list)
+      setChosen((c) => c || usable(list))
+    })
+    return () => {
+      live = false
+    }
+  }, [brandId])
+
+  async function closeNewStyle(use: boolean) {
+    const id = newStyle
+    setNewStyle(null)
+    const list = await load()
+    const made = list?.find((s) => s.id === id)
+    if (!use || !made) return
+    if (made.isEmpty) return setError(`“${made.title}” is empty. Add a slide or instructions to use it.`)
+    setError(null)
+    setChosen(made.id)
+  }
+
+  async function convert() {
+    setPending(true)
+    setError(null)
+    const result = await start({ data: { brandId, postId, styleId: chosen === NONE ? null : chosen } }).catch(() => null)
+    if (!result?.ok) {
+      setPending(false)
+      if (result?.error === 'style_not_found') {
+        setChosen('')
+        void load()
+      }
+      return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
+    }
+    await navigate({ to: '/carousels/$conversionId', params: { conversionId: result.conversion.id } })
+  }
+
+  const picked = styles.find((s) => s.id === chosen)
+  return (
+    <div className="space-y-3">
+      <Picker
+        label="Style"
+        value={chosen}
+        onChange={setChosen}
+        placeholder="Pick a style"
+        disabled={pending}
+        options={[
+          { value: NONE, label: 'None', detail: `${name} picks a look that fits the video`, icon: <Tile /> },
+          ...styles.map((s) => ({
+            value: s.id,
+            label: s.title,
+            detail: detail(s),
+            disabled: s.isEmpty,
+            icon: s.fan[0] ? <StyleCover styleId={s.id} tile={s.fan[0]} /> : <Tile />,
+          })),
+        ]}
+        action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
+      />
+      {loadFailed && <p className="text-xs text-zinc-600">{name} couldn't load your styles. Pick None, or try again in a moment.</p>}
+      {chosen && (
+        <p className="hidden text-xs text-zinc-500 lg:block">
+          {picked ? `${name} writes the draft in your “${picked.title}” style.` : `No style. ${name} picks a look that fits the video.`}
+        </p>
+      )}
+      <FormError message={error} />
+      <Button type="button" onClick={() => void convert()} disabled={pending || !chosen}>
+        {pending ? 'Starting…' : 'Convert to carousel'}
+      </Button>
+      {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
+    </div>
+  )
+}
+
+/** The full style editor in a modal: a near-full-screen panel on desktop, the whole screen on phones. */
+function NewStyleDialog({ id, onClose }: { id: string; onClose: (use: boolean) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const backdropClose = useBackdropClose()
+  useEffect(() => dialog.current?.showModal(), [])
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="new-style-title"
+      onClose={() => onClose(false)}
+      {...backdropClose}
+      className="m-auto h-dvh max-h-none w-full max-w-none bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:h-[calc(100dvh-4rem)] sm:max-w-4xl sm:rounded-3xl"
+    >
+      <div className="flex h-full flex-col overflow-y-auto outline-none">
+        <SheetHeader id="new-style-title" eyebrow="Carousel Styles" title="New style" onClose={() => onClose(false)} />
+        <StyleEditor id={id} initial={null} onUse={() => onClose(true)} />
+      </div>
+    </dialog>
+  )
+}

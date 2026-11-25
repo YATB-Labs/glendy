@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
-import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
+import { postAsset, storyboardSheet, videoTranscript, type StyleSnapshot } from '#/server/db/schema'
 import type { DraftInput } from './ai'
 import { SHEET, WHISPER, type TranscriptChunk } from './media'
 import { toSrt } from './srt'
@@ -59,8 +59,27 @@ export async function saveSheet(row: { assetId: string; sheet: number; r2Key: st
     .onConflictDoNothing()
 }
 
+// shortcut: Anthropic caps an image at 5 MB of base64, which is 3.75 MB of bytes, and a request at about 32 MB. Bigger
+// references are skipped and the total stays near 15 MB; resize them when styles with large screenshots need it.
+const MAX_REFERENCE_BYTES = 3.5 * 1024 * 1024
+const MAX_REFERENCES_TOTAL = 15 * 1024 * 1024
+
+/** The style's reference images, in order, leaving out what is gone from R2, too big for one image, or past the total. */
+export async function styleInput(style: StyleSnapshot): Promise<NonNullable<DraftInput['style']>> {
+  const images: { bytes: Uint8Array; mimeType: string }[] = []
+  let total = 0
+  for (const { key, contentType } of style.references) {
+    // A deleted style takes its R2 prefix with it.
+    const object = await env.MEDIA.get(key)
+    if (!object || object.size > MAX_REFERENCE_BYTES || total + object.size > MAX_REFERENCES_TOTAL) continue
+    total += object.size
+    images.push({ bytes: new Uint8Array(await object.arrayBuffer()), mimeType: contentType })
+  }
+  return { title: style.title, instructions: style.instructions, images }
+}
+
 /** What the draft model reads: the transcript lines and every storyboard sheet's JPEG with its cell-to-time rule. */
-export async function draftInput(assetId: string, durationMs: number): Promise<DraftInput> {
+export async function draftInput(assetId: string, durationMs: number, style?: StyleSnapshot | null): Promise<DraftInput> {
   const transcript = await db.select({ segments: videoTranscript.segments }).from(videoTranscript).where(eq(videoTranscript.assetId, assetId)).get()
   const rows = await db.select().from(storyboardSheet).where(eq(storyboardSheet.assetId, assetId)).orderBy(storyboardSheet.sheet)
   const sheets = await Promise.all(
@@ -70,5 +89,5 @@ export async function draftInput(assetId: string, durationMs: number): Promise<D
       return { jpeg: new Uint8Array(await object.arrayBuffer()), startMs: row.startMs, intervalMs: row.intervalMs, columns: row.columns, rows: row.rows }
     }),
   )
-  return { segments: transcript?.segments ?? [], sheets, durationMs }
+  return { segments: transcript?.segments ?? [], sheets, durationMs, ...(style && { style: await styleInput(style) }) }
 }

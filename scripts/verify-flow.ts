@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
-import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
+import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, until } from './verify-harness.ts'
@@ -51,6 +51,7 @@ const fakeTiktok = await startFakeTiktok()
 const fakeMeta = await startFakeMeta()
 const fakeApify = await startFakeApify()
 const fakeAi = await startFakeAi()
+const STYLE_MARKER = `Verify style ${Date.now()}: one short line per slide.`
 if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
@@ -511,9 +512,9 @@ async function main() {
     const convertState = (region: string) =>
       page.getByRole('region', { name: region }).locator('li').evaluateAll((cards) =>
         cards.map((li) => {
-          const button = li.querySelector('button')
+          const button = li.querySelector<HTMLAnchorElement | HTMLButtonElement>('a[href^="/carousels/new"], button')
           const reason = button?.getAttribute('aria-describedby')
-          return `${button?.textContent}${button?.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
+          return `${button?.textContent}${button instanceof HTMLButtonElement && button.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
         }),
       )
     expectEqual(
@@ -526,6 +527,20 @@ async function main() {
       [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
       'Convert to carousel (disabled): Already a carousel | Convert to carousel (disabled): No video to convert | Convert to carousel (disabled): Photos are already slides',
     )
+    // In its own tab, so this page stays on /analytics for the next step.
+    const convertHref = await page.getByRole('region', { name: 'TikTok @dana.kim' }).getByRole('link', { name: 'Convert to carousel' }).first().getAttribute('href')
+    const pickerTab = await page.context().newPage()
+    await pickerTab.goto(`${BASE}${convertHref}`)
+    expectEqual(
+      "a post card's Convert on /analytics opens the picker with that video and its style picker",
+      await pickerTab
+        .getByRole('complementary', { name: 'Selected video' })
+        .getByRole('combobox', { name: /^Style/ })
+        .waitFor({ timeout: 10_000 })
+        .then(() => new URL(pickerTab.url()).searchParams.has('post'), () => false),
+      true,
+    )
+    await pickerTab.close()
 
     console.log('\nPublishing: uploading media')
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Publish' }).click()
@@ -792,10 +807,28 @@ async function main() {
     await grid.getByRole('button', { name: picked.kind }).first().click()
     await page.waitForURL((url) => url.searchParams.has('post'))
     await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
-    expectEqual('selecting a video enables Convert', await until('Convert to enable', async () => ((await convert.isEnabled()) ? true : null), 5_000), true)
+    const stylePick = page.getByRole('complementary', { name: 'Selected video' }).getByRole('combobox', { name: /^Style/ })
+    const pickedLabel = async () => (await stylePick.innerText()).trim()
+    const styleList = page.getByRole('listbox', { name: 'Style' })
+    await stylePick.waitFor()
+    expectEqual('with no styles yet, the Style picker asks for one and Convert waits', `${await pickedLabel()} | ${await convert.isDisabled()}`, 'Pick a style | true')
+    await stylePick.focus()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('End')
+    expectEqual(
+      'the Style picker opens from the keyboard, and End reaches New style…',
+      (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.endsWith('New style…'),
+      true,
+    )
+    await page.keyboard.press('Escape')
+    await styleList.waitFor({ state: 'detached' })
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    expectEqual('Enter picks None and enables Convert', `${await pickedLabel()} | ${await convert.isEnabled()}`, 'None | true')
     await page.reload()
     await hydrated(page, 'main [role=group] button')
-    expectEqual('the pick lives in ?post=, so a reload keeps it', await convert.isEnabled(), true)
+    await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
+    ok('the pick lives in ?post=, so a reload keeps it')
     await shots(page, 'picker-video')
 
     // A verify run stopped midway leaves its conversion of this hub post and the files, which would skip the download.
@@ -803,6 +836,21 @@ async function main() {
     d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
     d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
     if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
+    await stylePick.click()
+    await styleList.getByRole('option', { name: 'New style…' }).click()
+    const newStyle = page.getByRole('dialog', { name: 'New style' })
+    expectEqual(
+      'New style opens the full style editor in a dialog, with nothing to use until something is added',
+      await newStyle.getByRole('button', { name: 'Add something to use this style' }).isDisabled(),
+      true,
+    )
+    await newStyle.getByLabel('Style name').fill('Verify voice')
+    await newStyle.getByRole('textbox', { name: 'Instructions' }).fill(STYLE_MARKER)
+    await newStyle.getByRole('button', { name: 'Use this style' }).click()
+    await newStyle.waitFor({ state: 'detached' })
+    expectEqual('Use this style closes the dialog with the new style picked', await until('the new style to be picked', async () => ((await pickedLabel()) === 'Verify voice' ? true : null), 5_000), true)
+    expectEqual('the dialog saved the style before handing it back', d1Rows(`select title from carousel_style where instructions = '${STYLE_MARKER}'`)[0]?.title, 'Verify voice')
+    await shots(page, 'convert-style-picked')
     await convert.click()
     await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
     const conversionId = new URL(page.url()).pathname.split('/').at(-1)!
@@ -820,6 +868,12 @@ async function main() {
     await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     ok('the page polls until the video is ready and its first carousel is written, then opens it')
     console.log('\nCarousel editor (on the draft, fake AI server)')
+    const drafts = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
+    expectEqual(
+      "the first draft's request carries the picked style's instructions after the storyboard",
+      drafts.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.structured).at(-1)?.style?.includes(STYLE_MARKER),
+      true,
+    )
     const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
     await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })

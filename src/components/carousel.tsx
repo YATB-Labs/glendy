@@ -38,9 +38,10 @@ export const ERROR_COPY: Record<ConversionError, string> = {
 }
 
 /** Why startConversion refused a post. */
-export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
+export const START_ERROR_COPY: Record<'not_found' | 'style_not_found' | BlockReason, string> = {
   ...BLOCK_COPY,
   not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
+  style_not_found: 'That style was just deleted. Pick another one.',
 }
 
 /** The converting checklist, and which step each status is on. A ready video is on step 4 while its first carousel is written. */

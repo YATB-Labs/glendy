@@ -14,7 +14,7 @@ export const FAKE_AI_PORT = 3104
 const origin = `http://localhost:${FAKE_AI_PORT}`
 
 export type FakeAiRequest =
-  | { provider: 'anthropic'; model: string; prompt: string; images: number; structured: boolean }
+  | { provider: 'anthropic'; model: string; prompt: string; images: number; structured: boolean; style: string | null }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
 
 type Line = { startMs: number; endMs: number; text: string }
@@ -89,7 +89,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const info = texts.find((t) => t.startsWith('The video is '))
         const transcript = info?.split('\n\nTranscript:\n')[1] ?? ''
         const durationMs = Number(info?.match(/^The video is (\d+) ms/)?.[1] ?? 1000)
-        requests.push({ provider: 'anthropic', model: body.model, prompt, images: content.filter((b) => b.type === 'image').length, structured: body.output_config?.format?.type === 'json_schema' })
+        const style = texts.find((t) => t.startsWith("The creator's style")) ?? null
+        requests.push({ provider: 'anthropic', model: body.model, prompt, images: content.filter((b) => b.type === 'image').length, structured: body.output_config?.format?.type === 'json_schema', style })
         const lines: Line[] = transcript.startsWith('[') ? JSON.parse(transcript) : []
         // TanStack AI asks for the draft as a streamed message whose text is the JSON.
         const id = `msg_fake_${requests.length}`

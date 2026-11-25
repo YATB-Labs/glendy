@@ -1,11 +1,12 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type ReactNode } from 'react'
-import { BLOCK_COPY, Cover, ERROR_COPY, START_ERROR_COPY, day, duration, kindLabel, accountLabel, sourceLabel } from '#/components/carousel'
+import { BLOCK_COPY, Cover, day, duration, kindLabel, accountLabel, sourceLabel } from '#/components/carousel'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { Button, FormError, buttonClass } from '#/components/ui'
+import { ConvertWithStyle } from '#/components/style-picker'
+import { Button, buttonClass } from '#/components/ui'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
-import { fetchConvertiblePosts, startConversion } from '#/server/carousel/functions'
+import { fetchConvertiblePosts } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
 import { siteConfig } from '#/lib/site'
@@ -167,23 +168,6 @@ function PostCard({ post, selected, onSelect }: { post: ConvertiblePost; selecte
 
 /** The selected post with its Convert button: a phone preview beside the grid, a bottom sheet on phones. */
 function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost | null }) {
-  const navigate = useNavigate()
-  const start = useServerFn(startConversion)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function convert() {
-    if (!post) return
-    setPending(true)
-    setError(null)
-    const result = await start({ data: { brandId, postId: post.id } }).catch(() => null)
-    if (!result?.ok) {
-      setPending(false)
-      return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
-    }
-    await navigate({ to: '/carousels/$conversionId', params: { conversionId: result.conversion.id } })
-  }
-
   const meta = post && [kindLabel(post), post.postedAt && day.format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
   return (
     <aside
@@ -222,14 +206,15 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
           {BLOCK_COPY[post.blocked]}
         </p>
       )}
-      <FormError message={error} />
       {post?.conversionId ? (
         <Link to="/carousels/$conversionId" params={{ conversionId: post.conversionId }} className={`w-full ${buttonClass()}`}>
           Open conversion
         </Link>
+      ) : post && !post.blocked ? (
+        <ConvertWithStyle brandId={brandId} postId={post.id} />
       ) : (
-        <Button type="button" onClick={convert} disabled={!post || Boolean(post.blocked) || pending} aria-describedby={post?.blocked ? 'convert-reason' : undefined}>
-          {pending ? 'Starting…' : 'Convert to carousel'}
+        <Button type="button" disabled aria-describedby={post?.blocked ? 'convert-reason' : undefined}>
+          Convert to carousel
         </Button>
       )}
       {post && !post.blocked && !post.conversionId && (

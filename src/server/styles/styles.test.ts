@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { addStyleImage, createStyle, deleteStyle, getStyle, listStyles, removeStyleImage, reorderStyleImages, styleImageKey, updateStyle } = await import('./styles')
+const { addStyleImage, createStyle, deleteStyle, getStyle, listStyles, removeStyleImage, reorderStyleImages, styleImageKey, styleSnapshot, updateStyle } = await import('./styles')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -208,6 +208,57 @@ describe('listStyles', () => {
         },
       ],
     })
+  })
+})
+
+describe('styleSnapshot', () => {
+  const keyOf = (id: string) => `brands/b1/styles/${S1}/${id}`
+  const linkCarousels = () =>
+    harness.current.sqlite.exec(`
+      INSERT INTO post (id, platform, platform_post_id, permalink, media_type, process_status) VALUES
+        ('p1', 'tiktok', '1', 'https://t/1', 'carousel', 'ready'),
+        ('p2', 'tiktok', '2', 'https://t/2', 'carousel', 'downloading'),
+        ('p3', 'tiktok', '3', 'https://t/3', 'carousel', 'ready');
+      INSERT INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, source) VALUES
+        ('p1c', 'p1', 'cover', 0, 'k/p1c', 'image/jpeg', 9, 'apify'),
+        ('p1b', 'p1', 'image', 2, 'k/p1b', 'image/jpeg', 9, 'apify'),
+        ('p1a', 'p1', 'image', 1, 'k/p1a', 'image/jpeg', 9, 'apify'),
+        ('p2a', 'p2', 'image', 0, 'k/p2a', 'image/jpeg', 9, 'apify'),
+        ('p3a', 'p3', 'image', 0, 'k/p3a', 'image/webp', 9, 'apify');
+      INSERT INTO carousel_style_post (style_id, post_id, added_by_user_id, created_at) VALUES
+        ('${S1}', 'p3', 'u1', 3), ('${S1}', 'p2', 'u1', 2), ('${S1}', 'p1', 'u1', 1);
+    `)
+
+  it('lists the words, the uploaded images by ordinal, then the slides of ready inspiration carousels in link order', async () => {
+    await updateStyle(dana, { styleId: S1, instructions: 'Short sentences.' })
+    for (const n of [10, 11]) await add(uuid(n))
+    await reorderStyleImages(dana, { styleId: S1, imageIds: [uuid(11), uuid(10)] })
+    linkCarousels()
+    expect(await styleSnapshot('b1', S1)).toEqual({
+      id: S1,
+      title: 'Cozy explainer',
+      instructions: 'Short sentences.',
+      references: [
+        { key: keyOf(uuid(11)), contentType: 'image/png' },
+        { key: keyOf(uuid(10)), contentType: 'image/png' },
+        { key: 'k/p1a', contentType: 'image/jpeg' },
+        { key: 'k/p1b', contentType: 'image/jpeg' },
+        { key: 'k/p3a', contentType: 'image/webp' },
+      ],
+    })
+  })
+
+  it('stops at 20 references, uploaded images first', async () => {
+    for (let n = 10; n < 30; n++) await add(uuid(n))
+    linkCarousels()
+    const snapshot = await styleSnapshot('b1', S1)
+    expect(snapshot?.references).toHaveLength(20)
+    expect(snapshot?.references.every((r) => r.key.startsWith('brands/b1/styles/'))).toBe(true)
+  })
+
+  it("is null for another brand's style or one that is gone", async () => {
+    expect(await styleSnapshot('b2', S1)).toBeNull()
+    expect(await styleSnapshot('b1', uuid(99))).toBeNull()
   })
 })
 

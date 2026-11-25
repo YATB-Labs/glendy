@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
-import { CARD, TEXTAREA, buttonClass } from '#/components/ui'
+import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { createStyleSession, type StyleSession, type StyleTransport, type Tile } from '#/lib/style-session'
 import { IMAGE_TYPES, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, STYLE_ERRORS, STYLE_ERROR_COPY, UNTITLED } from '#/lib/styles'
@@ -43,6 +43,11 @@ const TILT = [
 ]
 
 const tileUrl = (styleId: string, tile: StyleFanTile) => (tile.kind === 'image' ? styleImageUrl(styleId, tile.id) : slideUrl(styleId, tile.id))
+
+/** A style's first image as a small straight thumbnail, for lists too tight for the fan. */
+export function StyleCover({ styleId, tile }: { styleId: string; tile: StyleFanTile }) {
+  return <img src={tileUrl(styleId, tile)} alt="" loading="lazy" className="aspect-[4/5] w-6 rounded-md bg-zinc-100 object-cover" />
+}
 
 function Fan({ styleId, tiles }: { styleId: string; tiles: StyleFanTile[] }) {
   if (tiles.length === 0) {
@@ -184,8 +189,10 @@ function useStyleSession(id: string, initial: StyleView | null, onCreated?: (sty
         preview: (file) => URL.createObjectURL(file),
         imageUrl: styleImageUrl,
         onCreated: (styleId) => {
+          // The page moves to /styles/$styleId and remounts the editor; keep the caret where it was.
+          if (!onCreated) return
           handoffs.set(styleId, null)
-          onCreated?.(styleId)
+          onCreated(styleId)
         },
       }),
   )
@@ -214,8 +221,26 @@ const SAVE_COPY = {
 
 const imageFiles = (list: FileList | null | undefined) => [...(list ?? [])]
 
-export function StyleEditor({ id, initial, onCreated }: { id: string; initial: StyleView | null; onCreated?: (styleId: string) => void }) {
+/**
+ * The style's page, or with `onUse` the same editor inside another flow's dialog: no back link or Delete, and a
+ * "Use this style" button that calls `onUse` once everything is saved.
+ */
+export function StyleEditor({
+  id,
+  initial,
+  onCreated,
+  onUse,
+}: {
+  id: string
+  initial: StyleView | null
+  onCreated?: (styleId: string) => void
+  onUse?: () => void
+}) {
   const [session, state] = useStyleSession(id, initial, onCreated)
+  const [using, setUsing] = useState(false)
+  useEffect(() => {
+    if (using && state.save === 'saved') onUse?.()
+  }, [using, state.save, onUse])
   const navigate = useNavigate()
 
   useLayoutEffect(() => {
@@ -287,11 +312,14 @@ export function StyleEditor({ id, initial, onCreated }: { id: string; initial: S
     await navigate({ to: '/styles' })
   }
 
+  const Root = onUse ? 'div' : 'main'
   return (
-    <main className="mx-auto max-w-5xl px-4 pt-8 pb-20">
-      <Link to="/styles" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Carousel Styles
-      </Link>
+    <Root className={onUse ? 'flex-1 px-6 pb-6' : 'mx-auto max-w-5xl px-4 pt-8 pb-20'}>
+      {!onUse && (
+        <Link to="/styles" className="text-sm font-medium text-brand-700 hover:underline">
+          ← Carousel Styles
+        </Link>
+      )}
 
       {confirming && (
         <div role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-detail" className={`mt-4 border-red-100 p-5 sm:p-6 ${CARD}`}>
@@ -343,7 +371,7 @@ export function StyleEditor({ id, initial, onCreated }: { id: string; initial: S
             </p>
           )}
         </div>
-        {state.created && !confirming && (
+        {state.created && !confirming && !onUse && (
           <button type="button" onClick={() => setConfirming(true)} className={buttonClass('secondary', 'sm')}>
             Delete
           </button>
@@ -426,7 +454,21 @@ export function StyleEditor({ id, initial, onCreated }: { id: string; initial: S
           </p>
         )}
       </section>
-    </main>
+      {onUse && (
+        <div className="sticky bottom-0 -mx-6 mt-6 -mb-6 border-t border-zinc-100 bg-white px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <Button
+            type="button"
+            disabled={!state.created || using}
+            onClick={() => {
+              session.flush()
+              setUsing(true)
+            }}
+          >
+            {using ? 'Saving…' : state.created ? 'Use this style' : 'Add something to use this style'}
+          </Button>
+        </div>
+      )}
+    </Root>
   )
 }
 

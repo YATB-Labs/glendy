@@ -47,7 +47,7 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       if (!c) return { status: 'skipped' }
 
       stage.error = 'script_failed'
-      const draft = unwrap(await step.do('draft', RETRY, () => outcome(async () => askForDraft(await draftInput(c.assetId, c.durationMs)), AiFailure)), AiFailure)
+      const draft = unwrap(await step.do('draft', RETRY, () => outcome(async () => askForDraft(await draftInput(c.assetId, c.durationMs, c.style)), AiFailure)), AiFailure)
       const moments = slideMoments(draft, c.durationMs, c.fps)
 
       stage.error = 'frames_failed'

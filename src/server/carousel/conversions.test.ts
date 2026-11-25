@@ -154,6 +154,10 @@ beforeEach(() => {
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
       ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
       ('p3', 'tiktok', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 1000);
+    INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES
+      ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.'), ('s2', 'b1', 'u1', 'Loud', ''), ('s3', 'b2', 'u2', 'Eve style', '');
+    INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
+      VALUES ('i1', 's1', 0, 'brands/b1/styles/s1/i1', 'a.png', 'image/png', 9, 1080, 1350);
   `)
 })
 
@@ -204,6 +208,34 @@ describe('convertPost', () => {
   ])('refuses %s', async (_, actor, postId, error) => {
     expect(await convertPost(actor, { postId })).toEqual({ ok: false, error })
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
+  })
+
+  it("stores the chosen style, and refuses another brand's or a missing one", async () => {
+    expect(await convertPost(dana, { postId: 'p1', styleId: 's3' })).toEqual({ ok: false, error: 'style_not_found' })
+    expect(await convertPost(dana, { postId: 'p1', styleId: 'nope' })).toEqual({ ok: false, error: 'style_not_found' })
+    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
+    expect(await convertPost(dana, { postId: 'p1', styleId: 's1' })).toMatchObject({ ok: true, created: true })
+    expect(rows(`SELECT style_id FROM video_conversion`)).toEqual([{ style_id: 's1' }])
+  })
+
+  it('leaves the style of a conversion already in progress alone, and clears it when the style is deleted', async () => {
+    await convertPost(dana, { postId: 'p1', styleId: 's1' })
+    await convertPost(dana, { postId: 'p1', styleId: 's2' })
+    expect(rows(`SELECT style_id FROM video_conversion`)).toEqual([{ style_id: 's1' }])
+    harness.current.sqlite.exec(`DELETE FROM carousel_style WHERE id = 's1'`)
+    expect(rows(`SELECT style_id FROM video_conversion`)).toEqual([{ style_id: null }])
+  })
+
+  it('retries a failed conversion with the style chosen this time', async () => {
+    stubNetwork({ dataset: [] })
+    const first = await convertPost(dana, { postId: 'p1', styleId: 's1' })
+    if (!first.ok) throw new Error('expected ok')
+    await runWorkflow(first.conversion.id)
+    await convertPost(dana, { postId: 'p1', styleId: 's2' })
+    expect(rows(`SELECT status, attempt, style_id FROM video_conversion`)).toEqual([{ status: 'queued', attempt: 2, style_id: 's2' }])
+    await runWorkflow(first.conversion.id, 2)
+    await convertPost(dana, { postId: 'p1', styleId: null })
+    expect(rows(`SELECT attempt, style_id FROM video_conversion`)).toEqual([{ attempt: 3, style_id: null }])
   })
 
   it('retries a failed conversion under a new attempt and a new instance', async () => {
@@ -372,6 +404,25 @@ describe('ConversionWorkflow', () => {
     const carousels = rows(`SELECT id, conversion_id, created_by_user_id, status, attempt FROM carousel`) as { id: string }[]
     expect(carousels).toEqual([{ id: expect.any(String), conversion_id: id, created_by_user_id: 'u1', status: 'generating', attempt: 1 }])
     expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
+  })
+
+  it("freezes the conversion's style into its first carousel, whatever happens to the style after", async () => {
+    stubNetwork()
+    const result = await convertPost(dana, { postId: 'p1', styleId: 's1' })
+    if (!result.ok) throw new Error('expected ok')
+    await runWorkflow(result.conversion.id)
+    const snapshot = { id: 's1', title: 'Cozy explainer', instructions: 'Short sentences.', references: [{ key: 'brands/b1/styles/s1/i1', contentType: 'image/png' }] }
+    const style = () => JSON.parse((rows(`SELECT style FROM carousel`)[0] as { style: string }).style)
+    expect(style()).toEqual(snapshot)
+    harness.current.sqlite.exec(`UPDATE carousel_style SET title = 'Renamed' WHERE id = 's1'`)
+    harness.current.sqlite.exec(`DELETE FROM carousel_style WHERE id = 's1'`)
+    expect(style()).toEqual(snapshot)
+  })
+
+  it('writes a carousel with no style when the conversion has none', async () => {
+    stubNetwork()
+    await runWorkflow(await converted())
+    expect(rows(`SELECT style FROM carousel`)).toEqual([{ style: null }])
   })
 
   it('skips a stale attempt', async () => {

@@ -5,7 +5,7 @@
 ## Sub-features
 
 - `brandOverview(actor, input)` in `src/server/analytics/overview.ts`: the brand's visible connections (`active`, `needs_reauth`, `revoked`) and each account's newest posts joined to their latest metric snapshot. `getBrandOverview` in `functions.ts` is the server function the route loader calls.
-- Convert to carousel on each post card: `brandOverview` returns each post's `blocked` reason (`blockReason` from `src/lib/carousel.ts`) and the brand's `conversionId`. A video starts the conversion through `startConversion` → `convertPost`, the same operation as the `/carousels/new` picker, and goes to `/carousels/$conversionId`. A converted post links there with **Open conversion**. A carousel, photo or text post shows the button disabled with a short reason (`BLOCK_SHORT` in `src/components/carousel.tsx`) linked by `aria-describedby`.
+- Convert to carousel on each post card: `brandOverview` returns each post's `blocked` reason (`blockReason` from `src/lib/carousel.ts`) and the brand's `conversionId`. A video's button is a link to `/carousels/new?account=…&post=…`, which selects it in the picker, where the creator picks a style and converts (see carousels.md). A converted post links there with **Open conversion**. A carousel, photo or text post shows the button disabled with a short reason (`BLOCK_SHORT` in `src/components/carousel.tsx`) linked by `aria-describedby`.
 - `postCover(actor, postId)` and `GET /api/posts/$postId/cover`: streams the cover from R2 (`MEDIA`) to a user who owns a brand that can see the post; 404 otherwise.
 - Empty states: no accounts connected, and an account whose import hasn't finished ("Importing your posts…").
 - A "Needs reconnect" badge on a connection that isn't `active`.

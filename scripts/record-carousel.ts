@@ -154,6 +154,8 @@ async function main() {
       const post = new URL(page.url()).searchParams.get('post')!
       d1Rows(`delete from video_conversion where post_id = '${post}'`)
       d1Rows(`delete from post_asset where post_id = '${post}'`)
+      await click(page, page.getByRole('combobox', { name: /^Style/ }))
+      await click(page, page.getByRole('option', { name: /^None/ }))
       await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
       await page.getByRole('heading', { name: 'Getting your video ready' }).waitFor()
       await page.waitForURL(/\/carousels\/[^/]+\/[^/?]+$/, { timeout: 240_000 })

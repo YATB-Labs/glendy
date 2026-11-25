@@ -556,6 +556,8 @@ export const videoConversion = sqliteTable(
     errorCode: text('error_code').$type<ConversionError>(),
     // The provider's message, for support. Never shown as copy.
     errorDetail: text('error_detail'),
+    // The carousel style the first draft is written in. Null is no style (None), and what a deleted style leaves.
+    styleId: text('style_id').references(() => carouselStyle.id, { onDelete: 'set null' }),
     finishedAt: ms('finished_at'),
     ...timestamps,
   },
@@ -564,6 +566,14 @@ export const videoConversion = sqliteTable(
     index('video_conversion_brand_idx').on(t.brandId, t.createdAt),
   ],
 )
+
+export type StyleSnapshot = {
+  id: string
+  title: string
+  instructions: string
+  /** R2 keys of the style's reference images, in the order the model sees them. */
+  references: { key: string; contentType: string }[]
+}
 
 export type TranscriptSegment = {
   startMs: number
@@ -640,6 +650,8 @@ export const carousel = sqliteTable(
     doc: text('doc', { mode: 'json' }).$type<CarouselDoc>(),
     // The model that wrote the draft.
     model: text('model'),
+    // The style the draft is written in, copied when the carousel is made so editing or deleting the style never changes it.
+    style: text('style', { mode: 'json' }).$type<StyleSnapshot>(),
     ...timestamps,
   },
   (t) => [index('carousel_conversion_idx').on(t.conversionId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],

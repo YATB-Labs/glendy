@@ -89,10 +89,23 @@ export const draftSchema = z.object({
 export type Draft = z.infer<typeof draftSchema>
 
 export type StoryboardSheet = { jpeg: Uint8Array; startMs: number; intervalMs: number; columns: number; rows: number }
-export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number }
+/** The creator's style: their words and reference images, which the model reads for look and tone, not content. */
+export type DraftStyle = { title: string; instructions: string; images: { bytes: Uint8Array; mimeType: string }[] }
+export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number; style?: DraftStyle }
+
+function styleParts({ title, instructions, images }: DraftStyle) {
+  const intro = `The creator's style is "${title}".${instructions ? ` Their instructions follow verbatim.\n\n${instructions}\n\n` : ' '}`
+  const references = images.length
+    ? `The next ${images.length} images are style references. Take the look, layout, text length and tone from them, not the content: use no words or facts from them, because the content comes from the video.`
+    : 'It has no reference images.'
+  return [
+    { type: 'text' as const, content: intro + references },
+    ...images.map(({ bytes, mimeType }) => ({ type: 'image' as const, source: { type: 'data' as const, value: Buffer.from(bytes).toString('base64'), mimeType } })),
+  ]
+}
 
 /** Writes the first draft: the title, and for each slide its moment and its texts. */
-export async function writeDraft({ segments, sheets, durationMs }: DraftInput): Promise<Draft> {
+export async function writeDraft({ segments, sheets, durationMs, style }: DraftInput): Promise<Draft> {
   try {
     const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
     const adapter = createAnthropicChat(DRAFT_MODEL, GATEWAY_KEY, await gateway('anthropic'))
@@ -103,6 +116,7 @@ export async function writeDraft({ segments, sheets, durationMs }: DraftInput): 
         { type: 'text' as const, content: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
         { type: 'image' as const, source: { type: 'data' as const, value: Buffer.from(sheet.jpeg).toString('base64'), mimeType: 'image/jpeg' } },
       ]),
+      ...(style ? styleParts(style) : []),
     ]
     return draftSchema.parse(await chat({ adapter, messages: [{ role: 'user', content }], outputSchema: draftSchema, stream: false, threadId: crypto.randomUUID() }))
   } catch (error) {
