@@ -1,0 +1,63 @@
+  ✓ signed up scripts+1796078337150@example.com and finished onboarding
+Sidebar and list
+  ✓ the sidebar lists Script Writer right after Analytics
+  ✓ the sidebar marks Script Writer as the current page
+  ✓ D1 has no workspaces for the new brand
+Create and rename a workspace
+  ✓ New workspace makes one unnamed workspace and opens it
+  ✓ the unnamed workspace shows its placeholder
+  ✓ the link field is present but not wired yet
+  ✓ Upload is present but not wired yet
+  ✓ Send is shown but disabled until chat ships
+  ✓ pressing Send saves nothing
+  ✓ Enter saves the name and marks it the creator’s
+  ✓ Escape puts the saved name back
+  ✓ Escape saves nothing
+  ✓ the tab title follows the name
+Posts panel width
+  ✓ the Posts panel starts at 336px
+  ✓ ArrowRight widens it by 16px
+  ✓ Shift+ArrowRight widens it by 64px
+  ✓ End stops where the chat keeps 448px
+  ✓ the chat keeps its 448px
+  ✓ Home goes to the 280px minimum
+  ✓ a key saves the width in the cookie
+  ✓ dragging 100px right widens the panel to 380px
+  ✓ the drag is saved for a year on Path=/ with SameSite=Lax
+  ✓ the server draws the next page at the saved width
+  ✓ a reload keeps 380px
+  ✓ a double click resets to 336px
+  ✓ …and saves that
+  ✓ Hide posts collapses the panel to a rail
+  ✓ focus moves to Show posts
+  ✓ Show posts brings it back at its width
+  ✓ focus moves back to Hide posts
+Chats
+  ✓ D1 holds both chats, untitled
+  ✓ the switcher lists chats by recent use
+  ✓ search narrows the list
+  ✓ Enter opens the chat
+  ✓ the title is saved and marked the creator’s
+  ✓ ?chat= opens that chat on load
+  ✓ an unknown ?chat= opens the most recently used chat
+  ✓ an empty ?chat= does too
+  ✓ the transcript shows stored turns in order
+  ✓ a post card shows its source’s status
+  ✓ Keep it deletes nothing
+  ✓ the chat and its messages are gone from D1
+  ✓ the remaining chat opens
+Edges
+  ✓ an unknown workspace says it is not here
+  ✓ the list shows the workspace with its counts
+Delete the workspace
+  ✓ D1 drops the workspace, its post cards and chats, and keeps the shared source
+Phone
+  ✓ no resize handle on a phone
+  ✓ no sideways scroll at 390px
+  ✓ renaming on a phone saves
+  ✓ the switcher fits the screen
+  ✓ renaming a chat on a phone saves
+  ✓ the Posts panel collapses on a phone
+  ✓ deleting on a phone leaves no workspaces
+  ✓ the dev server logged no errors
+verify-script-writer passed: 55 checks. Media in /Users/yatb/.t3/worktrees/glendy/t3-602ab05c-51ccd2d62bb4aa73/.pr-artifacts/t3-script-writer-workspace-ui/run
