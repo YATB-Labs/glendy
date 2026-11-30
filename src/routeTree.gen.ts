@@ -27,6 +27,8 @@ import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
 import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
+import { Route as AppScriptWriterIndexRouteImport } from './routes/_app/script-writer.index'
+import { Route as AppScriptWriterWorkspaceIdRouteImport } from './routes/_app/script-writer.$workspaceId'
 import { Route as AppStylesIndexRouteImport } from './routes/_app/styles.index'
 import { Route as AppStylesStyleIdRouteImport } from './routes/_app/styles.$styleId'
 import { Route as AppStylesNewRouteImport } from './routes/_app/styles.new'
@@ -140,6 +142,17 @@ const AppCarouselsNewRoute = AppCarouselsNewRouteImport.update({
   path: '/carousels/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppScriptWriterIndexRoute = AppScriptWriterIndexRouteImport.update({
+  id: '/script-writer/',
+  path: '/script-writer/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppScriptWriterWorkspaceIdRoute =
+  AppScriptWriterWorkspaceIdRouteImport.update({
+    id: '/script-writer/$workspaceId',
+    path: '/script-writer/$workspaceId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppStylesIndexRoute = AppStylesIndexRouteImport.update({
   id: '/styles/',
   path: '/styles/',
@@ -283,6 +296,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/script-writer/$workspaceId': typeof AppScriptWriterWorkspaceIdRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -291,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
+  '/script-writer/': typeof AppScriptWriterIndexRoute
   '/styles/': typeof AppStylesIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -323,6 +338,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/script-writer/$workspaceId': typeof AppScriptWriterWorkspaceIdRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -331,6 +347,7 @@ export interface FileRoutesByTo {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
+  '/script-writer': typeof AppScriptWriterIndexRoute
   '/styles': typeof AppStylesIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -367,6 +384,7 @@ export interface FileRoutesById {
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/_app/carousels/new': typeof AppCarouselsNewRoute
+  '/_app/script-writer/$workspaceId': typeof AppScriptWriterWorkspaceIdRoute
   '/_app/styles/$styleId': typeof AppStylesStyleIdRoute
   '/_app/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -375,6 +393,7 @@ export interface FileRoutesById {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
+  '/_app/script-writer/': typeof AppScriptWriterIndexRoute
   '/_app/styles/': typeof AppStylesIndexRoute
   '/_app/carousels/$conversionId_/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -410,6 +429,7 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/carousels/$conversionId'
     | '/carousels/new'
+    | '/script-writer/$workspaceId'
     | '/styles/$styleId'
     | '/styles/new'
     | '/api/auth/$'
@@ -418,6 +438,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/carousels/'
+    | '/script-writer/'
     | '/styles/'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -450,6 +471,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/carousels/$conversionId'
     | '/carousels/new'
+    | '/script-writer/$workspaceId'
     | '/styles/$styleId'
     | '/styles/new'
     | '/api/auth/$'
@@ -458,6 +480,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/carousels'
+    | '/script-writer'
     | '/styles'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -493,6 +516,7 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/_app/carousels/$conversionId'
     | '/_app/carousels/new'
+    | '/_app/script-writer/$workspaceId'
     | '/_app/styles/$styleId'
     | '/_app/styles/new'
     | '/api/auth/$'
@@ -501,6 +525,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/_app/carousels/'
+    | '/_app/script-writer/'
     | '/_app/styles/'
     | '/_app/carousels/$conversionId_/$carouselId'
     | '/api/auth/facebook/callback'
@@ -671,6 +696,20 @@ declare module '@tanstack/react-router' {
       path: '/carousels/new'
       fullPath: '/carousels/new'
       preLoaderRoute: typeof AppCarouselsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/script-writer/': {
+      id: '/_app/script-writer/'
+      path: '/script-writer'
+      fullPath: '/script-writer/'
+      preLoaderRoute: typeof AppScriptWriterIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/script-writer/$workspaceId': {
+      id: '/_app/script-writer/$workspaceId'
+      path: '/script-writer/$workspaceId'
+      fullPath: '/script-writer/$workspaceId'
+      preLoaderRoute: typeof AppScriptWriterWorkspaceIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/styles/': {
@@ -860,9 +899,11 @@ interface AppRouteChildren {
   AppPublishRoute: typeof AppPublishRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
   AppCarouselsNewRoute: typeof AppCarouselsNewRoute
+  AppScriptWriterWorkspaceIdRoute: typeof AppScriptWriterWorkspaceIdRoute
   AppStylesStyleIdRoute: typeof AppStylesStyleIdRoute
   AppStylesNewRoute: typeof AppStylesNewRoute
   AppCarouselsIndexRoute: typeof AppCarouselsIndexRoute
+  AppScriptWriterIndexRoute: typeof AppScriptWriterIndexRoute
   AppStylesIndexRoute: typeof AppStylesIndexRoute
   AppCarouselsConversionIdCarouselIdRoute: typeof AppCarouselsConversionIdCarouselIdRoute
 }
@@ -872,9 +913,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppPublishRoute: AppPublishRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
   AppCarouselsNewRoute: AppCarouselsNewRoute,
+  AppScriptWriterWorkspaceIdRoute: AppScriptWriterWorkspaceIdRoute,
   AppStylesStyleIdRoute: AppStylesStyleIdRoute,
   AppStylesNewRoute: AppStylesNewRoute,
   AppCarouselsIndexRoute: AppCarouselsIndexRoute,
+  AppScriptWriterIndexRoute: AppScriptWriterIndexRoute,
   AppStylesIndexRoute: AppStylesIndexRoute,
   AppCarouselsConversionIdCarouselIdRoute:
     AppCarouselsConversionIdCarouselIdRoute,

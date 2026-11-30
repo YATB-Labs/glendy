@@ -9,6 +9,7 @@ type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: st
 
 const NAV: readonly NavItem[] = [
   { label: 'Analytics', to: '/analytics' },
+  { label: 'Script Writer', to: '/script-writer' },
   { label: 'Carousels', to: '/carousels' },
   { label: 'Publish', to: '/publish' },
   { label: 'Carousel Styles', to: '/styles' },
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/_app')({
   component: AppShell,
 })
 
-const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors md:h-10'
+const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors md:h-10'
 
 function AppShell() {
   const { viewer } = Route.useRouteContext()

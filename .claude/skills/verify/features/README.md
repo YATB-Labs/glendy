@@ -12,6 +12,7 @@
 | Publishing: media upload, publish jobs, the PUBLISH Workflow | [publish.md](publish.md) | `npm run verify:flow` |
 | Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes, the first draft, and the carousel editor | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
+| Script Writer: workspace list, create, rename and delete, the Posts panel width and collapse, chats and the switcher | [script-writer.md](script-writer.md) | `npm run verify:script-writer` |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
 | Cloudflare migration config and copy commands | [cloudflare-migration.md](cloudflare-migration.md) | Local Wrangler and rclone fixtures |
 

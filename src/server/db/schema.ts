@@ -3,6 +3,7 @@ import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text,
 import type { CarouselError, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
+import type { ScriptSourceError } from '#/lib/script-writer'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -162,6 +163,24 @@ export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATU
 export const CAROUSEL_EXPORT_STATUSES = ['rendering', 'ready', 'failed'] as const
 export const carouselExportStatus = lookupTable('carousel_export_status', CAROUSEL_EXPORT_STATUSES)
 
+// Where a Script Writer workspace name or chat title came from. Only a `default` one is ever replaced automatically.
+export const SCRIPT_NAME_SOURCES = ['default', 'auto', 'user'] as const
+export const scriptNameSource = lookupTable('script_name_source', SCRIPT_NAME_SOURCES)
+
+// How a Script Writer source came in: a pasted TikTok or Instagram link (a hub post) or an upload (a media row).
+export const SCRIPT_SOURCE_ORIGINS = ['link', 'upload'] as const
+export const scriptSourceOrigin = lookupTable('script_source_origin', SCRIPT_SOURCE_ORIGINS)
+
+// queued → processing → breaking_down → ready, or failed from any of them.
+export const SCRIPT_SOURCE_STATUSES = ['queued', 'processing', 'breaking_down', 'ready', 'failed'] as const
+export const scriptSourceStatus = lookupTable('script_source_status', SCRIPT_SOURCE_STATUSES)
+
+export const SCRIPT_BREAKDOWN_STATUSES = ['running', 'complete', 'failed'] as const
+export const scriptBreakdownStatus = lookupTable('script_breakdown_status', SCRIPT_BREAKDOWN_STATUSES)
+
+export const SCRIPT_MESSAGE_ROLES = ['user', 'assistant'] as const
+export const scriptMessageRole = lookupTable('script_message_role', SCRIPT_MESSAGE_ROLES)
+
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
 
@@ -184,6 +203,11 @@ export const LOOKUP_TABLES = [
   [photoOrigin, PHOTO_ORIGINS],
   [photoEditStatus, PHOTO_EDIT_STATUSES],
   [carouselExportStatus, CAROUSEL_EXPORT_STATUSES],
+  [scriptNameSource, SCRIPT_NAME_SOURCES],
+  [scriptSourceOrigin, SCRIPT_SOURCE_ORIGINS],
+  [scriptSourceStatus, SCRIPT_SOURCE_STATUSES],
+  [scriptBreakdownStatus, SCRIPT_BREAKDOWN_STATUSES],
+  [scriptMessageRole, SCRIPT_MESSAGE_ROLES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -837,4 +861,158 @@ export const carouselStylePost = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [primaryKey({ columns: [t.styleId, t.postId] })],
+)
+
+// A creator's Script Writer workspace: posts on one side, chats about them on the other.
+export const scriptWorkspace = sqliteTable(
+  'script_workspace',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    // Null until someone or something names it.
+    name: text('name'),
+    nameSource: text('name_source', { enum: SCRIPT_NAME_SOURCES })
+      .notNull()
+      .default('default')
+      .references(() => scriptNameSource.code),
+    ...timestamps,
+  },
+  (t) => [
+    index('script_workspace_brand_updated_idx').on(t.brandId, t.updatedAt),
+    check('script_workspace_name_length', sql`length(trim(${t.name})) BETWEEN 1 AND 80`),
+  ],
+)
+
+// What a post card analyzes. A link source is shared by every workspace that adds its post; an upload belongs to the
+// brand that owns its media. Exactly one subject is set; the operation keeps it matched to `origin`. A new origin whose
+// subject is a post or a media row is an INSERT into script_source_origin; a new kind of subject is a new column and a
+// new CHECK, which rebuilds this table, so it needs a migration that keeps the children.
+export const scriptSource = sqliteTable(
+  'script_source',
+  {
+    id: text('id').primaryKey(),
+    origin: text('origin', { enum: SCRIPT_SOURCE_ORIGINS })
+      .notNull()
+      .references(() => scriptSourceOrigin.code),
+    postId: text('post_id')
+      .unique()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    mediaId: text('media_id')
+      .unique()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: SCRIPT_SOURCE_STATUSES })
+      .notNull()
+      .default('queued')
+      .references(() => scriptSourceStatus.code),
+    // Bumped by each run. The Workflow instance id is `${id}-${attempt}`, so an old instance can't write.
+    attempt: integer('attempt').notNull().default(0),
+    // Free text, like post.process_error_code.
+    errorCode: text('error_code').$type<ScriptSourceError>(),
+    // The provider's message, for support. Never shown as copy.
+    errorDetail: text('error_detail'),
+    readyAt: ms('ready_at'),
+    ...timestamps,
+  },
+  (t) => [check('script_source_one_subject', sql`(${t.postId} IS NULL) <> (${t.mediaId} IS NULL)`)],
+)
+
+// A source added to a workspace: one post card. No status of its own: the card shows its source's.
+export const scriptPiece = sqliteTable(
+  'script_piece',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => scriptWorkspace.id, { onDelete: 'cascade' }),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => scriptSource.id, { onDelete: 'cascade' }),
+    addedByUserId: text('added_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    position: integer('position').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    unique('script_piece_workspace_source_unique').on(t.workspaceId, t.sourceId),
+    index('script_piece_workspace_position_idx').on(t.workspaceId, t.position),
+  ],
+)
+
+// The analysis chat reads. One per source, ever: a complete row is never rewritten, even when its prompt changes.
+export const scriptBreakdown = sqliteTable(
+  'script_breakdown',
+  {
+    sourceId: text('source_id')
+      .primaryKey()
+      .references(() => scriptSource.id, { onDelete: 'cascade' }),
+    // `<prompt name>@<version>`, such as `video_overlays@1`.
+    promptVersion: text('prompt_version').notNull(),
+    model: text('model'),
+    attempts: integer('attempts'),
+    status: text('status', { enum: SCRIPT_BREAKDOWN_STATUSES })
+      .notNull()
+      .references(() => scriptBreakdownStatus.code),
+    // A video: JSON `{ overlays: [...] }`. A carousel or photo: Markdown.
+    content: text('content'),
+    error: text('error'),
+    startedAt: ms('started_at'),
+    completedAt: ms('completed_at'),
+    ...timestamps,
+  },
+  (t) => [check('script_breakdown_content_complete', sql`(${t.content} IS NULL) = (${t.completedAt} IS NULL)`)],
+)
+
+// A chat in a workspace. No link to a piece: every chat sees all of the workspace's ready posts.
+export const scriptChat = sqliteTable(
+  'script_chat',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => scriptWorkspace.id, { onDelete: 'cascade' }),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    // Null until named; untitled chats are numbered by creation order.
+    title: text('title'),
+    titleSource: text('title_source', { enum: SCRIPT_NAME_SOURCES })
+      .notNull()
+      .default('default')
+      .references(() => scriptNameSource.code),
+    ...timestamps,
+  },
+  (t) => [
+    index('script_chat_workspace_updated_idx').on(t.workspaceId, t.updatedAt),
+    index('script_chat_workspace_created_idx').on(t.workspaceId, t.createdAt),
+    check('script_chat_title_length', sql`length(trim(${t.title})) BETWEEN 1 AND 80`),
+  ],
+)
+
+// Shaped like the AI SDK's UIMessage parts, so tool parts can join later.
+export type ScriptMessagePart = { type: 'text'; text: string }
+
+// One turn of a chat.
+export const scriptMessage = sqliteTable(
+  'script_message',
+  {
+    id: text('id').primaryKey(),
+    chatId: text('chat_id')
+      .notNull()
+      .references(() => scriptChat.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: SCRIPT_MESSAGE_ROLES })
+      .notNull()
+      .references(() => scriptMessageRole.code),
+    parts: text('parts', { mode: 'json' }).$type<ScriptMessagePart[]>().notNull(),
+    sequence: integer('sequence').notNull(),
+    // The model that wrote an assistant turn.
+    model: text('model'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [unique('script_message_chat_sequence_unique').on(t.chatId, t.sequence)],
 )

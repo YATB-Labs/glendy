@@ -239,3 +239,100 @@ describe('carousel style', () => {
     expect(db.prepare(`SELECT count(*) AS n FROM carousel_style_image`).get()).toEqual({ n: 0 })
   })
 })
+
+describe('script writer', () => {
+  function withWorkspace() {
+    const db = fresh()
+    db.exec(`
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO post (id, platform, platform_post_id, permalink) VALUES ('p1', 'tiktok', '1', 'https://t.co/1'), ('p2', 'tiktok', '2', 'https://t.co/2');
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES ('m1', 'b1', 'u1', 'video', 'ready', 'a.mp4', 'video/mp4', 1);
+      INSERT INTO script_workspace (id, brand_id, created_by_user_id) VALUES ('w1', 'b1', 'u1');
+    `)
+    return db
+  }
+  const source = (db: ReturnType<typeof fresh>, id: string, origin: string, postId: string | null, mediaId: string | null) =>
+    db.prepare(`INSERT INTO script_source (id, origin, post_id, media_id) VALUES (?, ?, ?, ?)`).run(id, origin, postId, mediaId)
+  const piece = (db: ReturnType<typeof fresh>, id: string, sourceId: string) =>
+    db.prepare(`INSERT INTO script_piece (id, workspace_id, source_id, added_by_user_id, position) VALUES (?, 'w1', ?, 'u1', 0)`).run(id, sourceId)
+  const count = (db: ReturnType<typeof fresh>, table: string) => db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n
+
+  it('starts a workspace unnamed with a default name source, and rejects a blank or 81-character name', () => {
+    const db = withWorkspace()
+    expect(db.prepare(`SELECT name, name_source FROM script_workspace`).get()).toEqual({ name: null, name_source: 'default' })
+    const rename = (name: string, nameSource = 'user') => db.prepare(`UPDATE script_workspace SET name = ?, name_source = ?`).run(name, nameSource)
+    expect(() => rename('x'.repeat(80))).not.toThrow()
+    expect(() => rename('  ')).toThrow(/CHECK/)
+    expect(() => rename('x'.repeat(81))).toThrow(/CHECK/)
+    expect(() => rename('Hooks', 'robot')).toThrow(/FOREIGN KEY/)
+  })
+
+  it('gives a source exactly one subject, and one source per post or media', () => {
+    const db = withWorkspace()
+    expect(() => source(db, 's1', 'link', 'p1', null)).not.toThrow()
+    expect(() => source(db, 's2', 'upload', null, 'm1')).not.toThrow()
+    expect(() => source(db, 's3', 'link', 'p2', 'm1')).toThrow(/CHECK/)
+    expect(() => source(db, 's4', 'link', null, null)).toThrow(/CHECK/)
+    expect(() => source(db, 's5', 'link', 'p1', null)).toThrow(/UNIQUE/)
+    expect(() => source(db, 's6', 'viral', 'p2', null)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('adds a source to a workspace once', () => {
+    const db = withWorkspace()
+    source(db, 's1', 'link', 'p1', null)
+    piece(db, 'k1', 's1')
+    expect(() => piece(db, 'k2', 's1')).toThrow(/UNIQUE/)
+  })
+
+  it('stores a breakdown’s content together with when it completed', () => {
+    const db = withWorkspace()
+    source(db, 's1', 'link', 'p1', null)
+    source(db, 's2', 'link', 'p2', null)
+    source(db, 's3', 'upload', null, 'm1')
+    const breakdown = (sourceId: string, content: string | null, completedAt: number | null) =>
+      db
+        .prepare(`INSERT INTO script_breakdown (source_id, prompt_version, status, content, completed_at) VALUES (?, 'video_overlays@1', 'complete', ?, ?)`)
+        .run(sourceId, content, completedAt)
+    expect(() => breakdown('s1', '{"overlays":[]}', 5)).not.toThrow()
+    expect(() => breakdown('s2', '{"overlays":[]}', null)).toThrow(/CHECK/)
+    expect(() => breakdown('s3', null, 5)).toThrow(/CHECK/)
+  })
+
+  it('numbers messages once per chat', () => {
+    const db = withWorkspace()
+    db.exec(`INSERT INTO script_chat (id, workspace_id, created_by_user_id) VALUES ('c1', 'w1', 'u1'), ('c2', 'w1', 'u1')`)
+    const message = (id: string, chatId: string, sequence: number, role = 'user') =>
+      db.prepare(`INSERT INTO script_message (id, chat_id, role, parts, sequence) VALUES (?, ?, ?, '[]', ?)`).run(id, chatId, role, sequence)
+    expect(() => message('m1', 'c1', 0)).not.toThrow()
+    expect(() => message('m2', 'c2', 0)).not.toThrow()
+    expect(() => message('m3', 'c1', 0)).toThrow(/UNIQUE/)
+    expect(() => message('m4', 'c1', 1, 'system')).toThrow(/FOREIGN KEY/)
+  })
+
+  it('deletes its pieces, chats and messages with the workspace, and keeps the shared source and its breakdown', () => {
+    const db = withWorkspace()
+    source(db, 's1', 'link', 'p1', null)
+    piece(db, 'k1', 's1')
+    db.exec(`
+      INSERT INTO script_breakdown (source_id, prompt_version, status) VALUES ('s1', 'video_overlays@1', 'running');
+      INSERT INTO script_chat (id, workspace_id, created_by_user_id) VALUES ('c1', 'w1', 'u1');
+      INSERT INTO script_message (id, chat_id, role, parts, sequence) VALUES ('m1', 'c1', 'user', '[]', 0);
+      DELETE FROM script_workspace WHERE id = 'w1';
+    `)
+    for (const table of ['script_piece', 'script_chat', 'script_message']) expect(count(db, table)).toBe(0)
+    expect(count(db, 'script_source')).toBe(1)
+    expect(count(db, 'script_breakdown')).toBe(1)
+  })
+
+  it('goes with the post or media behind a source, and the whole workspace with its brand', () => {
+    const db = withWorkspace()
+    source(db, 's1', 'link', 'p1', null)
+    source(db, 's2', 'upload', null, 'm1')
+    piece(db, 'k1', 's1')
+    db.exec(`DELETE FROM post WHERE id = 'p1'; DELETE FROM media WHERE id = 'm1'`)
+    expect(count(db, 'script_source')).toBe(0)
+    expect(count(db, 'script_piece')).toBe(0)
+    db.exec(`DELETE FROM brand WHERE id = 'b1'`)
+    expect(count(db, 'script_workspace')).toBe(0)
+  })
+})

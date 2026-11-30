@@ -27,6 +27,7 @@
     "env:check": "node scripts/env.ts check",
     "verify:flow": "node scripts/verify-flow.ts",
     "verify:styles": "node scripts/verify-styles.ts",
+    "verify:script-writer": "node scripts/verify-script-writer.ts",
     "record:carousel": "node scripts/record-carousel.ts",
     "og:image": "node scripts/og-image.ts",
     "verify:mascot": "node scripts/verify-mascot.ts",
