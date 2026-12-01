@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { carouselRequest, MAX_REQUEST_CHARS, type CarouselError, type CarouselProgress, type CarouselStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, Slide, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
@@ -93,11 +93,16 @@ export const listCarouselsInput = z.object({
   limit: z.number().int().min(1).max(100).default(30),
 })
 
-/** Carousels newest first, without their documents. */
+/** A carousel's first slide, which lists show as its cover. */
+export const CoverSlide = z.object({ aspect: Aspect, slide: Slide })
+/** A carousel in a list: its first slide and how many it has, both null until its draft is written. */
+export type CarouselListItem = CarouselView & { cover: z.infer<typeof CoverSlide> | null; slideCount: number | null }
+
+/** Carousels newest first, each with its cover slide instead of its document. */
 export async function listCarousels(
   actor: Actor,
   input: z.input<typeof listCarouselsInput>,
-): Promise<{ ok: true; carousels: CarouselView[]; next: string | null } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; carousels: CarouselListItem[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { conversionId, brandId, before: after, limit } = listCarouselsInput.parse(input)
   const before = after ? decode(after) : undefined
   const scope = conversionId
@@ -110,7 +115,11 @@ export async function listCarousels(
     : await ownedBrand(actor.userId, brandId).then((b) => b && { brandId: b.id })
   if (!scope) return { ok: false, error: 'not_found' }
   const rows = await db
-    .select(VIEW)
+    .select({
+      ...VIEW,
+      cover: sql<string | null>`case when ${carousel.doc} is null then null else json_object('aspect', json_extract(${carousel.doc}, '$.aspect'), 'slide', json(json_extract(${carousel.doc}, '$.slides[0]'))) end`,
+      slideCount: sql<number | null>`json_array_length(${carousel.doc}, '$.slides')`,
+    })
     .from(carousel)
     .where(
       and(
@@ -123,7 +132,8 @@ export async function listCarousels(
     .limit(limit + 1)
   const page = rows.slice(0, limit)
   const last = page.at(-1)
-  return { ok: true, carousels: page, next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
+  const carousels = page.map(({ cover, ...row }) => ({ ...row, cover: cover ? CoverSlide.parse(JSON.parse(cover)) : null }))
+  return { ok: true, carousels, next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
 }
 
 type Edited = { ok: true; revision: number; doc: CarouselDoc }

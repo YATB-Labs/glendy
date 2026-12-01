@@ -6,11 +6,11 @@ import { z } from 'zod'
 import { blockReason, MAX_REQUEST_CHARS, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { Aspect, Slide } from '#/lib/carousel-doc'
+import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { stopRuns } from './carousels'
+import { CoverSlide, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
@@ -206,12 +206,10 @@ export async function listConversions(
   return {
     ok: true,
     brandId: owned.id,
-    conversions: page.map(({ cover, ...row }) => ({ ...toView(row), cover: cover ? Cover.parse(JSON.parse(cover)) : null })),
+    conversions: page.map(({ cover, ...row }) => ({ ...toView(row), cover: cover ? CoverSlide.parse(JSON.parse(cover)) : null })),
     next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null,
   }
 }
-
-const Cover = z.object({ aspect: Aspect, slide: Slide })
 
 export type AssetView = { id: string; role: 'video' | 'image' | 'audio' | 'cover'; ordinal: number; contentType: string; sizeBytes: number; durationMs: number | null }
 

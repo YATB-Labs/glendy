@@ -1,12 +1,14 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useState, type ReactNode } from 'react'
-import { BLOCK_COPY, Cover, day, duration, kindLabel, accountLabel, sourceLabel } from '#/components/carousel'
+import { useEffect, useState, type ReactNode } from 'react'
+import { BLOCK_COPY, Cover, ago, day, duration, kindLabel, accountLabel, sourceLabel } from '#/components/carousel'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { ConvertWithStyle } from '#/components/style-picker'
 import { Button, buttonClass } from '#/components/ui'
+import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
-import { fetchConvertiblePosts } from '#/server/carousel/functions'
+import { fetchCarousels, fetchConvertiblePosts } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
 import { siteConfig } from '#/lib/site'
@@ -168,13 +170,14 @@ function PostCard({ post, selected, onSelect }: { post: ConvertiblePost; selecte
 
 /** The selected post with its Convert button: a phone preview beside the grid, a bottom sheet on phones. */
 function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost | null }) {
+  const carousels = useCarousels(post?.conversionId ?? null)
   const meta = post && [kindLabel(post), post.postedAt && day.format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
   return (
     <aside
       aria-label="Selected video"
       className={`fixed inset-x-0 bottom-0 z-20 space-y-3 border-t border-zinc-200 bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft lg:sticky lg:top-8 lg:z-auto lg:self-start lg:border-0 lg:p-0 lg:shadow-none ${post ? '' : 'max-lg:hidden'}`}
     >
-      <div className="mx-auto hidden aspect-[9/18] w-full max-w-[16rem] overflow-hidden rounded-[2.5rem] border-[6px] border-zinc-900 bg-zinc-900 lg:block">
+      <div className={`mx-auto hidden aspect-[9/18] w-full overflow-hidden rounded-[2.5rem] border-[6px] border-zinc-900 bg-zinc-900 lg:block ${carousels.length ? 'max-w-[11rem]' : 'max-w-[16rem]'}`}>
         {post ? (
           <div className="relative size-full">
             <Cover post={post} className="size-full" />
@@ -206,12 +209,9 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
           {BLOCK_COPY[post.blocked]}
         </p>
       )}
-      {post?.conversionId ? (
-        <Link to="/carousels/$conversionId" params={{ conversionId: post.conversionId }} className={`w-full ${buttonClass()}`}>
-          Open conversion
-        </Link>
-      ) : post && !post.blocked ? (
-        <ConvertWithStyle brandId={brandId} postId={post.id} />
+      {post?.conversionId && carousels.length > 0 && <FromThisVideo conversionId={post.conversionId} carousels={carousels} />}
+      {post && !post.blocked ? (
+        <ConvertWithStyle brandId={brandId} postId={post.id} conversionId={post.conversionId} />
       ) : (
         <Button type="button" disabled aria-describedby={post?.blocked ? 'convert-reason' : undefined}>
           Convert to carousel
@@ -221,5 +221,67 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
         <p className="hidden text-center text-xs text-zinc-500 lg:block">{siteConfig.name} downloads the video and gets it ready for slides. About a minute.</p>
       )}
     </aside>
+  )
+}
+
+/** The carousels already made from a converted post, newest first; none for a post never converted. */
+function useCarousels(conversionId: string | null) {
+  const read = useServerFn(fetchCarousels)
+  const [carousels, setCarousels] = useState<CarouselListItem[]>([])
+  useEffect(() => {
+    if (!conversionId) return
+    let live = true
+    void read({ data: { conversionId, limit: 20 } })
+      .then((r) => live && r.ok && setCarousels(r.carousels))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [conversionId, read])
+  return carousels
+}
+
+const STATE: Record<CarouselListItem['status'], string> = { draft: 'Draft', generating: 'Writing…', failed: 'Failed' }
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** A converted post's carousels, each opening in the editor. New ones come from Convert below. */
+function FromThisVideo({ conversionId, carousels }: { conversionId: string; carousels: CarouselListItem[] }) {
+  return (
+    <section aria-labelledby="from-this-video" className="space-y-1">
+      <div className="flex items-baseline justify-between px-1 pb-1">
+        <h2 id="from-this-video" className="text-sm font-semibold text-zinc-700">
+          From this video
+        </h2>
+        <span className="text-xs text-zinc-500">{plural(carousels.length, 'carousel')}</span>
+      </div>
+      <ul className="max-h-56 space-y-1 overflow-y-auto">
+        {carousels.map((c) => (
+          <li key={c.id}>
+            <Link
+              to="/carousels/$conversionId/$carouselId"
+              params={{ conversionId, carouselId: c.id }}
+              className="flex items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
+            >
+              <div className="w-10 shrink-0 overflow-hidden rounded-md bg-zinc-100" aria-hidden>
+                {c.cover ? (
+                  <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={40} photoSrc={(id) => photoUrl(conversionId, id)} />
+                ) : (
+                  <div className={`aspect-[4/5] ${c.status === 'generating' ? 'motion-safe:animate-pulse' : ''}`} />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-zinc-900">{c.title || 'Untitled carousel'}</p>
+                <p suppressHydrationWarning className="truncate text-xs text-zinc-500">
+                  {[c.slideCount !== null && plural(c.slideCount, 'slide'), `Edited ${ago(new Date(c.updatedAt))}`].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${c.status === 'failed' ? 'bg-red-50 text-red-800' : 'bg-zinc-100 text-zinc-600'}`}>
+                {STATE[c.status]}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

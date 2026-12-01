@@ -336,6 +336,7 @@ describe('reads, copies and deletes', () => {
 
     const listed = await listCarousels(dana, { conversionId: 'vc1' })
     expect(listed.ok && listed.carousels.map((c) => c.id)).toEqual([copy.carousel.id, 'c1'])
+    expect(listed.ok && listed.carousels[0]).toMatchObject({ cover: { aspect: draft.aspect, slide: draft.slides[0] }, slideCount: draft.slides.length })
     const page = await listCarousels(dana, { limit: 1 })
     expect(page).toMatchObject({ ok: true, carousels: [{ id: copy.carousel.id }] })
     expect(page.ok && (await listCarousels(dana, { limit: 1, before: page.next ?? undefined }))).toMatchObject({ carousels: [{ id: 'c1' }], next: null })

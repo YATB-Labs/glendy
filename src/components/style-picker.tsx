@@ -1,16 +1,17 @@
-// The Convert button for one video, with the Carousel Style its first draft follows picked right above it. The pick
-// only words the creator's message to Glendy, which finds the style by its name. "New style…" opens the full style
+// The Convert button for one video, with the Carousel Style its draft follows picked right above it. The pick only
+// words the creator's message to Glendy, which finds the style by its name. A video converted before gets another
+// carousel; its video is ready already. "New style…" opens the full style
 // editor in a dialog, and the new style is picked once it's used.
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
-import { ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
+import { CAROUSEL_ERROR_COPY, ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
 import { carouselRequest } from '#/lib/carousel'
 import { siteConfig } from '#/lib/site'
-import { startConversion } from '#/server/carousel/functions'
+import { startCarousel, startConversion } from '#/server/carousel/functions'
 import { fetchStyles } from '#/server/styles/functions'
 import type { StyleListItem } from '#/server/styles/styles'
 
@@ -36,9 +37,10 @@ const readStyles = (brandId: string) =>
     () => null,
   )
 
-export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId: string }) {
+export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: string; postId: string; conversionId: string | null }) {
   const navigate = useNavigate()
   const start = useServerFn(startConversion)
+  const another = useServerFn(startCarousel)
   const [styles, setStyles] = useState<StyleListItem[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
   // A style id, NONE for no style, or '' until the creator picks one. Their first usable style is picked for them.
@@ -84,6 +86,15 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
     setPending(true)
     setError(null)
     const message = carouselRequest(styles.find((s) => s.id === chosen)?.title ?? null)
+    if (conversionId) {
+      // One id per click, so a submit the network repeats writes one carousel.
+      const made = await another({ data: { conversionId, message, requestId: crypto.randomUUID() } }).catch(() => null)
+      if (made?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: made.carousel.id } })
+      // Still getting the video ready: its page shows how far along it is, and its first carousel follows.
+      if (made?.error === 'not_ready') return navigate({ to: '/carousels/$conversionId', params: { conversionId } })
+      setPending(false)
+      return setError(CAROUSEL_ERROR_COPY.unknown)
+    }
     const result = await start({ data: { brandId, postId, message } }).catch(() => null)
     if (!result?.ok) {
       setPending(false)
