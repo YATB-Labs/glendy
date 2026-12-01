@@ -2,13 +2,14 @@
 // Glendy's conversation live in its panel, the slides filling in from carousel.progress as each is written and written
 // again, the one it works on ringed, and that slide's layers.
 import { useNavSlot } from '#/components/app-nav'
-import { CarouselFailedCard } from '#/components/carousel'
+import { CarouselFailedCard, Cover } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
 import type { CarouselProgress, ConversationMessageView } from '#/lib/carousel'
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { siteConfig } from '#/lib/site'
 import type { CarouselView } from '#/server/carousel/carousels'
+import type { PostSummary } from '#/server/carousel/conversions'
 import { EditorPage, TopBar } from './chrome'
 import { Conversation } from './conversation'
 import { useSize, useSource } from './shared'
@@ -17,6 +18,8 @@ type PendingProps = {
   carousel: CarouselView
   /** The draft's conversation so far, empty before it starts. */
   messages: ConversationMessageView[]
+  /** The video's post, whose cover shows while Glendy watches it. */
+  post: Pick<PostSummary, 'id' | 'hasCover'>
   /** "My video · TikTok · 0:48", in the request. */
   videoLine: string
 }
@@ -77,14 +80,12 @@ function Slots({ progress }: { progress: CarouselProgress }) {
   )
 }
 
-/** Before the outline: the video's storyboard with a scan line passing over it, while Glendy watches. */
-function Reading({ progress }: { progress: CarouselProgress | null }) {
-  const { conversionId, sheets } = useSource()
-  const sheet = sheets[0]
+/** Before the outline: the video's cover with a scan line passing over it, while Glendy watches. */
+function Reading({ progress, post }: { progress: CarouselProgress | null; post: Pick<PostSummary, 'id' | 'hasCover'> }) {
   return (
     <div className="mx-auto flex max-w-sm flex-col items-center gap-4 text-center">
-      <div className="relative w-full overflow-hidden rounded-2xl bg-zinc-900 shadow-soft" style={sheet && { aspectRatio: `${sheet.columns * sheet.tileWidth} / ${sheet.rows * sheet.tileHeight}` }}>
-        {sheet && <img src={`/api/conversions/${conversionId}/storyboards/${sheet.sheet}`} alt="" className="size-full object-cover opacity-80" />}
+      <div className="relative w-56 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
+        <Cover post={post} className="w-full opacity-90" />
         <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
       </div>
       <p className="text-sm text-zinc-600">{progress?.facts ? 'Planning the story from what you said.' : 'Watching your video from start to finish.'}</p>
@@ -119,7 +120,7 @@ function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
   )
 }
 
-export function Pending({ carousel, messages, videoLine }: PendingProps) {
+export function Pending({ carousel, messages, post, videoLine }: PendingProps) {
   const failed = carousel.status === 'failed'
   const { navShown } = useNavSlot()
   const { progress } = carousel
@@ -147,7 +148,7 @@ export function Pending({ carousel, messages, videoLine }: PendingProps) {
           ) : (
             <>
               <div className={`mx-auto mb-6 max-w-3xl p-4 ${CARD} ${navShown ? '' : 'lg:hidden'}`}>{conversation}</div>
-              {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} />}
+              {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} post={post} />}
               <p className="mt-8 text-center text-sm text-zinc-500">A few minutes. You can leave this page.</p>
             </>
           )}

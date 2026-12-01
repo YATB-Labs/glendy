@@ -10,7 +10,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
     const result = await fetchCarouselEditor({ data: params })
     if (!result.ok) throw notFound()
     const { post, ...editor } = result
-    return { ...editor, videoLine: titleLine(post) }
+    return { ...editor, post, videoLine: titleLine(post) }
   },
   gcTime: 0,
   head: ({ loaderData }) => ({ meta: [{ title: loaderData?.carousel.title || 'Carousel' }], links: slideFontLinks }),
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 })
 
 function CarouselPage() {
-  const { carousel, doc, source, videoLine, conversation } = Route.useLoaderData()
+  const { carousel, doc, source, post, videoLine, conversation } = Route.useLoaderData()
   useRefreshWhile(carousel.status === 'generating', 2000)
   return (
     <CarouselEditor
@@ -28,6 +28,7 @@ function CarouselPage() {
       doc={doc}
       conversation={conversation}
       source={source}
+      post={post}
       videoLine={videoLine}
     />
   )

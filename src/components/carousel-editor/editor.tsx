@@ -6,6 +6,7 @@ import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, type Aspect, type 
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
+import type { PostSummary } from '#/server/carousel/conversions'
 import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
@@ -46,6 +47,8 @@ export type CarouselEditorProps = {
   /** The conversation that wrote the draft, so far; null before it starts. */
   conversation: { messages: ConversationMessageView[] } | null
   source: EditorSource
+  /** The video's post, whose cover shows while Glendy watches it. */
+  post: Pick<PostSummary, 'id' | 'hasCover'>
   /** "My video · TikTok · 0:48", under the generating card. */
   videoLine: string
 }
