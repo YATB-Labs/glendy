@@ -120,6 +120,13 @@
       "when": 1795552075188,
       "tag": "0016_sad_thunderbird",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796135076984,
+      "tag": "0017_carousel_progress",
+      "breakpoints": true
     }
   ]
 }

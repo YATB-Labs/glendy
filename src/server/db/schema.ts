@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CarouselError, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
+import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 
@@ -652,6 +652,8 @@ export const carousel = sqliteTable(
     model: text('model'),
     // The style the draft is written in, copied when the carousel is made so editing or deleting the style never changes it.
     style: text('style', { mode: 'json' }).$type<StyleSnapshot>(),
+    // While generating: what the draft has come to so far, for a client to show. Cleared when the draft is saved.
+    progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
     ...timestamps,
   },
   (t) => [index('carousel_conversion_idx').on(t.conversionId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],

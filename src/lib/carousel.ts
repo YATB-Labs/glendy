@@ -1,5 +1,6 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md.
+import type { Slide } from '#/lib/carousel-doc'
 import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES } from '#/server/db/schema'
 
 /** A conversion as clients see it: its own queued, ready or failed, with the post's stage while it waits. */
@@ -10,6 +11,17 @@ export type PhotoEditStatus = (typeof PHOTO_EDIT_STATUSES)[number]
 export type ExportStatus = (typeof CAROUSEL_EXPORT_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
+
+/**
+ * How far a draft has come while it is generating (docs/design/carousel-editor.md, "How the draft is written"): what
+ * Glendy read, the outline it wrote, and each slide as it is built, in order. Null before the first step and after.
+ */
+export type CarouselProgress = {
+  phase: 'reading' | 'planning' | 'building' | 'saving'
+  facts: { durationMs: number; words: number; styleTitle: string | null; references: number } | null
+  plan: { title: string; beats: { text: string; timeMs: number; needsPerson: boolean }[] } | null
+  slides: Slide[]
+}
 
 export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'
 

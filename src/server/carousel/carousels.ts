@@ -3,8 +3,8 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import type { CarouselError, CarouselStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import type { CarouselError, CarouselProgress, CarouselStatus } from '#/lib/carousel'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, type InvalidOpReason, type Layer, type Slide } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS, type StyleSnapshot } from '#/server/db/schema'
@@ -29,6 +29,8 @@ export type CarouselView = {
   title: string
   revision: number
   model: string | null
+  /** How far the draft has come while it is generating, else null. */
+  progress: CarouselProgress | null
   createdAt: Date
   updatedAt: Date
 }
@@ -43,6 +45,7 @@ const VIEW = {
   title: carousel.title,
   revision: carousel.revision,
   model: carousel.model,
+  progress: carousel.progress,
   createdAt: carousel.createdAt,
   updatedAt: carousel.updatedAt,
 }
@@ -482,7 +485,7 @@ export async function generateCarousel(
     // Only one of two concurrent retries matches.
     await db
       .update(carousel)
-      .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null })
+      .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null, progress: null })
       .where(and(eq(carousel.id, id), eq(carousel.status, 'failed')))
   } else {
     const conversion = await db
@@ -630,8 +633,23 @@ export async function carouselForRun(carouselId: string, attempt: number) {
 export async function failCarousel(carouselId: string, attempt: number, errorCode: CarouselError, errorDetail: string | null) {
   await db
     .update(carousel)
-    .set({ status: 'failed', errorCode, errorDetail })
+    .set({ status: 'failed', errorCode, errorDetail, progress: null })
     .where(and(eq(carousel.id, carouselId), eq(carousel.attempt, attempt), eq(carousel.status, 'generating')))
+}
+
+const running = (carouselId: string, attempt: number) => and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))
+
+/** Replaces this attempt's progress. A stale or finished attempt changes nothing, so a retried step converges. */
+export async function saveProgress(carouselId: string, attempt: number, progress: CarouselProgress) {
+  await db.update(carousel).set({ progress }).where(running(carouselId, attempt))
+}
+
+/** Puts built slide `index` into this attempt's progress, by index, so a retried step overwrites its own slide. */
+export async function saveProgressSlide(carouselId: string, attempt: number, index: number, slide: Slide, phase: CarouselProgress['phase']) {
+  await db
+    .update(carousel)
+    .set({ progress: sql`json_set(${carousel.progress}, '$.phase', ${phase}, ${`$.slides[${index}]`}, json(${JSON.stringify(slide)}))` })
+    .where(running(carouselId, attempt))
 }
 
 
@@ -652,7 +670,7 @@ export async function writeDraft(carouselId: string, attempt: number, draft: { d
     db.insert(carouselRevision).values({ carouselId, revision: 1, batchId: `draft-${attempt}`, actorVia: 'system', actorUserId: row.userId, ops: [], inverse: [] }),
     db
       .update(carousel)
-      .set({ status: 'draft', doc, title: doc.title, revision: 1, model: draft.model, errorCode: null, errorDetail: null })
+      .set({ status: 'draft', doc, title: doc.title, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
       .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))),
   ])
   return true
