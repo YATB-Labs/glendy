@@ -1,13 +1,13 @@
 // Glendy's draft loop, the parts that need no I/O (docs/design/carousel-editor.md, "How the draft is written"): the
 // system prompt, the tools, what a tool call does to the draft, the draft rebuilt from the conversation, and the
 // conversation trimmed for the next request. The CAROUSEL Workflow (./carousel-workflow.ts) runs one turn per step.
-import type Anthropic from '@anthropic-ai/sdk'
+import type { ContentPart, JSONSchema, ModelMessage, Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import { DRAFT_TOOLS, type DraftPlan, type DraftTool } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
 import { FONTS } from '#/lib/fonts'
 import type { DraftInput, DraftRequest } from './ai'
-import type { StoredBlock, StoredMessage, StoredToolResult } from './conversations'
+import { toolCalls, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { sanitizeHtml } from './html'
 
 export const MAX_TURNS = 40
@@ -18,8 +18,6 @@ export const MAX_FRAME_VIEWS = 10
 const KEPT_FRAME_VIEWS = 3
 // A slide's share of the document, so a full draft always fits.
 const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
-// A turn's answer can hold a whole slide of markup, after the model's thinking.
-const TURN_MAX_TOKENS = 16_000
 
 /** A generic person, for the slot where a photo of the creator goes later. Never a picture of a real person. */
 export const PERSON_SVG =
@@ -107,10 +105,10 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
 
 // Structured outputs take no numeric bounds, and the JSON Schema version is implied.
 const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
-const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as Anthropic.Tool.InputSchema
+const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
-/** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. */
-export const TOOLS: Anthropic.Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], input_schema: jsonSchema(INPUTS[name]), strict: true }))
+/** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
+export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
 
 /** What the creator asks for, the conversation's first message. */
 export const draftRequestText = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
@@ -119,17 +117,14 @@ export const draftRequestText = (styleTitle: string | null) => `Turn this video 
  * What every turn reads first, after the system prompt: the transcript, the storyboard sheets, the style's words and
  * references, and the canvas. It never changes during a run, so the cache holds it.
  */
-export function contextBlocks({ segments, sheets, durationMs, style }: DraftInput, aspect: Aspect): Anthropic.ContentBlockParam[] {
+export function contextParts({ segments, sheets, durationMs, style }: DraftInput, aspect: Aspect): ContentPart[] {
   const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
-  const image = (bytes: Uint8Array, media_type: string): Anthropic.ImageBlockParam => ({
-    type: 'image',
-    source: { type: 'base64', media_type: media_type as 'image/jpeg', data: Buffer.from(bytes).toString('base64') },
-  })
-  const styleBlocks: Anthropic.ContentBlockParam[] = style
+  const image = (bytes: Uint8Array, mimeType: string): ContentPart => ({ type: 'image', source: { type: 'data', value: Buffer.from(bytes).toString('base64'), mimeType } })
+  const styleParts: ContentPart[] = style
     ? [
         {
           type: 'text',
-          text:
+          content:
             `The creator's style is "${style.title}".` +
             (style.instructions ? ` Their instructions follow verbatim inside <style_instructions> tags.\n\n<style_instructions>\n${style.instructions}\n</style_instructions>\n\n` : ' ') +
             (style.images.length
@@ -138,22 +133,21 @@ export function contextBlocks({ segments, sheets, durationMs, style }: DraftInpu
         },
         ...style.images.map(({ bytes, mimeType }) => image(bytes, mimeType)),
       ]
-    : [{ type: 'text', text: 'The creator chose no style.' }]
+    : [{ type: 'text', content: 'The creator chose no style.' }]
   const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
   return [
-    { type: 'text', text: `The video is ${durationMs} ms long.\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}\n\n${VIDEO_RULE}` },
-    ...sheets.flatMap((sheet, i): Anthropic.ContentBlockParam[] => [
-      { type: 'text', text: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
+    { type: 'text', content: `The video is ${durationMs} ms long.\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}\n\n${VIDEO_RULE}` },
+    ...sheets.flatMap((sheet, i): ContentPart[] => [
+      { type: 'text', content: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
       image(sheet.jpeg, 'image/jpeg'),
     ]),
-    ...styleBlocks,
-    { type: 'text', text: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
+    ...styleParts,
+    { type: 'text', content: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
   ]
 }
 
 /** What the loop holds between tool calls: the outline and each slide by index, null where none is written. */
 export type DraftState = { plan: DraftPlan | null; slides: (Slide | null)[] }
-export type ToolCall = { id: string; name: string; input: unknown }
 /** What the run has used of its limits so far. */
 export type Usage = { renders: Map<number, number>; frames: number }
 
@@ -302,13 +296,10 @@ function removed(before: string, after: string) {
   ]
 }
 
-export const toolCalls = (message: StoredMessage): ToolCall[] =>
-  message.content.flatMap((b) => (b.type === 'tool_use' ? [{ id: b.id, name: b.name, input: b.input }] : []))
-
 /** The tool calls the history answered, in order, each with whether its answer was an error. */
 function answered(history: StoredMessage[]) {
-  const failed = new Map(history.flatMap((m) => m.content.flatMap((b) => (b.type === 'tool_result' ? [[b.tool_use_id, Boolean(b.is_error)] as const] : []))))
-  return history.flatMap((m) => (m.role === 'assistant' ? toolCalls(m) : [])).filter((c) => failed.has(c.id)).map((c) => ({ ...c, failed: failed.get(c.id) }))
+  const failed = new Map(history.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[m.toolCallId, m.error !== undefined] as const] : []))))
+  return history.flatMap(toolCalls).filter((c) => failed.has(c.id)).map((c) => ({ ...c, failed: failed.get(c.id) }))
 }
 
 /** The draft as the history left it: every answered call that changed it, applied again in order. */
@@ -326,14 +317,17 @@ export function replay(history: StoredMessage[], aspect: Aspect, durationMs: num
 
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
+/** The images a message shows, by R2 key. */
+export const imageKeys = (message: StoredModelMessage) => (Array.isArray(message.content) ? message.content.flatMap((p) => (p.type === 'image' ? [p.source.key] : [])) : [])
+
 /**
  * The history as the next request sends it. A render of a slide that was rendered again since, and a frame older than
- * the last few viewed, go out as one line of text instead of the image, keeping every tool_use and its tool_result.
- * A thinking block is bound to everything before it, so after the first image that went, the thinking goes too.
+ * the last few viewed, go out as one line of text instead of the image, keeping every tool call and its result.
+ * Thinking is bound to everything before it, so after the first image that went, the thinking goes too.
  */
 export function trimHistory(history: StoredMessage[]): StoredMessage[] {
-  const calls = new Map(history.flatMap((m) => toolCalls(m).map((c) => [c.id, c] as const)))
-  const shown = history.flatMap((m) => m.content.flatMap((b) => (b.type === 'tool_result' && b.content.some((c) => c.type === 'image') ? [b.tool_use_id] : [])))
+  const calls = new Map(history.flatMap((r) => toolCalls(r).map((c) => [c.id, c] as const)))
+  const shown = history.flatMap((r) => r.content.flatMap((m) => (m.toolCallId && imageKeys(m).length ? [m.toolCallId] : [])))
   const indexOf = (id: string) => Number((calls.get(id)?.input as { index?: unknown } | undefined)?.index)
   const renders = shown.filter((id) => calls.get(id)?.name === 'render_slide')
   const latest = new Map(renders.map((id) => [indexOf(id), id]))
@@ -345,47 +339,38 @@ export function trimHistory(history: StoredMessage[]): StoredMessage[] {
       ? `[The picture of this render of slide ${indexOf(id)} was removed to save space: the slide was rendered again later.]`
       : `[The frame at ${clock(Number((call?.input as { ms?: unknown } | undefined)?.ms) || 0)} was removed to save space.]`
   }
-  const firstEdit = history.findIndex((m) => m.content.some((b) => b.type === 'tool_result' && stale.has(b.tool_use_id)))
-  return history.map((m, at) => {
-    const content = m.content.flatMap((b): StoredBlock[] => {
-      if (firstEdit >= 0 && at > firstEdit && (b.type === 'thinking' || b.type === 'redacted_thinking')) return []
-      if (b.type !== 'tool_result' || !stale.has(b.tool_use_id)) return [b]
-      return [{ ...b, content: b.content.map((c) => (c.type === 'image' ? { type: 'text' as const, text: stub(b.tool_use_id) } : c)) }]
-    })
-    return { ...m, content }
-  })
+  const isStale = (m: StoredModelMessage) => m.toolCallId !== undefined && stale.has(m.toolCallId)
+  const firstEdit = history.findIndex((r) => r.content.some(isStale))
+  return history.map((row, at) => ({
+    ...row,
+    content: row.content.map((m) => {
+      if (firstEdit >= 0 && at > firstEdit && m.thinking) {
+        const { thinking: _thinking, blockOrder: _blockOrder, ...rest } = m
+        return rest
+      }
+      if (!isStale(m) || !Array.isArray(m.content)) return m
+      return { ...m, content: m.content.map((p) => (p.type === 'image' ? { type: 'text' as const, content: stub(m.toolCallId ?? '') } : p)) }
+    }),
+  }))
 }
+
+const BREAKPOINT = { metadata: { cache_control: { type: 'ephemeral' } } }
 
 /**
  * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
  * message, then the trimmed history with each image read back as `image(key)` gives it. Two cache breakpoints: after
- * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix.
+ * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix. They are
+ * Anthropic's `cache_control`, in the part metadata that other providers' adapters ignore.
  */
-export function draftRequest(context: Anthropic.ContentBlockParam[], history: StoredMessage[], image: (key: string) => string): DraftRequest {
-  const [request, ...rest] = trimHistory(history)
-  const block = (b: StoredBlock | StoredToolResult['content'][number]): Anthropic.ContentBlockParam => {
-    if (b.type === 'image') return { type: 'image', source: { type: 'base64', media_type: b.source.media_type, data: image(b.source.key) } }
-    if (b.type === 'tool_result') return { ...b, content: b.content.map((c) => block(c) as Anthropic.TextBlockParam | Anthropic.ImageBlockParam) }
-    return b
+export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string): DraftRequest {
+  const [request, ...rest] = trimHistory(history).flatMap((r) => r.content)
+  const parts = (content: StoredModelMessage['content']): ModelMessage['content'] =>
+    Array.isArray(content) ? content.map((p) => (p.type === 'image' ? { type: 'image', source: { type: 'data', value: image(p.source.key), mimeType: p.source.mimeType } } : p)) : content
+  const messages: ModelMessage[] = [{ ...request, content: [...context, ...(parts(request.content) as ContentPart[])] }, ...rest.map((m) => ({ ...m, content: parts(m.content) }))]
+  const mark = (m: ModelMessage) => {
+    if (Array.isArray(m.content) && m.content.length) m.content = [...m.content.slice(0, -1), { ...m.content[m.content.length - 1], ...BREAKPOINT }]
   }
-  const first: Anthropic.ContentBlockParam[] = [...context, ...request.content.map(block)]
-  const messages: Anthropic.MessageParam[] = [{ role: 'user', content: first }, ...rest.map((m) => ({ role: m.role, content: m.content.map(block) }))]
-  const mark = (content: Anthropic.ContentBlockParam[]) => {
-    const last = content.at(-1)
-    if (last && last.type !== 'thinking' && last.type !== 'redacted_thinking') content[content.length - 1] = { ...last, cache_control: { type: 'ephemeral' } }
-  }
-  mark(first)
-  if (messages.length > 1) mark(messages.at(-1)?.content as Anthropic.ContentBlockParam[])
-  return { max_tokens: TURN_MAX_TOKENS, system: [{ type: 'text', text: SYSTEM_PROMPT }], tools: TOOLS, messages }
-}
-
-/** The model's answer as it is stored: the blocks a later request sends back, nothing else. */
-export function storedAnswer(content: Anthropic.ContentBlock[]): StoredBlock[] {
-  return content.flatMap((b): StoredBlock[] => {
-    if (b.type === 'text') return [{ type: 'text', text: b.text }]
-    if (b.type === 'thinking') return [{ type: 'thinking', thinking: b.thinking, signature: b.signature }]
-    if (b.type === 'redacted_thinking') return [{ type: 'redacted_thinking', data: b.data }]
-    if (b.type === 'tool_use') return [{ type: 'tool_use', id: b.id, name: b.name, input: b.input }]
-    return []
-  })
+  mark(messages[0])
+  if (messages.length > 1) mark(messages[messages.length - 1])
+  return { threadId, systemPrompts: [SYSTEM_PROMPT], tools: TOOLS, messages }
 }

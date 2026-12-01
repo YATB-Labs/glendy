@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
 import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
 import type { StoredMessage } from './conversations'
-import { contextBlocks, draftRequest, draftRequestText, storedAnswer } from './draft-agent'
+import { contextParts, draftRequest, draftRequestText, SYSTEM_PROMPT } from './draft-agent'
 
 let fake: string
 let server: Server
@@ -23,14 +23,16 @@ const sheet = { jpeg, startMs: 0, intervalMs: 1000, columns: 4, rows: 4 }
 const segments = [0, 1, 2, 3].map((i) => ({ startMs: i * 2000, endMs: i * 2000 + 1500, text: `Line ${i}`, words: [] }))
 const video = { segments, sheets: [sheet], durationMs: 8000, style: null }
 
-const context = contextBlocks(video, '4:5')
-const request = (history: StoredMessage[]) => draftRequest(context, history, () => '')
-const opening: StoredMessage = { seq: 0, role: 'user', content: [{ type: 'text', text: draftRequestText(null) }] }
+const context = contextParts(video, '4:5')
+const request = (history: StoredMessage[]) => draftRequest('draft-c1', context, history, () => '')
+const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: draftRequestText(null) }] }] }
+
+type Body = { model: string; max_tokens: number; stream: boolean; system: unknown; tools: { strict?: boolean; input_schema: object }[]; messages: { content: unknown }[] }
 
 /** Runs `fn` and returns the bodies of the Anthropic requests it made. */
 async function bodiesOf(fn: () => Promise<unknown>) {
   const real = globalThis.fetch
-  const bodies: { model: string; max_tokens: number; stream: boolean }[] = []
+  const bodies: Body[] = []
   globalThis.fetch = async (input, init) => {
     if (String(input instanceof Request ? input.url : input).includes('/anthropic/v1/messages')) bodies.push(JSON.parse(String(init?.body ?? (await (input as Request).clone().text()))))
     return real(input, init)
@@ -44,29 +46,38 @@ async function bodiesOf(fn: () => Promise<unknown>) {
 }
 
 describe('askDraftModel', () => {
-  it("streams one turn to the draft model and collects the fake's tool calls", async () => {
+  it("streams one turn to the draft model with strict tools, and returns the fake's tool call without running it", async () => {
     const bodies = await bodiesOf(async () => {
-      const message = await askDraftModel(request([opening]))
-      expect(message.stop_reason).toBe('tool_use')
-      expect(message.content.map((b) => b.type)).toEqual(['text', 'tool_use'])
-      expect(message.content[1]).toMatchObject({ type: 'tool_use', name: 'set_outline', input: { slides: [{ idea: 'Line 0', needsPerson: true }, expect.anything(), expect.anything()] } })
+      const answer = await askDraftModel(request([opening]))
+      expect(answer.finishReason).toBe('tool_calls')
+      expect(answer.messages).toEqual([expect.objectContaining({ role: 'assistant', content: expect.any(String), toolCalls: [expect.objectContaining({ function: expect.objectContaining({ name: 'set_outline' }) })] })])
+      expect(JSON.parse(answer.messages[0].toolCalls?.[0].function.arguments ?? '')).toMatchObject({ slides: [{ idea: 'Line 0', needsPerson: true }, expect.anything(), expect.anything()] })
     })
-    expect(bodies).toEqual([expect.objectContaining({ model: DRAFT_MODEL, stream: true, max_tokens: 16_000 })])
+    expect(bodies).toEqual([expect.objectContaining({ model: DRAFT_MODEL, stream: true, max_tokens: 16_000, system: [{ type: 'text', text: SYSTEM_PROMPT }] })])
+    expect(bodies[0].tools.map((t) => [t.strict, t.input_schema])).toEqual(bodies[0].tools.map(() => [true, expect.objectContaining({ type: 'object', additionalProperties: false })]))
+    expect(JSON.stringify(bodies[0].messages[0].content).match(/cache_control/g)).toHaveLength(1)
     expect(await recorded()).toEqual([expect.objectContaining({ provider: 'anthropic', model: DRAFT_MODEL, turn: 1, strict: true, called: ['set_outline'], cacheRead: 0 })])
   })
 
   it('reads the cached prefix on the next turn: the context and the turn before it', async () => {
-    const first = await askDraftModel(request([opening]))
-    const answer: StoredMessage = { seq: 1, role: 'assistant', content: storedAnswer(first.content) }
-    const call = answer.content.find((b) => b.type === 'tool_use')
-    if (call?.type !== 'tool_use') throw new Error('expected a tool call')
-    const results: StoredMessage = { seq: 2, role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: [{ type: 'text', text: 'Saved the outline: 3 slides.' }] }] }
-    const second = await askDraftModel(request([opening, answer, results]))
-    const third = await askDraftModel(request([opening, answer, results, { seq: 3, role: 'assistant', content: storedAnswer(second.content) }, { ...results, seq: 4 }]))
+    const turn = (seq: number, answer: Awaited<ReturnType<typeof askDraftModel>>): StoredMessage[] => [
+      { seq, role: 'assistant', content: answer.messages },
+      { seq: seq + 1, role: 'user', content: [{ role: 'tool', toolCallId: answer.messages[0].toolCalls?.[0].id, content: [{ type: 'text', content: 'Saved.' }] }] },
+    ]
+    const first = turn(1, await askDraftModel(request([opening])))
+    const second = turn(3, await askDraftModel(request([opening, ...first])))
+    const third = await askDraftModel(request([opening, ...first, ...second]))
     const [, read, readMore] = (await recorded()).map((r) => (r.provider === 'anthropic' ? r.cacheRead : 0))
     expect(read).toBeGreaterThan(0)
     expect(readMore).toBeGreaterThan(read)
-    expect(third.usage.cache_read_input_tokens).toBe(readMore)
+    expect(third.usage?.promptTokensDetails?.cachedTokens).toBe(readMore)
+  })
+
+  it('answers a turn cut off at max_tokens as length with nothing kept, and a refusal as content_filter', async () => {
+    await fetch(`${fake}/__fake/stop-next?reason=max_tokens`, { method: 'POST' })
+    expect(await askDraftModel(request([opening]))).toEqual({ messages: [], finishReason: 'length' })
+    await fetch(`${fake}/__fake/stop-next?reason=refusal`, { method: 'POST' })
+    expect(await askDraftModel(request([opening]))).toMatchObject({ finishReason: 'content_filter' })
   })
 
   it('fails as script_failed, keeping the provider message, when the gateway errors', async () => {

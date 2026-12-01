@@ -10,8 +10,18 @@ import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
 import { draftInput } from './analysis'
 import { screenshotPages } from './browser'
 import { carouselForRun, failCarousel, saveProgress, writeDraft, type CarouselParams } from './carousels'
-import { appendDraftMessage, conversationMessages, draftConversationId, startDraftConversation, type StoredMessage, type StoredToolResult } from './conversations'
-import { checkCall, contextBlocks, draftRequest, draftRequestText, MAX_TURNS, replay, storedAnswer, toolCalls, trimHistory } from './draft-agent'
+import {
+  appendDraftMessage,
+  conversationMessages,
+  draftConversationId,
+  note,
+  startDraftConversation,
+  toolCalls,
+  type StoredImage,
+  type StoredMessage,
+  type StoredModelMessage,
+} from './conversations'
+import { checkCall, contextParts, draftRequest, draftRequestText, imageKeys, MAX_TURNS, replay, trimHistory } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
@@ -28,7 +38,7 @@ const WRAP_UP_TURNS = 5
 
 /** Every image the history still shows, read from R2 as base64. */
 async function images(history: StoredMessage[]) {
-  const keys = new Set(history.flatMap((m) => m.content.flatMap((b) => (b.type === 'tool_result' ? b.content.flatMap((c) => (c.type === 'image' ? [c.source.key] : [])) : []))))
+  const keys = new Set(history.flatMap((r) => r.content.flatMap(imageKeys)))
   const read = await Promise.all(
     [...keys].map(async (key) => {
       const object = await env.MEDIA.get(key)
@@ -52,20 +62,17 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
     const shown = await images(trimHistory(history))
-    const context = contextBlocks(await draftInput(run.assetId, run.durationMs, run.style), aspect)
-    const message = await askDraftModel(draftRequest(context, history, (key) => shown.get(key) ?? ''))
-    console.log('Carousel draft turn', { carouselId, attempt, turn, stop: message.stop_reason, usage: message.usage })
-    if (message.stop_reason === 'refusal') throw new AiFailure('script_failed', 'the model declined to write the draft')
-    answer = { seq: history.length, role: 'assistant', content: storedAnswer(message.content) }
-    await appendDraftMessage(carouselId, attempt, answer)
-    // A cut-off answer may hold a tool call with half its input: answer every call with an error instead of running it.
-    if (message.stop_reason === 'max_tokens') {
-      const cut = toolCalls(answer).map(
-        (c): StoredToolResult => ({ type: 'tool_result', tool_use_id: c.id, is_error: true, content: [{ type: 'text', text: 'Your answer was cut off at the length limit. Write it again with less markup.' }] }),
-      )
-      if (cut.length) await appendDraftMessage(carouselId, attempt, { seq: answer.seq + 1, role: 'user', content: cut })
-      return { done: cut.length === 0 }
+    const context = contextParts(await draftInput(run.assetId, run.durationMs, run.style), aspect)
+    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key) ?? ''))
+    console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
+    if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
+    // A cut-off answer may hold a tool call with half its input, so none of it is kept or run.
+    if (reply.finishReason === 'length') {
+      await appendDraftMessage(carouselId, attempt, { seq: history.length, role: 'user', content: [note('Your answer was cut off at the length limit, so none of it was kept. Write it again with less markup.')] })
+      return { done: false }
     }
+    answer = { seq: history.length, role: 'assistant', content: reply.messages }
+    await appendDraftMessage(carouselId, attempt, answer)
   }
 
   const calls = toolCalls(answer)
@@ -74,19 +81,20 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   const { usage } = replayed
   let { state } = replayed
   const progress = (working: number | null) => saveProgress(carouselId, attempt, { phase: 'designing', aspect, facts, plan: state.plan, slides: state.slides, working })
-  const results: StoredToolResult[] = []
+  const results: StoredModelMessage[] = []
   let done = false
   for (const call of calls) {
     const checked = checkCall(state, call, aspect, usage, run.durationMs)
-    const result = (content: StoredToolResult['content'], error = false) => results.push({ type: 'tool_result', tool_use_id: call.id, ...(error && { is_error: true }), content })
+    const result = (text: string, image?: StoredImage) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }, ...(image ? [image] : [])] })
+    const failure = (text: string) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
     switch (checked.kind) {
       case 'error':
-        result([{ type: 'text', text: checked.text }], true)
+        failure(checked.text)
         break
       case 'edit':
         state = checked.state
         await progress(checked.index)
-        result([{ type: 'text', text: checked.text }])
+        result(checked.text)
         break
       case 'render': {
         await progress(checked.index)
@@ -96,13 +104,10 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
           const key = draftRenderKey(run.brandId, carouselId, attempt, call.id)
           await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
           usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
-          result([
-            { type: 'text', text: `Slide ${checked.index}, rendered at ${width} × ${height}:` },
-            { type: 'image', source: { type: 'r2', key, media_type: 'image/jpeg' } },
-          ])
+          result(`Slide ${checked.index}, rendered at ${width} × ${height}:`, { type: 'image', source: { type: 'r2', key, mimeType: 'image/jpeg' } })
         } catch (error) {
           console.error('Draft render failed', { carouselId, slide: checked.index, error: String(error) })
-          result([{ type: 'text', text: `Slide ${checked.index} could not be rendered this time. Check its markup, or carry on.` }], true)
+          failure(`Slide ${checked.index} could not be rendered this time. Check its markup, or carry on.`)
         }
         break
       }
@@ -111,21 +116,18 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
         const photoId = (await framePhotos(run, [moment])).get(moment)
         if (!photoId) throw new Error(`no frame at ${moment} ms`)
         usage.frames++
-        result([
-          { type: 'text', text: `The video at ${moment} ms:` },
-          { type: 'image', source: { type: 'r2', key: photoKey(run.brandId, run.conversionId, photoId), media_type: 'image/jpeg' } },
-        ])
+        result(`The video at ${moment} ms:`, { type: 'image', source: { type: 'r2', key: photoKey(run.brandId, run.conversionId, photoId), mimeType: 'image/jpeg' } })
         break
       }
       case 'finish':
         done = true
-        result([{ type: 'text', text: 'Done.' }])
+        result('Done.')
         break
     }
   }
   const left = MAX_TURNS - turn
-  const note = !done && left <= WRAP_UP_TURNS ? [{ type: 'text' as const, text: `${left} turns left. Finish the slides you have and call finish.` }] : []
-  await appendDraftMessage(carouselId, attempt, { seq: answer.seq + 1, role: 'user', content: [...results, ...note] })
+  const wrapUp = !done && left <= WRAP_UP_TURNS ? [note(`${left} turns left. Finish the slides you have and call finish.`)] : []
+  await appendDraftMessage(carouselId, attempt, { seq: answer.seq + 1, role: 'user', content: [...results, ...wrapUp] })
   return { done }
 }
 

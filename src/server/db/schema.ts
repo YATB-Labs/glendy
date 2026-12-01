@@ -3,7 +3,7 @@ import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text,
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
-import type { StoredBlock } from '#/server/carousel/conversations'
+import type { StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -722,7 +722,7 @@ export const carouselMessage = sqliteTable(
     role: text('role', { enum: MESSAGE_ROLES })
       .notNull()
       .references(() => messageRole.code),
-    content: text('content', { mode: 'json' }).$type<StoredBlock[]>().notNull(),
+    content: text('content', { mode: 'json' }).$type<StoredModelMessage[]>().notNull(),
     createdAt: timestamps.createdAt,
   },
   (t) => [unique('carousel_message_seq_unique').on(t.conversationId, t.seq)],

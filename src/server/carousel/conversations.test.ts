@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
-import type { StoredMessage } from './conversations'
+import type { StoredMessage, StoredModelMessage } from './conversations'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -9,45 +9,59 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { appendDraftMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, startDraftConversation } = await import('./conversations')
+const { appendDraftMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, note, startDraftConversation } = await import('./conversations')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const conversationId = draftConversationId('c1')
 
-const outline = { type: 'tool_use', id: 'toolu_1', name: 'set_outline', input: { title: 'T', look: {}, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'End', needsPerson: false }] } } as const
+const call = (id: string, name: string, input: object) => ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(input) } })
+const result = (id: string, text: string, error = false): StoredModelMessage => ({ role: 'tool', toolCallId: id, content: [{ type: 'text', content: text }], ...(error && { error: text }) })
 const turns: StoredMessage[] = [
-  { seq: 1, role: 'assistant', content: [{ type: 'text', text: 'Bold type on black, like your references.' }, outline] },
-  { seq: 2, role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: [{ type: 'text', text: 'Saved.' }] }] },
+  {
+    seq: 1,
+    role: 'assistant',
+    content: [{ role: 'assistant', content: 'Bold type on black, like your references.', toolCalls: [call('toolu_1', 'set_outline', { title: 'T', look: {}, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'End', needsPerson: false }] })] }],
+  },
+  { seq: 2, role: 'user', content: [result('toolu_1', 'Saved.')] },
   {
     seq: 3,
     role: 'assistant',
     content: [
-      { type: 'thinking', thinking: '', signature: 'sig' },
-      { type: 'tool_use', id: 'toolu_2', name: 'write_slide', input: { index: 0, layers: [] } },
-      { type: 'tool_use', id: 'toolu_3', name: 'render_slide', input: { index: 0 } },
-      { type: 'tool_use', id: 'toolu_4', name: 'render_slide', input: { index: 7 } },
+      {
+        role: 'assistant',
+        content: null,
+        thinking: [{ content: '', signature: 'sig' }],
+        toolCalls: [call('toolu_2', 'write_slide', { index: 0, layers: [] }), call('toolu_3', 'render_slide', { index: 0 }), call('toolu_4', 'render_slide', { index: 7 })],
+      },
     ],
   },
   {
     seq: 4,
     role: 'user',
     content: [
-      { type: 'tool_result', tool_use_id: 'toolu_2', content: [{ type: 'text', text: 'Saved slide 1.' }] },
-      { type: 'tool_result', tool_use_id: 'toolu_3', content: [{ type: 'image', source: { type: 'r2', key: 'k', media_type: 'image/jpeg' } }] },
-      { type: 'tool_result', tool_use_id: 'toolu_4', is_error: true, content: [{ type: 'text', text: 'There is no slide 8.' }] },
+      result('toolu_2', 'Saved slide 1.'),
+      { role: 'tool', toolCallId: 'toolu_3', content: [{ type: 'image', source: { type: 'r2', key: 'k', mimeType: 'image/jpeg' } }] },
+      result('toolu_4', 'There is no slide 8.', true),
+      note('5 turns left. Finish the slides you have and call finish.'),
     ],
   },
   {
     seq: 5,
     role: 'assistant',
     content: [
-      { type: 'tool_use', id: 'toolu_5', name: 'write_slide', input: { index: 0, note: 'headline overflowed', layers: [] } },
-      { type: 'tool_use', id: 'toolu_6', name: 'view_frame', input: { ms: 12_500 } },
-      { type: 'tool_use', id: 'toolu_7', name: 'move_slide', input: { from: 1, to: 0 } },
-      { type: 'tool_use', id: 'toolu_8', name: 'delete_slide', input: { index: 1 } },
-      { type: 'tool_use', id: 'toolu_9', name: 'finish', input: { summary: 'Two slides, hook first.' } },
+      {
+        role: 'assistant',
+        content: null,
+        toolCalls: [
+          call('toolu_5', 'write_slide', { index: 0, note: 'headline overflowed', layers: [] }),
+          call('toolu_6', 'view_frame', { ms: 12_500 }),
+          call('toolu_7', 'move_slide', { from: 1, to: 0 }),
+          call('toolu_8', 'delete_slide', { index: 1 }),
+          call('toolu_9', 'finish', { summary: 'Two slides, hook first.' }),
+        ],
+      },
     ],
   },
 ]
@@ -69,11 +83,10 @@ describe('the draft conversation', () => {
     await startDraftConversation('c1', 2, 'Turn this video into a carousel.')
     for (const message of turns.slice(0, 2)) await appendDraftMessage('c1', 2, message)
     // A retried step writes the same seq again; the first write stays.
-    await appendDraftMessage('c1', 2, { ...turns[1], content: [{ type: 'text', text: 'a second answer' }] })
-    expect((await conversationMessages(conversationId)).map((m) => [m.seq, m.role, m.content[0].type])).toEqual([
-      [0, 'user', 'text'],
-      [1, 'assistant', 'text'],
-      [2, 'user', 'tool_result'],
+    await appendDraftMessage('c1', 2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
+    expect(await conversationMessages(conversationId)).toEqual([
+      { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into a carousel.' }] }] },
+      ...turns.slice(0, 2),
     ])
     expect(rows(`SELECT title, created_by_user_id FROM carousel_conversation`)).toEqual([{ title: 'Convert to carousel', created_by_user_id: 'u1' }])
 
@@ -110,7 +123,7 @@ describe('reading conversations', () => {
     expect(await getCarouselConversation(eve, { conversationId })).toEqual({ ok: false, error: 'not_found' })
   })
 
-  it("shows the request, Glendy's words, and each tool call that worked as a step", async () => {
+  it("shows the request, Glendy's words, and each tool call that worked as a step, and none of Glendy's notes to the model", async () => {
     const result = await getCarouselConversation(dana, { conversationId })
     if (!result.ok) throw new Error(result.error)
     expect(result.messages.map(({ seq, role, parts }) => ({ seq, role, parts }))).toEqual([

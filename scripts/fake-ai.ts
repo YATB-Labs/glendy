@@ -9,7 +9,8 @@
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
 // POST /__fake/edit-delay?ms=N holds each image edit N ms so the slide panel's working state can be seen and cancelled,
 // and POST /__fake/slide-delay?ms=N holds each turn that writes a slide N ms so the draft's loading screen can be seen
-// mid-build. Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
+// mid-build. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
+// Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
@@ -144,7 +145,8 @@ function pieces(body: { tools?: unknown[]; system?: unknown; messages: Message[]
   const out: { json: string; breakpoint: boolean }[] = [{ json: JSON.stringify(strip([body.tools, body.system])), breakpoint: false }]
   for (const m of body.messages) {
     const blocks: Block[] = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content
-    for (const b of blocks) out.push({ json: `${m.role}:${JSON.stringify(strip(b))}`, breakpoint: Boolean(b.cache_control) })
+    // A breakpoint can end a tool result's last block.
+    for (const b of blocks) out.push({ json: `${m.role}:${JSON.stringify(strip(b))}`, breakpoint: Boolean(b.cache_control ?? b.content?.at(-1)?.cache_control) })
   }
   return out
 }
@@ -171,6 +173,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let failNextEdit = false
   let editDelayMs = 0
   let slideDelayMs = 0
+  let stopNext: string | null = null
   const cached = new Set<string>()
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', origin)
@@ -183,6 +186,11 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         failNextEdit = false
         editDelayMs = 0
         slideDelayMs = 0
+        stopNext = null
+        return json(200, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/__fake/stop-next') {
+        stopNext = url.searchParams.get('reason')
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/__fake/fail-next-edit') {
@@ -240,6 +248,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         })
         if (calls.some((c) => c.name === 'write_slide')) await new Promise((resolve) => setTimeout(resolve, slideDelayMs))
         const id = `msg_fake_${requests.length}`
+        const stop = stopNext ?? 'tool_use'
+        stopNext = null
         const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
         const blocks = [
           ...(say ? [event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }), event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: say } }), event('content_block_stop', { index: 0 })] : []),
@@ -257,7 +267,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return void res.end(
           event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage } }) +
             blocks.join('') +
-            event('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 1 } }) +
+            event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } }) +
             event('message_stop', {}),
         )
       }

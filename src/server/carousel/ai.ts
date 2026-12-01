@@ -1,8 +1,10 @@
 // Model calls for video to carousel, through Cloudflare AI Gateway (docs/design/carousel-editor.md, "How the draft is
 // written" and "The slide panel: Remove captions"). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
-import Anthropic from '@anthropic-ai/sdk'
+import { chat, maxIterations, type ModelMessage, type TokenUsage, type Tool } from '@tanstack/ai'
+import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import type { TranscriptSegment } from '#/server/db/schema'
+import type { StoredModelMessage } from './conversations'
 
 // The model that writes the draft, one turn of its tool loop at a time. One constant, to compare against claude-sonnet-5-5.
 export const DRAFT_MODEL = 'claude-haiku-5-5'
@@ -31,7 +33,8 @@ export class AiFailure extends Error {
  */
 function final(failure: AiFailure['code'], error: unknown): never {
   const { status, code, name, message } = (error ?? {}) as { status?: unknown; code?: unknown; name?: string; message?: string }
-  // The SDK sets `status`. A connection error has none, only its name or message ("Connection error.", "Request timed out.").
+  // chat() throws the SDK's error with its HTTP status as a string `code`. A connection error has no status, only its
+  // name or message ("Connection error.", "Request timed out.").
   const http = Number(status ?? code)
   const transient = Number.isInteger(http) ? http === 429 || http >= 500 : error instanceof TypeError || /connection|timed out/i.test(`${name} ${message}`)
   if (transient) throw error
@@ -58,24 +61,67 @@ async function gateway(provider: 'anthropic' | 'openai') {
 // The SDK's constructor requires a key; gateway() removes it from every request.
 const GATEWAY_KEY = 'held-by-ai-gateway'
 
+// shortcut: @tanstack/ai-anthropic 1.2 sends neither a tool's `strict` nor its schema's top-level
+// `additionalProperties`, so they go back on here. Drop this once the adapter sends them.
+const strictTools: typeof fetch = (input, init) => {
+  if (typeof init?.body !== 'string') return fetch(input, init)
+  const body = JSON.parse(init.body) as { tools?: { input_schema: object }[] }
+  for (const tool of body.tools ?? []) Object.assign(tool, { strict: true, input_schema: { ...tool.input_schema, additionalProperties: false } })
+  return fetch(input, { ...init, body: JSON.stringify(body) })
+}
+
+/** The draft model and its provider's options: the one place to change for another model or provider. */
+async function draftModel() {
+  return {
+    adapter: createAnthropicChat(DRAFT_MODEL, GATEWAY_KEY, { ...(await gateway('anthropic')), fetch: strictTools }),
+    // A turn's answer can hold a whole slide of markup, after the model's thinking.
+    modelOptions: { max_tokens: 16_000 },
+  }
+}
+
 export type StoryboardSheet = { jpeg: Uint8Array; startMs: number; intervalMs: number; columns: number; rows: number }
 /** The creator's style: their words and reference images, which the model reads for look and tone, not content. */
 export type DraftStyle = { title: string; instructions: string; images: { bytes: Uint8Array; mimeType: string }[] }
 /** `style` is required so no caller drafts without deciding; null is no style. */
 export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number; style: DraftStyle | null }
 
-/** The request for one turn of the draft, as the loop builds it (./draft-agent.ts). The model is always DRAFT_MODEL. */
-export type DraftRequest = Omit<Anthropic.MessageCreateParamsStreaming, 'model' | 'stream'>
+/** One turn of the draft, as the loop builds it (./draft-agent.ts), in no provider's shape. `threadId` names the conversation. */
+export type DraftRequest = { threadId: string; systemPrompts: string[]; tools: Tool[]; messages: ModelMessage[] }
+/**
+ * The model's answer to one turn: its messages, ready to store, and why it stopped. `length` is an answer cut off at
+ * the limit, which comes with no messages: a tool call in it may have half its input.
+ */
+export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string | null; usage?: TokenUsage }
 
 /**
- * One turn of the draft model: its whole answer to `request`. Streamed, so a long answer keeps the connection busy
- * through the gateway, and collected into one message. Any failure is final or transient as `final` decides.
+ * One turn of the draft model: its whole answer to `request`, streamed so a long answer keeps the connection busy
+ * through the gateway. No tool has `execute` and the loop stops after one model call, so the Workflow runs the tool
+ * calls itself. Any failure is final or transient as `final` decides.
  */
-export async function askDraftModel(request: DraftRequest): Promise<Anthropic.Message> {
+export async function askDraftModel(request: DraftRequest): Promise<DraftAnswer> {
+  let answer: DraftAnswer | undefined
   try {
-    const client = new Anthropic({ apiKey: GATEWAY_KEY, ...(await gateway('anthropic')) })
-    return await client.messages.stream({ ...request, model: DRAFT_MODEL }).finalMessage()
+    await chat({
+      ...(await draftModel()),
+      ...request,
+      stream: false,
+      agentLoopStrategy: maxIterations(1),
+      middleware: [
+        {
+          onFinish: (ctx, info) => {
+            // An answer's content is its text, never parts.
+            const messages = ctx.messages.slice(ctx.messageCount).map((m) => ({ ...m, content: typeof m.content === 'string' ? m.content : null }))
+            answer = { messages, finishReason: info.finishReason, usage: info.usage }
+          },
+        },
+      ],
+    })
+    // chat() asks nothing while a tool call in the history has no result.
+    if (!answer) throw new Error('chat() ended without asking the model')
+    return answer
   } catch (error) {
+    // The Anthropic adapter ends a cut-off answer with an error, and the answer goes with it.
+    if ((error as { code?: unknown } | null)?.code === 'max_tokens') return { messages: [], finishReason: 'length' }
     final('script_failed', error)
   }
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { StoredBlock, StoredMessage } from './conversations'
+import type { StoredMessage, StoredModelMessage, ToolCall } from './conversations'
 import {
   checkCall,
-  contextBlocks,
+  contextParts,
   draftRequest,
   draftRequestText,
   MAX_DRAFT_SLIDES,
@@ -10,10 +10,10 @@ import {
   MAX_RENDERS_PER_SLIDE,
   PERSON_SVG,
   replay,
+  SYSTEM_PROMPT,
   TOOLS,
   trimHistory,
   type DraftState,
-  type ToolCall,
   type Usage,
 } from './draft-agent'
 
@@ -33,12 +33,12 @@ const written = (state: DraftState, index: number, id = `toolu_write${index}`) =
 }
 
 describe('the tools', () => {
-  it('are strict, close every object, and use no schema keyword structured outputs refuse', () => {
+  it('close every object, use no schema keyword strict tools refuse, and run nothing themselves', () => {
     expect(TOOLS.map((t) => t.name)).toEqual(['set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'])
     for (const tool of TOOLS) {
-      expect(tool.strict).toBe(true)
-      expect(tool.input_schema).toMatchObject({ type: 'object', additionalProperties: false })
-      expect(JSON.stringify(tool.input_schema)).not.toMatch(/"\$schema"|"minimum"|"maximum"/)
+      expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
+      expect(JSON.stringify(tool.inputSchema)).not.toMatch(/"\$schema"|"minimum"|"maximum"/)
+      expect(tool.execute).toBeUndefined()
     }
   })
 })
@@ -120,23 +120,34 @@ describe('checkCall', () => {
   })
 })
 
-const toolUse = (id: string, name: string, input: object): StoredBlock => ({ type: 'tool_use', id, name, input })
-const text = (id: string, words: string, is_error = false): StoredBlock => ({ type: 'tool_result', tool_use_id: id, ...(is_error && { is_error }), content: [{ type: 'text', text: words }] })
-const picture = (id: string, key: string): StoredBlock => ({ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: 'Rendered:' }, { type: 'image', source: { type: 'r2', key, media_type: 'image/jpeg' } }] })
-const thinking: StoredBlock = { type: 'thinking', thinking: '', signature: 'sig' }
+const toolCall = (id: string, name: string, input: object) => ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(input) } })
+const answer = (seq: number, calls: ReturnType<typeof toolCall>[], thinking = true): StoredMessage => ({
+  seq,
+  role: 'assistant',
+  content: [{ role: 'assistant', content: null, toolCalls: calls, ...(thinking && { thinking: [{ content: '', signature: 'sig' }] }) }],
+})
+const text = (id: string, words: string, error = false): StoredModelMessage => ({ role: 'tool', toolCallId: id, content: [{ type: 'text', content: words }], ...(error && { error: words }) })
+const picture = (id: string, key: string): StoredModelMessage => ({
+  role: 'tool',
+  toolCallId: id,
+  content: [
+    { type: 'text', content: 'Rendered:' },
+    { type: 'image', source: { type: 'r2', key, mimeType: 'image/jpeg' } },
+  ],
+})
 
 /** A run's history: outline, slide 0, two renders of it, five frames, a fix of slide 0 that failed, then a pending call. */
 const history: StoredMessage[] = [
-  { seq: 0, role: 'user', content: [{ type: 'text', text: draftRequestText(null) }] },
-  { seq: 1, role: 'assistant', content: [thinking, toolUse('a', 'set_outline', outline)] },
+  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: draftRequestText(null) }] }] },
+  answer(1, [toolCall('a', 'set_outline', outline)]),
   { seq: 2, role: 'user', content: [text('a', 'Saved.')] },
-  { seq: 3, role: 'assistant', content: [thinking, toolUse('b', 'write_slide', { index: 0, note: null, layers: [layer('Background', '<div></div>')] }), toolUse('c', 'render_slide', { index: 0 })] },
+  answer(3, [toolCall('b', 'write_slide', { index: 0, note: null, layers: [layer('Background', '<div></div>')] }), toolCall('c', 'render_slide', { index: 0 })]),
   { seq: 4, role: 'user', content: [text('b', 'Saved.'), picture('c', 'r1')] },
-  { seq: 5, role: 'assistant', content: [thinking, ...[1, 2, 3, 4, 5].map((n) => toolUse(`f${n}`, 'view_frame', { ms: n * 1000 })), toolUse('d', 'render_slide', { index: 0 })] },
+  answer(5, [...[1, 2, 3, 4, 5].map((n) => toolCall(`f${n}`, 'view_frame', { ms: n * 1000 })), toolCall('d', 'render_slide', { index: 0 })]),
   { seq: 6, role: 'user', content: [...[1, 2, 3, 4, 5].map((n) => picture(`f${n}`, `frame${n}`)), picture('d', 'r2')] },
-  { seq: 7, role: 'assistant', content: [thinking, toolUse('e', 'write_slide', { index: 0, note: 'bigger', layers: [layer('Background', '<div></div>'), layer('Headline', '<p>Hi</p>')] }), toolUse('g', 'render_slide', { index: 0 })] },
+  answer(7, [toolCall('e', 'write_slide', { index: 0, note: 'bigger', layers: [layer('Background', '<div></div>'), layer('Headline', '<p>Hi</p>')] }), toolCall('g', 'render_slide', { index: 0 })]),
   { seq: 8, role: 'user', content: [text('e', 'Saved.'), text('g', 'Could not render.', true)] },
-  { seq: 9, role: 'assistant', content: [toolUse('h', 'delete_slide', { index: 0 })] },
+  answer(9, [toolCall('h', 'delete_slide', { index: 0 })], false),
 ]
 
 describe('replay', () => {
@@ -152,24 +163,30 @@ describe('replay', () => {
 
 describe('trimHistory', () => {
   const trimmed = trimHistory(history)
-  const images = (m: StoredMessage) => m.content.flatMap((b) => (b.type === 'tool_result' ? b.content.flatMap((c) => (c.type === 'image' ? [c.source.key] : [])) : []))
+  const images = (r: StoredMessage) => r.content.flatMap((m) => (Array.isArray(m.content) ? m.content.flatMap((p) => (p.type === 'image' ? [p.source.key] : [])) : []))
 
   it("keeps the latest render of a slide and the last three frames, and puts a line of text in each other image's place", () => {
     expect(trimmed.flatMap(images)).toEqual(['frame3', 'frame4', 'frame5', 'r2'])
-    const stubbed = trimmed[4].content[1]
-    expect(stubbed).toEqual({ type: 'tool_result', tool_use_id: 'c', content: [{ type: 'text', text: 'Rendered:' }, { type: 'text', text: expect.stringContaining('slide 0 was removed') }] })
+    expect(trimmed[4].content[1]).toEqual({
+      role: 'tool',
+      toolCallId: 'c',
+      content: [
+        { type: 'text', content: 'Rendered:' },
+        { type: 'text', content: expect.stringContaining('slide 0 was removed') },
+      ],
+    })
     expect(JSON.stringify(trimmed[6].content[0])).toContain('The frame at 0:01 was removed')
   })
 
   it('keeps every tool call paired with its result, in place', () => {
-    const ids = (role: string, type: string, key: 'id' | 'tool_use_id') =>
-      trimmed.filter((m) => m.role === role).flatMap((m) => m.content.flatMap((b) => (b.type === type ? [(b as unknown as Record<string, string>)[key]] : [])))
-    expect(ids('user', 'tool_result', 'tool_use_id')).toEqual(ids('assistant', 'tool_use', 'id').slice(0, -1))
+    const results = trimmed.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' ? [m.toolCallId] : [])))
+    const calls = trimmed.flatMap((r) => r.content.flatMap((m) => (m.toolCalls ?? []).map((c) => c.id)))
+    expect(results).toEqual(calls.slice(0, -1))
     expect(trimmed.map((m) => m.seq)).toEqual(history.map((m) => m.seq))
   })
 
   it('drops the thinking after the first message it changed, and keeps the thinking before it', () => {
-    expect(trimmed.map((m) => m.content.some((b) => b.type === 'thinking'))).toEqual([false, true, false, true, false, false, false, false, false, false])
+    expect(trimmed.map((r) => r.content.some((m) => m.thinking))).toEqual([false, true, false, true, false, false, false, false, false, false])
   })
 
   it('changes nothing while no image is stale', () => {
@@ -179,24 +196,30 @@ describe('trimHistory', () => {
 
 describe('draftRequest', () => {
   const video = { segments: [{ startMs: 0, endMs: 900, text: 'Hi', words: [] }], sheets: [], durationMs: 10_000, style: null }
-  const context = contextBlocks(video, '1:1')
-  const request = (h: StoredMessage[]) => draftRequest(context, h, (key) => `base64:${key}`)
+  const context = contextParts(video, '1:1')
+  const request = (h: StoredMessage[]) => draftRequest('draft-c1', context, h, (key) => `base64:${key}`)
+  const BREAKPOINT = { cache_control: { type: 'ephemeral' } }
 
   it('sends the context and the request first, then the history with images from R2, with breakpoints after the first message and at the end', () => {
     const body = request(history.slice(0, 5))
-    expect(body.system).toEqual([expect.objectContaining({ type: 'text', text: expect.stringContaining('You are Glendy') })])
-    expect(body.tools).toBe(TOOLS)
-    expect(body.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user'])
-    const first = body.messages[0].content as { type: string; text?: string; cache_control?: unknown }[]
-    expect(first.at(-2)?.text).toBe('The canvas is 1080 px wide and 1080 px tall (1:1). Write at most 8 slides.')
-    expect(first.at(-1)).toEqual({ type: 'text', text: 'Turn this video into an Instagram carousel.', cache_control: { type: 'ephemeral' } })
-    const last = body.messages.at(-1)?.content as { type: string; content?: unknown; cache_control?: unknown }[]
-    expect(last.at(-1)).toMatchObject({ type: 'tool_result', cache_control: { type: 'ephemeral' }, content: [{ type: 'text' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'base64:r1' } }] })
-    expect(JSON.stringify(body).match(/cache_control/g)).toHaveLength(2)
+    expect(body).toMatchObject({ threadId: 'draft-c1', systemPrompts: [SYSTEM_PROMPT], tools: TOOLS })
+    expect(body.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant', 'tool', 'tool'])
+    const first = body.messages[0].content as { type: string; content?: string }[]
+    expect(first.at(-2)?.content).toBe('The canvas is 1080 px wide and 1080 px tall (1:1). Write at most 8 slides.')
+    expect(first.at(-1)).toEqual({ type: 'text', content: 'Turn this video into an Instagram carousel.', metadata: BREAKPOINT })
+    expect(body.messages.at(-1)).toEqual({
+      role: 'tool',
+      toolCallId: 'c',
+      content: [
+        { type: 'text', content: 'Rendered:' },
+        { type: 'image', source: { type: 'data', value: 'base64:r1', mimeType: 'image/jpeg' }, metadata: BREAKPOINT },
+      ],
+    })
+    expect(JSON.stringify(body.messages).match(/cache_control/g)).toHaveLength(2)
   })
 
   it('only appends from one turn to the next while no image goes stale, so the cache holds', () => {
-    const strip = (body: unknown) => JSON.parse(JSON.stringify(body, (k, v: unknown) => (k === 'cache_control' ? undefined : v))) as { messages: unknown[] }
+    const strip = (body: unknown) => JSON.parse(JSON.stringify(body, (k, v: unknown) => (k === 'metadata' ? undefined : v))) as { messages: unknown[] }
     const before = strip(request(history.slice(0, 3)))
     const after = strip(request(history.slice(0, 5)))
     expect(after.messages.slice(0, before.messages.length)).toEqual(before.messages)

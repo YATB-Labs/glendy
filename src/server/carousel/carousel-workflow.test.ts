@@ -1,8 +1,7 @@
-import type Anthropic from '@anthropic-ai/sdk'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
-import type { DraftRequest } from './ai'
+import type { DraftAnswer, DraftRequest } from './ai'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -11,7 +10,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-type Script = (turn: number) => { say?: string; calls?: { name: string; input: object }[]; stop?: Anthropic.StopReason }
+type Script = (turn: number) => { say?: string; calls?: { name: string; input: object }[]; finish?: string }
 // The model, the browser and the ffmpeg container are faked at the ai, browser and media modules' boundaries.
 const fake = vi.hoisted(() => ({
   script: (() => ({})) as unknown as Script,
@@ -27,16 +26,14 @@ vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   return {
     ...ai,
-    askDraftModel: async (request: DraftRequest) => {
+    askDraftModel: async (request: DraftRequest): Promise<DraftAnswer> => {
       fake.requests.push(request)
       const turn = request.messages.filter((m) => m.role === 'assistant').length + 1
       if (turn === fake.failAt) throw new ai.AiFailure('script_failed', 'the model answered with a 400')
-      const { say, calls = [], stop = calls.length ? 'tool_use' : 'end_turn' } = fake.script(turn)
-      const content = [
-        ...(say ? [{ type: 'text', text: say, citations: null }] : []),
-        ...calls.map((c, i) => ({ type: 'tool_use', id: `toolu_${turn}x${i}abcdef`, name: c.name, input: c.input })),
-      ]
-      return { id: `msg_${turn}`, type: 'message', role: 'assistant', model: ai.DRAFT_MODEL, content, stop_reason: stop, usage: { input_tokens: 1, output_tokens: 1 } }
+      const { say, calls = [], finish = calls.length ? 'tool_calls' : 'stop' } = fake.script(turn)
+      if (finish === 'length') return { messages: [], finishReason: 'length' }
+      const toolCalls = calls.map((c, i) => ({ id: `toolu_${turn}x${i}abcdef`, type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.input) } }))
+      return { messages: [{ role: 'assistant', content: say ?? null, ...(toolCalls.length && { toolCalls }) }], finishReason: finish }
     },
   }
 })
@@ -202,7 +199,7 @@ describe('the CAROUSEL Workflow', () => {
     expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([`brands/b1/carousels/${id}/drafts/1/toolu_3x0abcdef.jpg`])
 
     // The next turn saw the render and the frame as images, read back from R2.
-    const shown = JSON.stringify(requests()[3].messages.at(-1))
+    const shown = JSON.stringify(requests()[3].messages.slice(-2))
     expect(shown).toContain(Buffer.from([0xff, 0xd8, 1]).toString('base64'))
     expect(shown).toContain(Buffer.from([0xff, 0xd8, 7000 % 256]).toString('base64'))
     expect(fake.cuts).toEqual([[7000]])
@@ -266,6 +263,26 @@ describe('the CAROUSEL Workflow', () => {
     expect(last.match(/"type":"image"/g)).toHaveLength(2) // the storyboard sheet and the newest render
     const result = await getCarousel(dana, { carouselId: id })
     expect(result.ok && result.doc?.slides).toHaveLength(1)
+  })
+
+  it('keeps nothing of an answer cut off at the length limit, runs none of it, and asks again with a note the creator never sees', async () => {
+    let cut = false
+    fake.script = (turn) => (turn === 2 && !cut ? ((cut = true), { calls: [{ name: 'write_slide', input: hook }], finish: 'length' }) : story(turn))
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    expect(askedTurns()).toEqual([1, 2, 2, 3, 4, 5])
+    expect(JSON.stringify(requests()[2].messages.at(-1))).toContain('cut off at the length limit')
+    expect(seqs()).toBe('0u 1a 2u 3u 4a 5u 6a 7u 8a 9u 10a 11u')
+    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    if (!conversation.ok) throw new Error(conversation.error)
+    expect(conversation.messages.map((m) => m.seq)).toEqual([0, 1, 4, 6, 8, 10])
+  })
+
+  it('fails as script_failed when the model refuses before it writes a slide', async () => {
+    fake.script = () => ({ say: 'I cannot help with that.', finish: 'content_filter' })
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'script_failed' })
+    expect(rows(`SELECT seq FROM carousel_message`)).toEqual([{ seq: 0 }])
   })
 
   it('keeps the slides written before the model failed for good', async () => {

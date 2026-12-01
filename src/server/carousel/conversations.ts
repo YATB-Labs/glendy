@@ -1,7 +1,7 @@
 // Carousel conversations (docs/design/carousel-editor.md, "Conversations"): every exchange with Glendy about a carousel
-// is saved, message by message, in the model's own message shape. The draft's run is the first conversation. Reads
-// turn the messages into what a client shows: the creator's words, Glendy's words, and Glendy's tool calls as steps.
-import type Anthropic from '@anthropic-ai/sdk'
+// is saved, turn by turn, in TanStack AI's provider-neutral message shape. The draft's run is the first conversation.
+// Reads turn the messages into what a client shows: the creator's words, Glendy's words, and Glendy's tool calls as steps.
+import type { ModelMessage, TextPart } from '@tanstack/ai'
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { ConversationMessageView, ConversationPart, ConversationView, DraftTool } from '#/lib/carousel'
@@ -11,10 +11,17 @@ import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_RO
 type Actor = { userId: string }
 
 /** An image the model saw, kept in R2 instead of the row. A request reads it back from there. */
-export type StoredImage = { type: 'image'; source: { type: 'r2'; key: string; media_type: 'image/jpeg' } }
-export type StoredToolResult = Omit<Anthropic.ToolResultBlockParam, 'content'> & { content: (Anthropic.TextBlockParam | StoredImage)[] }
-export type StoredBlock = Anthropic.TextBlockParam | Anthropic.ThinkingBlockParam | Anthropic.RedactedThinkingBlockParam | Anthropic.ToolUseBlockParam | StoredToolResult
-export type StoredMessage = { seq: number; role: (typeof MESSAGE_ROLES)[number]; content: StoredBlock[] }
+export type StoredImage = { type: 'image'; source: { type: 'r2'; key: string; mimeType: 'image/jpeg' } }
+/** A TanStack AI message as it is stored: images are R2 keys. Thinking signatures stay where TanStack puts them. */
+export type StoredModelMessage = Omit<ModelMessage, 'content'> & { content: string | null | (TextPart | StoredImage)[] }
+/**
+ * One row: one side of a turn. An assistant row holds the model's answer; a user row holds the creator's words, or
+ * a `tool` message per call answered and Glendy's notes to the model.
+ */
+export type StoredMessage = { seq: number; role: (typeof MESSAGE_ROLES)[number]; content: StoredModelMessage[] }
+
+/** Glendy's word to the model, which the creator never sees. */
+export const note = (text: string): StoredModelMessage => ({ role: 'user', content: [{ type: 'text', content: text }], metadata: { note: true } })
 
 export const DRAFT_CONVERSATION_TITLE = 'Convert to carousel'
 /** The draft run's conversation, one per carousel, so a retried step finds it instead of making another. */
@@ -38,7 +45,7 @@ export async function startDraftConversation(carouselId: string, attempt: number
   await db.batch([
     db.insert(carouselConversation).values({ id, carouselId, title: DRAFT_CONVERSATION_TITLE, createdByUserId: run.userId }).onConflictDoNothing(),
     db.delete(carouselMessage).where(eq(carouselMessage.conversationId, id)),
-    db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ type: 'text', text: request }] }),
+    db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: request }] }] }),
   ])
   return id
 }
@@ -122,24 +129,44 @@ const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const str = (value: unknown) => (typeof value === 'string' ? value : null)
 
+/** A call the model made, with its input parsed. Input that is not JSON comes through as undefined, for the checks. */
+export type ToolCall = { id: string; name: string; input: unknown }
+
+const parsed = (json: string): unknown => {
+  try {
+    return JSON.parse(json)
+  } catch {
+    return undefined
+  }
+}
+
+/** The tool calls an assistant row holds, in order. */
+export const toolCalls = (row: StoredMessage): ToolCall[] =>
+  row.content.flatMap((m) => (m.role === 'assistant' ? (m.toolCalls ?? []).map((c) => ({ id: c.id, name: c.function.name, input: parsed(c.function.arguments) })) : []))
+
+const texts = (content: StoredModelMessage['content']) =>
+  typeof content === 'string' ? [content] : (content ?? []).flatMap((p) => (p.type === 'text' ? [p.content] : []))
+
 /**
- * The messages as a client shows them. A user message of tool results is Glendy's own bookkeeping, so it shows only
- * through the steps: a call that failed shows no step.
+ * The messages as a client shows them. Tool results and notes are Glendy's own bookkeeping, so they show only through
+ * the steps: a call that failed shows no step.
  */
 export function messageViews(rows: (StoredMessage & { createdAt: Date })[], { hasStyle }: { hasStyle: boolean }): ConversationMessageView[] {
-  const failed = new Set(rows.flatMap((r) => r.content.flatMap((b) => (b.type === 'tool_result' && b.is_error ? [b.tool_use_id] : []))))
+  const failed = new Set(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId && m.error !== undefined ? [m.toolCallId] : []))))
   const written = new Set<number>()
   let outlined = false
   const views: ConversationMessageView[] = []
   for (const row of rows) {
     const parts: ConversationPart[] = []
-    for (const block of row.content) {
-      if (block.type === 'text' && block.text.trim()) parts.push({ type: 'text', text: block.text.trim() })
-      if (block.type !== 'tool_use' || failed.has(block.id)) continue
-      const input = (block.input ?? {}) as Record<string, unknown>
+    for (const text of row.content.flatMap((m) => (m.role === 'tool' || m.metadata?.note ? [] : texts(m.content)))) {
+      if (text.trim()) parts.push({ type: 'text', text: text.trim() })
+    }
+    for (const call of toolCalls(row)) {
+      if (failed.has(call.id)) continue
+      const input = (call.input ?? {}) as Record<string, unknown>
       const index = num(input.index)
       const step = (tool: DraftTool, label: string, slideIndex: number | null = index): ConversationPart => ({ type: 'activity', tool, label, slideIndex })
-      switch (block.name as DraftTool) {
+      switch (call.name as DraftTool) {
         case 'set_outline': {
           const n = Array.isArray(input.slides) ? input.slides.length : 0
           if (!outlined && hasStyle) parts.push(step('set_outline', 'Studied your style', null))
@@ -149,8 +176,8 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[], { ha
         }
         case 'write_slide': {
           if (index === null) break
-          const note = str(input.note)?.trim()
-          parts.push(step('write_slide', written.has(index) ? `Fixed slide ${index + 1}${note ? `: ${note}` : ''}` : `Designed slide ${index + 1}`))
+          const fixed = str(input.note)?.trim()
+          parts.push(step('write_slide', written.has(index) ? `Fixed slide ${index + 1}${fixed ? `: ${fixed}` : ''}` : `Designed slide ${index + 1}`))
           written.add(index)
           break
         }
