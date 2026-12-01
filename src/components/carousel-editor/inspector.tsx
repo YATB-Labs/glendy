@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
 import { MAX_TEXT, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { siteConfig } from '#/lib/site'
 import { layerSelection, round, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
@@ -190,6 +191,8 @@ type InspectorProps = {
   photoTools?: ReactNode
 }
 
+const layerLabel = (layer: Layer) => (layer.type === 'text' ? `Text · ${layer.text}` : layer.type === 'html' ? layer.name || 'Layer' : layer.shape === 'rect' ? 'Box' : 'Circle')
+
 export function Inspector(props: InspectorProps) {
   const { slide, index, selection, onSelect } = props
   const selected = selection.kind === 'layer' ? selection.id : null
@@ -220,7 +223,7 @@ export function Inspector(props: InspectorProps) {
                 onClick={() => onSelect(layerSelection(l.id))}
                 className="w-full truncate rounded-xl px-3 py-2 text-left text-sm hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
               >
-                {l.type === 'text' ? `Text · ${l.text}` : l.shape === 'rect' ? 'Box' : 'Circle'}
+                {layerLabel(l)}
               </button>
             </li>
           ))}
@@ -284,7 +287,7 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer }: Inspecto
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <>
-      <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : layer.shape === 'rect' ? 'Box' : 'Circle'}</h2>
+      <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : layerLabel(layer)}</h2>
       {layer.type === 'text' && (
         <div className="mt-4 space-y-4">
           <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
@@ -299,6 +302,12 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer }: Inspecto
       {layer.type === 'shape' && (
         <div className="mt-4 space-y-4">
           <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />
+          <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
+        </div>
+      )}
+      {layer.type === 'html' && (
+        <div className="mt-4 space-y-4">
+          <p className="text-sm text-zinc-600">{siteConfig.name} drew this layer. Drag it to move it, or its corner to resize it.</p>
           <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
         </div>
       )}

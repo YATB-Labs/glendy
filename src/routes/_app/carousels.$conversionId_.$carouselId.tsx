@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { titleLine, useRefreshWhile } from '#/components/carousel'
 import { CarouselEditor } from '#/components/carousel-editor/editor'
+import { slideFontLinks } from '#/lib/fonts'
 import { fetchCarouselEditor } from '#/server/carousel/functions'
 
 // The carousel editor (docs/design/carousel-editor.md, "The editor"), and its shell while the draft is written.
@@ -12,7 +13,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
     return { ...editor, videoLine: titleLine(post) }
   },
   gcTime: 0,
-  head: ({ loaderData }) => ({ meta: [{ title: loaderData?.carousel.title || 'Carousel' }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: loaderData?.carousel.title || 'Carousel' }], links: slideFontLinks }),
   component: CarouselPage,
 })
 

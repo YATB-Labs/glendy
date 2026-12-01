@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { CarouselDoc, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { CarouselDoc, EXPORT_SIZE, photoRefs, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carousel, carouselPhoto } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
@@ -37,12 +37,13 @@ export const renderSlideInput = z.object({
 })
 
 /**
- * What the render route draws: one slide of the exported revision, its shape and export size, and a URL for its
- * photo that works without a session. Anything wrong is `not_found`, so a URL reveals nothing.
+ * What the render route draws: one slide of the exported revision, its shape and export size, and a URL for each
+ * photo it shows, its own and its html layers', that works without a session. Anything wrong is `not_found`, so a URL
+ * reveals nothing.
  */
 export async function renderSlide(
   input: z.input<typeof renderSlideInput>,
-): Promise<{ ok: true; aspect: Aspect; width: number; height: number; slide: Slide; photoUrl: string } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; aspect: Aspect; width: number; height: number; slide: Slide; photos: Record<string, string> } | { ok: false; error: 'not_found' }> {
   const parsed = renderSlideInput.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'not_found' }
   const { carouselId, revision, slide: index, token } = parsed.data
@@ -52,8 +53,10 @@ export async function renderSlide(
   const slide = stored ? CarouselDoc.parse(await stored.json()).slides[index] : undefined
   if (!row || !slide) return { ok: false, error: 'not_found' }
   const [width, height] = EXPORT_SIZE[row.aspect]
-  const photoUrl = `/api/render/${carouselId}/photos/${slide.photo.photoId}?${new URLSearchParams({ revision: String(revision), token })}`
-  return { ok: true, aspect: row.aspect, width, height, slide, photoUrl }
+  const query = new URLSearchParams({ revision: String(revision), token })
+  const ids = [slide.photo.photoId, ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
+  const photos = Object.fromEntries(ids.map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
 
 export const renderPhotoInput = z.object({

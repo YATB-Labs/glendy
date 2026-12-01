@@ -69,7 +69,14 @@ const draft: CarouselDoc = {
   title: 'Week in the Bay: São Paulo!',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
+    {
+      id: 'sl_slide0001',
+      photo: { photoId: 'ph_frame0001', timeMs: 1000, crop },
+      layers: [
+        defaultTextLayer({ id: 'ly_text0001', text: 'Hook' }),
+        { id: 'ly_html0001', type: 'html', x: 0.1, y: 0.1, w: 0.4, h: 0.4, rotation: 0, opacity: 1, name: 'Card', html: '<img src="photo:ph_frame0002" />' },
+      ],
+    },
     { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
   ],
 }
@@ -175,11 +182,13 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     await runWorkflow(started.id)
     const [first] = fake.sessions[0].urls
     const rendered = await renderSlide({ carouselId: 'c1', ...queryOf(first) })
-    expect(rendered).toMatchObject({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', layers: [{ text: 'Hook' }] } })
+    expect(rendered).toMatchObject({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', layers: [{ text: 'Hook' }, { name: 'Card' }] } })
     if (!rendered.ok) throw new Error(rendered.error)
     const { revision, token } = queryOf(first)
-    expect(rendered.photoUrl).toBe(`/api/render/c1/photos/ph_frame0001?${new URLSearchParams({ revision, token })}`)
+    const query = new URLSearchParams({ revision, token })
+    expect(rendered.photos).toEqual({ ph_frame0001: `/api/render/c1/photos/ph_frame0001?${query}`, ph_frame0002: `/api/render/c1/photos/ph_frame0002?${query}` })
     expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_frame0001', revision, token })).toEqual({ ok: true, key: 'k1', contentType: 'image/jpeg' })
+    expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_frame0002', revision, token })).toEqual({ ok: true, key: 'k2', contentType: 'image/jpeg' })
   })
 
   it('fails with render_failed when a slide will not render, and a new request starts over', async () => {

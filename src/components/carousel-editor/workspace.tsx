@@ -186,7 +186,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                     onClick={() => onPick(s.id)}
                     className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
                   >
-                    <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoUrl={photoUrl(conversionId, s.photo.photoId)} />
+                    <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(conversionId, id)} />
                   </button>
                 )}
                 {overlay(s)}
@@ -262,7 +262,12 @@ const SNAP = 0.015
 const SAFE = 0.06
 
 type Geometry = { x: number; y: number; w: number; h?: number; size?: number }
-type Drag = { id: string; mode: 'move' | 'width' | 'scale'; startX: number; startY: number; from: Geometry; heightFrac: number; wasSelected: boolean }
+// `box` resizes an html layer's width and height apart: its markup reflows at the new size.
+type Drag = { id: string; mode: 'move' | 'width' | 'scale' | 'box'; startX: number; startY: number; from: Geometry; heightFrac: number; wasSelected: boolean }
+
+/** What the canvas calls a layer. */
+const layerName = (layer: Layer) =>
+  layer.type === 'text' ? `Text: ${layer.text}` : layer.type === 'html' ? layer.name || 'Layer' : `${layer.shape === 'rect' ? 'Box' : 'Circle'} shape`
 
 type CanvasProps = {
   slide: Slide
@@ -279,6 +284,7 @@ type CanvasProps = {
 /** The editable slide: select, drag with snapping guides, resize, type in place, and pan the photo in crop mode. */
 export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, onPatch, onCrop }: CanvasProps) {
   const { conversionId, videoUrl } = useSource()
+  const photoSrc = (id: string) => photoUrl(conversionId, id)
   const selected = selection.kind === 'layer' ? selection.id : null
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
   const adjusting = selection.kind === 'crop'
@@ -299,7 +305,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
     onSelect(layerSelection(layer.id))
     const el = (e.currentTarget as HTMLElement).closest('[data-layer]') as HTMLElement
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    const from = { x: layer.x, y: layer.y, w: layer.w, ...(layer.type === 'shape' ? { h: layer.h } : { size: layer.size }) }
+    const from = { x: layer.x, y: layer.y, w: layer.w, ...(layer.type === 'text' ? { size: layer.size } : { h: layer.h }) }
     setDrag({ id: layer.id, mode, startX: e.clientX, startY: e.clientY, from, heightFrac: el.offsetHeight / height, wasSelected: selected === layer.id })
   }
 
@@ -313,6 +319,8 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
     const dx = (e.clientX - drag.startX) / width
     const dy = (e.clientY - drag.startY) / height
     if (drag.mode === 'width') return setMoved({ id: drag.id, geometry: { ...from, w: Math.max(0.1, from.w + dx) } })
+    // h is a fraction of the width, so a drag down converts through the slide's shape.
+    if (drag.mode === 'box') return setMoved({ id: drag.id, geometry: { ...from, w: Math.max(0.02, from.w + dx), h: Math.max(0.02, (from.h ?? 0) + (dy * height) / width) } })
     if (drag.mode === 'scale') {
       const k = Math.max(0.2, (from.w + dx) / from.w)
       return setMoved({ id: drag.id, geometry: { ...from, w: from.w * k, ...(from.h && { h: from.h * k }), ...(from.size && { size: from.size * k }) } })
@@ -390,7 +398,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
       }}
     >
       <div ref={photoImg} className="absolute inset-0 overflow-hidden bg-zinc-900">
-        <SlidePhoto src={photoUrl(conversionId, slide.photo.photoId)} crop={crop} width={width} height={height} />
+        <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={crop} width={width} height={height} />
         {previewMs !== null && videoUrl && <PreviewVideo src={videoUrl} timeMs={previewMs} crop={crop} width={width} height={height} />}
       </div>
       {slide.layers.map((l) => {
@@ -403,7 +411,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
             data-layer
             role="button"
             tabIndex={adjusting ? -1 : 0}
-            aria-label={l.type === 'text' ? `Text: ${l.text}` : `${l.shape === 'rect' ? 'Box' : 'Circle'} shape`}
+            aria-label={layerName(l)}
             aria-pressed={isSelected}
             onFocus={() => selected !== l.id && onSelect(layerSelection(l.id))}
             onPointerDown={(e) => start(e, l, 'move')}
@@ -422,7 +430,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
                 }}
               />
             ) : (
-              <LayerContent layer={shown} width={width} />
+              <LayerContent layer={shown} width={width} photoSrc={photoSrc} />
             )}
             {isSelected && editing !== l.id && (
               <>
@@ -437,7 +445,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
                 <span
                   aria-hidden
                   data-handle="scale"
-                  onPointerDown={(e) => start(e, l, 'scale')}
+                  onPointerDown={(e) => start(e, l, l.type === 'html' ? 'box' : 'scale')}
                   className="absolute -right-2 -bottom-2 size-4 cursor-nwse-resize rounded-full border-2 border-brand-500 bg-white max-lg:-right-3 max-lg:-bottom-3 max-lg:size-6"
                 />
               </>

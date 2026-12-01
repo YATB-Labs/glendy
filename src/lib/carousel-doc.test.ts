@@ -11,6 +11,8 @@ import {
   MAX_SLIDES,
   newId,
   Op,
+  photoRefs,
+  type HtmlLayer,
   type ShapeLayer,
   type Slide,
 } from './carousel-doc'
@@ -128,6 +130,20 @@ describe('schemas', () => {
     expect(newId('sl')).toMatch(/^sl_[A-Za-z0-9]{8,}$/)
     expect(newId('ly')).not.toBe(newId('ly'))
     expect(Layer.parse(defaultTextLayer())).toMatchObject({ font: 'TikTok Sans', color: '#ffffff', outline: '#000000', background: null, align: 'center', weight: 800 })
+  })
+
+  it('takes an html layer with a name and a box, renames and resizes it, and never rewrites its markup', () => {
+    const card: HtmlLayer = { id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, name: 'Background', html: '<div style="background:#000"></div>' }
+    const d = applied({ ...doc, slides: [slide(1, [card])] }, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_html0001', patch: { name: 'Night sky', h: 0.5, opacity: 0.4 } })
+    expect(d.doc.slides[0].layers[0]).toMatchObject({ name: 'Night sky', h: 0.5, opacity: 0.4, html: card.html })
+    expect(d.inverse).toEqual({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_html0001', patch: { name: 'Background', h: 1.25, opacity: 1 } })
+    expect(Op.safeParse({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_html0001', patch: { html: '<b>x</b>' } }).success).toBe(false)
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { name: 'Hook' } })).toEqual({ error: 'invalid_value' })
+    expect(Layer.safeParse({ ...card, html: 'x'.repeat(16_001) }).success).toBe(false)
+  })
+
+  it('finds the photos an html layer shows, each once', () => {
+    expect(photoRefs('<img src="photo:ph_abc12345"><img src="photo:ph_abc12345" /><p>photo:ph_notasrc1</p><img src="photo:ph_def67890">')).toEqual(['ph_abc12345', 'ph_def67890'])
   })
 
   it('exports 1080 pixels wide at every aspect', () => {

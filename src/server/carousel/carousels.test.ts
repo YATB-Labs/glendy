@@ -228,6 +228,19 @@ describe('applyCarouselOps', () => {
     expect(await edit(dana, setPhoto('ph_frame0003', 3000))).toMatchObject({ ok: true, doc: { slides: [{}, { photo: { photoId: 'ph_frame0003', timeMs: 3000, crop } }] } })
   })
 
+  it('sanitizes the html layers an op adds, and accepts only photos of the conversion inside them', async () => {
+    const card = (html: string) => ({ id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 0.5, h: 0.5, rotation: 0, opacity: 1, name: 'Card', html }) as const
+    const shown = '<div style="color:#fff"><img src="photo:ph_frame0003" /></div>'
+    const added = await edit(dana, { op: 'layer.add', slideId: 'sl_slide0002', layer: card(`${shown}<script>alert(1)</script><div onclick="x()" style="background:url(https://evil.co)"></div>`) })
+    expect(added).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ html: `${shown}<div></div>` }] }] } })
+    const [stored] = rows(`SELECT ops FROM carousel_revision WHERE revision = 2`) as { ops: string }[]
+    expect(JSON.parse(stored.ops)[0].layer.html).toBe(`${shown}<div></div>`)
+    const other = card('<img src="photo:ph_other0001" />')
+    expect(await edit(dana, { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...other, id: 'ly_html0002' } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    const slide = { id: 'sl_slide0009', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [{ ...other, id: 'ly_html0003' }] }
+    expect(await edit(dana, { op: 'slide.add', after: null, slide })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+  })
+
   it('refuses to edit a carousel that is still generating', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
     expect(await applyCarouselOps(dana, { carouselId: 'c2', batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'x' }] })).toEqual({ ok: false, error: 'not_draft' })

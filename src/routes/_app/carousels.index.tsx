@@ -87,7 +87,7 @@ function ConversionRow({ conversion: c }: { conversion: ConversionListItem }) {
       >
         {c.cover ? (
           <div className="w-12 shrink-0 overflow-hidden rounded-xl" aria-hidden>
-            <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={48} photoUrl={photoUrl(c.id, c.cover.slide.photo.photoId)} />
+            <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={48} photoSrc={(id) => photoUrl(c.id, id)} />
           </div>
         ) : (
           <Cover post={c.post} className="w-12 rounded-xl" />

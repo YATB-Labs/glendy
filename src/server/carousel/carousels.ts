@@ -4,13 +4,14 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { CarouselError, CarouselStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, type InvalidOpReason } from '#/lib/carousel-doc'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS, type StyleSnapshot } from '#/server/db/schema'
 import { styleSnapshot } from '#/server/styles/styles'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { cursor, cursorOf, decode } from './cursor'
+import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
@@ -179,10 +180,19 @@ const landed = (carouselId: string, batchId: string) =>
     .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
     .get()
 
-/** The first op that names a photo outside the conversion, or with another moment than its row records. */
+/** The photos an op's html layers show. Their moments are not checked: an html layer shows a photo, not a slide's moment. */
+const htmlPhotos = (index: number, layers: readonly Layer[]) => layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html).map((photoId) => ({ index, photoId })) : []))
+
+/** The first op that names a photo outside the conversion, or a slide photo with another moment than its row records. */
 async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
-  const refs = ops.flatMap((op, index) =>
-    op.op === 'slide.setPhoto' ? [{ index, photoId: op.photoId, timeMs: op.timeMs }] : op.op === 'slide.add' ? [{ index, ...op.slide.photo }] : [],
+  const refs: { index: number; photoId: string; timeMs?: number | null }[] = ops.flatMap((op, index) =>
+    op.op === 'slide.setPhoto'
+      ? [{ index, photoId: op.photoId, timeMs: op.timeMs }]
+      : op.op === 'slide.add'
+        ? [{ index, ...op.slide.photo }, ...htmlPhotos(index, op.slide.layers)]
+        : op.op === 'layer.add'
+          ? htmlPhotos(index, [op.layer])
+          : [],
   )
   if (refs.length === 0) return null
   const rows = await db
@@ -192,7 +202,7 @@ async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<I
   const timeOf = new Map(rows.map((r) => [r.id, r.timeMs]))
   for (const ref of refs) {
     if (!timeOf.has(ref.photoId)) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'photo_not_found' }
-    if (timeOf.get(ref.photoId) !== ref.timeMs) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'invalid_value' }
+    if ('timeMs' in ref && timeOf.get(ref.photoId) !== ref.timeMs) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'invalid_value' }
   }
   return null
 }
@@ -211,7 +221,9 @@ export async function applyCarouselOps(
   actor: Actor,
   input: z.input<typeof applyCarouselOpsInput>,
 ): Promise<Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp> {
-  const { carouselId, batchId, ops } = applyCarouselOpsInput.parse(input)
+  const parsed = applyCarouselOpsInput.parse(input)
+  const { carouselId, batchId } = parsed
+  const ops = parsed.ops.map(sanitizeOp)
   return edit<InvalidOp>(actor, carouselId, async (row) => {
     // Already applied: the latest document includes it.
     if (await landed(row.id, batchId)) return { done: true }
@@ -223,6 +235,12 @@ export async function applyCarouselOps(
     return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
   })
 }
+
+const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...layer, html: sanitizeHtml(layer.html) } : layer)
+
+/** The op with any html layer it adds cut down to what an html layer may hold (./html.ts). */
+const sanitizeOp = (op: Op): Op =>
+  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' ? { ...op, slide: { ...op.slide, layers: op.slide.layers.map(sanitizeLayer) } } : op
 
 type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 

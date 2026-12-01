@@ -12,7 +12,10 @@ export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [
 export const MAX_SLIDES = 20
 export const MAX_LAYERS = 100
 export const MAX_TEXT = 500
+export const MAX_HTML = 16_000
 export const MAX_DOC_BYTES = 256 * 1024
+/** An html layer's markup is authored in CSS px for a box `w * DESIGN_WIDTH` wide and `h * DESIGN_WIDTH` tall. */
+export const DESIGN_WIDTH = 1080
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
@@ -23,7 +26,7 @@ export const Color = z.string().regex(/^#[0-9a-f]{6}$/)
 export const Font = z.enum(['TikTok Sans'])
 export const Aspect = z.enum(ASPECTS)
 
-// x and w are fractions of the slide's width, y of its height. Every size is a fraction of the width.
+// x and w are fractions of the slide's width, y of its height. Every size, an h included, is a fraction of the width.
 const base = {
   id: Id,
   x: z.number(),
@@ -47,7 +50,9 @@ const shapeFields = { h: z.number().positive(), shape: z.enum(['rect', 'ellipse'
 // Strict, so a layer.update can't give a text layer a shape's field.
 export const TextLayer = z.strictObject({ type: z.literal('text'), ...base, ...textFields }) // height follows the text
 export const ShapeLayer = z.strictObject({ type: z.literal('shape'), ...base, ...shapeFields })
-export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer])
+// Markup Glendy wrote, sanitized on the server (src/server/carousel/html.ts). Photos in it are <img src="photo:ph_…">.
+export const HtmlLayer = z.strictObject({ type: z.literal('html'), ...base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(MAX_HTML) })
+export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer])
 export const Crop = z.strictObject({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
 // photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads).
 export const Photo = z.strictObject({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
@@ -59,9 +64,9 @@ export const CarouselDoc = z.strictObject({
   slides: z.array(Slide).min(1).max(MAX_SLIDES),
 })
 
-// No default on rotation here: a patch must name only the fields it changes.
+// No default on rotation here: a patch must name only the fields it changes. No html: a client can't rewrite markup.
 const { id: _id, ...patchable } = base
-export const LayerPatch = z.strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields }).partial()
+export const LayerPatch = z.strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80) }).partial()
 
 export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide }),
@@ -81,6 +86,7 @@ export type Crop = z.infer<typeof Crop>
 export type Photo = z.infer<typeof Photo>
 export type TextLayer = z.infer<typeof TextLayer>
 export type ShapeLayer = z.infer<typeof ShapeLayer>
+export type HtmlLayer = z.infer<typeof HtmlLayer>
 export type Layer = z.infer<typeof Layer>
 export type LayerPatch = z.infer<typeof LayerPatch>
 export type Slide = z.infer<typeof Slide>
@@ -196,6 +202,9 @@ export function applyAll(doc: CarouselDoc, ops: readonly Op[]): { doc: CarouselD
   if (ops.length > 0 && docBytes(current) > MAX_DOC_BYTES) return { error: 'invalid_value', index: ops.length - 1 }
   return { doc: current, inverse }
 }
+
+/** The photo ids an html layer's markup shows, in order, each once. */
+export const photoRefs = (html: string) => [...new Set(Array.from(html.matchAll(/src="photo:([a-z]{2}_[A-Za-z0-9]{8,})"/g), (m) => m[1]))]
 
 /** A fresh id such as `sl_3f9a0c1b2d4e`: `sl` slides, `ly` layers, `ph` photos. */
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`

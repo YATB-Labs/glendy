@@ -1,9 +1,9 @@
 // One renderer for a carousel slide (docs/design/carousel-editor.md, "One renderer"). The editor canvas, thumbnails,
 // and the export's render route all draw a slide with these pieces, from the document alone, at any
 // width: geometry is stored as fractions of the slide, so a 48px cover and a 1080px export are the same picture.
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ASPECT_RATIO, type Aspect, type Crop, type Layer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 
 /** Where a photo of `mediaAspect` (width over height) sits so it covers a `width` × `height` slide, zoomed on the crop's focus point. */
 export function coverBox(crop: Crop, mediaAspect: number, width: number, height: number) {
@@ -68,14 +68,14 @@ export function SlidePhoto({ src, crop, width, height, onLoad }: { src: string; 
   )
 }
 
-/** The positioned box of a layer: x and w are fractions of the slide's width, y of its height, and a shape's h of its width. */
+/** The positioned box of a layer: x and w are fractions of the slide's width, y of its height, and an h of its width. */
 export function layerBox(layer: Layer, width: number, height: number): CSSProperties {
   return {
     position: 'absolute',
     left: layer.x * width,
     top: layer.y * height,
     width: layer.w * width,
-    height: layer.type === 'shape' ? layer.h * width : undefined,
+    height: layer.type === 'text' ? undefined : layer.h * width,
     opacity: layer.opacity,
     transform: layer.rotation ? `rotate(${layer.rotation}deg)` : undefined,
   }
@@ -110,8 +110,29 @@ export function textStyles(layer: TextLayer, width: number): { block: CSSPropert
   }
 }
 
+const attr = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+
+/**
+ * An html layer's markup, laid out at its design size and scaled to the slide. Photos resolve through `photoSrc`, and
+ * SVG ids are scoped to this drawing, so two slides' `url(#fade)` never paint with each other's gradient.
+ */
+function HtmlContent({ layer, width, photoSrc }: { layer: HtmlLayer; width: number; photoSrc: (photoId: string) => string }) {
+  const scope = useId().replace(/[^\w-]/g, '')
+  const html = layer.html
+    .replace(/src="photo:([^"]+)"/g, (_, id: string) => `src="${attr(photoSrc(id))}"`)
+    .replace(/ id="([^"]*)"/g, ` id="${scope}-$1"`)
+    .replace(/url\(#([^)]*)\)/g, `url(#${scope}-$1)`)
+  return (
+    <div
+      style={{ width: layer.w * DESIGN_WIDTH, height: layer.h * DESIGN_WIDTH, transform: `scale(${width / DESIGN_WIDTH})`, transformOrigin: '0 0', pointerEvents: 'none' }}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
+}
+
 /** A layer's content inside its box. */
-export function LayerContent({ layer, width }: { layer: Layer; width: number }) {
+export function LayerContent({ layer, width, photoSrc }: { layer: Layer; width: number; photoSrc: (photoId: string) => string }) {
+  if (layer.type === 'html') return <HtmlContent layer={layer} width={width} photoSrc={photoSrc} />
   if (layer.type === 'shape') return <div className="size-full" style={{ background: layer.fill, borderRadius: layer.shape === 'ellipse' ? '50%' : width * 0.03 }} />
   const { block, span } = textStyles(layer, width)
   return (
@@ -125,8 +146,8 @@ type CarouselSlideProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** The slide photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}. */
-  photoUrl: string
+  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those html layers show. */
+  photoSrc: (photoId: string) => string
   /** Called once the photo has loaded and is in place. */
   onPhotoLoad?: () => void
   /** Drawn between the photo and the layers, such as a video previewing another moment. */
@@ -134,15 +155,16 @@ type CarouselSlideProps = {
 }
 
 /** A document slide at any width: the photo covering it, then the layers back to front. */
-export function CarouselSlide({ slide, aspect, width, photoUrl, onPhotoLoad, under }: CarouselSlideProps) {
+export function CarouselSlide({ slide, aspect, width, photoSrc, onPhotoLoad, under }: CarouselSlideProps) {
   const height = width / ASPECT_RATIO[aspect]
   return (
     <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
-      <SlidePhoto src={photoUrl} crop={slide.photo.crop} width={width} height={height} onLoad={onPhotoLoad} />
+      <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={slide.photo.crop} width={width} height={height} onLoad={onPhotoLoad} />
       {under}
-      {slide.layers.map((l) => (
-        <div key={l.id} style={layerBox(l, width, height)}>
-          <LayerContent layer={l} width={width} />
+      {slide.layers.map((l, i) => (
+        // --i is the layer's place back to front, for an entrance staggered by layer.
+        <div key={l.id} data-layer-box style={{ ...layerBox(l, width, height), '--i': i } as CSSProperties}>
+          <LayerContent layer={l} width={width} photoSrc={photoSrc} />
         </div>
       ))}
     </div>
