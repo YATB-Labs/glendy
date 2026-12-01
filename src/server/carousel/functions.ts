@@ -22,6 +22,7 @@ import {
   undoCarousel,
   undoCarouselInput,
 } from './carousels'
+import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { getCarouselEditor, getCarouselEditorInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
 import { renderSlide, renderSlideInput } from './render'
@@ -85,6 +86,14 @@ export const fetchCarouselEditor = createServerFn({ method: 'GET' })
 export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
   .validator(listCarouselRevisionsInput)
   .handler(async ({ data }) => listCarouselRevisions(await actor(), data))
+
+export const fetchCarouselConversations = createServerFn({ method: 'GET' })
+  .validator(listCarouselConversationsInput)
+  .handler(async ({ data }) => listCarouselConversations(await actor(), data))
+
+export const fetchCarouselConversation = createServerFn({ method: 'GET' })
+  .validator(getCarouselConversationInput)
+  .handler(async ({ data }) => getCarouselConversation(await actor(), data))
 
 export const editCarousel = createServerFn({ method: 'POST' })
   .validator(applyCarouselOpsInput)

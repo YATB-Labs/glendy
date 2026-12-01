@@ -1,0 +1,184 @@
+// Carousel conversations (docs/design/carousel-editor.md, "Conversations"): every exchange with Glendy about a carousel
+// is saved, message by message, in the model's own message shape. The draft's run is the first conversation. Reads
+// turn the messages into what a client shows: the creator's words, Glendy's words, and Glendy's tool calls as steps.
+import type Anthropic from '@anthropic-ai/sdk'
+import { and, asc, desc, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import type { ConversationMessageView, ConversationPart, ConversationView, DraftTool } from '#/lib/carousel'
+import { db } from '#/server/db/client'
+import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_ROLES } from '#/server/db/schema'
+
+type Actor = { userId: string }
+
+/** An image the model saw, kept in R2 instead of the row. A request reads it back from there. */
+export type StoredImage = { type: 'image'; source: { type: 'r2'; key: string; media_type: 'image/jpeg' } }
+export type StoredToolResult = Omit<Anthropic.ToolResultBlockParam, 'content'> & { content: (Anthropic.TextBlockParam | StoredImage)[] }
+export type StoredBlock = Anthropic.TextBlockParam | Anthropic.ThinkingBlockParam | Anthropic.RedactedThinkingBlockParam | Anthropic.ToolUseBlockParam | StoredToolResult
+export type StoredMessage = { seq: number; role: (typeof MESSAGE_ROLES)[number]; content: StoredBlock[] }
+
+export const DRAFT_CONVERSATION_TITLE = 'Convert to carousel'
+/** The draft run's conversation, one per carousel, so a retried step finds it instead of making another. */
+export const draftConversationId = (carouselId: string) => `draft-${carouselId}`
+
+const running = (carouselId: string, attempt: number) =>
+  db
+    .select({ userId: carousel.createdByUserId })
+    .from(carousel)
+    .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt)))
+    .get()
+
+/**
+ * Starts this attempt's draft conversation over: the conversation, emptied, with the creator's request as message 0.
+ * A stale or finished attempt changes nothing. Returns the conversation id.
+ */
+export async function startDraftConversation(carouselId: string, attempt: number, request: string) {
+  const id = draftConversationId(carouselId)
+  const run = await running(carouselId, attempt)
+  if (!run) return id
+  await db.batch([
+    db.insert(carouselConversation).values({ id, carouselId, title: DRAFT_CONVERSATION_TITLE, createdByUserId: run.userId }).onConflictDoNothing(),
+    db.delete(carouselMessage).where(eq(carouselMessage.conversationId, id)),
+    db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ type: 'text', text: request }] }),
+  ])
+  return id
+}
+
+/**
+ * Appends message `seq` while this attempt still runs. A message already at `seq` stays, so a retried step that
+ * reaches the same point converges on the first write.
+ */
+export async function appendDraftMessage(carouselId: string, attempt: number, message: StoredMessage) {
+  if (!(await running(carouselId, attempt))) return
+  const conversationId = draftConversationId(carouselId)
+  await db.batch([
+    db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId, ...message }).onConflictDoNothing(),
+    db.update(carouselConversation).set({ updatedAt: new Date() }).where(eq(carouselConversation.id, conversationId)),
+  ])
+}
+
+/** A conversation's messages in order. */
+export const conversationMessages = (conversationId: string): Promise<StoredMessage[]> =>
+  db
+    .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content })
+    .from(carouselMessage)
+    .where(eq(carouselMessage.conversationId, conversationId))
+    .orderBy(asc(carouselMessage.seq))
+
+const VIEW = {
+  id: carouselConversation.id,
+  carouselId: carouselConversation.carouselId,
+  title: carouselConversation.title,
+  createdAt: carouselConversation.createdAt,
+  updatedAt: carouselConversation.updatedAt,
+}
+
+export const listCarouselConversationsInput = z.object({ carouselId: z.string().min(1) })
+
+/** A carousel's conversations, newest first. */
+export async function listCarouselConversations(
+  actor: Actor,
+  input: z.infer<typeof listCarouselConversationsInput>,
+): Promise<{ ok: true; conversations: ConversationView[] } | { ok: false; error: 'not_found' }> {
+  const owner = await db
+    .select({ id: carousel.id })
+    .from(carousel)
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(and(eq(carousel.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  if (!owner) return { ok: false, error: 'not_found' }
+  const conversations = await db
+    .select(VIEW)
+    .from(carouselConversation)
+    .where(eq(carouselConversation.carouselId, owner.id))
+    .orderBy(desc(carouselConversation.createdAt), desc(carouselConversation.id))
+  return { ok: true, conversations }
+}
+
+export const getCarouselConversationInput = z.object({ conversationId: z.string().min(1) })
+
+/** One conversation with its messages, ready to show: text, and each tool call as a step. */
+export async function getCarouselConversation(
+  actor: Actor,
+  input: z.infer<typeof getCarouselConversationInput>,
+): Promise<{ ok: true; conversation: ConversationView; messages: ConversationMessageView[] } | { ok: false; error: 'not_found' }> {
+  const conversation = await db
+    .select({ ...VIEW, style: carousel.style })
+    .from(carouselConversation)
+    .innerJoin(carousel, eq(carousel.id, carouselConversation.carouselId))
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(and(eq(carouselConversation.id, input.conversationId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  if (!conversation) return { ok: false, error: 'not_found' }
+  const { style, ...view } = conversation
+  const rows = await db
+    .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content, createdAt: carouselMessage.createdAt })
+    .from(carouselMessage)
+    .where(eq(carouselMessage.conversationId, view.id))
+    .orderBy(asc(carouselMessage.seq))
+  return { ok: true, conversation: view, messages: messageViews(rows, { hasStyle: style !== null }) }
+}
+
+const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+const str = (value: unknown) => (typeof value === 'string' ? value : null)
+
+/**
+ * The messages as a client shows them. A user message of tool results is Glendy's own bookkeeping, so it shows only
+ * through the steps: a call that failed shows no step.
+ */
+export function messageViews(rows: (StoredMessage & { createdAt: Date })[], { hasStyle }: { hasStyle: boolean }): ConversationMessageView[] {
+  const failed = new Set(rows.flatMap((r) => r.content.flatMap((b) => (b.type === 'tool_result' && b.is_error ? [b.tool_use_id] : []))))
+  const written = new Set<number>()
+  let outlined = false
+  const views: ConversationMessageView[] = []
+  for (const row of rows) {
+    const parts: ConversationPart[] = []
+    for (const block of row.content) {
+      if (block.type === 'text' && block.text.trim()) parts.push({ type: 'text', text: block.text.trim() })
+      if (block.type !== 'tool_use' || failed.has(block.id)) continue
+      const input = (block.input ?? {}) as Record<string, unknown>
+      const index = num(input.index)
+      const step = (tool: DraftTool, label: string, slideIndex: number | null = index): ConversationPart => ({ type: 'activity', tool, label, slideIndex })
+      switch (block.name as DraftTool) {
+        case 'set_outline': {
+          const n = Array.isArray(input.slides) ? input.slides.length : 0
+          if (!outlined && hasStyle) parts.push(step('set_outline', 'Studied your style', null))
+          parts.push(step('set_outline', `${outlined ? 'Revised' : 'Wrote'} the outline: ${n} ${n === 1 ? 'slide' : 'slides'}`, null))
+          outlined = true
+          break
+        }
+        case 'write_slide': {
+          if (index === null) break
+          const note = str(input.note)?.trim()
+          parts.push(step('write_slide', written.has(index) ? `Fixed slide ${index + 1}${note ? `: ${note}` : ''}` : `Designed slide ${index + 1}`))
+          written.add(index)
+          break
+        }
+        case 'render_slide':
+          if (index !== null) parts.push(step('render_slide', `Checked slide ${index + 1}`))
+          break
+        case 'view_frame': {
+          const ms = num(input.ms)
+          if (ms !== null) parts.push(step('view_frame', `Looked closer at ${clock(ms)} in your video`, null))
+          break
+        }
+        case 'delete_slide':
+          if (index !== null) parts.push(step('delete_slide', `Removed slide ${index + 1}`))
+          break
+        case 'move_slide': {
+          const from = num(input.from)
+          const to = num(input.to)
+          if (from !== null && to !== null) parts.push(step('move_slide', `Moved slide ${from + 1} to ${to + 1}`, to))
+          break
+        }
+        case 'finish': {
+          const summary = str(input.summary)?.trim()
+          if (summary) parts.push({ type: 'text', text: summary })
+          break
+        }
+      }
+    }
+    if (parts.length) views.push({ seq: row.seq, role: row.role, createdAt: row.createdAt, parts })
+  }
+  return views
+}

@@ -3,6 +3,7 @@ import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text,
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
+import type { StoredBlock } from '#/server/carousel/conversations'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -156,6 +157,10 @@ export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 export const PHOTO_ORIGINS = ['frame', 'edit'] as const
 export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
 
+// Who said a carousel conversation message: the creator, or Glendy (with its tool calls).
+export const MESSAGE_ROLES = ['user', 'assistant'] as const
+export const messageRole = lookupTable('message_role', MESSAGE_ROLES)
+
 export const PHOTO_EDIT_STATUSES = ['working', 'ready', 'failed', 'cancelled'] as const
 export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATUSES)
 
@@ -184,6 +189,7 @@ export const LOOKUP_TABLES = [
   [photoOrigin, PHOTO_ORIGINS],
   [photoEditStatus, PHOTO_EDIT_STATUSES],
   [carouselExportStatus, CAROUSEL_EXPORT_STATUSES],
+  [messageRole, MESSAGE_ROLES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -684,6 +690,42 @@ export const carouselRevision = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [primaryKey({ columns: [t.carouselId, t.revision] }), unique('carousel_revision_batch_unique').on(t.carouselId, t.batchId)],
+)
+
+// A conversation with Glendy about one carousel. The draft's run is the first, "Convert to carousel"; later ones start
+// fresh, with none of the earlier messages in their context.
+export const carouselConversation = sqliteTable(
+  'carousel_conversation',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [index('carousel_conversation_carousel_idx').on(t.carouselId, t.createdAt)],
+)
+
+// One message of a conversation, in order by seq: the model's message shape, with images kept in R2 and named by key.
+export const carouselMessage = sqliteTable(
+  'carousel_message',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => carouselConversation.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    role: text('role', { enum: MESSAGE_ROLES })
+      .notNull()
+      .references(() => messageRole.code),
+    content: text('content', { mode: 'json' }).$type<StoredBlock[]>().notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [unique('carousel_message_seq_unique').on(t.conversationId, t.seq)],
 )
 
 // A slide photo: a frame cut from the video or an edit of another photo. Belongs to the conversion, so every

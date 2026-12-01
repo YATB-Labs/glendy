@@ -23,6 +23,16 @@ export type CarouselProgress = {
   slides: Slide[]
 }
 
+/** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */
+export const DRAFT_TOOLS = ['set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
+export type DraftTool = (typeof DRAFT_TOOLS)[number]
+
+/** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
+export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }
+/** What a message shows: words, or one of Glendy's steps, such as "Checked slide 2", with the slide it was on. */
+export type ConversationPart = { type: 'text'; text: string } | { type: 'activity'; tool: DraftTool; label: string; slideIndex: number | null }
+export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[] }
+
 export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'
 
 /** What a conversion takes on: 30 transcription chunks and 113 storyboard sheets at most, on a standard-1 container. */
