@@ -24,7 +24,6 @@ const {
   listCarousels,
   redoCarousel,
   saveProgress,
-  saveProgressSlide,
   undoCarousel,
   writeDraft,
 } = await import('./carousels')
@@ -132,18 +131,15 @@ describe('writeDraft', () => {
 })
 
 describe('progress', () => {
-  it('shows how far a draft has come, slide by slide, for this attempt only, and clears when the draft saves', async () => {
+  it('shows how far a draft has come, for this attempt only, and clears when the draft saves', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
     const progress = () => getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
-    const plan = { title: 'Week', beats: [{ text: 'Hook', timeMs: 1000, needsPerson: true }, { text: 'Two', timeMs: 2000, needsPerson: false }] }
-    await saveProgress('c2', 2, { phase: 'building', facts: { durationMs: 48000, words: 120, styleTitle: null, references: 0 }, plan, slides: [] })
+    const plan = { title: 'Week', look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000'], notes: 'Bold.' }, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'Two', needsPerson: false }] }
+    const facts = { durationMs: 48000, words: 120, styleTitle: null, references: 0 }
     const [first, second] = draft.slides
-    await saveProgressSlide('c2', 2, 0, first, 'building')
-    await saveProgressSlide('c2', 2, 0, first, 'building')
-    await saveProgressSlide('c2', 1, 1, second, 'saving')
-    expect(await progress()).toMatchObject({ phase: 'building', plan, slides: [first] })
-    await saveProgressSlide('c2', 2, 1, second, 'saving')
-    expect(await progress()).toMatchObject({ phase: 'saving', slides: [first, second] })
+    await saveProgress('c2', 2, { phase: 'designing', aspect: '4:5', facts, plan, slides: [first, null], working: 0 })
+    await saveProgress('c2', 1, { phase: 'designing', aspect: '4:5', facts, plan, slides: [first, second], working: 1 })
+    expect(await progress()).toMatchObject({ phase: 'designing', plan, slides: [first, null], working: 0 })
     expect(await writeDraft('c2', 2, { doc: draft, model: 'm' })).toBe(true)
     expect(await progress()).toBe(null)
   })

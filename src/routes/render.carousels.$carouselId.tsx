@@ -11,7 +11,9 @@ import { fetchRenderSlide } from '#/server/carousel/functions'
 export const Route = createFileRoute('/render/carousels/$carouselId')({
   // Numbers stay numbers, so the router writes the URL back exactly as the Workflow built it.
   validateSearch: z.object({
-    revision: z.coerce.number().int().catch(0),
+    // An export names its revision, a draft being written its attempt; the other stays out of the URL.
+    revision: z.coerce.number().int().optional().catch(undefined),
+    attempt: z.coerce.number().int().optional().catch(undefined),
     slide: z.coerce.number().int().catch(0),
     token: z.string().catch(''),
   }),

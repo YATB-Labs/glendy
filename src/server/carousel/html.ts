@@ -16,7 +16,6 @@ const UNSAFE = /url\(|image-set\(|image\(|cross-fade\(|element\(|src\(|expressio
 // A paint server inside the same SVG, as fill="url(#fade)".
 const LOCAL_REF = /^url\(#[A-Za-z_][\w-]*\)$/
 const PHOTO_SRC = /^photo:[a-z]{2}_[A-Za-z0-9]{8,}$/
-const FRAME_SRC = /^frame:\d+$/
 // The parser lowercases every name, so SVG's camelCase ones are put back.
 const SVG_CASE = Object.fromEntries(
   ['linearGradient', 'radialGradient', 'clipPath', 'viewBox', 'gradientUnits', 'gradientTransform', 'preserveAspectRatio'].map((n) => [n.toLowerCase(), n]),
@@ -42,19 +41,18 @@ function safeAttributes(attribs: Record<string, string>) {
 }
 
 /**
- * The markup with only what an html layer may hold, where an img shows a photo by id. With `frames`, an img is instead
- * `<img src="frame:MS">`, a model's placeholder for a video frame it has yet to cut, and a photo id it made up is
- * dropped. Idempotent.
+ * The markup with only what an html layer may hold, where an img shows a photo by id. Without `images`, as for markup
+ * Glendy writes for a draft, an img is dropped whatever it shows. Idempotent.
  */
-export function sanitizeHtml(html: string, { frames = false } = {}) {
+export function sanitizeHtml(html: string, { images = true } = {}) {
   return sanitize(html, {
-    allowedTags: TAGS,
+    allowedTags: images ? TAGS : TAGS.filter((t) => t !== 'img'),
     allowedAttributes: { '*': ['style'], img: ['style', 'src', 'alt'], ...Object.fromEntries(SVG_TAGS.map((t) => [t, ['style', ...SVG_ATTRIBUTES]])) },
     allowedSchemes: [],
-    allowedSchemesByTag: { img: [frames ? 'frame' : 'photo'] },
+    allowedSchemesByTag: { img: ['photo'] },
     allowProtocolRelative: false,
     nonTextTags: ['script', 'style', 'textarea', 'option', 'noscript', 'title', 'template', 'iframe', 'object', 'select'],
     transformTags: { '*': (tagName, attribs) => ({ tagName: SVG_CASE[tagName] ?? tagName, attribs: safeAttributes(attribs) }) },
-    exclusiveFilter: ({ tag, attribs }) => tag === 'img' && !(frames ? FRAME_SRC : PHOTO_SRC).test(attribs.src ?? ''),
+    exclusiveFilter: ({ tag, attribs }) => tag === 'img' && !PHOTO_SRC.test(attribs.src ?? ''),
   })
 }

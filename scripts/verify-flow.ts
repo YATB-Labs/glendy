@@ -138,11 +138,11 @@ async function sampleVideo(page: Page) {
 }
 
 /** A 1080x1350 PNG drawn in the page. */
-/** The style part of the fake AI's latest draft request: whether it holds the marker in its guidance tags, and its reference image count. */
+/** The style part of the fake AI's latest draft turn: whether it holds the marker in its instruction tags, and its reference image count. */
 async function lastDraftStyle() {
   const requests = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
-  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.structured).at(-1)
-  const guidance = draft?.style?.includes(`<style_guidance>\n${STYLE_MARKER}\n</style_guidance>`) ? 'guidance' : 'no guidance'
+  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic').at(-1)
+  const guidance = draft?.style?.includes(`<style_instructions>\n${STYLE_MARKER}\n</style_instructions>`) ? 'guidance' : 'no guidance'
   return `${guidance} + ${draft?.styleImages} image`
 }
 

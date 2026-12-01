@@ -1,5 +1,6 @@
 // The render route (docs/design/carousel-editor.md, "One renderer"): a page with no session that Browser Run loads,
 // one slide at the export size. A token signed for one carousel revision stands in for the session, for a few minutes.
+// While Glendy writes a draft, a token signed for one slide of one attempt shows that slide as it stands in the progress.
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -11,6 +12,7 @@ import { exportAt } from './exports'
 import { exportDocKey } from './keys'
 
 const RENDER_PURPOSE = 'glendy render v1'
+const DRAFT_RENDER_PURPOSE = 'glendy render draft v1'
 const RENDER_TTL_S = 15 * 60
 
 /** A token that lets the render route show this carousel revision until it expires. */
@@ -28,13 +30,38 @@ export async function verifyRenderToken(token: string, carouselId: string, revis
 export const renderUrl = (carouselId: string, revision: number, slide: number, token: string) =>
   new URL(`/render/carousels/${carouselId}?${new URLSearchParams({ revision: String(revision), slide: String(slide), token })}`, env.BETTER_AUTH_URL).toString()
 
+const draftMessage = (carouselId: string, attempt: number, slide: number) => `${carouselId}.${attempt}.${slide}`
+
+/** The page Browser Run screenshots for slide `slide` of a draft being written, as it stands in the progress. */
+export async function draftRenderUrl(carouselId: string, attempt: number, slide: number, now = Date.now()) {
+  const { expires, sig } = await signUntil(DRAFT_RENDER_PURPOSE, draftMessage(carouselId, attempt, slide), RENDER_TTL_S, now)
+  const query = new URLSearchParams({ attempt: String(attempt), slide: String(slide), token: `${expires}.${sig}` })
+  return new URL(`/render/carousels/${carouselId}?${query}`, env.BETTER_AUTH_URL).toString()
+}
+
 export const renderSlideInput = z.object({
   carouselId: z.string().min(1),
-  revision: z.coerce.number().int().min(1),
+  /** An exported revision; 0 when the token is for a draft's attempt instead. */
+  revision: z.coerce.number().int().min(0).default(0),
+  /** The draft attempt whose progress to draw; 0 for an exported revision. */
+  attempt: z.coerce.number().int().min(0).default(0),
   /** The slide's index, 0 for the first. */
   slide: z.coerce.number().int().min(0),
   token: z.string().min(1),
 })
+
+/** Slide `index` of the draft attempt as it stands in the progress, while that attempt is still generating. */
+async function draftSlide(carouselId: string, attempt: number, index: number, token: string) {
+  const [expires, sig] = token.split('.')
+  if (!(await verifyUntil(DRAFT_RENDER_PURPOSE, draftMessage(carouselId, attempt, index), expires, sig ?? ''))) return null
+  const row = await db
+    .select({ progress: carousel.progress })
+    .from(carousel)
+    .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt)))
+    .get()
+  const slide = row?.progress?.slides[index]
+  return row?.progress && slide ? { aspect: row.progress.aspect, slide } : null
+}
 
 /**
  * What the render route draws: one slide of the exported revision, its shape and export size, and a URL for each
@@ -46,7 +73,14 @@ export async function renderSlide(
 ): Promise<{ ok: true; aspect: Aspect; width: number; height: number; slide: Slide; photos: Record<string, string> } | { ok: false; error: 'not_found' }> {
   const parsed = renderSlideInput.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'not_found' }
-  const { carouselId, revision, slide: index, token } = parsed.data
+  const { carouselId, revision, attempt, slide: index, token } = parsed.data
+  if (attempt > 0) {
+    // A draft's slides show no photos (the sanitizer keeps img out of what Glendy writes), so there are none to sign.
+    const draft = await draftSlide(carouselId, attempt, index, token)
+    if (!draft) return { ok: false, error: 'not_found' }
+    const [width, height] = EXPORT_SIZE[draft.aspect]
+    return { ok: true, aspect: draft.aspect, width, height, slide: draft.slide, photos: {} }
+  }
   if (!(await verifyRenderToken(token, carouselId, revision))) return { ok: false, error: 'not_found' }
   const row = await exportAt(carouselId, revision)
   const stored = row ? await env.MEDIA.get(exportDocKey(row)) : null

@@ -4,12 +4,14 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNo
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
+import type { ConversationMessageView } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
 import { Inspector } from './inspector'
+import { Conversation } from './conversation'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
@@ -41,6 +43,8 @@ const PROBLEM_COPY: Record<SyncProblem, string> = {
 export type CarouselEditorProps = {
   carousel: CarouselView
   doc: CarouselDoc | null
+  /** The conversation that wrote the draft, so far; null before it starts. */
+  conversation: { messages: ConversationMessageView[] } | null
   source: EditorSource
   /** "My video · TikTok · 0:48", under the generating card. */
   videoLine: string
@@ -49,7 +53,7 @@ export type CarouselEditorProps = {
 export function CarouselEditor(props: CarouselEditorProps) {
   return (
     <SourceContext value={props.source}>
-      {props.doc && props.carousel.status === 'draft' ? <DraftEditor {...props} doc={props.doc} /> : <Pending {...props} />}
+      {props.doc && props.carousel.status === 'draft' ? <DraftEditor {...props} doc={props.doc} /> : <Pending {...props} messages={props.conversation?.messages ?? []} />}
     </SourceContext>
   )
 }
@@ -104,7 +108,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   fill: '#548cff',
 })
 
-function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial, conversation, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
@@ -279,7 +283,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
   const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
 
   return (
-    <EditorPage mood="happy" panel={<DraftSummary doc={doc} />}>
+    <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={conversation?.messages ?? []} videoLine={videoLine} />}>
       <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
@@ -369,18 +373,22 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
   )
 }
 
-/** What Glendy says once the draft is ready: how many slides, and which have a slot for a photo of the creator. */
-function DraftSummary({ doc }: { doc: CarouselDoc }) {
-  const people = doc.slides.flatMap((s, i) => (s.layers.some((l) => l.type === 'html' && /person slot/i.test(l.name)) ? [`${i + 1}`] : []))
+/**
+ * Glendy's panel once the draft is ready: the conversation that wrote it, then how many slides it made and which hold a
+ * person placeholder for a photo of the creator.
+ */
+function DraftSummary({ doc, messages, videoLine }: { doc: CarouselDoc; messages: ConversationMessageView[]; videoLine: string }) {
+  const people = doc.slides.flatMap((s, i) => (s.layers.some((l) => l.type === 'html' && l.role === 'person') ? [`${i + 1}`] : []))
   const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(people)
   return (
     <div className="space-y-3 text-sm">
+      {messages.length > 0 && <Conversation messages={messages} videoLine={videoLine} working={false} />}
       <p className="rounded-2xl bg-zinc-50 p-4">
         Your draft is ready: {doc.slides.length} {doc.slides.length === 1 ? 'slide' : 'slides'}, each built from layers you can change.
       </p>
       {people.length > 0 && (
         <p className="rounded-2xl bg-zinc-50 p-4">
-          {people.length === 1 ? `Slide ${list} has` : `Slides ${list} have`} a person slot, a spot for a photo of you.
+          {people.length === 1 ? `Slide ${list} has` : `Slides ${list} have`} a person placeholder for your photo.
         </p>
       )}
       <p className="px-1 text-zinc-600">Pick a layer on a slide to move it, resize it, change its opacity or delete it.</p>

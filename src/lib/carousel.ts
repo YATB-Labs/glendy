@@ -1,6 +1,6 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md.
-import type { Slide } from '#/lib/carousel-doc'
+import type { Aspect, Slide } from '#/lib/carousel-doc'
 import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES } from '#/server/db/schema'
 
 /** A conversion as clients see it: its own queued, ready or failed, with the post's stage while it waits. */
@@ -12,15 +12,23 @@ export type ExportStatus = (typeof CAROUSEL_EXPORT_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
+/** The look every slide of a draft shares, which Glendy decides from the creator's style before it designs a slide. */
+export type DraftLook = { displayFont: string; bodyFont: string; colors: string[]; notes: string }
+/** A draft's outline: its title, its look, and what each slide says, in order. */
+export type DraftPlan = { title: string; look: DraftLook; slides: { idea: string; needsPerson: boolean }[] }
+
 /**
  * How far a draft has come while it is generating (docs/design/carousel-editor.md, "How the draft is written"): what
- * Glendy read, the outline it wrote, and each slide as it is built, in order. Null before the first step and after.
+ * Glendy read, the outline it wrote, each slide as it stands by index (null until written), and the slide it is
+ * working on. Null before the first step and after.
  */
 export type CarouselProgress = {
-  phase: 'reading' | 'planning' | 'building' | 'saving'
+  phase: 'reading' | 'designing' | 'saving'
+  aspect: Aspect
   facts: { durationMs: number; words: number; styleTitle: string | null; references: number } | null
-  plan: { title: string; beats: { text: string; timeMs: number; needsPerson: boolean }[] } | null
-  slides: Slide[]
+  plan: DraftPlan | null
+  slides: (Slide | null)[]
+  working: number | null
 }
 
 /** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */

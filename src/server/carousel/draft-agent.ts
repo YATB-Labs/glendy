@@ -1,0 +1,391 @@
+// Glendy's draft loop, the parts that need no I/O (docs/design/carousel-editor.md, "How the draft is written"): the
+// system prompt, the tools, what a tool call does to the draft, the draft rebuilt from the conversation, and the
+// conversation trimmed for the next request. The CAROUSEL Workflow (./carousel-workflow.ts) runs one turn per step.
+import type Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { DRAFT_TOOLS, type DraftPlan, type DraftTool } from '#/lib/carousel'
+import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
+import { FONTS } from '#/lib/fonts'
+import type { DraftInput, DraftRequest } from './ai'
+import type { StoredBlock, StoredMessage, StoredToolResult } from './conversations'
+import { sanitizeHtml } from './html'
+
+export const MAX_TURNS = 40
+export const MAX_DRAFT_SLIDES = 8
+export const MAX_RENDERS_PER_SLIDE = 3
+export const MAX_FRAME_VIEWS = 10
+// Older frames the model viewed go out of the request as a line of text.
+const KEPT_FRAME_VIEWS = 3
+// A slide's share of the document, so a full draft always fits.
+const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
+// A turn's answer can hold a whole slide of markup, after the model's thinking.
+const TURN_MAX_TOKENS = 16_000
+
+/** A generic person, for the slot where a photo of the creator goes later. Never a picture of a real person. */
+export const PERSON_SVG =
+  '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" width="100%" height="100%"><rect width="100" height="100" rx="8" fill="#94a3b8" fill-opacity="0.35"></rect><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle><path d="M14 100c3-24 18-37 36-37s33 13 36 37z" fill="#e2e8f0"></path></svg>'
+
+export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for one creator. You turn their video into an Instagram carousel in their style, using tools, one step at a time. The creator watches your steps live.
+
+# How you work
+
+1. Study the style. Look at every reference carousel and read the style instructions. Before you call any tool, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. With no style, pick a clean, bold look that suits the video.
+2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
+3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. Write short, punchy lines a reader takes in at a glance, not sentences lifted from the transcript.
+4. Build one slide at a time: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on.
+5. When every slide is good, call finish with a short summary for the creator.
+
+Between tool calls, write at most one short line about what you are doing. The creator reads it.
+
+# How a slide is drawn
+
+- A slide is a stack of layers, back to front, on a canvas whose size the request gives. Each layer is a box (left, top, width and height in px) with HTML drawn inside it. The HTML is laid out in a box exactly that many CSS px wide and tall, so make its outer element fill it: width:100%;height:100%;box-sizing:border-box.
+- Everything is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. There are no images: no <img>, no photos, no frames of the video, no emoji. When the video shows something worth showing, such as an app on screen, redraw what matters in code.
+- Inline styles only: no class, no <style>, no scripts or links, no url(...), nothing loaded from outside. Use CSS gradients, or SVG gradients referenced as fill="url(#id)".
+- Tags: div, span, p, b, strong, i, em, u, br, and svg with g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop and clipPath.
+- Fonts: only ${FONTS.join(', ')}, named in font-family. Use the outline's display font for headlines and its body font for the rest.
+- Keep text at least 60 px from every edge. Size it for a phone: headlines 80 px or more, body text 36 px or more, small labels 28 px or more. Give text room: a line of 80 px type needs about 100 px of height, and long words wrap.
+- Vary the layouts across the slides the way the references do: a big statement, a list, an app screen, a number, a quote, a before and after. The look (fonts, colors, margins, background treatment) holds the slides together; repeating one layout does not.
+
+# People
+
+Where a person belongs, such as the creator on the hook or the closer, or beside a quote, add a placeholder layer with role "person", named "Person", whose html is exactly this generic icon:
+${PERSON_SVG}
+Size and place it as the real photo would be: often large, at an edge or the bottom, cut off by the slide's edge. Draw the treatment around it in other layers, such as a fade into the background or a shape behind it. A later step puts a photo of the creator there. Never draw a person any other way.
+
+# Tools
+
+- Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
+- view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
+
+const VIDEO_RULE = `The transcript is a list of lines, each with startMs and endMs. The storyboard sheets show the video one frame per second: on a sheet, cell i (left to right, top to bottom) is at startMs + i × intervalMs.`
+
+const layerInput = z.object({
+  name: z.string().describe('What the layer is, such as "Background", "Headline", "Inbox" or "Arrow". "Person" for a person placeholder.'),
+  role: z.enum(['person']).nullable().describe('"person" for the placeholder where a photo of the creator goes; null for every other layer.'),
+  left: z.number().describe('px from the left edge of the canvas.'),
+  top: z.number().describe('px from the top edge of the canvas.'),
+  width: z.number().describe('px.'),
+  height: z.number().describe('px.'),
+  html: z.string().describe("The layer's markup, laid out in a box exactly width × height CSS px."),
+})
+
+const INPUTS = {
+  set_outline: z.object({
+    title: z.string().describe("The carousel's title, at most 120 characters."),
+    look: z.object({
+      displayFont: z.enum(FONTS).describe('For headlines.'),
+      bodyFont: z.enum(FONTS).describe('For everything else.'),
+      colors: z.array(z.string()).describe('2 to 5 hex colors such as #1f2937, the background first.'),
+      notes: z.string().describe('What the slides share: layout, backgrounds, type, graphics and margins, in a few sentences.'),
+    }),
+    slides: z
+      .array(z.object({ idea: z.string().describe('What the slide says or shows, in a sentence.'), needsPerson: z.boolean().describe('Whether a photo of the creator belongs on it.') }))
+      .describe(`In order: a hook, the beats, a closer. 5 to ${MAX_DRAFT_SLIDES} slides.`),
+  }),
+  write_slide: z.object({
+    index: z.number().int().describe('Which slide, 0 for the first.'),
+    note: z.string().nullable().describe('When you rewrite a slide after checking it, what you fixed in a few words, such as "headline overflowed". Null the first time.'),
+    layers: z.array(layerInput).describe('Back to front. The first is usually a full-bleed background.'),
+  }),
+  render_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
+  view_frame: z.object({ ms: z.number().int().describe('The moment of the video, in ms.') }),
+  delete_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
+  move_slide: z.object({ from: z.number().int().describe('The slide to move.'), to: z.number().int().describe('Where it goes.') }),
+  finish: z.object({ summary: z.string().describe('One or two plain sentences for the creator: what the carousel says and how it looks.') }),
+} satisfies Record<DraftTool, z.ZodType>
+
+const DESCRIPTIONS: Record<DraftTool, string> = {
+  set_outline: "Sets the carousel's title, its look and its outline. Call it before the first slide, and again to revise.",
+  write_slide: 'Writes one slide as layers of HTML, replacing whatever the slide held. Answers with what was saved, and anything taken out of the markup.',
+  render_slide: 'Renders one slide as the creator will see it and shows you the picture, to check it.',
+  view_frame: 'Shows the frame of the video at one moment, at full size.',
+  delete_slide: 'Deletes one slide and its place in the outline.',
+  move_slide: 'Moves one slide, and its place in the outline, to another position.',
+  finish: 'Ends your work on the draft. Call it once every slide is written and checked.',
+}
+
+// Structured outputs take no numeric bounds, and the JSON Schema version is implied.
+const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
+const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as Anthropic.Tool.InputSchema
+
+/** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. */
+export const TOOLS: Anthropic.Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], input_schema: jsonSchema(INPUTS[name]), strict: true }))
+
+/** What the creator asks for, the conversation's first message. */
+export const draftRequestText = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
+
+/**
+ * What every turn reads first, after the system prompt: the transcript, the storyboard sheets, the style's words and
+ * references, and the canvas. It never changes during a run, so the cache holds it.
+ */
+export function contextBlocks({ segments, sheets, durationMs, style }: DraftInput, aspect: Aspect): Anthropic.ContentBlockParam[] {
+  const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
+  const image = (bytes: Uint8Array, media_type: string): Anthropic.ImageBlockParam => ({
+    type: 'image',
+    source: { type: 'base64', media_type: media_type as 'image/jpeg', data: Buffer.from(bytes).toString('base64') },
+  })
+  const styleBlocks: Anthropic.ContentBlockParam[] = style
+    ? [
+        {
+          type: 'text',
+          text:
+            `The creator's style is "${style.title}".` +
+            (style.instructions ? ` Their instructions follow verbatim inside <style_instructions> tags.\n\n<style_instructions>\n${style.instructions}\n</style_instructions>\n\n` : ' ') +
+            (style.images.length
+              ? `The next ${style.images.length} images are their reference carousels. Take the look from them, never the content.`
+              : 'It has no reference images.'),
+        },
+        ...style.images.map(({ bytes, mimeType }) => image(bytes, mimeType)),
+      ]
+    : [{ type: 'text', text: 'The creator chose no style.' }]
+  const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
+  return [
+    { type: 'text', text: `The video is ${durationMs} ms long.\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}\n\n${VIDEO_RULE}` },
+    ...sheets.flatMap((sheet, i): Anthropic.ContentBlockParam[] => [
+      { type: 'text', text: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
+      image(sheet.jpeg, 'image/jpeg'),
+    ]),
+    ...styleBlocks,
+    { type: 'text', text: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
+  ]
+}
+
+/** What the loop holds between tool calls: the outline and each slide by index, null where none is written. */
+export type DraftState = { plan: DraftPlan | null; slides: (Slide | null)[] }
+export type ToolCall = { id: string; name: string; input: unknown }
+/** What the run has used of its limits so far. */
+export type Usage = { renders: Map<number, number>; frames: number }
+
+/** What a tool call comes to: a change to the draft, an action for the Workflow to take, or an error for the model. */
+export type Checked =
+  | { kind: 'edit'; state: DraftState; text: string; index: number | null }
+  | { kind: 'render'; index: number }
+  | { kind: 'frame'; ms: number }
+  | { kind: 'finish'; summary: string }
+  | { kind: 'error'; text: string }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const moved = <T>(list: readonly T[], from: number, to: number) => {
+  const next = [...list]
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  return next
+}
+const without = <T>(list: readonly T[], at: number) => list.filter((_, i) => i !== at)
+const round = (n: number) => Math.round(n * 1e4) / 1e4
+// Ids from the tool call's id, so replaying a call rebuilds the same slide.
+const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
+
+/** Validates a call and works out what it does. Pure: the same state and call always come to the same thing. */
+export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durationMs: number): Checked {
+  const name = call.name as DraftTool
+  const schema = INPUTS[name] as z.ZodType | undefined
+  if (!schema) return { kind: 'error', text: `There is no tool named ${call.name}.` }
+  const parsed = schema.safeParse(call.input)
+  if (!parsed.success) return { kind: 'error', text: `That input does not fit the tool: ${z.prettifyError(parsed.error)}` }
+  const slideAt = (index: number) => (index >= 0 && index < state.slides.length && state.slides[index] ? state.slides[index] : null)
+  switch (name) {
+    case 'set_outline': {
+      const input = parsed.data as z.infer<typeof INPUTS.set_outline>
+      if (input.slides.length < 1 || input.slides.length > MAX_DRAFT_SLIDES) return { kind: 'error', text: `An outline has 1 to ${MAX_DRAFT_SLIDES} slides.` }
+      const plan: DraftPlan = {
+        title: input.title.slice(0, 120),
+        look: { ...input.look, colors: input.look.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) },
+        slides: input.slides.map((s) => ({ idea: s.idea.slice(0, 300), needsPerson: s.needsPerson })),
+      }
+      return { kind: 'edit', state: { ...state, plan }, text: `Saved the outline: ${plural(plan.slides.length, 'slide')}.`, index: null }
+    }
+    case 'write_slide': {
+      const { index, layers } = parsed.data as z.infer<typeof INPUTS.write_slide>
+      if (!state.plan) return { kind: 'error', text: 'Call set_outline first.' }
+      if (index < 0 || index >= MAX_DRAFT_SLIDES) return { kind: 'error', text: `Slides are numbered 0 to ${MAX_DRAFT_SLIDES - 1}.` }
+      const { slide, dropped } = buildSlide(idFrom('sl', call.id), layers, aspect, call.id)
+      if (JSON.stringify(slide).length > MAX_SLIDE_BYTES) return { kind: 'error', text: `Slide ${index} is too big to save. Use fewer, simpler layers.` }
+      const slides = [...state.slides]
+      while (slides.length < index) slides.push(null)
+      slides[index] = slide
+      const people = slide.layers.filter((l) => l.type === 'html' && l.role === 'person').length
+      const text = [
+        `Saved slide ${index}: ${plural(slide.layers.length, 'layer')}${people ? `, ${plural(people, 'person placeholder')}` : ''}.`,
+        ...(dropped.length ? [`The sanitizer took out ${dropped.join(', ')}. Only the allowed tags, inline styles and no images.`] : []),
+      ].join(' ')
+      return { kind: 'edit', state: { ...state, slides }, text, index }
+    }
+    case 'render_slide': {
+      const { index } = parsed.data as z.infer<typeof INPUTS.render_slide>
+      if (!slideAt(index)) return { kind: 'error', text: `Slide ${index} is not written yet.` }
+      if ((usage.renders.get(index) ?? 0) >= MAX_RENDERS_PER_SLIDE) return { kind: 'error', text: `Slide ${index} was rendered ${MAX_RENDERS_PER_SLIDE} times already. Move on.` }
+      return { kind: 'render', index }
+    }
+    case 'view_frame': {
+      const { ms } = parsed.data as z.infer<typeof INPUTS.view_frame>
+      if (usage.frames >= MAX_FRAME_VIEWS) return { kind: 'error', text: `You viewed ${MAX_FRAME_VIEWS} frames already.` }
+      if (ms < 0 || ms >= durationMs) return { kind: 'error', text: `The video runs from 0 to ${durationMs - 1} ms.` }
+      return { kind: 'frame', ms }
+    }
+    case 'delete_slide': {
+      const { index } = parsed.data as z.infer<typeof INPUTS.delete_slide>
+      if (index < 0 || index >= Math.max(state.slides.length, state.plan?.slides.length ?? 0)) return { kind: 'error', text: `There is no slide ${index}.` }
+      const plan = state.plan && { ...state.plan, slides: without(state.plan.slides, index) }
+      return { kind: 'edit', state: { plan, slides: without(state.slides, index) }, text: `Deleted slide ${index}.`, index: null }
+    }
+    case 'move_slide': {
+      const { from, to } = parsed.data as z.infer<typeof INPUTS.move_slide>
+      const count = Math.max(state.slides.length, state.plan?.slides.length ?? 0)
+      if (from < 0 || from >= count || to < 0 || to >= count) return { kind: 'error', text: `Slides are numbered 0 to ${count - 1}.` }
+      const pad = <T>(list: readonly T[], fill: T) => [...list, ...Array<T>(Math.max(0, count - list.length)).fill(fill)]
+      const plan = state.plan && { ...state.plan, slides: moved(pad(state.plan.slides, { idea: '', needsPerson: false }), from, to) }
+      return { kind: 'edit', state: { plan, slides: moved(pad(state.slides, null), from, to) }, text: `Moved slide ${from} to ${to}.`, index: to }
+    }
+    case 'finish': {
+      const { summary } = parsed.data as z.infer<typeof INPUTS.finish>
+      if (!state.slides.some(Boolean)) return { kind: 'error', text: 'Write at least one slide first.' }
+      return { kind: 'finish', summary: summary.slice(0, 1000) }
+    }
+  }
+}
+
+/**
+ * The model's layers as a slide: markup sanitized with no images, each box kept on the canvas at its size, px turned
+ * into fractions. Markup too long for a layer is left out. `dropped` names what the sanitizer took out, for the model.
+ */
+function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: Aspect, callId: string): { slide: Slide; dropped: string[] } {
+  const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
+  const dropped = new Set<string>()
+  const built = layers.slice(0, MAX_LAYERS).flatMap((l, i): HtmlLayer[] => {
+    const html = sanitizeHtml(l.html, { images: false })
+    for (const what of removed(l.html, html)) dropped.add(what)
+    if (html.length > MAX_HTML) {
+      dropped.add(`layer "${l.name}" (its markup is over ${MAX_HTML} characters)`)
+      return []
+    }
+    const w = clamp(l.width, 1, DESIGN_WIDTH)
+    const h = clamp(l.height, 1, height)
+    const person = l.role === 'person'
+    return [
+      {
+        id: idFrom('ly', callId, String(i).padStart(2, '0')),
+        type: 'html',
+        x: round(clamp(l.left, 0, DESIGN_WIDTH - w) / DESIGN_WIDTH),
+        y: round(clamp(l.top, 0, height - h) / height),
+        w: round(w / DESIGN_WIDTH),
+        h: round(h / DESIGN_WIDTH),
+        rotation: 0,
+        opacity: 1,
+        name: person ? 'Person' : l.name.slice(0, 80) || 'Layer',
+        html,
+        ...(person && { role: 'person' as const }),
+      },
+    ]
+  })
+  return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
+}
+
+const counts = (html: string, pattern: RegExp) => {
+  const found = new Map<string, number>()
+  for (const [, name] of html.matchAll(pattern)) found.set(name.toLowerCase(), (found.get(name.toLowerCase()) ?? 0) + 1)
+  return found
+}
+
+/** What sanitizing took out of `before`: tags and attributes by name, and url(...) in styles. */
+function removed(before: string, after: string) {
+  const lost = (pattern: RegExp, show: (name: string) => string) => {
+    const now = counts(after, pattern)
+    return [...counts(before, pattern)].filter(([name, n]) => n > (now.get(name) ?? 0)).map(([name]) => show(name))
+  }
+  const urls = (html: string) => html.match(/url\((?!#)/gi)?.length ?? 0
+  return [
+    ...lost(/<([a-zA-Z][\w-]*)/g, (name) => `<${name}>`),
+    ...lost(/\s([a-zA-Z_:][\w:.-]*)\s*=/g, (name) => `the ${name} attribute`),
+    ...(urls(before) > urls(after) ? ['url(...) in a style'] : []),
+  ]
+}
+
+export const toolCalls = (message: StoredMessage): ToolCall[] =>
+  message.content.flatMap((b) => (b.type === 'tool_use' ? [{ id: b.id, name: b.name, input: b.input }] : []))
+
+/** The tool calls the history answered, in order, each with whether its answer was an error. */
+function answered(history: StoredMessage[]) {
+  const failed = new Map(history.flatMap((m) => m.content.flatMap((b) => (b.type === 'tool_result' ? [[b.tool_use_id, Boolean(b.is_error)] as const] : []))))
+  return history.flatMap((m) => (m.role === 'assistant' ? toolCalls(m) : [])).filter((c) => failed.has(c.id)).map((c) => ({ ...c, failed: failed.get(c.id) }))
+}
+
+/** The draft as the history left it: every answered call that changed it, applied again in order. */
+export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number): { state: DraftState; usage: Usage } {
+  const usage: Usage = { renders: new Map(), frames: 0 }
+  let state: DraftState = { plan: null, slides: [] }
+  for (const call of answered(history)) {
+    const checked = checkCall(state, call, aspect, usage, durationMs)
+    if (checked.kind === 'edit') state = checked.state
+    else if (checked.kind === 'render' && !call.failed) usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
+    else if (checked.kind === 'frame' && !call.failed) usage.frames++
+  }
+  return { state, usage }
+}
+
+const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+
+/**
+ * The history as the next request sends it. A render of a slide that was rendered again since, and a frame older than
+ * the last few viewed, go out as one line of text instead of the image, keeping every tool_use and its tool_result.
+ * A thinking block is bound to everything before it, so after the first image that went, the thinking goes too.
+ */
+export function trimHistory(history: StoredMessage[]): StoredMessage[] {
+  const calls = new Map(history.flatMap((m) => toolCalls(m).map((c) => [c.id, c] as const)))
+  const shown = history.flatMap((m) => m.content.flatMap((b) => (b.type === 'tool_result' && b.content.some((c) => c.type === 'image') ? [b.tool_use_id] : [])))
+  const indexOf = (id: string) => Number((calls.get(id)?.input as { index?: unknown } | undefined)?.index)
+  const renders = shown.filter((id) => calls.get(id)?.name === 'render_slide')
+  const latest = new Map(renders.map((id) => [indexOf(id), id]))
+  const frames = shown.filter((id) => calls.get(id)?.name === 'view_frame')
+  const stale = new Set([...renders.filter((id) => latest.get(indexOf(id)) !== id), ...frames.slice(0, -KEPT_FRAME_VIEWS)])
+  const stub = (id: string) => {
+    const call = calls.get(id)
+    return call?.name === 'render_slide'
+      ? `[The picture of this render of slide ${indexOf(id)} was removed to save space: the slide was rendered again later.]`
+      : `[The frame at ${clock(Number((call?.input as { ms?: unknown } | undefined)?.ms) || 0)} was removed to save space.]`
+  }
+  const firstEdit = history.findIndex((m) => m.content.some((b) => b.type === 'tool_result' && stale.has(b.tool_use_id)))
+  return history.map((m, at) => {
+    const content = m.content.flatMap((b): StoredBlock[] => {
+      if (firstEdit >= 0 && at > firstEdit && (b.type === 'thinking' || b.type === 'redacted_thinking')) return []
+      if (b.type !== 'tool_result' || !stale.has(b.tool_use_id)) return [b]
+      return [{ ...b, content: b.content.map((c) => (c.type === 'image' ? { type: 'text' as const, text: stub(b.tool_use_id) } : c)) }]
+    })
+    return { ...m, content }
+  })
+}
+
+/**
+ * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
+ * message, then the trimmed history with each image read back as `image(key)` gives it. Two cache breakpoints: after
+ * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix.
+ */
+export function draftRequest(context: Anthropic.ContentBlockParam[], history: StoredMessage[], image: (key: string) => string): DraftRequest {
+  const [request, ...rest] = trimHistory(history)
+  const block = (b: StoredBlock | StoredToolResult['content'][number]): Anthropic.ContentBlockParam => {
+    if (b.type === 'image') return { type: 'image', source: { type: 'base64', media_type: b.source.media_type, data: image(b.source.key) } }
+    if (b.type === 'tool_result') return { ...b, content: b.content.map((c) => block(c) as Anthropic.TextBlockParam | Anthropic.ImageBlockParam) }
+    return b
+  }
+  const first: Anthropic.ContentBlockParam[] = [...context, ...request.content.map(block)]
+  const messages: Anthropic.MessageParam[] = [{ role: 'user', content: first }, ...rest.map((m) => ({ role: m.role, content: m.content.map(block) }))]
+  const mark = (content: Anthropic.ContentBlockParam[]) => {
+    const last = content.at(-1)
+    if (last && last.type !== 'thinking' && last.type !== 'redacted_thinking') content[content.length - 1] = { ...last, cache_control: { type: 'ephemeral' } }
+  }
+  mark(first)
+  if (messages.length > 1) mark(messages.at(-1)?.content as Anthropic.ContentBlockParam[])
+  return { max_tokens: TURN_MAX_TOKENS, system: [{ type: 'text', text: SYSTEM_PROMPT }], tools: TOOLS, messages }
+}
+
+/** The model's answer as it is stored: the blocks a later request sends back, nothing else. */
+export function storedAnswer(content: Anthropic.ContentBlock[]): StoredBlock[] {
+  return content.flatMap((b): StoredBlock[] => {
+    if (b.type === 'text') return [{ type: 'text', text: b.text }]
+    if (b.type === 'thinking') return [{ type: 'thinking', thinking: b.thinking, signature: b.signature }]
+    if (b.type === 'redacted_thinking') return [{ type: 'redacted_thinking', data: b.data }]
+    if (b.type === 'tool_use') return [{ type: 'tool_use', id: b.id, name: b.name, input: b.input }]
+    return []
+  })
+}

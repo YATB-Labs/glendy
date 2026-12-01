@@ -1,7 +1,8 @@
+import type Anthropic from '@anthropic-ai/sdk'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
-import type { DesignLayer, DraftInput, Plan, SlideTask } from './ai'
+import type { DraftRequest } from './ai'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -9,38 +10,43 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
-// The model and the ffmpeg container are faked at the ai and media modules' boundaries.
+
+type Script = (turn: number) => { say?: string; calls?: { name: string; input: object }[]; stop?: Anthropic.StopReason }
+// The model, the browser and the ffmpeg container are faked at the ai, browser and media modules' boundaries.
 const fake = vi.hoisted(() => ({
-  plan: undefined as unknown as Plan,
-  drafts: [] as DraftInput[],
-  failDraft: false,
-  // A slide's layers by index, or a schema failure where it is missing.
-  layers: [] as (DesignLayer[] | undefined)[],
-  tasks: [] as SlideTask[],
-  // What the progress showed when each slide's design started.
-  seen: [] as unknown[],
+  script: (() => ({})) as unknown as Script,
+  requests: [] as unknown[],
+  // The URL of each render, and what the progress held when it started.
+  renders: [] as { url: string; progress: unknown }[],
   cuts: [] as number[][],
   failCut: false,
+  failAt: null as number | null,
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is faked in media.ts')) }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   return {
     ...ai,
-    planDraft: async (input: DraftInput) => {
-      fake.drafts.push(input)
-      if (fake.failDraft) throw new ai.AiFailure('script_failed', 'the model answered 21 slides')
-      return fake.plan
-    },
-    designSlide: async (_input: DraftInput, task: SlideTask) => {
-      fake.tasks.push(task)
-      fake.seen.push(JSON.parse(String((harness.current.sqlite.prepare(`SELECT progress FROM carousel WHERE status = 'generating'`).get() as { progress: string }).progress)))
-      const layers = fake.layers[task.index]
-      if (!layers) throw new ai.AiFailure('script_failed', 'layers[0].html: expected string')
-      return layers
+    askDraftModel: async (request: DraftRequest) => {
+      fake.requests.push(request)
+      const turn = request.messages.filter((m) => m.role === 'assistant').length + 1
+      if (turn === fake.failAt) throw new ai.AiFailure('script_failed', 'the model answered with a 400')
+      const { say, calls = [], stop = calls.length ? 'tool_use' : 'end_turn' } = fake.script(turn)
+      const content = [
+        ...(say ? [{ type: 'text', text: say, citations: null }] : []),
+        ...calls.map((c, i) => ({ type: 'tool_use', id: `toolu_${turn}x${i}abcdef`, name: c.name, input: c.input })),
+      ]
+      return { id: `msg_${turn}`, type: 'message', role: 'assistant', model: ai.DRAFT_MODEL, content, stop_reason: stop, usage: { input_tokens: 1, output_tokens: 1 } }
     },
   }
 })
+vi.mock('./browser', () => ({
+  screenshotPages: async (urls: string[]) => {
+    const row = harness.current.sqlite.prepare(`SELECT progress FROM carousel WHERE status = 'generating'`).get() as { progress: string }
+    fake.renders.push({ url: urls[0], progress: JSON.parse(row.progress) })
+    return [new Uint8Array([0xff, 0xd8, fake.renders.length])]
+  },
+}))
 vi.mock('./media', async (original) => ({
   ...(await original<typeof import('./media')>()),
   cutFrames: async (_key: string, timesMs: number[]) => {
@@ -53,16 +59,22 @@ vi.mock('./media', async (original) => ({
 
 const { captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
+const { getCarouselConversation } = await import('./conversations')
+const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
+const { renderSlide } = await import('./render')
 const { conversionPhotoKey, framePhotos } = await import('./photos')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
+const round = (n: number) => Math.round(n * 1e4) / 1e4
 
 const runs: string[] = []
 const terminated: string[] = []
 const bucket = new Map<string, Uint8Array>()
 Object.assign(env, {
+  TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+  BETTER_AUTH_URL: 'http://localhost:3100',
   CAROUSEL: {
     create: async ({ id }: { id: string }) => {
       if (runs.includes(id)) throw new Error('instance.already_exists')
@@ -72,15 +84,25 @@ Object.assign(env, {
   },
   MEDIA: {
     put: async (key: string, body: Uint8Array) => void bucket.set(key, body),
-    get: async (key: string) => (bucket.has(key) ? { arrayBuffer: async () => bucket.get(key)?.buffer } : null),
+    get: async (key: string) => (bucket.has(key) ? { size: bucket.get(key)?.length, arrayBuffer: async () => bucket.get(key)?.buffer } : null),
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     delete: async (keys: string | string[]) => [keys].flat().forEach((k) => bucket.delete(k)),
   },
 })
 
-/** Runs the Workflow inline: each step once, retries not simulated. */
-function runWorkflow(carouselId: string, attempt = 1) {
-  const step = { do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)() }
+/** Runs the Workflow inline. A step that throws runs once more, after `beforeRetry`, as Workflows would retry it. */
+function runWorkflow(carouselId: string, attempt = 1, beforeRetry = () => {}) {
+  const step = {
+    do: async (_name: string, ...args: unknown[]) => {
+      const fn = args.at(-1) as () => Promise<unknown>
+      try {
+        return await fn()
+      } catch {
+        beforeRetry()
+        return fn()
+      }
+    },
+  }
   return new CarouselWorkflow({} as never, {} as never).run({ payload: { carouselId, attempt } } as never, step as never)
 }
 
@@ -98,31 +120,36 @@ async function drafted() {
   return { id, doc: result.doc }
 }
 
-const round = (n: number) => Math.round(n * 1e4) / 1e4
-const photoKeys = () => [...bucket.keys()].filter((k) => k.includes('/photos/'))
+const outline = {
+  title: 'Three things I learned',
+  look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000', '#ffffff'], notes: 'Bold.' },
+  slides: [
+    { idea: 'Hook', needsPerson: true },
+    { idea: 'The end', needsPerson: false },
+  ],
+}
+const hook = {
+  index: 0,
+  note: null,
+  layers: [
+    { name: 'Background', role: null, left: 0, top: 0, width: 1080, height: 1350, html: '<div style="width:100%;height:100%;background:#000"><img src="photo:ph_abc12345"></div>' },
+    { name: 'Me', role: 'person', left: 540, top: 700, width: 540, height: 650, html: PERSON_SVG },
+  ],
+}
+const end = { index: 1, note: null, layers: [{ name: 'Headline', role: null, left: 72, top: 900, width: 936, height: 200, html: '<p>The end</p>' }] }
+
+/** Outline, slide 0, a render and a frame, slide 1, finish. */
+const story: Script = (turn) =>
+  [
+    { say: 'Bold type on black.', calls: [{ name: 'set_outline', input: outline }] },
+    { calls: [{ name: 'write_slide', input: hook }] },
+    { calls: [{ name: 'render_slide', input: { index: 0 } }, { name: 'view_frame', input: { ms: 7010 } }] },
+    { calls: [{ name: 'write_slide', input: end }] },
+    { calls: [{ name: 'finish', input: { summary: 'Two slides, hook first.' } }] },
+  ][turn - 1] ?? {}
 
 beforeEach(() => {
-  // At 30 fps, 1250 ms and 1240 ms are both in the frame that starts at 1233.3 ms; 99 s is past the 10 s video.
-  fake.plan = {
-    title: 'Three things I learned',
-    look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000', '#ffffff'], notes: 'Bold.' },
-    slides: [
-      { beat: 'Hook', timeMs: 1250, needsPerson: true },
-      { beat: 'Same moment', timeMs: 1240, needsPerson: false },
-      { beat: 'The end', timeMs: 99_000, needsPerson: false },
-    ],
-  }
-  // Slide 1 covers the photo and shows another moment as a card, from a box partly off the slide; slide 2's answer
-  // breaks the schema; slide 3 is one headline.
-  fake.layers = [
-    [
-      { name: 'Background', left: 0, top: 0, width: 1080, height: 1350, html: '<div style="width:100%;height:100%;background:#000" onclick="x()"></div>' },
-      { name: 'Card', left: -100, top: 1300, width: 540, height: 400, html: '<img src="frame:7010" /><img src="https://evil.co/x.png" />' },
-    ],
-    undefined,
-    [{ name: 'Headline', left: 72, top: 900, width: 936, height: 200, html: '<p>The end</p>' }],
-  ]
-  Object.assign(fake, { drafts: [], failDraft: false, tasks: [], seen: [], cuts: [], failCut: false })
+  Object.assign(fake, { script: story, requests: [], renders: [], cuts: [], failCut: false, failAt: null })
   runs.length = 0
   terminated.length = 0
   bucket.clear()
@@ -146,8 +173,117 @@ beforeEach(() => {
   `)
 })
 
-describe('generateCarousel and the CAROUSEL Workflow', () => {
-  it("drafts a new carousel in the conversion's style unless the request says null", async () => {
+const requests = () => fake.requests as DraftRequest[]
+const askedTurns = () => requests().map((r) => r.messages.filter((m) => m.role === 'assistant').length + 1)
+const seqs = () => rows(`SELECT seq, role FROM carousel_message ORDER BY seq`).map((r) => `${r.seq}${String(r.role)[0]}`).join(' ')
+const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u'
+
+describe('the CAROUSEL Workflow', () => {
+  it('writes the draft as a tool loop: outline, slides drawn in layers with no photo, a render and a frame it looked at, then finish', async () => {
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    expect(askedTurns()).toEqual([1, 2, 3, 4, 5])
+
+    const result = await getCarousel(dana, { carouselId: id })
+    if (!result.ok || !result.doc) throw new Error('expected a draft')
+    expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-haiku-5-5', progress: null })
+    const { doc } = result
+    expect(doc.slides.map((s) => s.photo)).toEqual([null, null])
+    expect(doc.slides[0].layers).toEqual([
+      expect.objectContaining({ type: 'html', name: 'Background', html: '<div style="width:100%;height:100%;background:#000"></div>' }),
+      expect.objectContaining({ type: 'html', name: 'Person', role: 'person', x: 0.5, y: round(700 / 1350), w: 0.5, h: round(650 / 1080) }),
+    ])
+    expect(rows(`SELECT revision, actor_via FROM carousel_revision`)).toEqual([{ revision: 1, actor_via: 'system' }])
+
+    // The render loaded slide 0 from the progress through a signed URL, and its picture went to R2 under the carousel.
+    const [render] = fake.renders
+    expect(render.progress).toMatchObject({ phase: 'designing', aspect: '4:5', working: 0, plan: { title: 'Three things I learned' }, slides: [{ id: doc.slides[0].id }] })
+    expect([...new URL(render.url).searchParams.keys()].sort()).toEqual(['attempt', 'slide', 'token'])
+    expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([`brands/b1/carousels/${id}/drafts/1/toolu_3x0abcdef.jpg`])
+
+    // The next turn saw the render and the frame as images, read back from R2.
+    const shown = JSON.stringify(requests()[3].messages.at(-1))
+    expect(shown).toContain(Buffer.from([0xff, 0xd8, 1]).toString('base64'))
+    expect(shown).toContain(Buffer.from([0xff, 0xd8, 7000 % 256]).toString('base64'))
+    expect(fake.cuts).toEqual([[7000]])
+    expect(rows(`SELECT origin, time_ms FROM carousel_photo`)).toEqual([{ origin: 'frame', time_ms: 7000 }])
+
+    // The run is the carousel's first conversation.
+    expect(seqs()).toBe(FULL_RUN)
+    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    if (!conversation.ok) throw new Error(conversation.error)
+    expect(conversation.messages.flatMap((m) => m.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual([
+      'Turn this video into an Instagram carousel.',
+      'Bold type on black.',
+      'Wrote the outline: 2 slides',
+      'Designed slide 1',
+      'Checked slide 1',
+      'Looked closer at 0:07 in your video',
+      'Designed slide 2',
+      'Two slides, hook first.',
+    ])
+    // Deleting the carousel takes its renders with it.
+    await deleteCarousel(dana, { carouselId: id })
+    expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([])
+  })
+
+  it('renders a slide of the progress only for its own signed slide and attempt, while the draft is being written', async () => {
+    const id = await generated()
+    await runWorkflow(id)
+    const { attempt, slide, token } = Object.fromEntries(new URL(fake.renders[0].url).searchParams)
+    const query = { attempt, slide, token }
+    // Saved: the progress is gone.
+    expect(await renderSlide({ carouselId: id, ...query })).toEqual({ ok: false, error: 'not_found' })
+    harness.current.sqlite.exec(`UPDATE carousel SET status = 'generating', progress = '{"aspect":"4:5","slides":[{"id":"sl_slide0001","photo":null,"layers":[]},{"id":"sl_slide0002","photo":null,"layers":[]}]}'`)
+    expect(await renderSlide({ carouselId: id, ...query })).toEqual({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', photo: null, layers: [] }, photos: {} })
+    expect(await renderSlide({ carouselId: id, ...query, slide: '1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await renderSlide({ carouselId: id, ...query, attempt: '2' })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('replays a turn that failed after its answer was saved, without asking the model again', async () => {
+    const id = await generated()
+    // Turn 2's tool results fail to save once, after its answer is in.
+    harness.current.sqlite.exec(`CREATE TRIGGER d1_down BEFORE INSERT ON carousel_message WHEN NEW.seq = 4 BEGIN SELECT RAISE(ABORT, 'D1 is down'); END`)
+    const retried: string[] = []
+    const retry = () => (retried.push('turn'), harness.current.sqlite.exec(`DROP TRIGGER IF EXISTS d1_down`))
+    expect(await runWorkflow(id, 1, retry)).toEqual({ status: 'draft' })
+    expect(retried).toHaveLength(1)
+    expect(askedTurns()).toEqual([1, 2, 3, 4, 5])
+    expect(seqs()).toBe(FULL_RUN)
+    const result = await getCarousel(dana, { carouselId: id })
+    expect(result.ok && result.doc?.slides.map((s) => s.layers.length)).toEqual([2, 1])
+  })
+
+  it(`stops after ${MAX_TURNS} turns and three renders of a slide, keeps what it wrote, and sends only the newest render`, async () => {
+    fake.script = (turn) => (turn <= 2 ? story(turn) : { calls: [{ name: 'render_slide', input: { index: 0 } }] })
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    expect(askedTurns()).toHaveLength(MAX_TURNS)
+    expect(fake.renders).toHaveLength(3)
+    const last = JSON.stringify(requests().at(-1)?.messages)
+    expect(last).toContain('turns left. Finish the slides you have and call finish.')
+    expect(last).toContain('rendered 3 times already')
+    expect(last.match(/"type":"image"/g)).toHaveLength(2) // the storyboard sheet and the newest render
+    const result = await getCarousel(dana, { carouselId: id })
+    expect(result.ok && result.doc?.slides).toHaveLength(1)
+  })
+
+  it('keeps the slides written before the model failed for good', async () => {
+    fake.failAt = 3
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    const result = await getCarousel(dana, { carouselId: id })
+    expect(result.ok && result.doc?.slides.map((s) => s.layers.length)).toEqual([2])
+  })
+
+  it('ends script_failed when the model writes no slide', async () => {
+    fake.script = () => ({ say: 'I cannot make a carousel from this.' })
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'script_failed' })
+    expect(rows(`SELECT status, error_code, error_detail, revision FROM carousel`)).toEqual([{ status: 'failed', error_code: 'script_failed', error_detail: 'Glendy wrote no slides', revision: 0 }])
+  })
+
+  it("drafts in the conversion's style unless the request says null", async () => {
     harness.current.sqlite.exec(`
       INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.');
       INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
@@ -155,112 +291,28 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
       UPDATE video_conversion SET style_id = 's1' WHERE id = 'vc1';
     `)
     bucket.set('brands/b1/styles/s1/i1', new Uint8Array([7, 8, 9]))
-    expect(await runWorkflow(await generated())).toEqual({ status: 'draft' })
+    await runWorkflow(await generated())
+    const styled = JSON.stringify(requests()[0].messages[0])
+    expect(styled).toContain('<style_instructions>\\nShort sentences.\\n</style_instructions>')
+    expect(styled).toContain(Buffer.from([7, 8, 9]).toString('base64'))
+    expect(styled).toContain('Turn this video into an Instagram carousel in my style, Cozy explainer.')
     const none = await generateCarousel(dana, { conversionId: 'vc1', styleId: null })
     if (!none.ok) throw new Error(none.error)
-    expect(await runWorkflow(none.carousel.id)).toEqual({ status: 'draft' })
-    expect(fake.drafts.map((d) => d.style)).toEqual([
-      { title: 'Cozy explainer', instructions: 'Short sentences.', images: [{ bytes: new Uint8Array([7, 8, 9]), mimeType: 'image/png' }] },
-      null,
-    ])
+    fake.requests = []
+    await runWorkflow(none.carousel.id)
+    expect(JSON.stringify(requests()[0].messages[0])).toContain('The creator chose no style.')
   })
 
-  it('plans, cuts the base photos, designs each slide in order with live progress, and writes revision 1', async () => {
-    const id = await generated()
-    expect(rows(`SELECT status, attempt, revision FROM carousel`)).toEqual([{ status: 'generating', attempt: 1, revision: 0 }])
-    expect(runs).toEqual([`${id}-1`])
-
-    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
-    expect(fake.drafts).toEqual([
-      {
-        segments: [{ startMs: 0, endMs: 1200, text: 'Hi, I am Dana.', words: [] }],
-        sheets: [{ jpeg: new Uint8Array([1, 2, 3]), startMs: 0, intervalMs: 1000, columns: 4, rows: 4 }],
-        durationMs: 10_000,
-        style: null,
-      },
-    ])
-    // The base photos in one cut, then slide 1's card. 7010 ms is in the frame that starts at 7000 ms.
-    expect(fake.cuts).toEqual([[1234, 9967], [7000]])
-    const result = await getCarousel(dana, { carouselId: id })
-    if (!result.ok || !result.doc) throw new Error('expected a draft')
-    expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-haiku-5-5', progress: null })
-    const { doc } = result
-    expect(doc).toMatchObject({ v: 1, title: 'Three things I learned', aspect: '4:5' })
-    expect(doc.slides.map((s) => s.photo?.timeMs)).toEqual([1234, 1234, 9967])
-    expect(doc.slides[0].photo!.photoId).toBe(doc.slides[1].photo!.photoId)
-    expect(doc.slides[0].photo!.crop).toEqual({ zoom: 1, cx: 0.5, cy: 0.5 })
-    const card = rows(`SELECT id FROM carousel_photo WHERE time_ms = 7000`)[0] as { id: string }
-    expect(doc.slides[0].layers).toEqual([
-      { id: expect.any(String), type: 'html', name: 'Background', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, html: '<div style="width:100%;height:100%;background:#000"></div>' },
-      // Kept inside the slide at its size: 540 × 400 px at the bottom-left corner of a 1080 × 1350 slide.
-      { id: expect.any(String), type: 'html', name: 'Card', x: 0, y: round(950 / 1350), w: 0.5, h: round(400 / 1080), rotation: 0, opacity: 1, html: `<img src="photo:${card.id}" />` },
-    ])
-    expect(doc.slides[1].layers).toEqual([expect.objectContaining({ type: 'text', text: 'Same moment' })])
-    expect(doc.slides[2].layers).toEqual([expect.objectContaining({ type: 'html', name: 'Headline', x: round(72 / 1080), y: round(900 / 1350) })])
-
-    expect(fake.tasks.map((t) => [t.index, t.aspect, t.previous?.map((l) => l.name)])).toEqual([
-      [0, '4:5', undefined],
-      [1, '4:5', ['Background', 'Card']],
-      // Slide 2 fell back to plain, so slide 3 matches slide 1.
-      [2, '4:5', ['Background', 'Card']],
-    ])
-    const beats = [
-      { text: 'Hook', timeMs: 1234, needsPerson: true },
-      { text: 'Same moment', timeMs: 1234, needsPerson: false },
-      { text: 'The end', timeMs: 9967, needsPerson: false },
-    ]
-    const facts = { durationMs: 10_000, words: 4, styleTitle: null, references: 0 }
-    expect(fake.seen).toEqual([
-      { phase: 'building', facts, plan: { title: 'Three things I learned', beats }, slides: [] },
-      { phase: 'building', facts, plan: { title: 'Three things I learned', beats }, slides: [doc.slides[0]] },
-      { phase: 'building', facts, plan: { title: 'Three things I learned', beats }, slides: [doc.slides[0], doc.slides[1]] },
-    ])
-    expect(rows(`SELECT origin, time_ms, brand_id FROM carousel_photo ORDER BY time_ms`)).toEqual([
-      { origin: 'frame', time_ms: 1234, brand_id: 'b1' },
-      { origin: 'frame', time_ms: 7000, brand_id: 'b1' },
-      { origin: 'frame', time_ms: 9967, brand_id: 'b1' },
-    ])
-    expect(rows(`SELECT revision, actor_via FROM carousel_revision`)).toEqual([{ revision: 1, actor_via: 'system' }])
-  })
-
-  it('reuses the stored frames for another version instead of cutting them again', async () => {
-    const first = await drafted()
-    const second = await drafted()
-    // The first draft cut the base photos and a card; the second cuts nothing.
-    expect(fake.cuts).toHaveLength(2)
-    expect(second.doc.slides.map((s) => s.photo?.photoId)).toEqual(first.doc.slides.map((s) => s.photo?.photoId))
-    expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 3 }])
-  })
-
-  it('ends script_failed when the model answer fails, without cutting a frame', async () => {
-    fake.failDraft = true
+  it('retries a failed draft under the next attempt with its conversation started over, and the old attempt is skipped', async () => {
+    fake.failAt = 1
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'script_failed' })
-    expect(fake.cuts).toEqual([])
-    expect(rows(`SELECT status, error_code, error_detail, revision FROM carousel`)).toEqual([
-      { status: 'failed', error_code: 'script_failed', error_detail: 'the model answered 21 slides', revision: 0 },
-    ])
-  })
-
-  it('ends frames_failed when the frames will not cut', async () => {
-    fake.failCut = true
-    const id = await generated()
-    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'frames_failed' })
-    expect(rows(`SELECT status, error_code FROM carousel`)).toEqual([{ status: 'failed', error_code: 'frames_failed' }])
-    expect(photoKeys()).toEqual([])
-  })
-
-  it('retries a failed draft under the next attempt, and the old attempt is skipped', async () => {
-    fake.failCut = true
-    const id = await generated()
-    await runWorkflow(id)
-    fake.failCut = false
+    fake.failAt = null
     expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { id, status: 'generating', attempt: 2, errorCode: null } })
-    expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { attempt: 2 } })
     expect(runs).toEqual([`${id}-1`, `${id}-2`])
     expect(await runWorkflow(id, 1)).toEqual({ status: 'skipped' })
     expect(await runWorkflow(id, 2)).toEqual({ status: 'draft' })
-    expect(rows(`SELECT status, attempt, error_code FROM carousel`)).toEqual([{ status: 'draft', attempt: 2, error_code: null }])
+    expect(seqs()).toBe(FULL_RUN)
   })
 
   it('makes one carousel and starts one run for a retried request, and keeps a request id from reaching another conversion', async () => {
@@ -289,14 +341,13 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
 })
 
 describe('captureFrame', () => {
-  it('reuses the stored frame for a moment and applies it as one revision', async () => {
+  it('puts a frame on a slide with no photo, reusing the stored frame, as one revision', async () => {
     const { id, doc } = await drafted()
-    // 9980 ms is in the frame that starts at 9966.7 ms, which the draft already cut.
-    const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 9980 })
-    expect(result).toMatchObject({ ok: true, photoId: doc.slides[2].photo!.photoId, revision: 2 })
+    // 7010 ms is in the frame that starts at 7000 ms, which the draft viewed.
+    const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 7010 })
     if (!result.ok) throw new Error(result.error)
-    expect(result.doc.slides[0].photo).toEqual({ photoId: doc.slides[2].photo!.photoId, timeMs: 9967, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
-    expect(fake.cuts).toHaveLength(2)
+    expect(result.doc.slides[0].photo).toEqual({ photoId: result.photoId, timeMs: 7000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    expect(fake.cuts).toEqual([[7000]])
     expect(rows(`SELECT revision, actor_via, json_array_length(ops) AS ops FROM carousel_revision ORDER BY revision`)).toEqual([
       { revision: 1, actor_via: 'system', ops: 0 },
       { revision: 2, actor_via: 'web', ops: 1 },
@@ -307,8 +358,8 @@ describe('captureFrame', () => {
     const { id, doc } = await drafted()
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 5000 })
     if (!result.ok) throw new Error(result.error)
-    expect(fake.cuts).toEqual([[1234, 9967], [7000], [5000]])
-    expect(result.doc.slides[1].photo!.timeMs).toBe(5000)
+    expect(fake.cuts).toEqual([[7000], [5000]])
+    expect(result.doc.slides[1].photo?.timeMs).toBe(5000)
     expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: result.photoId })).toEqual({
       ok: true,
       key: `brands/b1/conversions/vc1/photos/${result.photoId}.jpg`,
@@ -336,6 +387,8 @@ describe('captureFrame', () => {
 })
 
 describe('framePhotos', () => {
+  const photoKeys = () => [...bucket.keys()].filter((k) => k.includes('/photos/'))
+
   it('converges on one row and one file when two callers cut the same moment at once', async () => {
     const conversion = { conversionId: 'vc1', brandId: 'b1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }
     const [a, b] = await Promise.all([framePhotos(conversion, [5000]), framePhotos(conversion, [5000])])
@@ -344,6 +397,7 @@ describe('framePhotos', () => {
     expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 1 }])
     expect(photoKeys()).toEqual([`brands/b1/conversions/vc1/photos/${a.get(5000)}.jpg`])
   })
+
   it('leaves no file behind when the conversion is deleted while the frame is cut', async () => {
     harness.current.sqlite.exec(`DELETE FROM video_conversion`)
     await expect(framePhotos({ conversionId: 'vc1', brandId: 'b1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }, [5000])).rejects.toThrow()

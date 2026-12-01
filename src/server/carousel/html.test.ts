@@ -41,12 +41,12 @@ describe('sanitizeHtml', () => {
     )
   })
 
-  it('keeps an img only when it shows a photo by id, or a frame placeholder only when asked to', () => {
+  it('keeps an img only when it shows a photo by id, and none at all in markup Glendy drafts', () => {
     expect(sanitizeHtml('<img src="photo:ph_abc12345" alt="Me" style="width:100%" />')).toBe('<img src="photo:ph_abc12345" alt="Me" style="width:100%" />')
     for (const src of ['https://evil.co/a.png', '//evil.co/a.png', 'data:image/png;base64,AAAA', 'javascript:alert(1)', 'photo:nope', 'photo:ph_abc12345 x', 'frame:1200']) {
       expect(sanitizeHtml(`<div><img src="${src}" /></div>`)).toBe('<div></div>')
     }
-    expect(sanitizeHtml('<img src="frame:1200" /><img src="photo:ph_abc12345" />', { frames: true })).toBe('<img src="frame:1200" />')
+    expect(sanitizeHtml('<div><img src="frame:1200" /><img src="photo:ph_abc12345" />hi</div>', { images: false })).toBe('<div>hi</div>')
     expect(sanitizeHtml('<img onerror="alert(1)" />')).toBe('')
   })
 

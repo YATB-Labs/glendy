@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { CarouselError, CarouselProgress, CarouselStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, type InvalidOpReason, type Layer, type Slide } from '#/lib/carousel-doc'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS, type StyleSnapshot } from '#/server/db/schema'
@@ -645,15 +645,6 @@ const running = (carouselId: string, attempt: number) => and(eq(carousel.id, car
 export async function saveProgress(carouselId: string, attempt: number, progress: CarouselProgress) {
   await db.update(carousel).set({ progress }).where(running(carouselId, attempt))
 }
-
-/** Puts built slide `index` into this attempt's progress, by index, so a retried step overwrites its own slide. */
-export async function saveProgressSlide(carouselId: string, attempt: number, index: number, slide: Slide, phase: CarouselProgress['phase']) {
-  await db
-    .update(carousel)
-    .set({ progress: sql`json_set(${carousel.progress}, '$.phase', ${phase}, ${`$.slides[${index}]`}, json(${JSON.stringify(slide)}))` })
-    .where(running(carouselId, attempt))
-}
-
 
 /**
  * Saves the generated draft as revision 1, written by the `system` actor. False when this attempt is stale or the
