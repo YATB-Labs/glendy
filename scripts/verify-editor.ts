@@ -3,7 +3,8 @@
 // document in D1.
 import type { Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
-import { FAKE_AI_PORT } from './fake-ai.ts'
+import { jpegSize } from '../src/lib/jpeg.ts'
+import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shots, until } from './verify-harness.ts'
 
 export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
@@ -31,63 +32,55 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const designed = JSON.parse(String(row().doc)) as CarouselDoc
   expectEqual(
-    'slide 1 fell back to its beat as text, and slide 2 is html layers: a fade, a headline, a badge, a card of another moment and a person slot',
-    designed.slides
-      .slice(0, 2)
-      .map((s) => s.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join('+'))
-      .join(' | '),
-    'text | Fade+Headline+Badge+Card+Person slot',
+    'the draft is three slides with no photo, each drawn in html layers, slides 1 and 3 with a person placeholder',
+    designed.slides.map((s) => `${s.photo} ${s.layers.map((l) => (l.type === 'html' ? `${l.name}${l.role ? `(${l.role})` : ''}` : l.type)).join('+')}`).join(' | '),
+    'null Background+Headline+Person(person) | null Background+Headline+Badge | null Background+Headline+Person(person)',
   )
-  const card = designed.slides[1].layers.find((l) => l.type === 'html' && l.name === 'Card')
-  const cardPhoto = card?.type === 'html' ? /src="photo:([^"]+)"/.exec(card.html)?.[1] : undefined
+  const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
+  const messages = d1Rows(
+    `select m.seq, m.role, m.content, c.title from carousel_message m join carousel_conversation c on c.id = m.conversation_id where c.carousel_id = '${carouselId}' order by m.seq`,
+  )
   expectEqual(
-    "the card's frame:MS became a photo of the conversion, cut into R2",
-    d1Rows(`select count(*) as n from carousel_photo where id = '${cardPhoto}' and conversion_id = '${conversionId}'`)[0]?.n,
-    1,
+    'the run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then six turns of answers and tool results',
+    `${messages[0]?.title} ${messages.map((m) => `${m.seq}${String(m.role)[0]}`).join(' ')}`,
+    `Convert to carousel ${Array.from({ length: 13 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
   )
-  const photos = d1Rows(`select id, r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`)
   expectEqual(
-    'every slide photo is a JPEG frame in the local R2 bucket under the conversion',
-    photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
-    photos.map(() => 'true ffd8').join(' '),
+    'the sanitizer took the image, the class and the url() out of the first write of slide 1, and told the model',
+    String(messages[4]?.content).includes('The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style.'),
+    true,
   )
-  const photoPath = `/api/conversions/${conversionId}/photos/${String(photos[0]?.id)}`
-  const photo = await page.request.get(base + photoPath)
-  expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
-  expectEqual('a request without a session gets 404 for a photo', (await fetch(base + photoPath)).status, 404)
+  const renders = r2Keys(`brands/${brandId}/carousels/${carouselId}/drafts/1/`)
+  expectEqual(
+    "render_slide drew slide 1 from the progress in the local Chrome, kept the JPEG in R2 under the carousel, and the conversation names it",
+    `${renders.length} ${((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(renders[0])))} ${String(messages[6]?.content).includes(renders[0])}`,
+    '1 1080x1350 true',
+  )
+  const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : [])).slice(-6)
+  expectEqual(
+    'each turn sends strict tools, turn 4 sees the render as an image, and every turn after the first reads the cached prefix',
+    turns.map((t) => `${t.turn}:${t.strict}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
+    '1:true:0:false 2:true:0:true 3:true:0:true 4:true:1:true 5:true:1:true 6:true:1:true',
+  )
 
   await canvas.waitFor()
   expectEqual(
-    'the editor opens on the draft: its title, and every slide on the canvas on its photo from the photo route',
-    await page
-      .waitForFunction(
-        (n) => {
-          const imgs = [...document.querySelectorAll('[data-workspace] img[data-slide-photo]')] as HTMLImageElement[]
-          return imgs.length === n && imgs.every((i) => i.naturalWidth > 0)
-        },
-        start.slides.length,
-        { timeout: 15_000 },
-      )
-      .then(async () =>
-        [
-          await page.getByLabel('Carousel title').inputValue(),
-          ...(await page.locator('[data-workspace] img[data-slide-photo]').evaluateAll((imgs) => imgs.map((i) => new URL((i as HTMLImageElement).src).pathname))).sort(),
-        ].join(' '),
-      ),
-    [start.title, ...start.slides.map((s) => `/api/conversions/${conversionId}/photos/${s.photo!.photoId}`).sort()].join(' '),
-  )
-  expectEqual(
-    "slide 2's html layers draw on the canvas, its card's photo loaded from the photo route",
-    await page
-      .waitForFunction(() => document.querySelector<HTMLImageElement>('[data-slide="2"] [data-layer-box] img')?.naturalWidth, null, { timeout: 15_000 })
-      .then(() => page.locator('[data-slide="2"] [data-layer-box] img').evaluate((i: HTMLImageElement) => new URL(i.src).pathname)),
-    `/api/conversions/${conversionId}/photos/${cardPhoto}`,
+    'the editor opens on the draft: its title, and every slide drawn from its layers with no photo',
+    `${await page.getByLabel('Carousel title').inputValue()} ${await page.locator('[data-workspace] [data-slide]').count()} ${await page.locator('[data-workspace] img[data-slide-photo]').count()}`,
+    `${start.title} ${start.slides.length} 0`,
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place and sums up the draft, naming the slide with a person slot",
-    `${await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count()} ${await glendy.getByText('Slide 2 has a person slot').count()} ${await page.getByRole('navigation', { name: 'App' }).isVisible()}`,
-    '1 1 false',
+    "Glendy's panel takes the nav's place with the conversation that wrote the draft, its summary, and the slides with a person placeholder",
+    [
+      await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
+      await glendy.getByText('Fixed slide 1: headline overflowed').count(),
+      await glendy.getByText('Three slides: a hook with you on it').count(),
+      await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
+      await glendy.getByText('Slides 1 and 3 have a person placeholder for your photo.').count(),
+      await page.getByRole('navigation', { name: 'App' }).isVisible(),
+    ].join(' '),
+    '1 1 1 1 1 false',
   )
   await shots(page, 'editor')
   await glendy.getByRole('button', { name: 'Back to the app menu' }).click()
@@ -96,8 +89,45 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await glendy.waitFor()
   ok("Back swaps the app's nav into the panel's place, and Back to Glendy swaps it back")
 
-  await page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Text' }).click()
+  const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
+  await handle.focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+  const target = 3000
+  await page.getByText(`Previewing ${clock(target)}`).waitFor()
+  expectEqual(
+    'a slide with no photo still has the frame timeline: arrow keys preview a moment from the source video inside the slide, and save nothing',
+    `${await canvas.locator('video[data-preview]').count()} ${Number(row().revision)} ${(await handle.getAttribute('aria-valuetext'))?.startsWith(`${clock(target)}: `)}`,
+    `1 ${revision} true`,
+  )
+  await shots(page, 'editor-preview')
+  await page.getByRole('button', { name: 'Use this moment' }).click()
   let edit = await landed(++revision)
+  const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
+  expectEqual(
+    'Use this moment cuts that frame into a carousel_photo row and adds it to the slide as one slide.setPhoto',
+    `${edit.ops} ${edit.doc.slides[0].photo?.photoId === frame?.id} ${edit.doc.slides[0].photo?.timeMs === frame?.timeMs}`,
+    'slide.setPhoto true true',
+  )
+  await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
+  expectEqual(
+    'the preview gives way to the new photo once it has loaded',
+    await canvas.locator('img').evaluate((i: HTMLImageElement) => `${new URL(i.src).pathname.split('/').at(-1)} ${i.naturalWidth > 0} ${getComputedStyle(i).visibility}`),
+    `${String(frame?.id)} true visible`,
+  )
+  await shots(page, 'editor-new-frame')
+  const photos = d1Rows(`select id, r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`)
+  expectEqual(
+    'the slide photo is a JPEG frame in the local R2 bucket under the conversion',
+    photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
+    'true ffd8',
+  )
+  const photoPath = `/api/conversions/${conversionId}/photos/${String(photos[0]?.id)}`
+  const photo = await page.request.get(base + photoPath)
+  expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
+  expectEqual('a request without a session gets 404 for a photo', (await fetch(base + photoPath)).status, 404)
+
+  await page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Text' }).click()
+  edit = await landed(++revision)
   expectEqual('Text adds a text layer to the current slide as one layer.add', `${edit.ops} ${edit.doc.slides[0].layers.at(-1)?.text}`, 'layer.add Your words here')
   const added = edit.doc.slides[0].layers.at(-1)!
 
@@ -129,7 +159,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   const [a, fresh] = edit.doc.slides
   expectEqual(
     'Add slide puts a slide after the current one, on its photo, with "Your words here"',
-    `${edit.ops} ${edit.doc.slides.length} ${fresh.photo!.photoId === a.photo!.photoId} ${fresh.layers[0]?.text}`,
+    `${edit.ops} ${edit.doc.slides.length} ${fresh.photo?.photoId === a.photo?.photoId && Boolean(fresh.photo)} ${fresh.layers[0]?.text}`,
     `slide.add ${start.slides.length + 1} true Your words here`,
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
@@ -150,17 +180,16 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   edit = await landed(++revision)
   expectEqual('the slide shape control sets the aspect', `${edit.ops} ${edit.doc.aspect}`, 'doc.setAspect 1:1')
 
-  const firstText = start.slides[0].layers.find((l) => l.type === 'text')!
   // Slide 1 is off screen to the left by now; Page Up makes it current and pans it into view.
   await page.locator('body').click({ position: { x: 1, y: 1 } })
   await page.keyboard.press('PageUp')
-  await layer(firstText.text!).click()
+  await layer('Ship it').click()
   const textField = page.getByRole('region', { name: 'Inspector' }).getByRole('textbox', { name: 'Text', exact: true })
-  expectEqual("one click on slide 1's text opens its words in the layer panel", await textField.inputValue(), firstText.text)
+  expectEqual("one click on slide 1's text opens its words in the layer panel", await textField.inputValue(), 'Ship it')
   await textField.fill('Rewritten in the panel')
   await page.keyboard.press('Tab')
   edit = await landed(++revision)
-  expectEqual("the layer panel's Text field writes its text layer", `${edit.ops} ${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text}`, 'layer.update Rewritten in the panel')
+  expectEqual("the layer panel's Text field writes its text layer", `${edit.ops} ${edit.doc.slides[0].layers.find((l) => l.id === added.id)?.text}`, 'layer.update Rewritten in the panel')
   await saved()
 
   await page.reload()
@@ -169,10 +198,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     'after a reload the editor shows every change: the shape, the words, the moved yellow text',
     [
       await page.getByRole('combobox', { name: 'Slide shape' }).inputValue(),
-      await layer('Rewritten in the panel').count(),
-      await layer('Ship it').evaluate((el) => getComputedStyle(el.querySelector('div')!).color),
+      await layer('Rewritten in the panel').evaluate((el) => getComputedStyle(el.querySelector('div')!).color),
     ].join(' '),
-    '1:1 1 rgb(250, 204, 21)',
+    '1:1 rgb(250, 204, 21)',
   )
 
   await page.getByRole('button', { name: 'Undo' }).click()
@@ -180,44 +208,16 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   const undone = d1Rows(`select undoes from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision}`)[0].undoes
   expectEqual(
     'Undo asks the server: a new revision that undoes the text edit, and the page shows the old words',
-    `${undone} ${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text} ${await layer(firstText.text!).count()}`,
-    `${revision - 1} ${firstText.text} 1`,
+    `${undone} ${edit.doc.slides[0].layers.find((l) => l.id === added.id)?.text} ${await layer('Ship it').count()}`,
+    `${revision - 1} Ship it 1`,
   )
   await page.getByRole('button', { name: 'Redo' }).click()
-  edit = await landed(++revision)
+  edit = await landed(revision + 1)
   expectEqual(
     'Redo undoes the undo: the words come back',
-    `${edit.doc.slides[0].layers.find((l) => l.id === firstText.id)?.text} ${await layer('Rewritten in the panel').count()}`,
+    `${edit.doc.slides[0].layers.find((l) => l.id === added.id)?.text} ${await layer('Rewritten in the panel').count()}`,
     'Rewritten in the panel 1',
   )
-
-  const was = edit.doc.slides[0].photo!.timeMs ?? 0
-  const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
-  await handle.focus()
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
-  const target = was + 3000
-  await page.getByText(`Previewing ${clock(target)}`).waitFor()
-  expectEqual(
-    'arrow keys on the frame handle preview a moment from the source video inside the slide, and save nothing',
-    `${await canvas.locator('video[data-preview]').count()} ${Number(row().revision)} ${(await handle.getAttribute('aria-valuetext'))?.startsWith(`${clock(target)}: `)}`,
-    `1 ${revision} true`,
-  )
-  await shots(page, 'editor-preview')
-  await page.getByRole('button', { name: 'Use this moment' }).click()
-  edit = await landed(revision + 1)
-  const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
-  expectEqual(
-    'Use this moment cuts that frame into a carousel_photo row and sets it on the slide as one slide.setPhoto',
-    `${edit.ops} ${edit.doc.slides[0].photo!.photoId === frame?.id} ${edit.doc.slides[0].photo!.timeMs === frame?.timeMs}`,
-    'slide.setPhoto true true',
-  )
-  await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
-  expectEqual(
-    'the preview gives way to the new photo once it has loaded',
-    await canvas.locator('img').evaluate((i: HTMLImageElement) => `${new URL(i.src).pathname.split('/').at(-1)} ${i.naturalWidth > 0} ${getComputedStyle(i).visibility}`),
-    `${String(frame?.id)} true visible`,
-  )
-  await shots(page, 'editor-new-frame')
 
   // A second carousel whose draft failed: the state a CAROUSEL run leaves when the model call fails. The UI has no way to
   // start a second carousel, so it goes straight into D1, newer than the first.
@@ -233,21 +233,26 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     '1 1 0',
   )
   await shots(page, 'editor-failed')
-  // Each slide's design takes 3 s, so the loading screen can be seen mid-build.
-  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=3000`, { method: 'POST' })
+  // Each turn that writes a slide takes 5 s, so the loading screen can be seen mid-build: after the turn that fixed
+  // slide 1 and designed slide 2, while the next one designs slide 3.
+  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=5000`, { method: 'POST' })
   await page.getByRole('button', { name: 'Try again' }).click()
   const chip = page.locator('header [role=status]')
-  await chip.filter({ hasText: 'Building · 2 of 3' }).waitFor({ timeout: 60_000 })
+  await chip.filter({ hasText: 'Designing slide 2' }).waitFor({ timeout: 60_000 })
   const panel = page.getByRole('complementary', { name: 'Glendy' })
+  const slots = page.getByRole('region', { name: 'Slides' })
   expectEqual(
-    'while it builds, the steps and the outline show live: the outline written, slide 2 under way, slide 1 drawn with its layer',
+    "while it works, Glendy's panel shows the conversation live, the slides fill in with slide 2 ringed, and its layers show",
     [
-      (await panel.getByRole('list', { name: 'Progress' }).locator('[aria-current=step]').innerText()).split('\n')[0],
-      await panel.getByRole('heading', { name: 'Outline' }).count(),
-      await page.getByRole('img', { name: 'Slide 1' }).locator('[data-layer-box]').count(),
+      (await panel.getByRole('list', { name: 'What Glendy did' }).locator('[aria-current=step]').innerText()).trim(),
+      await panel.getByText('Fixed slide 1: headline overflowed').count(),
+      await slots.getByRole('img', { name: 'Slide 1' }).locator('[data-layer-box]').count(),
+      await slots.locator('li[aria-current=step]').getByText('Slide 2', { exact: true }).count(),
+      await slots.getByRole('img', { name: 'Slide 3' }).count(),
+      (await page.getByRole('complementary', { name: 'Layers' }).getByRole('listitem').allInnerTexts()).join('+'),
       await page.getByRole('button', { name: 'Export' }).isDisabled(),
     ].join(' | '),
-    'Build slide 2 of 3 | 1 | 1 | true',
+    'Designed slide 2 | 1 | 3 | 1 | 0 | Background+Headline+Badge | true',
   )
   await shots(page, 'editor-generating')
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })

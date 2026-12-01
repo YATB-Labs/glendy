@@ -2,7 +2,7 @@
 // panel: Remove captions"), on the carousel the editor journey edited. Export renders in a local Chrome that stands in
 // for Browser Run; Remove captions calls the fake AI server, which verify steers to be slow or to fail.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
@@ -89,10 +89,12 @@ async function verifyExport({ page, carouselId }: Ids) {
   )
 
   // The exported slide 1 against the editor's own drawing of it: both scaled to 54 px wide, the mean difference per
-  // color channel. Then the yellow text the editor journey placed, looked for where its layer sits in the JPEG.
+  // color channel inside the edge. Then the yellow text the editor journey placed, looked for where its layer sits in the JPEG.
   await page.getByRole('button', { name: 'Keep editing' }).click()
   await page.mouse.move(1, 1)
-  const editorPng = await page.locator('[data-canvas]').screenshot()
+  // The zoom control floats over the canvas; it is editor chrome, so it is hidden for the shot.
+  const editorPng = await page.locator('[data-canvas]').screenshot({ style: '[aria-label="Zoom"] { visibility: hidden !important }' })
+  if (process.env.VERIFY_SHOTS) writeFileSync(`${process.env.VERIFY_SHOTS}/export-compare-editor.png`, editorPng)
   const yellow = doc.slides[0].layers.find((l) => l.color === '#facc15')
   const compared = await page.evaluate(
     async ({ jpeg, png, box }) => {
@@ -105,6 +107,8 @@ async function verifyExport({ page, carouselId }: Ids) {
       const pixels = (img: HTMLImageElement, w: number, h: number) => {
         const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h })
         const context = canvas.getContext('2d')!
+        // The default filter aliases a 20× shrink, so sharp white text on a dark slide would differ for the scaling alone.
+        context.imageSmoothingQuality = 'high'
         context.drawImage(img, 0, 0, w, h)
         return context.getImageData(0, 0, w, h).data
       }
@@ -113,8 +117,16 @@ async function verifyExport({ page, carouselId }: Ids) {
       const h = Math.round((w * exported.naturalHeight) / exported.naturalWidth)
       const a = pixels(exported, w, h)
       const b = pixels(editor, w, h)
+      // The outer 2 px hold the canvas's selection ring and rounded corners, editor chrome the export never draws.
       let sum = 0
-      for (let i = 0; i < a.length; i += 4) sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])
+      let count = 0
+      for (let y = 2; y < h - 2; y++) {
+        for (let x = 2; x < w - 2; x++) {
+          const i = (y * w + x) * 4
+          sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])
+          count++
+        }
+      }
       const full = pixels(exported, exported.naturalWidth, exported.naturalHeight)
       let hits = 0
       if (box) {
@@ -125,7 +137,7 @@ async function verifyExport({ page, carouselId }: Ids) {
           }
         }
       }
-      return { diff: sum / ((a.length / 4) * 3), hits }
+      return { diff: sum / (count * 3), hits }
     },
     {
       jpeg: readFileSync(join(out, names[0])).toString('base64'),
@@ -277,13 +289,18 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await showing(original)
   expectEqual('comparing Original and using it switches back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
 
-  const second = doc().slides[1]
   // Page Down makes slide 2 current wherever the canvas is panned; a click on it can land on the inspector.
   await page.keyboard.press('PageDown')
   await page.getByRole('region', { name: 'Inspector' }).getByRole('heading', { name: 'Slide 2', exact: true }).waitFor()
+  // Slide 2 was added on slide 1's photo, which already has a No captions version; another moment gives it a fresh frame.
+  await page.getByRole('slider', { name: 'Frame for slide 2' }).focus()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  await page.getByRole('button', { name: 'Use this moment' }).click()
+  await landed(++revision)
+  const second = doc().slides[1]
   await openPhoto()
   await fakeAi('/__fake/edit-delay?ms=6000')
-  await panel.getByRole('button', { name: 'Remove captions' }).click()
+  await panel.getByRole('button', { name: 'Remove captions', exact: true }).click()
   await panel.getByRole('button', { name: 'Cancel' }).click()
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   const cancelled = newestEdit(second.id)

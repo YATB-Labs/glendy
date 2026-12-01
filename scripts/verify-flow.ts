@@ -1021,12 +1021,11 @@ async function main() {
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
     ok('the list shows the ready conversion')
+    await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
     expectEqual(
-      'its cover is the first slide of its newest carousel, and its detail line counts the carousels',
-      await page
-        .waitForFunction(() => (document.querySelector('main li img') as HTMLImageElement | null)?.naturalWidth, null, { timeout: 15_000 })
-        .then(async () => `${new URL(await rows.first().locator('img').first().evaluate((i: HTMLImageElement) => i.src)).pathname.split('/').slice(0, 5).join('/')} ${/2 carousels/.test((await rows.first().textContent()) ?? '')}`),
-      `/api/conversions/${conversionId}/photos true`,
+      'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
+      `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${/2 carousels/.test((await rows.first().textContent()) ?? '')}`,
+      '3 0 true',
     )
     await shots(page, 'carousels-list')
 

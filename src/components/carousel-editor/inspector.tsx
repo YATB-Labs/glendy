@@ -212,7 +212,7 @@ export function Inspector(props: InspectorProps) {
               onClick={() => layer && onSelect({ kind: 'none' })}
               className="w-full truncate rounded-xl px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
             >
-              {slide.photo ? `Photo${slide.photo.timeMs === null ? '' : ` · ${duration(slide.photo.timeMs)}`}` : 'Background'}
+              {slide.photo ? `Photo${slide.photo.timeMs === null ? '' : ` · ${duration(slide.photo.timeMs)}`}` : 'The slide itself'}
             </button>
           </li>
           {slide.layers.map((l) => (
