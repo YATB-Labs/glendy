@@ -1,6 +1,6 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md.
-import type { Aspect, Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
 import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES } from '#/server/db/schema'
 
 /** A conversion as clients see it: its own queued, ready or failed, with the post's stage while it waits. */
@@ -12,15 +12,37 @@ export type ExportStatus = (typeof CAROUSEL_EXPORT_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
-/** The look every slide of a draft shares, which Glendy decides before it designs a slide. */
-export type DraftLook = { displayFont: string; bodyFont: string; colors: string[]; notes: string }
-/** A draft's outline: its title, its look, and what each slide says, in order. */
-export type DraftPlan = { title: string; look: DraftLook; slides: { idea: string; needsPerson: boolean }[] }
+/**
+ * The look every slide of a draft shares, as design tokens a designer can follow without seeing the other slides:
+ * fonts, a type scale and a margin in px at the 1080 px canvas, a hex color per role, and short rules.
+ */
+export type DraftLook = {
+  displayFont: string
+  bodyFont: string
+  sizes: { headline: number; subhead: number; body: number; label: number }
+  colors: { background: string; text: string; muted: string; accent: string; highlight: string }
+  margin: number
+  background: string
+  decoration: string
+}
+/** One slide of the outline: what it says, how it is laid out ("big number", "list"), its exact lines, and whether the creator is on it. */
+export type DraftOutlineSlide = { idea: string; layout: string; content: string[]; needsPerson: boolean }
+/** A draft's outline: its title, its look, and each slide, in order. */
+export type DraftPlan = { title: string; look: DraftLook; slides: DraftOutlineSlide[] }
+
+/**
+ * Where a draft's slide is: `queued` until it is written, `designing` once written, `checking` once rendered, and
+ * `done` once Glendy turns to another slide or the whole carousel, or saves the draft. `failed` when its design was
+ * given up.
+ */
+export type SlideStatus = 'queued' | 'designing' | 'checking' | 'done' | 'failed'
+export const isActive = (status: SlideStatus | undefined) => status === 'designing' || status === 'checking'
 
 /**
  * How far a draft has come while it is generating (docs/design/carousel-editor.md, "How the draft is written"): what
- * Glendy read, the outline it wrote, each slide as it stands by index (null until written), and the slide it is
- * working on. Null before the first step and after.
+ * Glendy read, the outline it wrote, each slide as it stands by index (null until written) with its status, and the
+ * slide written or rendered last. Null before the first step and after. A slide and its status are written alone, so
+ * writers of different slides never undo each other.
  */
 export type CarouselProgress = {
   phase: 'reading' | 'designing' | 'saving'
@@ -28,12 +50,25 @@ export type CarouselProgress = {
   facts: { durationMs: number; words: number } | null
   plan: DraftPlan | null
   slides: (Slide | null)[]
-  working: number | null
+  slideStatus: SlideStatus[]
+  latest: number | null
 }
 
 /** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */
-export const DRAFT_TOOLS = ['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
+export const DRAFT_TOOLS = ['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
 export type DraftTool = (typeof DRAFT_TOOLS)[number]
+
+/**
+ * How render_carousel tiles a draft's written slides in one picture (the render route's sheet mode): up to 4 a row,
+ * each 300 px wide under its index, so the model can compare them.
+ */
+export function contactSheet(aspect: Aspect, count: number) {
+  const gap = 24
+  const label = 36
+  const columns = Math.min(Math.max(count, 1), 4)
+  const tile = { width: 300, height: Math.round(300 / ASPECT_RATIO[aspect]) }
+  return { columns, gap, label, tile, width: gap + columns * (tile.width + gap), height: gap + Math.ceil(count / 4) * (label + tile.height + gap) }
+}
 
 /** The longest message a creator can start a draft with. */
 export const MAX_REQUEST_CHARS = 2000

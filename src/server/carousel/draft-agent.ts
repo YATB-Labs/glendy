@@ -3,7 +3,7 @@
 // conversation trimmed for the next request. The CAROUSEL Workflow (./carousel-workflow.ts) runs one turn per step.
 import type { ContentPart, JSONSchema, ModelMessage, TextPart, Tool } from '@tanstack/ai'
 import { z } from 'zod'
-import { DRAFT_TOOLS, type DraftPlan, type DraftTool } from '#/lib/carousel'
+import { DRAFT_TOOLS, isActive, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
@@ -15,6 +15,7 @@ export const MAX_TURNS = 40
 export const MAX_DRAFT_SLIDES = 8
 export const MAX_RENDERS_PER_SLIDE = 3
 export const MAX_FRAME_VIEWS = 10
+export const MAX_SHEETS = 3
 // Older frames the model viewed go out of the request as a line of text.
 const KEPT_FRAME_VIEWS = 3
 // A slide's share of the document, so a full draft always fits.
@@ -30,9 +31,10 @@ export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for on
 
 1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.
 2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
-3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. Write short, punchy lines a reader takes in at a glance, not sentences lifted from the transcript.
-4. Build one slide at a time: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on.
-5. When every slide is good, call finish with a short summary for the creator.
+3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. For each slide give its idea, its layout in a few words, and its content: the exact lines and numbers that go on it, short and punchy, lines a reader takes in at a glance, not sentences lifted from the transcript. Give the look as design tokens a designer could follow without seeing the other slides: the fonts, a type scale, a color for each role, the margin, the background treatment and the rules for decorations.
+4. Build one slide at a time, from its outline entry and the look: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on.
+5. When every slide is checked, call render_carousel and compare the slides side by side: the margins, the type sizes, the colors, and whether the layouts vary. Fix what does not match with write_slide, render each slide you changed, and call render_carousel again if you need to, at most ${MAX_SHEETS} times.
+6. When the carousel is good, call finish with a short summary for the creator.
 
 Between tool calls, write at most one short line about what you are doing. The creator reads it.
 
@@ -42,8 +44,8 @@ Between tool calls, write at most one short line about what you are doing. The c
 - Everything is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. There are no images: no <img>, no photos, no frames of the video, no emoji. When the video shows something worth showing, such as an app on screen, redraw what matters in code.
 - Inline styles only: no class, no <style>, no scripts or links, no url(...), nothing loaded from outside. Use CSS gradients, or SVG gradients referenced as fill="url(#id)".
 - Tags: div, span, p, b, strong, i, em, u, br, and svg with g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop and clipPath.
-- Fonts: only ${FONTS.join(', ')}, named in font-family. Use the outline's display font for headlines and its body font for the rest.
-- Keep text at least 60 px from every edge. Size it for a phone: headlines 80 px or more, body text 36 px or more, small labels 28 px or more. Give text room: a line of 80 px type needs about 100 px of height, and long words wrap.
+- Fonts: only ${FONTS.join(', ')}, named in font-family. Use the look's display font for headlines and its body font for the rest, and its type sizes, colors and margin on every slide.
+- Keep text at least 60 px from every edge. Size it for a phone: headlines 80 px or more, body text 36 px or more, small labels 28 px or more. The look's margin and sizes follow these rules. Give text room: a line of 80 px type needs about 100 px of height, and long words wrap.
 - Vary the layouts across the slides the way the references do: a big statement, a list, an app screen, a number, a quote, a before and after. The look (fonts, colors, margins, background treatment) holds the slides together; repeating one layout does not.
 
 # People
@@ -56,9 +58,13 @@ Size and place it as the real photo would be: often large, at an edge or the bot
 
 - list_styles lists the creator's styles. get_style shows one: its instructions verbatim inside <style_instructions> tags, then its reference carousels as images. Take the look from the references, never the content.
 - Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
+- render_carousel shows every written slide in one picture, in order, each under its index, to compare them. At most ${MAX_SHEETS}.
 - view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
 
 const VIDEO_RULE = `The transcript is a list of lines, each with startMs and endMs. The storyboard sheets show the video one frame per second: on a sheet, cell i (left to right, top to bottom) is at startMs + i × intervalMs.`
+
+const px = z.number().int()
+const hex = z.string()
 
 const layerInput = z.object({
   name: z.string().describe('What the layer is, such as "Background", "Headline", "Inbox" or "Arrow". "Person" for a person placeholder.'),
@@ -75,14 +81,36 @@ const INPUTS = {
   get_style: z.object({ styleId: z.string().describe("The style's id, from list_styles.") }),
   set_outline: z.object({
     title: z.string().describe("The carousel's title, at most 120 characters."),
-    look: z.object({
-      displayFont: z.enum(FONTS).describe('For headlines.'),
-      bodyFont: z.enum(FONTS).describe('For everything else.'),
-      colors: z.array(z.string()).describe('2 to 5 hex colors such as #1f2937, the background first.'),
-      notes: z.string().describe('What the slides share: layout, backgrounds, type, graphics and margins, in a few sentences.'),
-    }),
+    look: z
+      .object({
+        displayFont: z.enum(FONTS).describe('For headlines.'),
+        bodyFont: z.enum(FONTS).describe('For everything else.'),
+        sizes: z
+          .object({ headline: px, subhead: px, body: px, label: px })
+          .describe('The type scale in px on the 1080 px canvas: headline 80 or more, body 36 or more, label 28 or more, each no bigger than the one before.'),
+        colors: z
+          .object({
+            background: hex.describe('The main background.'),
+            text: hex.describe('Headlines and body text.'),
+            muted: hex.describe('Secondary text such as labels.'),
+            accent: hex.describe('Shapes, badges, icons.'),
+            highlight: hex.describe('The words or numbers to stress.'),
+          })
+          .describe('A hex color such as #1f2937 for each role.'),
+        margin: px.describe('px kept clear between text and every edge, 60 or more.'),
+        background: z.string().describe('The background treatment, such as "flat navy, a soft blue glow bottom right".'),
+        decoration: z.string().describe('The rules for graphics and decorations, in a sentence or two.'),
+      })
+      .describe('Design tokens every slide follows.'),
     slides: z
-      .array(z.object({ idea: z.string().describe('What the slide says or shows, in a sentence.'), needsPerson: z.boolean().describe('Whether a photo of the creator belongs on it.') }))
+      .array(
+        z.object({
+          idea: z.string().describe('What the slide says or shows, in a sentence.'),
+          layout: z.string().describe('Its layout in a few words, such as "big number", "app screen mock", "list", "quote" or "before/after".'),
+          content: z.array(z.string()).describe('The exact lines and numbers that go on it, from the video, in reading order.'),
+          needsPerson: z.boolean().describe('Whether a photo of the creator belongs on it.'),
+        }),
+      )
       .describe(`In order: a hook, the beats, a closer. 5 to ${MAX_DRAFT_SLIDES} slides.`),
   }),
   write_slide: z.object({
@@ -91,6 +119,7 @@ const INPUTS = {
     layers: z.array(layerInput).describe('Back to front. The first is usually a full-bleed background.'),
   }),
   render_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
+  render_carousel: z.object({}),
   view_frame: z.object({ ms: z.number().int().describe('The moment of the video, in ms.') }),
   delete_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
   move_slide: z.object({ from: z.number().int().describe('The slide to move.'), to: z.number().int().describe('Where it goes.') }),
@@ -103,6 +132,7 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
   set_outline: "Sets the carousel's title, its look and its outline. Call it before the first slide, and again to revise.",
   write_slide: 'Writes one slide as layers of HTML, replacing whatever the slide held. Answers with what was saved, and anything taken out of the markup.',
   render_slide: 'Renders one slide as the creator will see it and shows you the picture, to check it.',
+  render_carousel: 'Renders every written slide small, side by side in order with its index, in one picture, to check that the slides match.',
   view_frame: 'Shows the frame of the video at one moment, at full size.',
   delete_slide: 'Deletes one slide and its place in the outline.',
   move_slide: 'Moves one slide, and its place in the outline, to another position.',
@@ -160,17 +190,18 @@ export function styleParts(style: StyleSnapshot, references: StyleSnapshot['refe
   ]
 }
 
-/** What the loop holds between tool calls: the outline and each slide by index, null where none is written. */
-export type DraftState = { plan: DraftPlan | null; slides: (Slide | null)[] }
+/** What the loop holds between tool calls: the outline, and each slide by index (null where none is written) with its status. */
+export type DraftState = { plan: DraftPlan | null; slides: (Slide | null)[]; slideStatus: SlideStatus[] }
 /** What the run has used of its limits so far. */
-export type Usage = { renders: Map<number, number>; frames: number }
+export type Usage = { renders: Map<number, number>; frames: number; sheets: number }
 
 /** What a tool call comes to: a change to the draft, an action for the Workflow to take, or an error for the model. */
 export type Checked =
   | { kind: 'styles' }
   | { kind: 'style'; styleId: string }
   | { kind: 'edit'; state: DraftState; text: string; index: number | null }
-  | { kind: 'render'; index: number }
+  | { kind: 'render'; state: DraftState; index: number }
+  | { kind: 'sheet'; state: DraftState }
   | { kind: 'frame'; ms: number }
   | { kind: 'finish'; summary: string }
   | { kind: 'error'; text: string }
@@ -184,6 +215,10 @@ const moved = <T>(list: readonly T[], from: number, to: number) => {
 }
 const without = <T>(list: readonly T[], at: number) => list.filter((_, i) => i !== at)
 const round = (n: number) => Math.round(n * 1e4) / 1e4
+const pad = <T>(list: readonly T[], length: number, fill: T) => [...list, ...Array<T>(Math.max(0, length - list.length)).fill(fill)]
+/** The statuses once Glendy turns to slide `index` (or to none): the slide it left is done. */
+const turnTo = (status: readonly SlideStatus[], index: number | null, to: SlideStatus) => status.map((s, i) => (i === index ? to : isActive(s) ? 'done' : s))
+const HEX = /^#[0-9a-f]{6}$/i
 // Ids from the tool call's id, so replaying a call rebuilds the same slide.
 const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
 
@@ -203,12 +238,22 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
     case 'set_outline': {
       const input = parsed.data as z.infer<typeof INPUTS.set_outline>
       if (input.slides.length < 1 || input.slides.length > MAX_DRAFT_SLIDES) return { kind: 'error', text: `An outline has 1 to ${MAX_DRAFT_SLIDES} slides.` }
+      const { look } = input
+      const notHex = Object.entries(look.colors).filter(([, c]) => !HEX.test(c))
+      if (notHex.length) return { kind: 'error', text: `Colors are hex, such as #1f2937: ${notHex.map(([role, c]) => `${role} is "${c}"`).join(', ')}.` }
+      const { headline, subhead, body, label } = look.sizes
+      if (!(label >= 28 && body >= 36 && headline >= 80 && headline <= 400 && label <= body && body <= subhead && subhead <= headline))
+        return { kind: 'error', text: 'The type sizes run label ≤ body ≤ subhead ≤ headline, with label 28 or more, body 36 or more, and headline 80 to 400.' }
+      if (look.margin < 60 || look.margin > 200) return { kind: 'error', text: 'The margin is 60 to 200 px.' }
       const plan: DraftPlan = {
         title: input.title.slice(0, 120),
-        look: { ...input.look, colors: input.look.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) },
-        slides: input.slides.map((s) => ({ idea: s.idea.slice(0, 300), needsPerson: s.needsPerson })),
+        look: { ...look, background: look.background.slice(0, 300), decoration: look.decoration.slice(0, 500) },
+        slides: input.slides.map((s) => ({ idea: s.idea.slice(0, 300), layout: s.layout.slice(0, 60), content: s.content.slice(0, 12).map((line) => line.slice(0, 200)), needsPerson: s.needsPerson })),
       }
-      return { kind: 'edit', state: { ...state, plan }, text: `Saved the outline: ${plural(plan.slides.length, 'slide')}.`, index: null }
+      // Every planned slide gets a place, so each can later be written alone.
+      const count = Math.max(plan.slides.length, state.slides.length)
+      const next = { plan, slides: pad(state.slides, count, null), slideStatus: pad(state.slideStatus, count, 'queued') }
+      return { kind: 'edit', state: next, text: `Saved the outline: ${plural(plan.slides.length, 'slide')}.`, index: null }
     }
     case 'write_slide': {
       const { index, layers } = parsed.data as z.infer<typeof INPUTS.write_slide>
@@ -216,21 +261,26 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       if (index < 0 || index >= MAX_DRAFT_SLIDES) return { kind: 'error', text: `Slides are numbered 0 to ${MAX_DRAFT_SLIDES - 1}.` }
       const { slide, dropped } = buildSlide(idFrom('sl', call.id), layers, aspect, call.id)
       if (JSON.stringify(slide).length > MAX_SLIDE_BYTES) return { kind: 'error', text: `Slide ${index} is too big to save. Use fewer, simpler layers.` }
-      const slides = [...state.slides]
-      while (slides.length < index) slides.push(null)
+      const slides = pad(state.slides, index, null)
       slides[index] = slide
+      const slideStatus = turnTo(pad(state.slideStatus, index + 1, 'queued'), index, 'designing')
       const people = slide.layers.filter((l) => l.type === 'html' && l.role === 'person').length
       const text = [
         `Saved slide ${index}: ${plural(slide.layers.length, 'layer')}${people ? `, ${plural(people, 'person placeholder')}` : ''}.`,
         ...(dropped.length ? [`The sanitizer took out ${dropped.join(', ')}. Only the allowed tags, inline styles and no images.`] : []),
       ].join(' ')
-      return { kind: 'edit', state: { ...state, slides }, text, index }
+      return { kind: 'edit', state: { ...state, slides, slideStatus }, text, index }
     }
     case 'render_slide': {
       const { index } = parsed.data as z.infer<typeof INPUTS.render_slide>
       if (!slideAt(index)) return { kind: 'error', text: `Slide ${index} is not written yet.` }
       if ((usage.renders.get(index) ?? 0) >= MAX_RENDERS_PER_SLIDE) return { kind: 'error', text: `Slide ${index} was rendered ${MAX_RENDERS_PER_SLIDE} times already. Move on.` }
-      return { kind: 'render', index }
+      return { kind: 'render', state: { ...state, slideStatus: turnTo(state.slideStatus, index, 'checking') }, index }
+    }
+    case 'render_carousel': {
+      if (!state.slides.some(Boolean)) return { kind: 'error', text: 'Write a slide first.' }
+      if (usage.sheets >= MAX_SHEETS) return { kind: 'error', text: `You rendered the whole carousel ${MAX_SHEETS} times already.` }
+      return { kind: 'sheet', state: { ...state, slideStatus: turnTo(state.slideStatus, null, 'done') } }
     }
     case 'view_frame': {
       const { ms } = parsed.data as z.infer<typeof INPUTS.view_frame>
@@ -242,15 +292,15 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       const { index } = parsed.data as z.infer<typeof INPUTS.delete_slide>
       if (index < 0 || index >= Math.max(state.slides.length, state.plan?.slides.length ?? 0)) return { kind: 'error', text: `There is no slide ${index}.` }
       const plan = state.plan && { ...state.plan, slides: without(state.plan.slides, index) }
-      return { kind: 'edit', state: { plan, slides: without(state.slides, index) }, text: `Deleted slide ${index}.`, index: null }
+      return { kind: 'edit', state: { plan, slides: without(state.slides, index), slideStatus: without(state.slideStatus, index) }, text: `Deleted slide ${index}.`, index: null }
     }
     case 'move_slide': {
       const { from, to } = parsed.data as z.infer<typeof INPUTS.move_slide>
       const count = Math.max(state.slides.length, state.plan?.slides.length ?? 0)
       if (from < 0 || from >= count || to < 0 || to >= count) return { kind: 'error', text: `Slides are numbered 0 to ${count - 1}.` }
-      const pad = <T>(list: readonly T[], fill: T) => [...list, ...Array<T>(Math.max(0, count - list.length)).fill(fill)]
-      const plan = state.plan && { ...state.plan, slides: moved(pad(state.plan.slides, { idea: '', needsPerson: false }), from, to) }
-      return { kind: 'edit', state: { plan, slides: moved(pad(state.slides, null), from, to) }, text: `Moved slide ${from} to ${to}.`, index: to }
+      const plan = state.plan && { ...state.plan, slides: moved(pad(state.plan.slides, count, { idea: '', layout: '', content: [], needsPerson: false }), from, to) }
+      const next = { plan, slides: moved(pad(state.slides, count, null), from, to), slideStatus: moved(pad(state.slideStatus, count, 'queued'), from, to) }
+      return { kind: 'edit', state: next, text: `Moved slide ${from} to ${to}.`, index: to }
     }
     case 'finish': {
       const { summary } = parsed.data as z.infer<typeof INPUTS.finish>
@@ -324,13 +374,15 @@ function answered(history: StoredMessage[]) {
 
 /** The draft as the history left it: every answered call that changed it, applied again in order. */
 export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number): { state: DraftState; usage: Usage } {
-  const usage: Usage = { renders: new Map(), frames: 0 }
-  let state: DraftState = { plan: null, slides: [] }
+  const usage: Usage = { renders: new Map(), frames: 0, sheets: 0 }
+  let state: DraftState = { plan: null, slides: [], slideStatus: [] }
   for (const call of answered(history)) {
     const checked = checkCall(state, call, aspect, usage, durationMs)
-    if (checked.kind === 'edit') state = checked.state
-    else if (checked.kind === 'render' && !call.failed) usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
-    else if (checked.kind === 'frame' && !call.failed) usage.frames++
+    if ('state' in checked) state = checked.state
+    if (call.failed) continue
+    if (checked.kind === 'render') usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
+    else if (checked.kind === 'sheet') usage.sheets++
+    else if (checked.kind === 'frame') usage.frames++
   }
   return { state, usage }
 }
@@ -341,8 +393,9 @@ const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms
 export const imageKeys = (message: StoredModelMessage) => (Array.isArray(message.content) ? message.content.flatMap((p) => (p.type === 'image' ? [p.source.key] : [])) : [])
 
 /**
- * The history as the next request sends it. A render of a slide that was rendered again since, and a frame older than
- * the last few viewed, go out as one line of text instead of the image, keeping every tool call and its result.
+ * The history as the next request sends it. A render of a slide that was rendered again since, a render of the whole
+ * carousel older than the newest, and a frame older than the last few viewed, go out as one line of text instead of
+ * the image, keeping every tool call and its result.
  * Thinking is bound to everything before it, so after the first image that went, the thinking goes too.
  */
 export function trimHistory(history: StoredMessage[]): StoredMessage[] {
@@ -352,12 +405,13 @@ export function trimHistory(history: StoredMessage[]): StoredMessage[] {
   const renders = shown.filter((id) => calls.get(id)?.name === 'render_slide')
   const latest = new Map(renders.map((id) => [indexOf(id), id]))
   const frames = shown.filter((id) => calls.get(id)?.name === 'view_frame')
-  const stale = new Set([...renders.filter((id) => latest.get(indexOf(id)) !== id), ...frames.slice(0, -KEPT_FRAME_VIEWS)])
+  const sheets = shown.filter((id) => calls.get(id)?.name === 'render_carousel')
+  const stale = new Set([...renders.filter((id) => latest.get(indexOf(id)) !== id), ...frames.slice(0, -KEPT_FRAME_VIEWS), ...sheets.slice(0, -1)])
   const stub = (id: string) => {
     const call = calls.get(id)
-    return call?.name === 'render_slide'
-      ? `[The picture of this render of slide ${indexOf(id)} was removed to save space: the slide was rendered again later.]`
-      : `[The frame at ${clock(Number((call?.input as { ms?: unknown } | undefined)?.ms) || 0)} was removed to save space.]`
+    if (call?.name === 'render_slide') return `[The picture of this render of slide ${indexOf(id)} was removed to save space: the slide was rendered again later.]`
+    if (call?.name === 'render_carousel') return '[The picture of this render of the whole carousel was removed to save space: it was rendered again later.]'
+    return `[The frame at ${clock(Number((call?.input as { ms?: unknown } | undefined)?.ms) || 0)} was removed to save space.]`
   }
   const isStale = (m: StoredModelMessage) => m.toolCallId !== undefined && stale.has(m.toolCallId)
   const firstEdit = history.findIndex((r) => r.content.some(isStale))

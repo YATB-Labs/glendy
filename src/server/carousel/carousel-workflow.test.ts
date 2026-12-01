@@ -58,7 +58,7 @@ const { captureFrame, deleteCarousel, generateCarousel, getCarousel } = await im
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
 const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
-const { renderSlide } = await import('./render')
+const { renderSheet, renderSlide } = await import('./render')
 const { conversionPhotoKey, framePhotos } = await import('./photos')
 
 const dana = { userId: 'u1' }
@@ -120,10 +120,18 @@ async function drafted() {
 
 const outline = {
   title: 'Three things I learned',
-  look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000', '#ffffff'], notes: 'Bold.' },
+  look: {
+    displayFont: 'Anton',
+    bodyFont: 'Inter',
+    sizes: { headline: 120, subhead: 64, body: 40, label: 28 },
+    colors: { background: '#000000', text: '#ffffff', muted: '#a1a1aa', accent: '#548cff', highlight: '#facc15' },
+    margin: 72,
+    background: 'Flat black.',
+    decoration: 'None.',
+  },
   slides: [
-    { idea: 'Hook', needsPerson: true },
-    { idea: 'The end', needsPerson: false },
+    { idea: 'Hook', layout: 'big statement', content: ['Three things I learned'], needsPerson: true },
+    { idea: 'The end', layout: 'quote', content: ['The end'], needsPerson: false },
   ],
 }
 const hook = {
@@ -136,13 +144,14 @@ const hook = {
 }
 const end = { index: 1, note: null, layers: [{ name: 'Headline', role: null, left: 72, top: 900, width: 936, height: 200, html: '<p>The end</p>' }] }
 
-/** Outline, slide 0, a render and a frame, slide 1, finish. */
+/** Outline, slide 0, a render and a frame, slide 1, the whole carousel, finish. */
 const story: Script = (turn) =>
   [
     { say: 'Bold type on black.', calls: [{ name: 'set_outline', input: outline }] },
     { calls: [{ name: 'write_slide', input: hook }] },
     { calls: [{ name: 'render_slide', input: { index: 0 } }, { name: 'view_frame', input: { ms: 7010 } }] },
     { calls: [{ name: 'write_slide', input: end }] },
+    { calls: [{ name: 'render_carousel', input: {} }] },
     { calls: [{ name: 'finish', input: { summary: 'Two slides, hook first.' } }] },
   ][turn - 1] ?? {}
 
@@ -174,13 +183,13 @@ beforeEach(() => {
 const requests = () => fake.requests as DraftRequest[]
 const askedTurns = () => requests().map((r) => r.messages.filter((m) => m.role === 'assistant').length + 1)
 const seqs = () => rows(`SELECT seq, role FROM carousel_message ORDER BY seq`).map((r) => `${r.seq}${String(r.role)[0]}`).join(' ')
-const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u'
+const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u'
 
 describe('the CAROUSEL Workflow', () => {
-  it('writes the draft as a tool loop: outline, slides drawn in layers with no photo, a render and a frame it looked at, then finish', async () => {
+  it('writes the draft as a tool loop: outline, slides drawn in layers with no photo, a render and a frame it looked at, the whole carousel, then finish', async () => {
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'draft' })
-    expect(askedTurns()).toEqual([1, 2, 3, 4, 5])
+    expect(askedTurns()).toEqual([1, 2, 3, 4, 5, 6])
 
     const result = await getCarousel(dana, { carouselId: id })
     if (!result.ok || !result.doc) throw new Error('expected a draft')
@@ -194,10 +203,13 @@ describe('the CAROUSEL Workflow', () => {
     expect(rows(`SELECT revision, actor_via FROM carousel_revision`)).toEqual([{ revision: 1, actor_via: 'system' }])
 
     // The render loaded slide 0 from the progress through a signed URL, and its picture went to R2 under the carousel.
-    const [render] = fake.renders
-    expect(render.progress).toMatchObject({ phase: 'designing', aspect: '4:5', working: 0, plan: { title: 'Three things I learned' }, slides: [{ id: doc.slides[0].id }] })
+    const [render, sheet] = fake.renders
+    expect(render.progress).toMatchObject({ phase: 'designing', aspect: '4:5', latest: 0, plan: { title: 'Three things I learned' }, slides: [{ id: doc.slides[0].id }, null], slideStatus: ['checking', 'queued'] })
     expect([...new URL(render.url).searchParams.keys()].sort()).toEqual(['attempt', 'slide', 'token'])
-    expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([`brands/b1/carousels/${id}/drafts/1/toolu_3x0abcdef.jpg`])
+    // render_carousel loaded every written slide through a sheet URL, once each was done.
+    expect(sheet.progress).toMatchObject({ latest: 1, slides: [{ id: doc.slides[0].id }, { id: doc.slides[1].id }], slideStatus: ['done', 'done'] })
+    expect([...new URL(sheet.url).searchParams.keys()].sort()).toEqual(['attempt', 'sheet', 'token'])
+    expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([`brands/b1/carousels/${id}/drafts/1/toolu_3x0abcdef.jpg`, `brands/b1/carousels/${id}/drafts/1/toolu_5x0abcdef.jpg`])
 
     // The next turn saw the render and the frame as images, read back from R2.
     const shown = JSON.stringify(requests()[3].messages.slice(-2))
@@ -218,6 +230,7 @@ describe('the CAROUSEL Workflow', () => {
       'Checked slide 1',
       'Looked closer at 0:07 in your video',
       'Designed slide 2',
+      'Looked at the whole carousel',
       'Two slides, hook first.',
     ])
     // Deleting the carousel takes its renders with it.
@@ -225,7 +238,7 @@ describe('the CAROUSEL Workflow', () => {
     expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([])
   })
 
-  it('renders a slide of the progress only for its own signed slide and attempt, while the draft is being written', async () => {
+  it('renders a slide of the progress, or all of them tiled, only for its own signed slide or sheet and attempt, while the draft is being written', async () => {
     const id = await generated()
     await runWorkflow(id)
     const { attempt, slide, token } = Object.fromEntries(new URL(fake.renders[0].url).searchParams)
@@ -236,6 +249,20 @@ describe('the CAROUSEL Workflow', () => {
     expect(await renderSlide({ carouselId: id, ...query })).toEqual({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', photo: null, layers: [] }, photos: {} })
     expect(await renderSlide({ carouselId: id, ...query, slide: '1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await renderSlide({ carouselId: id, ...query, attempt: '2' })).toEqual({ ok: false, error: 'not_found' })
+
+    const sheet = { attempt, token: new URL(fake.renders[1].url).searchParams.get('token') ?? '' }
+    expect(await renderSheet({ carouselId: id, ...sheet })).toMatchObject({
+      ok: true,
+      aspect: '4:5',
+      slides: [{ index: 0, slide: { id: 'sl_slide0001' } }, { index: 1, slide: { id: 'sl_slide0002' } }],
+      columns: 2,
+      tile: { width: 300, height: 375 },
+      width: 24 + 2 * 324,
+      height: 24 + 36 + 375 + 24,
+    })
+    // A slide's token opens no sheet, and a sheet's token opens no other attempt.
+    expect(await renderSheet({ carouselId: id, attempt, token })).toEqual({ ok: false, error: 'not_found' })
+    expect(await renderSheet({ carouselId: id, ...sheet, attempt: '2' })).toEqual({ ok: false, error: 'not_found' })
   })
 
   it('replays a turn that failed after its answer was saved, without asking the model again', async () => {
@@ -246,7 +273,7 @@ describe('the CAROUSEL Workflow', () => {
     const retry = () => (retried.push('turn'), harness.current.sqlite.exec(`DROP TRIGGER IF EXISTS d1_down`))
     expect(await runWorkflow(id, 1, retry)).toEqual({ status: 'draft' })
     expect(retried).toHaveLength(1)
-    expect(askedTurns()).toEqual([1, 2, 3, 4, 5])
+    expect(askedTurns()).toEqual([1, 2, 3, 4, 5, 6])
     expect(seqs()).toBe(FULL_RUN)
     const result = await getCarousel(dana, { carouselId: id })
     expect(result.ok && result.doc?.slides.map((s) => s.layers.length)).toEqual([2, 1])
@@ -271,12 +298,12 @@ describe('the CAROUSEL Workflow', () => {
     fake.script = (turn) => (turn === 2 && !cut ? ((cut = true), { calls: [{ name: 'write_slide', input: hook }], finish: 'length' }) : story(turn))
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'draft' })
-    expect(askedTurns()).toEqual([1, 2, 2, 3, 4, 5])
+    expect(askedTurns()).toEqual([1, 2, 2, 3, 4, 5, 6])
     expect(JSON.stringify(requests()[2].messages.at(-1))).toContain('cut off at the length limit')
-    expect(seqs()).toBe('0u 1a 2u 3u 4a 5u 6a 7u 8a 9u 10a 11u')
+    expect(seqs()).toBe('0u 1a 2u 3u 4a 5u 6a 7u 8a 9u 10a 11u 12a 13u')
     const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
     if (!conversation.ok) throw new Error(conversation.error)
-    expect(conversation.messages.map((m) => m.seq)).toEqual([0, 1, 4, 6, 8, 10])
+    expect(conversation.messages.map((m) => m.seq)).toEqual([0, 1, 4, 6, 8, 10, 12])
   })
 
   it('fails as script_failed when the model refuses before it writes a slide', async () => {

@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DraftPlan } from '#/lib/carousel'
 import { defaultTextLayer, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
@@ -22,6 +23,7 @@ const {
   getCarousel,
   listCarouselRevisions,
   listCarousels,
+  patchProgress,
   redoCarousel,
   saveProgress,
   undoCarousel,
@@ -126,18 +128,49 @@ describe('writeDraft', () => {
   })
 })
 
+const plan: DraftPlan = {
+  title: 'Week',
+  look: {
+    displayFont: 'Anton',
+    bodyFont: 'Inter',
+    sizes: { headline: 120, subhead: 64, body: 40, label: 28 },
+    colors: { background: '#000000', text: '#ffffff', muted: '#a1a1aa', accent: '#548cff', highlight: '#facc15' },
+    margin: 72,
+    background: 'Flat black.',
+    decoration: 'None.',
+  },
+  slides: [
+    { idea: 'Hook', layout: 'big statement', content: ['Hook'], needsPerson: true },
+    { idea: 'Two', layout: 'list', content: ['One', 'Two'], needsPerson: false },
+  ],
+}
+const outlined = { phase: 'designing', aspect: '4:5', facts: { durationMs: 48000, words: 120 }, plan } as const
+
 describe('progress', () => {
   it('shows how far a draft has come, for this attempt only, and clears when the draft saves', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
     const progress = () => getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
-    const plan = { title: 'Week', look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000'], notes: 'Bold.' }, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'Two', needsPerson: false }] }
-    const facts = { durationMs: 48000, words: 120 }
     const [first, second] = draft.slides
-    await saveProgress('c2', 2, { phase: 'designing', aspect: '4:5', facts, plan, slides: [first, null], working: 0 })
-    await saveProgress('c2', 1, { phase: 'designing', aspect: '4:5', facts, plan, slides: [first, second], working: 1 })
-    expect(await progress()).toMatchObject({ phase: 'designing', plan, slides: [first, null], working: 0 })
+    await saveProgress('c2', 2, { ...outlined, slides: [first, null], slideStatus: ['designing', 'queued'], latest: 0 })
+    await saveProgress('c2', 1, { ...outlined, slides: [first, second], slideStatus: ['done', 'designing'], latest: 1 })
+    await patchProgress('c2', 1, { slides: { 1: second } })
+    expect(await progress()).toMatchObject({ phase: 'designing', plan, slides: [first, null], slideStatus: ['designing', 'queued'], latest: 0 })
     expect(await writeDraft('c2', 2, { doc: draft, model: 'm' })).toBe(true)
     expect(await progress()).toBe(null)
+  })
+
+  it('writes one slide and its status alone, so two writers of different slides both keep their slide', async () => {
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 1)`)
+    const [first, second] = draft.slides
+    await saveProgress('c2', 1, { ...outlined, slides: [null, null, null], slideStatus: ['queued', 'queued', 'queued'], latest: null })
+    await Promise.all([
+      patchProgress('c2', 1, { slides: { 0: first }, slideStatus: { 0: 'designing' }, latest: 0 }),
+      patchProgress('c2', 1, { slides: { 2: second }, slideStatus: { 2: 'checking' }, latest: 2 }),
+    ])
+    const progress = await getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
+    expect(progress).toMatchObject({ plan, slides: [first, null, second], slideStatus: ['designing', 'queued', 'checking'] })
+    // `latest` is whichever writer came last.
+    expect([0, 2]).toContain(progress && progress.latest)
   })
 })
 

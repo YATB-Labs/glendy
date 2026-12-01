@@ -8,6 +8,7 @@ import {
   MAX_DRAFT_SLIDES,
   MAX_FRAME_VIEWS,
   MAX_RENDERS_PER_SLIDE,
+  MAX_SHEETS,
   PERSON_SVG,
   replay,
   SYSTEM_PROMPT,
@@ -17,12 +18,23 @@ import {
   type Usage,
 } from './draft-agent'
 
-const outline = { title: 'Three things', look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000', 'blue', '#ffffff'], notes: 'Bold.' }, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'Two', needsPerson: false }, { idea: 'End', needsPerson: false }] }
+const look = {
+  displayFont: 'Anton',
+  bodyFont: 'Inter',
+  sizes: { headline: 120, subhead: 64, body: 40, label: 28 },
+  colors: { background: '#000000', text: '#ffffff', muted: '#a1a1aa', accent: '#548cff', highlight: '#facc15' },
+  margin: 72,
+  background: 'Flat black.',
+  decoration: 'A blue underline under the key word.',
+}
+const idea = (text: string, needsPerson = false) => ({ idea: text, layout: 'big statement', content: [text], needsPerson })
+const outline = { title: 'Three things', look, slides: [idea('Hook', true), idea('Two'), idea('End')] }
+const empty: DraftState = { plan: null, slides: [], slideStatus: [] }
 const layer = (name: string, html: string, box = { left: 0, top: 0, width: 1080, height: 1350 }) => ({ name, role: null, ...box, html })
-const fresh = (): Usage => ({ renders: new Map(), frames: 0 })
+const fresh = (): Usage => ({ renders: new Map(), frames: 0, sheets: 0 })
 const check = (state: DraftState, call: ToolCall, usage = fresh()) => checkCall(state, call, '4:5', usage, 10_000)
 const planned = (): DraftState => {
-  const done = check({ plan: null, slides: [] }, { id: 'toolu_outline', name: 'set_outline', input: outline })
+  const done = check(empty, { id: 'toolu_outline', name: 'set_outline', input: outline })
   if (done.kind !== 'edit') throw new Error(done.kind)
   return done.state
 }
@@ -34,7 +46,7 @@ const written = (state: DraftState, index: number, id = `toolu_write${index}`) =
 
 describe('the tools', () => {
   it('close every object, use no schema keyword strict tools refuse, and run nothing themselves', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'])
+    expect(TOOLS.map((t) => t.name)).toEqual(['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'])
     for (const tool of TOOLS) {
       expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
       expect(JSON.stringify(tool.inputSchema)).not.toMatch(/"\$schema"|"minimum"|"maximum"/)
@@ -44,9 +56,34 @@ describe('the tools', () => {
 })
 
 describe('checkCall', () => {
-  it('saves an outline, keeping only hex colors', () => {
-    expect(planned().plan).toEqual({ ...outline, look: { ...outline.look, colors: ['#000000', '#ffffff'] } })
-    expect(check({ plan: null, slides: [] }, { id: 't', name: 'set_outline', input: { ...outline, slides: Array(MAX_DRAFT_SLIDES + 1).fill(outline.slides[0]) } })).toMatchObject({ kind: 'error' })
+  it('saves an outline of design tokens and gives every planned slide a queued place', () => {
+    expect(planned()).toEqual({ plan: outline, slides: [null, null, null], slideStatus: ['queued', 'queued', 'queued'] })
+    const outlined = (input: object) => check(empty, { id: 't', name: 'set_outline', input: { ...outline, ...input } })
+    expect(outlined({ slides: Array(MAX_DRAFT_SLIDES + 1).fill(outline.slides[0]) })).toMatchObject({ kind: 'error' })
+    expect(outlined({ look: { ...look, colors: { ...look.colors, accent: 'blue' } } })).toEqual({ kind: 'error', text: 'Colors are hex, such as #1f2937: accent is "blue".' })
+    expect(outlined({ look: { ...look, sizes: { ...look.sizes, body: 30 } } })).toMatchObject({ kind: 'error', text: expect.stringContaining('type sizes') })
+    expect(outlined({ look: { ...look, sizes: { ...look.sizes, subhead: 200 } } })).toMatchObject({ kind: 'error', text: expect.stringContaining('type sizes') })
+    expect(outlined({ look: { ...look, margin: 20 } })).toEqual({ kind: 'error', text: 'The margin is 60 to 200 px.' })
+    expect(outlined({ look: { ...look, displayFont: 'Comic Sans' } })).toMatchObject({ kind: 'error', text: expect.stringContaining('does not fit') })
+  })
+
+  it('moves each slide from queued to designing when written, checking when rendered, and done when Glendy turns to another slide or the whole carousel', () => {
+    const status = (checked: ReturnType<typeof check>) => {
+      if (!('state' in checked)) throw new Error(checked.kind)
+      return checked.state
+    }
+    const first = written(planned(), 0)
+    expect(first.slideStatus).toEqual(['designing', 'queued', 'queued'])
+    const rendered = status(check(first, { id: 't', name: 'render_slide', input: { index: 0 } }))
+    expect(rendered.slideStatus).toEqual(['checking', 'queued', 'queued'])
+    const second = written(rendered, 1)
+    expect(second.slideStatus).toEqual(['done', 'designing', 'queued'])
+    const sheet = { id: 't', name: 'render_carousel', input: {} }
+    expect(status(check(second, sheet)).slideStatus).toEqual(['done', 'done', 'queued'])
+    expect(check(planned(), sheet)).toEqual({ kind: 'error', text: 'Write a slide first.' })
+    expect(check(second, sheet, { ...fresh(), sheets: MAX_SHEETS })).toMatchObject({ kind: 'error' })
+    // A slide past the outline gets a place, and so does each one before it.
+    expect(written(planned(), 4).slideStatus).toEqual(['queued', 'queued', 'queued', 'queued', 'designing'])
   })
 
   it('writes a slide with no photo: sanitized with no images, boxes kept on the canvas, px as fractions, and says what it took out', () => {
@@ -64,6 +101,7 @@ describe('checkCall', () => {
     }
     const done = check(planned(), call)
     if (done.kind !== 'edit') throw new Error(done.kind)
+    expect(done.state.slideStatus).toEqual(['queued', 'designing', 'queued'])
     expect(done.state.slides).toEqual([
       null,
       {
@@ -74,6 +112,7 @@ describe('checkCall', () => {
           { id: 'ly_lu01AbCdEfGh01', type: 'html', name: 'Person', role: 'person', x: 0, y: Math.round((950 / 1350) * 1e4) / 1e4, w: 0.5, h: Math.round((400 / 1080) * 1e4) / 1e4, rotation: 0, opacity: 1, html: expect.stringContaining('<svg') },
         ],
       },
+      null,
     ])
     expect(done.text).toBe('Saved slide 1: 2 layers, 1 person placeholder. The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style. Only the allowed tags, inline styles and no images.')
     // The same call on the same draft comes to the same slide, ids included.
@@ -82,7 +121,7 @@ describe('checkCall', () => {
 
   it('refuses a slide before the outline, past the last slide, or too big for the document', () => {
     const slide = (input: object) => ({ id: 't', name: 'write_slide', input: { index: 0, note: null, layers: [], ...input } })
-    expect(check({ plan: null, slides: [] }, slide({}))).toEqual({ kind: 'error', text: 'Call set_outline first.' })
+    expect(check(empty, slide({}))).toEqual({ kind: 'error', text: 'Call set_outline first.' })
     expect(check(planned(), slide({ index: MAX_DRAFT_SLIDES }))).toMatchObject({ kind: 'error' })
     const big = Array.from({ length: 4 }, (_, i) => layer(`L${i}`, `<p>${'x'.repeat(15_000)}</p>`))
     expect(check(planned(), slide({ layers: big }))).toMatchObject({ kind: 'error', text: expect.stringContaining('too big') })
@@ -93,13 +132,13 @@ describe('checkCall', () => {
   it('renders a written slide at most three times, views at most ten frames inside the video, and finishes once a slide exists', () => {
     const state = written(planned(), 0)
     const render = { id: 't', name: 'render_slide', input: { index: 0 } }
-    expect(check(state, render)).toEqual({ kind: 'render', index: 0 })
+    expect(check(state, render)).toMatchObject({ kind: 'render', index: 0 })
     expect(check(state, { ...render, input: { index: 1 } })).toMatchObject({ kind: 'error' })
-    expect(check(state, render, { renders: new Map([[0, MAX_RENDERS_PER_SLIDE]]), frames: 0 })).toMatchObject({ kind: 'error', text: expect.stringContaining('Move on') })
+    expect(check(state, render, { ...fresh(), renders: new Map([[0, MAX_RENDERS_PER_SLIDE]]) })).toMatchObject({ kind: 'error', text: expect.stringContaining('Move on') })
     const frame = { id: 't', name: 'view_frame', input: { ms: 5000 } }
     expect(check(state, frame)).toEqual({ kind: 'frame', ms: 5000 })
     expect(check(state, { ...frame, input: { ms: 10_000 } })).toMatchObject({ kind: 'error' })
-    expect(check(state, frame, { renders: new Map(), frames: MAX_FRAME_VIEWS })).toMatchObject({ kind: 'error' })
+    expect(check(state, frame, { ...fresh(), frames: MAX_FRAME_VIEWS })).toMatchObject({ kind: 'error' })
     const finish = { id: 't', name: 'finish', input: { summary: 'Done.' } }
     expect(check(planned(), finish)).toMatchObject({ kind: 'error' })
     expect(check(state, finish)).toEqual({ kind: 'finish', summary: 'Done.' })
@@ -118,10 +157,12 @@ describe('checkCall', () => {
     if (move.kind !== 'edit') throw new Error(move.kind)
     expect(move.state.plan?.slides.map((s) => s.idea)).toEqual(['Two', 'End', 'Hook'])
     expect(move.state.slides.map((s) => s?.id ?? null)).toEqual([ids[1], null, ids[0]])
+    expect(move.state.slideStatus).toEqual(['designing', 'queued', 'done'])
     const del = check(move.state, { id: 't', name: 'delete_slide', input: { index: 1 } })
     if (del.kind !== 'edit') throw new Error(del.kind)
     expect(del.state.plan?.slides.map((s) => s.idea)).toEqual(['Two', 'Hook'])
     expect(del.state.slides.map((s) => s?.id)).toEqual([ids[1], ids[0]])
+    expect(del.state.slideStatus).toEqual(['designing', 'done'])
     expect(check(state, { id: 't', name: 'delete_slide', input: { index: 5 } })).toMatchObject({ kind: 'error' })
   })
 })
@@ -160,10 +201,11 @@ describe('replay', () => {
   it('rebuilds the draft from the calls the history answered, and counts the renders and frames that worked', () => {
     const { state, usage } = replay(history, '4:5', 10_000)
     expect(state.plan?.title).toBe('Three things')
-    expect(state.slides.map((s) => s?.layers.map((l) => (l.type === 'html' ? l.name : l.type)))).toEqual([['Background', 'Headline']])
     // The delete at seq 9 has no answer yet, so it has not happened.
-    expect(state.slides).toHaveLength(1)
-    expect(usage).toEqual({ renders: new Map([[0, 2]]), frames: 5 })
+    expect(state.slides.map((s) => s?.layers.map((l) => (l.type === 'html' ? l.name : l.type)) ?? null)).toEqual([['Background', 'Headline'], null, null])
+    // The failed render still left slide 0 being checked.
+    expect(state.slideStatus).toEqual(['checking', 'queued', 'queued'])
+    expect(usage).toEqual({ renders: new Map([[0, 2]]), frames: 5, sheets: 0 })
   })
 })
 
@@ -203,6 +245,19 @@ describe('trimHistory', () => {
       ...history.slice(1).map((r) => ({ ...r, seq: r.seq + 2 })),
     ]
     expect(trimHistory(read).flatMap(images)).toEqual(['style-ref', 'frame3', 'frame4', 'frame5', 'r2'])
+  })
+
+  it('keeps only the newest render of the whole carousel', () => {
+    const sheets: StoredMessage[] = [
+      ...history.slice(0, 5),
+      answer(5, [toolCall('s1', 'render_carousel', {})]),
+      { seq: 6, role: 'user', content: [picture('s1', 'sheet1')] },
+      answer(7, [toolCall('s2', 'render_carousel', {})]),
+      { seq: 8, role: 'user', content: [picture('s2', 'sheet2')] },
+    ]
+    const trimmedSheets = trimHistory(sheets)
+    expect(trimmedSheets.flatMap(images)).toEqual(['r1', 'sheet2'])
+    expect(JSON.stringify(trimmedSheets[6].content)).toContain('this render of the whole carousel was removed')
   })
 
   it('changes nothing while no image is stale', () => {

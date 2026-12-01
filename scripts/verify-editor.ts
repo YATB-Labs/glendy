@@ -41,9 +41,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     `select m.seq, m.role, m.content, c.title from carousel_message m join carousel_conversation c on c.id = m.conversation_id where c.carousel_id = '${carouselId}' order by m.seq`,
   )
   expectEqual(
-    'the run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then eight turns of answers and tool results',
+    'the run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then nine turns of answers and tool results',
     `${messages[0]?.title} ${messages.map((m) => `${m.seq}${String(m.role)[0]}`).join(' ')}`,
-    `Convert to carousel ${Array.from({ length: 17 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
+    `Convert to carousel ${Array.from({ length: 19 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
   )
   expectEqual(
     'Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key',
@@ -55,17 +55,19 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     String(messages[8]?.content).includes('The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style.'),
     true,
   )
-  const renders = r2Keys(`brands/${brandId}/carousels/${carouselId}/drafts/1/`)
+  const renders = r2Keys(`brands/${brandId}/carousels/${carouselId}/drafts/1/`).map((key) => ({ key, size: ((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(key))) }))
+  const render = renders.find((r) => r.size === '1080x1350')
+  const sheet = renders.find((r) => r.size !== '1080x1350')
   expectEqual(
-    "render_slide drew slide 1 from the progress in the local Chrome, kept the JPEG in R2 under the carousel, and the conversation names it",
-    `${renders.length} ${((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(renders[0])))} ${String(messages[10]?.content).includes(renders[0])}`,
-    '1 1080x1350 true',
+    'render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation',
+    `${renders.length} ${render?.size} ${sheet?.size} ${String(messages[10]?.content).includes(String(render?.key))} ${String(messages[16]?.content).includes(String(sheet?.key))}`,
+    '2 1080x1350 996x459 true true',
   )
-  const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : [])).slice(-8)
+  const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : [])).slice(-9)
   expectEqual(
-    "each turn sends strict tools, turn 3 on sees the style's reference and turn 6 on the render as images, and every turn after the first reads the cached prefix",
+    "each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
     turns.map((t) => `${t.turn}:${t.strict}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
-    '1:true:0:false 2:true:0:true 3:true:1:true 4:true:1:true 5:true:1:true 6:true:2:true 7:true:2:true 8:true:2:true',
+    '1:true:0:false 2:true:0:true 3:true:1:true 4:true:1:true 5:true:1:true 6:true:2:true 7:true:2:true 8:true:2:true 9:true:3:true',
   )
 
   await canvas.waitFor()
@@ -76,17 +78,18 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place with the conversation that wrote the draft, the style it read, its summary, and the slides with a person placeholder",
+    "Glendy's panel takes the nav's place with the conversation that wrote the draft, the style it read, its look at the whole carousel, its summary, and the slides with a person placeholder",
     [
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
       await glendy.getByText('Read your style: Verify voice').count(),
       await glendy.getByText('Fixed slide 1: headline overflowed').count(),
+      await glendy.getByText('Looked at the whole carousel').count(),
       await glendy.getByText('Three slides: a hook with you on it').count(),
       await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
       await glendy.getByText('Slides 1 and 3 have a person placeholder for your photo.').count(),
       await page.getByRole('navigation', { name: 'App' }).isVisible(),
     ].join(' '),
-    '1 1 1 1 1 1 false',
+    '1 1 1 1 1 1 1 false',
   )
   await shots(page, 'editor')
   await glendy.getByRole('button', { name: 'Back to the app menu' }).click()

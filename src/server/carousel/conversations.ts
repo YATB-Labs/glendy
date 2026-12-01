@@ -204,6 +204,9 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): Con
         case 'render_slide':
           if (index !== null) parts.push(step('render_slide', `Checked slide ${index + 1}`))
           break
+        case 'render_carousel':
+          parts.push(step('render_carousel', 'Looked at the whole carousel', null))
+          break
         case 'view_frame': {
           const ms = num(input.ms)
           if (ms !== null) parts.push(step('view_frame', `Looked closer at ${clock(ms)} in your video`, null))

@@ -2,7 +2,7 @@
 // model call spends money. Anthropic Messages plays Glendy's draft loop as a fixed script of tool calls, one per turn,
 // told apart by how many answers the conversation already holds: when the request names a style ("in my style, X."),
 // list_styles and then get_style for the listed style titled X; then the outline, slide 0 with markup the sanitizer
-// trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, then finish. It answers with the transcript's lines, and
+// trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, a render of the whole carousel, then finish. It answers with the transcript's lines, and
 // reports cache reads the way the API would: a request whose prefix up to a block matches an earlier request's cache
 // breakpoint reads that much. OpenAI image edits (Remove captions) answer the input photo with the fixture video's
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
@@ -70,11 +70,19 @@ export function fakeTurn(turn: number, lines: Line[], height: number): { say: st
             name: 'set_outline',
             input: {
               title: lines[0]?.text.slice(0, 60) || 'Fake carousel',
-              look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#0f172a', '#548cff', '#ffffff'], notes: 'Big type on a dark background, a blue badge.' },
+              look: {
+                displayFont: 'Anton',
+                bodyFont: 'Inter',
+                sizes: { headline: 84, subhead: 56, body: 40, label: 28 },
+                colors: { background: '#0f172a', text: '#ffffff', muted: '#94a3b8', accent: '#548cff', highlight: '#facc15' },
+                margin: 72,
+                background: 'Flat navy, blue on the middle slide.',
+                decoration: 'One blue badge with the slide number, bottom left.',
+              },
               slides: [
-                { idea: line(0), needsPerson: true },
-                { idea: line(1), needsPerson: false },
-                { idea: line(2), needsPerson: true },
+                { idea: line(0), layout: 'big statement over the creator', content: [line(0)], needsPerson: true },
+                { idea: line(1), layout: 'big number', content: [line(1), '2'], needsPerson: false },
+                { idea: line(2), layout: 'quote', content: [line(2)], needsPerson: true },
               ],
             },
           },
@@ -130,6 +138,8 @@ export function fakeTurn(turn: number, lines: Line[], height: number): { say: st
       }
     case 5:
       return { say: null, calls: [{ name: 'write_slide', input: { index: 2, note: null, layers: [background(height), headline(line(2), 700), { name: 'Person', role: 'person', left: 300, top: 120, width: 480, height: 520, html: PERSON }] } }] }
+    case 6:
+      return { say: 'Checking the slides side by side.', calls: [{ name: 'render_carousel', input: {} }] }
     default:
       return { say: null, calls: [{ name: 'finish', input: { summary: 'Three slides: a hook with you on it, the point, and a closer. Big Anton type on dark.' } }] }
   }

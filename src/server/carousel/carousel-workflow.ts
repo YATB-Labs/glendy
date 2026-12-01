@@ -1,16 +1,17 @@
 // CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"): Glendy writes the draft as a tool loop,
 // one model turn per step, so a crash or a retry resumes at the turn it was on. The conversation rows are the loop's
 // only memory: each step reads them, rebuilds the draft from the tool calls they answered, asks the model once, runs
-// its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route.
+// its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
+// a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
-import type { CarouselError, CarouselProgress } from '#/lib/carousel'
+import { contactSheet, type CarouselError, type CarouselProgress } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
 import { draftInput, styleReferences } from './analysis'
 import { screenshotPages } from './browser'
-import { carouselForRun, failCarousel, saveProgress, writeDraft, type CarouselParams } from './carousels'
+import { carouselForRun, failCarousel, patchProgress, saveProgress, writeDraft, type CarouselParams } from './carousels'
 import {
   appendDraftMessage,
   conversationMessages,
@@ -22,11 +23,11 @@ import {
   type StoredMessage,
   type StoredModelMessage,
 } from './conversations'
-import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory } from './draft-agent'
+import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
-import { draftRenderUrl } from './render'
+import { draftRenderUrl, draftSheetUrl } from './render'
 
 type Run = NonNullable<Awaited<ReturnType<typeof carouselForRun>>>
 type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect; facts: CarouselProgress['facts'] }
@@ -48,6 +49,9 @@ async function images(history: StoredMessage[]) {
   )
   return new Map(read.flat())
 }
+
+/** The entries of `after` that differ from `before`, by index. */
+const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEntries(after.flatMap((v, i) => (v === before[i] ? [] : [[i, v] as const])))
 
 /**
  * One turn: asks the model unless this turn's answer is already saved, runs its tool calls against the draft rebuilt
@@ -80,13 +84,27 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   const replayed = replay(history, aspect, run.durationMs)
   const { usage } = replayed
   let { state } = replayed
-  const progress = (working: number | null) => saveProgress(carouselId, attempt, { phase: 'designing', aspect, facts, plan: state.plan, slides: state.slides, working })
+  /** Moves the draft to `next` and mirrors it in the progress, with `latest` the slide it touched (undefined keeps it). */
+  const progress = async (next: DraftState, latest?: number | null) => {
+    const before = state
+    state = next
+    if (next.plan === before.plan && next.slides.length === before.slides.length)
+      await patchProgress(carouselId, attempt, { slides: changed(before.slides, next.slides), slideStatus: changed(before.slideStatus, next.slideStatus), latest })
+    else await saveProgress(carouselId, attempt, { phase: 'designing', aspect, facts, ...next, latest: latest ?? null })
+  }
   const results: StoredModelMessage[] = []
   let done = false
   for (const call of calls) {
     const checked = checkCall(state, call, aspect, usage, run.durationMs)
     const result = (text: string, image?: StoredImage) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }, ...(image ? [image] : [])] })
     const failure = (text: string) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
+    /** Screenshots `url` once and keeps the JPEG in R2 under this call, for the conversation to show. */
+    const shoot = async (url: string, size: { width: number; height: number }): Promise<StoredImage> => {
+      const [jpeg] = await screenshotPages([url], size)
+      const key = draftRenderKey(run.brandId, carouselId, attempt, call.id)
+      await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+      return { type: 'image', source: { type: 'r2', key, mimeType: 'image/jpeg' } }
+    }
     switch (checked.kind) {
       case 'error':
         failure(checked.text)
@@ -104,22 +122,32 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
         break
       }
       case 'edit':
-        state = checked.state
-        await progress(checked.index)
+        await progress(checked.state, checked.index)
         result(checked.text)
         break
       case 'render': {
-        await progress(checked.index)
+        await progress(checked.state, checked.index)
         const [width, height] = EXPORT_SIZE[aspect]
         try {
-          const [jpeg] = await screenshotPages([await draftRenderUrl(carouselId, attempt, checked.index)], { width, height })
-          const key = draftRenderKey(run.brandId, carouselId, attempt, call.id)
-          await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+          const image = await shoot(await draftRenderUrl(carouselId, attempt, checked.index), { width, height })
           usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
-          result(`Slide ${checked.index}, rendered at ${width} × ${height}:`, { type: 'image', source: { type: 'r2', key, mimeType: 'image/jpeg' } })
+          result(`Slide ${checked.index}, rendered at ${width} × ${height}:`, image)
         } catch (error) {
           console.error('Draft render failed', { carouselId, slide: checked.index, error: String(error) })
           failure(`Slide ${checked.index} could not be rendered this time. Check its markup, or carry on.`)
+        }
+        break
+      }
+      case 'sheet': {
+        await progress(checked.state)
+        const sheet = contactSheet(aspect, state.slides.filter(Boolean).length)
+        try {
+          const image = await shoot(await draftSheetUrl(carouselId, attempt), sheet)
+          usage.sheets++
+          result(`Every written slide in order, each under its index, ${sheet.tile.width} px wide:`, image)
+        } catch (error) {
+          console.error('Draft sheet render failed', { carouselId, error: String(error) })
+          failure('The carousel could not be rendered this time. Carry on.')
         }
         break
       }
@@ -152,7 +180,8 @@ async function saveDraft({ run, carouselId, attempt, aspect, facts }: Turn) {
     await failCarousel(carouselId, attempt, 'script_failed', 'Glendy wrote no slides')
     return false
   }
-  await saveProgress(carouselId, attempt, { phase: 'saving', aspect, facts, plan: state.plan, slides: state.slides, working: null })
+  const slideStatus = state.slides.map((s) => (s ? ('done' as const) : ('queued' as const)))
+  await saveProgress(carouselId, attempt, { phase: 'saving', aspect, facts, plan: state.plan, slides: state.slides, slideStatus, latest: null })
   await writeDraft(carouselId, attempt, { doc: { v: 1, title: state.plan?.title || 'Carousel', aspect, slides }, model: DRAFT_MODEL })
   return true
 }
@@ -171,7 +200,7 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
         const words = segments.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0)
         const read = { durationMs: run.durationMs, words }
         await startDraftConversation(carouselId, attempt)
-        await saveProgress(carouselId, attempt, { phase: 'reading', aspect, facts: read, plan: null, slides: [], working: null })
+        await saveProgress(carouselId, attempt, { phase: 'reading', aspect, facts: read, plan: null, slides: [], slideStatus: [], latest: null })
         return read
       })
 
