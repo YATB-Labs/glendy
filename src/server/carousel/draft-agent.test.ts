@@ -10,11 +10,19 @@ import {
   MAX_RENDERS_PER_SLIDE,
   MAX_SHEETS,
   PERSON_SVG,
+  MAX_ROUNDS,
+  MAX_SLIDE_TURNS,
+  PARALLEL_SYSTEM_PROMPT,
   replay,
+  roleConfig,
+  SLIDE_SYSTEM_PROMPT,
+  slideBrief,
   SYSTEM_PROMPT,
   TOOLS,
   trimHistory,
   type DraftState,
+  type Role,
+  type SlideOutcome,
   type Usage,
 } from './draft-agent'
 
@@ -31,8 +39,9 @@ const idea = (text: string, needsPerson = false) => ({ idea: text, layout: 'big 
 const outline = { title: 'Three things', look, slides: [idea('Hook', true), idea('Two'), idea('End')] }
 const empty: DraftState = { plan: null, slides: [], slideStatus: [] }
 const layer = (name: string, html: string, box = { left: 0, top: 0, width: 1080, height: 1350 }) => ({ name, role: null, ...box, html })
-const fresh = (): Usage => ({ renders: new Map(), frames: 0, sheets: 0 })
-const check = (state: DraftState, call: ToolCall, usage = fresh()) => checkCall(state, call, '4:5', usage, 10_000)
+const fresh = (): Usage => ({ renders: new Map(), frames: 0, sheets: 0, rounds: new Map() })
+const SERIAL: Role = { kind: 'lead', parallel: false }
+const check = (state: DraftState, call: ToolCall, usage = fresh(), role: Role = SERIAL) => checkCall(state, call, '4:5', usage, 10_000, role)
 const planned = (): DraftState => {
   const done = check(empty, { id: 'toolu_outline', name: 'set_outline', input: outline })
   if (done.kind !== 'edit') throw new Error(done.kind)
@@ -199,13 +208,13 @@ const history: StoredMessage[] = [
 
 describe('replay', () => {
   it('rebuilds the draft from the calls the history answered, and counts the renders and frames that worked', () => {
-    const { state, usage } = replay(history, '4:5', 10_000)
+    const { state, usage } = replay(history, '4:5', 10_000, SERIAL)
     expect(state.plan?.title).toBe('Three things')
     // The delete at seq 9 has no answer yet, so it has not happened.
     expect(state.slides.map((s) => s?.layers.map((l) => (l.type === 'html' ? l.name : l.type)) ?? null)).toEqual([['Background', 'Headline'], null, null])
     // The failed render still left slide 0 being checked.
     expect(state.slideStatus).toEqual(['checking', 'queued', 'queued'])
-    expect(usage).toEqual({ renders: new Map([[0, 2]]), frames: 5, sheets: 0 })
+    expect(usage).toEqual({ renders: new Map([[0, 2]]), frames: 5, sheets: 0, rounds: new Map() })
   })
 })
 
@@ -268,7 +277,7 @@ describe('trimHistory', () => {
 describe('draftRequest', () => {
   const video = { segments: [{ startMs: 0, endMs: 900, text: 'Hi', words: [] }], sheets: [], durationMs: 10_000 }
   const context = contextParts(video, '1:1')
-  const request = (h: StoredMessage[]) => draftRequest('draft-c1', context, h, (key) => `base64:${key}`)
+  const request = (h: StoredMessage[]) => draftRequest('draft-c1', context, h, (key) => `base64:${key}`, roleConfig(SERIAL))
   const BREAKPOINT = { cache_control: { type: 'ephemeral' } }
 
   it('sends the context and the request first, then the history with images from R2, with breakpoints after the first message and at the end', () => {
@@ -290,7 +299,7 @@ describe('draftRequest', () => {
   })
 
   it('sends a line of text in place of an image that is gone from R2', () => {
-    const body = draftRequest('draft-c1', context, history.slice(0, 5), () => undefined)
+    const body = draftRequest('draft-c1', context, history.slice(0, 5), () => undefined, roleConfig(SERIAL))
     expect(body.messages.at(-1)?.content).toEqual([
       { type: 'text', content: 'Rendered:' },
       { type: 'text', content: '[This reference image is no longer available.]', metadata: BREAKPOINT },
@@ -302,5 +311,77 @@ describe('draftRequest', () => {
     const before = strip(request(history.slice(0, 3)))
     const after = strip(request(history.slice(0, 5)))
     expect(after.messages.slice(0, before.messages.length)).toEqual(before.messages)
+  })
+})
+
+describe('roles', () => {
+  const PARALLEL: Role = { kind: 'lead', parallel: true }
+  const designer: Role = { kind: 'slide', index: 1 }
+  const names = (role: Role) => roleConfig(role).tools.map((t) => t.name)
+
+  it('give the serial lead its tools, the parallel lead two more to hand slides out, and a slide designer four, each with its own prompt and turns', () => {
+    expect(names(SERIAL)).toEqual(TOOLS.map((t) => t.name))
+    expect(names(PARALLEL)).toEqual([...TOOLS.map((t) => t.name), 'design_slides', 'revise_slide'])
+    expect(names(designer)).toEqual(['write_slide', 'render_slide', 'view_frame', 'done'])
+    expect([roleConfig(SERIAL).system, roleConfig(PARALLEL).system, roleConfig(designer).system]).toEqual([SYSTEM_PROMPT, PARALLEL_SYSTEM_PROMPT, SLIDE_SYSTEM_PROMPT])
+    expect(PARALLEL_SYSTEM_PROMPT).toContain('Design slide 0 yourself')
+    expect(roleConfig(designer).maxTurns).toBe(MAX_SLIDE_TURNS)
+    // A tool outside the role is not there at all.
+    expect(check(planned(), { id: 't', name: 'design_slides', input: { indices: [1] } })).toEqual({ kind: 'error', text: 'There is no tool named design_slides.' })
+    expect(check(planned(), { id: 't', name: 'set_outline', input: outline }, fresh(), designer)).toEqual({ kind: 'error', text: 'There is no tool named set_outline.' })
+  })
+
+  it('let a slide designer write and render its own slide only, and call done once it is written, within its renders', () => {
+    const state = planned()
+    const write = (index: number) => ({ id: `w${index}`, name: 'write_slide', input: { index, note: null, layers: [layer('Background', '<div></div>')] } })
+    expect(check(state, write(2), fresh(), designer)).toEqual({ kind: 'error', text: 'You design slide 1 only.' })
+    expect(check(state, { id: 'd', name: 'done', input: { summary: 'Done.' } }, fresh(), designer)).toEqual({ kind: 'error', text: 'Write slide 1 first.' })
+    const mine = check(state, write(1), fresh(), designer)
+    if (mine.kind !== 'edit') throw new Error(mine.kind)
+    expect(check(mine.state, { id: 'r', name: 'render_slide', input: { index: 0 } }, fresh(), designer)).toEqual({ kind: 'error', text: 'You design slide 1 only.' })
+    const usage = { ...fresh(), renders: new Map([[1, MAX_RENDERS_PER_SLIDE]]) }
+    expect(check(mine.state, { id: 'r', name: 'render_slide', input: { index: 1 } }, usage, designer)).toEqual({ kind: 'error', text: `Slide 1 was rendered ${MAX_RENDERS_PER_SLIDE} times already. Move on.` })
+    expect(check(mine.state, { id: 'd', name: 'done', input: { summary: 'A quote.' } }, fresh(), designer)).toEqual({ kind: 'finish', summary: 'A quote.' })
+  })
+
+  it('hand out written-slide-0 drafts only, each slide once a call, numbering its rounds up to the limit', () => {
+    const state = written(planned(), 0)
+    const handoff = (input: object, usage = fresh()) => check(state, { id: 'h', name: 'design_slides', input }, usage, PARALLEL)
+    expect(check(planned(), { id: 'h', name: 'design_slides', input: { indices: [1] } }, fresh(), PARALLEL)).toMatchObject({ kind: 'error', text: expect.stringContaining('slide 0 first') })
+    expect(handoff({ indices: [0, 1] })).toEqual({ kind: 'error', text: 'Pick from slides 1 to 2: slide 0 is yours.' })
+    expect(handoff({ indices: [2, 1, 2] })).toMatchObject({ kind: 'spawn', slides: [{ index: 1, round: 1 }, { index: 2, round: 1 }], feedback: null })
+    expect(handoff({ indices: [2] }, { ...fresh(), rounds: new Map([[2, MAX_ROUNDS]]) })).toMatchObject({ kind: 'error', text: expect.stringContaining(`${MAX_ROUNDS} times already`) })
+    const revise = (input: object) => check(written(state, 1), { id: 'v', name: 'revise_slide', input }, { ...fresh(), rounds: new Map([[1, 1]]) }, PARALLEL)
+    expect(revise({ index: 1, feedback: '  Bigger.  ' })).toMatchObject({ kind: 'spawn', slides: [{ index: 1, round: 2 }], feedback: 'Bigger.' })
+    expect(revise({ index: 2, feedback: 'Bigger.' })).toEqual({ kind: 'error', text: 'Slide 2 is not written yet.' })
+  })
+
+  it("replay brings a handoff's slides in where the lead got them, so the lead's later write wins, and a designer starts from its brief", () => {
+    const state = written(planned(), 0)
+    const slide = (name: string) => ({ id: `sl_${name}`, photo: null, layers: [] })
+    const outcomes: SlideOutcome[] = [
+      { index: 1, round: 1, status: 'done', summary: 'A quote.', slide: slide('worker1') },
+      { index: 2, round: 1, status: 'failed', summary: 'It failed.', slide: null },
+    ]
+    const lead: StoredMessage[] = [
+      history[0],
+      answer(1, [toolCall('a', 'set_outline', outline)]),
+      { seq: 2, role: 'user', content: [text('a', 'Saved.')] },
+      answer(3, [toolCall('b', 'write_slide', { index: 0, note: null, layers: [layer('Background', '<div></div>')] }), toolCall('h', 'design_slides', { indices: [1, 2] })]),
+      { seq: 4, role: 'user', content: [text('b', 'Saved.'), { ...text('h', 'Finished.'), metadata: { outcomes } }] },
+    ]
+    const handed = replay(lead, '4:5', 10_000, { kind: 'lead', parallel: true })
+    expect(handed.state.slides.map((s) => s?.id ?? null)).toEqual(['sl_0000000b', 'sl_worker1', null])
+    expect(handed.state.slideStatus).toEqual(['done', 'done', 'failed'])
+    expect(handed.usage.rounds).toEqual(new Map([[1, 1], [2, 1]]))
+    const fixed = replay([...lead, answer(5, [toolCall('f', 'write_slide', { index: 1, note: 'tighter', layers: [layer('Fix', '<p>x</p>')] })]), { seq: 6, role: 'user', content: [text('f', 'Saved.')] }], '4:5', 10_000, { kind: 'lead', parallel: true })
+    expect(fixed.state.slides[1]?.layers.map((l) => (l.type === 'html' ? l.name : l.type))).toEqual(['Fix'])
+
+    // A designer's thread starts from the outline and its slide as it was handed over.
+    const brief = slideBrief({ plan: state.plan!, aspect: '4:5', index: 1, style: null, anchor: state.slides[0]!, anchorRender: null, current: slide('before'), feedback: 'Bigger.' })
+    expect(JSON.stringify(brief[1].content)).toContain("Glendy's feedback: Bigger.")
+    const thread = replay([{ seq: 0, role: 'user', content: brief }], '4:5', 10_000, designer)
+    expect(thread.state.plan).toEqual(state.plan)
+    expect(thread.state.slides.map((s) => s?.id ?? null)).toEqual([null, 'sl_before', null])
   })
 })

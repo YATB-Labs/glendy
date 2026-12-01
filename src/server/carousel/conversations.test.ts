@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { appendDraftMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, note, openDraftConversation, startDraftConversation } =
+const { appendMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, note, openDraftConversation, openSlideThread, slideThreadId, startDraftConversation } =
   await import('./conversations')
 
 const dana = { userId: 'u1' }
@@ -106,9 +106,9 @@ describe('the draft conversation', () => {
     // Opening it again changes nothing.
     await open('Another request.')
     await startDraftConversation('c1', 2)
-    for (const message of turns.slice(0, 2)) await appendDraftMessage('c1', 2, message)
+    for (const message of turns.slice(0, 2)) await appendMessage(conversationId, 'c1', 2, message)
     // A retried step writes the same seq again; the first write stays.
-    await appendDraftMessage('c1', 2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
+    await appendMessage(conversationId, 'c1', 2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
     expect(await conversationMessages(conversationId)).toEqual([
       { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into a carousel.' }] }] },
       ...turns.slice(0, 2),
@@ -116,10 +116,12 @@ describe('the draft conversation', () => {
     expect(rows(`SELECT title, created_by_user_id FROM carousel_conversation`)).toEqual([{ title: 'Convert to carousel', created_by_user_id: 'u1' }])
 
     // A stale attempt writes nothing.
-    await appendDraftMessage('c1', 1, turns[2])
+    await appendMessage(conversationId, 'c1', 1, turns[2])
     await startDraftConversation('c1', 1)
     expect(await conversationMessages(conversationId)).toHaveLength(3)
 
+    // A slide thread of attempt 2 goes when attempt 3 starts over.
+    await openSlideThread('c1', 2, { index: 1, round: 1 }, [note('Design slide 1.')])
     harness.current.sqlite.exec(`UPDATE carousel SET attempt = 3`)
     await startDraftConversation('c1', 3)
     expect((await conversationMessages(conversationId)).map((m) => [m.seq, JSON.stringify(m.content)])).toEqual([[0, expect.stringContaining('Turn this video into a carousel.')]])
@@ -143,14 +145,36 @@ describe('the draft conversation', () => {
 describe('reading conversations', () => {
   beforeEach(async () => {
     await open('Turn this video into a carousel in my style, Bold.')
-    for (const message of turns) await appendDraftMessage('c1', 2, message)
+    for (const message of turns) await appendMessage(conversationId, 'c1', 2, message)
   })
 
-  it("lists the carousel's conversations for its owner only", async () => {
+  it("lists the carousel's lead conversations for its owner only, each with its slide threads", async () => {
+    const view = (id: string, title: string, parentId: string | null = null, slideIndex: number | null = null) => ({
+      id,
+      carouselId: 'c1',
+      title,
+      parentId,
+      slideIndex,
+      createdAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    })
+    await openSlideThread('c1', 2, { index: 2, round: 1 }, [note('Design slide 2.')])
+    await openSlideThread('c1', 2, { index: 2, round: 2 }, [note('Make it bigger.')])
+    // Opening a thread again changes nothing, and a stale attempt opens none.
+    await openSlideThread('c1', 2, { index: 2, round: 1 }, [note('Again.')])
+    await openSlideThread('c1', 1, { index: 3, round: 1 }, [note('Stale.')])
     expect(await listCarouselConversations(dana, { carouselId: 'c1' })).toEqual({
       ok: true,
-      conversations: [{ id: conversationId, carouselId: 'c1', title: 'Convert to carousel', createdAt: expect.any(Date), updatedAt: expect.any(Date) }],
+      conversations: [
+        {
+          ...view(conversationId, 'Convert to carousel'),
+          threads: [view(slideThreadId('c1', 2, 2, 1), 'Slide 3', conversationId, 2), view(slideThreadId('c1', 2, 2, 2), 'Slide 3, round 2', conversationId, 2)],
+        },
+      ],
     })
+    expect((await conversationMessages(slideThreadId('c1', 2, 2, 1))).map((m) => JSON.stringify(m.content))).toEqual([expect.stringContaining('Design slide 2.')])
+    harness.current.sqlite.exec(`DELETE FROM carousel_conversation WHERE id = '${conversationId}'`)
+    expect(rows(`SELECT count(*) AS n FROM carousel_conversation`)).toEqual([{ n: 0 }])
     expect(await listCarouselConversations(eve, { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await getCarouselConversation(eve, { conversationId })).toEqual({ ok: false, error: 'not_found' })
   })

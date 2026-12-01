@@ -2,9 +2,9 @@
 // is saved, turn by turn, in TanStack AI's provider-neutral message shape. The draft's run is the first conversation.
 // Reads turn the messages into what a client shows: the creator's words, Glendy's words, and Glendy's tool calls as steps.
 import type { ModelMessage, TextPart } from '@tanstack/ai'
-import { and, asc, desc, eq, gt } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool } from '#/lib/carousel'
+import { carouselRequest, type ConversationListItem, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_ROLES } from '#/server/db/schema'
 
@@ -26,6 +26,8 @@ export const note = (text: string): StoredModelMessage => ({ role: 'user', conte
 export const DRAFT_CONVERSATION_TITLE = 'Convert to carousel'
 /** The draft run's conversation, one per carousel, so a retried step finds it instead of making another. */
 export const draftConversationId = (carouselId: string) => `draft-${carouselId}`
+/** A slide designer's thread: one per slide and round of an attempt, so a retried handoff finds it. */
+export const slideThreadId = (carouselId: string, attempt: number, index: number, round: number) => `slide-${carouselId}-${attempt}-s${index}-r${round}`
 
 const running = (carouselId: string, attempt: number) =>
   db
@@ -50,29 +52,50 @@ export function openDraftConversation(carouselId: string, userId: string, reques
 }
 
 /**
- * Starts this attempt's draft conversation over: every message after the creator's request goes. A carousel made
- * before its conversation was opens it with the default request. A stale or finished attempt changes nothing.
+ * Starts this attempt's draft conversation over: every message after the creator's request goes, and so do the slide
+ * threads of earlier attempts. A carousel made before its conversation was opens it with the default request. A stale
+ * or finished attempt changes nothing.
  */
 export async function startDraftConversation(carouselId: string, attempt: number) {
   const run = await running(carouselId, attempt)
   if (!run) return
+  const id = draftConversationId(carouselId)
   await db.batch([
     ...openDraftConversation(carouselId, run.userId, carouselRequest(null)),
-    db.delete(carouselMessage).where(and(eq(carouselMessage.conversationId, draftConversationId(carouselId)), gt(carouselMessage.seq, 0))),
+    db.delete(carouselMessage).where(and(eq(carouselMessage.conversationId, id), gt(carouselMessage.seq, 0))),
+    db.delete(carouselConversation).where(eq(carouselConversation.parentId, id)),
   ])
 }
 
 /**
- * Appends message `seq` while this attempt still runs. A message already at `seq` stays, so a retried step that
- * reaches the same point converges on the first write.
+ * Opens a slide designer's thread under the draft conversation, with `content` as message 0, while this attempt still
+ * runs. Opening it again changes nothing.
  */
-export async function appendDraftMessage(carouselId: string, attempt: number, message: StoredMessage) {
-  if (!(await running(carouselId, attempt))) return
-  const conversationId = draftConversationId(carouselId)
+export async function openSlideThread(carouselId: string, attempt: number, handoff: { index: number; round: number }, content: StoredModelMessage[]) {
+  const run = await running(carouselId, attempt)
+  if (!run) return
+  const id = slideThreadId(carouselId, attempt, handoff.index, handoff.round)
+  const title = `Slide ${handoff.index + 1}${handoff.round > 1 ? `, round ${handoff.round}` : ''}`
+  await db.batch([
+    db
+      .insert(carouselConversation)
+      .values({ id, carouselId, title, createdByUserId: run.userId, parentId: draftConversationId(carouselId), slideIndex: handoff.index })
+      .onConflictDoNothing(),
+    db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content }).onConflictDoNothing(),
+  ])
+}
+
+/**
+ * Appends message `seq` to a conversation of this attempt while the attempt still runs; false once it does not. A
+ * message already at `seq` stays, so a retried step that reaches the same point converges on the first write.
+ */
+export async function appendMessage(conversationId: string, carouselId: string, attempt: number, message: StoredMessage) {
+  if (!(await running(carouselId, attempt))) return false
   await db.batch([
     db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId, ...message }).onConflictDoNothing(),
     db.update(carouselConversation).set({ updatedAt: new Date() }).where(eq(carouselConversation.id, conversationId)),
   ])
+  return true
 }
 
 /** A conversation's messages in order. */
@@ -87,17 +110,19 @@ const VIEW = {
   id: carouselConversation.id,
   carouselId: carouselConversation.carouselId,
   title: carouselConversation.title,
+  parentId: carouselConversation.parentId,
+  slideIndex: carouselConversation.slideIndex,
   createdAt: carouselConversation.createdAt,
   updatedAt: carouselConversation.updatedAt,
 }
 
 export const listCarouselConversationsInput = z.object({ carouselId: z.string().min(1) })
 
-/** A carousel's conversations, newest first. */
+/** A carousel's lead conversations, newest first, each with its slide threads, oldest first. */
 export async function listCarouselConversations(
   actor: Actor,
   input: z.infer<typeof listCarouselConversationsInput>,
-): Promise<{ ok: true; conversations: ConversationView[] } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; conversations: ConversationListItem[] } | { ok: false; error: 'not_found' }> {
   const owner = await db
     .select({ id: carousel.id })
     .from(carousel)
@@ -105,12 +130,19 @@ export async function listCarouselConversations(
     .where(and(eq(carousel.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
     .get()
   if (!owner) return { ok: false, error: 'not_found' }
-  const conversations = await db
+  const leads = await db
     .select(VIEW)
     .from(carouselConversation)
-    .where(eq(carouselConversation.carouselId, owner.id))
+    .where(and(eq(carouselConversation.carouselId, owner.id), isNull(carouselConversation.parentId)))
     .orderBy(desc(carouselConversation.createdAt), desc(carouselConversation.id))
-  return { ok: true, conversations }
+  const threads: ConversationView[] = leads.length
+    ? await db
+        .select(VIEW)
+        .from(carouselConversation)
+        .where(inArray(carouselConversation.parentId, leads.map((c) => c.id)))
+        .orderBy(asc(carouselConversation.createdAt), asc(carouselConversation.id))
+    : []
+  return { ok: true, conversations: leads.map((lead) => ({ ...lead, threads: threads.filter((t) => t.parentId === lead.id) })) }
 }
 
 export const getCarouselConversationInput = z.object({ conversationId: z.string().min(1) })
@@ -221,7 +253,16 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): Con
           if (from !== null && to !== null) parts.push(step('move_slide', `Moved slide ${from + 1} to ${to + 1}`, to))
           break
         }
-        case 'finish': {
+        case 'design_slides': {
+          const indices = [...new Set(Array.isArray(input.indices) ? input.indices.filter((i): i is number => typeof i === 'number') : [])].sort((a, b) => a - b)
+          parts.push(step('design_slides', `Handed ${indices.length === 1 ? 'slide' : 'slides'} ${indices.map((i) => i + 1).join(', ')} to the designers`, null))
+          break
+        }
+        case 'revise_slide':
+          if (index !== null) parts.push(step('revise_slide', `Sent slide ${index + 1} back: ${str(input.feedback)?.trim() ?? ''}`))
+          break
+        case 'finish':
+        case 'done': {
           const summary = str(input.summary)?.trim()
           if (summary) parts.push({ type: 'text', text: summary })
           break

@@ -5,7 +5,7 @@ import handler from '@tanstack/react-start/server-entry'
 // The containers package routes a container's outbound requests (MediaProcessor's r2.internal) through this export.
 export { ContainerProxy } from '@cloudflare/containers'
 export { MediaProcessor } from '#/server/carousel/processor'
-export { CarouselWorkflow } from '#/server/carousel/carousel-workflow'
+export { CarouselWorkflow, SlideWorkflow } from '#/server/carousel/carousel-workflow'
 export { ExportWorkflow } from '#/server/carousel/export-workflow'
 export { PhotoEditWorkflow } from '#/server/carousel/photo-edit-workflow'
 export { ConversionWorkflow } from '#/server/carousel/workflow'

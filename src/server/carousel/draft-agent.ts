@@ -12,6 +12,9 @@ import { toolCalls, type StoredImage, type StoredMessage, type StoredModelMessag
 import { sanitizeHtml } from './html'
 
 export const MAX_TURNS = 40
+export const MAX_SLIDE_TURNS = 8
+/** How many times one slide can go to a slide designer: its first design and two revisions. */
+export const MAX_ROUNDS = 3
 export const MAX_DRAFT_SLIDES = 8
 export const MAX_RENDERS_PER_SLIDE = 3
 export const MAX_FRAME_VIEWS = 10
@@ -25,20 +28,51 @@ const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
 export const PERSON_SVG =
   '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" width="100%" height="100%"><rect width="100" height="100" rx="8" fill="#94a3b8" fill-opacity="0.35"></rect><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle><path d="M14 100c3-24 18-37 36-37s33 13 36 37z" fill="#e2e8f0"></path></svg>'
 
-export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for one creator. You turn their video into an Instagram carousel in their style, using tools, one step at a time. The creator watches your steps live.
+const FIND_STYLE = `Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.`
+const READ = `Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.`
+const OUTLINE = `Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. For each slide give its idea, its layout in a few words, and its content: the exact lines and numbers that go on it, short and punchy, lines a reader takes in at a glance, not sentences lifted from the transcript. Give the look as design tokens a designer could follow without seeing the other slides: the fonts, a type scale, a color for each role, the margin, the background treatment and the rules for decorations.`
+const CHECK = `look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on.`
+const COMPARE = `call render_carousel and compare the slides side by side: the margins, the type sizes, the colors, and whether the layouts vary.`
+const FINISH = `When the carousel is good, call finish with a short summary for the creator.`
+
+const SERIAL_STEPS = [
+  FIND_STYLE,
+  READ,
+  OUTLINE,
+  `Build one slide at a time, from its outline entry and the look: write_slide, then render_slide, then ${CHECK}`,
+  `When every slide is checked, ${COMPARE} Fix what does not match with write_slide, render each slide you changed, and call render_carousel again if you need to, at most ${MAX_SHEETS} times.`,
+  FINISH,
+]
+
+// A parallel draft: the lead designs slide 0 itself, then hands every other slide to a slide designer at once.
+const PARALLEL_STEPS = [
+  FIND_STYLE,
+  READ,
+  OUTLINE,
+  `Design slide 0 yourself: it is the anchor every other slide matches. write_slide, then render_slide, then ${CHECK}`,
+  `When slide 0 is right, call design_slides with the index of every other slide. A slide designer builds each one at the same time, from the outline, the look, the style and slide 0, and checks its own render. The answer says how each one went.`,
+  `${COMPARE[0].toUpperCase()}${COMPARE.slice(1)} When a slide needs real work, call revise_slide with what to change, specific and short; a slide can go back ${MAX_ROUNDS - 1} times. A small fix you make yourself with write_slide, and render that slide. Call render_carousel again if you need to, at most ${MAX_SHEETS} times.`,
+  FINISH,
+]
+
+const leadPrompt = (steps: string[]) => `You are Glendy, a carousel designer working for one creator. You turn their video into an Instagram carousel in their style, using tools, one step at a time. The creator watches your steps live.
 
 # How you work
 
-1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.
-2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
-3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. For each slide give its idea, its layout in a few words, and its content: the exact lines and numbers that go on it, short and punchy, lines a reader takes in at a glance, not sentences lifted from the transcript. Give the look as design tokens a designer could follow without seeing the other slides: the fonts, a type scale, a color for each role, the margin, the background treatment and the rules for decorations.
-4. Build one slide at a time, from its outline entry and the look: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on.
-5. When every slide is checked, call render_carousel and compare the slides side by side: the margins, the type sizes, the colors, and whether the layouts vary. Fix what does not match with write_slide, render each slide you changed, and call render_carousel again if you need to, at most ${MAX_SHEETS} times.
-6. When the carousel is good, call finish with a short summary for the creator.
+${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
 Between tool calls, write at most one short line about what you are doing. The creator reads it.
 
-# How a slide is drawn
+${SLIDE_RULES}
+
+# Tools
+
+- list_styles lists the creator's styles. get_style shows one: its instructions verbatim inside <style_instructions> tags, then its reference carousels as images. Take the look from the references, never the content.
+- Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
+- render_carousel shows every written slide in one picture, in order, each under its index, to compare them. At most ${MAX_SHEETS}.
+- view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
+
+const SLIDE_RULES = `# How a slide is drawn
 
 - A slide is a stack of layers, back to front, on a canvas whose size the request gives. Each layer is a box (left, top, width and height in px) with HTML drawn inside it. The HTML is laid out in a box exactly that many CSS px wide and tall, so make its outer element fill it: width:100%;height:100%;box-sizing:border-box.
 - Everything is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. There are no images: no <img>, no photos, no frames of the video, no emoji. When the video shows something worth showing, such as an app on screen, redraw what matters in code.
@@ -52,13 +86,30 @@ Between tool calls, write at most one short line about what you are doing. The c
 
 Where a person belongs, such as the creator on the hook or the closer, or beside a quote, add a placeholder layer with role "person", named "Person", whose html is exactly this generic icon:
 ${PERSON_SVG}
-Size and place it as the real photo would be: often large, at an edge or the bottom, cut off by the slide's edge. Draw the treatment around it in other layers, such as a fade into the background or a shape behind it. A later step puts a photo of the creator there. Never draw a person any other way.
+Size and place it as the real photo would be: often large, at an edge or the bottom, cut off by the slide's edge. Draw the treatment around it in other layers, such as a fade into the background or a shape behind it. A later step puts a photo of the creator there. Never draw a person any other way.`
+
+export const SYSTEM_PROMPT = leadPrompt(SERIAL_STEPS)
+export const PARALLEL_SYSTEM_PROMPT = `${leadPrompt(PARALLEL_STEPS)}
+- design_slides hands slides to slide designers, who work at the same time; revise_slide sends one back with your feedback. Both answer once the designers finish, and their slides are then in the draft like yours.`
+
+export const SLIDE_SYSTEM_PROMPT = `You are a slide designer on Glendy's team. Glendy, the lead designer, is turning a creator's video into an Instagram carousel, and hands you one slide of it. Other designers build the other slides at the same time from the same outline and look, each matching slide 0, which Glendy designed.
+
+# How you work
+
+1. Read the outline, the look and the style. Your slide follows the look exactly (its fonts, type sizes, colors, margin, background treatment and decoration rules) and matches slide 0's margins, type sizes and decorations, so the slides read as one carousel. Its layout is the one the outline gives it, not slide 0's.
+2. Write your slide with write_slide, from its outline entry: its idea, its layout and its exact lines. Every word, fact and number comes from the outline and the video. Never invent any.
+3. Render it with render_slide and ${CHECK}
+4. Call done with one or two plain sentences for Glendy: what the slide shows, and anything you could not fix.
+
+When Glendy sends feedback, your slide is already written: change what the feedback asks and keep the rest.
+
+You have ${MAX_SLIDE_TURNS} turns. Between tool calls, write at most one short line about what you are doing.
+
+${SLIDE_RULES}
 
 # Tools
 
-- list_styles lists the creator's styles. get_style shows one: its instructions verbatim inside <style_instructions> tags, then its reference carousels as images. Take the look from the references, never the content.
-- Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
-- render_carousel shows every written slide in one picture, in order, each under its index, to compare them. At most ${MAX_SHEETS}.
+- write_slide and render_slide work on your slide only. write_slide replaces the whole slide.
 - view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
 
 const VIDEO_RULE = `The transcript is a list of lines, each with startMs and endMs. The storyboard sheets show the video one frame per second: on a sheet, cell i (left to right, top to bottom) is at startMs + i × intervalMs.`
@@ -124,6 +175,12 @@ const INPUTS = {
   delete_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
   move_slide: z.object({ from: z.number().int().describe('The slide to move.'), to: z.number().int().describe('Where it goes.') }),
   finish: z.object({ summary: z.string().describe('One or two plain sentences for the creator: what the carousel says and how it looks.') }),
+  design_slides: z.object({ indices: z.array(z.number().int()).describe('The slides to hand out: every slide but 0, once slide 0 is checked.') }),
+  revise_slide: z.object({
+    index: z.number().int().describe('Which slide.'),
+    feedback: z.string().describe('What to change, specific and short, such as "the headline wraps to four lines: use the subhead size".'),
+  }),
+  done: z.object({ summary: z.string().describe('One or two plain sentences for Glendy: what the slide shows, and anything you could not fix.') }),
 } satisfies Record<DraftTool, z.ZodType>
 
 const DESCRIPTIONS: Record<DraftTool, string> = {
@@ -137,14 +194,35 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
   delete_slide: 'Deletes one slide and its place in the outline.',
   move_slide: 'Moves one slide, and its place in the outline, to another position.',
   finish: 'Ends your work on the draft. Call it once every slide is written and checked.',
+  design_slides: 'Hands slides to slide designers, one each, who design them at the same time from the outline, the look, the style and slide 0, and check their renders. Answers once they finish, with how each went.',
+  revise_slide: "Sends one written slide back to a slide designer with your feedback. Answers once it finishes, with how it went.",
+  done: 'Ends your work on your slide. Call it once your slide is written and checked.',
 }
 
 // Structured outputs take no numeric bounds, and the JSON Schema version is implied.
 const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
 const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
+const tools = (names: readonly DraftTool[]): Tool[] => names.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
 
-/** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
-export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
+const SERIAL_TOOLS = DRAFT_TOOLS.filter((name) => !['design_slides', 'revise_slide', 'done'].includes(name))
+/** The serial lead's tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
+export const TOOLS: Tool[] = tools(SERIAL_TOOLS)
+
+/**
+ * Who runs a loop: the lead, which plans the draft and in a parallel draft hands slides out, or a slide designer on
+ * one slide (docs/design/carousel-editor.md, "Lead and slide designers").
+ */
+export type Role = { kind: 'lead'; parallel: boolean } | { kind: 'slide'; index: number }
+/** What a role's loop sends and how long it runs: `wrapUp` is how many turns before the end the model is told so. */
+export type RoleConfig = { system: string; tools: Tool[]; maxTurns: number; wrapUp: number }
+
+const ROLES = {
+  serial: { system: SYSTEM_PROMPT, tools: TOOLS, maxTurns: MAX_TURNS, wrapUp: 5 },
+  parallel: { system: PARALLEL_SYSTEM_PROMPT, tools: tools([...SERIAL_TOOLS, 'design_slides', 'revise_slide']), maxTurns: MAX_TURNS, wrapUp: 5 },
+  slide: { system: SLIDE_SYSTEM_PROMPT, tools: tools(['write_slide', 'render_slide', 'view_frame', 'done']), maxTurns: MAX_SLIDE_TURNS, wrapUp: 2 },
+} satisfies Record<string, RoleConfig>
+
+export const roleConfig = (role: Role): RoleConfig => (role.kind === 'slide' ? ROLES.slide : role.parallel ? ROLES.parallel : ROLES.serial)
 
 /**
  * What every turn reads first, after the system prompt: the transcript, the storyboard sheets and the canvas. It never
@@ -192,8 +270,18 @@ export function styleParts(style: StyleSnapshot, references: StyleSnapshot['refe
 
 /** What the loop holds between tool calls: the outline, and each slide by index (null where none is written) with its status. */
 export type DraftState = { plan: DraftPlan | null; slides: (Slide | null)[]; slideStatus: SlideStatus[] }
-/** What the run has used of its limits so far. */
-export type Usage = { renders: Map<number, number>; frames: number; sheets: number }
+/** What the run has used of its limits so far. `rounds` counts the times each slide went to a slide designer. */
+export type Usage = { renders: Map<number, number>; frames: number; sheets: number; rounds: Map<number, number> }
+
+/** One slide handed to a slide designer: its index, and which time it goes (1 the first). */
+export type Handoff = { index: number; round: number }
+/**
+ * How a slide designer's run went, as the lead's tool result keeps it in its metadata: the slide as the designer left
+ * it (null when it wrote none) is the draft's slide from then on, until a later write.
+ */
+export type SlideOutcome = Handoff & { status: 'done' | 'failed'; summary: string; slide: Slide | null }
+/** What a slide thread's first message carries for its replay: the outline, and its slide as it stood (null when new). */
+export type SlideBrief = { plan: DraftPlan; slide: Slide | null }
 
 /** What a tool call comes to: a change to the draft, an action for the Workflow to take, or an error for the model. */
 export type Checked =
@@ -203,6 +291,7 @@ export type Checked =
   | { kind: 'render'; state: DraftState; index: number }
   | { kind: 'sheet'; state: DraftState }
   | { kind: 'frame'; ms: number }
+  | { kind: 'spawn'; state: DraftState; slides: Handoff[]; feedback: string | null }
   | { kind: 'finish'; summary: string }
   | { kind: 'error'; text: string }
 
@@ -222,14 +311,24 @@ const HEX = /^#[0-9a-f]{6}$/i
 // Ids from the tool call's id, so replaying a call rebuilds the same slide.
 const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
 
-/** Validates a call and works out what it does. Pure: the same state and call always come to the same thing. */
-export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durationMs: number): Checked {
+/**
+ * Validates a call by `role` and works out what it does. Pure: the same state and call always come to the same thing.
+ * A slide designer writes and renders its own slide only.
+ */
+export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durationMs: number, role: Role): Checked {
   const name = call.name as DraftTool
-  const schema = INPUTS[name] as z.ZodType | undefined
-  if (!schema) return { kind: 'error', text: `There is no tool named ${call.name}.` }
-  const parsed = schema.safeParse(call.input)
+  if (!roleConfig(role).tools.some((t) => t.name === name)) return { kind: 'error', text: `There is no tool named ${call.name}.` }
+  const parsed = INPUTS[name].safeParse(call.input)
   if (!parsed.success) return { kind: 'error', text: `That input does not fit the tool: ${z.prettifyError(parsed.error)}` }
   const slideAt = (index: number) => (index >= 0 && index < state.slides.length && state.slides[index] ? state.slides[index] : null)
+  const own = role.kind === 'slide' ? role.index : null
+  const notOwn = (index: number): Checked | null => (own !== null && index !== own ? { kind: 'error', text: `You design slide ${own} only.` } : null)
+  const round = (index: number) => (usage.rounds.get(index) ?? 0) + 1
+  const spawn = (slides: Handoff[], feedback: string | null): Checked => {
+    const over = slides.filter((s) => s.round > MAX_ROUNDS).map((s) => s.index)
+    if (over.length) return { kind: 'error', text: `Slide ${over.join(', ')} went to a designer ${MAX_ROUNDS} times already. Fix it yourself with write_slide.` }
+    return { kind: 'spawn', state: { ...state, slideStatus: turnTo(state.slideStatus, null, 'done') }, slides, feedback }
+  }
   switch (name) {
     case 'list_styles':
       return { kind: 'styles' }
@@ -257,6 +356,8 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
     }
     case 'write_slide': {
       const { index, layers } = parsed.data as z.infer<typeof INPUTS.write_slide>
+      const refused = notOwn(index)
+      if (refused) return refused
       if (!state.plan) return { kind: 'error', text: 'Call set_outline first.' }
       if (index < 0 || index >= MAX_DRAFT_SLIDES) return { kind: 'error', text: `Slides are numbered 0 to ${MAX_DRAFT_SLIDES - 1}.` }
       const { slide, dropped } = buildSlide(idFrom('sl', call.id), layers, aspect, call.id)
@@ -273,6 +374,8 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
     }
     case 'render_slide': {
       const { index } = parsed.data as z.infer<typeof INPUTS.render_slide>
+      const refused = notOwn(index)
+      if (refused) return refused
       if (!slideAt(index)) return { kind: 'error', text: `Slide ${index} is not written yet.` }
       if ((usage.renders.get(index) ?? 0) >= MAX_RENDERS_PER_SLIDE) return { kind: 'error', text: `Slide ${index} was rendered ${MAX_RENDERS_PER_SLIDE} times already. Move on.` }
       return { kind: 'render', state: { ...state, slideStatus: turnTo(state.slideStatus, index, 'checking') }, index }
@@ -305,6 +408,26 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
     case 'finish': {
       const { summary } = parsed.data as z.infer<typeof INPUTS.finish>
       if (!state.slides.some(Boolean)) return { kind: 'error', text: 'Write at least one slide first.' }
+      return { kind: 'finish', summary: summary.slice(0, 1000) }
+    }
+    case 'design_slides': {
+      const { indices } = parsed.data as z.infer<typeof INPUTS.design_slides>
+      const count = state.plan?.slides.length ?? 0
+      if (!state.plan) return { kind: 'error', text: 'Call set_outline first.' }
+      if (!slideAt(0)) return { kind: 'error', text: 'Design and check slide 0 first: every other slide matches it.' }
+      const wanted = [...new Set(indices)].sort((a, b) => a - b)
+      if (wanted.length === 0 || wanted.some((i) => i < 1 || i >= count)) return { kind: 'error', text: `Pick from slides 1 to ${count - 1}: slide 0 is yours.` }
+      return spawn(wanted.map((index) => ({ index, round: round(index) })), null)
+    }
+    case 'revise_slide': {
+      const { index, feedback } = parsed.data as z.infer<typeof INPUTS.revise_slide>
+      if (!slideAt(index)) return { kind: 'error', text: `Slide ${index} is not written yet.` }
+      if (!feedback.trim()) return { kind: 'error', text: 'Say what to change.' }
+      return spawn([{ index, round: round(index) }], feedback.trim().slice(0, 1000))
+    }
+    case 'done': {
+      const { summary } = parsed.data as z.infer<typeof INPUTS.done>
+      if (own === null || !slideAt(own)) return { kind: 'error', text: `Write slide ${own} first.` }
       return { kind: 'finish', summary: summary.slice(0, 1000) }
     }
   }
@@ -366,23 +489,63 @@ function removed(before: string, after: string) {
   ]
 }
 
-/** The tool calls the history answered, in order, each with whether its answer was an error. */
+/** The tool calls the history answered, in order, each with whether its answer was an error and its answer's metadata. */
 function answered(history: StoredMessage[]) {
-  const failed = new Map(history.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[m.toolCallId, m.error !== undefined] as const] : []))))
-  return history.flatMap(toolCalls).filter((c) => failed.has(c.id)).map((c) => ({ ...c, failed: failed.get(c.id) }))
+  const results = new Map(history.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[m.toolCallId, m] as const] : []))))
+  return history.flatMap(toolCalls).flatMap((c) => {
+    const result = results.get(c.id)
+    return result ? [{ ...c, failed: result.error !== undefined, metadata: result.metadata as Record<string, unknown> | undefined }] : []
+  })
 }
 
-/** The draft as the history left it: every answered call that changed it, applied again in order. */
-export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number): { state: DraftState; usage: Usage } {
-  const usage: Usage = { renders: new Map(), frames: 0, sheets: 0 }
-  let state: DraftState = { plan: null, slides: [], slideStatus: [] }
+/** The summary of the last finish or done call that worked, or null. */
+export const finishedWith = (history: StoredMessage[]) =>
+  answered(history)
+    .filter((c) => !c.failed && (c.name === 'finish' || c.name === 'done'))
+    .map((c) => (c.input as { summary?: unknown }).summary)
+    .filter((summary): summary is string => typeof summary === 'string')
+    .at(-1) ?? null
+
+/** A slide thread's brief, from its first message. */
+export const briefOf = (history: StoredMessage[]) => history[0]?.content.find((m) => m.metadata?.brief)?.metadata?.brief as SlideBrief | undefined
+
+/** Where a role's draft starts: empty for the lead; for a slide designer, the outline and its slide as it was handed over. */
+function seed(history: StoredMessage[], role: Role): DraftState {
+  const brief = role.kind === 'slide' ? briefOf(history) : undefined
+  if (!brief || role.kind !== 'slide') return { plan: null, slides: [], slideStatus: [] }
+  const slides = brief.plan.slides.map((_, i) => (i === role.index ? brief.slide : null))
+  return { plan: brief.plan, slides, slideStatus: slides.map(() => 'queued') }
+}
+
+/** The draft with the slide designers' slides in: each one that wrote a slide replaces it, and each slide takes its status. */
+export function withOutcomes(state: DraftState, outcomes: readonly SlideOutcome[]): DraftState {
+  const slides = [...state.slides]
+  const slideStatus = [...state.slideStatus]
+  for (const o of outcomes) {
+    if (o.slide) slides[o.index] = o.slide
+    slideStatus[o.index] = o.status
+  }
+  return { ...state, slides, slideStatus }
+}
+
+/**
+ * The draft as the history left it: every answered call that changed it, applied again in order. A design_slides or
+ * revise_slide answer brings in its slide designers' slides, so a later write by the lead wins over them.
+ */
+export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number, role: Role): { state: DraftState; usage: Usage } {
+  const usage: Usage = { renders: new Map(), frames: 0, sheets: 0, rounds: new Map() }
+  let state = seed(history, role)
   for (const call of answered(history)) {
-    const checked = checkCall(state, call, aspect, usage, durationMs)
+    const checked = checkCall(state, call, aspect, usage, durationMs, role)
     if ('state' in checked) state = checked.state
     if (call.failed) continue
     if (checked.kind === 'render') usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
     else if (checked.kind === 'sheet') usage.sheets++
     else if (checked.kind === 'frame') usage.frames++
+    else if (checked.kind === 'spawn') {
+      for (const s of checked.slides) usage.rounds.set(s.index, s.round)
+      state = withOutcomes(state, (call.metadata?.outcomes as SlideOutcome[] | undefined) ?? [])
+    }
   }
   return { state, usage }
 }
@@ -434,13 +597,13 @@ const BREAKPOINT = { metadata: { cache_control: { type: 'ephemeral' } } }
 const MISSING_IMAGE = '[This reference image is no longer available.]'
 
 /**
- * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
- * message, then the trimmed history with each image read back as `image(key)` gives it, or a line of text when it is
- * gone. Two cache breakpoints: after
- * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix. They are
- * Anthropic's `cache_control`, in the part metadata that other providers' adapters ignore.
+ * The request for the next turn: the role's system prompt and tools, the context and the conversation's first message
+ * (the creator's request, or a slide thread's handoff) as the first message, then the trimmed history with each image
+ * read back as `image(key)` gives it, or a line of text when it is gone. Two cache breakpoints: after the first
+ * message, which never changes, and at the end, so the next turn reads this one's whole prefix. They are Anthropic's
+ * `cache_control`, in the part metadata that other providers' adapters ignore.
  */
-export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string | undefined): DraftRequest {
+export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string | undefined, role: RoleConfig): DraftRequest {
   const [request, ...rest] = trimHistory(history).flatMap((r) => r.content)
   const parts = (content: StoredModelMessage['content']): ModelMessage['content'] =>
     Array.isArray(content)
@@ -456,5 +619,65 @@ export function draftRequest(threadId: string, context: ContentPart[], history: 
   }
   mark(messages[0])
   if (messages.length > 1) mark(messages[messages.length - 1])
-  return { threadId, systemPrompts: [SYSTEM_PROMPT], tools: TOOLS, messages }
+  return { threadId, systemPrompts: [role.system], tools: role.tools, messages }
+}
+
+/** A slide's layers as write_slide takes them, in px, so a slide designer reads a slide the way it writes one. */
+export function layersPx(slide: Slide, aspect: Aspect) {
+  const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
+  return slide.layers.flatMap((l) =>
+    l.type === 'html'
+      ? [{ name: l.name, role: l.role ?? null, left: Math.round(l.x * DESIGN_WIDTH), top: Math.round(l.y * height), width: Math.round(l.w * DESIGN_WIDTH), height: Math.round(l.h * DESIGN_WIDTH), html: l.html }]
+      : [],
+  )
+}
+
+/**
+ * What a slide designer starts from, found in the lead's history: the last style it read (its words and reference
+ * images, the same R2 keys) and the newest render of slide 0.
+ */
+export function handoffSources(history: StoredMessage[]) {
+  const calls = new Map(history.flatMap((r) => toolCalls(r).map((c) => [c.id, c] as const)))
+  const results = history.flatMap((r) => r.content.filter((m) => m.role === 'tool' && m.toolCallId && m.error === undefined))
+  const style = results.filter((m) => calls.get(m.toolCallId ?? '')?.name === 'get_style').at(-1)
+  const anchor = results.filter((m) => {
+    const call = calls.get(m.toolCallId ?? '')
+    return call?.name === 'render_slide' && (call.input as { index?: unknown }).index === 0
+  })
+  const image = (m: StoredModelMessage | undefined) => (Array.isArray(m?.content) ? m.content.find((p): p is StoredImage => p.type === 'image') : undefined)
+  return { style: Array.isArray(style?.content) ? style.content : null, anchorRender: image(anchor.at(-1)) ?? null }
+}
+
+/**
+ * A slide thread's first message, two of Glendy's notes to the model. The first is the same for every slide of one
+ * handoff (the style, the outline and look, slide 0's layers and render), so with the context before it the slide
+ * designers share one cached prefix; its end is a cache breakpoint. The second is this slide's brief, and carries the
+ * outline and the slide as it stood for the replay.
+ */
+export function slideBrief(input: {
+  plan: DraftPlan
+  aspect: Aspect
+  index: number
+  style: (TextPart | StoredImage)[] | null
+  anchor: Slide
+  anchorRender: StoredImage | null
+  current: Slide | null
+  feedback: string | null
+}): StoredModelMessage[] {
+  const { plan, aspect, index, style, anchor, anchorRender, current, feedback } = input
+  const shared: (TextPart | StoredImage)[] = [
+    ...(style ?? [{ type: 'text', content: 'The creator named no style: follow the look below.' }]),
+    { type: 'text', content: `The carousel's outline, and the look every slide follows:\n${JSON.stringify(plan)}` },
+    { type: 'text', content: `Slide 0, which Glendy designed and every slide matches, as its layers:\n${JSON.stringify(layersPx(anchor, aspect))}` },
+    ...(anchorRender ? [{ type: 'text', content: 'Slide 0 as it renders:' } as const, anchorRender] : []),
+  ]
+  const brief = [
+    `You are designing slide ${index} (slides count from 0; it is number ${index + 1} of ${plan.slides.length}): ${JSON.stringify(plan.slides[index])}`,
+    ...(current ? [`It is written already, as these layers:\n${JSON.stringify(layersPx(current, aspect))}`] : []),
+    ...(feedback ? [`Glendy's feedback: ${feedback}`] : []),
+  ].join('\n\n')
+  return [
+    { role: 'user', content: shared, metadata: { note: true } },
+    { role: 'user', content: [{ type: 'text', content: brief }], metadata: { note: true, brief: { plan, slide: current } satisfies SlideBrief } },
+  ]
 }

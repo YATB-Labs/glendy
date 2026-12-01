@@ -2,15 +2,18 @@
 // model call spends money. Anthropic Messages plays Glendy's draft loop as a fixed script of tool calls, one per turn,
 // told apart by how many answers the conversation already holds: when the request names a style ("in my style, X."),
 // list_styles and then get_style for the listed style titled X; then the outline, slide 0 with markup the sanitizer
-// trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, a render of the whole carousel, then finish. It answers with the transcript's lines, and
+// trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, a render of the whole carousel, then finish. A
+// parallel lead (its tools include design_slides) fixes slide 0 alone, hands slides 1 and 2 to slide designers, renders
+// the whole carousel, sends slide 2 back with feedback, then finishes. A slide designer (its tools include done) writes
+// the slide its brief names, renders it, then calls done. It answers with the transcript's lines, and
 // reports cache reads the way the API would: a request whose prefix up to a block matches an earlier request's cache
 // breakpoint reads that much. OpenAI image edits (Remove captions) answer the input photo with the fixture video's
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
 // POST /__fake/edit-delay?ms=N holds each image edit N ms so the slide panel's working state can be seen and cancelled,
-// and POST /__fake/slide-delay?ms=N holds each turn that writes a slide N ms so the draft's loading screen can be seen
-// mid-build. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
+// and POST /__fake/slide-delay?ms=N holds each turn that writes a slide, and each turn of a slide designer, N ms so the
+// draft's loading screen can be seen mid-build. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -27,6 +30,8 @@ export type FakeAiRequest =
       model: string
       /** 1 for the first turn of a conversation. */
       turn: number
+      /** The slide a slide designer's request is for, null for the lead's. */
+      slide: number | null
       /** The tools the fake called in its answer. */
       called: string[]
       /** Every tool has a strict schema. */
@@ -57,6 +62,53 @@ const headline = (words: string, top: number) => ({
   height: 300,
   html: `<p style="margin:0;font-family:'Anton';font-size:84px;line-height:1.05;color:#fff">${words}</p>`,
 })
+
+const slideOne = (height: number, words: string) => [
+  background(height, '#548cff'),
+  headline(words, 120),
+  {
+    name: 'Badge',
+    role: null,
+    left: 72,
+    top: height - 220,
+    width: 120,
+    height: 120,
+    html: '<svg viewBox="0 0 120 120" width="100%" height="100%"><defs><linearGradient id="badge"><stop offset="0" stop-color="#0f172a"></stop><stop offset="1" stop-color="#3157d0"></stop></linearGradient></defs><circle cx="60" cy="60" r="60" fill="url(#badge)"></circle><text x="60" y="78" text-anchor="middle" font-family="Inter" font-size="52" font-weight="800" fill="#fff">2</text></svg>',
+  },
+]
+const slideTwo = (height: number, words: string) => [background(height), headline(words, 700), { name: 'Person', role: 'person', left: 300, top: 120, width: 480, height: 520, html: PERSON }]
+const fixedHook = (height: number, words: string) => [background(height), headline(words, height - 420), { name: 'Person', role: 'person', left: 540, top: 80, width: 480, height: 560, html: PERSON }]
+
+/** A slide designer's turn `turn` on slide `index`, the same slides the serial script writes. */
+export function fakeSlideTurn(turn: number, index: number, lines: Line[], height: number, revising: boolean): { say: string | null; calls: Call[] } {
+  const words = lines[index]?.text ?? `Slide ${index + 1}`
+  switch (turn) {
+    case 1:
+      return { say: revising ? 'Making the quote bigger.' : null, calls: [{ name: 'write_slide', input: { index, note: revising ? 'bigger quote' : null, layers: index === 1 ? slideOne(height, words) : slideTwo(height, words) } }] }
+    case 2:
+      return { say: null, calls: [{ name: 'render_slide', input: { index } }] }
+    default:
+      return { say: null, calls: [{ name: 'done', input: { summary: `Slide ${index + 1} matches slide 1's type and margins.` } }] }
+  }
+}
+
+/** A parallel lead's turn `turn`: the serial script up to the fix of slide 0, then the handoffs. */
+export function fakeLeadTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
+  switch (turn) {
+    case 4:
+      return { say: 'The headline ran long. Fixing it.', calls: [{ name: 'write_slide', input: { index: 0, note: 'headline overflowed', layers: fixedHook(height, lines[0]?.text ?? 'Slide 1') } }] }
+    case 5:
+      return { say: 'Handing the other slides to the designers.', calls: [{ name: 'design_slides', input: { indices: [1, 2] } }] }
+    case 6:
+      return { say: 'Checking the slides side by side.', calls: [{ name: 'render_carousel', input: {} }] }
+    case 7:
+      return { say: null, calls: [{ name: 'revise_slide', input: { index: 2, feedback: 'Make the quote bigger.' } }] }
+    case 8:
+      return fakeTurn(7, lines, height)
+    default:
+      return fakeTurn(turn, lines, height)
+  }
+}
 
 /** Glendy's turn `turn` of the script: what it says, and the tools it calls. */
 export function fakeTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
@@ -113,31 +165,12 @@ export function fakeTurn(turn: number, lines: Line[], height: number): { say: st
       return {
         say: 'The headline ran long. Fixing it, then slide 2.',
         calls: [
-          { name: 'write_slide', input: { index: 0, note: 'headline overflowed', layers: [background(height), headline(line(0), height - 420), { name: 'Person', role: 'person', left: 540, top: 80, width: 480, height: 560, html: PERSON }] } },
-          {
-            name: 'write_slide',
-            input: {
-              index: 1,
-              note: null,
-              layers: [
-                background(height, '#548cff'),
-                headline(line(1), 120),
-                {
-                  name: 'Badge',
-                  role: null,
-                  left: 72,
-                  top: height - 220,
-                  width: 120,
-                  height: 120,
-                  html: '<svg viewBox="0 0 120 120" width="100%" height="100%"><defs><linearGradient id="badge"><stop offset="0" stop-color="#0f172a"></stop><stop offset="1" stop-color="#3157d0"></stop></linearGradient></defs><circle cx="60" cy="60" r="60" fill="url(#badge)"></circle><text x="60" y="78" text-anchor="middle" font-family="Inter" font-size="52" font-weight="800" fill="#fff">2</text></svg>',
-                },
-              ],
-            },
-          },
+          { name: 'write_slide', input: { index: 0, note: 'headline overflowed', layers: fixedHook(height, line(0)) } },
+          { name: 'write_slide', input: { index: 1, note: null, layers: slideOne(height, line(1)) } },
         ],
       }
     case 5:
-      return { say: null, calls: [{ name: 'write_slide', input: { index: 2, note: null, layers: [background(height), headline(line(2), 700), { name: 'Person', role: 'person', left: 300, top: 120, width: 480, height: 520, html: PERSON }] } }] }
+      return { say: null, calls: [{ name: 'write_slide', input: { index: 2, note: null, layers: slideTwo(height, line(2)) } }] }
     case 6:
       return { say: 'Checking the slides side by side.', calls: [{ name: 'render_carousel', input: {} }] }
     default:
@@ -145,15 +178,16 @@ export function fakeTurn(turn: number, lines: Line[], height: number): { say: st
   }
 }
 
-/** The script with the style steps first when the request names a style: list_styles, then get_style for the listed style of that title. */
-function scriptedTurn(turn: number, lines: Line[], height: number, styleTitle: string | null, listed: string | null): { say: string | null; calls: Call[] } {
-  if (!styleTitle) return fakeTurn(turn, lines, height)
+/** The lead's script with the style steps first when the request names a style: list_styles, then get_style for the listed style of that title. */
+function scriptedTurn(turn: number, lines: Line[], height: number, styleTitle: string | null, listed: string | null, parallel: boolean): { say: string | null; calls: Call[] } {
+  const script = parallel ? fakeLeadTurn : fakeTurn
+  if (!styleTitle) return script(turn, lines, height)
   if (turn === 1) return { say: `Looking for your style, ${styleTitle}.`, calls: [{ name: 'list_styles', input: {} }] }
   if (turn === 2) {
     const styles = JSON.parse(listed?.split('\n')[1] ?? '[]') as { id: string; title: string }[]
     return { say: null, calls: [{ name: 'get_style', input: { styleId: styles.find((s) => s.title === styleTitle)?.id ?? 'missing' } }] }
   }
-  return fakeTurn(turn - 2, lines, height)
+  return script(turn - 2, lines, height)
 }
 
 const strip = (value: unknown): unknown =>
@@ -228,7 +262,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
-        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; tools?: { strict?: boolean }[]; system?: unknown; messages: Message[] }
+        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; tools?: { name?: string; strict?: boolean }[]; system?: unknown; messages: Message[] }
         const first = body.messages[0]?.content
         const context: Block[] = typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])
         const info = context.find((b) => b.type === 'text' && b.text?.startsWith('The video is '))?.text ?? ''
@@ -239,9 +273,11 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const results = body.messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result')))
         const resultImages = results.reduce((n, r) => n + (r.content ?? []).filter((c) => c.type === 'image').length, 0)
         const listed = results.flatMap((r) => r.content ?? []).find((c) => c.text?.startsWith("The creator's styles"))?.text ?? null
-        const read = results.find((r) => r.content?.[0]?.text?.startsWith('The style "'))
-        const style = read?.content?.[0].text ?? null
-        const styleImages = (read?.content ?? []).filter((c) => c.type === 'image').length
+        // The lead reads the style in get_style's answer; a slide designer, in its handoff, before the outline.
+        const handoff = context.findIndex((b) => b.text?.startsWith('The style "'))
+        const read = results.find((r) => r.content?.[0]?.text?.startsWith('The style "'))?.content ?? (handoff >= 0 ? context.slice(handoff, context.findIndex((b) => b.text?.startsWith("The carousel's outline"))) : [])
+        const style = read[0]?.text ?? null
+        const styleImages = read.filter((c) => c.type === 'image').length
 
         // The longest prefix an earlier request cached, then this request's breakpoints for the next one.
         const parts = pieces(body)
@@ -257,11 +293,17 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         parts.forEach((p, i) => p.breakpoint && cached.add(hashes[i]))
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
-        const { say, calls } = scriptedTurn(turn, lines, height, styleTitle, listed)
+        const toolNames = new Set((body.tools ?? []).map((t) => t.name))
+        // A slide designer's brief opens its second message.
+        const brief = body.messages.flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.flatMap((b) => (b.type === 'text' && b.text ? [b.text] : [])))).find((t) => t.startsWith('You are designing slide '))
+        const slide = toolNames.has('done') && brief ? Number(brief.match(/^You are designing slide (\d+)/)?.[1]) : null
+        const { say, calls } =
+          slide === null ? scriptedTurn(turn, lines, height, styleTitle, listed, toolNames.has('design_slides')) : fakeSlideTurn(turn, slide, lines, height, brief?.includes("Glendy's feedback") ?? false)
         requests.push({
           provider: 'anthropic',
           model: body.model,
           turn,
+          slide,
           called: calls.map((c) => c.name),
           strict: Boolean(body.tools?.length) && (body.tools ?? []).every((t) => t.strict === true),
           style,
@@ -270,7 +312,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           cacheRead,
           maxTokens: body.max_tokens,
         })
-        if (calls.some((c) => c.name === 'write_slide')) await new Promise((resolve) => setTimeout(resolve, slideDelayMs))
+        if (slide !== null || calls.some((c) => c.name === 'write_slide')) await new Promise((resolve) => setTimeout(resolve, slideDelayMs))
         const id = `msg_fake_${requests.length}`
         const stop = stopNext ?? 'tool_use'
         stopNext = null

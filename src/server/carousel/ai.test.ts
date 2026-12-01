@@ -5,7 +5,7 @@ import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
 import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
 import type { StoredMessage } from './conversations'
 import { carouselRequest } from '#/lib/carousel'
-import { contextParts, draftRequest, SYSTEM_PROMPT } from './draft-agent'
+import { contextParts, draftRequest, roleConfig, SYSTEM_PROMPT } from './draft-agent'
 
 let fake: string
 let server: Server
@@ -25,7 +25,7 @@ const segments = [0, 1, 2, 3].map((i) => ({ startMs: i * 2000, endMs: i * 2000 +
 const video = { segments, sheets: [sheet], durationMs: 8000 }
 
 const context = contextParts(video, '4:5')
-const request = (history: StoredMessage[]) => draftRequest('draft-c1', context, history, () => '')
+const request = (history: StoredMessage[]) => draftRequest('draft-c1', context, history, () => '', roleConfig({ kind: 'lead', parallel: false }))
 const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] }
 
 type Body = { model: string; max_tokens: number; stream: boolean; system: unknown; tools: { strict?: boolean; input_schema: object }[]; messages: { content: unknown }[] }

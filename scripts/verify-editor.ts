@@ -38,12 +38,20 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
   const messages = d1Rows(
-    `select m.seq, m.role, m.content, c.title from carousel_message m join carousel_conversation c on c.id = m.conversation_id where c.carousel_id = '${carouselId}' order by m.seq`,
+    `select m.seq, m.role, m.content, c.title from carousel_message m join carousel_conversation c on c.id = m.conversation_id where c.carousel_id = '${carouselId}' and c.parent_id is null order by m.seq`,
   )
   expectEqual(
-    'the run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then nine turns of answers and tool results',
+    'the lead\'s run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then ten turns of answers and tool results',
     `${messages[0]?.title} ${messages.map((m) => `${m.seq}${String(m.role)[0]}`).join(' ')}`,
-    `Convert to carousel ${Array.from({ length: 19 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
+    `Convert to carousel ${Array.from({ length: 21 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
+  )
+  const threads = d1Rows(
+    `select c.title, c.parent_id as parentId, c.slide_index as slideIndex, (select group_concat(s, ' ') from (select m.seq || substr(m.role, 1, 1) as s from carousel_message m where m.conversation_id = c.id order by m.seq)) as seqs from carousel_conversation c where c.carousel_id = '${carouselId}' and c.parent_id is not null order by c.created_at, c.id`,
+  )
+  expectEqual(
+    'the lead handed slides 2 and 3 to slide designers and sent slide 3 back once: three threads under its conversation, each the handoff, then a write, a render and done',
+    threads.map((t) => `${t.title}@${t.slideIndex}${t.parentId === `draft-${carouselId}` ? '' : ' (orphan)'}: ${t.seqs}`).join(' | '),
+    ['Slide 2@1', 'Slide 3@2', 'Slide 3, round 2@2'].map((t) => `${t}: 0u 1a 2u 3a 4u 5a 6u`).join(' | '),
   )
   expectEqual(
     'Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key',
@@ -56,18 +64,25 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     true,
   )
   const renders = r2Keys(`brands/${brandId}/carousels/${carouselId}/drafts/1/`).map((key) => ({ key, size: ((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(key))) }))
-  const render = renders.find((r) => r.size === '1080x1350')
+  const slideRenders = renders.filter((r) => r.size === '1080x1350')
   const sheet = renders.find((r) => r.size !== '1080x1350')
   expectEqual(
-    'render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation',
-    `${renders.length} ${render?.size} ${sheet?.size} ${String(messages[10]?.content).includes(String(render?.key))} ${String(messages[16]?.content).includes(String(sheet?.key))}`,
-    '2 1080x1350 996x459 true true',
+    'render_slide drew slide 1 for the lead and each designer its slide, and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation',
+    `${slideRenders.length} ${sheet?.size} ${slideRenders.some((r) => String(messages[10]?.content).includes(r.key))} ${String(messages[16]?.content).includes(String(sheet?.key))}`,
+    '4 996x459 true true',
   )
-  const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : [])).slice(-9)
+  const requests = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : []))
+  const turns = requests.filter((r) => r.slide === null).slice(-10)
   expectEqual(
-    "each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
+    "each lead turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
     turns.map((t) => `${t.turn}:${t.strict}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
-    '1:true:0:false 2:true:0:true 3:true:1:true 4:true:1:true 5:true:1:true 6:true:2:true 7:true:2:true 8:true:2:true 9:true:3:true',
+    '1:true:0:false 2:true:0:true 3:true:1:true 4:true:1:true 5:true:1:true 6:true:2:true 7:true:2:true 8:true:2:true 9:true:3:true 10:true:3:true',
+  )
+  const designers = requests.filter((r) => r.slide !== null && r.turn === 1)
+  expectEqual(
+    "each slide designer's first turn sends strict tools and the style's words and reference in its handoff, and the designers after the first read their shared handoff from the cache",
+    designers.map((t) => `${t.slide}:${t.strict}:${t.style?.includes('<style_instructions>') ?? false}:${t.styleImages}:${t.cacheRead > 0}`).join(' '),
+    '1:true:true:1:false 2:true:true:1:true 2:true:true:1:true',
   )
 
   await canvas.waitFor()
@@ -78,18 +93,20 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place with the conversation that wrote the draft, the style it read, its look at the whole carousel, its summary, and the slides with a person placeholder",
+    "Glendy's panel takes the nav's place with the conversation that wrote the draft, the style it read, its handoffs, its look at the whole carousel, its summary, and the slides with a person placeholder",
     [
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
       await glendy.getByText('Read your style: Verify voice').count(),
       await glendy.getByText('Fixed slide 1: headline overflowed').count(),
+      await glendy.getByText('Handed slides 2, 3 to the designers').count(),
+      await glendy.getByText('Sent slide 3 back: Make the quote bigger.').count(),
       await glendy.getByText('Looked at the whole carousel').count(),
       await glendy.getByText('Three slides: a hook with you on it').count(),
       await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
       await glendy.getByText('Slides 1 and 3 have a person placeholder for your photo.').count(),
       await page.getByRole('navigation', { name: 'App' }).isVisible(),
     ].join(' '),
-    '1 1 1 1 1 1 1 false',
+    '1 1 1 1 1 1 1 1 1 false',
   )
   await shots(page, 'editor')
   await glendy.getByRole('button', { name: 'Back to the app menu' }).click()
@@ -242,8 +259,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     '1 1 0',
   )
   await shots(page, 'editor-failed')
-  // Each turn that writes a slide takes 5 s, so the loading screen can be seen mid-build: after the turn that fixed
-  // slide 1 and designed slide 2, while the next one designs slide 3.
+  // Each turn that writes a slide, and each slide designer's turn, takes 5 s, so the loading screen can be seen
+  // mid-build: once slide 2's designer wrote it, while slide 3's, started 5 s later, is still writing.
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=5000`, { method: 'POST' })
   await page.getByRole('button', { name: 'Try again' }).click()
   const chip = page.locator('header [role=status]')
@@ -261,7 +278,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
       (await page.getByRole('complementary', { name: 'Layers' }).getByRole('listitem').allInnerTexts()).join('+'),
       await page.getByRole('button', { name: 'Export' }).isDisabled(),
     ].join(' | '),
-    'Designed slide 2 | 1 | 3 | 1 | 0 | Background+Headline+Badge | true',
+    'Handed slides 2, 3 to the designers | 1 | 3 | 1 | 0 | Background+Headline+Badge | true',
   )
   await shots(page, 'editor-generating')
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })

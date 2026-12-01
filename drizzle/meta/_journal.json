@@ -141,6 +141,13 @@
       "when": 1796153031752,
       "tag": "0019_agentic_style",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796159386488,
+      "tag": "0020_slide_threads",
+      "breakpoints": true
     }
   ]
 }

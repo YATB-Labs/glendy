@@ -54,8 +54,25 @@ export type CarouselProgress = {
   latest: number | null
 }
 
-/** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */
-export const DRAFT_TOOLS = ['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
+/**
+ * The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts): the lead's, its two that hand
+ * slides to slide designers in a parallel draft, and `done`, a slide designer's last call.
+ */
+export const DRAFT_TOOLS = [
+  'list_styles',
+  'get_style',
+  'set_outline',
+  'write_slide',
+  'render_slide',
+  'render_carousel',
+  'view_frame',
+  'delete_slide',
+  'move_slide',
+  'finish',
+  'design_slides',
+  'revise_slide',
+  'done',
+] as const
 export type DraftTool = (typeof DRAFT_TOOLS)[number]
 
 /**
@@ -75,8 +92,13 @@ export const MAX_REQUEST_CHARS = 2000
 /** What a creator asks Glendy for, naming one of their styles or none. Glendy finds a named style with its tools. */
 export const carouselRequest = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
 
-/** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
-export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }
+/**
+ * A carousel conversation as a client sees it (docs/design/carousel-editor.md, "Conversations"). A slide thread, a
+ * slide designer's run in a parallel draft, names its lead conversation and its slide; a lead has neither.
+ */
+export type ConversationView = { id: string; carouselId: string; title: string; parentId: string | null; slideIndex: number | null; createdAt: Date; updatedAt: Date }
+/** A lead conversation as listed: with its slide threads, oldest first. */
+export type ConversationListItem = ConversationView & { threads: ConversationView[] }
 /** What a message shows: words, or one of Glendy's steps, such as "Checked slide 2", with the slide it was on. */
 export type ConversationPart = { type: 'text'; text: string } | { type: 'activity'; tool: DraftTool; label: string; slideIndex: number | null }
 export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[] }

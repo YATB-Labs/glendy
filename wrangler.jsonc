@@ -38,7 +38,10 @@
 		// OpenAI keys and must be authenticated: Glendy sends the secret AI_GATEWAY_TOKEN. The var AI_GATEWAY_BASE_URL
 		// replaces the gateway's URL (.dev.vars points it at scripts/fake-ai.ts, so local dev needs no token).
 		"AI_GATEWAY_ID": "glendy",
-		"AI_GATEWAY_BASE_URL": ""
+		"AI_GATEWAY_BASE_URL": "",
+		// How the carousel draft is written (docs/design/carousel-editor.md, "Lead and slide designers"): "serial", one
+		// agent writes every slide, or "parallel", the lead writes slide 0 and slide designers write the rest at once.
+		"DRAFT_MODE": "serial"
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the
@@ -56,6 +59,7 @@
 		{ "name": "glendy-process", "binding": "PROCESS", "class_name": "PostWorkflow" },
 		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" },
 		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" },
+		{ "name": "glendy-slide", "binding": "SLIDE", "class_name": "SlideWorkflow" },
 		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" },
 		{ "name": "glendy-export", "binding": "EXPORT", "class_name": "ExportWorkflow" }
 	],
