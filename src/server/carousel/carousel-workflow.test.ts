@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
-import type { Draft, DraftInput } from './ai'
+import type { DesignLayer, DraftInput, Plan, SlideTask } from './ai'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -10,16 +10,34 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 // The model and the ffmpeg container are faked at the ai and media modules' boundaries.
-const fake = vi.hoisted(() => ({ draft: undefined as unknown as Draft, drafts: [] as DraftInput[], failDraft: false, cuts: [] as number[][], failCut: false }))
+const fake = vi.hoisted(() => ({
+  plan: undefined as unknown as Plan,
+  drafts: [] as DraftInput[],
+  failDraft: false,
+  // A slide's layers by index, or a schema failure where it is missing.
+  layers: [] as (DesignLayer[] | undefined)[],
+  tasks: [] as SlideTask[],
+  // What the progress showed when each slide's design started.
+  seen: [] as unknown[],
+  cuts: [] as number[][],
+  failCut: false,
+}))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is faked in media.ts')) }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   return {
     ...ai,
-    writeDraft: async (input: DraftInput) => {
+    planDraft: async (input: DraftInput) => {
       fake.drafts.push(input)
       if (fake.failDraft) throw new ai.AiFailure('script_failed', 'the model answered 21 slides')
-      return fake.draft
+      return fake.plan
+    },
+    designSlide: async (_input: DraftInput, task: SlideTask) => {
+      fake.tasks.push(task)
+      fake.seen.push(JSON.parse(String((harness.current.sqlite.prepare(`SELECT progress FROM carousel WHERE status = 'generating'`).get() as { progress: string }).progress)))
+      const layers = fake.layers[task.index]
+      if (!layers) throw new ai.AiFailure('script_failed', 'layers[0].html: expected string')
+      return layers
     },
   }
 })
@@ -80,19 +98,31 @@ async function drafted() {
   return { id, doc: result.doc }
 }
 
+const round = (n: number) => Math.round(n * 1e4) / 1e4
 const photoKeys = () => [...bucket.keys()].filter((k) => k.includes('/photos/'))
 
 beforeEach(() => {
   // At 30 fps, 1250 ms and 1240 ms are both in the frame that starts at 1233.3 ms; 99 s is past the 10 s video.
-  fake.draft = {
+  fake.plan = {
     title: 'Three things I learned',
+    look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000', '#ffffff'], notes: 'Bold.' },
     slides: [
-      { timeMs: 1250, texts: [{ text: 'Hook', x: -1, y: 0.1, size: 5 }] },
-      { timeMs: 1240, texts: [{ text: 'Same moment', x: 0.5, y: 0.7, size: 0.06 }] },
-      { timeMs: 99_000, texts: [] },
+      { beat: 'Hook', timeMs: 1250, needsPerson: true },
+      { beat: 'Same moment', timeMs: 1240, needsPerson: false },
+      { beat: 'The end', timeMs: 99_000, needsPerson: false },
     ],
   }
-  Object.assign(fake, { drafts: [], failDraft: false, cuts: [], failCut: false })
+  // Slide 1 covers the photo and shows another moment as a card, from a box partly off the slide; slide 2's answer
+  // breaks the schema; slide 3 is one headline.
+  fake.layers = [
+    [
+      { name: 'Background', left: 0, top: 0, width: 1080, height: 1350, html: '<div style="width:100%;height:100%;background:#000" onclick="x()"></div>' },
+      { name: 'Card', left: -100, top: 1300, width: 540, height: 400, html: '<img src="frame:7010" /><img src="https://evil.co/x.png" />' },
+    ],
+    undefined,
+    [{ name: 'Headline', left: 72, top: 900, width: 936, height: 200, html: '<p>The end</p>' }],
+  ]
+  Object.assign(fake, { drafts: [], failDraft: false, tasks: [], seen: [], cuts: [], failCut: false })
   runs.length = 0
   terminated.length = 0
   bucket.clear()
@@ -135,7 +165,7 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
     ])
   })
 
-  it('writes revision 1 from the transcript and sheets, with one photo per unique moment', async () => {
+  it('plans, cuts the base photos, designs each slide in order with live progress, and writes revision 1', async () => {
     const id = await generated()
     expect(rows(`SELECT status, attempt, revision FROM carousel`)).toEqual([{ status: 'generating', attempt: 1, revision: 0 }])
     expect(runs).toEqual([`${id}-1`])
@@ -149,24 +179,46 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
         style: null,
       },
     ])
-    expect(fake.cuts).toEqual([[1234, 9967]])
+    // The base photos in one cut, then slide 1's card. 7010 ms is in the frame that starts at 7000 ms.
+    expect(fake.cuts).toEqual([[1234, 9967], [7000]])
     const result = await getCarousel(dana, { carouselId: id })
     if (!result.ok || !result.doc) throw new Error('expected a draft')
-    expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-sonnet-5-5' })
+    expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-haiku-5-5', progress: null })
     const { doc } = result
     expect(doc).toMatchObject({ v: 1, title: 'Three things I learned', aspect: '4:5' })
     expect(doc.slides.map((s) => s.photo.timeMs)).toEqual([1234, 1234, 9967])
     expect(doc.slides[0].photo.photoId).toBe(doc.slides[1].photo.photoId)
     expect(doc.slides[0].photo.crop).toEqual({ zoom: 1, cx: 0.5, cy: 0.5 })
-    expect(doc.slides[0].layers).toEqual([expect.objectContaining({ type: 'text', text: 'Hook', x: 0, y: 0.1, w: 0.84, size: 0.2, color: '#ffffff', outline: '#000000' })])
-    expect(doc.slides[1].layers).toEqual([expect.objectContaining({ x: 0.5, w: 0.5 })])
+    const card = rows(`SELECT id FROM carousel_photo WHERE time_ms = 7000`)[0] as { id: string }
+    expect(doc.slides[0].layers).toEqual([
+      { id: expect.any(String), type: 'html', name: 'Background', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, html: '<div style="width:100%;height:100%;background:#000"></div>' },
+      // Kept inside the slide at its size: 540 × 400 px at the bottom-left corner of a 1080 × 1350 slide.
+      { id: expect.any(String), type: 'html', name: 'Card', x: 0, y: round(950 / 1350), w: 0.5, h: round(400 / 1080), rotation: 0, opacity: 1, html: `<img src="photo:${card.id}" />` },
+    ])
+    expect(doc.slides[1].layers).toEqual([expect.objectContaining({ type: 'text', text: 'Same moment' })])
+    expect(doc.slides[2].layers).toEqual([expect.objectContaining({ type: 'html', name: 'Headline', x: round(72 / 1080), y: round(900 / 1350) })])
+
+    expect(fake.tasks.map((t) => [t.index, t.aspect, t.previous?.map((l) => l.name)])).toEqual([
+      [0, '4:5', undefined],
+      [1, '4:5', ['Background', 'Card']],
+      // Slide 2 fell back to plain, so slide 3 matches slide 1.
+      [2, '4:5', ['Background', 'Card']],
+    ])
+    const beats = [
+      { text: 'Hook', timeMs: 1234, needsPerson: true },
+      { text: 'Same moment', timeMs: 1234, needsPerson: false },
+      { text: 'The end', timeMs: 9967, needsPerson: false },
+    ]
+    const facts = { durationMs: 10_000, words: 4, styleTitle: null, references: 0 }
+    expect(fake.seen).toEqual([
+      { phase: 'building', facts, plan: { title: 'Three things I learned', beats }, slides: [] },
+      { phase: 'building', facts, plan: { title: 'Three things I learned', beats }, slides: [doc.slides[0]] },
+      { phase: 'building', facts, plan: { title: 'Three things I learned', beats }, slides: [doc.slides[0], doc.slides[1]] },
+    ])
     expect(rows(`SELECT origin, time_ms, brand_id FROM carousel_photo ORDER BY time_ms`)).toEqual([
       { origin: 'frame', time_ms: 1234, brand_id: 'b1' },
+      { origin: 'frame', time_ms: 7000, brand_id: 'b1' },
       { origin: 'frame', time_ms: 9967, brand_id: 'b1' },
-    ])
-    expect(photoKeys()).toEqual([
-      `brands/b1/conversions/vc1/photos/${doc.slides[0].photo.photoId}.jpg`,
-      `brands/b1/conversions/vc1/photos/${doc.slides[2].photo.photoId}.jpg`,
     ])
     expect(rows(`SELECT revision, actor_via FROM carousel_revision`)).toEqual([{ revision: 1, actor_via: 'system' }])
   })
@@ -174,9 +226,10 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
   it('reuses the stored frames for another version instead of cutting them again', async () => {
     const first = await drafted()
     const second = await drafted()
-    expect(fake.cuts).toHaveLength(1)
+    // The first draft cut the base photos and a card; the second cuts nothing.
+    expect(fake.cuts).toHaveLength(2)
     expect(second.doc.slides.map((s) => s.photo.photoId)).toEqual(first.doc.slides.map((s) => s.photo.photoId))
-    expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 2 }])
+    expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 3 }])
   })
 
   it('ends script_failed when the model answer fails, without cutting a frame', async () => {
@@ -243,7 +296,7 @@ describe('captureFrame', () => {
     expect(result).toMatchObject({ ok: true, photoId: doc.slides[2].photo.photoId, revision: 2 })
     if (!result.ok) throw new Error(result.error)
     expect(result.doc.slides[0].photo).toEqual({ photoId: doc.slides[2].photo.photoId, timeMs: 9967, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
-    expect(fake.cuts).toHaveLength(1)
+    expect(fake.cuts).toHaveLength(2)
     expect(rows(`SELECT revision, actor_via, json_array_length(ops) AS ops FROM carousel_revision ORDER BY revision`)).toEqual([
       { revision: 1, actor_via: 'system', ops: 0 },
       { revision: 2, actor_via: 'web', ops: 1 },
@@ -254,7 +307,7 @@ describe('captureFrame', () => {
     const { id, doc } = await drafted()
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 5000 })
     if (!result.ok) throw new Error(result.error)
-    expect(fake.cuts).toEqual([[1234, 9967], [5000]])
+    expect(fake.cuts).toEqual([[1234, 9967], [7000], [5000]])
     expect(result.doc.slides[1].photo.timeMs).toBe(5000)
     expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: result.photoId })).toEqual({
       ok: true,

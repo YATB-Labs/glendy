@@ -42,18 +42,19 @@ function safeAttributes(attribs: Record<string, string>) {
 }
 
 /**
- * The markup with only what an html layer may hold. `frames` also keeps `<img src="frame:MS">`, the generator's
- * placeholder for a video frame it has yet to cut; stored markup names photos only. Idempotent.
+ * The markup with only what an html layer may hold, where an img shows a photo by id. With `frames`, an img is instead
+ * `<img src="frame:MS">`, a model's placeholder for a video frame it has yet to cut, and a photo id it made up is
+ * dropped. Idempotent.
  */
 export function sanitizeHtml(html: string, { frames = false } = {}) {
   return sanitize(html, {
     allowedTags: TAGS,
     allowedAttributes: { '*': ['style'], img: ['style', 'src', 'alt'], ...Object.fromEntries(SVG_TAGS.map((t) => [t, ['style', ...SVG_ATTRIBUTES]])) },
     allowedSchemes: [],
-    allowedSchemesByTag: { img: frames ? ['photo', 'frame'] : ['photo'] },
+    allowedSchemesByTag: { img: [frames ? 'frame' : 'photo'] },
     allowProtocolRelative: false,
     nonTextTags: ['script', 'style', 'textarea', 'option', 'noscript', 'title', 'template', 'iframe', 'object', 'select'],
     transformTags: { '*': (tagName, attribs) => ({ tagName: SVG_CASE[tagName] ?? tagName, attribs: safeAttributes(attribs) }) },
-    exclusiveFilter: ({ tag, attribs }) => tag === 'img' && !(PHOTO_SRC.test(attribs.src ?? '') || (frames && FRAME_SRC.test(attribs.src ?? ''))),
+    exclusiveFilter: ({ tag, attribs }) => tag === 'img' && !(frames ? FRAME_SRC : PHOTO_SRC).test(attribs.src ?? ''),
   })
 }

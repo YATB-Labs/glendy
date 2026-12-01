@@ -1,6 +1,7 @@
 // A stand-in for Cloudflare AI Gateway and the two models behind it, for local development and verify:flow, so no
-// model call spends money. Anthropic Messages (the carousel draft) answers a deterministic structured draft built from
-// the transcript in the request. OpenAI image edits (Remove captions) answer the input photo with the fixture video's burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
+// model call spends money. Anthropic Messages answers the carousel draft's two kinds of call by their schema: a plan
+// built from the transcript in the request, and a slide as simple html layers. It answers slide 1 with layers that
+// break the schema, so every draft also shows the plain slide Glendy falls back to, with a text layer to edit. OpenAI image edits (Remove captions) answer the input photo with the fixture video's burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers image edits: POST /__fake/fail-next-edit makes the next one fail the way a model refusal does, and
 // POST /__fake/edit-delay?ms=N holds each answer N ms so the slide panel's working state can be seen and cancelled.
@@ -15,31 +16,48 @@ const origin = `http://localhost:${FAKE_AI_PORT}`
 
 export type FakeAiRequest =
   /** `style` is the style text part; `styleImages` counts the images after it, the style's references. */
-  | { provider: 'anthropic'; model: string; prompt: string; images: number; structured: boolean; style: string | null; styleImages: number }
+  | { provider: 'anthropic'; model: string; prompt: string; images: number; structured: boolean; style: string | null; styleImages: number; maxTokens: number }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
 
 type Line = { startMs: number; endMs: number; text: string }
 type Block = { type: string; text?: string }
 
-/** One slide per three transcript lines, at the first line's start; a video without speech gets three slides. */
-export function fakeDraft(lines: Line[], durationMs: number) {
+/** One slide per three transcript lines, at the first line's start, and at least three; the second needs a person. */
+export function fakePlan(lines: Line[], durationMs: number) {
   const inside = (ms: number) => Math.max(0, Math.min(ms, durationMs - 1))
-  const moments = lines.length
-    ? Array.from({ length: Math.min(20, Math.ceil(lines.length / 3)) }, (_, i) => ({ timeMs: inside(lines[i * 3].startMs), words: lines[i * 3].text }))
-    : [0, 1, 2].map((i) => ({ timeMs: inside(Math.floor((durationMs * i) / 3)), words: '' }))
+  const beats = lines.length ? Array.from({ length: Math.min(20, Math.ceil(lines.length / 3)) }, (_, i) => ({ timeMs: inside(lines[i * 3].startMs), beat: lines[i * 3].text })) : []
+  while (beats.length < 3) beats.push({ timeMs: inside(Math.floor((durationMs * beats.length) / 3)), beat: `Slide ${beats.length + 1}` })
   return {
     title: lines[0]?.text.slice(0, 60) || 'Fake carousel',
-    slides: moments.map(({ timeMs, words }, i) => ({
-      timeMs,
-      texts:
-        i === 0
-          ? [
-              { text: words || 'Fake slide', x: 0.08, y: 0.12, size: 0.08 },
-              { text: 'Written by the fake AI', x: 0.08, y: 0.8, size: 0.05 },
-            ]
-          : [{ text: words || `Slide ${i + 1}`, x: 0.08, y: 0.7, size: 0.06 }],
-    })),
+    look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#0f172a', '#548cff', '#ffffff'], notes: 'Big type on a dark fade, a blue badge.' },
+    slides: beats.map((b, i) => ({ ...b, needsPerson: i === 1 })),
   }
+}
+
+/** A slide's layers: a fade, the beat in Anton, a numbered SVG badge, a card of another moment on slide 2, and a person slot where asked. */
+export function fakeSlide(task: string, durationMs: number) {
+  const [, n] = task.match(/Design slide (\d+) of/) ?? ['', '1']
+  if (n === '1') return { layers: [{ name: 'Broken', left: 0 }] }
+  const beat = task.match(/Its beat: "(.*)"\. Its base photo is the frame at (\d+) ms/)
+  const height = Number(task.match(/(\d+) px tall/)?.[1] ?? 1350)
+  const layers = [
+    { name: 'Fade', left: 0, top: 0, width: 1080, height, html: '<div style="width:100%;height:100%;background:linear-gradient(180deg, rgba(15,23,42,0) 30%, #0f172a 85%)"></div>' },
+    { name: 'Headline', left: 72, top: height - 420, width: 936, height: 300, html: `<p style="margin:0;font-family:'Anton';font-size:84px;line-height:1.05;color:#fff">${beat?.[1] ?? ''}</p>` },
+    {
+      name: 'Badge',
+      left: 72,
+      top: 72,
+      width: 120,
+      height: 120,
+      html: `<svg viewBox="0 0 120 120" width="100%" height="100%"><defs><linearGradient id="badge"><stop offset="0" stop-color="#548cff"></stop><stop offset="1" stop-color="#3157d0"></stop></linearGradient></defs><circle cx="60" cy="60" r="60" fill="url(#badge)"></circle><text x="60" y="78" text-anchor="middle" font-family="Inter" font-size="52" font-weight="800" fill="#fff">${n}</text></svg>`,
+    },
+  ]
+  if (n === '2') {
+    const other = Math.max(0, Math.min(Number(beat?.[2] ?? 0) + 1500, durationMs - 1))
+    layers.push({ name: 'Card', left: 600, top: 120, width: 400, height: 500, html: `<div style="width:100%;height:100%;border-radius:32px;overflow:hidden;border:6px solid #fff"><img src="frame:${other}" style="width:100%;height:100%;object-fit:cover" /></div>` })
+  }
+  if (task.includes('It needs a person.')) layers.push({ name: 'Person slot', left: 72, top: 240, width: 360, height: 360, html: '<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="38" r="17" fill="#ffffff"></circle></svg>' })
+  return { layers }
 }
 
 /** The input JPEG with a COM segment after SOI: still the same picture, but its bytes show the fake edited it. */
@@ -83,7 +101,12 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
-        const body = JSON.parse(await text(req)) as { model: string; messages: { content: string | Block[] }[]; output_config?: { format?: { type: string } } }
+        const body = JSON.parse(await text(req)) as {
+          model: string
+          max_tokens: number
+          messages: { content: string | Block[] }[]
+          output_config?: { format?: { type: string; schema?: { properties?: object } } }
+        }
         const content = body.messages.flatMap((m) => (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content))
         const texts = content.filter((b) => b.type === 'text').map((b) => b.text ?? '')
         const prompt = texts[0] ?? ''
@@ -94,8 +117,11 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const style = styleAt < 0 ? null : (content[styleAt].text ?? '')
         const styleImages = styleAt < 0 ? 0 : content.slice(styleAt).filter((b) => b.type === 'image').length
         const images = content.filter((b) => b.type === 'image').length
-        requests.push({ provider: 'anthropic', model: body.model, prompt, images, structured: body.output_config?.format?.type === 'json_schema', style, styleImages })
+        const format = body.output_config?.format
+        requests.push({ provider: 'anthropic', model: body.model, prompt, images, structured: format?.type === 'json_schema', style, styleImages, maxTokens: body.max_tokens })
         const lines: Line[] = transcript.startsWith('[') ? JSON.parse(transcript) : []
+        const task = texts.find((t) => t.startsWith('The carousel is ')) ?? ''
+        const answer = format?.schema?.properties && 'layers' in format.schema.properties ? fakeSlide(task, durationMs) : fakePlan(lines, durationMs)
         // TanStack AI asks for the draft as a streamed message whose text is the JSON.
         const id = `msg_fake_${requests.length}`
         const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
@@ -103,7 +129,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return void res.end(
           event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } }) +
             event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }) +
-            event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: JSON.stringify(fakeDraft(lines, durationMs)) } }) +
+            event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: JSON.stringify(answer) } }) +
             event('content_block_stop', { index: 0 }) +
             event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } }) +
             event('message_stop', {}),
