@@ -27,7 +27,7 @@ const {
   undoCarousel,
   writeDraft,
 } = await import('./carousels')
-const { styleInput } = await import('./analysis')
+const { styleReferences } = await import('./analysis')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -42,7 +42,7 @@ Object.assign(env, {
     create: async ({ id }: { id: string }) => void started.push(id),
   },
   MEDIA: {
-    get: async (key: string) => (sizes.has(key) ? { size: sizes.get(key), arrayBuffer: async () => new ArrayBuffer(sizes.get(key)!) } : null),
+    head: async (key: string) => (sizes.has(key) ? { size: sizes.get(key) } : null),
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     delete: async (keys: string[]) => keys.forEach((k) => bucket.delete(k)),
   },
@@ -106,10 +106,6 @@ beforeEach(async () => {
       ('ph_other0001', 'vc2', 'b2', 'frame', 1000, 'k4', 1080, 1920);
     INSERT INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, source, duration_ms)
       VALUES ('v1', 'p1', 'video', 0, 'k/video', 'video/mp4', 9, 'apify', 48000);
-    INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES
-      ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.'), ('s2', 'b2', 'u2', 'Eve style', '');
-    INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
-      VALUES ('i1', 's1', 0, 'brands/b1/styles/s1/i1', 'a.png', 'image/png', 9, 1080, 1350);
     INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', 1000);
   `)
   expect(await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })).toBe(true)
@@ -135,7 +131,7 @@ describe('progress', () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
     const progress = () => getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
     const plan = { title: 'Week', look: { displayFont: 'Anton', bodyFont: 'Inter', colors: ['#000000'], notes: 'Bold.' }, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'Two', needsPerson: false }] }
-    const facts = { durationMs: 48000, words: 120, styleTitle: null, references: 0 }
+    const facts = { durationMs: 48000, words: 120 }
     const [first, second] = draft.slides
     await saveProgress('c2', 2, { phase: 'designing', aspect: '4:5', facts, plan, slides: [first, null], working: 0 })
     await saveProgress('c2', 1, { phase: 'designing', aspect: '4:5', facts, plan, slides: [first, second], working: 1 })
@@ -145,60 +141,50 @@ describe('progress', () => {
   })
 })
 
-describe('generateCarousel with a style', () => {
-  const snapshot = { id: 's1', title: 'Cozy explainer', instructions: 'Short sentences.', references: [{ key: 'brands/b1/styles/s1/i1', contentType: 'image/png' }] }
-  const styleOf = (id: string) => JSON.parse((rows(`SELECT style FROM carousel WHERE id = '${id}'`)[0] as { style: string }).style)
+describe("generateCarousel's message", () => {
+  const request = (id: string) => JSON.parse(String((rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 0`)[0] as { content: string }).content))[0].content[0].content
+  const generate = async (message?: string) => {
+    const result = await generateCarousel(dana, { conversionId: 'vc1', ...(message && { message }) })
+    if (!result.ok) throw new Error(result.error)
+    return result.carousel.id
+  }
 
-  it("freezes the style at insert, hands it to the run, and keeps it through edits, deletes and retries", async () => {
-    const requestId = crypto.randomUUID()
-    expect(await generateCarousel(dana, { conversionId: 'vc1', requestId, styleId: 's1' })).toMatchObject({ ok: true, carousel: { id: requestId, status: 'generating' } })
-    expect(started).toEqual([`${requestId}-1`])
-    expect(styleOf(requestId)).toEqual(snapshot)
-    expect(await carouselForRun(requestId, 1)).toMatchObject({ style: snapshot, durationMs: 48000 })
-
-    harness.current.sqlite.exec(`UPDATE carousel_style SET title = 'Renamed' WHERE id = 's1'`)
-    await failCarousel(requestId, 1, 'script_failed', null)
-    await generateCarousel(dana, { carouselId: requestId })
-    harness.current.sqlite.exec(`DELETE FROM carousel_style WHERE id = 's1'`)
-    expect(styleOf(requestId)).toEqual(snapshot)
-    expect(await carouselForRun(requestId, 2)).toMatchObject({ style: snapshot })
+  it("opens the draft conversation with the creator's message, else the conversion's, else the default request", async () => {
+    const asked = await generate('Turn this video into an Instagram carousel in my style, Cozy explainer.')
+    expect(request(asked)).toBe('Turn this video into an Instagram carousel in my style, Cozy explainer.')
+    expect(started).toEqual([`${asked}-1`])
+    expect(await carouselForRun(asked, 1)).toEqual(expect.objectContaining({ brandId: 'b1', durationMs: 48000 }))
+    harness.current.sqlite.exec(`UPDATE video_conversion SET message = 'In my style, Bold.' WHERE id = 'vc1'`)
+    expect(request(await generate())).toBe('In my style, Bold.')
+    harness.current.sqlite.exec(`UPDATE video_conversion SET message = NULL WHERE id = 'vc1'`)
+    expect(request(await generate())).toBe('Turn this video into an Instagram carousel.')
   })
 
-  it("refuses another brand's style and a missing one, and makes no carousel", async () => {
-    expect(await generateCarousel(dana, { conversionId: 'vc1', styleId: 's2' })).toEqual({ ok: false, error: 'style_not_found' })
-    expect(await generateCarousel(dana, { conversionId: 'vc1', styleId: 'nope' })).toEqual({ ok: false, error: 'style_not_found' })
-    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
-  })
-
-  it('stores no style without one', async () => {
-    const requestId = crypto.randomUUID()
-    await generateCarousel(dana, { conversionId: 'vc1', requestId, styleId: null })
-    expect(rows(`SELECT style FROM carousel WHERE id = '${requestId}'`)).toEqual([{ style: null }])
-    expect(await carouselForRun(requestId, 1)).toMatchObject({ style: null })
+  it('keeps the message through a retry', async () => {
+    const id = await generate('Make it punchy.')
+    await failCarousel(id, 1, 'script_failed', null)
+    expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { attempt: 2 } })
+    expect(request(id)).toBe('Make it punchy.')
+    expect(rows(`SELECT count(*) AS n FROM carousel_conversation WHERE carousel_id = '${id}'`)).toEqual([{ n: 1 }])
   })
 })
 
-describe('styleInput', () => {
+describe('styleReferences', () => {
   const MB = 1024 * 1024
   const ref = (key: string) => ({ key, contentType: 'image/jpeg' })
+  const style = (keys: string[]) => ({ id: 's', title: 'T', instructions: '', references: keys.map(ref) })
 
-  it('loads references in order, skipping what is gone from R2 or too big for one image', async () => {
+  it('keeps references in order, skipping what is gone from R2 or too big for one image', async () => {
     sizes.set('a', 1000)
     sizes.set('big', 4 * MB)
     sizes.set('c', 2000)
-    const input = await styleInput({ id: 's', title: 'T', instructions: 'I', references: [ref('a'), ref('gone'), ref('big'), ref('c')] })
-    expect(input).toMatchObject({ title: 'T', instructions: 'I' })
-    expect(input.images.map((i) => i.bytes.byteLength)).toEqual([1000, 2000])
-    expect(input.images[0].mimeType).toBe('image/jpeg')
+    expect(await styleReferences(style(['a', 'gone', 'big', 'c']))).toEqual([ref('a'), ref('c')])
   })
 
   it('stops adding references when the request would pass 15 MB', async () => {
-    const keys = ['a', 'b', 'c', 'd', 'e']
+    const keys = ['a', 'b', 'c', 'd', 'e', 'f']
     for (const k of keys) sizes.set(k, 3 * MB)
-    const input = await styleInput({ id: 's', title: 'T', instructions: '', references: keys.map(ref) })
-    expect(input.images).toHaveLength(5)
-    sizes.set('f', 3 * MB)
-    expect((await styleInput({ id: 's', title: 'T', instructions: '', references: [...keys, 'f'].map(ref) })).images).toHaveLength(5)
+    expect(await styleReferences(style(keys))).toHaveLength(5)
   })
 })
 

@@ -82,6 +82,7 @@ Object.assign(env, {
   MEDIA: {
     put: async (key: string, body: Uint8Array) => void bucket.set(key, body),
     get: async (key: string) => (bucket.has(key) ? { size: bucket.get(key)?.length, arrayBuffer: async () => bucket.get(key)?.buffer } : null),
+    head: async (key: string) => (bucket.has(key) ? { size: bucket.get(key)?.length } : null),
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     delete: async (keys: string | string[]) => [keys].flat().forEach((k) => bucket.delete(k)),
   },
@@ -300,24 +301,62 @@ describe('the CAROUSEL Workflow', () => {
     expect(rows(`SELECT status, error_code, error_detail, revision FROM carousel`)).toEqual([{ status: 'failed', error_code: 'script_failed', error_detail: 'Glendy wrote no slides', revision: 0 }])
   })
 
-  it("drafts in the conversion's style unless the request says null", async () => {
+  it("finds the style the creator's message names with its tools, and reads on when the style's images are gone", async () => {
     harness.current.sqlite.exec(`
-      INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.');
+      INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES
+        ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.'), ('s2', 'b2', 'u2', 'Eve style', 'Not yours.');
       INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
         VALUES ('i1', 's1', 0, 'brands/b1/styles/s1/i1', 'a.png', 'image/png', 3, 1080, 1350);
-      UPDATE video_conversion SET style_id = 's1' WHERE id = 'vc1';
+      UPDATE video_conversion SET message = 'Turn this video into an Instagram carousel in my style, Cozy explainer.' WHERE id = 'vc1';
     `)
     bucket.set('brands/b1/styles/s1/i1', new Uint8Array([7, 8, 9]))
-    await runWorkflow(await generated())
-    const styled = JSON.stringify(requests()[0].messages[0])
-    expect(styled).toContain('<style_instructions>\\nShort sentences.\\n</style_instructions>')
-    expect(styled).toContain(Buffer.from([7, 8, 9]).toString('base64'))
-    expect(styled).toContain('Turn this video into an Instagram carousel in my style, Cozy explainer.')
-    const none = await generateCarousel(dana, { conversionId: 'vc1', styleId: null })
-    if (!none.ok) throw new Error(none.error)
-    fake.requests = []
-    await runWorkflow(none.carousel.id)
-    expect(JSON.stringify(requests()[0].messages[0])).toContain('The creator chose no style.')
+    fake.script = (turn) => {
+      if (turn === 1) return { say: 'Finding your style.', calls: [{ name: 'list_styles', input: {} }] }
+      if (turn === 2) return { calls: [{ name: 'get_style', input: { styleId: 's1' } }, { name: 'get_style', input: { styleId: 's2' } }] }
+      // The creator deletes the style while the draft is written.
+      if (turn === 3) bucket.delete('brands/b1/styles/s1/i1')
+      return story(turn - 2)
+    }
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+
+    const opening = JSON.stringify(requests()[0].messages[0])
+    expect(opening).toContain('Turn this video into an Instagram carousel in my style, Cozy explainer.')
+    expect(opening).not.toContain('Short sentences.')
+    const listed = requests()[1].messages.at(-1) as { content: { content: string }[] }
+    expect(listed.content[0].content).toMatch(/^The creator's styles, newest first:\n/)
+    expect(JSON.parse(listed.content[0].content.split('\n')[1])).toEqual([
+      { id: 's1', title: 'Cozy explainer', instructions: 'Short sentences.', referenceImages: 1, referenceCarousels: 0, updated: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    ])
+    const read = requests()[2].messages.slice(-2)
+    expect(read).toEqual([
+      {
+        role: 'tool',
+        toolCallId: 'toolu_2x0abcdef',
+        metadata: { styleTitle: 'Cozy explainer' },
+        content: [
+          { type: 'text', content: 'The style "Cozy explainer". Its instructions follow verbatim inside <style_instructions> tags.\n\n<style_instructions>\nShort sentences.\n</style_instructions>\n\nThe next image shows its reference carousels. Take the look from them, never the content.' },
+          { type: 'image', source: { type: 'data', value: Buffer.from([7, 8, 9]).toString('base64'), mimeType: 'image/png' } },
+        ],
+      },
+      expect.objectContaining({ toolCallId: 'toolu_2x1abcdef', error: expect.stringContaining('There is no style with the id s2.') }),
+    ])
+    expect(JSON.stringify(requests()[3].messages)).toContain('[This reference image is no longer available.]')
+
+    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    if (!conversation.ok) throw new Error(conversation.error)
+    expect(conversation.messages.slice(0, 3).flatMap((m) => m.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual([
+      'Turn this video into an Instagram carousel in my style, Cozy explainer.',
+      'Finding your style.',
+      'Looked at your styles',
+      'Read your style: Cozy explainer',
+    ])
+  })
+
+  it("starts the conversation with the creator's message, verbatim", async () => {
+    const result = await generateCarousel(dana, { conversionId: 'vc1', message: 'Make it punchy, in my style Bold.' })
+    if (!result.ok) throw new Error(result.error)
+    expect(rows(`SELECT seq, content FROM carousel_message`)).toEqual([{ seq: 0, content: JSON.stringify([{ role: 'user', content: [{ type: 'text', content: 'Make it punchy, in my style Bold.' }] }]) }])
   })
 
   it('retries a failed draft under the next attempt with its conversation started over, and the old attempt is skipped', async () => {

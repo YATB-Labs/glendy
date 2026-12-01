@@ -138,7 +138,7 @@ async function sampleVideo(page: Page) {
 }
 
 /** A 1080x1350 PNG drawn in the page. */
-/** The style part of the fake AI's latest draft turn: whether it holds the marker in its instruction tags, and its reference image count. */
+/** get_style's answer in the fake AI's latest draft turn: whether it holds the marker in its instruction tags, and its reference image count. */
 async function lastDraftStyle() {
   const requests = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
   const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic').at(-1)
@@ -878,7 +878,7 @@ async function main() {
     ok('the page polls until the video is ready and its first carousel is written, then opens it')
     console.log('\nCarousel editor (on the draft, fake AI server)')
     expectEqual(
-      "the first draft's request carries the picked style's guidance and its reference image after the storyboard",
+      "the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image",
       await lastDraftStyle(),
       'guidance + 1 image',
     )
@@ -1072,7 +1072,7 @@ async function main() {
     await page.getByRole('button', { name: 'Make slides' }).click()
     await page.waitForURL(editorUrl)
     await page.locator('[data-canvas]').waitFor()
-    expectEqual("Make slides drafts again in the conversion's style, without asking for it", await lastDraftStyle(), "guidance + 1 image")
+    expectEqual("Make slides asks again with the conversion's message, and Glendy fetches the same style", await lastDraftStyle(), 'guidance + 1 image')
     await page.getByRole('button', { name: 'Carousel menu' }).click()
     await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()

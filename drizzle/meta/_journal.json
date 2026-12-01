@@ -134,6 +134,13 @@
       "when": 1796138978575,
       "tag": "0018_carousel_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796153031752,
+      "tag": "0019_agentic_style",
+      "breakpoints": true
     }
   ]
 }

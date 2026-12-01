@@ -1,7 +1,8 @@
 // A stand-in for Cloudflare AI Gateway and the two models behind it, for local development and verify:flow, so no
 // model call spends money. Anthropic Messages plays Glendy's draft loop as a fixed script of tool calls, one per turn,
-// told apart by how many answers the conversation already holds: the outline, slide 0 with markup the sanitizer trims,
-// a render of slide 0, a fix of slide 0 and slide 1, slide 2, then finish. It answers with the transcript's lines, and
+// told apart by how many answers the conversation already holds: when the request names a style ("in my style, X."),
+// list_styles and then get_style for the listed style titled X; then the outline, slide 0 with markup the sanitizer
+// trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, then finish. It answers with the transcript's lines, and
 // reports cache reads the way the API would: a request whose prefix up to a block matches an earlier request's cache
 // breakpoint reads that much. OpenAI image edits (Remove captions) answer the input photo with the fixture video's
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
@@ -30,10 +31,10 @@ export type FakeAiRequest =
       called: string[]
       /** Every tool has a strict schema. */
       strict: boolean
-      /** `style` is the style text part; `styleImages` counts the images after it, the style's references. */
+      /** `style` is the text of get_style's answer; `styleImages` counts the images in it, the style's references. */
       style: string | null
       styleImages: number
-      /** Images inside tool results: the renders and frames the model sees this turn. */
+      /** Images inside tool results: the style's references, and the renders and frames the model sees this turn. */
       resultImages: number
       cacheRead: number
       maxTokens: number
@@ -134,6 +135,17 @@ export function fakeTurn(turn: number, lines: Line[], height: number): { say: st
   }
 }
 
+/** The script with the style steps first when the request names a style: list_styles, then get_style for the listed style of that title. */
+function scriptedTurn(turn: number, lines: Line[], height: number, styleTitle: string | null, listed: string | null): { say: string | null; calls: Call[] } {
+  if (!styleTitle) return fakeTurn(turn, lines, height)
+  if (turn === 1) return { say: `Looking for your style, ${styleTitle}.`, calls: [{ name: 'list_styles', input: {} }] }
+  if (turn === 2) {
+    const styles = JSON.parse(listed?.split('\n')[1] ?? '[]') as { id: string; title: string }[]
+    return { say: null, calls: [{ name: 'get_style', input: { styleId: styles.find((s) => s.title === styleTitle)?.id ?? 'missing' } }] }
+  }
+  return fakeTurn(turn - 2, lines, height)
+}
+
 const strip = (value: unknown): unknown =>
   Array.isArray(value) ? value.map(strip) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'cache_control').map(([k, v]) => [k, strip(v)])) : value
 
@@ -213,11 +225,13 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const transcript = info.split('\n\nTranscript:\n')[1]?.split('\n\n')[0] ?? ''
         const lines: Line[] = transcript.startsWith('[') ? JSON.parse(transcript) : []
         const height = Number(context.find((b) => b.text?.startsWith('The canvas is '))?.text?.match(/(\d+) px tall/)?.[1] ?? 1350)
-        const styleAt = context.findIndex((b) => b.type === 'text' && b.text?.startsWith("The creator's style"))
-        const style = styleAt < 0 ? null : (context[styleAt].text ?? '')
-        const styleImages = styleAt < 0 ? 0 : context.slice(styleAt).filter((b) => b.type === 'image').length
+        const styleTitle = context.filter((b) => b.type === 'text').at(-1)?.text?.match(/in my style, (.+)\.$/)?.[1] ?? null
         const results = body.messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result')))
         const resultImages = results.reduce((n, r) => n + (r.content ?? []).filter((c) => c.type === 'image').length, 0)
+        const listed = results.flatMap((r) => r.content ?? []).find((c) => c.text?.startsWith("The creator's styles"))?.text ?? null
+        const read = results.find((r) => r.content?.[0]?.text?.startsWith('The style "'))
+        const style = read?.content?.[0].text ?? null
+        const styleImages = (read?.content ?? []).filter((c) => c.type === 'image').length
 
         // The longest prefix an earlier request cached, then this request's breakpoints for the next one.
         const parts = pieces(body)
@@ -233,7 +247,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         parts.forEach((p, i) => p.breakpoint && cached.add(hashes[i]))
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
-        const { say, calls } = fakeTurn(turn, lines, height)
+        const { say, calls } = scriptedTurn(turn, lines, height, styleTitle, listed)
         requests.push({
           provider: 'anthropic',
           model: body.model,

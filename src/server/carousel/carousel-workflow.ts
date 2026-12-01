@@ -5,9 +5,10 @@
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { CarouselError, CarouselProgress } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
-import { draftInput } from './analysis'
+import { draftInput, styleReferences } from './analysis'
 import { screenshotPages } from './browser'
 import { carouselForRun, failCarousel, saveProgress, writeDraft, type CarouselParams } from './carousels'
 import {
@@ -21,7 +22,7 @@ import {
   type StoredMessage,
   type StoredModelMessage,
 } from './conversations'
-import { checkCall, contextParts, draftRequest, draftRequestText, imageKeys, MAX_TURNS, replay, trimHistory } from './draft-agent'
+import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
@@ -36,17 +37,16 @@ export const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) =
 // Turns left when the model is told to wrap up.
 const WRAP_UP_TURNS = 5
 
-/** Every image the history still shows, read from R2 as base64. */
+/** Every image the history still shows, read from R2 as base64. One gone from R2, such as a deleted style's, is left out. */
 async function images(history: StoredMessage[]) {
   const keys = new Set(history.flatMap((r) => r.content.flatMap(imageKeys)))
   const read = await Promise.all(
     [...keys].map(async (key) => {
       const object = await env.MEDIA.get(key)
-      if (!object) throw new Error(`${key} is missing from R2`)
-      return [key, Buffer.from(await object.arrayBuffer()).toString('base64')] as const
+      return object ? [[key, Buffer.from(await object.arrayBuffer()).toString('base64')] as const] : []
     }),
   )
-  return new Map(read)
+  return new Map(read.flat())
 }
 
 /**
@@ -62,8 +62,8 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
     const shown = await images(trimHistory(history))
-    const context = contextParts(await draftInput(run.assetId, run.durationMs, run.style), aspect)
-    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key) ?? ''))
+    const context = contextParts(await draftInput(run.assetId, run.durationMs), aspect)
+    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)))
     console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
     // A cut-off answer may hold a tool call with half its input, so none of it is kept or run.
@@ -91,6 +91,18 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
       case 'error':
         failure(checked.text)
         break
+      case 'styles':
+        result(stylesText(await brandStyles(run.brandId)))
+        break
+      case 'style': {
+        const style = await styleSnapshot(run.brandId, checked.styleId)
+        if (!style) {
+          failure(`There is no style with the id ${checked.styleId}. Call list_styles for the creator's styles.`)
+          break
+        }
+        results.push({ role: 'tool', toolCallId: call.id, content: styleParts(style, await styleReferences(style)), metadata: { styleTitle: style.title } })
+        break
+      }
       case 'edit':
         state = checked.state
         await progress(checked.index)
@@ -155,10 +167,10 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       if (!run) return { status: 'skipped' }
 
       const facts = await step.do('reading', RETRY, async () => {
-        const { segments, style } = await draftInput(run.assetId, run.durationMs, run.style)
+        const { segments } = await draftInput(run.assetId, run.durationMs)
         const words = segments.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0)
-        const read = { durationMs: run.durationMs, words, styleTitle: style?.title ?? null, references: style?.images.length ?? 0 }
-        await startDraftConversation(carouselId, attempt, draftRequestText(read.styleTitle))
+        const read = { durationMs: run.durationMs, words }
+        await startDraftConversation(carouselId, attempt)
         await saveProgress(carouselId, attempt, { phase: 'reading', aspect, facts: read, plan: null, slides: [], working: null })
         return read
       })

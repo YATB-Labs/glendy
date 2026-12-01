@@ -106,11 +106,11 @@ On `/carousels/new`, the selection panel has a **Style** picker right above **Co
 - It's the house `Picker` (`src/components/ui.tsx`), not a native select. The options are **None**, then every style with its cover thumbnail and a detail line (counts and the start of its instructions; empty ones disabled with "Empty. Add a slide or instructions first."), then **New style…** as an action row. The list opens upward when there's no room below, as in the phone's bottom bar. The creator's first usable style is picked for them. With none, the picker reads "Pick a style" and Convert stays disabled until they pick None or make one.
 - On desktop the hint under the picker reads "Glendy writes the draft in your "Cozy explainer" style." or, for None, "No style. Glendy picks a look that fits the video."
 - **New style…** opens the full style editor (`StyleEditor` with `onUse`) in a dialog: name, inspiration carousels, inspiration images and instructions, all autosaved as on `/styles`. Its footer button stays disabled until the style exists, then **Use this style** waits for the saves and uploads to finish, closes the dialog and picks the style. Closing with × or Escape keeps the style in the library but leaves the pick as it was. A style that's still empty when used is refused with what to add.
-- If the picked style is deleted before the conversion starts, `convertPost` answers `style_not_found`. The panel says so, reloads the list and clears the pick so the creator picks again.
+- The pick only words the creator's message: "Turn this video into an Instagram carousel in my style, {title}." or, for None, "Turn this video into an Instagram carousel." (`carouselRequest` in `src/lib/carousel.ts`). `convertPost` takes that `message`, not a style id.
 
 An earlier version opened a separate Pick a style sheet from the Convert button. The picker beside the button replaced it, so choosing a style is not an extra step.
 
-Generation starts by itself when the conversion is ready, so the style has to be chosen at convert time. It is stored on the conversion (see "Handing off to generation").
+Generation starts by itself when the conversion is ready, so the style has to be chosen at convert time. The message naming it is stored on the conversion (see "Handing off to generation").
 
 ## Reference slide upload
 
@@ -259,18 +259,18 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 
 ## Handing off to generation
 
-Built. The style travels from the convert click to the draft prompt like this:
+Built. No style is linked to a conversion or a carousel. The creator's message names it, and Glendy fetches it with tools ([carousel editor](carousel-editor.md#how-the-draft-is-written)):
 
-- `video_conversion.style_id` is the style chosen at convert time, or null for None. `convertPost` takes `styleId`, refuses a style of another brand with `style_not_found`, and sets it on insert and on the retry of a failed conversion. A conversion already in progress or ready keeps its style. Deleting the style sets it to null.
-- `carousel.style` is a **snapshot** (`StyleSnapshot`, built by `styleSnapshot(brandId, styleId)` in `styles.ts`): the title, the instructions and the R2 keys of the references. `generateCarousel` takes it when it inserts the carousel. Its `styleId` defaults to the conversion's style, so the first draft and every later **Make slides** use it. An explicit `null` drafts with no style. Editing or deleting the style later never changes the carousel, and a retry reuses the stored snapshot.
-- The references are the style's uploaded images by ordinal, then every image slide of its ready inspiration carousels in link order, at most 20. The snapshot holds keys, not copies. The R2 prefix of a deleted style goes with it, so the draft step skips a key that is gone.
-- The `CAROUSEL` Workflow's draft step loads the reference bytes and `writeDraft` adds them to the request after the storyboard sheets, under a text part that gives the instructions as written inside `<style_guidance>` tags and says the images are style references, not content. No image model sees the references: slide photos are video frames, and Remove captions edits one photo with nothing else changed.
+- `video_conversion.message` is the message composed at convert time, or null for the default request. `convertPost` takes `message` and sets it on insert and on the retry of a failed conversion that sends one. A conversion already in progress or ready keeps its message.
+- `generateCarousel` takes `message` too, and it defaults to the conversion's, so the first draft and every later **Make slides** ask the same thing. Message 0 of the draft's conversation is that text, and a retry keeps it.
+- Glendy calls `list_styles`, picks the style whose title the message names, and calls `get_style`. `styleSnapshot(brandId, styleId)` in `styles.ts` reads the title, the instructions and the R2 keys of the references for the run's brand only. The references are the style's uploaded images by ordinal, then every image slide of its ready inspiration carousels in link order, at most 20, stored in the tool result as keys, not copies.
+- A style renamed or deleted after convert time is not found by its old name, and Glendy goes on with a clean look. The R2 prefix of a deleted style goes with it, so a reference that is gone mid-run goes out as a line of text. No image model sees the references: slide photos are video frames, and Remove captions edits one photo with nothing else changed.
 
 Shortcuts, named in `analysis.ts` and `styles.ts`:
 
 - A reference over 3.5 MB is skipped, because Anthropic caps an image at 5 MB of base64. References stop when the total passes 15 MB, to stay under the request limit. Nothing is resized, so a style of large screenshots can lose its later references. Resize on upload or at draft time if that happens.
 - Skipped and missing references are not reported to the creator.
-- A style deleted between convert and the first draft leaves a conversion with no style, so the draft has no style.
+- Two styles read in one run can pass 15 MB together; nothing caps the run's total yet.
 
 ## Verification plan for the build
 

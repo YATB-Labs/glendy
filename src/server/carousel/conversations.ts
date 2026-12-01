@@ -2,16 +2,16 @@
 // is saved, turn by turn, in TanStack AI's provider-neutral message shape. The draft's run is the first conversation.
 // Reads turn the messages into what a client shows: the creator's words, Glendy's words, and Glendy's tool calls as steps.
 import type { ModelMessage, TextPart } from '@tanstack/ai'
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, gt } from 'drizzle-orm'
 import { z } from 'zod'
-import type { ConversationMessageView, ConversationPart, ConversationView, DraftTool } from '#/lib/carousel'
+import { carouselRequest, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_ROLES } from '#/server/db/schema'
 
 type Actor = { userId: string }
 
 /** An image the model saw, kept in R2 instead of the row. A request reads it back from there. */
-export type StoredImage = { type: 'image'; source: { type: 'r2'; key: string; mimeType: 'image/jpeg' } }
+export type StoredImage = { type: 'image'; source: { type: 'r2'; key: string; mimeType: string } }
 /** A TanStack AI message as it is stored: images are R2 keys. Thinking signatures stay where TanStack puts them. */
 export type StoredModelMessage = Omit<ModelMessage, 'content'> & { content: string | null | (TextPart | StoredImage)[] }
 /**
@@ -35,19 +35,31 @@ const running = (carouselId: string, attempt: number) =>
     .get()
 
 /**
- * Starts this attempt's draft conversation over: the conversation, emptied, with the creator's request as message 0.
- * A stale or finished attempt changes nothing. Returns the conversation id.
+ * The writes that open a carousel's draft conversation, with the creator's message as message 0, for the batch that
+ * makes the carousel. Writing them again changes nothing.
  */
-export async function startDraftConversation(carouselId: string, attempt: number, request: string) {
+export function openDraftConversation(carouselId: string, userId: string, request: string) {
   const id = draftConversationId(carouselId)
+  return [
+    db.insert(carouselConversation).values({ id, carouselId, title: DRAFT_CONVERSATION_TITLE, createdByUserId: userId }).onConflictDoNothing(),
+    db
+      .insert(carouselMessage)
+      .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: request }] }] })
+      .onConflictDoNothing(),
+  ] as const
+}
+
+/**
+ * Starts this attempt's draft conversation over: every message after the creator's request goes. A carousel made
+ * before its conversation was opens it with the default request. A stale or finished attempt changes nothing.
+ */
+export async function startDraftConversation(carouselId: string, attempt: number) {
   const run = await running(carouselId, attempt)
-  if (!run) return id
+  if (!run) return
   await db.batch([
-    db.insert(carouselConversation).values({ id, carouselId, title: DRAFT_CONVERSATION_TITLE, createdByUserId: run.userId }).onConflictDoNothing(),
-    db.delete(carouselMessage).where(eq(carouselMessage.conversationId, id)),
-    db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: request }] }] }),
+    ...openDraftConversation(carouselId, run.userId, carouselRequest(null)),
+    db.delete(carouselMessage).where(and(eq(carouselMessage.conversationId, draftConversationId(carouselId)), gt(carouselMessage.seq, 0))),
   ])
-  return id
 }
 
 /**
@@ -109,20 +121,19 @@ export async function getCarouselConversation(
   input: z.infer<typeof getCarouselConversationInput>,
 ): Promise<{ ok: true; conversation: ConversationView; messages: ConversationMessageView[] } | { ok: false; error: 'not_found' }> {
   const conversation = await db
-    .select({ ...VIEW, style: carousel.style })
+    .select(VIEW)
     .from(carouselConversation)
     .innerJoin(carousel, eq(carousel.id, carouselConversation.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(and(eq(carouselConversation.id, input.conversationId), eq(brand.ownerUserId, actor.userId)))
     .get()
   if (!conversation) return { ok: false, error: 'not_found' }
-  const { style, ...view } = conversation
   const rows = await db
     .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content, createdAt: carouselMessage.createdAt })
     .from(carouselMessage)
-    .where(eq(carouselMessage.conversationId, view.id))
+    .where(eq(carouselMessage.conversationId, conversation.id))
     .orderBy(asc(carouselMessage.seq))
-  return { ok: true, conversation: view, messages: messageViews(rows, { hasStyle: style !== null }) }
+  return { ok: true, conversation, messages: messageViews(rows) }
 }
 
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
@@ -151,8 +162,10 @@ const texts = (content: StoredModelMessage['content']) =>
  * The messages as a client shows them. Tool results and notes are Glendy's own bookkeeping, so they show only through
  * the steps: a call that failed shows no step.
  */
-export function messageViews(rows: (StoredMessage & { createdAt: Date })[], { hasStyle }: { hasStyle: boolean }): ConversationMessageView[] {
-  const failed = new Set(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId && m.error !== undefined ? [m.toolCallId] : []))))
+export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): ConversationMessageView[] {
+  const results = rows.flatMap((r) => r.content.filter((m) => m.role === 'tool' && m.toolCallId))
+  const failed = new Set(results.flatMap((m) => (m.error !== undefined ? [m.toolCallId] : [])))
+  const styleTitles = new Map(results.flatMap((m) => (typeof m.metadata?.styleTitle === 'string' ? [[m.toolCallId, m.metadata.styleTitle] as const] : [])))
   const written = new Set<number>()
   let outlined = false
   const views: ConversationMessageView[] = []
@@ -167,9 +180,16 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[], { ha
       const index = num(input.index)
       const step = (tool: DraftTool, label: string, slideIndex: number | null = index): ConversationPart => ({ type: 'activity', tool, label, slideIndex })
       switch (call.name as DraftTool) {
+        case 'list_styles':
+          parts.push(step('list_styles', 'Looked at your styles', null))
+          break
+        case 'get_style': {
+          const title = styleTitles.get(call.id)
+          if (title) parts.push(step('get_style', `Read your style: ${title}`, null))
+          break
+        }
         case 'set_outline': {
           const n = Array.isArray(input.slides) ? input.slides.length : 0
-          if (!outlined && hasStyle) parts.push(step('set_outline', 'Studied your style', null))
           parts.push(step('set_outline', `${outlined ? 'Revised' : 'Wrote'} the outline: ${n} ${n === 1 ? 'slide' : 'slides'}`, null))
           outlined = true
           break

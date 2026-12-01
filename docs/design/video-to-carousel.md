@@ -180,6 +180,7 @@ Primary key `(asset_id, sheet)`. Frames get no rows: frame `i` of a sheet is at 
 | `attempt` | int | Starts at 1. The Workflow instance id is `${id}-${attempt}` |
 | `error_code` | text null | A `ConversionError`: the post's `PostError`, or `not_a_video` |
 | `error_detail` | text null | Provider message for support. Never shown as copy |
+| `message` | text null | The creator's message for the first draft, such as "Turn this video into an Instagram carousel in my style, Cozy.". Null is the default request. See [Carousel Styles](styles.md#handing-off-to-generation) |
 | `created_at`, `updated_at`, `finished_at` | ms | |
 
 Unique `(brand_id, post_id)`. Index `(brand_id, created_at)`.
@@ -309,7 +310,7 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 | `listConvertiblePosts` | `brandId?`, `accountId?`, `before?` (cursor), `limit` (≤ 48) | Posts with `kind`, `durationMs`, `hasCover`, `blocked: BlockReason \| null`, `conversionId \| null`, and `next` | `not_found` |
 | `listConversions` | `brandId?`, `status?`, `before?`, `limit` | `ConversionView[]` newest first, and `next` | `not_found` |
 | `getConversion` | `conversionId` | `ConversionView`, plus `assets`, `transcript`, `sheets` once ready | `not_found` |
-| `convertPost` | `brandId`, `postId` | `ConversionView`, `created: boolean` | `not_found`, `already_carousel`, `photo`, `no_video`, `too_long`, `no_access` |
+| `convertPost` | `brandId`, `postId`, `message?` | `ConversionView`, `created: boolean` | `not_found`, `already_carousel`, `photo`, `no_video`, `too_long`, `no_access` |
 | `deleteConversion` | `conversionId` | `{ ok: true }` | none (idempotent) |
 | `getConversionAsset` | `conversionId`, `assetId` | The R2 object | `not_found` |
 

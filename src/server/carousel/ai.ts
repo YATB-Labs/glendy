@@ -80,10 +80,7 @@ async function draftModel() {
 }
 
 export type StoryboardSheet = { jpeg: Uint8Array; startMs: number; intervalMs: number; columns: number; rows: number }
-/** The creator's style: their words and reference images, which the model reads for look and tone, not content. */
-export type DraftStyle = { title: string; instructions: string; images: { bytes: Uint8Array; mimeType: string }[] }
-/** `style` is required so no caller drafts without deciding; null is no style. */
-export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number; style: DraftStyle | null }
+export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number }
 
 /** One turn of the draft, as the loop builds it (./draft-agent.ts), in no provider's shape. `threadId` names the conversation. */
 export type DraftRequest = { threadId: string; systemPrompts: string[]; tools: Tool[]; messages: ModelMessage[] }

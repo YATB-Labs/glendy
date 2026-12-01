@@ -9,11 +9,13 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { appendDraftMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, note, startDraftConversation } = await import('./conversations')
+const { appendDraftMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, note, openDraftConversation, startDraftConversation } =
+  await import('./conversations')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
+const open = (request: string) => harness.current.db.batch([...openDraftConversation('c1', 'u1', request)])
 const conversationId = draftConversationId('c1')
 
 const call = (id: string, name: string, input: object) => ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(input) } })
@@ -22,9 +24,29 @@ const turns: StoredMessage[] = [
   {
     seq: 1,
     role: 'assistant',
-    content: [{ role: 'assistant', content: 'Bold type on black, like your references.', toolCalls: [call('toolu_1', 'set_outline', { title: 'T', look: {}, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'End', needsPerson: false }] })] }],
+    content: [
+      {
+        role: 'assistant',
+        content: 'Bold type on black, like your references.',
+        toolCalls: [
+          call('toolu_s', 'list_styles', {}),
+          call('toolu_g', 'get_style', { styleId: 's1' }),
+          call('toolu_x', 'get_style', { styleId: 'gone' }),
+          call('toolu_1', 'set_outline', { title: 'T', look: {}, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'End', needsPerson: false }] }),
+        ],
+      },
+    ],
   },
-  { seq: 2, role: 'user', content: [result('toolu_1', 'Saved.')] },
+  {
+    seq: 2,
+    role: 'user',
+    content: [
+      result('toolu_s', 'The creator\'s styles, newest first: […]'),
+      { ...result('toolu_g', 'The style "Bold".'), metadata: { styleTitle: 'Bold' } },
+      result('toolu_x', 'There is no style with the id gone.', true),
+      result('toolu_1', 'Saved.'),
+    ],
+  },
   {
     seq: 3,
     role: 'assistant',
@@ -74,13 +96,16 @@ beforeEach(() => {
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 3000);
     INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
-    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, style) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', 2, '{"title":"Bold"}');
+    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', 2);
   `)
 })
 
 describe('the draft conversation', () => {
-  it('starts with the request, appends each message once, and starts over on the next attempt', async () => {
-    await startDraftConversation('c1', 2, 'Turn this video into a carousel.')
+  it('opens with the request, appends each message once, and starts over after the request on the next attempt', async () => {
+    await open('Turn this video into a carousel.')
+    // Opening it again changes nothing.
+    await open('Another request.')
+    await startDraftConversation('c1', 2)
     for (const message of turns.slice(0, 2)) await appendDraftMessage('c1', 2, message)
     // A retried step writes the same seq again; the first write stays.
     await appendDraftMessage('c1', 2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
@@ -92,17 +117,24 @@ describe('the draft conversation', () => {
 
     // A stale attempt writes nothing.
     await appendDraftMessage('c1', 1, turns[2])
-    await startDraftConversation('c1', 1, 'stale')
+    await startDraftConversation('c1', 1)
     expect(await conversationMessages(conversationId)).toHaveLength(3)
 
     harness.current.sqlite.exec(`UPDATE carousel SET attempt = 3`)
-    await startDraftConversation('c1', 3, 'Turn this video into a carousel.')
-    expect((await conversationMessages(conversationId)).map((m) => m.seq)).toEqual([0])
+    await startDraftConversation('c1', 3)
+    expect((await conversationMessages(conversationId)).map((m) => [m.seq, JSON.stringify(m.content)])).toEqual([[0, expect.stringContaining('Turn this video into a carousel.')]])
     expect(rows(`SELECT count(*) AS n FROM carousel_conversation`)).toEqual([{ n: 1 }])
   })
 
+  it('opens with the default request when the carousel has no conversation yet', async () => {
+    await startDraftConversation('c1', 2)
+    expect(await conversationMessages(conversationId)).toEqual([
+      { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into an Instagram carousel.' }] }] },
+    ])
+  })
+
   it('goes with its carousel', async () => {
-    await startDraftConversation('c1', 2, 'Go.')
+    await open('Go.')
     harness.current.sqlite.exec(`DELETE FROM carousel`)
     expect(rows(`SELECT count(*) AS n FROM carousel_message`)).toEqual([{ n: 0 }])
   })
@@ -110,7 +142,7 @@ describe('the draft conversation', () => {
 
 describe('reading conversations', () => {
   beforeEach(async () => {
-    await startDraftConversation('c1', 2, 'Turn this video into a carousel in Bold.')
+    await open('Turn this video into a carousel in my style, Bold.')
     for (const message of turns) await appendDraftMessage('c1', 2, message)
   })
 
@@ -123,17 +155,18 @@ describe('reading conversations', () => {
     expect(await getCarouselConversation(eve, { conversationId })).toEqual({ ok: false, error: 'not_found' })
   })
 
-  it("shows the request, Glendy's words, and each tool call that worked as a step, and none of Glendy's notes to the model", async () => {
+  it("shows the request, Glendy's words, and each tool call that worked as a step with the style it read, and none of Glendy's notes to the model", async () => {
     const result = await getCarouselConversation(dana, { conversationId })
     if (!result.ok) throw new Error(result.error)
     expect(result.messages.map(({ seq, role, parts }) => ({ seq, role, parts }))).toEqual([
-      { seq: 0, role: 'user', parts: [{ type: 'text', text: 'Turn this video into a carousel in Bold.' }] },
+      { seq: 0, role: 'user', parts: [{ type: 'text', text: 'Turn this video into a carousel in my style, Bold.' }] },
       {
         seq: 1,
         role: 'assistant',
         parts: [
           { type: 'text', text: 'Bold type on black, like your references.' },
-          { type: 'activity', tool: 'set_outline', label: 'Studied your style', slideIndex: null },
+          { type: 'activity', tool: 'list_styles', label: 'Looked at your styles', slideIndex: null },
+          { type: 'activity', tool: 'get_style', label: 'Read your style: Bold', slideIndex: null },
           { type: 'activity', tool: 'set_outline', label: 'Wrote the outline: 2 slides', slideIndex: null },
         ],
       },

@@ -1,13 +1,14 @@
 // Glendy's draft loop, the parts that need no I/O (docs/design/carousel-editor.md, "How the draft is written"): the
 // system prompt, the tools, what a tool call does to the draft, the draft rebuilt from the conversation, and the
 // conversation trimmed for the next request. The CAROUSEL Workflow (./carousel-workflow.ts) runs one turn per step.
-import type { ContentPart, JSONSchema, ModelMessage, Tool } from '@tanstack/ai'
+import type { ContentPart, JSONSchema, ModelMessage, TextPart, Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import { DRAFT_TOOLS, type DraftPlan, type DraftTool } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
 import { FONTS } from '#/lib/fonts'
+import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
-import { toolCalls, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
+import { toolCalls, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { sanitizeHtml } from './html'
 
 export const MAX_TURNS = 40
@@ -27,7 +28,7 @@ export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for on
 
 # How you work
 
-1. Study the style. Look at every reference carousel and read the style instructions. Before you call any tool, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. With no style, pick a clean, bold look that suits the video.
+1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.
 2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
 3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. Write short, punchy lines a reader takes in at a glance, not sentences lifted from the transcript.
 4. Build one slide at a time: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on.
@@ -53,6 +54,7 @@ Size and place it as the real photo would be: often large, at an edge or the bot
 
 # Tools
 
+- list_styles lists the creator's styles. get_style shows one: its instructions verbatim inside <style_instructions> tags, then its reference carousels as images. Take the look from the references, never the content.
 - Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
 - view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
 
@@ -69,6 +71,8 @@ const layerInput = z.object({
 })
 
 const INPUTS = {
+  list_styles: z.object({}),
+  get_style: z.object({ styleId: z.string().describe("The style's id, from list_styles.") }),
   set_outline: z.object({
     title: z.string().describe("The carousel's title, at most 120 characters."),
     look: z.object({
@@ -94,6 +98,8 @@ const INPUTS = {
 } satisfies Record<DraftTool, z.ZodType>
 
 const DESCRIPTIONS: Record<DraftTool, string> = {
+  list_styles: "Lists the creator's styles, newest first: each one's id, title, the start of its instructions, how many reference images and carousels it has, and when it last changed.",
+  get_style: "Shows one of the creator's styles: its title, its instructions, and its reference carousels as images.",
   set_outline: "Sets the carousel's title, its look and its outline. Call it before the first slide, and again to revise.",
   write_slide: 'Writes one slide as layers of HTML, replacing whatever the slide held. Answers with what was saved, and anything taken out of the markup.',
   render_slide: 'Renders one slide as the creator will see it and shows you the picture, to check it.',
@@ -110,39 +116,47 @@ const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSche
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
 export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
 
-/** What the creator asks for, the conversation's first message. */
-export const draftRequestText = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
-
 /**
- * What every turn reads first, after the system prompt: the transcript, the storyboard sheets, the style's words and
- * references, and the canvas. It never changes during a run, so the cache holds it.
+ * What every turn reads first, after the system prompt: the transcript, the storyboard sheets and the canvas. It never
+ * changes during a run, so the cache holds it. A style comes later, when Glendy asks for it with get_style.
  */
-export function contextParts({ segments, sheets, durationMs, style }: DraftInput, aspect: Aspect): ContentPart[] {
+export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect): ContentPart[] {
   const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
-  const image = (bytes: Uint8Array, mimeType: string): ContentPart => ({ type: 'image', source: { type: 'data', value: Buffer.from(bytes).toString('base64'), mimeType } })
-  const styleParts: ContentPart[] = style
-    ? [
-        {
-          type: 'text',
-          content:
-            `The creator's style is "${style.title}".` +
-            (style.instructions ? ` Their instructions follow verbatim inside <style_instructions> tags.\n\n<style_instructions>\n${style.instructions}\n</style_instructions>\n\n` : ' ') +
-            (style.images.length
-              ? `The next ${style.images.length} images are their reference carousels. Take the look from them, never the content.`
-              : 'It has no reference images.'),
-        },
-        ...style.images.map(({ bytes, mimeType }) => image(bytes, mimeType)),
-      ]
-    : [{ type: 'text', content: 'The creator chose no style.' }]
   const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
   return [
     { type: 'text', content: `The video is ${durationMs} ms long.\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}\n\n${VIDEO_RULE}` },
     ...sheets.flatMap((sheet, i): ContentPart[] => [
       { type: 'text', content: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
-      image(sheet.jpeg, 'image/jpeg'),
+      { type: 'image', source: { type: 'data', value: Buffer.from(sheet.jpeg).toString('base64'), mimeType: 'image/jpeg' } },
     ]),
-    ...styleParts,
     { type: 'text', content: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
+  ]
+}
+
+/** list_styles' answer: each style's id, title, the start of its instructions, its references, and the day it last changed. */
+export function stylesText(styles: StyleListItem[]) {
+  if (styles.length === 0) return 'The creator has no styles yet.'
+  const listed = styles.map((s) => ({
+    id: s.id,
+    title: s.title,
+    instructions: s.instructions.slice(0, 200),
+    referenceImages: s.imageCount,
+    referenceCarousels: s.carouselCount,
+    updated: s.updatedAt.toISOString().slice(0, 10),
+  }))
+  return `The creator's styles, newest first:\n${JSON.stringify(listed)}`
+}
+
+/** get_style's answer: the style's words, then one image per reference that fits the request. */
+export function styleParts(style: StyleSnapshot, references: StyleSnapshot['references']): (TextPart | StoredImage)[] {
+  const instructions = style.instructions
+    ? ` Its instructions follow verbatim inside <style_instructions> tags.\n\n<style_instructions>\n${style.instructions}\n</style_instructions>\n\n`
+    : ' It has no instructions. '
+  const n = references.length
+  const images = n ? `${n === 1 ? 'The next image shows' : `The next ${n} images show`} its reference carousels. Take the look from them, never the content.` : 'It has no reference images.'
+  return [
+    { type: 'text', content: `The style "${style.title}".${instructions}${images}` },
+    ...references.map(({ key, contentType }): StoredImage => ({ type: 'image', source: { type: 'r2', key, mimeType: contentType } })),
   ]
 }
 
@@ -153,6 +167,8 @@ export type Usage = { renders: Map<number, number>; frames: number }
 
 /** What a tool call comes to: a change to the draft, an action for the Workflow to take, or an error for the model. */
 export type Checked =
+  | { kind: 'styles' }
+  | { kind: 'style'; styleId: string }
   | { kind: 'edit'; state: DraftState; text: string; index: number | null }
   | { kind: 'render'; index: number }
   | { kind: 'frame'; ms: number }
@@ -180,6 +196,10 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
   if (!parsed.success) return { kind: 'error', text: `That input does not fit the tool: ${z.prettifyError(parsed.error)}` }
   const slideAt = (index: number) => (index >= 0 && index < state.slides.length && state.slides[index] ? state.slides[index] : null)
   switch (name) {
+    case 'list_styles':
+      return { kind: 'styles' }
+    case 'get_style':
+      return { kind: 'style', styleId: (parsed.data as z.infer<typeof INPUTS.get_style>).styleId }
     case 'set_outline': {
       const input = parsed.data as z.infer<typeof INPUTS.set_outline>
       if (input.slides.length < 1 || input.slides.length > MAX_DRAFT_SLIDES) return { kind: 'error', text: `An outline has 1 to ${MAX_DRAFT_SLIDES} slides.` }
@@ -356,16 +376,26 @@ export function trimHistory(history: StoredMessage[]): StoredMessage[] {
 
 const BREAKPOINT = { metadata: { cache_control: { type: 'ephemeral' } } }
 
+// A deleted style takes its reference images with it.
+const MISSING_IMAGE = '[This reference image is no longer available.]'
+
 /**
  * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
- * message, then the trimmed history with each image read back as `image(key)` gives it. Two cache breakpoints: after
+ * message, then the trimmed history with each image read back as `image(key)` gives it, or a line of text when it is
+ * gone. Two cache breakpoints: after
  * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix. They are
  * Anthropic's `cache_control`, in the part metadata that other providers' adapters ignore.
  */
-export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string): DraftRequest {
+export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string | undefined): DraftRequest {
   const [request, ...rest] = trimHistory(history).flatMap((r) => r.content)
   const parts = (content: StoredModelMessage['content']): ModelMessage['content'] =>
-    Array.isArray(content) ? content.map((p) => (p.type === 'image' ? { type: 'image', source: { type: 'data', value: image(p.source.key), mimeType: p.source.mimeType } } : p)) : content
+    Array.isArray(content)
+      ? content.map((p): ContentPart => {
+          if (p.type !== 'image') return p
+          const value = image(p.source.key)
+          return value === undefined ? { type: 'text', content: MISSING_IMAGE } : { type: 'image', source: { type: 'data', value, mimeType: p.source.mimeType } }
+        })
+      : content
   const messages: ModelMessage[] = [{ ...request, content: [...context, ...(parts(request.content) as ContentPart[])] }, ...rest.map((m) => ({ ...m, content: parts(m.content) }))]
   const mark = (m: ModelMessage) => {
     if (Array.isArray(m.content) && m.content.length) m.content = [...m.content.slice(0, -1), { ...m.content[m.content.length - 1], ...BREAKPOINT }]

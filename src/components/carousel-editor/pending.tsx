@@ -25,7 +25,7 @@ type PendingProps = {
 function chipOf(progress: CarouselProgress | null) {
   if (!progress || progress.phase === 'reading') return 'Watching your video'
   if (progress.phase === 'saving') return 'Saving your draft'
-  if (!progress.plan) return progress.facts?.styleTitle ? 'Studying your style' : 'Writing the outline'
+  if (!progress.plan) return 'Writing the outline'
   return progress.working === null ? 'Designing' : `Designing slide ${progress.working + 1}`
 }
 

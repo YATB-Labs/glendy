@@ -4,7 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
 import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
 import type { StoredMessage } from './conversations'
-import { contextParts, draftRequest, draftRequestText, SYSTEM_PROMPT } from './draft-agent'
+import { carouselRequest } from '#/lib/carousel'
+import { contextParts, draftRequest, SYSTEM_PROMPT } from './draft-agent'
 
 let fake: string
 let server: Server
@@ -21,11 +22,11 @@ const recorded = async () => (await (await fetch(`${fake}/__fake/requests`)).jso
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
 const sheet = { jpeg, startMs: 0, intervalMs: 1000, columns: 4, rows: 4 }
 const segments = [0, 1, 2, 3].map((i) => ({ startMs: i * 2000, endMs: i * 2000 + 1500, text: `Line ${i}`, words: [] }))
-const video = { segments, sheets: [sheet], durationMs: 8000, style: null }
+const video = { segments, sheets: [sheet], durationMs: 8000 }
 
 const context = contextParts(video, '4:5')
 const request = (history: StoredMessage[]) => draftRequest('draft-c1', context, history, () => '')
-const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: draftRequestText(null) }] }] }
+const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] }
 
 type Body = { model: string; max_tokens: number; stream: boolean; system: unknown; tools: { strict?: boolean; input_schema: object }[]; messages: { content: unknown }[] }
 

@@ -3,13 +3,13 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import type { CarouselError, CarouselProgress, CarouselStatus } from '#/lib/carousel'
+import { carouselRequest, MAX_REQUEST_CHARS, type CarouselError, type CarouselProgress, type CarouselStatus } from '#/lib/carousel'
 import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS, type StyleSnapshot } from '#/server/db/schema'
-import { styleSnapshot } from '#/server/styles/styles'
+import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
@@ -461,8 +461,12 @@ export const generateCarouselInput = z.union([
     aspect: Aspect.optional(),
     /** The client's id for this request, which becomes the carousel's id: a retry returns the same carousel. */
     requestId: z.uuid().optional(),
-    /** One of the brand's carousel styles, frozen into the carousel. Absent is the conversion's style; null is none. */
-    styleId: z.string().min(1).nullable().optional(),
+    /**
+     * What the creator asks Glendy for, the draft conversation's first message, such as "Turn this video into an
+     * Instagram carousel in my style, Cozy.". Glendy finds a style it names with its tools. Absent is the message the
+     * conversion started with, or the default request.
+     */
+    message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
   }),
   /** Retries a failed draft under a new attempt. */
   z.object({ carouselId: z.string().min(1) }),
@@ -475,9 +479,8 @@ export const generateCarouselInput = z.union([
 export async function generateCarousel(
   actor: Actor,
   input: z.infer<typeof generateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' | 'style_not_found' }> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' }> {
   let id: string
-  let style: StyleSnapshot | null = null
   // shortcut: a retry writes 4:5 whatever the first attempt asked, until a version can ask for another aspect.
   let aspect: Aspect | undefined
   if ('carouselId' in input) {
@@ -491,24 +494,19 @@ export async function generateCarousel(
       .where(and(eq(carousel.id, id), eq(carousel.status, 'failed')))
   } else {
     const conversion = await db
-      .select({ brandId: videoConversion.brandId, status: videoConversion.status, styleId: videoConversion.styleId })
+      .select({ brandId: videoConversion.brandId, status: videoConversion.status, message: videoConversion.message })
       .from(videoConversion)
       .innerJoin(brand, eq(brand.id, videoConversion.brandId))
       .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
       .get()
     if (!conversion) return { ok: false, error: 'not_found' }
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
-    const styleId = input.styleId === undefined ? conversion.styleId : input.styleId
-    if (styleId) {
-      style = await styleSnapshot(conversion.brandId, styleId)
-      if (!style) return { ok: false, error: 'style_not_found' }
-    }
     id = input.requestId ?? crypto.randomUUID()
     aspect = input.aspect
-    await db
-      .insert(carousel)
-      .values({ id, conversionId: input.conversionId, brandId: conversion.brandId, createdByUserId: actor.userId, status: 'generating', style })
-      .onConflictDoNothing()
+    await db.batch([
+      db.insert(carousel).values({ id, conversionId: input.conversionId, brandId: conversion.brandId, createdByUserId: actor.userId, status: 'generating' }).onConflictDoNothing(),
+      ...openDraftConversation(id, actor.userId, input.message ?? conversion.message ?? carouselRequest(null)),
+    ])
   }
   // The conversion check also keeps a request id that names another conversion's carousel from reaching it.
   const view = await db
@@ -621,14 +619,14 @@ function setSlidePhoto(
 /** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
 export async function carouselForRun(carouselId: string, attempt: number) {
   const row = await db
-    .select({ conversionId: carousel.conversionId, brandId: carousel.brandId, status: carousel.status, attempt: carousel.attempt, style: carousel.style })
+    .select({ conversionId: carousel.conversionId, brandId: carousel.brandId, status: carousel.status, attempt: carousel.attempt })
     .from(carousel)
     .where(eq(carousel.id, carouselId))
     .get()
   if (!row || row.status !== 'generating' || row.attempt !== attempt) return null
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) throw new Error(`conversion ${row.conversionId} has no probed video`)
-  return { conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps, style: row.style }
+  return { conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps }
 }
 
 /** Ends this attempt as failed. Never touches a draft or a newer attempt. */

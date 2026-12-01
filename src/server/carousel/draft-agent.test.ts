@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { carouselRequest } from '#/lib/carousel'
 import type { StoredMessage, StoredModelMessage, ToolCall } from './conversations'
 import {
   checkCall,
   contextParts,
   draftRequest,
-  draftRequestText,
   MAX_DRAFT_SLIDES,
   MAX_FRAME_VIEWS,
   MAX_RENDERS_PER_SLIDE,
@@ -34,7 +34,7 @@ const written = (state: DraftState, index: number, id = `toolu_write${index}`) =
 
 describe('the tools', () => {
   it('close every object, use no schema keyword strict tools refuse, and run nothing themselves', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'])
+    expect(TOOLS.map((t) => t.name)).toEqual(['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'])
     for (const tool of TOOLS) {
       expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
       expect(JSON.stringify(tool.inputSchema)).not.toMatch(/"\$schema"|"minimum"|"maximum"/)
@@ -105,6 +105,12 @@ describe('checkCall', () => {
     expect(check(state, finish)).toEqual({ kind: 'finish', summary: 'Done.' })
   })
 
+  it('leaves reading styles to the Workflow, and needs a style id', () => {
+    expect(check(planned(), { id: 't', name: 'list_styles', input: {} })).toEqual({ kind: 'styles' })
+    expect(check(planned(), { id: 't', name: 'get_style', input: { styleId: 's1' } })).toEqual({ kind: 'style', styleId: 's1' })
+    expect(check(planned(), { id: 't', name: 'get_style', input: {} })).toMatchObject({ kind: 'error' })
+  })
+
   it('moves and deletes a slide with its place in the outline', () => {
     const state = written(written(planned(), 0), 1)
     const ids = state.slides.map((s) => s?.id)
@@ -138,7 +144,7 @@ const picture = (id: string, key: string): StoredModelMessage => ({
 
 /** A run's history: outline, slide 0, two renders of it, five frames, a fix of slide 0 that failed, then a pending call. */
 const history: StoredMessage[] = [
-  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: draftRequestText(null) }] }] },
+  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] },
   answer(1, [toolCall('a', 'set_outline', outline)]),
   { seq: 2, role: 'user', content: [text('a', 'Saved.')] },
   answer(3, [toolCall('b', 'write_slide', { index: 0, note: null, layers: [layer('Background', '<div></div>')] }), toolCall('c', 'render_slide', { index: 0 })]),
@@ -189,13 +195,23 @@ describe('trimHistory', () => {
     expect(trimmed.map((r) => r.content.some((m) => m.thinking))).toEqual([false, true, false, true, false, false, false, false, false, false])
   })
 
+  it("never takes out a style's reference images", () => {
+    const read: StoredMessage[] = [
+      history[0],
+      answer(1, [toolCall('s', 'get_style', { styleId: 's1' })]),
+      { seq: 2, role: 'user', content: [picture('s', 'style-ref')] },
+      ...history.slice(1).map((r) => ({ ...r, seq: r.seq + 2 })),
+    ]
+    expect(trimHistory(read).flatMap(images)).toEqual(['style-ref', 'frame3', 'frame4', 'frame5', 'r2'])
+  })
+
   it('changes nothing while no image is stale', () => {
     expect(trimHistory(history.slice(0, 5))).toEqual(history.slice(0, 5))
   })
 })
 
 describe('draftRequest', () => {
-  const video = { segments: [{ startMs: 0, endMs: 900, text: 'Hi', words: [] }], sheets: [], durationMs: 10_000, style: null }
+  const video = { segments: [{ startMs: 0, endMs: 900, text: 'Hi', words: [] }], sheets: [], durationMs: 10_000 }
   const context = contextParts(video, '1:1')
   const request = (h: StoredMessage[]) => draftRequest('draft-c1', context, h, (key) => `base64:${key}`)
   const BREAKPOINT = { cache_control: { type: 'ephemeral' } }
@@ -216,6 +232,14 @@ describe('draftRequest', () => {
       ],
     })
     expect(JSON.stringify(body.messages).match(/cache_control/g)).toHaveLength(2)
+  })
+
+  it('sends a line of text in place of an image that is gone from R2', () => {
+    const body = draftRequest('draft-c1', context, history.slice(0, 5), () => undefined)
+    expect(body.messages.at(-1)?.content).toEqual([
+      { type: 'text', content: 'Rendered:' },
+      { type: 'text', content: '[This reference image is no longer available.]', metadata: BREAKPOINT },
+    ])
   })
 
   it('only appends from one turn to the next while no image goes stale, so the cache holds', () => {

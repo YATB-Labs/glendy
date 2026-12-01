@@ -12,7 +12,7 @@ export type ExportStatus = (typeof CAROUSEL_EXPORT_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
 
-/** The look every slide of a draft shares, which Glendy decides from the creator's style before it designs a slide. */
+/** The look every slide of a draft shares, which Glendy decides before it designs a slide. */
 export type DraftLook = { displayFont: string; bodyFont: string; colors: string[]; notes: string }
 /** A draft's outline: its title, its look, and what each slide says, in order. */
 export type DraftPlan = { title: string; look: DraftLook; slides: { idea: string; needsPerson: boolean }[] }
@@ -25,15 +25,20 @@ export type DraftPlan = { title: string; look: DraftLook; slides: { idea: string
 export type CarouselProgress = {
   phase: 'reading' | 'designing' | 'saving'
   aspect: Aspect
-  facts: { durationMs: number; words: number; styleTitle: string | null; references: number } | null
+  facts: { durationMs: number; words: number } | null
   plan: DraftPlan | null
   slides: (Slide | null)[]
   working: number | null
 }
 
 /** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */
-export const DRAFT_TOOLS = ['set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
+export const DRAFT_TOOLS = ['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
 export type DraftTool = (typeof DRAFT_TOOLS)[number]
+
+/** The longest message a creator can start a draft with. */
+export const MAX_REQUEST_CHARS = 2000
+/** What a creator asks Glendy for, naming one of their styles or none. Glendy finds a named style with its tools. */
+export const carouselRequest = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
 
 /** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
 export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }

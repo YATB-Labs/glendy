@@ -1,5 +1,6 @@
-// The Convert button for one video, with the Carousel Style its first draft follows picked right above it. "New
-// style…" opens the full style editor in a dialog, and the new style is picked once it's used.
+// The Convert button for one video, with the Carousel Style its first draft follows picked right above it. The pick
+// only words the creator's message to Glendy, which finds the style by its name. "New style…" opens the full style
+// editor in a dialog, and the new style is picked once it's used.
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
@@ -7,6 +8,7 @@ import { ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
+import { carouselRequest } from '#/lib/carousel'
 import { siteConfig } from '#/lib/site'
 import { startConversion } from '#/server/carousel/functions'
 import { fetchStyles } from '#/server/styles/functions'
@@ -81,13 +83,10 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
   async function convert() {
     setPending(true)
     setError(null)
-    const result = await start({ data: { brandId, postId, styleId: chosen === NONE ? null : chosen } }).catch(() => null)
+    const message = carouselRequest(styles.find((s) => s.id === chosen)?.title ?? null)
+    const result = await start({ data: { brandId, postId, message } }).catch(() => null)
     if (!result?.ok) {
       setPending(false)
-      if (result?.error === 'style_not_found') {
-        setChosen('')
-        void load()
-      }
       return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
     }
     await navigate({ to: '/carousels/$conversionId', params: { conversionId: result.conversion.id } })

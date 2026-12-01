@@ -3,14 +3,13 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { blockReason, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
+import { blockReason, MAX_REQUEST_CHARS, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { styleSnapshot } from '#/server/styles/styles'
 import { stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
@@ -286,13 +285,16 @@ export async function getConversion(
 export const convertPostInput = z.object({
   brandId: z.string().min(1).optional(),
   postId: z.string().min(1),
-  /** One of the brand's carousel styles for the first draft. Null or absent is no style. */
-  styleId: z.string().min(1).nullable().optional(),
+  /**
+   * What the creator asks Glendy for in the first draft, such as "Turn this video into an Instagram carousel in my
+   * style, Cozy.". Absent is the default request, or on a retry the message the conversion has.
+   */
+  message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
 })
 
 type ConvertPostResult =
   | { ok: true; conversion: ConversionView; created: boolean }
-  | { ok: false; error: 'not_found' | 'style_not_found' | BlockReason }
+  | { ok: false; error: 'not_found' | BlockReason }
 
 /**
  * Starts converting a post, or returns the brand's conversion of it: in progress, ready, or retried when it
@@ -309,17 +311,16 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   if (!target) return { ok: false, error: 'not_found' }
   const blocked = blockReason(target.mediaType, target.durationMs)
   if (blocked) return { ok: false, error: blocked }
-  if (input.styleId && !(await styleSnapshot(owned.id, input.styleId))) return { ok: false, error: 'style_not_found' }
 
   const id = crypto.randomUUID()
   await db
     .insert(videoConversion)
-    .values({ id, brandId: owned.id, postId: target.id, createdByUserId: actor.userId, status: 'queued', styleId: input.styleId })
+    .values({ id, brandId: owned.id, postId: target.id, createdByUserId: actor.userId, status: 'queued', message: input.message })
     .onConflictDoNothing()
   // A failed conversion goes back to queued under a new attempt. Only one of two concurrent retries matches.
   await db
     .update(videoConversion)
-    .set({ status: 'queued', attempt: sql`${videoConversion.attempt} + 1`, errorCode: null, errorDetail: null, finishedAt: null, ...(input.styleId !== undefined && { styleId: input.styleId }) })
+    .set({ status: 'queued', attempt: sql`${videoConversion.attempt} + 1`, errorCode: null, errorDetail: null, finishedAt: null, ...(input.message !== undefined && { message: input.message }) })
     .where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id), eq(videoConversion.status, 'failed')))
   const row = await conversionViews()
     .where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id)))
