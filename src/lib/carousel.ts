@@ -99,8 +99,27 @@ export const carouselRequest = (styleTitle: string | null) => `Turn this video i
 export type ConversationView = { id: string; carouselId: string; title: string; parentId: string | null; slideIndex: number | null; createdAt: Date; updatedAt: Date }
 /** A lead conversation as listed: with its slide threads, oldest first. */
 export type ConversationListItem = ConversationView & { threads: ConversationView[] }
-/** What a message shows: words, or one of Glendy's steps, such as "Checked slide 2", with the slide it was on. */
-export type ConversationPart = { type: 'text'; text: string } | { type: 'activity'; tool: DraftTool; label: string; slideIndex: number | null }
+/**
+ * One slide's steps in a lead conversation, folded into one row where the conversation first touches the slide. `key`
+ * names the slide across deletes and moves; `slideIndex` is where it stands now, null once deleted. Its trail runs
+ * oldest first, such as "designed", "checked", "fixed: callout overflowed"; only the latest fix keeps its note. In a
+ * parallel draft, its slide designers' steps join the trail, and `threads` holds one thread per round with the
+ * feedback that sent it back.
+ */
+export type SlideActivity = {
+  type: 'slide'
+  key: string
+  slideIndex: number | null
+  idea: string
+  trail: string[]
+  failed: boolean
+  threads: { id: string; round: number; feedback: string | null }[]
+}
+/**
+ * What a message shows: words, one of Glendy's steps, such as "Wrote the outline: 6 slides", or a slide's row. A slide
+ * thread shows its steps one by one, such as "Checked the slide", with the slide it was on.
+ */
+export type ConversationPart = { type: 'text'; text: string } | { type: 'activity'; tool: DraftTool; label: string; slideIndex: number | null } | SlideActivity
 export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[] }
 
 export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'

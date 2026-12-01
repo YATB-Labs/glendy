@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ConversationPart } from '#/lib/carousel'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -213,6 +214,10 @@ const askedTurns = () => requests().map((r) => r.messages.filter((m) => m.role =
 const seqs = () => rows(`SELECT seq, role FROM carousel_message ORDER BY seq`).map((r) => `${r.seq}${String(r.role)[0]}`).join(' ')
 const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u'
 
+/** A part as one line: a slide's row as its number, idea and trail. */
+const said = (p: ConversationPart) =>
+  p.type === 'text' ? p.text : p.type === 'activity' ? p.label : `${p.slideIndex === null ? 'Removed slide' : `Slide ${p.slideIndex + 1}`} · ${p.idea}: ${p.trail.join(' · ')}`
+
 describe('the CAROUSEL Workflow', () => {
   it('writes the draft as a tool loop: outline, slides drawn in layers with no photo, a render and a frame it looked at, the whole carousel, then finish', async () => {
     const id = await generated()
@@ -250,14 +255,13 @@ describe('the CAROUSEL Workflow', () => {
     expect(seqs()).toBe(FULL_RUN)
     const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
     if (!conversation.ok) throw new Error(conversation.error)
-    expect(conversation.messages.flatMap((m) => m.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual([
+    expect(conversation.messages.flatMap((m) => m.parts.map((p) => (said(p))))).toEqual([
       'Turn this video into an Instagram carousel.',
       'Bold type on black.',
       'Wrote the outline: 2 slides',
-      'Designed slide 1',
-      'Checked slide 1',
+      'Slide 1 · Hook: designed · checked',
       'Looked closer at 0:07 in your video',
-      'Designed slide 2',
+      'Slide 2 · The end: designed',
       'Looked at the whole carousel',
       'Two slides, hook first.',
     ])
@@ -400,7 +404,7 @@ describe('the CAROUSEL Workflow', () => {
 
     const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
     if (!conversation.ok) throw new Error(conversation.error)
-    expect(conversation.messages.slice(0, 3).flatMap((m) => m.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual([
+    expect(conversation.messages.slice(0, 3).flatMap((m) => m.parts.map((p) => (said(p))))).toEqual([
       'Turn this video into an Instagram carousel in my style, Cozy explainer.',
       'Finding your style.',
       'Looked at your styles',
@@ -528,7 +532,7 @@ describe('a parallel draft', () => {
     const thread = await getCarouselConversation(dana, { conversationId: `slide-${id}-1-s1-r1` })
     if (!thread.ok) throw new Error(thread.error)
     expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'slide-${id}-1-s1-r1' AND seq = 2`))).toContain('You design slide 1 only.')
-    expect(thread.messages.flatMap((m) => m.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual(['Designed slide 2', 'Checked slide 2', 'Slide 1 as a quote.'])
+    expect(thread.messages.flatMap((m) => m.parts.map((p) => (said(p))))).toEqual(['Designed the slide', 'Checked the slide', 'Slide 1 as a quote.'])
 
     // The threads hang under the lead's conversation.
     const listed = await listCarouselConversations(dana, { carouselId: id })
@@ -538,13 +542,13 @@ describe('a parallel draft', () => {
     ])
     const lead = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
     if (!lead.ok) throw new Error(lead.error)
-    expect(lead.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'activity' ? [p.label] : [])))).toEqual([
+    expect(lead.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'text' ? [] : [said(p)])))).toEqual([
       'Wrote the outline: 3 slides',
-      'Designed slide 1',
-      'Checked slide 1',
-      'Handed slides 2, 3 to the designers',
-      'Designed slide 2',
-      'Handed slide 3 to the designers',
+      'Slide 1 · Hook: designed · checked',
+      'Handed 2 slides to designers',
+      'Slide 2 · The end: designed · checked · fixed: tighter',
+      'Slide 3 · Why: gave up · sent back · designed · checked',
+      'Handed 1 slide to designers',
       'Looked at the whole carousel',
     ])
     // A call after a handoff in the same answer waits for it; the handoff's answer says how each slide went.

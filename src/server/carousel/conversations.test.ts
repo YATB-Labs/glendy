@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SlideActivity } from '#/lib/carousel'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { StoredMessage, StoredModelMessage } from './conversations'
 
@@ -9,7 +10,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { appendMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, note, openDraftConversation, openSlideThread, slideThreadId, startDraftConversation } =
+const { appendMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, messageViews, note, openDraftConversation, openSlideThread, slideThreadId, startDraftConversation } =
   await import('./conversations')
 
 const dana = { userId: 'u1' }
@@ -18,6 +19,15 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const open = (request: string) => harness.current.db.batch([...openDraftConversation('c1', 'u1', request)])
 const conversationId = draftConversationId('c1')
 
+const slideRow = (key: string, slideIndex: number | null, idea: string, trail: string[], threads: SlideActivity['threads'] = [], failed = false): SlideActivity => ({
+  type: 'slide',
+  key,
+  slideIndex,
+  idea,
+  trail,
+  failed,
+  threads,
+})
 const call = (id: string, name: string, input: object) => ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(input) } })
 const result = (id: string, text: string, error = false): StoredModelMessage => ({ role: 'tool', toolCallId: id, content: [{ type: 'text', content: text }], ...(error && { error: text }) })
 const turns: StoredMessage[] = [
@@ -194,25 +204,88 @@ describe('reading conversations', () => {
           { type: 'activity', tool: 'set_outline', label: 'Wrote the outline: 2 slides', slideIndex: null },
         ],
       },
-      {
-        seq: 3,
-        role: 'assistant',
-        parts: [
-          { type: 'activity', tool: 'write_slide', label: 'Designed slide 1', slideIndex: 0 },
-          { type: 'activity', tool: 'render_slide', label: 'Checked slide 1', slideIndex: 0 },
-        ],
-      },
+      // The hook's row, written where it was first designed, ends removed; the end's moved to the front.
+      { seq: 3, role: 'assistant', parts: [slideRow('slide-0', null, 'Hook', ['designed', 'checked', 'fixed: headline overflowed', 'removed'])] },
       {
         seq: 5,
         role: 'assistant',
         parts: [
-          { type: 'activity', tool: 'write_slide', label: 'Fixed slide 1: headline overflowed', slideIndex: 0 },
           { type: 'activity', tool: 'view_frame', label: 'Looked closer at 0:12 in your video', slideIndex: null },
-          { type: 'activity', tool: 'move_slide', label: 'Moved slide 2 to 1', slideIndex: 0 },
-          { type: 'activity', tool: 'delete_slide', label: 'Removed slide 2', slideIndex: 1 },
+          slideRow('slide-1', 0, 'End', ['moved']),
           { type: 'text', text: 'Two slides, hook first.' },
         ],
       },
+    ])
+  })
+})
+
+describe('slide rows', () => {
+  const at = new Date(0)
+  const outline = (ideas: string[]) => call('o', 'set_outline', { slides: ideas.map((idea) => ({ idea, layout: 'list' })) })
+  const turn = (seq: number, ...calls: ReturnType<typeof call>[]) => ({ seq, role: 'assistant' as const, createdAt: at, content: [{ role: 'assistant' as const, content: null, toolCalls: calls }] })
+  const answers = (seq: number, ...results: StoredModelMessage[]) => ({ seq, role: 'user' as const, createdAt: at, content: results })
+  const write = (id: string, index: number, note?: string) => call(id, 'write_slide', { index, layers: [], ...(note && { note }) })
+  const render = (id: string, index: number) => call(id, 'render_slide', { index })
+  const rowsOf = (views: { parts: unknown[] }[]) => views.flatMap((v) => v.parts)
+
+  it('fold each slide into one row that keeps its slide through a delete in the middle, with repeats once and only the latest fix note', () => {
+    const views = messageViews(
+      [
+        turn(1, outline(['Hook', 'Middle', 'End'])),
+        turn(2, write('a', 0), render('b', 0), render('c', 0), write('d', 1), write('e', 2), render('f', 2)),
+        turn(3, call('g', 'delete_slide', { index: 1 }), call('h', 'render_carousel', {})),
+        turn(4, write('i', 1, 'too dark'), render('j', 1), write('k', 1), write('l', 1, 'callout overflowed'), render('m', 1), render('n', 1)),
+      ],
+      { threadId: () => '', threads: new Map() },
+    )
+    expect(rowsOf(views)).toEqual([
+      { type: 'activity', tool: 'set_outline', label: 'Wrote the outline: 3 slides', slideIndex: null },
+      slideRow('slide-0', 0, 'Hook', ['designed', 'checked']),
+      slideRow('slide-1', null, 'Middle', ['designed', 'removed']),
+      // The end is slide 2 once the middle is gone, and its later steps land on its row.
+      slideRow('slide-2', 1, 'End', ['designed', 'checked', 'fixed', 'checked', 'fixed: callout overflowed', 'checked']),
+      { type: 'activity', tool: 'render_carousel', label: 'Looked at the whole carousel', slideIndex: null },
+    ])
+  })
+
+  it("take in each designer's steps, round by round, with the feedback that sent a slide back and the round that gave up", async () => {
+    await open('Make it.')
+    const outcome = (index: number, round: number, status: 'done' | 'failed') => ({ index, round, status, summary: 'ok', slide: null })
+    const lead = [
+      turn(1, outline(['Hook', 'Quote', 'List']), write('w0', 0), render('r0', 0)),
+      answers(2, result('o', 'Saved.'), result('w0', 'Saved.'), result('r0', 'Rendered.')),
+      turn(3, call('d', 'design_slides', { indices: [2, 1] })),
+      { ...answers(4, result('d', 'Finished.')), content: [{ ...result('d', 'Finished.'), metadata: { outcomes: [outcome(1, 1, 'done'), outcome(2, 1, 'failed')] } }] },
+      turn(5, call('v', 'revise_slide', { index: 2, feedback: 'Headline smaller.' })),
+    ]
+    for (const { createdAt: _, ...message } of lead) await appendMessage(conversationId, 'c1', 2, message)
+    // A later round's brief carries the slide as it stands.
+    const brief = (round: number): StoredModelMessage => ({ ...note('Your slide.'), metadata: { note: true, brief: { plan: null, slide: round > 1 ? { id: 'x' } : null } } })
+    const designer = (index: number, round: number, calls: ReturnType<typeof call>[]) =>
+      openSlideThread('c1', 2, { index, round }, [brief(round)]).then(() =>
+        appendMessage(slideThreadId('c1', 2, index, round), 'c1', 2, { seq: 1, role: 'assistant', content: [{ role: 'assistant', content: null, toolCalls: calls }] }),
+      )
+    await designer(1, 1, [write('q1', 1), render('q2', 1), call('q3', 'done', { summary: 'A quote.' })])
+    await designer(2, 1, [call('l0', 'done', { summary: 'Nothing.' })])
+    // Round 2 is still going: no outcome yet.
+    await designer(2, 2, [write('l1', 2, 'smaller'), render('l2', 2)])
+
+    const read = await getCarouselConversation(dana, { conversationId })
+    if (!read.ok) throw new Error(read.error)
+    const thread = (index: number, round: number, feedback: string | null = null) => ({ id: slideThreadId('c1', 2, index, round), round, feedback })
+    expect(rowsOf(read.messages.slice(1))).toEqual([
+      { type: 'activity', tool: 'set_outline', label: 'Wrote the outline: 3 slides', slideIndex: null },
+      slideRow('slide-0', 0, 'Hook', ['designed', 'checked']),
+      { type: 'activity', tool: 'design_slides', label: 'Handed 2 slides to designers', slideIndex: null },
+      slideRow('slide-1', 1, 'Quote', ['designed', 'checked'], [thread(1, 1)]),
+      slideRow('slide-2', 2, 'List', ['gave up', 'sent back', 'designed', 'checked'], [thread(2, 1), thread(2, 2, 'Headline smaller.')]),
+    ])
+    // A designer's thread lists its own steps one by one; a later round starts from the written slide.
+    const round2 = await getCarouselConversation(dana, { conversationId: slideThreadId('c1', 2, 2, 2) })
+    if (!round2.ok) throw new Error(round2.error)
+    expect(rowsOf(round2.messages)).toEqual([
+      { type: 'activity', tool: 'write_slide', label: 'Fixed the slide: smaller', slideIndex: 2 },
+      { type: 'activity', tool: 'render_slide', label: 'Checked the slide', slideIndex: 2 },
     ])
   })
 })

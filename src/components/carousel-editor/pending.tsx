@@ -127,7 +127,7 @@ export function Pending({ carousel, messages, post, videoLine }: PendingProps) {
   const failed = carousel.status === 'failed'
   const { navShown } = useNavSlot()
   const { progress } = carousel
-  const conversation = <Conversation messages={messages} videoLine={videoLine} working={!failed} />
+  const conversation = <Conversation messages={messages} videoLine={videoLine} working={!failed} slideStatus={progress?.slideStatus} />
   return (
     <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : conversation}>
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>

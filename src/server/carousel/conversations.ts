@@ -4,9 +4,10 @@
 import type { ModelMessage, TextPart } from '@tanstack/ai'
 import { and, asc, desc, eq, gt, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, type ConversationListItem, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool } from '#/lib/carousel'
+import { carouselRequest, type ConversationListItem, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool, type SlideActivity } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_ROLES } from '#/server/db/schema'
+import type { SlideBrief, SlideOutcome } from './draft-agent'
 
 type Actor = { userId: string }
 
@@ -152,20 +153,28 @@ export async function getCarouselConversation(
   actor: Actor,
   input: z.infer<typeof getCarouselConversationInput>,
 ): Promise<{ ok: true; conversation: ConversationView; messages: ConversationMessageView[] } | { ok: false; error: 'not_found' }> {
-  const conversation = await db
-    .select(VIEW)
+  const found = await db
+    .select({ ...VIEW, attempt: carousel.attempt })
     .from(carouselConversation)
     .innerJoin(carousel, eq(carousel.id, carouselConversation.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(and(eq(carouselConversation.id, input.conversationId), eq(brand.ownerUserId, actor.userId)))
     .get()
-  if (!conversation) return { ok: false, error: 'not_found' }
-  const rows = await db
-    .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content, createdAt: carouselMessage.createdAt })
+  if (!found) return { ok: false, error: 'not_found' }
+  const { attempt, ...conversation } = found
+  const MESSAGE = { conversationId: carouselMessage.conversationId, seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content, createdAt: carouselMessage.createdAt }
+  const rows = await db.select(MESSAGE).from(carouselMessage).where(eq(carouselMessage.conversationId, conversation.id)).orderBy(asc(carouselMessage.seq))
+  if (conversation.parentId !== null) return { ok: true, conversation, messages: messageViews(rows, null) }
+  // A lead's slide rows take in its slide designers' steps.
+  const threadRows = await db
+    .select(MESSAGE)
     .from(carouselMessage)
-    .where(eq(carouselMessage.conversationId, conversation.id))
+    .innerJoin(carouselConversation, eq(carouselConversation.id, carouselMessage.conversationId))
+    .where(eq(carouselConversation.parentId, conversation.id))
     .orderBy(asc(carouselMessage.seq))
-  return { ok: true, conversation, messages: messageViews(rows) }
+  const threads = new Map<string, StoredMessage[]>()
+  for (const r of threadRows) threads.set(r.conversationId, [...(threads.get(r.conversationId) ?? []), r])
+  return { ok: true, conversation, messages: messageViews(rows, { threadId: (index, round) => slideThreadId(conversation.carouselId, attempt, index, round), threads }) }
 }
 
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
@@ -190,19 +199,76 @@ export const toolCalls = (row: StoredMessage): ToolCall[] =>
 const texts = (content: StoredModelMessage['content']) =>
   typeof content === 'string' ? [content] : (content ?? []).flatMap((p) => (p.type === 'text' ? [p.content] : []))
 
+/** A lead conversation's slide threads, by id, and the id of the thread for a slide's handoff. */
+export type LeadThreads = { threadId: (index: number, round: number) => string; threads: Map<string, StoredMessage[]> }
+
+const failedCalls = (rows: StoredMessage[]) =>
+  new Set(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId && m.error !== undefined ? [m.toolCallId] : []))))
+
 /**
  * The messages as a client shows them. Tool results and notes are Glendy's own bookkeeping, so they show only through
- * the steps: a call that failed shows no step.
+ * the steps: a call that failed shows no step. A lead conversation (`lead` given) folds each slide's steps into one
+ * row, with its slide designers' steps from `lead.threads`; a slide thread lists its steps one by one.
  */
-export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): ConversationMessageView[] {
+export function messageViews(rows: (StoredMessage & { createdAt: Date })[], lead: LeadThreads | null): ConversationMessageView[] {
   const results = rows.flatMap((r) => r.content.filter((m) => m.role === 'tool' && m.toolCallId))
-  const failed = new Set(results.flatMap((m) => (m.error !== undefined ? [m.toolCallId] : [])))
+  const failed = failedCalls(rows)
   const styleTitles = new Map(results.flatMap((m) => (typeof m.metadata?.styleTitle === 'string' ? [[m.toolCallId, m.metadata.styleTitle] as const] : [])))
-  const written = new Set<number>()
+  const outcomes = new Map(results.flatMap((m) => (Array.isArray(m.metadata?.outcomes) ? [[m.toolCallId, m.metadata.outcomes as SlideOutcome[]] as const] : [])))
+  // The draft's slides by position, as the replay moves them, so a row keeps its slide through deletes and moves.
+  const slots: SlideActivity[] = []
+  const shown = new Set<SlideActivity>()
+  const written = new Set<SlideActivity>()
+  const rounds = new Map<number, number>()
+  let made = 0
   let outlined = false
+  // A thread that starts from a written slide (a later round) fixes it rather than designing it.
+  const rewrite = !lead && rows.some((r) => r.content.some((m) => (m.metadata?.brief as SlideBrief | undefined)?.slide))
+  let parts: ConversationPart[] = []
+  const slot = (index: number) => {
+    while (slots.length <= index) slots.push({ type: 'slide', key: `slide-${made++}`, slideIndex: null, idea: '', trail: [], failed: false, threads: [] })
+    return slots[index]
+  }
+  const show = (row: SlideActivity) => {
+    if (!shown.has(row)) parts.push(row)
+    shown.add(row)
+  }
+  const add = (row: SlideActivity, entry: string) => {
+    show(row)
+    const kind = entry.split(':')[0]
+    if (kind === 'fixed') row.trail = row.trail.map((t) => (t.startsWith('fixed:') ? 'fixed' : t))
+    if (row.trail.at(-1)?.split(':')[0] === kind) row.trail.pop()
+    row.trail.push(entry)
+  }
+  const fixed = (note: unknown) => (str(note)?.trim() ? `fixed: ${str(note)?.trim()}` : 'fixed')
+  /** A write or a render of `row`'s slide, by the lead or one of its slide designers. */
+  const slideStep = (row: SlideActivity, call: ToolCall) => {
+    if (call.name === 'render_slide') return add(row, 'checked')
+    if (call.name !== 'write_slide') return
+    add(row, written.has(row) ? fixed((call.input as { note?: unknown } | undefined)?.note) : 'designed')
+    written.add(row)
+  }
+  const handOff = (callId: string, index: number, feedback: string | null) => {
+    const row = slot(index)
+    const round = (rounds.get(index) ?? 0) + 1
+    rounds.set(index, round)
+    if (round > 1) add(row, 'sent back')
+    show(row)
+    row.failed = false
+    const id = lead?.threadId(index, round) ?? ''
+    row.threads.push({ id, round, feedback })
+    const thread = lead?.threads.get(id) ?? []
+    const threadFailed = failedCalls(thread)
+    for (const call of thread.flatMap(toolCalls)) if (!threadFailed.has(call.id)) slideStep(row, call)
+    const outcome = outcomes.get(callId)?.find((o) => o.index === index && o.round === round)
+    if (outcome?.status === 'failed') {
+      add(row, 'gave up')
+      row.failed = true
+    }
+  }
   const views: ConversationMessageView[] = []
   for (const row of rows) {
-    const parts: ConversationPart[] = []
+    parts = []
     for (const text of row.content.flatMap((m) => (m.role === 'tool' || m.metadata?.note ? [] : texts(m.content)))) {
       if (text.trim()) parts.push({ type: 'text', text: text.trim() })
     }
@@ -211,6 +277,11 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): Con
       const input = (call.input ?? {}) as Record<string, unknown>
       const index = num(input.index)
       const step = (tool: DraftTool, label: string, slideIndex: number | null = index): ConversationPart => ({ type: 'activity', tool, label, slideIndex })
+      if (lead && index !== null && (call.name === 'write_slide' || call.name === 'render_slide')) {
+        slot(index).failed = false
+        slideStep(slot(index), call)
+        continue
+      }
       switch (call.name as DraftTool) {
         case 'list_styles':
           parts.push(step('list_styles', 'Looked at your styles', null))
@@ -221,20 +292,21 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): Con
           break
         }
         case 'set_outline': {
-          const n = Array.isArray(input.slides) ? input.slides.length : 0
-          parts.push(step('set_outline', `${outlined ? 'Revised' : 'Wrote'} the outline: ${n} ${n === 1 ? 'slide' : 'slides'}`, null))
+          const ideas = Array.isArray(input.slides) ? (input.slides as { idea?: unknown; layout?: unknown }[]) : []
+          ideas.forEach((s, i) => (slot(i).idea = str(s.idea)?.trim() || str(s.layout)?.trim() || ''))
+          parts.push(step('set_outline', `${outlined ? 'Revised' : 'Wrote'} the outline: ${ideas.length} ${ideas.length === 1 ? 'slide' : 'slides'}`, null))
           outlined = true
           break
         }
         case 'write_slide': {
           if (index === null) break
-          const fixed = str(input.note)?.trim()
-          parts.push(step('write_slide', written.has(index) ? `Fixed slide ${index + 1}${fixed ? `: ${fixed}` : ''}` : `Designed slide ${index + 1}`))
-          written.add(index)
+          const note = str(input.note)?.trim()
+          parts.push(step('write_slide', written.has(slot(index)) || rewrite ? `Fixed the slide${note ? `: ${note}` : ''}` : 'Designed the slide'))
+          written.add(slot(index))
           break
         }
         case 'render_slide':
-          if (index !== null) parts.push(step('render_slide', `Checked slide ${index + 1}`))
+          if (index !== null) parts.push(step('render_slide', 'Checked the slide'))
           break
         case 'render_carousel':
           parts.push(step('render_carousel', 'Looked at the whole carousel', null))
@@ -245,21 +317,30 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): Con
           break
         }
         case 'delete_slide':
-          if (index !== null) parts.push(step('delete_slide', `Removed slide ${index + 1}`))
+          if (index !== null && index < slots.length) {
+            add(slots[index], 'removed')
+            slots.splice(index, 1)
+          }
           break
         case 'move_slide': {
           const from = num(input.from)
           const to = num(input.to)
-          if (from !== null && to !== null) parts.push(step('move_slide', `Moved slide ${from + 1} to ${to + 1}`, to))
+          if (from === null || to === null) break
+          slot(Math.max(from, to))
+          const row = slots[from]
+          add(row, 'moved')
+          slots.splice(from, 1)
+          slots.splice(to, 0, row)
           break
         }
         case 'design_slides': {
           const indices = [...new Set(Array.isArray(input.indices) ? input.indices.filter((i): i is number => typeof i === 'number') : [])].sort((a, b) => a - b)
-          parts.push(step('design_slides', `Handed ${indices.length === 1 ? 'slide' : 'slides'} ${indices.map((i) => i + 1).join(', ')} to the designers`, null))
+          parts.push(step('design_slides', `Handed ${indices.length} ${indices.length === 1 ? 'slide' : 'slides'} to designers`, null))
+          for (const i of indices) handOff(call.id, i, null)
           break
         }
         case 'revise_slide':
-          if (index !== null) parts.push(step('revise_slide', `Sent slide ${index + 1} back: ${str(input.feedback)?.trim() ?? ''}`))
+          if (index !== null) handOff(call.id, index, str(input.feedback)?.trim() || null)
           break
         case 'finish':
         case 'done': {
@@ -271,5 +352,6 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): Con
     }
     if (parts.length) views.push({ seq: row.seq, role: row.role, createdAt: row.createdAt, parts })
   }
+  slots.forEach((row, i) => (row.slideIndex = i))
   return views
 }

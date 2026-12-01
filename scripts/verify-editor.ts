@@ -93,13 +93,13 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place with the conversation that wrote the draft, the style it read, its handoffs, its look at the whole carousel, its summary, and the slides with a person placeholder",
+    "Glendy's panel takes the nav's place with the conversation that wrote the draft, the style it read, one row per slide with its trail, its handoff, its look at the whole carousel, its summary, and the slides with a person placeholder",
     [
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
       await glendy.getByText('Read your style: Verify voice').count(),
-      await glendy.getByText('Fixed slide 1: headline overflowed').count(),
-      await glendy.getByText('Handed slides 2, 3 to the designers').count(),
-      await glendy.getByText('Sent slide 3 back: Make the quote bigger.').count(),
+      await glendy.getByText('designed · checked · fixed: headline overflowed', { exact: true }).count(),
+      await glendy.getByText('Handed 2 slides to designers').count(),
+      await glendy.getByText('designed · checked · sent back · fixed: bigger quote · checked', { exact: true }).count(),
       await glendy.getByText('Looked at the whole carousel').count(),
       await glendy.getByText('Three slides: a hook with you on it').count(),
       await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
@@ -108,7 +108,21 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     ].join(' '),
     '1 1 1 1 1 1 1 1 1 false',
   )
+  const slide3 = glendy.getByRole('button', { name: /^Slide 3 ·/ })
+  await slide3.click()
+  await glendy.getByRole('region', { name: 'Round 2' }).getByText('Checked the slide').waitFor()
+  expectEqual(
+    "clicking a designer's slide row opens its rounds inline: each designer's steps and notes, round 2 under the lead's feedback",
+    [
+      await slide3.getAttribute('aria-expanded'),
+      (await glendy.getByRole('region', { name: /^Round/ }).allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()).join(' / '),
+    ].join(' | '),
+    "true | Round 1 Designed the slide Checked the slide Slide 3 matches slide 1's type and margins. / Round 2: Make the quote bigger. Making the quote bigger. Fixed the slide: bigger quote Checked the slide Slide 3 matches slide 1's type and margins.",
+  )
+  await glendy.getByRole('region', { name: 'Round 2' }).scrollIntoViewIfNeeded()
   await shots(page, 'editor')
+  await slide3.press('Enter')
+  expectEqual('Enter on the row closes it again', `${await slide3.getAttribute('aria-expanded')} ${await glendy.getByRole('region', { name: /^Round/ }).count()}`, 'false 0')
   await glendy.getByRole('button', { name: 'Back to the app menu' }).click()
   await page.getByRole('navigation', { name: 'App' }).waitFor()
   await page.getByRole('button', { name: 'Back to Glendy' }).click()
@@ -270,15 +284,15 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   expectEqual(
     "while it works, Glendy's panel shows the conversation live, the slides fill in with slide 2 ringed, and its layers show",
     [
-      (await panel.getByRole('list', { name: 'What Glendy did' }).locator('[aria-current=step]').innerText()).trim(),
-      await panel.getByText('Fixed slide 1: headline overflowed').count(),
+      (await panel.getByRole('list', { name: 'What Glendy did' }).locator('[aria-current=step]').allInnerTexts()).map((t) => t.split(' · ')[0].trim()).join('+'),
+      await panel.getByText('fixed: headline overflowed', { exact: false }).count(),
       await slots.getByRole('img', { name: 'Slide 1' }).locator('[data-layer-box]').count(),
-      await slots.locator('li[aria-current=step]').getByText('Slide 2', { exact: true }).count(),
+      await slots.locator('li[aria-current=step] > p:text-is("Slide 2")').count(),
       await slots.getByRole('img', { name: 'Slide 3' }).count(),
       (await page.getByRole('complementary', { name: 'Layers' }).getByRole('listitem').allInnerTexts()).join('+'),
       await page.getByRole('button', { name: 'Export' }).isDisabled(),
     ].join(' | '),
-    'Handed slides 2, 3 to the designers | 1 | 3 | 1 | 0 | Background+Headline+Badge | true',
+    'Slide 2+Slide 3 | 1 | 3 | 1 | 0 | Background+Headline+Badge | true',
   )
   await shots(page, 'editor-generating')
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })
