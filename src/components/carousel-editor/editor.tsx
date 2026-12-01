@@ -2,7 +2,7 @@
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { ASPECT_RATIO, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
@@ -143,7 +143,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
   }
 
   function addSlide() {
-    const fresh: Slide = { id: newId('sl'), photo: { ...slide.photo, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [defaultTextLayer()] }
+    const fresh: Slide = { id: newId('sl'), photo: slide.photo && { ...slide.photo, crop: DEFAULT_CROP }, layers: [defaultTextLayer()] }
     if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
   }
   function duplicateSlide(target: Slide) {
@@ -170,7 +170,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
   }
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
-  const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo.timeMs ? null : timeMs)
+  const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo?.timeMs ? null : timeMs)
   // The preview stays on screen until the new photo has loaded, so nothing flashes.
   async function saveMoment() {
     if (previewMs === null || capturing) return
@@ -275,8 +275,8 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
     />
   )
   const adjustPhoto = () => setSelection(adjusting ? NONE : { kind: 'crop' })
-  // Only a photo cut from the video has a moment to move, so only it gets the frame timeline.
-  const fromVideo = focused && slide.photo.timeMs !== null
+  // A photo cut from the video has a moment to move, and a slide with no photo can take one; your own photo has neither.
+  const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
 
   return (
     <EditorPage mood="happy" panel={<DraftSummary doc={doc} />}>
@@ -297,6 +297,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
             <div className="flex justify-center pt-4">
               <CanvasTools
                 disabled={!focused}
+                canAdjust={Boolean(slide.photo)}
                 adjusting={adjusting}
                 onText={() => addLayer(defaultTextLayer())}
                 onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
@@ -438,9 +439,9 @@ function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, on
   )
 }
 
-type CanvasToolsProps = { disabled: boolean; adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }
+type CanvasToolsProps = { disabled: boolean; canAdjust: boolean; adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }
 
-function CanvasTools({ disabled, adjusting, onText, onShape, onAdjust, onKeys }: CanvasToolsProps) {
+function CanvasTools({ disabled, canAdjust, adjusting, onText, onShape, onAdjust, onKeys }: CanvasToolsProps) {
   const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 not-disabled:hover:bg-zinc-100 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div role="toolbar" aria-label="Add to slide" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
@@ -454,7 +455,7 @@ function CanvasTools({ disabled, adjusting, onText, onShape, onAdjust, onKeys }:
         Circle
       </button>
       <span className="mx-1 h-5 w-px bg-zinc-200" />
-      <button type="button" disabled={disabled} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
+      <button type="button" disabled={disabled || !canAdjust} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
         Adjust photo
       </button>
       <button type="button" onClick={onKeys} className={tool} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">

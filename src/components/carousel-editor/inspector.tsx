@@ -212,7 +212,7 @@ export function Inspector(props: InspectorProps) {
               onClick={() => layer && onSelect({ kind: 'none' })}
               className="w-full truncate rounded-xl px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
             >
-              Photo{slide.photo.timeMs !== null && ` · ${duration(slide.photo.timeMs)}`}
+              {slide.photo ? `Photo${slide.photo.timeMs === null ? '' : ` · ${duration(slide.photo.timeMs)}`}` : 'Background'}
             </button>
           </li>
           {slide.layers.map((l) => (
@@ -256,28 +256,34 @@ function DeleteSlide({ onRemove, canRemove }: Pick<InspectorProps, 'onRemove' | 
   )
 }
 
-function ZoomPhoto({ slide, onCrop }: Pick<InspectorProps, 'slide' | 'onCrop'>) {
-  return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={slide.photo.crop.zoom} onCommit={(zoom) => onCrop({ ...slide.photo.crop, zoom })} />
+function ZoomPhoto({ crop, onCrop }: { crop: Crop } & Pick<InspectorProps, 'onCrop'>) {
+  return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={crop.zoom} onCommit={(zoom) => onCrop({ ...crop, zoom })} />
 }
 
 function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, photoTools }: InspectorProps & { adjusting: boolean }) {
   return (
     <>
       <h2 className="font-semibold">Slide {index + 1}</h2>
-      <p className="mt-1 text-sm text-zinc-600">{slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}</p>
+      <p className="mt-1 text-sm text-zinc-600">
+        {!slide.photo ? 'Drawn in layers, with no photo. Pick a moment of your video to add one.' : slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}
+      </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
-          Adjust photo
-        </button>
+        {slide.photo && (
+          <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
+            Adjust photo
+          </button>
+        )}
         <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
           Duplicate slide
         </button>
       </div>
       {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
       {photoTools && <div className="mt-5 space-y-3">{photoTools}</div>}
-      <div className="mt-5">
-        <ZoomPhoto slide={slide} onCrop={onCrop} />
-      </div>
+      {slide.photo && (
+        <div className="mt-5">
+          <ZoomPhoto crop={slide.photo.crop} onCrop={onCrop} />
+        </div>
+      )}
     </>
   )
 }

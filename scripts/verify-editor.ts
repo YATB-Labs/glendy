@@ -74,7 +74,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
           ...(await page.locator('[data-workspace] img[data-slide-photo]').evaluateAll((imgs) => imgs.map((i) => new URL((i as HTMLImageElement).src).pathname))).sort(),
         ].join(' '),
       ),
-    [start.title, ...start.slides.map((s) => `/api/conversions/${conversionId}/photos/${s.photo.photoId}`).sort()].join(' '),
+    [start.title, ...start.slides.map((s) => `/api/conversions/${conversionId}/photos/${s.photo!.photoId}`).sort()].join(' '),
   )
   expectEqual(
     "slide 2's html layers draw on the canvas, its card's photo loaded from the photo route",
@@ -129,7 +129,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   const [a, fresh] = edit.doc.slides
   expectEqual(
     'Add slide puts a slide after the current one, on its photo, with "Your words here"',
-    `${edit.ops} ${edit.doc.slides.length} ${fresh.photo.photoId === a.photo.photoId} ${fresh.layers[0]?.text}`,
+    `${edit.ops} ${edit.doc.slides.length} ${fresh.photo!.photoId === a.photo!.photoId} ${fresh.layers[0]?.text}`,
     `slide.add ${start.slides.length + 1} true Your words here`,
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
@@ -191,7 +191,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     'Rewritten in the panel 1',
   )
 
-  const was = edit.doc.slides[0].photo.timeMs ?? 0
+  const was = edit.doc.slides[0].photo!.timeMs ?? 0
   const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
   await handle.focus()
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
@@ -208,7 +208,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
   expectEqual(
     'Use this moment cuts that frame into a carousel_photo row and sets it on the slide as one slide.setPhoto',
-    `${edit.ops} ${edit.doc.slides[0].photo.photoId === frame?.id} ${edit.doc.slides[0].photo.timeMs === frame?.timeMs}`,
+    `${edit.ops} ${edit.doc.slides[0].photo!.photoId === frame?.id} ${edit.doc.slides[0].photo!.timeMs === frame?.timeMs}`,
     'slide.setPhoto true true',
   )
   await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })

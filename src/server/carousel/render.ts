@@ -54,7 +54,7 @@ export async function renderSlide(
   if (!row || !slide) return { ok: false, error: 'not_found' }
   const [width, height] = EXPORT_SIZE[row.aspect]
   const query = new URLSearchParams({ revision: String(revision), token })
-  const ids = [slide.photo.photoId, ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
+  const ids = [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
   const photos = Object.fromEntries(ids.map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }

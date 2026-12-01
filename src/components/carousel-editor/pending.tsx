@@ -185,7 +185,7 @@ function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
                 {l.type === 'html' ? l.name : l.type === 'text' ? `Text · ${l.text}` : 'Shape'}
               </li>
             ))}
-            <li className="px-3 py-2 text-sm text-zinc-500">Photo · {duration(last.photo.timeMs)}</li>
+            {last.photo && <li className="px-3 py-2 text-sm text-zinc-500">Photo · {duration(last.photo.timeMs)}</li>}
           </ol>
         </>
       ) : (

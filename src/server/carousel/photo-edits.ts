@@ -70,12 +70,13 @@ export const removeCaptionsInput = z.object({ carouselId: z.string().min(1), sli
 export async function removeCaptions(
   actor: Actor,
   input: z.infer<typeof removeCaptionsInput>,
-): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' }> {
+): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' | 'no_photo' }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
   const slide = row.doc.slides.find((s) => s.id === input.slideId)
   if (!slide) return { ok: false, error: 'not_found' }
+  if (!slide.photo) return { ok: false, error: 'no_photo' }
   // The unique working index makes a concurrent second request insert nothing and find the first.
   await db
     .insert(photoEdit)
@@ -138,12 +139,14 @@ const NEWEST_ROW = sql`rowid desc`
 export async function getPhotoVersions(
   actor: Actor,
   input: z.infer<typeof getPhotoVersionsInput>,
-): Promise<{ ok: true; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
   const row = await owned(actor, input.carouselId)
   const slide = row?.doc?.slides.find((s) => s.id === input.slideId)
   if (!row || !slide) return { ok: false, error: 'not_found' }
-  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId }).from(carouselPhoto).where(eq(carouselPhoto.id, slide.photo.photoId)).get()
-  const originalId = shown?.fromPhotoId ?? slide.photo.photoId
+  const { photo } = slide
+  if (!photo) return { ok: false, error: 'no_photo' }
+  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId }).from(carouselPhoto).where(eq(carouselPhoto.id, photo.photoId)).get()
+  const originalId = shown?.fromPhotoId ?? photo.photoId
   const noCaptions = await db
     .select({ photoId: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
     .from(carouselPhoto)
@@ -153,10 +156,10 @@ export async function getPhotoVersions(
   const edit = await db
     .select(VIEW)
     .from(photoEdit)
-    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [slide.photo.photoId, originalId])))
+    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [photo.photoId, originalId])))
     .orderBy(desc(photoEdit.createdAt), NEWEST_ROW)
     .get()
-  return { ok: true, original: { photoId: originalId, timeMs: slide.photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ?? null }
+  return { ok: true, original: { photoId: originalId, timeMs: photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ?? null }
 }
 
 // Row reads and writes for the PHOTO_EDIT Workflow.

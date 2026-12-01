@@ -4,7 +4,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { CarouselSlide, LayerContent, SlidePhoto, coverBox, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
-import { ASPECT_RATIO, MAX_TEXT, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_CROP, MAX_TEXT, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { MiniButton, clamp, layerSelection, round, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 
@@ -173,7 +173,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                   aria-current={isCurrent ? 'true' : undefined}
                   className={`truncate text-xs font-semibold tabular-nums ${isCurrent ? 'text-brand-700' : 'text-zinc-500 hover:text-zinc-900'}`}
                 >
-                  Slide {i + 1} {s.photo.timeMs !== null && <span className="font-normal">· {duration(s.photo.timeMs)}</span>}
+                  Slide {i + 1} {s.photo && s.photo.timeMs !== null && <span className="font-normal">· {duration(s.photo.timeMs)}</span>}
                 </button>
               </div>
               <div className="relative">
@@ -364,7 +364,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
     setGuides({ x: [], y: [] })
   }
 
-  const crop = cropPreview ?? slide.photo.crop
+  const crop = cropPreview ?? slide.photo?.crop ?? null
   return (
     <div
       data-canvas
@@ -374,7 +374,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
         finishTyping()
         tap.current = { x: e.clientX, y: e.clientY }
         // Outside crop mode the drag falls through to the workspace, which pans.
-        if (!adjusting) return
+        if (!adjusting || !slide.photo) return
         e.stopPropagation()
         e.currentTarget.setPointerCapture(e.pointerId)
         const img = photoImg.current?.querySelector('img')
@@ -398,8 +398,8 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
       }}
     >
       <div ref={photoImg} className="absolute inset-0 overflow-hidden bg-zinc-900">
-        <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={crop} width={width} height={height} />
-        {previewMs !== null && videoUrl && <PreviewVideo src={videoUrl} timeMs={previewMs} crop={crop} width={width} height={height} />}
+        {slide.photo && crop && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={crop} width={width} height={height} />}
+        {previewMs !== null && videoUrl && <PreviewVideo src={videoUrl} timeMs={previewMs} crop={crop ?? DEFAULT_CROP} width={width} height={height} />}
       </div>
       {slide.layers.map((l) => {
         const g = moved?.id === l.id ? moved.geometry : null

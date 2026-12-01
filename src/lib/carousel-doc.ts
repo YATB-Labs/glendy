@@ -51,12 +51,23 @@ const shapeFields = { h: z.number().positive(), shape: z.enum(['rect', 'ellipse'
 export const TextLayer = z.strictObject({ type: z.literal('text'), ...base, ...textFields }) // height follows the text
 export const ShapeLayer = z.strictObject({ type: z.literal('shape'), ...base, ...shapeFields })
 // Markup Glendy wrote, sanitized on the server (src/server/carousel/html.ts). Photos in it are <img src="photo:ph_…">.
-export const HtmlLayer = z.strictObject({ type: z.literal('html'), ...base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(MAX_HTML) })
+// `person` marks a placeholder where a photo of the creator goes, so a later step can find it.
+export const LAYER_ROLES = ['person'] as const
+export const HtmlLayer = z.strictObject({
+  type: z.literal('html'),
+  ...base,
+  h: z.number().positive(),
+  name: z.string().max(80),
+  html: z.string().max(MAX_HTML),
+  role: z.enum(LAYER_ROLES).optional(),
+})
 export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer])
 export const Crop = z.strictObject({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
+export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5 } as const
 // photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads).
 export const Photo = z.strictObject({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
-export const Slide = z.strictObject({ id: Id, photo: Photo, layers: z.array(Layer).max(MAX_LAYERS) }) // back to front
+// A slide with no photo draws its layers on a plain background, as a generated draft does.
+export const Slide = z.strictObject({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(MAX_LAYERS) }) // back to front
 export const CarouselDoc = z.strictObject({
   v: z.literal(1),
   title: z.string().max(120),
@@ -72,7 +83,8 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide }),
   z.strictObject({ op: z.literal('slide.remove'), slideId: Id }),
   z.strictObject({ op: z.literal('slide.move'), slideId: Id, toIndex: z.number().int().min(0) }),
-  z.strictObject({ op: z.literal('slide.setPhoto'), slideId: Id, photoId: Id, timeMs: z.number().int().min(0).nullable() }),
+  // A null photoId takes the photo off; a photo on a slide without one comes in at the default crop.
+  z.strictObject({ op: z.literal('slide.setPhoto'), slideId: Id, photoId: Id.nullable(), timeMs: z.number().int().min(0).nullable() }),
   z.strictObject({ op: z.literal('slide.setCrop'), slideId: Id, crop: Crop }),
   z.strictObject({ op: z.literal('layer.add'), slideId: Id, layer: Layer, index: z.number().int().min(0).optional() }),
   z.strictObject({ op: z.literal('layer.update'), slideId: Id, layerId: Id, patch: LayerPatch }),
@@ -153,12 +165,13 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       }
     case 'slide.move':
       return { doc: { ...doc, slides: moved(doc.slides, index, op.toIndex) }, inverse: { op: 'slide.move', slideId: slide.id, toIndex: index } }
-    case 'slide.setPhoto':
-      return withSlide(
-        { ...slide, photo: { ...slide.photo, photoId: op.photoId, timeMs: op.timeMs } },
-        { op: 'slide.setPhoto', slideId: slide.id, photoId: slide.photo.photoId, timeMs: slide.photo.timeMs },
-      )
+    case 'slide.setPhoto': {
+      const inverse: Op = { op: 'slide.setPhoto', slideId: slide.id, photoId: slide.photo?.photoId ?? null, timeMs: slide.photo?.timeMs ?? null }
+      if (op.photoId === null) return slide.photo ? withSlide({ ...slide, photo: null }, inverse) : { error: 'invalid_value' }
+      return withSlide({ ...slide, photo: { crop: DEFAULT_CROP, ...slide.photo, photoId: op.photoId, timeMs: op.timeMs } }, inverse)
+    }
     case 'slide.setCrop':
+      if (!slide.photo) return { error: 'invalid_value' }
       return withSlide({ ...slide, photo: { ...slide.photo, crop: op.crop } }, { op: 'slide.setCrop', slideId: slide.id, crop: slide.photo.crop })
     case 'layer.add':
       if (slide.layers.length >= MAX_LAYERS) return { error: 'too_many_layers' }

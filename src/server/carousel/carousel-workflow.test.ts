@@ -186,9 +186,9 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
     expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-haiku-5-5', progress: null })
     const { doc } = result
     expect(doc).toMatchObject({ v: 1, title: 'Three things I learned', aspect: '4:5' })
-    expect(doc.slides.map((s) => s.photo.timeMs)).toEqual([1234, 1234, 9967])
-    expect(doc.slides[0].photo.photoId).toBe(doc.slides[1].photo.photoId)
-    expect(doc.slides[0].photo.crop).toEqual({ zoom: 1, cx: 0.5, cy: 0.5 })
+    expect(doc.slides.map((s) => s.photo?.timeMs)).toEqual([1234, 1234, 9967])
+    expect(doc.slides[0].photo!.photoId).toBe(doc.slides[1].photo!.photoId)
+    expect(doc.slides[0].photo!.crop).toEqual({ zoom: 1, cx: 0.5, cy: 0.5 })
     const card = rows(`SELECT id FROM carousel_photo WHERE time_ms = 7000`)[0] as { id: string }
     expect(doc.slides[0].layers).toEqual([
       { id: expect.any(String), type: 'html', name: 'Background', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, html: '<div style="width:100%;height:100%;background:#000"></div>' },
@@ -228,7 +228,7 @@ describe('generateCarousel and the CAROUSEL Workflow', () => {
     const second = await drafted()
     // The first draft cut the base photos and a card; the second cuts nothing.
     expect(fake.cuts).toHaveLength(2)
-    expect(second.doc.slides.map((s) => s.photo.photoId)).toEqual(first.doc.slides.map((s) => s.photo.photoId))
+    expect(second.doc.slides.map((s) => s.photo?.photoId)).toEqual(first.doc.slides.map((s) => s.photo?.photoId))
     expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 3 }])
   })
 
@@ -293,9 +293,9 @@ describe('captureFrame', () => {
     const { id, doc } = await drafted()
     // 9980 ms is in the frame that starts at 9966.7 ms, which the draft already cut.
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 9980 })
-    expect(result).toMatchObject({ ok: true, photoId: doc.slides[2].photo.photoId, revision: 2 })
+    expect(result).toMatchObject({ ok: true, photoId: doc.slides[2].photo!.photoId, revision: 2 })
     if (!result.ok) throw new Error(result.error)
-    expect(result.doc.slides[0].photo).toEqual({ photoId: doc.slides[2].photo.photoId, timeMs: 9967, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    expect(result.doc.slides[0].photo).toEqual({ photoId: doc.slides[2].photo!.photoId, timeMs: 9967, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
     expect(fake.cuts).toHaveLength(2)
     expect(rows(`SELECT revision, actor_via, json_array_length(ops) AS ops FROM carousel_revision ORDER BY revision`)).toEqual([
       { revision: 1, actor_via: 'system', ops: 0 },
@@ -308,7 +308,7 @@ describe('captureFrame', () => {
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 5000 })
     if (!result.ok) throw new Error(result.error)
     expect(fake.cuts).toEqual([[1234, 9967], [7000], [5000]])
-    expect(result.doc.slides[1].photo.timeMs).toBe(5000)
+    expect(result.doc.slides[1].photo!.timeMs).toBe(5000)
     expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: result.photoId })).toEqual({
       ok: true,
       key: `brands/b1/conversions/vc1/photos/${result.photoId}.jpg`,

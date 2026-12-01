@@ -190,9 +190,11 @@ const htmlPhotos = (index: number, layers: readonly Layer[]) => layers.flatMap((
 async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
   const refs: { index: number; photoId: string; timeMs?: number | null }[] = ops.flatMap((op, index) =>
     op.op === 'slide.setPhoto'
-      ? [{ index, photoId: op.photoId, timeMs: op.timeMs }]
+      ? op.photoId === null
+        ? []
+        : [{ index, photoId: op.photoId, timeMs: op.timeMs }]
       : op.op === 'slide.add'
-        ? [{ index, ...op.slide.photo }, ...htmlPhotos(index, op.slide.layers)]
+        ? [...(op.slide.photo ? [{ index, photoId: op.slide.photo.photoId, timeMs: op.slide.photo.timeMs }] : []), ...htmlPhotos(index, op.slide.layers)]
         : op.op === 'layer.add'
           ? htmlPhotos(index, [op.layer])
           : [],
@@ -604,7 +606,7 @@ function setSlidePhoto(
     carouselId,
     async (row) => {
       if (await landed(row.id, p.batchId)) return { done: true }
-      if (p.onlyIfShowing && row.doc.slides.find((s) => s.id === p.slideId)?.photo.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
+      if (p.onlyIfShowing && row.doc.slides.find((s) => s.id === p.slideId)?.photo?.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
       const ops: Op[] = [{ op: 'slide.setPhoto', slideId: p.slideId, photoId: p.photoId, timeMs: p.timeMs }]
       const applied = applyAll(row.doc, ops)
       if ('error' in applied) return { ok: false, error: 'invalid_op', index: applied.index, reason: applied.error }

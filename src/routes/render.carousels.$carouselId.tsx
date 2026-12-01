@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { z } from 'zod'
 import { CarouselSlide } from '#/components/carousel-slide'
 import type { Slide } from '#/lib/carousel-doc'
@@ -41,5 +42,9 @@ async function markReady(slide: Slide) {
 
 function RenderSlide() {
   const { slide, aspect, width, photos } = Route.useLoaderData()
+  // A slide with no photo has nothing to wait for but its layers.
+  useEffect(() => {
+    if (!slide.photo) void markReady(slide)
+  }, [slide])
   return <CarouselSlide slide={slide} aspect={aspect} width={width} photoSrc={(id) => photos[id] ?? ''} onPhotoLoad={() => void markReady(slide)} />
 }

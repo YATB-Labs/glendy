@@ -149,18 +149,18 @@ type CarouselSlideProps = {
   width: number
   /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those html layers show. */
   photoSrc: (photoId: string) => string
-  /** Called once the photo has loaded and is in place. */
+  /** Called once the photo has loaded and is in place. A slide with no photo never calls it. */
   onPhotoLoad?: () => void
   /** Drawn between the photo and the layers, such as a video previewing another moment. */
   under?: ReactNode
 }
 
-/** A document slide at any width: the photo covering it, then the layers back to front. */
+/** A document slide at any width: the photo covering it, if it has one, then the layers back to front. */
 export function CarouselSlide({ slide, aspect, width, photoSrc, onPhotoLoad, under }: CarouselSlideProps) {
   const height = width / ASPECT_RATIO[aspect]
   return (
     <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
-      <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={slide.photo.crop} width={width} height={height} onLoad={onPhotoLoad} />
+      {slide.photo && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={slide.photo.crop} width={width} height={height} onLoad={onPhotoLoad} />}
       {under}
       {slide.layers.map((l, i) => (
         // --i is the layer's place back to front, for an entrance staggered by layer.

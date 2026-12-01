@@ -18,7 +18,7 @@ export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getC
   if (!result.ok || result.carousel.conversionId !== conversionId || !conversion.ok) return { ok: false, error: 'not_found' } as const
   const video = conversion.assets.find((a) => a.role === 'video' && a.ordinal === 0)
   // Before the file is probed, the post's length, or else just past the last slide's moment.
-  const photoTimes = result.doc?.slides.map((s) => s.photo.timeMs ?? 0) ?? []
+  const photoTimes = result.doc?.slides.map((s) => s.photo?.timeMs ?? 0) ?? []
   return {
     ok: true as const,
     carousel: result.carousel,

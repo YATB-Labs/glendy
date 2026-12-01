@@ -194,14 +194,14 @@ async function verifyCaptions({ page, carouselId }: Ids) {
 
   await fakeAi('/__fake/reset')
   const slide = doc().slides[0]
-  const original = slide.photo.photoId
+  const original = slide.photo!.photoId
   let revision = Number(row().revision)
   await openPhoto()
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   expectEqual(
     'the slide panel shows the photo\'s moment and the Captions in the photo? card with Remove captions',
     `${await inspector.getByText('From your video at').textContent()} ${await panel.getByRole('button', { name: 'Remove captions' }).count()}`,
-    `From your video at ${clock(slide.photo.timeMs ?? 0)} 1`,
+    `From your video at ${clock(slide.photo!.timeMs ?? 0)} 1`,
   )
   await photoShots('photo-idle')
 
@@ -211,7 +211,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const failed = newestEdit(slide.id)
   expectEqual(
     'a model failure shows the clear copy and Try again; D1 has the edit failed with edit_failed and the photo unchanged',
-    `${await panel.getByRole('alert').textContent()} ${await panel.getByRole('button', { name: 'Try again' }).count()} ${failed.status} ${failed.error} ${failed.applied} ${doc().slides[0].photo.photoId === original} ${Number(row().revision) === revision} ${await canvasPhoto()}`,
+    `${await panel.getByRole('alert').textContent()} ${await panel.getByRole('button', { name: 'Try again' }).count()} ${failed.status} ${failed.error} ${failed.applied} ${doc().slides[0].photo!.photoId === original} ${Number(row().revision) === revision} ${await canvasPhoto()}`,
     `Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged. 1 failed edit_failed 0 true true ${original}`,
   )
   await photoShots('photo-failed')
@@ -291,7 +291,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await page.waitForTimeout(8000)
   expectEqual(
     'Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept',
-    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from carousel_photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${doc().slides[1].photo.photoId === second.photo.photoId} ${Number(row().revision) === revision}`,
+    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from carousel_photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${doc().slides[1].photo!.photoId === second.photo!.photoId} ${Number(row().revision) === revision}`,
     'cancelled 0 0 true true',
   )
 
@@ -308,7 +308,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   expectEqual(
     'after Use this moment the slide shows the new frame and the panel offers Remove captions again, with nothing run',
-    `${doc().slides[0].photo.photoId !== original} ${await panel.getByRole('button', { name: 'Remove captions' }).count()} ${editCount()}`,
+    `${doc().slides[0].photo!.photoId !== original} ${await panel.getByRole('button', { name: 'Remove captions' }).count()} ${editCount()}`,
     'true 1 3',
   )
 }
