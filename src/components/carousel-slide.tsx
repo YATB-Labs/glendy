@@ -60,6 +60,7 @@ export function SlidePhoto({ src, crop, width, height, onLoad }: { src: string; 
       ref={(img) => measure(img, (draw) => draw())}
       src={src}
       alt=""
+      data-slide-photo
       draggable={false}
       onLoad={(e) => measure(e.currentTarget, flushSync)}
       className="absolute max-w-none select-none"

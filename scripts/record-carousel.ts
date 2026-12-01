@@ -136,7 +136,7 @@ async function main() {
     const openEditor = async (page: Page) => {
       await page.goto(editor)
       await page.locator('[data-canvas]').waitFor()
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-workspace] img')].every((i) => (i as HTMLImageElement).naturalWidth > 0))
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-workspace] img[data-slide-photo]')].every((i) => (i as HTMLImageElement).naturalWidth > 0))
       await beat(page, 1200)
     }
     const canvas = (page: Page) => page.locator('[data-canvas]')

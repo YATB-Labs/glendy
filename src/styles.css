@@ -44,6 +44,19 @@
     to { background-position: -125% 0; }
   }
 
+  /* The draft's loading screen: each layer drops into its slide as Glendy builds it, and a scan line passes over
+     the video while Glendy watches. `backwards` holds the start before a staggered delay and nothing after, so a
+     layer ends at its own opacity. */
+  --animate-drop-in: drop-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  @keyframes drop-in {
+    from { opacity: 0; translate: 0 -12px; scale: 0.97; }
+  }
+  --animate-scan: scan 2.4s ease-in-out infinite alternate;
+  @keyframes scan {
+    from { top: -20%; }
+    to { top: 100%; }
+  }
+
   /* The first-export confetti: each piece flies to its own --to-x, --to-y and spin, then fades. */
   --animate-confetti: confetti 1.4s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
   @keyframes confetti {

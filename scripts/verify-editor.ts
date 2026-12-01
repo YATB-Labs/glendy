@@ -2,6 +2,7 @@
 // flow's conversion just wrote. Every edit is checked twice: on the page, and as a carousel_revision row and the
 // document in D1.
 import type { Page } from 'playwright-core'
+import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shots, until } from './verify-harness.ts'
 
 export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
@@ -21,8 +22,28 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   let revision = Number(row().revision)
   const start = doc()
 
-  const [draftRow] = d1Rows(`select status, revision, attempt, json_array_length(doc, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
-  expectEqual('D1 holds one carousel, a draft at revision 1', JSON.stringify(draftRow), JSON.stringify({ status: 'draft', revision: 1, attempt: 1, slides: draftRow?.slides }))
+  const [draftRow] = d1Rows(`select status, revision, attempt, model, progress, json_array_length(doc, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
+  expectEqual(
+    'D1 holds one carousel, a draft at revision 1 by Haiku, its progress cleared',
+    JSON.stringify(draftRow),
+    JSON.stringify({ status: 'draft', revision: 1, attempt: 1, model: 'claude-haiku-5-5', progress: null, slides: draftRow?.slides }),
+  )
+  const designed = JSON.parse(String(row().doc)) as CarouselDoc
+  expectEqual(
+    'slide 1 fell back to its beat as text, and slide 2 is html layers: a fade, a headline, a badge, a card of another moment and a person slot',
+    designed.slides
+      .slice(0, 2)
+      .map((s) => s.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join('+'))
+      .join(' | '),
+    'text | Fade+Headline+Badge+Card+Person slot',
+  )
+  const card = designed.slides[1].layers.find((l) => l.type === 'html' && l.name === 'Card')
+  const cardPhoto = card?.type === 'html' ? /src="photo:([^"]+)"/.exec(card.html)?.[1] : undefined
+  expectEqual(
+    "the card's frame:MS became a photo of the conversion, cut into R2",
+    d1Rows(`select count(*) as n from carousel_photo where id = '${cardPhoto}' and conversion_id = '${conversionId}'`)[0]?.n,
+    1,
+  )
   const photos = d1Rows(`select id, r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`)
   expectEqual(
     'every slide photo is a JPEG frame in the local R2 bucket under the conversion',
@@ -40,7 +61,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     await page
       .waitForFunction(
         (n) => {
-          const imgs = [...document.querySelectorAll('[data-workspace] img')] as HTMLImageElement[]
+          const imgs = [...document.querySelectorAll('[data-workspace] img[data-slide-photo]')] as HTMLImageElement[]
           return imgs.length === n && imgs.every((i) => i.naturalWidth > 0)
         },
         start.slides.length,
@@ -49,12 +70,30 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
       .then(async () =>
         [
           await page.getByLabel('Carousel title').inputValue(),
-          ...(await page.locator('[data-workspace] img').evaluateAll((imgs) => imgs.map((i) => new URL((i as HTMLImageElement).src).pathname))).sort(),
+          ...(await page.locator('[data-workspace] img[data-slide-photo]').evaluateAll((imgs) => imgs.map((i) => new URL((i as HTMLImageElement).src).pathname))).sort(),
         ].join(' '),
       ),
     [start.title, ...start.slides.map((s) => `/api/conversions/${conversionId}/photos/${s.photo.photoId}`).sort()].join(' '),
   )
+  expectEqual(
+    "slide 2's html layers draw on the canvas, its card's photo loaded from the photo route",
+    await page
+      .waitForFunction(() => document.querySelector<HTMLImageElement>('[data-slide="2"] [data-layer-box] img')?.naturalWidth, null, { timeout: 15_000 })
+      .then(() => page.locator('[data-slide="2"] [data-layer-box] img').evaluate((i: HTMLImageElement) => new URL(i.src).pathname)),
+    `/api/conversions/${conversionId}/photos/${cardPhoto}`,
+  )
+  const glendy = page.getByRole('complementary', { name: 'Glendy' })
+  expectEqual(
+    "Glendy's panel takes the nav's place and sums up the draft, naming the slide with a person slot",
+    `${await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count()} ${await glendy.getByText('Slide 2 has a person slot').count()} ${await page.getByRole('navigation', { name: 'App' }).isVisible()}`,
+    '1 1 false',
+  )
   await shots(page, 'editor')
+  await glendy.getByRole('button', { name: 'Back to the app menu' }).click()
+  await page.getByRole('navigation', { name: 'App' }).waitFor()
+  await page.getByRole('button', { name: 'Back to Glendy' }).click()
+  await glendy.waitFor()
+  ok("Back swaps the app's nav into the panel's place, and Back to Glendy swaps it back")
 
   await page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Text' }).click()
   let edit = await landed(++revision)

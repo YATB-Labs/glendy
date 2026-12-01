@@ -7,7 +7,7 @@ import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
-import { EditControls, SHELL, TopBar } from './chrome'
+import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
 import { Inspector } from './inspector'
 import { Pending } from './pending'
@@ -279,7 +279,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
   const fromVideo = focused && slide.photo.timeMs !== null
 
   return (
-    <div className={SHELL}>
+    <EditorPage mood="happy" panel={<DraftSummary doc={doc} />}>
       <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
@@ -343,7 +343,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
             </p>
           )}
         </section>
-        {desktop && focused && <aside className="w-80 shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
+        {desktop && focused && <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
       </div>
       {!desktop && (
         <PhoneDock
@@ -364,6 +364,25 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
+    </EditorPage>
+  )
+}
+
+/** What Glendy says once the draft is ready: how many slides, and which have a slot for a photo of the creator. */
+function DraftSummary({ doc }: { doc: CarouselDoc }) {
+  const people = doc.slides.flatMap((s, i) => (s.layers.some((l) => l.type === 'html' && /person slot/i.test(l.name)) ? [`${i + 1}`] : []))
+  const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(people)
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="rounded-2xl bg-zinc-50 p-4">
+        Your draft is ready: {doc.slides.length} {doc.slides.length === 1 ? 'slide' : 'slides'}, each built from layers you can change.
+      </p>
+      {people.length > 0 && (
+        <p className="rounded-2xl bg-zinc-50 p-4">
+          {people.length === 1 ? `Slide ${list} has` : `Slides ${list} have`} a person slot, a spot for a photo of you.
+        </p>
+      )}
+      <p className="px-1 text-zinc-600">Pick a layer on a slide to move it, resize it, change its opacity or delete it.</p>
     </div>
   )
 }
