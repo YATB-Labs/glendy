@@ -4,7 +4,8 @@
 // break the schema, so every draft also shows the plain slide Glendy falls back to, with a text layer to edit. OpenAI image edits (Remove captions) answer the input photo with the fixture video's burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers image edits: POST /__fake/fail-next-edit makes the next one fail the way a model refusal does, and
-// POST /__fake/edit-delay?ms=N holds each answer N ms so the slide panel's working state can be seen and cancelled.
+// POST /__fake/edit-delay?ms=N holds each answer N ms so the slide panel's working state can be seen and cancelled, and
+// POST /__fake/slide-delay?ms=N holds each slide's design N ms so the draft's loading screen can be seen mid-build.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { spawnSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
@@ -81,6 +82,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let requests: FakeAiRequest[] = []
   let failNextEdit = false
   let editDelayMs = 0
+  let slideDelayMs = 0
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', origin)
     const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
@@ -90,10 +92,15 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         requests = []
         failNextEdit = false
         editDelayMs = 0
+        slideDelayMs = 0
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/__fake/fail-next-edit') {
         failNextEdit = true
+        return json(200, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/__fake/slide-delay') {
+        slideDelayMs = Number(url.searchParams.get('ms') ?? 0)
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/__fake/edit-delay') {
@@ -121,7 +128,9 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         requests.push({ provider: 'anthropic', model: body.model, prompt, images, structured: format?.type === 'json_schema', style, styleImages, maxTokens: body.max_tokens })
         const lines: Line[] = transcript.startsWith('[') ? JSON.parse(transcript) : []
         const task = texts.find((t) => t.startsWith('The carousel is ')) ?? ''
-        const answer = format?.schema?.properties && 'layers' in format.schema.properties ? fakeSlide(task, durationMs) : fakePlan(lines, durationMs)
+        const slide = Boolean(format?.schema?.properties && 'layers' in format.schema.properties)
+        if (slide) await new Promise((resolve) => setTimeout(resolve, slideDelayMs))
+        const answer = slide ? fakeSlide(task, durationMs) : fakePlan(lines, durationMs)
         // TanStack AI asks for the draft as a streamed message whose text is the JSON.
         const id = `msg_fake_${requests.length}`
         const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`

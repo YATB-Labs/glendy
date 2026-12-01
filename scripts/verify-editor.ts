@@ -3,6 +3,7 @@
 // document in D1.
 import type { Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
+import { FAKE_AI_PORT } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shots, until } from './verify-harness.ts'
 
 export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
@@ -232,7 +233,24 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     '1 1 0',
   )
   await shots(page, 'editor-failed')
+  // Each slide's design takes 3 s, so the loading screen can be seen mid-build.
+  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=3000`, { method: 'POST' })
   await page.getByRole('button', { name: 'Try again' }).click()
+  const chip = page.locator('header [role=status]')
+  await chip.filter({ hasText: 'Building · 2 of 3' }).waitFor({ timeout: 60_000 })
+  const panel = page.getByRole('complementary', { name: 'Glendy' })
+  expectEqual(
+    'while it builds, the steps and the outline show live: the outline written, slide 2 under way, slide 1 drawn with its layer',
+    [
+      (await panel.getByRole('list', { name: 'Progress' }).locator('[aria-current=step]').innerText()).split('\n')[0],
+      await panel.getByRole('heading', { name: 'Outline' }).count(),
+      await page.getByRole('img', { name: 'Slide 1' }).locator('[data-layer-box]').count(),
+      await page.getByRole('button', { name: 'Export' }).isDisabled(),
+    ].join(' | '),
+    'Build slide 2 of 3 | 1 | 1 | true',
+  )
+  await shots(page, 'editor-generating')
+  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })
   await canvas.waitFor({ timeout: 90_000 })
   expectEqual(
     'Try again writes the draft again under a new attempt, and the editor opens on it',
