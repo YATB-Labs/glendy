@@ -24,13 +24,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 
 ### Generation starts on its own
 
-When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `generateCarousel` for it. The creator picked a video to get a carousel, so the first thing they see is one. The progress checklist on `/carousels/$conversionId` gains a fifth step, and the page opens the editor when the draft exists:
-
-1. Grabbing the video and its cover
-2. Listening for what you said
-3. Watching it second by second
-4. **Writing your slides** (new)
-5. Ready to edit
+The creator picked a video to get a carousel, so the first thing they see is one. `convertPost` saves the conversion's first carousel at Convert, `generating` with its draft conversation opened on the creator's request, and Convert opens its editor at once. When the conversion reaches `ready`, the `CONVERT` Workflow's last step starts that carousel's `CAROUSEL` Workflow, or calls `generateCarousel` when no carousel is left. The editor's loading screen covers the whole wait: the video's prep steps first (Grabbing the video and its cover, Listening for what you said, Watching it second by second), then the draft.
 
 ### How the draft is written
 
@@ -71,10 +65,12 @@ generating ─► draft
      └──────► failed ─(retry)─► generating (attempt + 1)
 ```
 
-- **Generating.** The editor shows the draft come together, from `carousel.progress` and the draft's conversation, which `getCarouselEditor` returns and the page reads every 2 seconds. At lg and up, Glendy's panel takes the app nav's place on the left: a pill **Back**, the mascot and the name, then the conversation live: the creator's message, Glendy's short notes, its steps ("Looked at your styles", "Read your style: Cozy", "Wrote the outline: 6 slides"), and one row per slide that updates in place, "Slide 3 · {idea}" over its trail ("designed · checked · fixed: callout overflowed"). A slide being designed or checked spins (from `progress.slideStatus`); otherwise the newest step spins. A slide done shows a check, a failed one a red mark and trail, a deleted one "Removed slide" in grey. **Back** puts the app nav in the panel's place, with **Back to Glendy** at its top, for that page only. The center shows the video's cover under a scan line until the outline exists, then one slot per outline slide: a written slide drawn by the one renderer with its layers dropping in, again each time it is rewritten, every slide being designed or checked ringed with Glendy's cursor on it, later ones dashed with their idea. The cursor is a pointer named Glendy and a selection with marching ants, as a teammate shows in a design tool: on a written slide it moves from layer to layer, back to front, every 1.1 s and starts over when the slide is written again; on a slide not written yet it drags out a box. With reduced motion it rests on the top layer. The right panel lists the layers of the slide written or rendered last, a person placeholder as "Person · a spot for your photo". The header chip says what is happening (Watching your video, Writing the outline, Designing slide 3, Checking slide 3, or Designing 4 slides when several are under way) and Export is disabled. Below lg the conversation sits in a card above the slides. Motion is `motion-safe:` only, and the mascot thinks while it works.
+- **Waiting on the video.** A first carousel exists from Convert on, before its video is ready. `getCarouselEditor` returns the conversion's `status` and `errorCode` with the carousel. While the conversion is not ready and the carousel has no progress, the loading screen below shows the video's prep step in the header chip and under the cover, in the words of the prep steps above. The cover shows once it is downloaded; before that its frame holds a placeholder.
+- **Generating.** The editor shows the draft come together, from `carousel.progress` and the draft's conversation, which `getCarouselEditor` returns and the page reads every 2 seconds. At lg and up, Glendy's panel takes the app nav's place on the left: a pill **Back**, the mascot and the name, then the conversation live: the creator's message, Glendy's short notes, its steps ("Looked at your styles", "Read your style: Cozy", "Wrote the outline: 6 slides"), and one row per slide that updates in place, "Slide 3 · {idea}" over its trail ("designed · checked · fixed: callout overflowed"). A slide being designed or checked spins (from `progress.slideStatus`); otherwise the newest step spins. A slide done shows a check, a failed one a red mark and trail, a deleted one "Removed slide" in grey. **Back** puts the app nav in the panel's place, with **Back to Glendy** at its top, for that page only. The center shows the video's cover under a scan line until the outline exists, then one slot per outline slide: a written slide drawn by the one renderer with its layers dropping in, again each time it is rewritten, every slide being designed or checked ringed with Glendy's cursor on it, later ones dashed with their idea. The cursor is a pointer named Glendy and a selection with marching ants, as a teammate shows in a design tool: on a written slide it moves from layer to layer, back to front, every 1.1 s and starts over when the slide is written again; on a slide not written yet it drags out a box. With reduced motion it rests on the top layer. The right panel lists the layers of the slide written or rendered last, a person placeholder as "Person · a spot for your photo". The header chip says what is happening (a prep step while the video is prepped, then Watching your video, Writing the outline, Designing slide 3, Checking slide 3, or Designing 4 slides when several are under way) and Export is disabled. Below lg the conversation sits in a card above the slides. Motion is `motion-safe:` only, and the mascot thinks while it works.
 - **Progress.** `carousel.progress` is `{ phase, aspect, facts, plan, slides, slideStatus, latest }`: the phase (`reading`, `designing`, `saving`), the shape, what Glendy read, the outline, each slide as it stands by index (null until written), each slide's status, and the slide written or rendered last. A slide is `queued` until it is written, `designing` once written, `checking` once rendered, and `done` once Glendy writes or renders another slide, renders the whole carousel, or saves the draft; `failed` marks a slide whose design was given up. The status is part of the draft the conversation replays, so a retried step writes the same thing. A tool call that changes one slide writes only that slide and the statuses that changed, as one `json_set` on `progress` (`patchProgress`), so writers of different slides never undo each other; the outline, a delete, a move, or a slide past the outline rewrites the whole object (`saveProgress`), one statement each. Both write only while the carousel is generating under that attempt, so a stale run changes nothing. The render route reads slides from it. Saving the draft, a failure and a retry clear it.
 - **Draft.** The editor opens on the document. Glendy's panel keeps the conversation that wrote it, ending with Glendy's summary, then says how many slides the draft has and which hold a person placeholder ("Slides 1 and 6 have a person placeholder for your photo."), with the mascot happy. Starting a new conversation comes with agentic editing.
 - **Failed.** The same page with a card. The card states the error, offers **Try again**, and ends with "Even beans have off days."
+- **The video failed.** A carousel waiting on a conversion that failed shows the conversion's card instead of Glendy at work: the error, **Try again** and **Pick another video** (`ConversionFailedCard`, also on `/carousels/$conversionId`). Try again retries the conversion; the page keeps polling, and the same carousel is written once the video is ready.
 
 | `CarouselError` | Shown as |
 | --- | --- |
@@ -96,7 +92,7 @@ A slide shows a stored image, its **photo**, never the video itself. A photo is 
 ### Routes and versions
 
 - `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line.
-- `/carousels/$conversionId` shows progress until the first carousel is a draft, then redirects to the newest carousel. Once the last carousel is deleted it shows "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
+- `/carousels/$conversionId` redirects to the newest carousel whenever the conversion has one and has not failed, so the editor shows the prep and the draft. A failed conversion stays on it with Try again. With no carousel it shows the prep checklist while the video is prepped, and once the last carousel is deleted "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
 - `/carousels/$conversionId/$carouselId` is the editor.
 - The title menu has **Delete carousel** only. Writing another version, duplicating and browsing other versions are out of the UI for now; the operations stay for a headless client.
 
@@ -496,7 +492,7 @@ Whimsy goes where the creator waits or wins, once per screen:
 
 | Screen | The moment |
 | --- | --- |
-| Writing your slides | The mascot bobs beside the steps |
+| Writing your slides | Glendy's cursor on the slide it works on, and the mascot thinking in its panel |
 | Couldn't write slides | "Even beans have off days.", after the error and the fix |
 | Editor | None. The editor is a tool, and its delight is speed |
 | First export | The mascot wiggles. Confetti, once per brand, `motion-safe:` only |
@@ -524,7 +520,7 @@ Yorby's `ugc-studio` carousel editor is the closest prior work. Glendy keeps thr
 1. This document.
 2. `src/lib/carousel-doc.ts`: the schemas, the reducer and its inverses, with unit tests.
 3. The tables, the document operations (`applyCarouselOps`, undo, redo, reads), and photos (`captureFrame` and an ffmpeg route that cuts several frames per call).
-4. The `CAROUSEL` Workflow and `generateCarousel`, plus the fifth progress step.
+4. The `CAROUSEL` Workflow and `generateCarousel`. Convert opens the first carousel's editor, whose loading screen shows the video's prep.
 5. The editor on real data at `/carousels/$conversionId/$carouselId`.
 6. Export: the render route, `exportCarousel` and the Export sheet.
 7. Remove captions: `photo_edit`, the `PHOTO_EDIT` Workflow and its card in the slide panel.

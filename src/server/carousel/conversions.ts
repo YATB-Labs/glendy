@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { blockReason, MAX_REQUEST_CHARS, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
+import { blockReason, carouselRequest, MAX_REQUEST_CHARS, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
@@ -11,6 +11,7 @@ import { brand, carousel, post, postAsset, socialAccount, socialConnection, stor
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { CoverSlide, stopRuns } from './carousels'
+import { openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
@@ -291,12 +292,14 @@ export const convertPostInput = z.object({
 })
 
 type ConvertPostResult =
-  | { ok: true; conversion: ConversionView; created: boolean }
+  /** `carouselId` is the conversion's first carousel, whose editor shows the video's prep and then its draft. */
+  | { ok: true; conversion: ConversionView; created: boolean; carouselId: string | null }
   | { ok: false; error: 'not_found' | BlockReason }
 
 /**
  * Starts converting a post, or returns the brand's conversion of it: in progress, ready, or retried when it
- * failed. Idempotent: a doubled submit inserts one row and starts one Workflow instance.
+ * failed. The call that creates the conversion also saves its first carousel, which the CONVERT Workflow starts
+ * writing once the video is ready. Idempotent: a doubled submit inserts one of each and starts one Workflow instance.
  */
 export async function convertPost(actor: Actor, input: z.infer<typeof convertPostInput>): Promise<ConvertPostResult> {
   const owned = await ownedBrand(actor.userId, input.brandId)
@@ -324,9 +327,19 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
     .where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
+  const created = row.id === id
+  // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
+  if (created) {
+    const carouselId = crypto.randomUUID()
+    await db.batch([
+      db.insert(carousel).values({ id: carouselId, conversionId: id, brandId: owned.id, createdByUserId: actor.userId, status: 'generating' }),
+      ...openDraftConversation(carouselId, actor.userId, input.message ?? carouselRequest(null)),
+    ])
+  }
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   if (row.status !== 'ready') await startWorkflow(row.id, row.attempt)
-  return { ok: true, conversion: toView(row), created: row.id === id }
+  const first = await db.select({ id: carousel.id }).from(carousel).where(eq(carousel.conversionId, row.id)).orderBy(carousel.createdAt).get()
+  return { ok: true, conversion: toView(row), created, carouselId: first?.id ?? null }
 }
 
 const startWorkflow = (conversionId: string, attempt: number) => startOnce(env.CONVERT, instanceId(conversionId, attempt), { conversionId, attempt })

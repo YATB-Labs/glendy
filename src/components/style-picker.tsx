@@ -90,7 +90,7 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
       // One id per click, so a submit the network repeats writes one carousel.
       const made = await another({ data: { conversionId, message, requestId: crypto.randomUUID() } }).catch(() => null)
       if (made?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: made.carousel.id } })
-      // Still getting the video ready: its page shows how far along it is, and its first carousel follows.
+      // Still getting the video ready: its page opens its first carousel, which shows how far along it is.
       if (made?.error === 'not_ready') return navigate({ to: '/carousels/$conversionId', params: { conversionId } })
       setPending(false)
       return setError(CAROUSEL_ERROR_COPY.unknown)
@@ -100,7 +100,10 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
       setPending(false)
       return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
     }
-    await navigate({ to: '/carousels/$conversionId', params: { conversionId: result.conversion.id } })
+    const { id } = result.conversion
+    // The first carousel's editor shows the video's prep, then Glendy writing it.
+    if (result.carouselId) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: id, carouselId: result.carouselId } })
+    await navigate({ to: '/carousels/$conversionId', params: { conversionId: id } })
   }
 
   const picked = styles.find((s) => s.id === chosen)

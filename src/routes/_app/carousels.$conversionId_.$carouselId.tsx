@@ -18,7 +18,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 })
 
 function CarouselPage() {
-  const { carousel, doc, source, post, videoLine, conversation } = Route.useLoaderData()
+  const { carousel, doc, source, post, videoLine, conversation, conversion } = Route.useLoaderData()
   useRefreshWhile(carousel.status === 'generating', 2000)
   return (
     <CarouselEditor
@@ -29,6 +29,7 @@ function CarouselPage() {
       conversation={conversation}
       source={source}
       post={post}
+      conversion={conversion}
       videoLine={videoLine}
     />
   )

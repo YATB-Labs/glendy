@@ -188,13 +188,17 @@ describe('listConvertiblePosts', () => {
 })
 
 describe('convertPost', () => {
-  it('saves a queued conversion and starts one Workflow instance for a doubled submit', async () => {
+  it('saves a queued conversion and its first carousel, and starts one Workflow instance for a doubled submit', async () => {
     const first = await convertPost(dana, { postId: 'p1' })
     const second = await convertPost(dana, { postId: 'p1' })
     expect(first).toMatchObject({ ok: true, created: true, conversion: { status: 'queued', attempt: 1, post: { id: 'p1' } } })
     expect(second).toMatchObject({ ok: true, created: false })
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
     expect(created).toHaveLength(1)
+    // The carousel waits for the video: its draft starts once the conversion is ready.
+    expect(rows(`SELECT id, status, progress FROM carousel`)).toEqual([{ id: first.ok && first.carouselId, status: 'generating', progress: null }])
+    expect(second.ok && second.carouselId).toBe(first.ok && first.carouselId)
+    expect(carouselRuns).toEqual([])
   })
 
   it.each([
@@ -230,8 +234,13 @@ describe('convertPost', () => {
     if (!first.ok) throw new Error('expected ok')
     await runWorkflow(first.conversion.id)
     expect(conversionRow()).toMatchObject({ status: 'failed', error_code: 'post_unavailable' })
-    expect(await convertPost(dana, { postId: 'p1' })).toMatchObject({ ok: true, created: false, conversion: { status: 'queued', attempt: 2, errorCode: null } })
+    expect(await convertPost(dana, { postId: 'p1' })).toMatchObject({ ok: true, created: false, carouselId: first.carouselId, conversion: { status: 'queued', attempt: 2, errorCode: null } })
     expect(created).toEqual([`${first.conversion.id}-1`, `${first.conversion.id}-2`])
+    // The retry reuses the first carousel, and writes it once the video is ready.
+    stubNetwork()
+    expect(await runWorkflow(first.conversion.id, 2)).toEqual({ status: 'ready' })
+    expect(rows(`SELECT id, status FROM carousel`)).toEqual([{ id: first.carouselId, status: 'generating' }])
+    expect(carouselRuns).toEqual([`${first.carouselId}-1`])
   })
 })
 
@@ -392,6 +401,16 @@ describe('ConversionWorkflow', () => {
     expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
   })
 
+  it('makes the first carousel when Convert saved none, as after a crash before that save', async () => {
+    stubNetwork()
+    const id = await converted()
+    harness.current.sqlite.exec(`DELETE FROM carousel`)
+    expect(await runWorkflow(id)).toEqual({ status: 'ready' })
+    const carousels = rows(`SELECT id, status FROM carousel`) as { id: string }[]
+    expect(carousels).toEqual([{ id: expect.any(String), status: 'generating' }])
+    expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
+  })
+
   it("opens the first carousel's conversation with the conversion's message, or the default request", async () => {
     stubNetwork()
     const result = await convertPost(dana, { postId: 'p1', message: 'Turn this video into an Instagram carousel in my style, Cozy.' })
@@ -514,7 +533,7 @@ describe('listConversions and deleteConversion', () => {
     const result = await convertPost(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     const id = result.conversion.id
-    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 0, cover: null }] })
+    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 1, cover: null }] })
     const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, photo: { photoId, timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] })
     const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
     harness.current.sqlite.exec(`
@@ -523,7 +542,7 @@ describe('listConversions and deleteConversion', () => {
         ('k2', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('1:1', 'ph_newer001')}', 2000, 2000),
         ('k3', '${id}', 'b1', 'u1', 'generating', '', 0, NULL, 3000, 3000);`)
     expect(await listConversions(dana, {})).toMatchObject({
-      conversions: [{ carouselCount: 3, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
+      conversions: [{ carouselCount: 4, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
     })
   })
 

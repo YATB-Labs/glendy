@@ -535,8 +535,9 @@ export type CarouselParams = { carouselId: string; attempt: number; aspect?: Asp
 const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
 
 /**
- * The CONVERT Workflow's last step: the conversion's first carousel, written as its creator. Idempotent, so a rerun
- * step finds the carousel it made instead of making a second one.
+ * The CONVERT Workflow's last step: starts writing the conversion's first carousel, which convertPost saved at
+ * Convert. It makes one as the creator only when none is left, as after a crash before that save. Idempotent, so a
+ * rerun step finds the carousel instead of making a second one.
  */
 export async function startFirstCarousel(conversionId: string) {
   const first = await db

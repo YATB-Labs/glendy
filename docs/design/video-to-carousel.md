@@ -68,15 +68,15 @@ Videos from your connected accounts.                 │  phone     │
 - **Phones (390px):** a 3-column grid. The preview collapses into a sticky bottom sheet with the selected post, the reason line and the Convert button.
 - **Empty states:** no connected accounts links to Manage accounts on `/analytics`. Accounts still importing say "Glendy is still importing your posts" and poll. No videos at all says so and links to Publish.
 
-### 3. Converting (`/carousels/$conversionId`, status not final)
+### 3. Converting (the first carousel's editor)
 
-- The cover, the title, and a 4-step checklist: Grabbing the video and its cover, Listening for what you said, Watching it second by second, Ready to make slides. The current step is bold, with `aria-current="step"`.
-- The mascot bobs gently (`motion-safe:` only). This is the screen's one moment of whimsy.
-- "You can leave this page. Glendy keeps going." The page polls `getConversion` every 2 seconds.
+- Convert saves the conversion and its first carousel together, and opens that carousel's editor at `/carousels/$conversionId/$carouselId`. There is no separate prep screen: the editor's loading screen shows the whole job, video prep included (`carousel-editor.md`, "States and failures").
+- While the video is prepped, Glendy's panel holds the creator's request, the center shows the video's cover under a scan line once the cover is downloaded (a plain placeholder before), and the header chip and the line under the cover name the prep step: Grabbing the video and its cover, Listening for what you said, Watching it second by second. Once the video is ready the same screen goes on to the draft. The page polls `getCarouselEditor` every 2 seconds.
+- `/carousels/$conversionId` redirects to the conversion's newest carousel whenever it has one and has not failed. With no carousel to open (a Convert that crashed before saving it) it falls back to a checklist page: the cover, the title, the steps, the current one bold with `aria-current="step"`, the mascot bobbing (`motion-safe:` only), and "You can leave this page. Glendy keeps going."
 
 ### 4. Ready
 
-- In Phase 2 the page opens the conversion's newest carousel once its draft exists. The editor shows the video through **Original post**, and its frame timeline draws the storyboard.
+- The editor opens on the draft once it exists. The editor shows the video through **Original post**, and its frame timeline draws the storyboard.
 - A prepped video with no carousel (its last one was deleted) shows a small card: "Your video is prepped", **Make slides** and **Delete**. **Delete** removes the conversion after an inline confirmation.
 - No confetti. A first conversion is not yet a carousel, so it is not the milestone.
 
@@ -84,6 +84,7 @@ Videos from your connected accounts.                 │  phone     │
 
 - An alert states what went wrong and what to do, then **Try again** and **Pick another video**. Personality comes last and small: "Even beans have off days."
 - Copy per error code is in "Errors" below. Try again calls `convertPost` again, which retries the failed conversion.
+- The same card shows on `/carousels/$conversionId` and in the editor of the carousel waiting on the video, in place of Glendy at work. A retry keeps that carousel, and Glendy writes it once the video is ready.
 
 ## Architecture
 
@@ -96,7 +97,7 @@ agent ───────────┘           │
                                         │                                ├─► ffmpeg container ─► audio ─► Workers AI Whisper ─► D1
                                         │                                ├─► ffmpeg container ─► storyboard sheets ─► R2 + D1
                                         │                                └─► post.process_status in D1
-                                        └─► waits on post.process_status, checks it's a video, writes the first carousel
+                                        └─► waits on post.process_status, checks it's a video, starts the first carousel
 ```
 
 - `src/lib/carousel.ts`: the shared vocabulary (statuses, error codes, block reasons) the UI imports.
@@ -200,7 +201,7 @@ Enumerations (`asset_role`, `post_process_status`, `conversion_status`) are look
 
 ### Idempotency and dedupe
 
-- **Converting the same post twice** returns the brand's existing conversion: in progress, ready, or retried if it failed. The unique `(brand_id, post_id)` makes a double submit insert one row; the loser reads the winner's.
+- **Converting the same post twice** returns the brand's existing conversion: in progress, ready, or retried if it failed. The unique `(brand_id, post_id)` makes a double submit insert one row; the loser reads the winner's. Only the call that inserted the conversion saves its first carousel (`generating`, with its draft conversation opened on the request), so a double submit makes one carousel too, and every call returns the first carousel's id. A retry keeps that carousel. If a crash leaves a conversion with no carousel, the `carousel` step makes one.
 - **Processing once:** a post is processed once for everyone. `processPost` leaves a ready post alone, and each stage of a run first checks for its output (`post_asset` video row, `video_transcript` row, all `storyboard_sheet` rows) and skips if present. A second brand converting the post, a style linking it, or a retry after a storyboard failure reuses everything already done. A carousel is scraped again on a retry; slides already downloaded are kept.
 - **Converging writes:** R2 keys are deterministic and rows are upserts on their unique keys. Two Workflows racing on the same post write the same bytes to the same keys and end in the same state.
 - **Starting the Workflows:** the instance ids are `${conversionId}-${attempt}` and `${postId}-${process_attempt}`, so a retried `convertPost` call finds the running instance ("already exists") instead of starting a second one, as `createPublishJob` does.
@@ -241,7 +242,7 @@ brands/{brandId}/carousels/{carouselId}/exports/…                           Ph
 | `post:{n}` + `step.sleep('10 seconds')` | Reads the post's progress until it is `ready` or `failed`; up to 360 polls (an hour) |
 | `find-video` | A ready post must be a video with a video asset, else `not_a_video` |
 | `ready` / `finished` | Final status, `finished_at`; a failed post's code and detail are copied |
-| `carousel` | Starts the first carousel |
+| `carousel` | Starts writing the first carousel that `convertPost` saved, or makes one when none is left |
 
 ### `PROCESS`, `PostWorkflow`
 
@@ -310,7 +311,7 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 | `listConvertiblePosts` | `brandId?`, `accountId?`, `before?` (cursor), `limit` (≤ 48) | Posts with `kind`, `durationMs`, `hasCover`, `blocked: BlockReason \| null`, `conversionId \| null`, and `next` | `not_found` |
 | `listConversions` | `brandId?`, `status?`, `before?`, `limit` | `ConversionView[]` newest first, and `next` | `not_found` |
 | `getConversion` | `conversionId` | `ConversionView`, plus `assets`, `transcript`, `sheets` once ready | `not_found` |
-| `convertPost` | `brandId`, `postId`, `message?` | `ConversionView`, `created: boolean` | `not_found`, `already_carousel`, `photo`, `no_video`, `too_long`, `no_access` |
+| `convertPost` | `brandId`, `postId`, `message?` | `ConversionView`, `created: boolean`, `carouselId: string \| null` (the first carousel) | `not_found`, `already_carousel`, `photo`, `no_video`, `too_long`, `no_access` |
 | `deleteConversion` | `conversionId` | `{ ok: true }` | none (idempotent) |
 | `getConversionAsset` | `conversionId`, `assetId` | The R2 object | `not_found` |
 

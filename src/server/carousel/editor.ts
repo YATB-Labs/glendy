@@ -10,8 +10,9 @@ type Actor = { userId: string }
 export const getCarouselEditorInput = z.object({ conversionId: z.string().min(1), carouselId: z.string().min(1) })
 
 /**
- * The carousel with its document, its post, the source (the video's URL and length, the transcript lines and the
- * storyboard sheets), and the conversation that wrote the draft, once it has started.
+ * The carousel with its document, its post, how far the video's prep is (a first carousel is saved at Convert, before
+ * the video is ready), the source (the video's URL and length, the transcript lines and the storyboard sheets), and
+ * the conversation that wrote the draft, once it has started.
  */
 export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getCarouselEditorInput>) {
   const { conversionId, carouselId } = input
@@ -26,6 +27,7 @@ export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getC
     carousel: result.carousel,
     doc: result.doc,
     post: conversion.conversion.post,
+    conversion: { status: conversion.conversion.status, errorCode: conversion.conversion.errorCode },
     conversation: read.ok ? { ...read.conversation, messages: read.messages } : null,
     source: {
       conversionId,

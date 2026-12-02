@@ -1,13 +1,15 @@
 // Shared pieces of the video-to-carousel pages: the copy for every status, block reason and error code, and the
 // cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
-import { useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
+import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { Button, CARD, FormError } from '#/components/ui'
+import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import { startCarousel } from '#/server/carousel/functions'
+import { startCarousel, startConversion } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const BLOCK_COPY: Record<BlockReason, string> = {
@@ -43,7 +45,7 @@ export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
   not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
 }
 
-/** The converting checklist, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
+/** The video's prep steps, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
 export const STEPS = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second', 'Writing your slides', 'Ready to edit'] as const
 export const STEP_OF: Record<ConversionStatus, number> = { queued: 0, downloading: 0, transcribing: 1, storyboarding: 2, ready: 3, failed: 3 }
 
@@ -155,15 +157,13 @@ export function useStartCarousel() {
   return { start, pending, error }
 }
 
-/** A first draft {siteConfig.name} couldn't write, with Try again. With the post, its cover and title line sit beside it. */
-export function CarouselFailedCard({ carousel, post, className = '' }: { carousel: CarouselView; post?: PostSummary; className?: string }) {
+/** A first draft {siteConfig.name} couldn't write, with Try again. */
+export function CarouselFailedCard({ carousel, className = '' }: { carousel: CarouselView; className?: string }) {
   const { start, pending, error } = useStartCarousel()
   return (
     <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
-      {post && <Cover post={post} className="hidden w-36 rounded-2xl grayscale sm:block" />}
       <div className="min-w-0 flex-1">
         <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name} couldn't write your slides</h1>
-        {post && <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(post)}</p>}
         <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
           {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
         </p>
@@ -171,6 +171,54 @@ export function CarouselFailedCard({ carousel, post, className = '' }: { carouse
           <Button type="button" onClick={() => void start({ carouselId: carousel.id })} disabled={pending} className="w-auto!">
             {pending ? 'Starting…' : 'Try again'}
           </Button>
+        </div>
+        <FormError message={error} />
+        <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A conversion that failed, with Try again, which retries it under a new attempt. Its first carousel stays, and is
+ * written once the video is ready.
+ */
+export function ConversionFailedCard({ brandId, post, errorCode, className = '' }: { brandId: string; post: PostSummary; errorCode: ConversionError | null; className?: string }) {
+  const router = useRouter()
+  const start = useServerFn(startConversion)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function retry() {
+    setPending(true)
+    setError(null)
+    const result = await start({ data: { brandId, postId: post.id } }).catch(() => null)
+    if (result?.ok) await router.invalidate()
+    else setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
+    setPending(false)
+  }
+
+  return (
+    <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
+      <Cover post={post} className="hidden w-36 rounded-2xl grayscale sm:block" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-4">
+          <GlendyMark size={56} mood="error" />
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">{siteConfig.name} couldn't get this video</h1>
+            <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(post)}</p>
+          </div>
+        </div>
+        <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          {ERROR_COPY[errorCode ?? 'unknown']}
+        </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button type="button" onClick={retry} disabled={pending} className="w-auto!">
+            {pending ? 'Starting…' : 'Try again'}
+          </Button>
+          <Link to="/carousels/new" className={buttonClass('secondary')}>
+            Pick another video
+          </Link>
         </div>
         <FormError message={error} />
         <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>

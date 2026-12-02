@@ -861,21 +861,33 @@ async function main() {
     expectEqual('the dialog saved the style before handing it back', d1Rows(`select title from carousel_style where instructions = '${STYLE_MARKER}'`)[0]?.title, 'Verify voice')
     await shots(page, 'convert-style-picked')
     await convert.click()
-    await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
-    const conversionId = new URL(page.url()).pathname.split('/').at(-1)!
-    await page.getByRole('heading', { name: 'Getting your video ready' }).waitFor()
-    expectEqual(
-      'the converting page marks the current step',
-      await page.getByRole('list', { name: 'Progress' }).locator('[aria-current=step]').textContent(),
-      '•Grabbing the video and its cover',
+    await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
+    const conversionId = new URL(page.url()).pathname.split('/').at(-2)!
+    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
+    const chip = page.locator('header [role=status]')
+    const slidesArea = page.getByRole('region', { name: 'Slides' })
+    const PREP = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second']
+    const prepStep = await until(
+      'the prep step in the chip and under the cover',
+      async () => {
+        const step = (await chip.textContent())?.trim() ?? ''
+        return PREP.includes(step) && (await slidesArea.getByText(`${step}.`, { exact: true }).count()) === 1 ? step : null
+      },
+      10_000,
     )
-    await shots(page, 'converting')
+    expectEqual(
+      "Convert opens the first carousel's editor at once, Glendy's panel holds the request, and the chip and the line under the cover say the video's prep step",
+      `${PREP.includes(prepStep)} ${(await page.getByRole('complementary', { name: 'Glendy' }).getByText(/Verify voice/).count()) > 0}`,
+      'true true',
+    )
+    await shots(page, 'editor-prep')
+    await chip.filter({ hasNotText: PREP[0] }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    await shots(page, 'editor-prep-later')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
     // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
-    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
-    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    ok('the page polls until the video is ready and its first carousel is written, then opens it')
+    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    ok('the editor polls through the prep and the draft, then opens on it, on the same URL')
     console.log('\nCarousel editor (on the draft, fake AI server)')
     expectEqual(
       "the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image",
@@ -994,10 +1006,17 @@ async function main() {
     }
 
 
+    // A conversion that fails leaves the carousel Convert saved waiting for its video. Put one back in that state: the
+    // conversion failed, and a waiting carousel older than the drafts, so it is the first one the ready video writes.
     d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
+    const waitingId = crypto.randomUUID()
+    d1Rows(
+      `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at, updated_at) select '${waitingId}', conversion_id, brand_id, created_by_user_id, 'generating', 0, 0 from carousel where id = '${carouselId}'`,
+    )
+    const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
     await page.goto(`${BASE}/carousels/${conversionId}`)
-    await page.getByRole('alert').getByText('The post looks private or deleted, so the download failed. Make it public, then try again.').waitFor()
-    ok('a failed conversion says what went wrong and what to do')
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    ok('a failed conversion stays on its page, which says what went wrong and what to do')
     await shots(page, 'failed')
     await page.goto(`${BASE}/carousels`)
     const rows = page.getByRole('main').getByRole('listitem')
@@ -1008,15 +1027,31 @@ async function main() {
     )
     await page.getByRole('link', { name: /Couldn't convert/ }).click()
     await page.waitForURL(`${BASE}/carousels/${conversionId}`)
-    await hydrated(page, 'main button')
-    await page.getByRole('button', { name: 'Try again' }).click()
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    ok('the list opens the failed conversion on its own page')
+    await page.goto(`${BASE}/carousels/${conversionId}/${waitingId}`)
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    expectEqual(
+      "the waiting carousel's editor shows the video's failure with Try again, instead of Glendy at work",
+      `${await slidesArea.getByRole('button', { name: 'Try again' }).count()} ${await chip.count()}`,
+      '1 0',
+    )
+    await shots(page, 'editor-convert-failed')
+    await hydrated(page, 'section[aria-label=Slides] button')
+    await slidesArea.getByRole('button', { name: 'Try again' }).click()
+    await chip.waitFor()
+    ok('Try again retries the video, and the editor goes back to Glendy at work')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
-    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
-      'Try again retries the same conversion under a new attempt, ends ready and opens the carousels it already has',
-      JSON.stringify([...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`), ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`)]),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 2 }]),
+      'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor',
+      JSON.stringify([
+        ...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`),
+        ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`),
+        ...d1Rows(`select status from carousel where id = '${waitingId}'`),
+      ]),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 3 }, { status: 'draft' }]),
     )
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
@@ -1024,7 +1059,7 @@ async function main() {
     await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
     expectEqual(
       'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
-      `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${/2 carousels/.test((await rows.first().textContent()) ?? '')}`,
+      `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${/3 carousels/.test((await rows.first().textContent()) ?? '')}`,
       '3 0 true',
     )
     await shots(page, 'carousels-list')
@@ -1061,7 +1096,7 @@ async function main() {
     const held = heldInR2(conversionId)
     // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
     await page.goto(`${BASE}/carousels/${conversionId}`)
-    for (let left = 2; left > 0; left--) {
+    for (let left = 3; left > 0; left--) {
       await page.waitForURL(editorUrl)
       const before = page.url()
       await page.locator('[data-canvas]').waitFor()

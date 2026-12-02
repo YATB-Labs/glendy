@@ -1,12 +1,13 @@
-// The editor while the draft is written, or after it failed (docs/design/carousel-editor.md, "States and failures"):
-// Glendy's conversation live in its panel, the slides filling in from carousel.progress as each is written and written
-// again, each one it works on ringed with Glendy's cursor on it, and the layers of the slide it touched last.
+// The editor while the video is prepped and the draft is written, or after either failed (docs/design/carousel-editor.md,
+// "States and failures"): Glendy's conversation live in its panel, the prep step while the video gets ready, the slides
+// filling in from carousel.progress as each is written and written again, each one it works on ringed with Glendy's
+// cursor on it, and the layers of the slide it touched last.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useNavSlot } from '#/components/app-nav'
-import { CarouselFailedCard, Cover } from '#/components/carousel'
+import { CarouselFailedCard, ConversionFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
-import { isActive, type CarouselProgress, type ConversationMessageView } from '#/lib/carousel'
+import { isActive, isFinal, type CarouselProgress, type ConversationMessageView, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { siteConfig } from '#/lib/site'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -20,13 +21,16 @@ type PendingProps = {
   /** The draft's conversation so far, empty before it starts. */
   messages: ConversationMessageView[]
   /** The video's post, whose cover shows while Glendy watches it. */
-  post: Pick<PostSummary, 'id' | 'hasCover'>
+  post: PostSummary
+  /** The video's prep: the first carousel waits here until its video is ready. */
+  conversion: { status: ConversionStatus; errorCode: ConversionError | null }
   /** "My video · TikTok · 0:48", in the request. */
   videoLine: string
 }
 
-/** What Glendy is doing, in a few words, for the top bar. */
-function chipOf(progress: CarouselProgress | null) {
+/** What Glendy is doing, in a few words, for the top bar. `prep` is the video's prep step while it gets ready. */
+function chipOf(progress: CarouselProgress | null, prep: string | null) {
+  if (!progress && prep) return prep
   if (!progress || progress.phase === 'reading') return 'Watching your video'
   if (progress.phase === 'saving') return 'Saving your draft'
   if (!progress.plan) return 'Writing the outline'
@@ -167,15 +171,17 @@ function Slots({ progress }: { progress: CarouselProgress }) {
   )
 }
 
-/** Before the outline: the video's cover with a scan line passing over it, while Glendy watches. */
-function Reading({ progress, post }: { progress: CarouselProgress | null; post: Pick<PostSummary, 'id' | 'hasCover'> }) {
+/** Before the outline: the video's cover, once downloaded, with a scan line passing over it, while Glendy preps and watches it. */
+function Reading({ progress, post, prep }: { progress: CarouselProgress | null; post: Pick<PostSummary, 'id' | 'hasCover'>; prep: string | null }) {
   return (
     <div className="mx-auto flex max-w-sm flex-col items-center gap-4 text-center">
       <div className="relative w-56 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
         <Cover post={post} className="w-full opacity-90" />
         <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
       </div>
-      <p className="text-sm text-zinc-600">{progress?.facts ? 'Planning the story from what you said.' : 'Watching your video from start to finish.'}</p>
+      <p className="text-sm text-zinc-600">
+        {progress?.facts ? 'Planning the story from what you said.' : !progress && prep ? `${prep}.` : 'Watching your video from start to finish.'}
+      </p>
     </div>
   )
 }
@@ -207,8 +213,10 @@ function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
   )
 }
 
-export function Pending({ carousel, messages, post, videoLine }: PendingProps) {
-  const failed = carousel.status === 'failed'
+export function Pending({ carousel, messages, post, videoLine, conversion }: PendingProps) {
+  const videoFailed = conversion.status === 'failed'
+  const failed = videoFailed || carousel.status === 'failed'
+  const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
   const { navShown } = useNavSlot()
   const { progress } = carousel
   const conversation = <Conversation messages={messages} videoLine={videoLine} working={!failed} slideStatus={progress?.slideStatus} />
@@ -217,8 +225,8 @@ export function Pending({ carousel, messages, post, videoLine }: PendingProps) {
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>
         {!failed && (
           <>
-            <span role="status" className="ml-auto rounded-full bg-brand-50 px-3 py-1 text-xs font-medium whitespace-nowrap text-brand-700">
-              {chipOf(progress)}
+            <span role="status" className="ml-auto min-w-0 truncate rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 max-sm:max-w-40">
+              {chipOf(progress, prep)}
             </span>
             <button type="button" disabled className={buttonClass('primary', 'sm')}>
               Export
@@ -230,12 +238,16 @@ export function Pending({ carousel, messages, post, videoLine }: PendingProps) {
         <section aria-label="Slides" className="min-w-0 flex-1 overflow-y-auto bg-zinc-50 p-4 sm:p-8">
           {failed ? (
             <div className="flex min-h-full items-center justify-center">
-              <CarouselFailedCard carousel={carousel} className="max-w-md" />
+              {videoFailed ? (
+                <ConversionFailedCard brandId={carousel.brandId} post={post} errorCode={conversion.errorCode} className="max-w-xl" />
+              ) : (
+                <CarouselFailedCard carousel={carousel} className="max-w-md" />
+              )}
             </div>
           ) : (
             <>
               <div className={`mx-auto mb-6 max-w-3xl p-4 ${CARD} ${navShown ? '' : 'lg:hidden'}`}>{conversation}</div>
-              {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} post={post} />}
+              {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} post={post} prep={prep} />}
               <p className="mt-8 text-center text-sm text-zinc-500">A few minutes. You can leave this page.</p>
             </>
           )}

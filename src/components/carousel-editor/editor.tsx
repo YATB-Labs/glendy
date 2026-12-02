@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNo
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
-import type { ConversationMessageView } from '#/lib/carousel'
+import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
@@ -48,7 +48,9 @@ export type CarouselEditorProps = {
   conversation: { messages: ConversationMessageView[] } | null
   source: EditorSource
   /** The video's post, whose cover shows while Glendy watches it. */
-  post: Pick<PostSummary, 'id' | 'hasCover'>
+  post: PostSummary
+  /** The video's prep, which a first carousel waits on. */
+  conversion: { status: ConversionStatus; errorCode: ConversionError | null }
   /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
   videoLine: string
 }
