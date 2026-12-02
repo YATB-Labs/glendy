@@ -399,7 +399,7 @@ export function watchAnswer(
     parts: parts.map((p) => (p.type === 'text' ? { ...p } : { type: 'call', id: p.id, name: p.name, facts: factsOf(inputOf(p)) })),
     status: Object.fromEntries([...calls.values()].map((c) => [c.id, c.ended ? 'queued' : 'writing'])),
   })
-  const building = () => [...calls.values()].flatMap((c) => (c.name === 'write_slide' ? (previewSlide(c.id, inputOf(c), c.ended, aspect, c.built) ?? []) : []))
+  const previews = () => [...calls.values()].flatMap((c) => (c.name === 'write_slide' ? (previewSlide(c.id, inputOf(c), c.ended, aspect, c.built) ?? []) : []))
   return {
     onChunk(chunk: StreamChunk) {
       const call = 'toolCallId' in chunk && typeof chunk.toolCallId === 'string' ? calls.get(chunk.toolCallId) : undefined
@@ -430,7 +430,7 @@ export function watchAnswer(
       })
       if (call?.name === 'write_slide' && (chunk.type === 'TOOL_CALL_ARGS' || chunk.type === 'TOOL_CALL_END'))
         slides.check(chunk.type === 'TOOL_CALL_END', () => {
-          const value = building()
+          const value = previews()
           return { value, key: value.map((b) => `${b.index}:${b.slide.layers.length}`).join() }
         })
     },
