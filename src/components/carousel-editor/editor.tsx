@@ -2,17 +2,21 @@
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { ASPECT_RATIO, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
+import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
+import type { PostSummary } from '#/server/carousel/conversions'
 import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
-import { EditControls, SHELL, TopBar } from './chrome'
+import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
 import { Inspector } from './inspector'
+import { Conversation } from './conversation'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
-import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
+import { plural } from '#/lib/format'
+import { NONE, SourceContext, layerSelection, useSource, type EditorSource, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
 import { siteConfig } from '#/lib/site'
@@ -41,8 +45,14 @@ const PROBLEM_COPY: Record<SyncProblem, string> = {
 export type CarouselEditorProps = {
   carousel: CarouselView
   doc: CarouselDoc | null
+  /** The conversation that wrote the draft, so far; empty before it starts. */
+  messages: ConversationMessageView[]
   source: EditorSource
-  /** "My video · TikTok · 0:48", under the generating card. */
+  /** The video's post, whose cover shows while Glendy watches it. */
+  post: PostSummary
+  /** The video's prep, which a first carousel waits on. */
+  conversion: { status: ConversionStatus; errorCode: ConversionError | null }
+  /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
   videoLine: string
 }
 
@@ -104,7 +114,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   fill: '#548cff',
 })
 
-function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
@@ -143,7 +153,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
   }
 
   function addSlide() {
-    const fresh: Slide = { id: newId('sl'), photo: { ...slide.photo, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [defaultTextLayer()] }
+    const fresh: Slide = { id: newId('sl'), photo: slide.photo && { ...slide.photo, crop: DEFAULT_CROP }, layers: [defaultTextLayer()] }
     if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
   }
   function duplicateSlide(target: Slide) {
@@ -170,7 +180,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
   }
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
-  const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo.timeMs ? null : timeMs)
+  const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo?.timeMs ? null : timeMs)
   // The preview stays on screen until the new photo has loaded, so nothing flashes.
   async function saveMoment() {
     if (previewMs === null || capturing) return
@@ -275,11 +285,11 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
     />
   )
   const adjustPhoto = () => setSelection(adjusting ? NONE : { kind: 'crop' })
-  // Only a photo cut from the video has a moment to move, so only it gets the frame timeline.
-  const fromVideo = focused && slide.photo.timeMs !== null
+  // A photo cut from the video has a moment to move, and a slide with no photo can take one; your own photo has neither.
+  const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
 
   return (
-    <div className={SHELL}>
+    <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}>
       <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
@@ -297,6 +307,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
             <div className="flex justify-center pt-4">
               <CanvasTools
                 disabled={!focused}
+                canAdjust={Boolean(slide.photo)}
                 adjusting={adjusting}
                 onText={() => addLayer(defaultTextLayer())}
                 onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
@@ -343,7 +354,7 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
             </p>
           )}
         </section>
-        {desktop && focused && <aside className="w-80 shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
+        {desktop && focused && <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
       </div>
       {!desktop && (
         <PhoneDock
@@ -364,6 +375,29 @@ function DraftEditor({ carousel, doc: initial }: CarouselEditorProps & { doc: Ca
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
+    </EditorPage>
+  )
+}
+
+/**
+ * Glendy's panel once the draft is ready: the conversation that wrote it, then how many slides it made and which hold a
+ * person placeholder for a photo of the creator.
+ */
+function DraftSummary({ doc, messages, videoLine }: { doc: CarouselDoc; messages: ConversationMessageView[]; videoLine: string }) {
+  const people = doc.slides.flatMap((s, i) => (s.layers.some((l) => l.type === 'html' && l.role === 'person') ? [`${i + 1}`] : []))
+  const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(people)
+  return (
+    <div className="space-y-3 text-sm">
+      {messages.length > 0 && <Conversation messages={messages} videoLine={videoLine} />}
+      <p className="rounded-2xl bg-zinc-50 p-4">
+        Your draft is ready: {plural(doc.slides.length, 'slide')}, each built from layers you can change.
+      </p>
+      {people.length > 0 && (
+        <p className="rounded-2xl bg-zinc-50 p-4">
+          {people.length === 1 ? `Slide ${list} has` : `Slides ${list} have`} a person placeholder for your photo.
+        </p>
+      )}
+      <p className="px-1 text-zinc-600">Pick a layer on a slide to move it, resize it, change its opacity or delete it.</p>
     </div>
   )
 }
@@ -419,9 +453,9 @@ function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, on
   )
 }
 
-type CanvasToolsProps = { disabled: boolean; adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }
+type CanvasToolsProps = { disabled: boolean; canAdjust: boolean; adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }
 
-function CanvasTools({ disabled, adjusting, onText, onShape, onAdjust, onKeys }: CanvasToolsProps) {
+function CanvasTools({ disabled, canAdjust, adjusting, onText, onShape, onAdjust, onKeys }: CanvasToolsProps) {
   const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 not-disabled:hover:bg-zinc-100 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div role="toolbar" aria-label="Add to slide" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
@@ -435,7 +469,7 @@ function CanvasTools({ disabled, adjusting, onText, onShape, onAdjust, onKeys }:
         Circle
       </button>
       <span className="mx-1 h-5 w-px bg-zinc-200" />
-      <button type="button" disabled={disabled} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
+      <button type="button" disabled={disabled || !canAdjust} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
         Adjust photo
       </button>
       <button type="button" onClick={onKeys} className={tool} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">

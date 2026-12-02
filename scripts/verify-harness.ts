@@ -1,4 +1,4 @@
-// What the verify scripts share: check reporting, polling, D1 and local R2 reads, screenshots.
+// What the verify scripts share: check reporting, polling, signing in, D1 and local R2 reads, screenshots.
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import type { Page } from 'playwright-core'
@@ -33,8 +33,21 @@ export async function until<T>(what: string, fn: () => Promise<T | null> | T | n
   throw new Error(`timed out waiting for ${what}`)
 }
 
-/** A time in ms as m:ss. */
-export const clock = (ms: number) => `${Math.floor(Math.round(ms / 1000) / 60)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
+export { clock } from '../src/lib/format.ts'
+
+/** The sign-in code sent to `email` after `since`, read from the dev server's log, where the Email Service binding writes it. */
+export function codeSentTo(log: () => string, email: string, since: number) {
+  const pattern = new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Your sign-in code: (\\d{6})`, 'g')
+  return until(`sign-in code to ${email}`, () => [...log().slice(since).matchAll(pattern)].at(-1)?.[1] ?? null)
+}
+
+/** Clicks `button` once Turnstile has passed and enabled it. */
+export async function submitWhenTurnstileReady(page: Page, button: string) {
+  const submit = page.getByRole('button', { name: button, exact: true })
+  await submit.waitFor()
+  await until(`Turnstile token for "${button}"`, async () => ((await submit.isEnabled()) ? true : null))
+  await submit.click()
+}
 
 export function d1Rows(sql: string) {
   const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {

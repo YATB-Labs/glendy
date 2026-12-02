@@ -239,3 +239,26 @@ describe('carousel style', () => {
     expect(db.prepare(`SELECT count(*) AS n FROM carousel_style_image`).get()).toEqual({ n: 0 })
   })
 })
+
+describe('migration 0019', () => {
+  it("turns a conversion's linked style into the message it stood for, drops the style links, and keeps every carousel", () => {
+    const { db, pending } = migratedDb({ before: '0019' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES
+        ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1), ('p2', 'tiktok', 'a1', 'v2', 'https://x.co/v2', 'video', 2);
+      INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES ('s1', 'b1', 'u1', 'Cozy', '');
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status, style_id) VALUES
+        ('vc1', 'b1', 'p1', 'u1', 'ready', 's1'), ('vc2', 'b1', 'p2', 'u1', 'ready', NULL);
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, style) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', '{"title":"Cozy"}');
+    `)
+    applyMigrations(db, pending)
+    expect(db.prepare(`SELECT * FROM video_conversion ORDER BY id`).all().map((r) => [r.id, r.message, 'style_id' in r])).toEqual([
+      ['vc1', 'Turn this video into an Instagram carousel in my style, Cozy.', false],
+      ['vc2', null, false],
+    ])
+    expect(db.prepare(`SELECT * FROM carousel`).all().map((r) => [r.id, 'style' in r])).toEqual([['c1', false]])
+  })
+})

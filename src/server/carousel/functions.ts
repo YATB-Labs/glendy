@@ -22,9 +22,10 @@ import {
   undoCarousel,
   undoCarouselInput,
 } from './carousels'
-import { getCarouselEditor, getCarouselEditorInput } from './editor'
+import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
+import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
-import { renderSlide, renderSlideInput } from './render'
+import { renderSheet, renderSheetInput, renderSlide, renderSlideInput } from './render'
 import {
   cancelPhotoEdit,
   cancelPhotoEditInput,
@@ -82,9 +83,21 @@ export const fetchCarouselEditor = createServerFn({ method: 'GET' })
   .validator(getCarouselEditorInput)
   .handler(async ({ data }) => getCarouselEditor(await actor(), data))
 
+export const fetchDraftLive = createServerFn({ method: 'GET' })
+  .validator(getDraftLiveInput)
+  .handler(async ({ data }) => getDraftLive(await actor(), data))
+
 export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
   .validator(listCarouselRevisionsInput)
   .handler(async ({ data }) => listCarouselRevisions(await actor(), data))
+
+export const fetchCarouselConversations = createServerFn({ method: 'GET' })
+  .validator(listCarouselConversationsInput)
+  .handler(async ({ data }) => listCarouselConversations(await actor(), data))
+
+export const fetchCarouselConversation = createServerFn({ method: 'GET' })
+  .validator(getCarouselConversationInput)
+  .handler(async ({ data }) => getCarouselConversation(await actor(), data))
 
 export const editCarousel = createServerFn({ method: 'POST' })
   .validator(applyCarouselOpsInput)
@@ -134,7 +147,11 @@ export const fetchExport = createServerFn({ method: 'GET' })
   .validator(getExportInput)
   .handler(async ({ data }) => getExport(await actor(), data))
 
-// The render route has no session: Browser Run opens it with a render token, which renderSlide checks.
+// The render route has no session: Browser Run opens it with a render token, which renderSlide and renderSheet check.
 export const fetchRenderSlide = createServerFn({ method: 'GET' })
   .validator(renderSlideInput)
   .handler(async ({ data }) => renderSlide(data))
+
+export const fetchRenderSheet = createServerFn({ method: 'GET' })
+  .validator(renderSheetInput)
+  .handler(async ({ data }) => renderSheet(data))

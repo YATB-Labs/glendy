@@ -133,13 +133,13 @@ describe('createCarouselSync', () => {
     if (!captioned.ok) throw new Error('setup')
     sync.resync(captioned)
     expect(sync.getState()).toMatchObject({ revision: 3, save: 'saving', doc: { title: 'Mine' } })
-    expect(sync.getState().doc.slides[1].photo.photoId).toBe('ph_nocaption')
+    expect(sync.getState().doc.slides[1].photo?.photoId).toBe('ph_nocaption')
     expect(sync.getState().doc.slides[0].layers[0]).toMatchObject({ color: '#000000' })
     sync.resync({ doc, revision: 1 })
     expect(sync.getState().revision).toBe(3)
 
     const shown: string[] = []
-    sync.subscribe(() => shown.push(sync.getState().doc.slides[1].photo.photoId))
+    sync.subscribe(() => shown.push(sync.getState().doc.slides[1].photo?.photoId ?? ''))
     release() // the held answer is revision 2, older than what the editor now holds
     await settled()
     await settled()

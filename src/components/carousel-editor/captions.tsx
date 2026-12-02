@@ -29,7 +29,7 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
   const [comparing, setComparing] = useState<{ key: string; photoId: string } | null>(null)
   const [problem, setProblem] = useState(false)
 
-  const photoOf = (slideId: string) => sync.getState().doc.slides.find((s) => s.id === slideId)?.photo.photoId
+  const photoOf = (slideId: string) => sync.getState().doc.slides.find((s) => s.id === slideId)?.photo?.photoId
   function readVersions(slideId: string) {
     const photoId = photoOf(slideId)
     return fetchPhotoVersions({ data: { carouselId, slideId } }).then((result) => {
@@ -42,7 +42,7 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
   const readCurrent = useEffectEvent(() => readVersions(slide.id))
   useEffect(() => {
     void readCurrent()
-  }, [slide.id, slide.photo.photoId])
+  }, [slide.id, slide.photo?.photoId])
 
   const working = Object.values(edits).filter((e) => e?.status === 'working') as PhotoEditView[]
   const poll = useEffectEvent(async () => {
@@ -98,11 +98,13 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     if (result?.ok) setEdits((all) => ({ ...all, [edit.slideId]: result.edit }))
   }
 
-  const key = versionsKey(slide.id, slide.photo.photoId)
-  const loaded = versions[key] ?? null
+  const photo = slide.photo
+  const key = versionsKey(slide.id, photo?.photoId ?? '')
+  // A slide with no photo has nothing to remove captions from.
+  const loaded = (photo && versions[key]) ?? null
   const edit = edits[slide.id] ?? null
   // Dropped by itself once the slide's photo or the current slide changes, since it was keyed to the old one.
-  const compared = comparing?.key === key && comparing.photoId !== slide.photo.photoId ? comparing.photoId : null
+  const compared = comparing?.key === key && comparing.photoId !== photo?.photoId ? comparing.photoId : null
   return {
     versions: loaded,
     edit,
@@ -115,7 +117,7 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     /** Shows another version on the slide without saving it; null goes back to the photo the slide uses. */
     compare: (photoId: string | null) => setComparing(photoId ? { key, photoId } : null),
     /** The slide as it shows while the creator compares a version. */
-    shown: compared ? { ...slide, photo: { ...slide.photo, photoId: compared } } : slide,
+    shown: compared && photo ? { ...slide, photo: { ...photo, photoId: compared } } : slide,
     remove,
     cancel,
   }
@@ -132,7 +134,8 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   const { conversionId } = useSource()
   const [bulk, setBulk] = useState<string | null>(null)
   const { versions, edit } = edits
-  if (!versions) return null
+  const photo = slide.photo
+  if (!versions || !photo) return null
   const card = `p-4 ${CARD}`
   const startError = edits.problem && <p className="mt-2 text-sm text-red-800">{siteConfig.name} couldn't start that. Try again.</p>
 
@@ -165,36 +168,36 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   }
 
   if (versions.noCaptions) {
-    const others = slides.filter((s) => s.id !== slide.id).map((s) => s.id)
+    const others = slides.filter((s) => s.id !== slide.id && s.photo).map((s) => s.id)
     const more = `${others.length} ${others.length === 1 ? 'slide' : 'slides'}`
     const choices: [string, PhotoRef][] = [
       ['Original', versions.original],
       ['No captions', versions.noCaptions],
     ]
-    const looking = edits.compared ?? slide.photo.photoId
+    const looking = edits.compared ?? photo.photoId
     return (
       <section aria-label="Remove captions" className={card}>
         <div role="radiogroup" aria-label="Versions">
           <p className="text-sm font-medium text-zinc-700">Versions</p>
           <p className="mt-0.5 text-xs text-zinc-500">Pick one to compare it on the slide.</p>
           <div className="mt-2 grid grid-cols-2 gap-3">
-            {choices.map(([label, photo]) => (
+            {choices.map(([label, version]) => (
               <button
                 key={label}
                 type="button"
                 role="radio"
-                aria-checked={looking === photo.photoId}
-                onClick={() => edits.compare(photo.photoId === slide.photo.photoId ? null : photo.photoId)}
+                aria-checked={looking === version.photoId}
+                onClick={() => edits.compare(version.photoId === photo.photoId ? null : version.photoId)}
                 className="group text-left text-sm font-medium text-zinc-700"
               >
                 <span
                   className="block w-full overflow-hidden rounded-2xl bg-zinc-900 ring-offset-2 group-aria-checked:ring-2 group-aria-checked:ring-brand-500 group-focus-visible:ring-2 group-focus-visible:ring-brand-500"
                   style={{ aspectRatio: ASPECT_RATIO[aspect] }}
                 >
-                  <img src={photoUrl(conversionId, photo.photoId)} alt="" className="size-full object-cover" draggable={false} />
+                  <img src={photoUrl(conversionId, version.photoId)} alt="" className="size-full object-cover" draggable={false} />
                 </span>
                 <span className="mt-1.5 block">{label}</span>
-                {photo.photoId === slide.photo.photoId && <span className="block text-xs font-normal text-zinc-500">On the slide</span>}
+                {version.photoId === photo.photoId && <span className="block text-xs font-normal text-zinc-500">On the slide</span>}
               </button>
             ))}
           </div>
@@ -208,7 +211,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
               <button
                 type="button"
                 onClick={() => {
-                  dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: edits.compared!, timeMs: slide.photo.timeMs })
+                  dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: edits.compared!, timeMs: photo.timeMs })
                   edits.compare(null)
                 }}
                 className={buttonClass('primary', 'sm')}
@@ -274,7 +277,7 @@ export function CaptionToast({ edits, slides, dispatch }: { edits: PhotoEdits; s
   if (!toast) return null
   const slide = slides.find((s) => s.id === toast.slideId)
   const undo = () => {
-    if (slide?.photo.photoId === toast.resultPhotoId) dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: toast.sourcePhotoId, timeMs: slide.photo.timeMs })
+    if (slide?.photo?.photoId === toast.resultPhotoId) dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: toast.sourcePhotoId, timeMs: slide.photo.timeMs })
     edits.dismissToast()
   }
   return (

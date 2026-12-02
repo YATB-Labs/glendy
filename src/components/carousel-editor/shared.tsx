@@ -1,5 +1,6 @@
 // Pieces every part of the carousel editor shares: the prepped video it works on, transcript lookups, and sizing.
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { Layer } from '#/lib/carousel-doc'
 import type { SheetView } from '#/server/carousel/conversions'
 
 export type Segment = { startMs: number; endMs: number; text: string }
@@ -23,8 +24,15 @@ export const segmentAt = (transcript: Segment[], ms: number | null) =>
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
-/** Rounds a stored fraction to 4 decimals: about 0.1 px at 1080 wide. */
-export const round = (n: number) => Math.round(n * 1e4) / 1e4
+/** What the editor calls a layer: "Text · Ship it", an html layer's name ("Person · a spot for your photo" for a person placeholder), "Box" or "Circle". */
+export const layerLabel = (layer: Layer) =>
+  layer.type === 'text'
+    ? `Text · ${layer.text}`
+    : layer.type === 'html'
+      ? `${layer.name || 'Layer'}${layer.role === 'person' ? ' · a spot for your photo' : ''}`
+      : layer.shape === 'rect'
+        ? 'Box'
+        : 'Circle'
 
 /** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or its photo in crop mode. */
 export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'crop' }

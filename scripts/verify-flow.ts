@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
-import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -64,16 +64,6 @@ const server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPor
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
 
-/** Reads the code from the Email Service binding's local log, for an email sent after `since`. */
-function codeSentTo(email: string, subject: string, since: number) {
-  const escaped = email.replace(/[.+]/g, '\\$&')
-  const pattern = new RegExp(`To: ${escaped}\\s+Subject: ${subject}: (\\d{6})`, 'g')
-  return until(`"${subject}" email to ${email}`, () => {
-    const matches = [...serverLog.slice(since).matchAll(pattern)]
-    return matches.at(-1)?.[1] ?? null
-  })
-}
-
 async function statusAndLocation(path: string, init?: RequestInit) {
   const res = await fetch(BASE + path, { redirect: 'manual', ...init })
   const location = res.headers.get('location')
@@ -90,13 +80,6 @@ async function landedOn(page: Page, path: string) {
 function serverFnUrl(file: string, exportName: string) {
   const id = Buffer.from(JSON.stringify({ file: `${file}?tss-serverfn-split`, export: exportName })).toString('base64url')
   return `/_serverFn/${id}`
-}
-
-async function submitWhenTurnstileReady(page: Page, button: string) {
-  const submit = page.getByRole('button', { name: button, exact: true })
-  await submit.waitFor()
-  await until(`Turnstile token for "${button}"`, async () => ((await submit.isEnabled()) ? true : null))
-  await submit.click()
 }
 
 async function logOut(page: Page) {
@@ -138,11 +121,11 @@ async function sampleVideo(page: Page) {
 }
 
 /** A 1080x1350 PNG drawn in the page. */
-/** The style part of the fake AI's latest draft request: whether it holds the marker in its guidance tags, and its reference image count. */
+/** get_style's answer in the fake AI's latest draft turn: whether it holds the marker in its instruction tags, and its reference image count. */
 async function lastDraftStyle() {
   const requests = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
-  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.structured).at(-1)
-  const guidance = draft?.style?.includes(`<style_guidance>\n${STYLE_MARKER}\n</style_guidance>`) ? 'guidance' : 'no guidance'
+  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic').at(-1)
+  const guidance = draft?.style?.includes(`<style_instructions>\n${STYLE_MARKER}\n</style_instructions>`) ? 'guidance' : 'no guidance'
   return `${guidance} + ${draft?.styleImages} image`
 }
 
@@ -247,7 +230,7 @@ async function main() {
     let since = serverLog.length
     await submitWhenTurnstileReady(page, 'Create account')
     await page.getByText('Check your email').waitFor()
-    const signupCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    const signupCode = await codeSentTo(() => serverLog, user.email, since)
     ok(`sign-up code sent through EMAIL binding (code ${signupCode})`)
     expectEqual('no account exists until the email is proven', d1Profile(user.email), undefined)
     await page.getByLabel('Code').fill(signupCode)
@@ -861,24 +844,36 @@ async function main() {
     expectEqual('the dialog saved the style before handing it back', d1Rows(`select title from carousel_style where instructions = '${STYLE_MARKER}'`)[0]?.title, 'Verify voice')
     await shots(page, 'convert-style-picked')
     await convert.click()
-    await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
-    const conversionId = new URL(page.url()).pathname.split('/').at(-1)!
-    await page.getByRole('heading', { name: 'Getting your video ready' }).waitFor()
-    expectEqual(
-      'the converting page marks the current step',
-      await page.getByRole('list', { name: 'Progress' }).locator('[aria-current=step]').textContent(),
-      '•Grabbing the video and its cover',
+    await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
+    const conversionId = new URL(page.url()).pathname.split('/').at(-2)!
+    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
+    const chip = page.locator('header [role=status]')
+    const slidesArea = page.getByRole('region', { name: 'Slides' })
+    const PREP = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second']
+    const prepStep = await until(
+      'the prep step in the chip and under the cover',
+      async () => {
+        const step = (await chip.textContent())?.trim() ?? ''
+        return PREP.includes(step) && (await slidesArea.getByText(`${step}.`, { exact: true }).count()) === 1 ? step : null
+      },
+      10_000,
     )
-    await shots(page, 'converting')
+    expectEqual(
+      "Convert opens the first carousel's editor at once, Glendy's panel holds the request, and the chip and the line under the cover say the video's prep step",
+      `${PREP.includes(prepStep)} ${(await page.getByRole('complementary', { name: 'Glendy' }).getByText(/Verify voice/).count()) > 0}`,
+      'true true',
+    )
+    await shots(page, 'editor-prep')
+    await chip.filter({ hasNotText: PREP[0] }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    await shots(page, 'editor-prep-later')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
     // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
-    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
-    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    ok('the page polls until the video is ready and its first carousel is written, then opens it')
+    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    ok('the editor polls through the prep and the draft, then opens on it, on the same URL')
     console.log('\nCarousel editor (on the draft, fake AI server)')
     expectEqual(
-      "the first draft's request carries the picked style's guidance and its reference image after the storyboard",
+      "the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image",
       await lastDraftStyle(),
       'guidance + 1 image',
     )
@@ -994,10 +989,17 @@ async function main() {
     }
 
 
+    // A conversion that fails leaves the carousel Convert saved waiting for its video. Put one back in that state: the
+    // conversion failed, and a waiting carousel older than the drafts, so it is the first one the ready video writes.
     d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
+    const waitingId = crypto.randomUUID()
+    d1Rows(
+      `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at, updated_at) select '${waitingId}', conversion_id, brand_id, created_by_user_id, 'generating', 0, 0 from carousel where id = '${carouselId}'`,
+    )
+    const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
     await page.goto(`${BASE}/carousels/${conversionId}`)
-    await page.getByRole('alert').getByText('The post looks private or deleted, so the download failed. Make it public, then try again.').waitFor()
-    ok('a failed conversion says what went wrong and what to do')
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    ok('a failed conversion stays on its page, which says what went wrong and what to do')
     await shots(page, 'failed')
     await page.goto(`${BASE}/carousels`)
     const rows = page.getByRole('main').getByRole('listitem')
@@ -1008,25 +1010,40 @@ async function main() {
     )
     await page.getByRole('link', { name: /Couldn't convert/ }).click()
     await page.waitForURL(`${BASE}/carousels/${conversionId}`)
-    await hydrated(page, 'main button')
-    await page.getByRole('button', { name: 'Try again' }).click()
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    ok('the list opens the failed conversion on its own page')
+    await page.goto(`${BASE}/carousels/${conversionId}/${waitingId}`)
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    expectEqual(
+      "the waiting carousel's editor shows the video's failure with Try again, instead of Glendy at work",
+      `${await slidesArea.getByRole('button', { name: 'Try again' }).count()} ${await chip.count()}`,
+      '1 0',
+    )
+    await shots(page, 'editor-convert-failed')
+    await hydrated(page, 'section[aria-label=Slides] button')
+    await slidesArea.getByRole('button', { name: 'Try again' }).click()
+    await chip.waitFor()
+    ok('Try again retries the video, and the editor goes back to Glendy at work')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
-    await page.waitForURL(editorUrl, { timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
-      'Try again retries the same conversion under a new attempt, ends ready and opens the carousels it already has',
-      JSON.stringify([...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`), ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`)]),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 2 }]),
+      'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor',
+      JSON.stringify([
+        ...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`),
+        ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`),
+        ...d1Rows(`select status from carousel where id = '${waitingId}'`),
+      ]),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 3 }, { status: 'draft' }]),
     )
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
     ok('the list shows the ready conversion')
+    await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
     expectEqual(
-      'its cover is the first slide of its newest carousel, and its detail line counts the carousels',
-      await page
-        .waitForFunction(() => (document.querySelector('main li img') as HTMLImageElement | null)?.naturalWidth, null, { timeout: 15_000 })
-        .then(async () => `${new URL(await rows.first().locator('img').first().evaluate((i: HTMLImageElement) => i.src)).pathname.split('/').slice(0, 5).join('/')} ${/2 carousels/.test((await rows.first().textContent()) ?? '')}`),
-      `/api/conversions/${conversionId}/photos true`,
+      'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
+      `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${/3 carousels/.test((await rows.first().textContent()) ?? '')}`,
+      '3 0 true',
     )
     await shots(page, 'carousels-list')
 
@@ -1034,9 +1051,13 @@ async function main() {
     await hydrated(page, 'main [role=group] button')
     await filterBy(picked.chip || '@dana.kim · TikTok')
     await grid.getByRole('button', { name: /Converted/ }).first().click()
-    await page.getByRole('link', { name: 'Open conversion' }).click()
+    const made = page.getByRole('region', { name: 'From this video' })
+    await made.getByRole('link').first().waitFor()
+    await page.getByRole('button', { name: 'Convert to carousel' }).waitFor()
+    ok('a converted post is marked in the picker, lists its carousels, and can still make another')
+    await made.getByRole('link').first().click()
     await page.waitForURL(editorUrl)
-    ok('a converted post is marked in the picker and opens its conversion')
+    ok('a carousel in that list opens in the editor')
 
     const stranger = await browser.newContext()
     const strangerPage = await stranger.newPage()
@@ -1045,7 +1066,7 @@ async function main() {
     await strangerPage.getByLabel('Password').fill(user.password)
     since = serverLog.length
     await submitWhenTurnstileReady(strangerPage, 'Create account')
-    await strangerPage.getByLabel('Code').fill(await codeSentTo(`verify+${run}-other@example.com`, 'Your sign-in code', since))
+    await strangerPage.getByLabel('Code').fill(await codeSentTo(() => serverLog, `verify+${run}-other@example.com`, since))
     await strangerPage.getByRole('button', { name: 'Create account' }).click()
     await strangerPage.waitForURL(`${BASE}/onboarding/you`)
     expectEqual(
@@ -1058,7 +1079,7 @@ async function main() {
     const held = heldInR2(conversionId)
     // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
     await page.goto(`${BASE}/carousels/${conversionId}`)
-    for (let left = 2; left > 0; left--) {
+    for (let left = 3; left > 0; left--) {
       await page.waitForURL(editorUrl)
       const before = page.url()
       await page.locator('[data-canvas]').waitFor()
@@ -1073,7 +1094,7 @@ async function main() {
     await page.getByRole('button', { name: 'Make slides' }).click()
     await page.waitForURL(editorUrl)
     await page.locator('[data-canvas]').waitFor()
-    expectEqual("Make slides drafts again in the conversion's style, without asking for it", await lastDraftStyle(), "guidance + 1 image")
+    expectEqual("Make slides asks again with the conversion's message, and Glendy fetches the same style", await lastDraftStyle(), 'guidance + 1 image')
     await page.getByRole('button', { name: 'Carousel menu' }).click()
     await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
@@ -1270,7 +1291,7 @@ async function main() {
     await page.getByLabel('Email').fill(user.email)
     since = serverLog.length
     await submitWhenTurnstileReady(page, 'Email me a code')
-    const signInCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    const signInCode = await codeSentTo(() => serverLog, user.email, since)
     ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
     await page.getByLabel('Code').fill(signInCode)
     await page.getByRole('button', { name: 'Log in' }).click()
@@ -1297,7 +1318,7 @@ async function main() {
     await page.getByLabel('Password').fill('a-different-password-456')
     since = serverLog.length
     await submitWhenTurnstileReady(page, 'Create account')
-    const repeatCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    const repeatCode = await codeSentTo(() => serverLog, user.email, since)
     await page.getByLabel('Code').fill(repeatCode)
     await page.getByRole('button', { name: 'Create account' }).click()
     await page.waitForURL(`${BASE}/analytics`)

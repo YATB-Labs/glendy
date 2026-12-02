@@ -154,10 +154,6 @@ beforeEach(() => {
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
       ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
       ('p3', 'tiktok', 'a1', 'v3', 'https://www.tiktok.com/@dana.cooks/video/v3', 'video', 'Long one', 1900000, 1000);
-    INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES
-      ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.'), ('s2', 'b1', 'u1', 'Loud', ''), ('s3', 'b2', 'u2', 'Eve style', '');
-    INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
-      VALUES ('i1', 's1', 0, 'brands/b1/styles/s1/i1', 'a.png', 'image/png', 9, 1080, 1350);
   `)
 })
 
@@ -192,13 +188,17 @@ describe('listConvertiblePosts', () => {
 })
 
 describe('convertPost', () => {
-  it('saves a queued conversion and starts one Workflow instance for a doubled submit', async () => {
+  it('saves a queued conversion and its first carousel, and starts one Workflow instance for a doubled submit', async () => {
     const first = await convertPost(dana, { postId: 'p1' })
     const second = await convertPost(dana, { postId: 'p1' })
     expect(first).toMatchObject({ ok: true, created: true, conversion: { status: 'queued', attempt: 1, post: { id: 'p1' } } })
     expect(second).toMatchObject({ ok: true, created: false })
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
     expect(created).toHaveLength(1)
+    // The carousel waits for the video: its draft starts once the conversion is ready.
+    expect(rows(`SELECT id, status, progress FROM carousel`)).toEqual([{ id: first.ok && first.carouselId, status: 'generating', progress: null }])
+    expect(second.ok && second.carouselId).toBe(first.ok && first.carouselId)
+    expect(carouselRuns).toEqual([])
   })
 
   it.each([
@@ -210,32 +210,22 @@ describe('convertPost', () => {
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
   })
 
-  it("stores the chosen style, and refuses another brand's or a missing one", async () => {
-    expect(await convertPost(dana, { postId: 'p1', styleId: 's3' })).toEqual({ ok: false, error: 'style_not_found' })
-    expect(await convertPost(dana, { postId: 'p1', styleId: 'nope' })).toEqual({ ok: false, error: 'style_not_found' })
-    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
-    expect(await convertPost(dana, { postId: 'p1', styleId: 's1' })).toMatchObject({ ok: true, created: true })
-    expect(rows(`SELECT style_id FROM video_conversion`)).toEqual([{ style_id: 's1' }])
+  it("keeps the creator's message for the first draft, and leaves a conversion already in progress alone", async () => {
+    expect(await convertPost(dana, { postId: 'p1', message: 'In my style, Cozy.' })).toMatchObject({ ok: true, created: true })
+    await convertPost(dana, { postId: 'p1', message: 'In my style, Loud.' })
+    expect(rows(`SELECT message FROM video_conversion`)).toEqual([{ message: 'In my style, Cozy.' }])
   })
 
-  it('leaves the style of a conversion already in progress alone, and clears it when the style is deleted', async () => {
-    await convertPost(dana, { postId: 'p1', styleId: 's1' })
-    await convertPost(dana, { postId: 'p1', styleId: 's2' })
-    expect(rows(`SELECT style_id FROM video_conversion`)).toEqual([{ style_id: 's1' }])
-    harness.current.sqlite.exec(`DELETE FROM carousel_style WHERE id = 's1'`)
-    expect(rows(`SELECT style_id FROM video_conversion`)).toEqual([{ style_id: null }])
-  })
-
-  it('retries a failed conversion with the style chosen this time', async () => {
+  it('retries a failed conversion with the message sent this time, or the one it had', async () => {
     stubNetwork({ dataset: [] })
-    const first = await convertPost(dana, { postId: 'p1', styleId: 's1' })
+    const first = await convertPost(dana, { postId: 'p1', message: 'In my style, Cozy.' })
     if (!first.ok) throw new Error('expected ok')
     await runWorkflow(first.conversion.id)
-    await convertPost(dana, { postId: 'p1', styleId: 's2' })
-    expect(rows(`SELECT status, attempt, style_id FROM video_conversion`)).toEqual([{ status: 'queued', attempt: 2, style_id: 's2' }])
+    await convertPost(dana, { postId: 'p1', message: 'In my style, Loud.' })
+    expect(rows(`SELECT status, attempt, message FROM video_conversion`)).toEqual([{ status: 'queued', attempt: 2, message: 'In my style, Loud.' }])
     await runWorkflow(first.conversion.id, 2)
-    await convertPost(dana, { postId: 'p1', styleId: null })
-    expect(rows(`SELECT attempt, style_id FROM video_conversion`)).toEqual([{ attempt: 3, style_id: null }])
+    await convertPost(dana, { postId: 'p1' })
+    expect(rows(`SELECT attempt, message FROM video_conversion`)).toEqual([{ attempt: 3, message: 'In my style, Loud.' }])
   })
 
   it('retries a failed conversion under a new attempt and a new instance', async () => {
@@ -244,8 +234,13 @@ describe('convertPost', () => {
     if (!first.ok) throw new Error('expected ok')
     await runWorkflow(first.conversion.id)
     expect(conversionRow()).toMatchObject({ status: 'failed', error_code: 'post_unavailable' })
-    expect(await convertPost(dana, { postId: 'p1' })).toMatchObject({ ok: true, created: false, conversion: { status: 'queued', attempt: 2, errorCode: null } })
+    expect(await convertPost(dana, { postId: 'p1' })).toMatchObject({ ok: true, created: false, carouselId: first.carouselId, conversion: { status: 'queued', attempt: 2, errorCode: null } })
     expect(created).toEqual([`${first.conversion.id}-1`, `${first.conversion.id}-2`])
+    // The retry reuses the first carousel, and writes it once the video is ready.
+    stubNetwork()
+    expect(await runWorkflow(first.conversion.id, 2)).toEqual({ status: 'ready' })
+    expect(rows(`SELECT id, status FROM carousel`)).toEqual([{ id: first.carouselId, status: 'generating' }])
+    expect(carouselRuns).toEqual([`${first.carouselId}-1`])
   })
 })
 
@@ -406,23 +401,26 @@ describe('ConversionWorkflow', () => {
     expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
   })
 
-  it("freezes the conversion's style into its first carousel, whatever happens to the style after", async () => {
+  it('makes the first carousel when Convert saved none, as after a crash before that save', async () => {
     stubNetwork()
-    const result = await convertPost(dana, { postId: 'p1', styleId: 's1' })
-    if (!result.ok) throw new Error('expected ok')
-    await runWorkflow(result.conversion.id)
-    const snapshot = { id: 's1', title: 'Cozy explainer', instructions: 'Short sentences.', references: [{ key: 'brands/b1/styles/s1/i1', contentType: 'image/png' }] }
-    const style = () => JSON.parse((rows(`SELECT style FROM carousel`)[0] as { style: string }).style)
-    expect(style()).toEqual(snapshot)
-    harness.current.sqlite.exec(`UPDATE carousel_style SET title = 'Renamed' WHERE id = 's1'`)
-    harness.current.sqlite.exec(`DELETE FROM carousel_style WHERE id = 's1'`)
-    expect(style()).toEqual(snapshot)
+    const id = await converted()
+    harness.current.sqlite.exec(`DELETE FROM carousel`)
+    expect(await runWorkflow(id)).toEqual({ status: 'ready' })
+    const carousels = rows(`SELECT id, status FROM carousel`) as { id: string }[]
+    expect(carousels).toEqual([{ id: expect.any(String), status: 'generating' }])
+    expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
   })
 
-  it('writes a carousel with no style when the conversion has none', async () => {
+  it("opens the first carousel's conversation with the conversion's message, or the default request", async () => {
     stubNetwork()
+    const result = await convertPost(dana, { postId: 'p1', message: 'Turn this video into an Instagram carousel in my style, Cozy.' })
+    if (!result.ok) throw new Error('expected ok')
+    await runWorkflow(result.conversion.id)
+    const request = () => rows(`SELECT m.content FROM carousel_message m JOIN carousel_conversation c ON c.id = m.conversation_id WHERE m.seq = 0`).map((r) => JSON.stringify(r))
+    expect(request()).toEqual([expect.stringContaining('in my style, Cozy.')])
+    harness.current.sqlite.exec(`DELETE FROM video_conversion`)
     await runWorkflow(await converted())
-    expect(rows(`SELECT style FROM carousel`)).toEqual([{ style: null }])
+    expect(request()).toEqual([expect.stringContaining('Turn this video into an Instagram carousel.')])
   })
 
   it('skips a stale attempt', async () => {
@@ -535,7 +533,7 @@ describe('listConversions and deleteConversion', () => {
     const result = await convertPost(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     const id = result.conversion.id
-    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 0, cover: null }] })
+    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 1, cover: null }] })
     const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, photo: { photoId, timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] })
     const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
     harness.current.sqlite.exec(`
@@ -544,7 +542,7 @@ describe('listConversions and deleteConversion', () => {
         ('k2', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('1:1', 'ph_newer001')}', 2000, 2000),
         ('k3', '${id}', 'b1', 'u1', 'generating', '', 0, NULL, 3000, 3000);`)
     expect(await listConversions(dana, {})).toMatchObject({
-      conversions: [{ carouselCount: 3, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
+      conversions: [{ carouselCount: 4, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
     })
   })
 

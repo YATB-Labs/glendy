@@ -120,6 +120,34 @@
       "when": 1795552075188,
       "tag": "0016_sad_thunderbird",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796135076984,
+      "tag": "0017_carousel_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796138978575,
+      "tag": "0018_carousel_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796153031752,
+      "tag": "0019_agentic_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796228472508,
+      "tag": "0020_carousel_live_reply",
+      "breakpoints": true
     }
   ]
 }

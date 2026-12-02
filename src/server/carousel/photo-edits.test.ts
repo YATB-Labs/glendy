@@ -80,6 +80,7 @@ const draft: CarouselDoc = {
   slides: [
     { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
     { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
+    { id: 'sl_slide0003', photo: null, layers: [] },
   ],
 }
 const ORIGINAL = new Uint8Array([0xff, 0xd8, 1])
@@ -249,10 +250,12 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect(rows(`SELECT count(*) AS n FROM photo_edit`)).toEqual([{ n: 2 }])
   })
 
-  it('refuses someone else’s carousel and edit, a missing slide, and a carousel still generating', async () => {
+  it('refuses someone else’s carousel and edit, a missing slide, a slide with no photo, and a carousel still generating', async () => {
     const edit = await started()
     expect(await removeCaptions(eve, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_found' })
     expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_missing01' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_slide0003' })).toEqual({ ok: false, error: 'no_photo' })
+    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0003' })).toEqual({ ok: false, error: 'no_photo' })
     expect(await getPhotoEdit(eve, { editId: edit.id })).toEqual({ ok: false, error: 'not_found' })
     expect(await cancelPhotoEdit(eve, { editId: edit.id })).toEqual({ ok: false, error: 'not_found' })
     expect(await getPhotoVersions(eve, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_found' })

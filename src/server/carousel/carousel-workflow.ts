@@ -1,64 +1,250 @@
-// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"): one model call writes the slides,
-// one container call cuts every slide's photo, and plain code builds the document and saves it as revision 1. A fixed
-// pipeline, not an agent. Each step is safe to rerun: photos are reused per moment and the draft saves once.
-import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
-import type { CarouselError } from '#/lib/carousel'
-import { clamp, defaultTextLayer, newId, type Aspect, type CarouselDoc } from '#/lib/carousel-doc'
-import { outcome, RETRY, unwrap } from '#/server/workflows'
-import { AiFailure, DRAFT_MODEL, writeDraft as askForDraft, type Draft } from './ai'
-import { draftInput } from './analysis'
-import { carouselForRun, failCarousel, writeDraft, type CarouselParams } from './carousels'
+// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"): Glendy writes the draft as a tool loop,
+// one model turn per step, so a crash or a retry resumes at the turn it was on. The conversation rows are the loop's
+// only memory: each step reads them, rebuilds the draft from the tool calls they answered, asks the model once, runs
+// its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
+// a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
+import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
+import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { brandStyles, styleSnapshot } from '#/server/styles/styles'
+import { outcome, RETRY } from '#/server/workflows'
+import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
+import { draftInput, styleReferences } from './analysis'
+import { screenshotPages } from './browser'
+import { carouselForRun, failCarousel, patchProgress, saveProgress, writeDraft, type CarouselParams } from './carousels'
+import {
+  appendDraftMessage,
+  conversationMessages,
+  draftConversationId,
+  note,
+  setLiveReply,
+  startDraftConversation,
+  toolCalls,
+  type LiveReply,
+  type StoredImage,
+  type StoredMessage,
+  type StoredModelMessage,
+} from './conversations'
+import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
+import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
+import { draftRenderUrl } from './render'
 
-/** Each slide's moment, kept inside the video and snapped to the start of a frame. */
-export const slideMoments = (draft: Draft, durationMs: number, fps: number | null) =>
-  draft.slides.map((s) => Math.floor(snapToFrame(clamp(Math.round(s.timeMs), 0, durationMs - 1), fps)))
+type Run = NonNullable<Awaited<ReturnType<typeof carouselForRun>>>
+type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect }
 
-/** The model's draft as a document: its texts in the default style at its positions, each slide on its photo. */
-export function buildDoc(draft: Draft, aspect: Aspect, moments: number[], photoOf: Map<number, string>): CarouselDoc {
-  return {
-    v: 1,
-    title: draft.title.slice(0, 120),
-    aspect,
-    slides: draft.slides.map((slide, i) => {
-      const photoId = photoOf.get(moments[i])
-      if (!photoId) throw new Error(`no photo for ${moments[i]} ms`)
-      return {
-        id: newId('sl'),
-        photo: { photoId, timeMs: moments[i], crop: { zoom: 1, cx: 0.5, cy: 0.5 } },
-        layers: slide.texts.map((t) => {
-          // A position or size the model got wrong still lands on the slide, at a readable size.
-          const x = clamp(t.x, 0, 0.8)
-          return defaultTextLayer({ text: t.text, x, y: clamp(t.y, 0, 0.95), w: Math.min(0.84, 1 - x), size: clamp(t.size, 0.02, 0.2) })
-        }),
-      }
+/** A moment of the video, kept inside it and snapped to the start of a frame. */
+const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
+
+// Turns left when the model is told to wrap up.
+const WRAP_UP_TURNS = 5
+
+/** Every image the history still shows, read from R2 as base64. One gone from R2, such as a deleted style's, is left out. */
+async function images(history: StoredMessage[]) {
+  const keys = new Set(history.flatMap((r) => r.content.flatMap(imageKeys)))
+  const read = await Promise.all(
+    [...keys].map(async (key) => {
+      const object = await env.MEDIA.get(key)
+      return object ? [[key, Buffer.from(await object.arrayBuffer()).toString('base64')] as const] : []
     }),
+  )
+  return new Map(read.flat())
+}
+
+/** The entries of `after` that differ from `before`, by index. */
+const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEntries(after.flatMap((v, i) => (v === before[i] ? [] : [[i, v] as const])))
+
+/**
+ * One turn: asks the model unless this turn's answer is already saved, runs its tool calls against the draft rebuilt
+ * from the conversation, and appends their results. Safe to rerun: the answer is reused, and the calls work the
+ * same against the same draft. `done` when the loop should stop.
+ */
+async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number): Promise<{ done: boolean }> {
+  let history: StoredMessage[] = await conversationMessages(draftConversationId(carouselId))
+  // A stale attempt never started its conversation over.
+  if (history.length === 0) return { done: true }
+  let answer = history.at(-1)
+  // The slides the progress shows Glendy writing in this answer, until each one's write replaces it.
+  let building: BuildingSlide[] = []
+  // What the panel shows while it lasts: a failed save leaves the draft as it is.
+  const shows = (what: string) => (error: unknown) => console.error(`Draft ${what} save failed`, { carouselId, error: String(error) })
+  if (answer?.role === 'assistant') history = history.slice(0, -1)
+  else {
+    const seq = history.length
+    const [, shown, input] = await Promise.all([
+      setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
+      images(trimHistory(history)),
+      draftInput(run.assetId, run.durationMs),
+    ])
+    const context = contextParts(input, aspect)
+    const watch = watchAnswer(seq, aspect, {
+      live: (live) => setLiveReply(carouselId, attempt, live).catch(shows('live reply')),
+      building: (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')),
+    })
+    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), watch.onChunk).finally(watch.done)
+    building = watch.building
+    console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
+    if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
+    // A cut-off answer may hold a tool call with half its input, so none of it is kept or run.
+    if (reply.finishReason === 'length') {
+      await patchProgress(carouselId, attempt, { building: [] })
+      const cut = note('Your answer was cut off at the length limit, so none of it was kept. Write it again with less markup.')
+      return { done: !(await appendDraftMessage(carouselId, attempt, { seq: history.length, role: 'user', content: [cut] })) }
+    }
+    answer = { seq: history.length, role: 'assistant', content: reply.messages }
+    if (!(await appendDraftMessage(carouselId, attempt, answer))) return { done: true }
   }
+
+  const calls = toolCalls(answer)
+  if (calls.length === 0) return { done: true }
+  const replayed = replay(history, aspect, run.durationMs)
+  const { usage } = replayed
+  let { state } = replayed
+  /** Moves the draft to `next` and mirrors it in the progress. A slide it saves leaves `building` in the same write, so the preview turns into the slide without a gap. */
+  const progress = async (next: DraftState) => {
+    const before = state
+    state = next
+    building = building.filter((b) => !next.slides.some((s) => s?.id === b.slide.id))
+    if (next.plan === before.plan && next.slides.length === before.slides.length)
+      await patchProgress(carouselId, attempt, { slides: changed(before.slides, next.slides), slideStatus: changed(before.slideStatus, next.slideStatus), building })
+    else await saveProgress(carouselId, attempt, { aspect, ...next, building })
+  }
+  const results: StoredModelMessage[] = []
+  // Each call's status for the panel until the results are saved: a retried step starts every call over.
+  const live: LiveReply = { seq: answer.seq, thinking: false, parts: [], status: {} }
+  const mark = (id: string, status: LiveReply['status'][string]) => {
+    live.status[id] = status
+    return setLiveReply(carouselId, attempt, live).catch(shows('live reply'))
+  }
+  let done = false
+  for (const call of calls) {
+    await mark(call.id, 'running')
+    const checked = checkCall(state, call, aspect, usage, run.durationMs)
+    const result = (text: string, image?: StoredImage) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }, ...(image ? [image] : [])] })
+    const failure = (text: string) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
+    /** Screenshots `url` once and keeps the JPEG in R2 under this call, for the conversation to show. */
+    const shoot = async (url: string, size: { width: number; height: number }): Promise<StoredImage> => {
+      const [jpeg] = await screenshotPages([url], size)
+      const key = draftRenderKey(run.brandId, carouselId, attempt, call.id)
+      await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+      return { type: 'image', source: { type: 'r2', key, mimeType: 'image/jpeg' } }
+    }
+    switch (checked.kind) {
+      case 'error':
+        failure(checked.text)
+        break
+      case 'styles':
+        result(stylesText(await brandStyles(run.brandId)))
+        break
+      case 'style': {
+        const style = await styleSnapshot(run.brandId, checked.styleId)
+        if (!style) {
+          failure(`There is no style with the id ${checked.styleId}. Call list_styles for the creator's styles.`)
+          break
+        }
+        results.push({ role: 'tool', toolCallId: call.id, content: styleParts(style, await styleReferences(style)), metadata: { styleTitle: style.title } })
+        break
+      }
+      case 'edit':
+        await progress(checked.state)
+        result(checked.text)
+        break
+      case 'render': {
+        await progress(checked.state)
+        const [width, height] = EXPORT_SIZE[aspect]
+        try {
+          const image = await shoot(await draftRenderUrl(carouselId, attempt, checked.index), { width, height })
+          usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
+          result(`Slide ${checked.index}, rendered at ${width} × ${height}:`, image)
+        } catch (error) {
+          console.error('Draft render failed', { carouselId, slide: checked.index, error: String(error) })
+          failure(`Slide ${checked.index} could not be rendered this time. Check its markup, or carry on.`)
+        }
+        break
+      }
+      case 'sheet': {
+        await progress(checked.state)
+        const sheet = contactSheet(aspect, state.slides.filter(Boolean).length)
+        try {
+          const image = await shoot(await draftRenderUrl(carouselId, attempt, 'sheet'), sheet)
+          usage.sheets++
+          result(`Every written slide in order, each under its index, ${sheet.tile.width} px wide:`, image)
+        } catch (error) {
+          console.error('Draft sheet render failed', { carouselId, error: String(error) })
+          failure('The carousel could not be rendered this time. Carry on.')
+        }
+        break
+      }
+      case 'frame': {
+        const moment = momentOf(checked.ms, run)
+        const photoId = (await framePhotos(run, [moment])).get(moment)
+        if (!photoId) throw new Error(`no frame at ${moment} ms`)
+        usage.frames++
+        result(`The video at ${moment} ms:`, { type: 'image', source: { type: 'r2', key: photoKey(run.brandId, run.conversionId, photoId), mimeType: 'image/jpeg' } })
+        break
+      }
+      case 'finish':
+        done = true
+        result('Done.')
+        break
+    }
+    await mark(call.id, results.find((r) => r.toolCallId === call.id)?.error === undefined ? 'done' : 'failed')
+  }
+  // Whatever no write replaced, such as a call that failed or a preview a crashed run of this step left.
+  await patchProgress(carouselId, attempt, { building: [] })
+  const left = MAX_TURNS - turn
+  const wrapUp = !done && left <= WRAP_UP_TURNS ? [note(`${left} turns left. Finish the slides you have and call finish.`)] : []
+  const appended = await appendDraftMessage(carouselId, attempt, { seq: answer.seq + 1, role: 'user', content: [...results, ...wrapUp] })
+  return { done: done || !appended }
+}
+
+/** Saves what the conversation built as the draft. False, and the carousel failed, when it built no slide. */
+async function saveDraft({ run, carouselId, attempt, aspect }: Turn) {
+  await setLiveReply(carouselId, attempt, null)
+  const history = await conversationMessages(draftConversationId(carouselId))
+  const { state } = replay(history, aspect, run.durationMs)
+  const slides = state.slides.filter((s): s is Slide => s !== null)
+  if (slides.length === 0) {
+    await failCarousel(carouselId, attempt, 'script_failed', 'Glendy wrote no slides')
+    return false
+  }
+  await writeDraft(carouselId, attempt, { doc: { v: 1, title: state.plan?.title || 'Carousel', aspect, slides }, model: DRAFT_MODEL })
+  return true
 }
 
 export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
   async run(event: WorkflowEvent<CarouselParams>, step: WorkflowStep) {
     const { carouselId, attempt, aspect = '4:5' } = event.payload
-    // What a step that ran out of retries means, by stage.
+    // What a step that ran out of retries means.
     const stage: { error: CarouselError } = { error: 'unknown' }
     try {
-      const c = await step.do('load', RETRY, () => carouselForRun(carouselId, attempt))
-      if (!c) return { status: 'skipped' }
+      const run = await step.do('load', RETRY, () => carouselForRun(carouselId, attempt))
+      if (!run) return { status: 'skipped' }
 
+      await step.do('reading', RETRY, async () => {
+        await startDraftConversation(carouselId, attempt)
+        await saveProgress(carouselId, attempt, { aspect, plan: null, slides: [], slideStatus: [] })
+      })
+
+      const turn: Turn = { run, carouselId, attempt, aspect }
       stage.error = 'script_failed'
-      const draft = unwrap(await step.do('draft', RETRY, () => outcome(async () => askForDraft(await draftInput(c.assetId, c.durationMs, c.style)), AiFailure)), AiFailure)
-      const moments = slideMoments(draft, c.durationMs, c.fps)
-
-      stage.error = 'frames_failed'
-      const photos = await step.do('photos', RETRY, async () => [...(await framePhotos(c, moments))])
+      for (let n = 1; n <= MAX_TURNS; n++) {
+        const taken = await step.do(`turn-${n}`, RETRY, () => outcome(() => takeTurn(turn, n), AiFailure))
+        // A model that fails for good keeps the slides it wrote: the save fails the carousel only when there are none.
+        if (!taken.ok) console.error('Carousel draft turn failed', { carouselId, attempt, turn: n, detail: taken.detail })
+        if (!taken.ok || taken.value.done) break
+      }
 
       stage.error = 'unknown'
-      await step.do('save', () => writeDraft(carouselId, attempt, { doc: buildDoc(draft, aspect, moments, new Map(photos)), model: DRAFT_MODEL }))
-      return { status: 'draft' }
+      const saved = await step.do('save', RETRY, () => saveDraft(turn))
+      return saved ? { status: 'draft' } : { status: 'failed', errorCode: 'script_failed' }
     } catch (error) {
       const detail = error instanceof AiFailure ? error.detail : String(error).slice(0, 500)
-      await step.do('finished', () => failCarousel(carouselId, attempt, stage.error, detail))
+      await step.do('finished', async () => {
+        await setLiveReply(carouselId, attempt, null)
+        await failCarousel(carouselId, attempt, stage.error, detail)
+      })
       return { status: 'failed', errorCode: stage.error }
     }
   }

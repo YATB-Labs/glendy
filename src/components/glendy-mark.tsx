@@ -20,7 +20,8 @@ const subscribe = (onChange: () => void) => {
   query.addEventListener('change', onChange)
   return () => query.removeEventListener('change', onChange)
 }
-const useReducedMotion = () => useSyncExternalStore(subscribe, () => matchMedia(REDUCED).matches, () => true)
+/** Whether the viewer asks for reduced motion: true on the server, so nothing moves before hydration. */
+export const useReducedMotion = () => useSyncExternalStore(subscribe, () => matchMedia(REDUCED).matches, () => true)
 
 /** The glendy mascot, drawn from src/lib/mascot.ts. Wiggles on hover of itself or of the nearest `group` ancestor. */
 export function GlendyMark({ size = 32, mood = 'idle', animated = true, tone = 'brand', alt = '', className = '' }: GlendyMarkProps) {

@@ -7,6 +7,7 @@ import { completeMediaUpload, getPublishedPost, startMediaUpload } from '#/serve
 import type { Platform } from '#/server/social/types'
 import { GlendyMark } from './glendy-mark'
 import { CARD, FormError } from './ui'
+import { clock } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
 export type SettingsFormProps = {
@@ -144,10 +145,6 @@ export function useMediaUpload(brandId: string) {
 }
 
 const megabytes = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(bytes < 10 * 1024 ** 2 ? 1 : 0)} MB`
-const clock = (ms: number) => {
-  const total = Math.round(ms / 1000)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
 
 const FILE_INPUT = 'publish-file'
 

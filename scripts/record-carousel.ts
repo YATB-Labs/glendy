@@ -136,11 +136,11 @@ async function main() {
     const openEditor = async (page: Page) => {
       await page.goto(editor)
       await page.locator('[data-canvas]').waitFor()
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-workspace] img')].every((i) => (i as HTMLImageElement).naturalWidth > 0))
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-workspace] img[data-slide-photo]')].every((i) => (i as HTMLImageElement).naturalWidth > 0))
       await beat(page, 1200)
     }
     const canvas = (page: Page) => page.locator('[data-canvas]')
-    const layer = (page: Page, text: string) => canvas(page).getByRole('button', { name: `Text: ${text}` })
+    const layer = (page: Page, text: string) => canvas(page).getByRole('button', { name: `Text · ${text}` })
 
     await record(browser, storageState, 'a-draft', desktop, async (page) => {
       await page.goto(`${BASE}/carousels/new`)

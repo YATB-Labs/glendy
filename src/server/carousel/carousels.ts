@@ -1,16 +1,17 @@
 // Carousel documents (docs/design/carousel-editor.md, "Server operations"): reads, op batches, undo and redo. Every
 // write is a guarded update of `carousel.revision` plus a carousel_revision row, in one D1 batch.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
-import type { CarouselError, CarouselStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, type InvalidOpReason } from '#/lib/carousel-doc'
+import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, Slide, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS, type StyleSnapshot } from '#/server/db/schema'
-import { styleSnapshot } from '#/server/styles/styles'
+import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { attemptRunning, openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
+import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
@@ -28,6 +29,8 @@ export type CarouselView = {
   title: string
   revision: number
   model: string | null
+  /** How far the draft has come while it is generating, else null. */
+  progress: CarouselProgress | null
   createdAt: Date
   updatedAt: Date
 }
@@ -42,6 +45,7 @@ const VIEW = {
   title: carousel.title,
   revision: carousel.revision,
   model: carousel.model,
+  progress: carousel.progress,
   createdAt: carousel.createdAt,
   updatedAt: carousel.updatedAt,
 }
@@ -89,11 +93,20 @@ export const listCarouselsInput = z.object({
   limit: z.number().int().min(1).max(100).default(30),
 })
 
-/** Carousels newest first, without their documents. */
+/** A carousel's first slide, which lists show as its cover. */
+export const CoverSlide = z.object({ aspect: Aspect, slide: Slide })
+/** The cover of the carousel document `doc` as JSON text, for CoverSlide to parse. */
+export const coverJson = (doc: SQLWrapper) => sql<string | null>`json_object('aspect', json_extract(${doc}, '$.aspect'), 'slide', json(json_extract(${doc}, '$.slides[0]')))`
+/** A carousel in a list: its first slide and how many it has, both null until its draft is written. Lists leave out the progress. */
+export type CarouselListItem = Omit<CarouselView, 'progress'> & { cover: z.infer<typeof CoverSlide> | null; slideCount: number | null }
+
+const { progress: _progress, ...LIST_VIEW } = VIEW
+
+/** Carousels newest first, each with its cover slide instead of its document. */
 export async function listCarousels(
   actor: Actor,
   input: z.input<typeof listCarouselsInput>,
-): Promise<{ ok: true; carousels: CarouselView[]; next: string | null } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; carousels: CarouselListItem[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { conversionId, brandId, before: after, limit } = listCarouselsInput.parse(input)
   const before = after ? decode(after) : undefined
   const scope = conversionId
@@ -106,7 +119,11 @@ export async function listCarousels(
     : await ownedBrand(actor.userId, brandId).then((b) => b && { brandId: b.id })
   if (!scope) return { ok: false, error: 'not_found' }
   const rows = await db
-    .select(VIEW)
+    .select({
+      ...LIST_VIEW,
+      cover: sql<string | null>`case when ${carousel.doc} is null then null else ${coverJson(carousel.doc)} end`,
+      slideCount: sql<number | null>`json_array_length(${carousel.doc}, '$.slides')`,
+    })
     .from(carousel)
     .where(
       and(
@@ -119,7 +136,8 @@ export async function listCarousels(
     .limit(limit + 1)
   const page = rows.slice(0, limit)
   const last = page.at(-1)
-  return { ok: true, carousels: page, next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
+  const carousels = page.map(({ cover, ...row }) => ({ ...row, cover: cover ? CoverSlide.parse(JSON.parse(cover)) : null }))
+  return { ok: true, carousels, next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
 }
 
 type Edited = { ok: true; revision: number; doc: CarouselDoc }
@@ -179,10 +197,21 @@ const landed = (carouselId: string, batchId: string) =>
     .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
     .get()
 
-/** The first op that names a photo outside the conversion, or with another moment than its row records. */
+/** The photos an op's html layers show. Their moments are not checked: an html layer shows a photo, not a slide's moment. */
+const htmlPhotos = (index: number, layers: readonly Layer[]) => layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html).map((photoId) => ({ index, photoId })) : []))
+
+/** The first op that names a photo outside the conversion, or a slide photo with another moment than its row records. */
 async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
-  const refs = ops.flatMap((op, index) =>
-    op.op === 'slide.setPhoto' ? [{ index, photoId: op.photoId, timeMs: op.timeMs }] : op.op === 'slide.add' ? [{ index, ...op.slide.photo }] : [],
+  const refs: { index: number; photoId: string; timeMs?: number | null }[] = ops.flatMap((op, index) =>
+    op.op === 'slide.setPhoto'
+      ? op.photoId === null
+        ? []
+        : [{ index, photoId: op.photoId, timeMs: op.timeMs }]
+      : op.op === 'slide.add'
+        ? [...(op.slide.photo ? [{ index, photoId: op.slide.photo.photoId, timeMs: op.slide.photo.timeMs }] : []), ...htmlPhotos(index, op.slide.layers)]
+        : op.op === 'layer.add'
+          ? htmlPhotos(index, [op.layer])
+          : [],
   )
   if (refs.length === 0) return null
   const rows = await db
@@ -192,7 +221,7 @@ async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<I
   const timeOf = new Map(rows.map((r) => [r.id, r.timeMs]))
   for (const ref of refs) {
     if (!timeOf.has(ref.photoId)) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'photo_not_found' }
-    if (timeOf.get(ref.photoId) !== ref.timeMs) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'invalid_value' }
+    if ('timeMs' in ref && timeOf.get(ref.photoId) !== ref.timeMs) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'invalid_value' }
   }
   return null
 }
@@ -211,7 +240,9 @@ export async function applyCarouselOps(
   actor: Actor,
   input: z.input<typeof applyCarouselOpsInput>,
 ): Promise<Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp> {
-  const { carouselId, batchId, ops } = applyCarouselOpsInput.parse(input)
+  const parsed = applyCarouselOpsInput.parse(input)
+  const { carouselId, batchId } = parsed
+  const ops = parsed.ops.map(sanitizeOp)
   return edit<InvalidOp>(actor, carouselId, async (row) => {
     // Already applied: the latest document includes it.
     if (await landed(row.id, batchId)) return { done: true }
@@ -223,6 +254,12 @@ export async function applyCarouselOps(
     return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
   })
 }
+
+const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...layer, html: sanitizeHtml(layer.html) } : layer)
+
+/** The op with any html layer it adds cut down to what an html layer may hold (./html.ts). */
+const sanitizeOp = (op: Op): Op =>
+  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' ? { ...op, slide: { ...op.slide, layers: op.slide.layers.map(sanitizeLayer) } } : op
 
 type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 
@@ -438,8 +475,12 @@ export const generateCarouselInput = z.union([
     aspect: Aspect.optional(),
     /** The client's id for this request, which becomes the carousel's id: a retry returns the same carousel. */
     requestId: z.uuid().optional(),
-    /** One of the brand's carousel styles, frozen into the carousel. Absent is the conversion's style; null is none. */
-    styleId: z.string().min(1).nullable().optional(),
+    /**
+     * What the creator asks Glendy for, the draft conversation's first message, such as "Turn this video into an
+     * Instagram carousel in my style, Cozy.". Glendy finds a style it names with its tools. Absent is the message the
+     * conversion started with, or the default request.
+     */
+    message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
   }),
   /** Retries a failed draft under a new attempt. */
   z.object({ carouselId: z.string().min(1) }),
@@ -452,9 +493,8 @@ export const generateCarouselInput = z.union([
 export async function generateCarousel(
   actor: Actor,
   input: z.infer<typeof generateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' | 'style_not_found' }> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' }> {
   let id: string
-  let style: StyleSnapshot | null = null
   // shortcut: a retry writes 4:5 whatever the first attempt asked, until a version can ask for another aspect.
   let aspect: Aspect | undefined
   if ('carouselId' in input) {
@@ -464,28 +504,20 @@ export async function generateCarousel(
     // Only one of two concurrent retries matches.
     await db
       .update(carousel)
-      .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null })
+      .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null, progress: null })
       .where(and(eq(carousel.id, id), eq(carousel.status, 'failed')))
   } else {
     const conversion = await db
-      .select({ brandId: videoConversion.brandId, status: videoConversion.status, styleId: videoConversion.styleId })
+      .select({ brandId: videoConversion.brandId, status: videoConversion.status, message: videoConversion.message })
       .from(videoConversion)
       .innerJoin(brand, eq(brand.id, videoConversion.brandId))
       .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
       .get()
     if (!conversion) return { ok: false, error: 'not_found' }
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
-    const styleId = input.styleId === undefined ? conversion.styleId : input.styleId
-    if (styleId) {
-      style = await styleSnapshot(conversion.brandId, styleId)
-      if (!style) return { ok: false, error: 'style_not_found' }
-    }
     id = input.requestId ?? crypto.randomUUID()
     aspect = input.aspect
-    await db
-      .insert(carousel)
-      .values({ id, conversionId: input.conversionId, brandId: conversion.brandId, createdByUserId: actor.userId, status: 'generating', style })
-      .onConflictDoNothing()
+    await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId }, input.message ?? conversion.message ?? carouselRequest(null)))
   }
   // The conversion check also keeps a request id that names another conversion's carousel from reaching it.
   const view = await db
@@ -499,21 +531,31 @@ export async function generateCarousel(
   return { ok: true, carousel: view }
 }
 
+/**
+ * The writes that save a new carousel waiting for its draft, with its draft conversation opened on the creator's
+ * `request`, for one batch. Writing them again changes nothing.
+ */
+export const newCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string }, request: string) =>
+  [
+    db.insert(carousel).values({ id: c.id, conversionId: c.conversionId, brandId: c.brandId, createdByUserId: c.userId, status: 'generating' }).onConflictDoNothing(),
+    ...openDraftConversation(c.id, c.userId, request),
+  ] as const
+
+/** A conversion's first carousel, the one Convert saved, or undefined when it has none. */
+export const firstCarousel = (conversionId: string) =>
+  db.select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt }).from(carousel).where(eq(carousel.conversionId, conversionId)).orderBy(carousel.createdAt).get()
+
 export type CarouselParams = { carouselId: string; attempt: number; aspect?: Aspect }
 
 const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
 
 /**
- * The CONVERT Workflow's last step: the conversion's first carousel, written as its creator. Idempotent, so a rerun
- * step finds the carousel it made instead of making a second one.
+ * The CONVERT Workflow's last step: starts writing the conversion's first carousel, which convertPost saved at
+ * Convert. It makes one as the creator only when none is left, as after a crash before that save. Idempotent, so a
+ * rerun step finds the carousel instead of making a second one.
  */
 export async function startFirstCarousel(conversionId: string) {
-  const first = await db
-    .select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt })
-    .from(carousel)
-    .where(eq(carousel.conversionId, conversionId))
-    .orderBy(carousel.createdAt)
-    .get()
+  const first = await firstCarousel(conversionId)
   if (first?.status === 'generating') return startCarouselWorkflow({ carouselId: first.id, attempt: first.attempt })
   if (first) return
   const conversion = await db
@@ -583,7 +625,7 @@ function setSlidePhoto(
     carouselId,
     async (row) => {
       if (await landed(row.id, p.batchId)) return { done: true }
-      if (p.onlyIfShowing && row.doc.slides.find((s) => s.id === p.slideId)?.photo.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
+      if (p.onlyIfShowing && row.doc.slides.find((s) => s.id === p.slideId)?.photo?.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
       const ops: Op[] = [{ op: 'slide.setPhoto', slideId: p.slideId, photoId: p.photoId, timeMs: p.timeMs }]
       const applied = applyAll(row.doc, ops)
       if ('error' in applied) return { ok: false, error: 'invalid_op', index: applied.index, reason: applied.error }
@@ -597,25 +639,45 @@ function setSlidePhoto(
 
 /** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
 export async function carouselForRun(carouselId: string, attempt: number) {
-  const row = await db
-    .select({ conversionId: carousel.conversionId, brandId: carousel.brandId, status: carousel.status, attempt: carousel.attempt, style: carousel.style })
-    .from(carousel)
-    .where(eq(carousel.id, carouselId))
-    .get()
-  if (!row || row.status !== 'generating' || row.attempt !== attempt) return null
+  const row = await db.select({ conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
+  if (!row) return null
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) throw new Error(`conversion ${row.conversionId} has no probed video`)
-  return { conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps, style: row.style }
+  return { conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps }
 }
 
 /** Ends this attempt as failed. Never touches a draft or a newer attempt. */
 export async function failCarousel(carouselId: string, attempt: number, errorCode: CarouselError, errorDetail: string | null) {
   await db
     .update(carousel)
-    .set({ status: 'failed', errorCode, errorDetail })
-    .where(and(eq(carousel.id, carouselId), eq(carousel.attempt, attempt), eq(carousel.status, 'generating')))
+    .set({ status: 'failed', errorCode, errorDetail, progress: null })
+    .where(attemptRunning(carouselId, attempt))
 }
 
+/** Replaces this attempt's progress. A stale or finished attempt changes nothing, so a retried step converges. */
+export async function saveProgress(carouselId: string, attempt: number, progress: CarouselProgress) {
+  await db.update(carousel).set({ progress }).where(attemptRunning(carouselId, attempt))
+}
+
+/**
+ * Sets single entries of this attempt's progress (slides and statuses by index, and `building`) in one statement and
+ * leaves the rest as it stands, so writers of different slides never undo each other. An index must already exist:
+ * the outline gives every planned slide its place.
+ */
+export async function patchProgress(
+  carouselId: string,
+  attempt: number,
+  patch: { slides?: Record<number, Slide | null>; slideStatus?: Record<number, SlideStatus>; building?: BuildingSlide[] },
+) {
+  const entries = [
+    ...Object.entries(patch.slides ?? {}).map(([i, value]) => [`$.slides[${Number(i)}]`, value] as const),
+    ...Object.entries(patch.slideStatus ?? {}).map(([i, value]) => [`$.slideStatus[${Number(i)}]`, value] as const),
+    ...(patch.building === undefined ? [] : [['$.building', patch.building] as const]),
+  ]
+  if (entries.length === 0) return
+  const pairs = sql.join(entries.map(([path, value]) => sql`${path}, json(${JSON.stringify(value)})`), sql`, `)
+  await db.update(carousel).set({ progress: sql`json_set(${carousel.progress}, ${pairs})` }).where(attemptRunning(carouselId, attempt))
+}
 
 /**
  * Saves the generated draft as revision 1, written by the `system` actor. False when this attempt is stale or the
@@ -624,18 +686,14 @@ export async function failCarousel(carouselId: string, attempt: number, errorCod
 export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }) {
   const doc = CarouselDoc.parse(draft.doc)
   if (docBytes(doc) > MAX_DOC_BYTES) throw new Error(`carousel ${carouselId}: the draft is ${docBytes(doc)} bytes`)
-  const row = await db
-    .select({ status: carousel.status, attempt: carousel.attempt, userId: carousel.createdByUserId })
-    .from(carousel)
-    .where(eq(carousel.id, carouselId))
-    .get()
-  if (!row || row.status !== 'generating' || row.attempt !== attempt) return false
+  const row = await db.select({ userId: carousel.createdByUserId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
+  if (!row) return false
   await db.batch([
     db.insert(carouselRevision).values({ carouselId, revision: 1, batchId: `draft-${attempt}`, actorVia: 'system', actorUserId: row.userId, ops: [], inverse: [] }),
     db
       .update(carousel)
-      .set({ status: 'draft', doc, title: doc.title, revision: 1, model: draft.model, errorCode: null, errorDetail: null })
-      .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))),
+      .set({ status: 'draft', doc, title: doc.title, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
+      .where(attemptRunning(carouselId, attempt)),
   ])
   return true
 }

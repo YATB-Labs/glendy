@@ -5,7 +5,7 @@ import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSiz
 import { ownedBrand } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
-import { brand, carouselStyle, carouselStyleImage, carouselStylePost, post, postAsset, type StyleSnapshot } from '#/server/db/schema'
+import { brand, carouselStyle, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
 import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
 
 type Actor = { userId: string }
@@ -91,6 +91,11 @@ export async function listStyles(
   const { brandId } = listStylesInput.parse(input)
   const owned = await ownedBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
+  return { ok: true, brandId: owned.id, styles: await brandStyles(owned.id) }
+}
+
+/** A brand's styles, newest first, for a caller that already knows the brand is the actor's. */
+export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
   const rows = await db
     .select({
       id: carouselStyle.id,
@@ -110,20 +115,16 @@ export async function listStyles(
         where l.style_id = carousel_style.id order by l.created_at, l.post_id limit 3))`,
     })
     .from(carouselStyle)
-    .where(eq(carouselStyle.brandId, owned.id))
+    .where(eq(carouselStyle.brandId, brandId))
     .orderBy(desc(carouselStyle.updatedAt), desc(carouselStyle.id))
-  return {
-    ok: true,
-    brandId: owned.id,
-    styles: rows.map(({ fan, slides, ...row }) => ({
-      ...row,
-      fan: interleave<StyleFanTile>(
-        ids.parse(JSON.parse(fan)).map((id) => ({ kind: 'image' as const, id })),
-        ids.parse(JSON.parse(slides)).map((id) => ({ kind: 'slide' as const, id })),
-      ).slice(0, 3),
-      isEmpty: row.imageCount === 0 && row.carouselCount === 0 && row.instructions === '',
-    })),
-  }
+  return rows.map(({ fan, slides, ...row }) => ({
+    ...row,
+    fan: interleave<StyleFanTile>(
+      ids.parse(JSON.parse(fan)).map((id) => ({ kind: 'image' as const, id })),
+      ids.parse(JSON.parse(slides)).map((id) => ({ kind: 'slide' as const, id })),
+    ).slice(0, 3),
+    isEmpty: row.imageCount === 0 && row.carouselCount === 0 && row.instructions === '',
+  }))
 }
 
 export const getStyleInput = z.object({ styleId: z.string().min(1) })
@@ -338,11 +339,14 @@ export async function styleImageKey(actor: Actor, input: z.infer<typeof styleIma
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }
 
-// shortcut: 20 references, the most one upload can add; the generation step skips what the request can't carry.
+// shortcut: 20 references, the most one upload can add; get_style skips what the request can't carry.
 const MAX_REFERENCES = MAX_IMAGES
 
+/** A style as the draft model reads it: its words, and the R2 keys of its reference images in the order it sees them. */
+export type StyleSnapshot = { id: string; title: string; instructions: string; references: { key: string; contentType: string }[] }
+
 /**
- * Freezes a brand's style for the model: its title and instructions, and the R2 keys of its reference images, the
+ * A brand's style for the model: its title and instructions, and the R2 keys of its reference images, the
  * uploaded ones by ordinal and then the slides of its ready inspiration carousels in link order. Null when the style
  * is not that brand's, so a caller checks ownership and snapshots in one call.
  */

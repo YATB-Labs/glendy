@@ -1,7 +1,10 @@
-// The editor's header (docs/design/carousel-editor.md, "Layout"): back, the title and its menu, then the edit controls
-// a draft shows. The shell while a draft is written shows the header alone.
+// The editor's page (docs/design/carousel-editor.md, "Layout"): Glendy's panel on the left at lg and up, and the
+// header: back, the title and its menu, then the edit controls a draft shows. While a draft is written the header
+// shows its progress instead.
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
+import { useNavSlot } from '#/components/app-nav'
+import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, SELECT, buttonClass } from '#/components/ui'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
@@ -10,8 +13,38 @@ import { removeCarousel } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 import { SourceVideo } from './source-video'
 
-/** Below md the app bar is a top strip, so the editor covers it and keeps its own back link. */
-export const SHELL = 'flex h-dvh flex-col overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20'
+type EditorPageProps = {
+  /** What Glendy says in its panel. */
+  panel: ReactNode
+  mood: 'thinking' | 'happy' | 'idle'
+  children: ReactNode
+}
+
+/**
+ * The page around the editor. At lg and up Glendy's panel takes the app nav's place, and Back hands the place back to
+ * the nav. Below md the app bar is a top strip, so the editor covers it and keeps its own back link.
+ */
+export function EditorPage({ panel, mood, children }: EditorPageProps) {
+  const { navShown, showNav } = useNavSlot()
+  return (
+    <div className="flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20">
+      {!navShown && (
+        <aside aria-label={siteConfig.name} className="hidden w-[360px] shrink-0 flex-col border-r border-zinc-100 lg:flex">
+          <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
+            <button type="button" onClick={showNav} aria-label="Back to the app menu" className={buttonClass('secondary', 'sm')}>
+              <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+              Back
+            </button>
+            <GlendyMark size={32} mood={mood} />
+            <span className="font-semibold">{siteConfig.name}</span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">{panel}</div>
+        </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+    </div>
+  )
+}
 
 const SAVE_COPY: Record<SyncState['save'], string> = { saved: 'Saved', saving: 'Saving…', retrying: 'Not saved. Retrying.' }
 

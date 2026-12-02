@@ -1,0 +1,1 @@
+ALTER TABLE `carousel` ADD `progress` text;

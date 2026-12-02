@@ -1,6 +1,6 @@
 # Carousel editor
 
-Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video: Glendy downloads it, transcribes it, and draws one storyboard frame per second. Phase 2 turns that prepared video into a carousel the creator downloads. Glendy writes a first draft on its own: a few slides of free-form text, each on a photo cut from a moment of the video. The editor opens on that draft. The creator edits it by hand on a Canva-style infinite canvas, on desktop or phone: they preview other moments of the video and save a better one as a slide's photo, remove captions burned into a photo, add, remove and reorder slides, and add and restyle as many text boxes as they like. Then they download the slides as JPEGs.
+Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video: Glendy downloads it, transcribes it, and draws one storyboard frame per second. Phase 2 turns that prepared video into a carousel the creator downloads. Glendy writes a first draft on its own, the way a designer would: it finds and studies the style the creator names, plans a story from what the video says, then builds each slide entirely in code (HTML, CSS and SVG layers for backgrounds, headlines, app screens, charts, icons and badges), renders it, looks at it and fixes it. A spot where a photo of the creator belongs is a typed placeholder layer for now. The editor opens on that draft. The creator edits it by hand on a Canva-style infinite canvas, on desktop or phone: they preview other moments of the video and save a better one as a slide's photo, remove captions burned into a photo, add, remove and reorder slides, and add and restyle as many text boxes as they like. Then they download the slides as JPEGs.
 
 Every edit is a typed operation on one document. The editor, a future MCP server and Glendy's built-in agent all send the same operations. So when agentic editing arrives later, an agent can do anything a person can, and a person can undo anything an agent did.
 
@@ -11,64 +11,52 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 
 | | v1 | Later |
 | --- | --- | --- |
-| Draft | Generated from the video when it is prepped (Claude Sonnet 5.5): slides of free-form text, each on a photo cut from the video | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), an agent that checks its own frame picks |
+| Draft | Generated from the video when it is prepped by a tool-using agent (Claude Haiku 5.5): an outline, then each slide written as html layers with no photo, rendered and checked, shown live while it works, and saved as the carousel's first conversation | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), photos of the creator in the person placeholders |
 | Versions | One carousel per conversion in the UI for now. The data model allows many, and `generateCarousel` and `duplicateCarousel` still make more for a headless client | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Each slide's photo: any moment of the video, crop and zoom, **Remove captions** on request | Upload or generate a photo, other AI photo edits, slide templates, blank color slides |
-| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
+| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers Glendy draws (move, resize, opacity, order, delete) | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
 | Export | 1080-wide JPEGs at 4:5, 1:1 or 9:16, downloaded as a zip | Video slides, PDF |
 | Publish | None. The creator posts the downloaded images | Hosting and carousel publishing (a separate workstream) |
-| Agents | Every operation exists headless, with an MCP-ready schema | Agentic editing, MCP server, "Ask Glendy" chat in the editor |
+| Agents | Every operation exists headless, with an MCP-ready schema. The draft's progress and its conversation are readable while it is written | Agentic editing in new conversations, MCP server, a composer in Glendy's panel |
 
 ## From a prepared video to a draft
 
 ### Generation starts on its own
 
-When a conversion reaches `ready`, the `CONVERT` Workflow's last step calls `generateCarousel` for it. The creator picked a video to get a carousel, so the first thing they see is one. The progress checklist on `/carousels/$conversionId` gains a fifth step, and the page opens the editor when the draft exists:
-
-1. Grabbing the video and its cover
-2. Listening for what you said
-3. Watching it second by second
-4. **Writing your slides** (new)
-5. Ready to edit
+The creator picked a video to get a carousel, so the first thing they see is one. `convertPost` saves the conversion's first carousel at Convert, `generating` with its draft conversation opened on the creator's request, and Convert opens its editor at once. When the conversion reaches `ready`, the `CONVERT` Workflow's last step starts that carousel's `CAROUSEL` Workflow, or calls `generateCarousel` when no carousel is left. The editor's loading screen covers the whole wait: the video's prep steps first (Grabbing the video and its cover, Listening for what you said, Watching it second by second), then the draft.
 
 ### How the draft is written
 
-`generateCarousel` starts a `CAROUSEL` Workflow. The Workflow makes one model call, cuts each slide's photo from the video, and builds the document. It is a fixed pipeline, not an agent: no step decides what to do next.
+`generateCarousel` starts a `CAROUSEL` Workflow, which runs Glendy as a tool-using agent: Claude Haiku 5.5 decides each next step from what it has done so far, until it calls `finish` or reaches a limit. There is no fixed format and no forced video frame. Every element of a slide is code; the only thing that will not be code is a real photo of the creator, which a later workstream puts into the person placeholders.
 
-- **Model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI (`@tanstack/ai` and `@tanstack/ai-anthropic`, which lists `claude-sonnet-5-5`). The Anthropic adapter takes the gateway's Anthropic endpoint as `baseURL`. The gateway then adds caching, logs and spend limits with no code of Glendy's own. The production gateway is authenticated and holds the provider keys; Glendy sends the `AI_GATEWAY_TOKEN` secret with each call, and refuses to call a model when neither that token nor a fake server's `AI_GATEWAY_BASE_URL` is set.
-- **Input.** The transcript segments with their start and end times. Also the storyboard sheets as images, with the rule that maps a cell to a second (Phase 1 already gives a model this mapping).
-- **Prompt.** Bare bones on purpose. It says what to do and explains the inputs, nothing about style, slide count, hooks or text length. Those come later, as instructions a creator can change:
-
-  ```
-  Convert this video into a carousel.
-
-  The transcript is a list of lines, each with startMs and endMs.
-  The storyboard sheets show the video one frame per second. On a sheet, cell i
-  (left to right, top to bottom) is at startMs + i × intervalMs.
-  ```
-
-- **Style, optional.** When the carousel has a style (see `docs/design/styles.md`, "Handing off to generation"), the request adds text parts after the storyboard sheets. The first names the style, gives its instructions verbatim inside `<style_guidance>` tags and says the next N images are style references for look, layout, text length and tone, not content. The reference images follow. The prompt above is unchanged. With no style the request is exactly what it was.
-- **Output, checked by zod.** TanStack AI passes this schema as structured output. Its field descriptions tell the model what each field means. The only limits are the document's own (see "Limits"): 1 to 20 slides, up to 100 texts a slide, 500 characters a text.
-
-  ```ts
-  {
-    title: string,
-    slides: Array<{                                      // 1 to 20
-      timeMs: number,                                    // the moment of the video whose frame is this slide's photo
-      texts: Array<{
-        text: string,
-        x: number, y: number,                            // the text box's top-left corner, as fractions of the slide
-        size: number,                                    // font size, as a fraction of the slide's width
-      }>,
-    }>,
-  }
-  ```
-
-  Glendy clamps each `timeMs` to the video and snaps it to a frame start. Output that fails the schema, more than 20 slides for example, fails the draft as `script_failed`.
-- **Cutting the photos.** One call to the ffmpeg container cuts every slide's frame at full size. Each becomes a `carousel_photo` row with its JPEG in R2 (see "Photos" below).
-- **Building the document.** Plain code turns each text into a text layer in the default style (white TikTok Sans with a black outline, centered, 84% of the slide wide unless the text is short), at the model's position and size. Each slide gets `photo: { photoId, timeMs, crop: centered, zoom 1 }`. The whole draft is revision 1, written by the `system` actor. The model decides what the slides say and where the text goes. The creator changes everything else in the editor.
+- **Model.** Claude Haiku 5.5 (`DRAFT_MODEL = 'claude-haiku-5-5'` in `src/server/carousel/ai.ts`, one constant so it can be compared with `claude-sonnet-5-5`) through Cloudflare AI Gateway, called with TanStack AI's `chat()` and its Anthropic adapter (`@tanstack/ai-anthropic`). The model, its adapter and its provider options (`max_tokens`) are one function, `draftModel()` in `ai.ts`, so another provider is a change there and the loop, the tools and the stored conversations stay as they are. The adapter takes the gateway's Anthropic endpoint as `baseURL`. The production gateway is authenticated and holds the provider keys; Glendy sends the `AI_GATEWAY_TOKEN` secret as `cf-aig-authorization` with the provider key header removed, and refuses to call a model when neither that token nor a fake server's `AI_GATEWAY_BASE_URL` is set. Each turn streams and is collected into one answer. No tool has `execute` and the agent loop stops after one model call (`maxIterations(1)`), so `chat()` returns the tool calls and the Workflow runs them. Haiku 5.5 thinks adaptively by default at effort `medium`; Glendy sends no prefill and leaves `tool_choice` on `auto`.
+- **One turn per step.** The Workflow runs `load`, `reading` (which starts the conversation over after the creator's message and empties the progress), then `turn-1`, `turn-2`, and so on, then `save`. A turn step reads the conversation, rebuilds the draft by replaying the tool calls it answered, asks the model once, runs the calls, and appends the answer and the results as two messages. A step that failed after its answer was saved runs that answer's calls again instead of asking the model again, and every call works the same against the same rebuilt draft, so a retried step converges. The conversation is the loop's only memory (see "Conversations").
+- **The context**, first in every request and never changed during a run, so it is cached: the system prompt (`SYSTEM_PROMPT` in `src/server/carousel/draft-agent.ts`), the tools, then a first message with the transcript lines and the rule that maps a storyboard cell to a second, the storyboard sheets, the canvas size, and the creator's message. No style is pushed: Glendy fetches the one the message names with `list_styles` and `get_style`, so a style is a tool result, not a link in the database. A cache breakpoint ends that message, and a second one ends each request, so the next turn reads the whole previous turn from the cache. The breakpoints are Anthropic's `cache_control` in the metadata of the message part they end, which other providers' adapters ignore.
+- **The system prompt** is the product. When the creator names a style, Glendy lists their styles, reads the one whose title matches, studies its references and describes their look to itself before the outline; with none named it fetches none and picks a clean, bold look; takes every word, fact and number from the video, never the references; plans a hook, 3 to 6 beats and a closer, usually 5 to 8 slides, each with its idea, layout and exact lines, and a look as design tokens a designer could follow without seeing the other slides; varies layouts the way the references do while the look (fonts, colors, margins) keeps the slides together; draws everything in HTML, CSS and SVG with inline styles, the allowed tags and fonts and no images; keeps text 60 px from the edges and large enough for a phone; places a person placeholder where a human belongs; builds the first slide or two one at a time, rendering each and checking it for overflow, clipping, collisions, contrast, alignment, empty space and likeness to the references, fixing it with at most 3 renders, then, once it is confident in the look, writes and renders several slides in one turn and checks each picture the same way; and once every slide is checked renders the whole carousel and fixes what does not match across slides (margins, type sizes, colors, layout variety) before it finishes.
+- **The tools** (zod schemas sent as JSON Schema with `strict: true`, checked again on arrival; `@tanstack/ai-anthropic` 1.2 drops `strict` and the top-level `additionalProperties`, so the adapter's `fetch` puts them back):
+  - `list_styles({})` answers with the brand's styles as JSON, newest first: each one's `id`, `title`, the first 200 characters of its instructions, `referenceImages`, `referenceCarousels` and the `updated` day.
+  - `get_style({ styleId })` answers with the style's title, its instructions verbatim inside `<style_instructions>` tags, and one image per reference (`styleSnapshot` and `styleReferences`: uploaded images by ordinal, then the slides of its ready inspiration carousels, at most 20; one over 3.5 MB is skipped and they stop at 15 MB). The images are stored as R2 keys like any other, and the result's `metadata.styleTitle` names the style for the panel. A style of another brand, or one that is gone, is an error result.
+  - `set_outline({ title, look, slides: [{ idea, layout, content, needsPerson }] })` sets the outline the loading screen shows. Each slide has its idea, its layout in a few words ("big number", "app screen mock", "list", "quote", "before/after"), its `content` (the exact lines and numbers that go on it, from the video) and whether the creator belongs on it. The `look` is design tokens a designer could follow without seeing the other slides: `displayFont` and `bodyFont` from `FONTS`, `sizes` in px (`headline`, `subhead`, `body`, `label`; label 28 or more, body 36 or more, headline 80 to 400, each no bigger than the one above it), hex `colors` by role (`background`, `text`, `muted`, `accent`, `highlight`), `margin` in px (60 to 200), the `background` treatment and the `decoration` rules. A look outside those bounds is an error result. Every planned slide gets a place in the progress, queued. It can be called again to revise.
+  - `write_slide({ index, note, layers: [{ name, role, left, top, width, height, html }] })` replaces slide `index` (0-based) with its layers, back to front, in px on a 1080-wide canvas of the carousel's shape. Glendy sanitizes the markup with no images allowed, keeps each box on the canvas at its size, and turns px into fractions. The answer says what was saved and what the sanitizer took out, so the model learns. `note` says what a rewrite fixed.
+  - `render_slide({ index })` screenshots the slide in Browser Rendering at the export size and returns the JPEG as an image (see "One renderer").
+  - `render_carousel({})` screenshots every written slide in one picture, in order, each 300 px wide under its index, up to 4 a row (`contactSheet` in `src/lib/carousel.ts`), and returns it as an image, so Glendy can compare the slides.
+  - `view_frame({ ms })` cuts one frame of the video and returns it at full size, for reading what is on screen. Glendy redraws what matters in code; no frame goes on a slide.
+  - `delete_slide({ index })` and `move_slide({ from, to })` reorder; the outline follows.
+  - `finish({ summary })` ends the loop. The summary is shown to the creator.
+- **People.** Where a human belongs, Glendy adds an html layer with `role: 'person'`, named "Person", holding a generic person icon (`PERSON_SVG`), sized and placed as the real photo would be, with the treatment around it in other layers. A later workstream finds these layers by role and puts a photo of the creator there.
+- **Limits.** 40 turns, 3 renders a slide, 3 renders of the whole carousel, 8 slides, 10 frames. Five turns before the end the tool results say how many turns are left. A slide must fit its share of the 256 KB document. A run that reaches a limit, or whose model fails for good (a 4xx other than 429, or a refusal, `finishReason: 'content_filter'`), keeps the slides it wrote; a run with no slide fails as `script_failed`. A 429, a 5xx or a network error retries the step. A failed render is an error result the model can work around. An answer cut off at the output limit may hold a tool call with half its input, so none of it is kept or run: the Anthropic adapter ends it as an error with the code `max_tokens` and no answer, and the next message tells the model to write it again with less markup.
+- **Keeping the requests small.** Each request sends only the newest render of each slide, the newest render of the whole carousel and the last three frames viewed as images; a style's references stay for the whole run. An older one goes out as a line of text in its place, so every tool call keeps its result. Haiku 5.5 binds each thinking block to the history before it, so after the first image that went, the request also leaves out the thinking blocks that follow. That costs the cache and the reasoning after that point, once per stale image.
+- **Saving.** `save` builds the document from the rebuilt draft (the written slides in order, each with `photo: null`) and saves it as revision 1, written by the `system` actor, with the model `claude-haiku-5-5`. Every turn logs its finish reason and token usage, cache reads included.
 - **Silent videos** still get a draft. The model writes from what it sees in the storyboard, and the frame timeline says "No speech here".
+
+### Conversations
+
+Every conversation with Glendy about a carousel is saved. The draft's run is the first, titled "Convert to carousel": message 0 is the creator's request, then each turn's answer (its text, thinking and tool calls) and the tool results. A row holds TanStack AI's provider-neutral messages (`ModelMessage`), so the history replays to another provider's adapter: an assistant row holds the answer, with thinking signatures where TanStack keeps them, and a user row holds one `tool` message per call and Glendy's notes to the model (`metadata.note`), which the creator never sees. Every image is kept in R2 and named by key, `{ type: 'image', source: { type: 'r2', key, mimeType } }`, and read back as base64 when a request is built. An image gone from R2, such as a deleted style's reference, goes out as "[This reference image is no longer available.]". `generateCarousel` opens the conversation in the batch that makes the carousel, with message 0 the creator's message verbatim. A retried step writes each message once (unique `(conversation_id, seq)`), and only while its attempt still runs; a new attempt starts the conversation over after message 0, so a retry keeps the creator's message. A carousel with no conversation gets one with the default request. Render JPEGs are kept under the carousel's R2 prefix, so deleting the carousel deletes them.
+
+`listCarouselConversations(actor, { carouselId })` lists a carousel's conversations and `getCarouselConversation(actor, { conversationId })` returns one with display-ready messages, in order, as a chat: the creator's words, then Glendy's replies, each its words and its tool calls in the order the model wrote them (TanStack's `blockOrder`). Each call is a step, `{ type: 'step', id, tool, label, status, detail }`, labelled for its status: `writing` while the model streams its input, `queued` once written until the Workflow runs it, `running`, then `done` or `failed` once its result is saved ("Writing slide 3", "Checked slide 3", "Couldn't check slide 8", "Read your style: Cozy", "Wrote the outline: 6 slides", "Looked closer at 0:12 in your video"). A rewrite of a slide is a fix, "Fixed slide 3", with the model's note as `detail` ("headline overflowed"). `finish` shows as its summary. Tool results and notes to the model show only through the steps. Later conversations start fresh, with none of the earlier messages in their context; the composer that starts them comes with agentic editing, and the creator's next message slots in as another user message.
+
+**The live reply.** While Glendy answers, its conversation holds the reply in flight on `carousel_conversation.live` (`LiveReply` in `src/server/carousel/conversations.ts`): `{ seq, thinking, parts, status }`, the message number it will be saved as, whether the model is thinking (true from the start of the turn until it says or calls something, and again on each `REASONING_START`), its text and tool calls so far in order (each call with the few facts its label needs, parsed from its partial input), and each call's status by id. The turn writes it as it streams: `watchAnswer` in `src/server/carousel/draft-agent.ts` reads the answer's chunks once (`TEXT_MESSAGE_CONTENT`, `TOOL_CALL_START`, `TOOL_CALL_ARGS`, `TOOL_CALL_END`, `REASONING_START`, `RUN_FINISHED`), parses each call's input once per change, and saves the live reply and `progress.building` from it. It saves the live reply when what it shows changes, at most every 300 ms, at once when a call starts or ends, one save at a time. Saving a message (`appendDraftMessage`) clears it in the same batch, so the saved answer shows instead; the Workflow then writes only the statuses, each call `running` and then `done` or `failed` as it runs, until the results message clears it again. A read shows the live reply as message `seq`: the saved answer with the live statuses once it is saved, else its streamed parts, so no call ever shows twice. Every write is guarded by the attempt (`setLiveReply`), a retried step overwrites it, and a new attempt, saving the draft and a failure clear it. A headless client reads it with `getCarouselConversation`, or with the progress through `getDraftLive`.
 
 ### States and failures
 
@@ -79,8 +67,12 @@ generating ─► draft
      └──────► failed ─(retry)─► generating (attempt + 1)
 ```
 
-- **Generating.** The editor shell is already in place, with skeleton slides on the canvas and a card in front of them. The card shows the mascot bobbing (`motion-safe:` only), "Glendy's writing your slides", and three steps: Reading what you said, Writing your slides, Saving a photo for each slide. Below it: "About a minute. You can leave this page." The page polls `getCarousel` every 2 seconds. Undo, the slide shape, Script and Export are disabled.
-- **Failed.** The same shell with a card. The card states the error, offers **Try again**, and ends with "Even beans have off days."
+- **Waiting on the video.** A first carousel exists from Convert on, before its video is ready. `getCarouselEditor` and `getDraftLive` return the conversion's `status` and `errorCode` with the carousel. While the conversion is not ready and the carousel has no progress, the loading screen below shows the video's prep step in the header chip and under the cover, in the words of the prep steps above. The cover shows once it is downloaded; before that its frame holds a placeholder.
+- **Generating.** The editor shows the draft come together, from `carousel.progress` and the draft's conversation. The page reads both, with the video's prep, in one request (`getDraftLive`) every 800 ms, so a layer or a word shows within a second or so of the model writing it, and reloads as soon as the video's prep ends or the draft is saved or fails. A read that changed nothing leaves the page as it is. At lg and up, Glendy's panel takes the app nav's place on the left: a pill **Back**, the mascot and the name, then the conversation as a live chat (see "Conversations"): the creator's message as a bubble with the video's line under it, then Glendy's replies in order, its short notes in brand bubbles and each tool call as a step line. A step under way spins with an ellipsis ("Writing slide 3…", "Checking slide 3…"), one written and waiting its turn has an empty ring, a done one a check ("Wrote slide 3", "Fixed slide 3" over its note), a failed one a red mark ("Couldn't check slide 3"). While the model thinks before it says anything, the last line is "Thinking…"; before the first turn it is "Watching your video and reading your style…". The panel is `aria-live="polite"` and keeps itself scrolled to the newest line unless the creator scrolled up. **Back** puts the app nav in the panel's place, with **Back to Glendy** at its top, for that page only. The center shows the video's cover under a scan line until the outline exists, then one slot per outline slide drawn by the one renderer, the ones not written yet dashed with their idea. The slide Glendy is on is ringed and carries Glendy's cursor, a pointer named Glendy and a selection with marching ants, as a teammate shows in a design tool. The cursor follows the model's real output. While a `write_slide` call streams, each layer shows once the model has finished writing it (`progress.building`): the cursor moves to the layer's top left, drags its box out, and the layer fades in. Layers that arrive in one read are drawn one after another, about 400 ms each, and the cursor then stays on the newest. Before the slide's first layer the cursor waits on the slot as "Glendy · thinking". A rewrite is drawn over the old version, faded, until the new one replaces it. When Glendy checks a render, the whole slide is selected ("Glendy · checking") and a scan line passes over it once. Slides Glendy is not on have no cursor. With reduced motion, layers appear as they arrive and the cursor sits on the newest without moving. The right panel lists the layers of the slide being written as they arrive, or else of the slide Glendy is on, a person placeholder as "Person · a spot for your photo". The header chip says what is happening (a prep step while the video is prepped, then Watching your video until the outline exists, then Designing slide 3 or Checking slide 3) and Export is disabled. Below lg the conversation sits in a card above the slides, at most 20rem tall, scrolled the same way. Motion is `motion-safe:` only, and the mascot thinks while it works.
+- **Progress.** `carousel.progress` is `{ aspect, plan, slides, slideStatus, building }`: the shape, the outline (null while Glendy still reads the video), each slide as it stands by index (null until written), each slide's status, and the slides the answer in flight is writing. A slide is `queued` until it is written, `designing` once written, `checking` once rendered, and `done` once Glendy writes or renders another slide, renders the whole carousel, or saves the draft, so at most one slide is under way. The status is part of the draft the conversation replays, so a retried step writes the same thing. A tool call that changes one slide writes only that slide and the statuses that changed, as one `json_set` on `progress` (`patchProgress`), so writers of different slides never undo each other; the outline, a delete, a move, or a slide past the outline rewrites the whole object (`saveProgress`), one statement each. Both write only while the carousel is generating under that attempt, so a stale run changes nothing. The render route reads slides from it. `building` is a preview of the answer that is streaming: `[{ index, slide }]`, one entry per `write_slide` call in order. The Workflow reads the answer's chunks as they arrive (a `chat()` middleware `onChunk`), parses each call's partial input, and builds its complete layers as the call will (`previewSlide`), sanitized, with the ids the write saves; a layer is complete once the next one starts or the input ends, is built once, and a layer that breaks the schema is left out. It saves `building` with `patchProgress` when a slide starts or gains a layer, at most every 300 ms while the input streams, one save at a time (`watchAnswer`). The last entry is the slide Glendy is on: clients show it as designing and the slide it left as done (`liveStatus` in `src/lib/carousel.ts`). Each write takes its own entry out in the statement that saves the slide, and the end of the turn clears what is left, such as a call that failed. A retried step overwrites it. Saving the draft, a failure and a retry clear it.
+- **Draft.** The editor opens on the document. Glendy's panel keeps the conversation that wrote it, ending with Glendy's summary, then says how many slides the draft has and which hold a person placeholder ("Slides 1 and 6 have a person placeholder for your photo."), with the mascot happy. Starting a new conversation comes with agentic editing.
+- **Failed.** The same page with a card. The card states the error, offers **Try again**, and ends with "Even beans have off days."
+- **The video failed.** A carousel waiting on a conversion that failed shows the conversion's card instead of Glendy at work: the error, **Try again** and **Pick another video** (`ConversionFailedCard`, also on `/carousels/$conversionId`). Try again retries the conversion; the page keeps polling, and the same carousel is written once the video is ready.
 
 | `CarouselError` | Shown as |
 | --- | --- |
@@ -93,7 +85,7 @@ generating ─► draft
 
 A slide shows a stored image, its **photo**, never the video itself. A photo is a JPEG in R2 with a `carousel_photo` row that records where it came from: a frame cut from the video at a moment, or an edit of another photo (Remove captions). Uploaded and generated photos come later and fit the same row.
 
-- **When frames are cut.** Only when something needs a new image: when the draft is generated (every slide's frame in one ffmpeg call), and when the creator presses **Use this moment** for one slide (`captureFrame`, about 1 to 3 seconds). Dragging along the timeline never cuts a frame. It previews the moment from the source video until the creator saves it or cancels.
+- **When frames are cut.** Only when something needs a new image: when Glendy views a moment while it writes the draft (`view_frame`, for reading what is on screen; the draft's slides have no photos), and when the creator presses **Use this moment** for one slide (`captureFrame`, about 1 to 3 seconds), which gives a slide with no photo its first one. Dragging along the timeline never cuts a frame. It previews the moment from the source video until the creator saves it or cancels.
 - **One image everywhere.** The canvas, the thumbnails and the export all draw the slide's stored photo. No slide keeps a video element, so a 20-slide carousel at any zoom costs 20 images, phones included.
 - **Preview.** While the creator previews another moment, only the current slide plays the source file, through `/api/conversions/$conversionId/assets/$assetId`. That route already answers Range requests, so the browser seeks without downloading the whole file.
 - **Same frame on both sides.** A browser seek and an ffmpeg seek can land one frame apart. Glendy snaps `timeMs` to the start of a video frame (Phase 1's probe gives the frame rate), so the preview and the saved photo show the same frame.
@@ -102,7 +94,7 @@ A slide shows a stored image, its **photo**, never the video itself. A photo is 
 ### Routes and versions
 
 - `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line.
-- `/carousels/$conversionId` shows progress until the first carousel is a draft, then redirects to the newest carousel. Once the last carousel is deleted it shows "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
+- `/carousels/$conversionId` redirects to the newest carousel whenever the conversion has one and has not failed, so the editor shows the prep and the draft. A failed conversion stays on it with Try again. With no carousel it shows the prep checklist while the video is prepped, and once the last carousel is deleted "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
 - `/carousels/$conversionId/$carouselId` is the editor.
 - The title menu has **Delete carousel** only. Writing another version, duplicating and browsing other versions are out of the UI for now; the operations stay for a headless client.
 
@@ -165,7 +157,7 @@ Many creators burn captions into their videos, so a photo can carry the video's 
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
 - **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the slide panel offers Remove captions again. Nothing runs or costs money until they press it.
 
-**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use TanStack AI: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
+**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use the draft model's path: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
 
 The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the slide panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
 
@@ -242,9 +234,13 @@ The shape belongs to the document (`doc.setAspect`) and not to the export, becau
 
 ### One renderer
 
-The canvas, the export preview and the exported JPEG all come from one slide component that draws a document slide at any width. Geometry is stored as fractions of the slide, and text size is a fraction of the slide's width, so a 160px thumbnail and a 1080px export are the same picture. Export loads that component on a render-only route and screenshots it with Cloudflare Browser Rendering, one browser session per export for all slides. Browser Rendering is headless Chrome, the same engine that draws the editor, so outlines, pills that wrap across lines and line breaks come out as the creator saw them. TikTok Sans is a bundled `woff2` file that the editor and the renderer both load, so neither falls back to another font.
+The canvas, the export preview and the exported JPEG all come from one slide component that draws a document slide at any width. Geometry is stored as fractions of the slide, and text size is a fraction of the slide's width, so a 160px thumbnail and a 1080px export are the same picture. Export loads that component on a render-only route and screenshots it with Cloudflare Browser Rendering, one browser session per export for all slides. Browser Rendering is headless Chrome, the same engine that draws the editor, so outlines, pills that wrap across lines and line breaks come out as the creator saw them. TikTok Sans is a bundled `woff2` file that the editor and the renderer both load, so neither falls back to another font. The other fonts an html layer may use (`FONTS` in `src/lib/fonts.ts`: Inter, Archivo, Archivo Black, Anton, Bebas Neue, Oswald, Montserrat, Poppins, Space Grotesk, DM Sans, Instrument Serif, Newsreader, Playfair Display, DM Serif Display, Caveat) come from one Google Fonts stylesheet that the editor route and the render route link.
 
-The render route is `/render/carousels/$carouselId?revision=N&slide=I&token=T`, with `I` counted from 0. It has no session. `T` is an HMAC over the carousel id, the revision and an expiry 15 minutes out, keyed from `TOKEN_ENCRYPTION_KEY` the way signed media URLs are, and the page loads its slide with `renderSlide`, which checks the token. The page shows one slide at the export size, with no other chrome, and sets `document.body.dataset.ready = '1'` once its photo and fonts have loaded. The photo comes from `/api/render/$carouselId/photos/$photoId` with the same token. The Workflow drives one page over the Chrome DevTools Protocol: it sets the viewport to the export size, opens each slide's URL, waits for `ready`, and captures a JPEG.
+An html layer's markup is laid out at its design size, `w × 1080` by `h × 1080` CSS px, and scaled to the slide's width, so its type and graphics keep their proportions at any width. Its `photo:<id>` images resolve through the slide component's `photoSrc`, the same as the slide's own photo, and its SVG ids are scoped to each drawing, so two slides' gradients never mix.
+
+The render route is `/render/carousels/$carouselId?revision=N&slide=I&token=T`, with `I` counted from 0. It has no session. `T` is an HMAC over the carousel id, the revision and an expiry 15 minutes out, keyed from `TOKEN_ENCRYPTION_KEY` the way signed media URLs are, and the page loads its slide with `renderSlide`, which checks the token. The page shows one slide at the export size, with no other chrome, and sets `document.body.dataset.ready = '1'` once its photo and fonts have loaded, and for html layers once a frame has laid them out and their fonts and images have loaded too. Every photo the slide shows, its own and its html layers', comes from `/api/render/$carouselId/photos/$photoId` with the same token, which serves any photo of the carousel's conversion. The Workflow drives one page over the Chrome DevTools Protocol: it sets the viewport to the export size, opens each slide's URL, waits for `ready`, and captures a JPEG.
+
+While Glendy writes a draft, `render_slide` uses the same route as `/render/carousels/$carouselId?attempt=A&slide=I&token=T`: `T` is an HMAC over the carousel id, the attempt and the slide, under its own purpose, and `renderSlide` draws slide `I` of `carousel.progress` while that attempt is still generating. A draft's slides have no photos, so a slide with no photo sets `ready` once its layers' fonts have loaded. `render_carousel` uses `?attempt=A&sheet=1&token=T`, with `T` an HMAC over the carousel id, the attempt and `sheet` under a purpose of its own, and `renderSheet` draws every written slide of the progress with the same slide component at 300 px in the grid `contactSheet` gives, which also sizes the one screenshot.
 
 The alternative was Satori, a library that turns JSX into an SVG inside the Worker without a browser. It is cheaper and faster, but it implements only part of CSS. It has no `box-decoration-break`, so a pill that wraps renders differently, and its text layout is its own, so a line can break at a different word than in the editor. Thomas asked for an export that matches the editor exactly, which rules it out.
 
@@ -252,7 +248,7 @@ The alternative was Satori, a library that turns JSX into an SVG inside the Work
 
 ### The document
 
-A carousel is one JSON document, checked by zod on every write. Geometry is normalized: `x` and `w` are fractions of the slide's width, and `y` is a fraction of its height. Every size (a text box's width, a shape's width and height, the font size) is a fraction of the slide's width, so a circle stays round and text keeps its size when the shape changes.
+A carousel is one JSON document, checked by zod on every write. Geometry is normalized: `x` and `w` are fractions of the slide's width, and `y` is a fraction of its height. Every size (a text box's width, a shape's or html layer's width and height, the font size) is a fraction of the slide's width, so a circle stays round and text keeps its size when the shape changes.
 
 ```ts
 const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/) // made by the client, so retries and optimistic UI agree
@@ -267,13 +263,17 @@ const Layer = z.discriminatedUnion('type', [
 		color: Color, align: z.enum(['left', 'center', 'right']), outline: Color.nullable(), background: Color.nullable(),
 	}),
 	z.object({ type: z.literal('shape'), ...Base, h: z.number().positive(), shape: z.enum(['rect', 'ellipse']), fill: Color }),
+	// Markup Glendy wrote, for a box w × 1080 by h × 1080 CSS px. Photos in it are <img src="photo:ph_…">.
+	// role 'person' marks the placeholder where a photo of the creator goes.
+	z.object({ type: z.literal('html'), ...Base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(16_000), role: z.enum(['person']).optional() }),
 	// later: { type: 'image', ...Base, h, assetId } for stickers and logos
 ])
 const Crop = z.object({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
 // photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads), kept here so the
 // timeline, "what you said" and agents need no second lookup.
 const Photo = z.object({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
-const Slide = z.object({ id: Id, photo: Photo, layers: z.array(Layer).max(100) }) // back to front
+// A slide with no photo draws its layers on a plain background, as every generated slide does.
+const Slide = z.object({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(100) }) // back to front
 const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1).max(20) })
 ```
 
@@ -284,7 +284,9 @@ Changes from the Phase 1 sketch, and why:
 - **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
 - **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
-- **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
+- **A slide may have no photo.** A generated slide draws everything in its layers, so `photo` is null. `slide.setPhoto` gives such a slide a photo at the default crop, and a null `photoId` takes it off again, which is how its undo works. `slide.setCrop` on a slide with no photo is `invalid_value`, and Remove captions answers `no_photo`. No document changed version: every older document is still valid.
+- **Html layers.** Glendy draws its slides as html layers: a name ("Headline", "Person") and markup with inline styles. A person placeholder also has `role: 'person'`. Markup is a trust boundary, so `src/server/carousel/html.ts` sanitizes it wherever it enters: the generator's answer, with no img allowed at all, and every `layer.add` and `slide.add` that carries one. It keeps div, span, p, b, strong, i, em, u, br, an img whose `src` is `photo:<id>`, and SVG (g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, gradients, stop, clipPath) with its presentational attributes. It drops scripts, handlers, classes, ids outside SVG, links, `<style>`, and any style declaration that loads or runs something (`url(` except `url(#id)` in an SVG paint, `image-set(`, `expression`, `javascript:`, `@import`, `behavior`, `-moz-binding`, CSS escapes). The photos inside must belong to the conversion, like a slide's own. A `layer.update` can rename, move, resize and fade an html layer, but never rewrites its markup.
+- **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, 16000 characters of markup per html layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
 
 ### Operations on the document
 
@@ -321,9 +323,9 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 
 | Operation | Input | Result | Errors |
 | --- | --- | --- | --- |
-| `generateCarousel` | `conversionId`, `aspect?`, or `carouselId` to retry a failed one | `CarouselView` (status `generating`) | `not_found`, `not_ready` |
+| `generateCarousel` | `conversionId`, `aspect?`, `requestId?`, `message?` (the creator's words, at most 2,000 characters; default the conversion's message, else "Turn this video into an Instagram carousel."), or `carouselId` to retry a failed one | `CarouselView` (status `generating`) | `not_found`, `not_ready` |
 | `getCarousel` | `carouselId` | `CarouselView` with `doc` and `revision` | `not_found` |
-| `listCarousels` | `conversionId?`, `brandId?`, `before?`, `limit` | `CarouselView[]` without `doc`, newest first, and `next` | `not_found` |
+| `listCarousels` | `conversionId?`, `brandId?`, `before?`, `limit` | `CarouselView[]` without `doc` or `progress`, each with its cover slide and slide count, newest first, and `next` | `not_found` |
 | `applyCarouselOps` | `carouselId`, `batchId` (uuid), `baseRevision?`, `ops` (1 to 200) | `{ revision, doc }` | `not_found`, `not_draft`, `invalid_op { index, reason }` |
 | `undoCarousel` | `carouselId`, `revision?` | `{ revision, doc }` | `not_found`, `nothing_to_undo`, `conflict` |
 | `redoCarousel` | `carouselId` | `{ revision, doc }` | `not_found`, `nothing_to_redo`, `conflict` |
@@ -380,7 +382,7 @@ The MCP server and the built-in agent call the same operations through thin adap
 
 Actors widen from `{ userId }` to `{ userId, via: 'web' | 'agent' | 'mcp', runId? }`. The operation checks ownership with `userId` alone. The revision log records `via` and `runId`, so the editor can show who made each change.
 
-**The model.** Agentic editing uses the same stack as the draft. A natural first use is the draft itself: an agent that looks at full-size frames and moves a bad pick before the creator sees it. Agentic editing uses Claude Sonnet 5.5 through Cloudflare AI Gateway, called with TanStack AI. The model gets the ops as tools. Each run is one revision, so one Undo removes everything it did.
+**The model.** Agentic editing uses the same stack as the draft: TanStack AI's `chat()` through Cloudflare AI Gateway, one model turn per Workflow step, saved as a new conversation on the carousel. The model gets the ops as tools. Each run is one revision, so one Undo removes everything it did.
 
 ## Data model
 
@@ -401,6 +403,7 @@ Thomas cares most about this part. Four shapes were compared:
 video_conversion 1──* carousel 1──* carousel_revision
                  │        1──* carousel_export 1──* carousel_export_image
                  │        1──* photo_edit
+                 │        1──* carousel_conversation 1──* carousel_message
                  1──* carousel_photo (slides point at these by photoId)
 ```
 
@@ -419,6 +422,7 @@ video_conversion 1──* carousel 1──* carousel_revision
 | `revision` | int | 0 while generating. The optimistic lock |
 | `doc` | json null | Null until the first draft |
 | `model` | text null | The model that wrote the draft |
+| `progress` | json null | While generating, how far the draft has come (see "States and failures"). Null otherwise |
 | `created_at`, `updated_at` | ms | |
 
 Indexes `(conversion_id, created_at)` and `(brand_id, updated_at)`.
@@ -439,6 +443,13 @@ Indexes `(conversion_id, created_at)` and `(brand_id, updated_at)`.
 
 Revision 1 is the generated draft (`system`, empty ops). The log explains how the document changed. It does not rebuild old documents. "Restore version from yesterday" would add periodic snapshots later. A long session writes about 0.5 KB per revision, so the log needs no pruning in v1.
 
+### `carousel_conversation` and `carousel_message`
+
+| Table | Columns | Notes |
+| --- | --- | --- |
+| `carousel_conversation` | `id`, `carousel_id` fk cascade, `title`, `created_by_user_id` fk `user`, `live` json null, `created_at`, `updated_at` | The draft's is `draft-{carouselId}`, "Convert to carousel". `live` is Glendy's reply in flight ("Conversations", migration `0020_carousel_live_reply`). Index `(carousel_id, created_at)` |
+| `carousel_message` | `id`, `conversation_id` fk cascade, `seq`, `role` fk `message_role` (`user`, `assistant`), `content` json, `created_at` | Unique `(conversation_id, seq)`. `content` is the row's TanStack AI messages (`ModelMessage`), with each image as `{ type: 'image', source: { type: 'r2', key, mimeType } }` |
+
 ### `carousel_photo` and `photo_edit`
 
 | Table | Columns | Notes |
@@ -453,7 +464,7 @@ Revision 1 is the generated draft (`system`, empty ops). The log explains how th
 | `carousel_export` | `id`, `carousel_id` fk cascade, `revision`, `aspect`, `status` (`rendering`, `ready`, `failed`), `error_code`, `zip_r2_key` (unused: the zip has a fixed key), `created_at`, `finished_at` | Unique `(carousel_id, revision)`: one export per revision |
 | `carousel_export_image` | `export_id` fk cascade, `ordinal`, `r2_key`, `width`, `height` | pk `(export_id, ordinal)`. The publishing workstream turns these into `media` rows or posts them directly |
 
-`carousel_status`, `actor_via`, `photo_origin`, `photo_edit_status` and the export status are lookup tables, as the README requires.
+`carousel_status`, `actor_via`, `photo_origin`, `photo_edit_status`, `message_role` and the export status are lookup tables, as the README requires.
 
 ### R2
 
@@ -462,9 +473,10 @@ brands/{brandId}/conversions/{conversionId}/photos/{photoId}.jpg        slide ph
 brands/{brandId}/carousels/{carouselId}/exports/{exportId}/{nn}.jpg     exported slides
 brands/{brandId}/carousels/{carouselId}/exports/{exportId}/carousel.zip  the download
 brands/{brandId}/carousels/{carouselId}/exports/{exportId}/doc.json    the document as exported
+brands/{brandId}/carousels/{carouselId}/drafts/{attempt}/{toolUseId}.jpg a slide Glendy rendered to check it
 ```
 
-Photos sit under the conversion because every carousel of that conversion can use them. Deleting a carousel deletes its rows and its export files. Deleting the conversion deletes its photos and every carousel's files.
+Photos sit under the conversion because every carousel of that conversion can use them. Deleting a carousel deletes its rows, its export files and its draft renders. Deleting the conversion deletes its photos and every carousel's files.
 
 ## Lessons from a real video
 
@@ -482,7 +494,7 @@ Whimsy goes where the creator waits or wins, once per screen:
 
 | Screen | The moment |
 | --- | --- |
-| Writing your slides | The mascot bobs beside the steps |
+| Writing your slides | Glendy's cursor on the slide it works on, and the mascot thinking in its panel |
 | Couldn't write slides | "Even beans have off days.", after the error and the fix |
 | Editor | None. The editor is a tool, and its delight is speed |
 | First export | The mascot wiggles. Confetti, once per brand, `motion-safe:` only |
@@ -510,7 +522,7 @@ Yorby's `ugc-studio` carousel editor is the closest prior work. Glendy keeps thr
 1. This document.
 2. `src/lib/carousel-doc.ts`: the schemas, the reducer and its inverses, with unit tests.
 3. The tables, the document operations (`applyCarouselOps`, undo, redo, reads), and photos (`captureFrame` and an ffmpeg route that cuts several frames per call).
-4. The `CAROUSEL` Workflow and `generateCarousel`, plus the fifth progress step.
+4. The `CAROUSEL` Workflow and `generateCarousel`. Convert opens the first carousel's editor, whose loading screen shows the video's prep.
 5. The editor on real data at `/carousels/$conversionId/$carouselId`.
 6. Export: the render route, `exportCarousel` and the Export sheet.
 7. Remove captions: `photo_edit`, the `PHOTO_EDIT` Workflow and its card in the slide panel.
@@ -530,9 +542,14 @@ Thomas answered two rounds of questions on 2026-11-16 and more on 2026-11-18. Wh
 8. **Slides show stored photos.** A frame is cut when the draft is generated and when the creator presses Use this moment. Dragging the timeline only previews. (On 2026-11-16 frames were cut only at export. Thomas reversed that on 2026-11-18, so the slide points at the image it renders.)
 9. **Phones get full editing,** on a Canva-style infinite canvas that desktop shares.
 10. **Text is free-form.** A slide has any number of text boxes, each with its own position and style. The draft's model output is a list of texts per slide, not a headline and a body, and layers have no `role`.
-11. **Remove captions is one option, never automatic,** in the slide panel (direction A on the canvas). It is one call to `openai/gpt-image-2.6-flare` through AI Gateway's catalog (`env.AI.run`), run in the background, with no agent. TanStack AI covers the draft, not this call (see "How it runs").
+11. **Remove captions is one option, never automatic,** in the slide panel (direction A on the canvas). It is one call to `openai/gpt-image-2.6-flare` through AI Gateway's catalog (`env.AI.run`), run in the background, with no agent. The tool loop covers the draft, not this call (see "How it runs").
 12. **A new moment shows its frame as it is.** After Remove captions, moving the slide to another moment does not re-run it. The creator presses Remove captions again if they want.
 13. **The first prompt is bare bones:** "Convert this video into a carousel", plus how to read the inputs. No rules on slide count, hooks, calls to action or text length. The model picks the slide count within the document's 1 to 20. A creator's own instructions make it more opinionated later.
+14. **The draft is designed, not just written** (2026-12-01, iteration 1 of the agentic generator). Claude Haiku 5.5 plans the carousel, then designs each slide as html layers so the look follows the style; the loading screen shows its steps and the slides as they are built. This replaces 2 and 13 for the draft, and html layers may use the fonts in `FONTS` beside TikTok Sans. Editing a draft with Glendy, generated graphics, person photos and new export formats come later.
+
+15. **The draft is written by an agent, in code** (2026-12-01, iteration 2). The fixed pipeline of iteration 1 made near-identical slides (a video frame, a fade, a badge, a headline). Glendy now studies the style, plans a story from the transcript, and builds each slide entirely in HTML, CSS and SVG with no video frame, rendering and fixing it until it is good, as a tool loop of one model turn per Workflow step. Slides have no photo; a person placeholder is a typed layer. Every run is saved as the carousel's first conversation, and later conversations start fresh. The loop runs on TanStack AI's `chat()` and stores its conversations in TanStack's provider-neutral message shape, so the draft model can move to another provider by changing its adapter (it ran on `@anthropic-ai/sdk` at first). This replaces the pipeline of 14; 10 still holds for text layers, which have no role.
+
+16. **The style is a tool, not a link** (2026-12-01, iteration 3). The run starts from the creator's message, such as "Turn this video into an Instagram carousel in my style, Cozy.", and Glendy finds the style it names with `list_styles` and `get_style`. `video_conversion.style_id` and the `carousel.style` snapshot are gone (migration `0019_agentic_style`); the conversion keeps the creator's message for its first draft instead. A style can now be named in any conversation, which agentic editing ("redo this in style X") will use. A draft no longer keeps a style it read after the style is deleted: a retry finds it gone.
 
 Defaults chosen in the design without Thomas, easy to change:
 

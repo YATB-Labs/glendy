@@ -111,7 +111,7 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
   const { durationMs, transcript } = useSource()
   const [track, { width }] = useSize<HTMLDivElement>()
   const [dragging, setDragging] = useState(false)
-  const timeMs = previewMs ?? slide.photo.timeMs ?? 0
+  const timeMs = previewMs ?? slide.photo?.timeMs ?? 0
   const windowed = durationMs > WINDOW_MS
   const around = (ms: number) => (windowed ? clamp(ms - WINDOW_MS / 2, 0, durationMs - WINDOW_MS) : 0)
   const [from, setFrom] = useState(() => around(timeMs))

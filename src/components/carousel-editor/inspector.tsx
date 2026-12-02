@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_TEXT, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { layerSelection, round, type Selection } from './shared'
+import { MAX_TEXT, round, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { siteConfig } from '#/lib/site'
+import { layerLabel, layerSelection, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -209,7 +210,7 @@ export function Inspector(props: InspectorProps) {
               onClick={() => layer && onSelect({ kind: 'none' })}
               className="w-full truncate rounded-xl px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
             >
-              Photo{slide.photo.timeMs !== null && ` · ${duration(slide.photo.timeMs)}`}
+              {slide.photo ? `Photo${slide.photo.timeMs === null ? '' : ` · ${duration(slide.photo.timeMs)}`}` : 'The slide itself'}
             </button>
           </li>
           {slide.layers.map((l) => (
@@ -220,7 +221,7 @@ export function Inspector(props: InspectorProps) {
                 onClick={() => onSelect(layerSelection(l.id))}
                 className="w-full truncate rounded-xl px-3 py-2 text-left text-sm hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
               >
-                {l.type === 'text' ? `Text · ${l.text}` : l.shape === 'rect' ? 'Box' : 'Circle'}
+                {layerLabel(l)}
               </button>
             </li>
           ))}
@@ -253,28 +254,34 @@ function DeleteSlide({ onRemove, canRemove }: Pick<InspectorProps, 'onRemove' | 
   )
 }
 
-function ZoomPhoto({ slide, onCrop }: Pick<InspectorProps, 'slide' | 'onCrop'>) {
-  return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={slide.photo.crop.zoom} onCommit={(zoom) => onCrop({ ...slide.photo.crop, zoom })} />
+function ZoomPhoto({ crop, onCrop }: { crop: Crop } & Pick<InspectorProps, 'onCrop'>) {
+  return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={crop.zoom} onCommit={(zoom) => onCrop({ ...crop, zoom })} />
 }
 
 function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, photoTools }: InspectorProps & { adjusting: boolean }) {
   return (
     <>
       <h2 className="font-semibold">Slide {index + 1}</h2>
-      <p className="mt-1 text-sm text-zinc-600">{slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}</p>
+      <p className="mt-1 text-sm text-zinc-600">
+        {!slide.photo ? 'Drawn in layers, with no photo. Pick a moment of your video to add one.' : slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}
+      </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
-          Adjust photo
-        </button>
+        {slide.photo && (
+          <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
+            Adjust photo
+          </button>
+        )}
         <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
           Duplicate slide
         </button>
       </div>
       {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
       {photoTools && <div className="mt-5 space-y-3">{photoTools}</div>}
-      <div className="mt-5">
-        <ZoomPhoto slide={slide} onCrop={onCrop} />
-      </div>
+      {slide.photo && (
+        <div className="mt-5">
+          <ZoomPhoto crop={slide.photo.crop} onCrop={onCrop} />
+        </div>
+      )}
     </>
   )
 }
@@ -284,7 +291,7 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer }: Inspecto
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <>
-      <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : layer.shape === 'rect' ? 'Box' : 'Circle'}</h2>
+      <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : layerLabel(layer)}</h2>
       {layer.type === 'text' && (
         <div className="mt-4 space-y-4">
           <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
@@ -299,6 +306,12 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer }: Inspecto
       {layer.type === 'shape' && (
         <div className="mt-4 space-y-4">
           <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />
+          <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
+        </div>
+      )}
+      {layer.type === 'html' && (
+        <div className="mt-4 space-y-4">
+          <p className="text-sm text-zinc-600">{siteConfig.name} drew this layer. Drag it to move it, or its corner to resize it.</p>
           <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
         </div>
       )}
