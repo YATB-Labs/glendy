@@ -43,10 +43,19 @@ try {
     const { lead, middle, punch } = copy.hero.headline
     check((await page.locator('h1').innerText()).replace(/\s+/g, ' ') === `${lead}${middle}${punch}`, `${name}: headline reads "${lead}${middle}${punch}"`)
     const headings = await page.locator('h2, h3').allInnerTexts()
-    const expected = [copy.how.title, ...copy.how.steps.map((s) => s.title), copy.why.title, copy.why.pockets.title, copy.why.wave.title, copy.why.twoForOne.title, copy.why.autopilot.title, copy.proof.title, copy.final.title]
+    const expected = [copy.how.title, ...copy.how.steps.map((s) => s.title), copy.founder.heading, copy.final.title]
     check(expected.every((h) => headings.includes(h)), `${name}: every section heading from landingCopy is on the page`)
-    check((await page.getByText('Placeholder', { exact: true }).count()) === copy.proof.quotes.length, `${name}: each social-proof card is badged as a placeholder`)
-    check(await page.getByRole('img', { name: copy.split.label }).isVisible(), `${name}: the video-to-carousel art has a text alternative`)
+    check((await page.getByText('Placeholder', { exact: true }).count()) === 0, `${name}: no placeholder cards are left`)
+    const broken = await page.evaluate(() => [...document.images].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src))
+    check(broken.length === 0, `${name}: every image loads${broken.length ? ` (broken: ${broken.join(', ')})` : ''}`)
+    const hero = page.getByRole('figure', { name: copy.split.label })
+    check(await hero.isVisible(), `${name}: the video-to-carousel art has a text alternative`)
+    const heroTrack = hero.locator('[tabindex="0"]')
+    const counter = hero.getByText(/^\d+\/\d+$/)
+    const firstCount = await counter.innerText()
+    await heroTrack.evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: 'instant' }))
+    await page.waitForTimeout(400)
+    check(firstCount.startsWith('1/') && (await counter.innerText()).startsWith('2/'), `${name}: the hero carousel swipes to its next slide (${firstCount} → ${await counter.innerText()})`)
     check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, `${name}: nothing scrolls sideways`)
     const ctas = page.getByRole('link', { name: copy.hero.cta })
     check((await ctas.count()) === 2 && (await ctas.evaluateAll((a) => a.every((l) => l.getAttribute('href') === '/signup'))), `${name}: both "${copy.hero.cta}" CTAs link to /signup`)
@@ -57,6 +66,33 @@ try {
       await page.screenshot({ path: `${OUT}/landing-${name}.png`, fullPage: true })
       await scrollThrough(page)
     }
+    // The three how-it-works demos run the app's own components on made-up data.
+    const [pickStep, buildStep, swipeStep] = copy.how.steps
+    const picker = page.getByRole('region', { name: pickStep.demo })
+    await picker.scrollIntoViewIfNeeded()
+    const showcase = await picker.locator('img[src^="/api/showcase/"]').count()
+    console.log(`  (${name}: picker shows ${showcase ? `${showcase} real showcase covers` : 'the made-up posts'})`)
+    const second = picker.locator('button[aria-pressed="false"]').first()
+    const caption = (await second.locator('p').first().innerText()).trim()
+    await second.click()
+    check((await picker.getByText(caption, { exact: true }).count()) === 2, `${name}: picking "${caption.slice(0, 40)}" in the picker demo shows it in the phone preview`)
+    const stepTwoTop = await page.locator('#how > ol').evaluate((ol) => ol.getBoundingClientRect().top + scrollY + (ol.children[0] as HTMLElement).offsetHeight)
+    await picker.getByRole('button', { name: 'Convert to carousel' }).click()
+    await page.waitForFunction((top) => Math.abs(scrollY - top) < 4, stepTwoTop, { timeout: 5000 }).catch(() => {})
+    check(Math.abs((await page.evaluate(() => scrollY)) - stepTwoTop) < 4, `${name}: Convert in the picker demo scrolls to step 2`)
+    const builder = page.getByRole('img', { name: buildStep.demo })
+    // The replay starts with the request and Glendy's first notes; wait for its first layer, then for more.
+    await builder.locator('[data-layer-box]').first().waitFor({ state: 'attached', timeout: 30000 }).catch(() => {})
+    const before = await builder.locator('[data-layer-box]').count()
+    await page.waitForTimeout(3000)
+    const after = await builder.locator('[data-layer-box]').count()
+    check(before > 0 && after > before, `${name}: the build demo draws more layers as it plays (${before}, then ${after})`)
+    const swiper = page.getByRole('region', { name: swipeStep.demo })
+    await swiper.scrollIntoViewIfNeeded()
+    await swiper.getByRole('button', { name: 'Next slide' }).click()
+    await page.waitForTimeout(800)
+    const moved = await swiper.locator('[tabindex="0"]').evaluate((el) => el.scrollLeft)
+    check(moved > 0 && (await swiper.getByRole('img', { name: /^Slide 1 of / }).count()) === 1, `${name}: Next scrolls the swipe demo's slides`)
     await ctas.first().click()
     await page.waitForURL(`${BASE}/signup`)
     check(true, `${name}: the hero CTA opens /signup`)
@@ -78,9 +114,15 @@ try {
     await page.goto(BASE, { waitUntil: 'networkidle' })
     const running = await page.evaluate(() => document.getAnimations().length)
     check(reducedMotion === 'reduce' ? running === 0 : running > 0, `CSS animations ${reducedMotion === 'reduce' ? 'are off under reduced motion' : 'play by default'} (${running} running)`)
-    const panels = copy.how.steps.length + 4
+    const panels = copy.how.steps.length
     const pinned = await page.evaluate(() => [...document.querySelectorAll('main ol > li')].filter((li) => getComputedStyle(li).position === 'sticky').length)
-    check(pinned === (reducedMotion === 'reduce' ? 0 : panels), `the ${panels} how and why panels ${reducedMotion === 'reduce' ? 'stack plainly under reduced motion' : 'pin as you scroll'} (${pinned} pinned)`)
+    check(pinned === (reducedMotion === 'reduce' ? 0 : panels), `the ${panels} how-it-works panels ${reducedMotion === 'reduce' ? 'stack plainly under reduced motion' : 'pin as you scroll'} (${pinned} pinned)`)
+    if (reducedMotion === 'reduce') {
+      const builder = page.getByRole('img', { name: copy.how.steps[1].demo })
+      const slides = await page.getByRole('region', { name: copy.how.steps[2].demo }).getByRole('img', { name: /^Slide \d+ of / }).count()
+      const shown = await builder.locator('[role="img"][aria-label^="Slide "]').count()
+      check(shown === slides && (await builder.locator('[data-cursor]').count()) === 0, `the build demo shows the finished ${slides} slides, still, under reduced motion (${shown} shown)`)
+    }
     await page.close()
   }
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join('; ')}` : ''}`)

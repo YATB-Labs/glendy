@@ -56,6 +56,16 @@
     to { top: 100%; }
   }
 
+  /* A double-tap's heart on the hero carousel: it pops in, holds, and fades. */
+  --animate-heart-pop: heart-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  @keyframes heart-pop {
+    0% { transform: scale(0.3); opacity: 0; }
+    20% { transform: scale(1.15); opacity: 1; }
+    35% { transform: scale(1); }
+    75% { opacity: 1; }
+    100% { transform: scale(1); opacity: 0; }
+  }
+
   /* One pass of the scan line over a slide each time Glendy checks a render of it. */
   --animate-inspect: scan 1.4s ease-in-out both;
 

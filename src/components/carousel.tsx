@@ -104,12 +104,15 @@ export function ago(date: Date, now = Date.now()) {
   return day.format(date)
 }
 
-/** The post's cover from R2, or a soft placeholder with a play mark. Decorative: the caption sits beside it. */
-export function Cover({ post, className = '' }: { post: Pick<PostSummary, 'id' | 'hasCover'>; className?: string }) {
+/**
+ * The post's cover from R2, or a soft placeholder with a play mark. Decorative: the caption sits beside it. `src`
+ * overrides where the cover comes from, such as the public showcase route on the landing page.
+ */
+export function Cover({ post, className = '', src }: { post: Pick<PostSummary, 'id' | 'hasCover'>; className?: string; src?: string }) {
   return (
     <div className={`relative aspect-[9/16] shrink-0 overflow-hidden bg-zinc-100 ${className}`}>
       {post.hasCover ? (
-        <img src={`/api/posts/${post.id}/cover`} alt="" loading="lazy" className="size-full object-cover" />
+        <img src={src ?? `/api/posts/${post.id}/cover`} alt="" loading="lazy" className="size-full object-cover" />
       ) : (
         <svg aria-hidden viewBox="0 0 16 16" className="absolute inset-0 m-auto size-5 fill-zinc-400">
           <path d="M5 3.5v9l7-4.5z" />

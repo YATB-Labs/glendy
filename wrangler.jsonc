@@ -38,7 +38,13 @@
 		// OpenAI keys and must be authenticated: Glendy sends the secret AI_GATEWAY_TOKEN. The var AI_GATEWAY_BASE_URL
 		// replaces the gateway's URL (.dev.vars points it at scripts/fake-ai.ts, so local dev needs no token).
 		"AI_GATEWAY_ID": "glendy",
-		"AI_GATEWAY_BASE_URL": ""
+		"AI_GATEWAY_BASE_URL": "",
+		// The connected account whose latest videos the public landing page shows in its picker demo, as
+		// "platform:handle" (src/server/showcase/posts.ts). Empty shows the page's made-up posts instead.
+		"SHOWCASE_ACCOUNT": "tiktok:youraveragetechbro",
+		// The finished draft, made from one of that account's videos, that the landing page replays being built and
+		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays a made-up carousel instead.
+		"SHOWCASE_CAROUSEL": ""
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the

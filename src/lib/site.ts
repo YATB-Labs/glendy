@@ -1,5 +1,5 @@
 // Single place for product name and marketing copy, so branding can change without touching pages.
-const name = 'Glendy'
+const name = 'glendy'
 
 export const siteConfig = {
   name,
@@ -9,6 +9,10 @@ export const siteConfig = {
   tagline: 'Double your views for zero additional work.',
   description: `${name} turns every TikTok or Instagram video you post into a carousel. Two posts for the price of one, reaching two different crowds.`,
 } as const
+
+// Thomas's videos on each platform, rounded down: on December 2, 2026 his public profiles showed 825 TikToks and 495
+// YouTube videos, and he puts Instagram at about 700. Shown as "800+", so they stay true as he posts more.
+const founderCounts = { tiktok: 800, instagram: 700, youtube: 400 }
 
 /** Copy for the public landing page at `/`, top to bottom. */
 export const landingCopy = {
@@ -20,60 +24,48 @@ export const landingCopy = {
     secondary: 'See how it works',
   },
   split: {
-    label: 'One video becomes two posts: the original video and a swipeable carousel.',
+    label: `A real TikTok next to the carousel ${name} made from it, which you can swipe through.`,
     video: 'Post 1 · your video',
     carousel: `Post 2 · made by ${name}`,
-    slideTitle: '5 things I wish I knew',
   },
   how: {
     title: 'How it works',
-    intro: 'Three steps, and you only really do the first one.',
     panelLabel: 'Step',
-    // Shown in each step's art slot until its illustration exists.
-    artPlaceholder: 'Illustration goes here',
     steps: [
-      { title: 'Connect your account', body: `Link TikTok or Instagram. ${name} pulls in the videos you've already posted.` },
-      { title: 'Pick a video', body: 'Your newest post, or an old banger that deserves a second life.' },
-      { title: 'Post your carousel', body: `${name} turns the video into swipeable slides. Give them a look, then post.` },
+      {
+        title: 'Pick a video',
+        body: 'Connect TikTok or Instagram and your posts are already there. Pick one, new or an old banger, and a style for the slides.',
+        demo: 'Try it: a video picker with made-up posts',
+      },
+      {
+        title: `Watch ${name} design it`,
+        body: `${name} listens to what you said, plans the story, then designs the slides one by one. It checks each slide and fixes what looks off.`,
+        demo: `${name} designing a made-up carousel, "4 pasta mistakes", slide by slide, with its notes on the left`,
+      },
+      {
+        title: 'Tweak it, then post',
+        body: 'Change any word or layer in the editor. Then export the slides at 1080×1350, sized for TikTok and Instagram.',
+        demo: 'A finished made-up carousel to swipe through',
+      },
     ],
   },
-  why: {
-    title: 'Why it works',
-    intro: "You're not making more content. You're letting the content you already made travel further.",
-    panelLabel: 'Reason',
-    wave: {
-      title: 'Carousels are having a moment',
-      body: 'TikTok and Instagram are pushing swipeable posts, and right now carousels pull way more engagement than videos.',
+  founder: {
+    heading: 'hi, i’m thomas',
+    counts: founderCounts,
+    profiles: {
+      tiktok: 'https://www.tiktok.com/@youraveragetechbro',
+      youtube: 'https://www.youtube.com/@YourAverageTechBro',
+      instagram: 'https://www.instagram.com/youraveragetechbro/',
     },
-    twoForOne: {
-      title: 'Two posts for the price of one',
-      body: 'You did the hard part once: the idea, the script, the shoot. Now it shows up in the feed twice.',
-    },
-    pockets: {
-      title: 'New pockets of people',
-      body: 'The internet is infinitely big. People who watch and people who swipe are often different crowds, so the same idea as a video and a carousel reaches people the other one never would.',
-      watchers: 'Watchers',
-      swipers: 'Swipers',
-    },
-    autopilot: {
-      title: 'Zero additional work',
-      body: `${name} does the whole conversion for you, from your video to a carousel that's ready to post.`,
-      toggle: 'Carousels on autopilot',
-    },
-  },
-  // TODO(source): set this once there is a citable source for carousel engagement, for example
-  // { value: '2×', label: 'more engagement on carousels than videos', source: 'Publisher, 2026', href: 'https://…' }.
-  // The page shows it on the "having a moment" card only when it is set. Never ship an unsourced number.
-  carouselStat: null as null | { value: string; label: string; source: string; href: string },
-  proof: {
-    title: 'Creators doubling up',
-    // Placeholders until real creators say yes. The page badges each one as a placeholder.
-    placeholderNote: "Placeholder. Real creator quotes go here once we've collected them.",
-    quotes: [
-      { quote: 'A short quote about posting carousels next to videos goes here.', who: 'Creator name', handle: '@handle' },
-      { quote: 'A short quote about reaching people who never saw the video goes here.', who: 'Creator name', handle: '@handle' },
-      { quote: 'A short quote about how little extra work it was goes here.', who: 'Creator name', handle: '@handle' },
+    // Thomas's own words, in his lowercase.
+    paragraphs: [
+      'i’m a tech content creator who has made over 1,000 videos across tiktok, instagram, and youtube, so i know the pain points of being a creator.',
+      `i originally built ${name} to make my life as a creator easier, and now i want to grow ${name} into the best creator tool that is open and affordable.`,
+      `that’s why i’m building ${name} to be fully open source, so you can own your own data and run everything yourself.`,
+      'we’re starting off with the video to carousel tool, but we’ve got big plans to recreate every single tool a creator needs to run their business.',
+      'hope you enjoy!',
     ],
+    byline: 'Thomas (YourAverageTechBro)',
   },
   final: {
     title: 'Your next video is already two posts.',

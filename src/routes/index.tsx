@@ -1,11 +1,25 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
-import { AutopilotToggle, PocketsArt, SplitArt, SwipeStrip } from '#/components/landing-art'
+import { SplitArt } from '#/components/landing-art'
+import { Founder } from '#/components/founder'
+import { BuildDemo, PickerDemo, SwipeDemo } from '#/components/landing-demo'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
+import { slideFontLinks } from '#/lib/fonts'
+import { DEMO_SHOWCASE } from '#/lib/landing-demo'
+import { getShowcase } from '#/server/showcase/functions'
 import { landingCopy as copy, siteConfig } from '#/lib/site'
 
-export const Route = createFileRoute('/')({ component: Landing })
+// The demos draw slides, so the page links the fonts slides use.
+export const Route = createFileRoute('/')({
+  // The demos show the showcase's real videos and carousel; without them, made-up ones.
+  loader: async () => {
+    const showcase = await getShowcase().catch(() => null)
+    return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }
+  },
+  head: () => ({ links: slideFontLinks }),
+  component: Landing,
+})
 
 function ArrowRight() {
   return (
@@ -15,11 +29,10 @@ function ArrowRight() {
   )
 }
 
-function SectionHeading({ title, intro }: { title: string; intro: string }) {
+function SectionHeading({ title }: { title: string }) {
   return (
     <div className="mx-auto max-w-2xl text-center">
       <h2 className="font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">{title}</h2>
-      <p className="mt-4 text-lg text-pretty text-zinc-600">{intro}</p>
     </div>
   )
 }
@@ -33,7 +46,7 @@ function PanelStack({ section, label, panels }: { section: string; label: string
     <ol>
       {panels.map((panel, i) => (
         <li key={panel.title} style={{ paddingTop: `${1 + i * 0.75}rem` }} className="top-0 flex h-svh flex-col px-4 pb-4 motion-safe:sticky">
-          <article className={`mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-6 p-6 sm:p-10 lg:grid-cols-2 lg:grid-rows-1 lg:gap-16 lg:p-16 ${CARD}`}>
+          <article className={`mx-auto grid min-h-0 w-full max-w-7xl flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-6 p-6 sm:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:grid-rows-1 lg:gap-10 lg:p-12 ${CARD}`}>
             <div className="relative isolate self-center">
               <span aria-hidden className="absolute -top-4 -left-1 -z-10 font-display text-[7rem] leading-none font-extrabold text-brand-50 select-none sm:-top-10 sm:text-[11rem]">
                 {String(i + 1).padStart(2, '0')}
@@ -52,13 +65,11 @@ function PanelStack({ section, label, panels }: { section: string; label: string
   )
 }
 
-function ArtPlaceholder({ children }: { children: string }) {
-  return <div className="grid size-full min-h-32 place-items-center rounded-3xl border-2 border-dashed border-zinc-200 text-sm text-zinc-400">{children}</div>
-}
-
 function Landing() {
-  const { hero, how, why, proof, final } = copy
-  const stat = copy.carouselStat
+  const { hero, how, final } = copy
+  const { showcase, carousel } = Route.useLoaderData()
+  const cover = (id: string) => `/api/showcase/${id}/cover`
+  const covers = showcase.filter((p) => p.id !== carousel.postId).slice(0, 2).map((p) => cover(p.id))
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
@@ -96,83 +107,22 @@ function Landing() {
                 </a>
               </div>
             </div>
-            <SplitArt />
+            <SplitArt carousel={carousel} />
           </div>
         </section>
 
         <section id="how" className="scroll-mt-4 border-y border-zinc-100 bg-zinc-50">
           <div className="px-4 pt-20 pb-4 sm:pt-24">
-            <SectionHeading title={how.title} intro={how.intro} />
+            <SectionHeading title={how.title} />
           </div>
-          <PanelStack section={how.title} label={how.panelLabel} panels={how.steps.map((step) => ({ ...step, art: <ArtPlaceholder>{how.artPlaceholder}</ArtPlaceholder> }))} />
+          <PanelStack section={how.title} label={how.panelLabel} panels={[
+              { ...how.steps[0], art: <PickerDemo label={how.steps[0].demo} showcase={showcase} carousel={carousel} /> },
+              { ...how.steps[1], art: <BuildDemo label={how.steps[1].demo} carousel={carousel} /> },
+              { ...how.steps[2], art: <SwipeDemo label={how.steps[2].demo} carousel={carousel} /> },
+            ]} />
         </section>
 
-        <section className="bg-brand-50">
-          <div className="px-4 pt-20 pb-4 sm:pt-24">
-            <SectionHeading title={why.title} intro={why.intro} />
-          </div>
-          <PanelStack
-            section={why.title}
-            label={why.panelLabel}
-            panels={[
-              {
-                ...why.wave,
-                art: (
-                  <div className="w-full max-w-md space-y-4">
-                    <SwipeStrip />
-                    {stat ? (
-                      <p className="text-sm text-zinc-600">
-                        <span className="font-display text-3xl font-extrabold text-brand-600">{stat.value}</span> {stat.label}.{' '}
-                        <a href={stat.href} className="underline underline-offset-2 hover:text-zinc-900">
-                          {stat.source}
-                        </a>
-                      </p>
-                    ) : null}
-                  </div>
-                ),
-              },
-              {
-                ...why.twoForOne,
-                art: (
-                  <p aria-hidden className="font-display text-7xl font-extrabold tracking-tight sm:text-9xl">
-                    1 <span className="text-zinc-300">→</span> <span className="text-brand-600">2</span>
-                  </p>
-                ),
-              },
-              {
-                ...why.pockets,
-                art: (
-                  <div className="w-full max-w-md">
-                    <PocketsArt />
-                  </div>
-                ),
-              },
-              { ...why.autopilot, art: <AutopilotToggle /> },
-            ]}
-          />
-        </section>
-
-        <section className="border-y border-zinc-100 bg-zinc-50">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:py-24">
-            <h2 className="text-center font-display text-3xl font-extrabold tracking-tight sm:text-5xl">{proof.title}</h2>
-            <p className="mt-4 text-center text-sm text-zinc-500">{proof.placeholderNote}</p>
-            <ul className="mt-10 grid gap-4 md:grid-cols-3">
-              {proof.quotes.map((q, i) => (
-                <li key={i} className="rounded-3xl border-2 border-dashed border-zinc-200 bg-white p-6">
-                  <span className="rounded-full bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-white">Placeholder</span>
-                  <blockquote className="mt-5 text-pretty text-zinc-500">“{q.quote}”</blockquote>
-                  <div className="mt-6 flex items-center gap-3">
-                    <span aria-hidden className="size-10 rounded-full bg-zinc-100" />
-                    <div className="text-sm">
-                      <p className="font-medium text-zinc-700">{q.who}</p>
-                      <p className="text-zinc-500">{q.handle}</p>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
+        <Founder covers={covers} />
 
         <section className="px-4 py-20 sm:py-24">
           <div className="relative isolate mx-auto max-w-5xl overflow-hidden rounded-[2.5rem] bg-brand-600 px-6 py-14 text-center text-white sm:px-12 sm:py-20">
