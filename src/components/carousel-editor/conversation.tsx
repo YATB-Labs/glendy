@@ -12,6 +12,11 @@ type ConversationProps = {
   working: boolean
   /** Each slide's status by position while the draft is written, from `carousel.progress`. */
   slideStatus?: SlideStatus[]
+  /**
+   * The slides Glendy is writing in the answer it streams now, in order, from `carousel.progress.building`, with each
+   * one's idea from the outline. The conversation saves an answer only once it ends, so these show as rows until then.
+   */
+  building?: { index: number; idea: string }[]
 }
 
 type Tone = 'active' | 'done' | 'failed' | 'removed'
@@ -33,9 +38,14 @@ function StepIcon({ tone }: { tone: Tone }) {
   )
 }
 
-export function Conversation({ messages, videoLine, working, slideStatus = [] }: ConversationProps) {
+export function Conversation({ messages, videoLine, working, slideStatus = [], building = [] }: ConversationProps) {
   const [request, ...replies] = messages
-  const parts = replies.flatMap((m) => m.parts)
+  const saved = replies.flatMap((m) => m.parts)
+  const rowed = new Set(saved.flatMap((p) => (p.type === 'slide' ? [p.slideIndex] : [])))
+  const streaming: SlideActivity[] = (working ? building : [])
+    .filter((b, i, all) => !rowed.has(b.index) && all.findIndex((o) => o.index === b.index) === i)
+    .map((b) => ({ type: 'slide', key: `building-${b.index}`, slideIndex: b.index, idea: b.idea, trail: [isActive(slideStatus[b.index]) ? 'designing' : 'designed'] }))
+  const parts = [...saved, ...streaming]
   const statusOf = (p: SlideActivity) => (working && p.slideIndex !== null ? slideStatus[p.slideIndex] : undefined)
   const slideBusy = parts.some((p) => p.type === 'slide' && isActive(statusOf(p)))
   const last = parts.reduce((at, p, i) => (p.type === 'activity' ? i : at), -1)

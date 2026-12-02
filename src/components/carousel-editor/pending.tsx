@@ -286,7 +286,10 @@ export function Pending({ carousel, messages, post, videoLine, conversion }: Pen
   const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
   const { navShown } = useNavSlot()
   const progress = useLiveProgress(carousel)
-  const conversation = <Conversation messages={messages} videoLine={videoLine} working={!failed} slideStatus={progress ? liveStatus(progress) : undefined} />
+  const building = progress?.building?.map((b) => ({ index: b.index, idea: progress.plan?.slides[b.index]?.idea ?? '' }))
+  const conversation = (
+    <Conversation messages={messages} videoLine={videoLine} working={!failed} slideStatus={progress ? liveStatus(progress) : undefined} building={building} />
+  )
   return (
     <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : conversation}>
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>
