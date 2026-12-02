@@ -387,7 +387,7 @@ function DraftSummary({ doc, messages, videoLine }: { doc: CarouselDoc; messages
   const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(people)
   return (
     <div className="space-y-3 text-sm">
-      {messages.length > 0 && <Conversation messages={messages} videoLine={videoLine} working={false} />}
+      {messages.length > 0 && <Conversation messages={messages} videoLine={videoLine} />}
       <p className="rounded-2xl bg-zinc-50 p-4">
         Your draft is ready: {doc.slides.length} {doc.slides.length === 1 ? 'slide' : 'slides'}, each built from layers you can change.
       </p>

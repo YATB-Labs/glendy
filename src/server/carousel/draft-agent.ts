@@ -10,6 +10,7 @@ import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
 import { clock, toolCalls, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { sanitizeHtml } from './html'
+import { throttledSaves } from './throttle'
 
 export const MAX_TURNS = 40
 export const MAX_DRAFT_SLIDES = 8
@@ -368,29 +369,12 @@ export function previewSlide(callId: string, args: string, ended: boolean, aspec
  */
 export function watchSlides(aspect: Aspect, save: (building: BuildingSlide[]) => Promise<void>, ms = 300) {
   const calls = new Map<string, { args: string; ended: boolean }>()
-  let saved: BuildingSlide[] = []
-  let shape = ''
-  let checkedAt = -Infinity
-  let next: BuildingSlide[] | null = null
-  let saving: Promise<void> | null = null
-  const check = (now: boolean) => {
-    if (!now && Date.now() - checkedAt < ms) return
-    checkedAt = Date.now()
-    const building = [...calls].flatMap(([id, c]) => previewSlide(id, c.args, c.ended, aspect) ?? [])
-    const at = building.map((b) => `${b.index}:${b.slide.layers.length}`).join()
-    if (at === shape) return
-    shape = at
-    next = building
-    saving ??= (async () => {
-      while (next) {
-        const building = next
-        next = null
-        await save(building)
-        saved = building
-      }
-      saving = null
-    })()
-  }
+  const saves = throttledSaves(save, ms)
+  const check = (now: boolean) =>
+    saves.check(now, () => {
+      const building = [...calls].flatMap(([id, c]) => previewSlide(id, c.args, c.ended, aspect) ?? [])
+      return { value: building, key: building.map((b) => `${b.index}:${b.slide.layers.length}`).join() }
+    })
   return {
     onChunk(chunk: StreamChunk) {
       if (chunk.type === 'TOOL_CALL_START' && chunk.toolCallName === 'write_slide') calls.set(chunk.toolCallId, { args: '', ended: false })
@@ -406,11 +390,9 @@ export function watchSlides(aspect: Aspect, save: (building: BuildingSlide[]) =>
       }
     },
     get saved() {
-      return saved
+      return saves.saved ?? []
     },
-    done: async () => {
-      while (saving) await saving
-    },
+    done: saves.done,
   }
 }
 

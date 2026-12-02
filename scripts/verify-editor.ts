@@ -2,11 +2,17 @@
 // flow's conversion just wrote. Every edit is checked twice: on the page, and as a carousel_revision row and the
 // document in D1.
 import { mkdirSync } from 'node:fs'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
+
+/** Glendy's replies in its panel, in order: each note as its text, each step as its tone and text, a fix's note after a colon. */
+const transcript = async (panel: Locator) =>
+  (await panel.getByRole('list', { name: 'Your conversation with Glendy' }).locator(':scope > li > p, :scope > li [data-step]').evaluateAll((els) =>
+    els.map((el) => `${el.getAttribute('data-step') ?? 'text'} ${(el as HTMLElement).innerText.replace(/\n/g, ': ')}`),
+  ))
 
 export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
@@ -79,18 +85,35 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place with the conversation that wrote the draft, the style it read, one row per slide with its trail, its look at the whole carousel, its summary, and the slides with a person placeholder",
+    "Glendy's panel takes the nav's place with the creator's message, the slides with a person placeholder, and no app nav",
     [
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
-      await glendy.getByText('Read your style: Verify voice').count(),
-      await glendy.getByText('designed · checked · fixed: headline overflowed', { exact: true }).count(),
-      await glendy.getByText('Looked at the whole carousel').count(),
-      await glendy.getByText('Three slides: a hook with you on it').count(),
       await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
       await glendy.getByText('Slides 1 and 3 have a person placeholder for your photo.').count(),
       await page.getByRole('navigation', { name: 'App' }).isVisible(),
     ].join(' '),
-    '1 1 1 1 1 1 1 false',
+    '1 1 1 false',
+  )
+  expectEqual(
+    "and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary",
+    (await transcript(glendy)).join(' | '),
+    [
+      'text Looking for your style, Verify voice.',
+      'done Looked at your styles',
+      'done Read your style: Verify voice',
+      'text Big Anton type on dark slides, one idea per slide.',
+      'done Wrote the outline: 3 slides',
+      'done Wrote slide 1',
+      'text Checking the hook.',
+      'done Checked slide 1',
+      'text The headline ran long. Fixing it, then slide 2.',
+      'done Fixed slide 1: headline overflowed',
+      'done Wrote slide 2',
+      'done Wrote slide 3',
+      'text Checking the slides side by side.',
+      'done Looked at the whole carousel',
+      'text Three slides: a hook with you on it, the point, and a closer. Big Anton type on dark.',
+    ].join(' | '),
   )
   await shots(page, 'editor')
   await glendy.getByRole('button', { name: 'Back to the app menu' }).click()
@@ -274,16 +297,44 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     [drawn < 3, cursorOn === drawn - 1 || cursorOn === drawn, listed.length > 0 && 'Background+Headline+Badge'.startsWith(listed), await slot(1).locator('[data-old-version]').count()].join(' '),
     'true true true 1',
   )
+  // The panel comes in the same read as the chip, from the reply Glendy is streaming.
+  const midBuild = await until(
+    "Glendy's newest step to be slide 2, under way",
+    async () => {
+      const lines = await transcript(panel)
+      return lines.at(-1) === 'active Writing slide 2…' ? lines : null
+    },
+    5_000,
+  )
+  expectEqual(
+    "and Glendy's panel is a live chat of that work: its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way",
+    midBuild.join(' | '),
+    [
+      'text Big Anton type on dark slides, one idea per slide.',
+      'done Wrote the outline: 3 slides',
+      'done Wrote slide 1',
+      'text Checking the hook.',
+      'done Checked slide 1',
+      'text The headline ran long. Fixing it, then slide 2.',
+      'queued Fixing slide 1: headline overflowed',
+      'active Writing slide 2…',
+    ].join(' | '),
+  )
   await shot(page, 'editor-building')
   await slot(2).locator('[data-layer-box]').nth(2).waitFor()
   ok("then the cursor draws slide 2's last layer")
-  await chip.filter({ hasText: 'Designing slide 3' }).waitFor({ timeout: 30_000 })
-  // The conversation comes with the whole editor, read every 2 s; the chip with the progress, read more often.
-  await panel.getByText('designed · checked · fixed: headline overflowed', { exact: true }).waitFor({ timeout: 5_000 })
+  await panel.locator('[aria-current=step]', { hasText: /^Thinking…$/ }).waitFor({ timeout: 15_000 })
   expectEqual(
-    "once that turn is saved, Glendy's panel shows slide 1's fix, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits",
+    "once that turn's calls ran, Glendy thinks about the next one under its steps, now done",
+    (await transcript(panel)).slice(-3).join(' | '),
+    'done Fixed slide 1: headline overflowed | done Wrote slide 2 | active Thinking…',
+  )
+  await shot(page, 'editor-thinking')
+  await chip.filter({ hasText: 'Designing slide 3' }).waitFor({ timeout: 30_000 })
+  expectEqual(
+    "once that turn is saved, Glendy's panel shows slide 1's fix done, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits",
     [
-      await panel.getByText('designed · checked · fixed: headline overflowed', { exact: true }).count(),
+      await panel.locator('[data-step=done]', { hasText: 'Fixed slide 1' }).count(),
       await slot(1).locator('[data-layer-box]').count(),
       await slot(1).locator('[data-old-version]').count(),
       await slot(2).locator('[data-layer-box]').count(),

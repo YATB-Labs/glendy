@@ -1,12 +1,14 @@
 // Carousel conversations (docs/design/carousel-editor.md, "Conversations"): every exchange with Glendy about a carousel
 // is saved, turn by turn, in TanStack AI's provider-neutral message shape. The draft's run is the first conversation.
-// Reads turn the messages into what a client shows: the creator's words, Glendy's words, and Glendy's tool calls as steps.
-import type { ModelMessage, TextPart } from '@tanstack/ai'
-import { and, asc, desc, eq, gt } from 'drizzle-orm'
+// While Glendy answers, the conversation also holds its live reply. Reads turn both into what a client shows, in order:
+// the creator's words, Glendy's words, and each of Glendy's tool calls as a step with its status.
+import { orderedAssistantBlocks, parsePartialJSON, type ModelMessage, type StreamChunk, type TextPart } from '@tanstack/ai'
+import { and, asc, desc, eq, exists, gt } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool, type SlideActivity } from '#/lib/carousel'
+import { carouselRequest, DRAFT_TOOLS, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool, type StepStatus } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_ROLES } from '#/server/db/schema'
+import { throttledSaves } from './throttle'
 
 type Actor = { userId: string }
 
@@ -19,6 +21,21 @@ export type StoredModelMessage = Omit<ModelMessage, 'content'> & { content: stri
  * a `tool` message per call answered and Glendy's notes to the model.
  */
 export type StoredMessage = { seq: number; role: (typeof MESSAGE_ROLES)[number]; content: StoredModelMessage[] }
+
+/** What a call's step needs from its input: read from the whole input, or from the part of it streamed so far. */
+export type CallFacts = { index?: number; note?: string; slides?: number; ms?: number; from?: number; to?: number; summary?: string }
+
+/**
+ * The reply Glendy is writing or running, saved on its conversation until the next message is: message `seq` while
+ * it streams (`parts`, its text and tool calls in order) and once saved, with each call's status by id. `thinking`
+ * while the model has said nothing since it started or last thought.
+ */
+export type LiveReply = {
+  seq: number
+  thinking: boolean
+  parts: ({ type: 'text'; text: string } | { type: 'call'; id: string; name: string; facts: CallFacts })[]
+  status: Record<string, StepStatus>
+}
 
 /** Glendy's word to the model, which the creator never sees. */
 export const note = (text: string): StoredModelMessage => ({ role: 'user', content: [{ type: 'text', content: text }], metadata: { note: true } })
@@ -58,22 +75,88 @@ export async function startDraftConversation(carouselId: string, attempt: number
   if (!run) return
   await db.batch([
     ...openDraftConversation(carouselId, run.userId, carouselRequest(null)),
+    db.update(carouselConversation).set({ live: null }).where(eq(carouselConversation.id, draftConversationId(carouselId))),
     db.delete(carouselMessage).where(and(eq(carouselMessage.conversationId, draftConversationId(carouselId)), gt(carouselMessage.seq, 0))),
   ])
 }
 
 /**
- * Appends message `seq` while this attempt still runs; false once it does not. A message already at `seq` stays, so a
- * retried step that reaches the same point converges on the first write.
+ * Appends message `seq` while this attempt still runs, and clears the live reply, which the message now shows; false
+ * once the attempt does not run. A message already at `seq` stays, so a retried step that reaches the same point
+ * converges on the first write.
  */
 export async function appendDraftMessage(carouselId: string, attempt: number, message: StoredMessage) {
   if (!(await running(carouselId, attempt))) return false
   const conversationId = draftConversationId(carouselId)
   await db.batch([
     db.insert(carouselMessage).values({ id: crypto.randomUUID(), conversationId, ...message }).onConflictDoNothing(),
-    db.update(carouselConversation).set({ updatedAt: new Date() }).where(eq(carouselConversation.id, conversationId)),
+    db.update(carouselConversation).set({ updatedAt: new Date(), live: null }).where(eq(carouselConversation.id, conversationId)),
   ])
   return true
+}
+
+/** Saves the draft's live reply, or clears it with null, while this attempt still runs. */
+export async function setLiveReply(carouselId: string, attempt: number, live: LiveReply | null) {
+  const runs = db
+    .select({ id: carousel.id })
+    .from(carousel)
+    .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt)))
+  await db
+    .update(carouselConversation)
+    .set({ live })
+    .where(and(eq(carouselConversation.id, draftConversationId(carouselId)), exists(runs)))
+}
+
+/**
+ * Follows an answer as it streams as message `seq`, and hands `save` the live reply each time what it shows changes:
+ * its text and tool calls in order, each call `writing` until its input ends and `queued` after, and `thinking` until
+ * the model says or calls something, and again whenever it starts to think. At most once every `ms`, at once when a
+ * call starts or ends or the answer ends, one save at a time.
+ */
+export function watchReply(seq: number, save: (live: LiveReply) => Promise<void>, ms = 300) {
+  const parts: ({ type: 'text'; text: string } | { type: 'call'; id: string; name: string; args: string })[] = []
+  const status: Record<string, StepStatus> = {}
+  let thinking = true
+  const saves = throttledSaves(save, ms)
+  const reply = (): LiveReply => ({
+    seq,
+    thinking,
+    parts: parts.map((p) => (p.type === 'text' ? { ...p } : { type: 'call', id: p.id, name: p.name, facts: factsOf(parsePartialJSON(p.args)) })),
+    status: { ...status },
+  })
+  const callOf = (id: string) => parts.find((p) => p.type === 'call' && p.id === id) as { args: string } | undefined
+  return {
+    onChunk(chunk: StreamChunk) {
+      let now = false
+      if (chunk.type === 'REASONING_START') thinking = now = true
+      else if (chunk.type === 'TEXT_MESSAGE_CONTENT') {
+        thinking = false
+        const last = parts.at(-1)
+        if (last?.type === 'text') last.text += chunk.delta
+        else parts.push({ type: 'text', text: chunk.delta })
+      } else if (chunk.type === 'TOOL_CALL_START') {
+        thinking = false
+        parts.push({ type: 'call', id: chunk.toolCallId, name: chunk.toolCallName, args: '' })
+        status[chunk.toolCallId] = 'writing'
+        now = true
+      } else if (chunk.type === 'TOOL_CALL_ARGS') {
+        const call = callOf(chunk.toolCallId)
+        if (call) call.args += chunk.delta
+      } else if (chunk.type === 'TOOL_CALL_END') {
+        const call = callOf(chunk.toolCallId)
+        // An adapter that sends no deltas sends the whole input here.
+        if (call) call.args ||= JSON.stringify(chunk.input ?? {})
+        status[chunk.toolCallId] = 'queued'
+        now = true
+      } else if (chunk.type === 'RUN_FINISHED') now = true
+      else return
+      saves.check(now, () => {
+        const value = reply()
+        return { value, key: JSON.stringify(value) }
+      })
+    },
+    done: saves.done,
+  }
 }
 
 /** A conversation's messages in order. */
@@ -116,25 +199,26 @@ export async function listCarouselConversations(
 
 export const getCarouselConversationInput = z.object({ conversationId: z.string().min(1) })
 
-/** One conversation with its messages, ready to show: text, and each tool call as a step. */
+/** One conversation with its messages, ready to show: text, and each tool call as a step, ending with the live reply. */
 export async function getCarouselConversation(
   actor: Actor,
   input: z.infer<typeof getCarouselConversationInput>,
 ): Promise<{ ok: true; conversation: ConversationView; messages: ConversationMessageView[] } | { ok: false; error: 'not_found' }> {
-  const conversation = await db
-    .select(VIEW)
+  const found = await db
+    .select({ ...VIEW, live: carouselConversation.live })
     .from(carouselConversation)
     .innerJoin(carousel, eq(carousel.id, carouselConversation.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(and(eq(carouselConversation.id, input.conversationId), eq(brand.ownerUserId, actor.userId)))
     .get()
-  if (!conversation) return { ok: false, error: 'not_found' }
+  if (!found) return { ok: false, error: 'not_found' }
+  const { live, ...conversation } = found
   const rows = await db
     .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content, createdAt: carouselMessage.createdAt })
     .from(carouselMessage)
     .where(eq(carouselMessage.conversationId, conversation.id))
     .orderBy(asc(carouselMessage.seq))
-  return { ok: true, conversation, messages: messageViews(rows) }
+  return { ok: true, conversation, messages: messageViews(rows, live) }
 }
 
 export const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
@@ -159,103 +243,85 @@ export const toolCalls = (row: StoredMessage): ToolCall[] =>
 const texts = (content: StoredModelMessage['content']) =>
   typeof content === 'string' ? [content] : (content ?? []).flatMap((p) => (p.type === 'text' ? [p.content] : []))
 
+const isDraftTool = (name: string): name is DraftTool => (DRAFT_TOOLS as readonly string[]).includes(name)
+
+const factsOf = (input: unknown): CallFacts => {
+  const i = (input ?? {}) as Record<string, unknown>
+  const facts = { index: num(i.index), note: str(i.note)?.trim(), slides: Array.isArray(i.slides) ? i.slides.length : null, ms: num(i.ms), from: num(i.from), to: num(i.to), summary: str(i.summary)?.trim() }
+  return Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && v !== undefined && v !== '')) as CallFacts
+}
+
+const slide = (index: number | undefined) => (index === undefined ? 'a slide' : `slide ${index + 1}`)
+/** A step's labels: what Glendy is doing, what it did, and what it could not do. */
+const forms = ([doing, did, base]: readonly [string, string, string], what: string) => [`${doing} ${what}`, `${did} ${what}`, `Couldn't ${base} ${what}`] as const
+const LOOK = ['Looking at', 'Looked at', 'look at'] as const
+const WRITE = ['Writing', 'Wrote', 'write'] as const
+
+function labels(tool: Exclude<DraftTool, 'finish'>, f: CallFacts, outlined: boolean, styleTitle: string | null): readonly [string, string, string] {
+  switch (tool) {
+    case 'list_styles':
+      return forms(LOOK, 'your styles')
+    case 'get_style':
+      return ['Reading your style', styleTitle ? `Read your style: ${styleTitle}` : 'Read your style', "Couldn't find that style"]
+    case 'set_outline': {
+      const [doing, did, failed] = forms(outlined ? ['Revising', 'Revised', 'revise'] : WRITE, 'the outline')
+      return [doing, f.slides === undefined ? did : `${did}: ${f.slides} ${f.slides === 1 ? 'slide' : 'slides'}`, failed]
+    }
+    case 'write_slide':
+      return forms(f.note ? ['Fixing', 'Fixed', 'fix'] : WRITE, slide(f.index))
+    case 'render_slide':
+      return forms(['Checking', 'Checked', 'check'], slide(f.index))
+    case 'render_carousel':
+      return forms(LOOK, 'the whole carousel')
+    case 'view_frame':
+      return forms(['Looking closer at', 'Looked closer at', 'look closer at'], f.ms === undefined ? 'your video' : `${clock(f.ms)} in your video`)
+    case 'delete_slide':
+      return forms(['Removing', 'Removed', 'remove'], slide(f.index))
+    case 'move_slide':
+      return forms(['Moving', 'Moved', 'move'], `${slide(f.from)}${f.to === undefined ? '' : ` to ${f.to + 1}`}`)
+  }
+}
+
 /**
- * The messages as a client shows them. Tool results and notes are Glendy's own bookkeeping, so they show only through
- * the steps: a call that failed shows no step. Each slide's writes and renders fold into one row for that slide.
+ * The messages as a client shows them, in order, with the live reply last: the creator's words, Glendy's words, and
+ * each tool call as a step (finish as its summary). A call is done or failed once its result is saved, else as the
+ * live reply has it, else queued. Tool results and notes are Glendy's own bookkeeping and show only through the
+ * steps. The live reply shows as message `live.seq`: once that message is saved, the saved one with the live statuses.
  */
-export function messageViews(rows: (StoredMessage & { createdAt: Date })[]): ConversationMessageView[] {
-  const results = rows.flatMap((r) => r.content.filter((m) => m.role === 'tool' && m.toolCallId))
-  const failed = new Set(results.flatMap((m) => (m.error !== undefined ? [m.toolCallId] : [])))
-  const styleTitles = new Map(results.flatMap((m) => (typeof m.metadata?.styleTitle === 'string' ? [[m.toolCallId, m.metadata.styleTitle] as const] : [])))
-  // The draft's slides by position, as the replay moves them, so a row keeps its slide through deletes and moves.
-  const slots: SlideActivity[] = []
-  const shown = new Set<SlideActivity>()
-  const written = new Set<SlideActivity>()
-  let made = 0
+export function messageViews(rows: (StoredMessage & { createdAt: Date })[], live: LiveReply | null = null): ConversationMessageView[] {
+  const results = new Map(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[m.toolCallId, m] as const] : []))))
   let outlined = false
-  let parts: ConversationPart[] = []
-  const slot = (index: number) => {
-    while (slots.length <= index) slots.push({ type: 'slide', key: `slide-${made++}`, slideIndex: null, idea: '', trail: [] })
-    return slots[index]
+  const step = (id: string, name: string, facts: CallFacts): ConversationPart[] => {
+    if (!isDraftTool(name)) return []
+    if (name === 'finish') return facts.summary ? [{ type: 'text', text: facts.summary }] : []
+    const result = results.get(id)
+    const status: StepStatus = result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? 'queued')
+    const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle))
+    if (name === 'set_outline' && status !== 'failed') outlined = true
+    const label = status === 'done' ? did : status === 'failed' ? failed : doing
+    return [{ type: 'step', id, tool: name, label, status, detail: name === 'write_slide' ? (facts.note ?? null) : null }]
   }
-  const add = (row: SlideActivity, entry: string) => {
-    if (!shown.has(row)) parts.push(row)
-    shown.add(row)
-    const kind = entry.split(':')[0]
-    if (kind === 'fixed') row.trail = row.trail.map((t) => (t.startsWith('fixed:') ? 'fixed' : t))
-    if (row.trail.at(-1)?.split(':')[0] === kind) row.trail.pop()
-    row.trail.push(entry)
-  }
-  const fixed = (note: unknown) => (str(note)?.trim() ? `fixed: ${str(note)?.trim()}` : 'fixed')
+  const text = (t: string): ConversationPart[] => (t.trim() ? [{ type: 'text', text: t.trim() }] : [])
   const views: ConversationMessageView[] = []
-  for (const row of rows) {
-    parts = []
-    for (const text of row.content.flatMap((m) => (m.role === 'tool' || m.metadata?.note ? [] : texts(m.content)))) {
-      if (text.trim()) parts.push({ type: 'text', text: text.trim() })
-    }
-    for (const call of toolCalls(row)) {
-      if (failed.has(call.id)) continue
-      const input = (call.input ?? {}) as Record<string, unknown>
-      const index = num(input.index)
-      const step = (tool: DraftTool, label: string): ConversationPart => ({ type: 'activity', tool, label, slideIndex: null })
-      switch (call.name as DraftTool) {
-        case 'list_styles':
-          parts.push(step('list_styles', 'Looked at your styles'))
-          break
-        case 'get_style': {
-          const title = styleTitles.get(call.id)
-          if (title) parts.push(step('get_style', `Read your style: ${title}`))
-          break
-        }
-        case 'set_outline': {
-          const ideas = Array.isArray(input.slides) ? (input.slides as { idea?: unknown; layout?: unknown }[]) : []
-          ideas.forEach((s, i) => (slot(i).idea = str(s.idea)?.trim() || str(s.layout)?.trim() || ''))
-          parts.push(step('set_outline', `${outlined ? 'Revised' : 'Wrote'} the outline: ${ideas.length} ${ideas.length === 1 ? 'slide' : 'slides'}`))
-          outlined = true
-          break
-        }
-        case 'write_slide':
-          if (index === null) break
-          add(slot(index), written.has(slot(index)) ? fixed(input.note) : 'designed')
-          written.add(slot(index))
-          break
-        case 'render_slide':
-          if (index !== null) add(slot(index), 'checked')
-          break
-        case 'render_carousel':
-          parts.push(step('render_carousel', 'Looked at the whole carousel'))
-          break
-        case 'view_frame': {
-          const ms = num(input.ms)
-          if (ms !== null) parts.push(step('view_frame', `Looked closer at ${clock(ms)} in your video`))
-          break
-        }
-        case 'delete_slide':
-          if (index !== null && index < slots.length) {
-            add(slots[index], 'removed')
-            slots.splice(index, 1)
-          }
-          break
-        case 'move_slide': {
-          const from = num(input.from)
-          const to = num(input.to)
-          if (from === null || to === null) break
-          slot(Math.max(from, to))
-          const row = slots[from]
-          add(row, 'moved')
-          slots.splice(from, 1)
-          slots.splice(to, 0, row)
-          break
-        }
-        case 'finish': {
-          const summary = str(input.summary)?.trim()
-          if (summary) parts.push({ type: 'text', text: summary })
-          break
-        }
-      }
-    }
-    if (parts.length) views.push({ seq: row.seq, role: row.role, createdAt: row.createdAt, parts })
+  const show = (seq: number, role: ConversationMessageView['role'], createdAt: Date, parts: ConversationPart[]) => {
+    const now = live?.seq === seq ? { live: { thinking: live.thinking } } : {}
+    if (parts.length || now.live?.thinking) views.push({ seq, role, createdAt, parts, ...now })
   }
-  slots.forEach((row, i) => (row.slideIndex = i))
+  for (const row of rows) {
+    const parts = row.content.flatMap((m): ConversationPart[] => {
+      if (m.role === 'tool' || m.metadata?.note) return []
+      if (m.role === 'user') return texts(m.content).flatMap(text)
+      const blocks = orderedAssistantBlocks(m as ModelMessage) ?? [
+        ...texts(m.content).map((t) => ({ type: 'text' as const, text: t })),
+        ...(m.toolCalls ?? []).map((toolCall) => ({ type: 'tool-call' as const, toolCall })),
+      ]
+      return blocks.flatMap((b) =>
+        b.type === 'text' ? text(b.text) : b.type === 'tool-call' ? step(b.toolCall.id, b.toolCall.function.name, factsOf(parsed(b.toolCall.function.arguments))) : [],
+      )
+    })
+    show(row.seq, row.role, row.createdAt, parts)
+  }
+  if (live && !rows.some((r) => r.seq === live.seq))
+    show(live.seq, 'assistant', new Date(), live.parts.flatMap((p) => (p.type === 'text' ? text(p.text) : step(p.id, p.name, p.facts))))
   return views
 }

@@ -14,7 +14,7 @@ import { ASPECT_RATIO, clamp, type Aspect, type Layer, type Slide } from '#/lib/
 import { siteConfig } from '#/lib/site'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import { fetchCarousel } from '#/server/carousel/functions'
+import { fetchDraftLive } from '#/server/carousel/functions'
 import { EditorPage, TopBar } from './chrome'
 import { Conversation } from './conversation'
 import { useSize, useSource } from './shared'
@@ -44,22 +44,25 @@ function chipOf(progress: CarouselProgress | null, prep: string | null) {
   return `${status[active[0]] === 'checking' ? 'Checking' : 'Designing'} slide ${active[0] + 1}`
 }
 
-// The page's loader reads the whole editor every 2 s, too seldom for layers that arrive a second apart.
+// Often enough for layers that arrive a second apart and for Glendy's reply as it writes it.
 const LIVE_MS = 800
 
-/** The draft's progress, read on its own every LIVE_MS while it is written; the page reloads once the draft is done or failed. */
-function useLiveProgress(carousel: CarouselView) {
+/**
+ * The draft's progress and its conversation with Glendy's live reply, read together every LIVE_MS while the draft is
+ * written; the page reloads once the draft is done or failed.
+ */
+function useDraftLive(carousel: CarouselView, messages: ConversationMessageView[]) {
   const router = useRouter()
-  const [live, setLive] = useState<CarouselProgress | null>(null)
+  const [live, setLive] = useState<{ progress: CarouselProgress | null; messages: ConversationMessageView[] } | null>(null)
   useEffect(() => {
     if (carousel.status !== 'generating') return
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     const read = async () => {
-      const result = await fetchCarousel({ data: { carouselId: carousel.id } }).catch(() => null)
+      const result = await fetchDraftLive({ data: { carouselId: carousel.id } }).catch(() => null)
       if (stopped) return
       if (result?.ok && result.carousel.status !== 'generating') return void router.invalidate()
-      if (result?.ok) setLive(result.carousel.progress)
+      if (result?.ok) setLive({ progress: result.carousel.progress, messages: result.messages })
       timer = setTimeout(() => void read(), LIVE_MS)
     }
     timer = setTimeout(() => void read(), LIVE_MS)
@@ -68,7 +71,7 @@ function useLiveProgress(carousel: CarouselView) {
       clearTimeout(timer)
     }
   }, [carousel.id, carousel.status, router])
-  return live ?? carousel.progress
+  return live ?? { progress: carousel.progress, messages }
 }
 
 /** Glendy's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
@@ -285,11 +288,10 @@ export function Pending({ carousel, messages, post, videoLine, conversion }: Pen
   const failed = videoFailed || carousel.status === 'failed'
   const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
   const { navShown } = useNavSlot()
-  const progress = useLiveProgress(carousel)
-  const building = progress?.building?.map((b) => ({ index: b.index, idea: progress.plan?.slides[b.index]?.idea ?? '' }))
-  const conversation = (
-    <Conversation messages={messages} videoLine={videoLine} working={!failed} slideStatus={progress ? liveStatus(progress) : undefined} building={building} />
-  )
+  const live = useDraftLive(carousel, messages)
+  const { progress } = live
+  const waiting = progress?.phase === 'saving' ? 'Saving your draft' : live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
+  const conversation = <Conversation messages={live.messages} videoLine={videoLine} waiting={waiting} />
   return (
     <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : conversation}>
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>
@@ -316,7 +318,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion }: Pen
             </div>
           ) : (
             <>
-              <div className={`mx-auto mb-6 max-w-3xl p-4 ${CARD} ${navShown ? '' : 'lg:hidden'}`}>{conversation}</div>
+              <div className={`mx-auto mb-6 max-h-80 max-w-3xl overflow-y-auto p-4 ${CARD} ${navShown ? '' : 'lg:hidden'}`}>{conversation}</div>
               {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} post={post} prep={prep} />}
               <p className="mt-8 text-center text-sm text-zinc-500">A few minutes. You can leave this page.</p>
             </>

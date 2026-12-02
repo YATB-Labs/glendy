@@ -1,0 +1,1 @@
+ALTER TABLE `carousel_conversation` ADD `live` text;

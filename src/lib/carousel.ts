@@ -96,14 +96,20 @@ export const carouselRequest = (styleTitle: string | null) => `Turn this video i
 /** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
 export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }
 /**
- * One slide's steps in a conversation, folded into one row where the conversation first touches the slide. `key`
- * names the slide across deletes and moves; `slideIndex` is where it stands now, null once deleted. Its trail runs
- * oldest first, such as "designed", "checked", "fixed: callout overflowed"; only the latest fix keeps its note.
+ * Where one of Glendy's tool calls is: `writing` while the model streams its input, `queued` once written until the
+ * Workflow runs it, `running`, then `done` or `failed`.
  */
-export type SlideActivity = { type: 'slide'; key: string; slideIndex: number | null; idea: string; trail: string[] }
-/** What a message shows: words, one of Glendy's steps, such as "Wrote the outline: 6 slides", or a slide's row. */
-export type ConversationPart = { type: 'text'; text: string } | { type: 'activity'; tool: DraftTool; label: string; slideIndex: number | null } | SlideActivity
-export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[] }
+export type StepStatus = 'writing' | 'queued' | 'running' | 'done' | 'failed'
+/**
+ * What a message shows: words, or one of Glendy's tool calls as a step, such as "Writing slide 3" or "Wrote the
+ * outline: 6 slides", with its label for its status. `detail` is what a fix fixed.
+ */
+export type ConversationPart = { type: 'text'; text: string } | { type: 'step'; id: string; tool: DraftTool; label: string; status: StepStatus; detail: string | null }
+/**
+ * One message of a conversation as a client shows it. The reply Glendy is writing or running now is the last one and
+ * has `live`, `thinking` while the model has said nothing since it started or last thought.
+ */
+export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[]; live?: { thinking: boolean } }
 
 export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'
 

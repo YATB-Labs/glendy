@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SlideActivity } from '#/lib/carousel'
+import type { StreamChunk } from '@tanstack/ai'
+import type { ConversationMessageView } from '#/lib/carousel'
 import { migratedDrizzle } from '#/server/db/test-db'
-import type { StoredMessage, StoredModelMessage } from './conversations'
+import type { LiveReply, StoredMessage, StoredModelMessage } from './conversations'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -10,8 +11,19 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { appendDraftMessage, conversationMessages, draftConversationId, getCarouselConversation, listCarouselConversations, messageViews, note, openDraftConversation, startDraftConversation } =
-  await import('./conversations')
+const {
+  appendDraftMessage,
+  conversationMessages,
+  draftConversationId,
+  getCarouselConversation,
+  listCarouselConversations,
+  messageViews,
+  note,
+  openDraftConversation,
+  setLiveReply,
+  startDraftConversation,
+  watchReply,
+} = await import('./conversations')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -19,7 +31,6 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const open = (request: string) => harness.current.db.batch([...openDraftConversation('c1', 'u1', request)])
 const conversationId = draftConversationId('c1')
 
-const slideRow = (key: string, slideIndex: number | null, idea: string, trail: string[]): SlideActivity => ({ type: 'slide', key, slideIndex, idea, trail })
 const call = (id: string, name: string, input: object) => ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(input) } })
 const result = (id: string, text: string, error = false): StoredModelMessage => ({ role: 'tool', toolCallId: id, content: [{ type: 'text', content: text }], ...(error && { error: text }) })
 const turns: StoredMessage[] = [
@@ -157,9 +168,10 @@ describe('reading conversations', () => {
     expect(await getCarouselConversation(eve, { conversationId })).toEqual({ ok: false, error: 'not_found' })
   })
 
-  it("shows the request, Glendy's words, and each tool call that worked as a step with the style it read, and none of Glendy's notes to the model", async () => {
+  it("shows the request, then Glendy's words and every tool call as a step in order, with the style it read and none of Glendy's notes to the model", async () => {
     const result = await getCarouselConversation(dana, { conversationId })
     if (!result.ok) throw new Error(result.error)
+    const step = (id: string, tool: string, label: string, status = 'done', detail: string | null = null) => ({ type: 'step', id, tool, label, status, detail })
     expect(result.messages.map(({ seq, role, parts }) => ({ seq, role, parts }))).toEqual([
       { seq: 0, role: 'user', parts: [{ type: 'text', text: 'Turn this video into a carousel in my style, Bold.' }] },
       {
@@ -167,50 +179,142 @@ describe('reading conversations', () => {
         role: 'assistant',
         parts: [
           { type: 'text', text: 'Bold type on black, like your references.' },
-          { type: 'activity', tool: 'list_styles', label: 'Looked at your styles', slideIndex: null },
-          { type: 'activity', tool: 'get_style', label: 'Read your style: Bold', slideIndex: null },
-          { type: 'activity', tool: 'set_outline', label: 'Wrote the outline: 2 slides', slideIndex: null },
+          step('toolu_s', 'list_styles', 'Looked at your styles'),
+          step('toolu_g', 'get_style', 'Read your style: Bold'),
+          step('toolu_x', 'get_style', "Couldn't find that style", 'failed'),
+          step('toolu_1', 'set_outline', 'Wrote the outline: 2 slides'),
         ],
       },
-      // The hook's row, written where it was first designed, ends removed; the end's moved to the front.
-      { seq: 3, role: 'assistant', parts: [slideRow('slide-0', null, 'Hook', ['designed', 'checked', 'fixed: headline overflowed', 'removed'])] },
+      {
+        seq: 3,
+        role: 'assistant',
+        parts: [step('toolu_2', 'write_slide', 'Wrote slide 1'), step('toolu_3', 'render_slide', 'Checked slide 1'), step('toolu_4', 'render_slide', "Couldn't check slide 8", 'failed')],
+      },
       {
         seq: 5,
         role: 'assistant',
         parts: [
-          { type: 'activity', tool: 'view_frame', label: 'Looked closer at 0:12 in your video', slideIndex: null },
-          slideRow('slide-1', 0, 'End', ['moved']),
+          // No results yet: each call waits its turn.
+          step('toolu_5', 'write_slide', 'Fixing slide 1', 'queued', 'headline overflowed'),
+          step('toolu_6', 'view_frame', 'Looking closer at 0:12 in your video', 'queued'),
+          step('toolu_7', 'move_slide', 'Moving slide 2 to 1', 'queued'),
+          step('toolu_8', 'delete_slide', 'Removing slide 2', 'queued'),
           { type: 'text', text: 'Two slides, hook first.' },
         ],
       },
     ])
   })
+
+  it('shows text and calls in the order the model wrote them', () => {
+    const at = new Date(0)
+    const views = messageViews([
+      {
+        seq: 1,
+        role: 'assistant',
+        createdAt: at,
+        content: [
+          {
+            role: 'assistant',
+            content: 'Outline first.Now the hook.',
+            toolCalls: [call('o', 'set_outline', { slides: [{}] }), call('w', 'write_slide', { index: 0, note: null })],
+            blockOrder: [{ type: 'text', length: 14 }, { type: 'tool-call', id: 'o' }, { type: 'text', length: 13 }, { type: 'tool-call', id: 'w' }],
+          } as StoredModelMessage,
+        ],
+      },
+    ])
+    expect(views.flatMap((v) => v.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual(['Outline first.', 'Writing the outline', 'Now the hook.', 'Writing slide 1'])
+  })
 })
 
-describe('slide rows', () => {
-  const at = new Date(0)
-  const outline = (ideas: string[]) => call('o', 'set_outline', { slides: ideas.map((idea) => ({ idea, layout: 'list' })) })
-  const turn = (seq: number, ...calls: ReturnType<typeof call>[]) => ({ seq, role: 'assistant' as const, createdAt: at, content: [{ role: 'assistant' as const, content: null, toolCalls: calls }] })
-  const write = (id: string, index: number, note?: string) => call(id, 'write_slide', { index, layers: [], ...(note && { note }) })
-  const render = (id: string, index: number) => call(id, 'render_slide', { index })
-  const rowsOf = (views: { parts: unknown[] }[]) => views.flatMap((v) => v.parts)
+describe("Glendy's live reply", () => {
+  const chunk = (c: object) => c as StreamChunk
+  /** Feeds `chunks` to a watcher and returns every reply it saved. */
+  const watched = async (chunks: object[]) => {
+    const saved: LiveReply[] = []
+    const watcher = watchReply(3, async (live) => void saved.push(live), 0)
+    for (const c of chunks) {
+      watcher.onChunk(chunk(c))
+      // Lets each save land, so none is replaced by a newer one while it waits.
+      await watcher.done()
+    }
+    return saved
+  }
+  const args = JSON.stringify({ index: 2, note: 'headline overflowed', layers: [{ name: 'Background' }] })
 
-  it('fold each slide into one row that keeps its slide through a delete in the middle, with repeats once and only the latest fix note', () => {
-    const views = messageViews(
-      [
-        turn(1, outline(['Hook', 'Middle', 'End'])),
-        turn(2, write('a', 0), render('b', 0), render('c', 0), write('d', 1), write('e', 2), render('f', 2)),
-        turn(3, call('g', 'delete_slide', { index: 1 }), call('h', 'render_carousel', {})),
-        turn(4, write('i', 1, 'too dark'), render('j', 1), write('k', 1), write('l', 1, 'callout overflowed'), render('m', 1), render('n', 1)),
-      ],
-    )
-    expect(rowsOf(views)).toEqual([
-      { type: 'activity', tool: 'set_outline', label: 'Wrote the outline: 3 slides', slideIndex: null },
-      slideRow('slide-0', 0, 'Hook', ['designed', 'checked']),
-      slideRow('slide-1', null, 'Middle', ['designed', 'removed']),
-      // The end is slide 2 once the middle is gone, and its later steps land on its row.
-      slideRow('slide-2', 1, 'End', ['designed', 'checked', 'fixed', 'checked', 'fixed: callout overflowed', 'checked']),
-      { type: 'activity', tool: 'render_carousel', label: 'Looked at the whole carousel', slideIndex: null },
+  it('grows from the stream: thinking, then the text, each call as its input streams and once written, and thinking again', async () => {
+    const saved = await watched([
+      { type: 'RUN_STARTED' },
+      { type: 'REASONING_START', messageId: 'r' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm', delta: 'Fixing ' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm', delta: 'the hook.' },
+      { type: 'TOOL_CALL_START', toolCallId: 'w', toolCallName: 'write_slide' },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'w', delta: args.slice(0, 12) },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'w', delta: args.slice(12, 40) },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'w', delta: args.slice(40) },
+      { type: 'TOOL_CALL_END', toolCallId: 'w' },
+      { type: 'REASONING_START', messageId: 'r2' },
     ])
+    const shown = (live: LiveReply) => messageViews([], live).flatMap((v) => [...v.parts.map((p) => (p.type === 'text' ? p.text : `${p.label} [${p.status}]${p.detail ? ` ${p.detail}` : ''}`)), ...(v.live?.thinking ? ['thinking'] : [])])
+    expect(saved.map(shown)).toEqual([
+      ['thinking'],
+      ['Fixing'],
+      ['Fixing the hook.'],
+      ['Fixing the hook.', 'Writing a slide [writing]'],
+      ['Fixing the hook.', 'Writing slide 3 [writing]'],
+      ['Fixing the hook.', 'Fixing slide 3 [writing] headline overflowed'],
+      ['Fixing the hook.', 'Fixing slide 3 [queued] headline overflowed'],
+      ['Fixing the hook.', 'Fixing slide 3 [queued] headline overflowed', 'thinking'],
+    ])
+    expect(saved.every((live) => live.seq === 3)).toBe(true)
+  })
+
+  it('takes the whole input from the end of a call that streamed none', async () => {
+    const [last] = (await watched([{ type: 'TOOL_CALL_START', toolCallId: 'r', toolCallName: 'render_slide' }, { type: 'TOOL_CALL_END', toolCallId: 'r', input: { index: 0 } }])).slice(-1)
+    expect(last.parts).toEqual([{ type: 'call', id: 'r', name: 'render_slide', facts: { index: 0 } }])
+  })
+
+  describe('saved on the conversation', () => {
+    const liveNow = () => JSON.parse(String(rows(`SELECT live FROM carousel_conversation`)[0].live)) as LiveReply | null
+    const lines = (messages: ConversationMessageView[]) =>
+      messages.flatMap((m) => [...m.parts.map((p) => `${m.seq} ${p.type === 'text' ? p.text : `${p.label} [${p.status}]`}`), ...(m.live?.thinking ? [`${m.seq} thinking`] : [])])
+    const read = async () => {
+      const result = await getCarouselConversation(dana, { conversationId })
+      if (!result.ok) throw new Error(result.error)
+      return lines(result.messages)
+    }
+    const answer: StoredMessage = { seq: 1, role: 'assistant', content: [{ role: 'assistant', content: 'On it.', toolCalls: [call('a', 'render_slide', { index: 0 }), call('b', 'render_carousel', {})] }] }
+
+    beforeEach(() => open('Make it.'))
+
+    it('shows last while it streams, then as the saved answer with each call as the Workflow runs it, and goes when the results are saved', async () => {
+      await setLiveReply('c1', 2, { seq: 1, thinking: true, parts: [], status: {} })
+      expect(await read()).toEqual(['0 Make it.', '1 thinking'])
+      const streaming: LiveReply = { seq: 1, thinking: false, parts: [{ type: 'text', text: 'On it.' }, { type: 'call', id: 'a', name: 'render_slide', facts: { index: 0 } }], status: { a: 'writing' } }
+      await setLiveReply('c1', 2, streaming)
+      expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checking slide 1 [writing]'])
+
+      // Saving the answer clears the live reply: its calls wait their turn, once each.
+      await appendDraftMessage('c1', 2, answer)
+      expect(liveNow()).toBeNull()
+      expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checking slide 1 [queued]', '1 Looking at the whole carousel [queued]'])
+      // The Workflow marks each call as it runs it; a stale live reply with parts never shows them again.
+      await setLiveReply('c1', 2, { ...streaming, status: { a: 'done', b: 'running' } })
+      expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checked slide 1 [done]', '1 Looking at the whole carousel [running]'])
+
+      await appendDraftMessage('c1', 2, { seq: 2, role: 'user', content: [{ role: 'tool', toolCallId: 'a', content: 'Slide 0.' }, { role: 'tool', toolCallId: 'b', content: 'Failed.', error: 'Failed.' }] })
+      expect(liveNow()).toBeNull()
+      expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checked slide 1 [done]', "1 Couldn't look at the whole carousel [failed]"])
+    })
+
+    it('is written only while its attempt runs, and a new attempt starts without it', async () => {
+      await setLiveReply('c1', 1, { seq: 1, thinking: true, parts: [], status: {} })
+      expect(liveNow()).toBeNull()
+      await setLiveReply('c1', 2, { seq: 1, thinking: true, parts: [], status: {} })
+      harness.current.sqlite.exec(`UPDATE carousel SET attempt = 3`)
+      await setLiveReply('c1', 2, null)
+      expect(liveNow()).toMatchObject({ thinking: true })
+      await startDraftConversation('c1', 3)
+      expect(liveNow()).toBeNull()
+    })
   })
 })

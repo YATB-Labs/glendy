@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { titleLine, useRefreshWhile } from '#/components/carousel'
 import { CarouselEditor } from '#/components/carousel-editor/editor'
+import { isFinal } from '#/lib/carousel'
 import { slideFontLinks } from '#/lib/fonts'
 import { fetchCarouselEditor } from '#/server/carousel/functions'
 
@@ -19,7 +20,8 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 
 function CarouselPage() {
   const { carousel, doc, source, post, videoLine, conversation, conversion } = Route.useLoaderData()
-  useRefreshWhile(carousel.status === 'generating', 2000)
+  // While the video is prepped; the draft's progress and conversation are read more often on their own (Pending).
+  useRefreshWhile(carousel.status === 'generating' && !isFinal(conversion.status), 2000)
   return (
     <CarouselEditor
       // A fresh editor per carousel and per status, so a draft that just finished opens on its own document.

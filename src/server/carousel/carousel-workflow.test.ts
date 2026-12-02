@@ -17,8 +17,8 @@ type Script = (turn: number) => { say?: string; calls?: { name: string; input: o
 const fake = vi.hoisted(() => ({
   script: (() => ({})) as unknown as Script,
   requests: [] as unknown[],
-  // The URL of each render, and what the progress held when it started.
-  renders: [] as { url: string; progress: unknown }[],
+  // The URL of each render, and what the progress and the conversation's live reply held when it started.
+  renders: [] as { url: string; progress: unknown; live: unknown }[],
   cuts: [] as number[][],
   failCut: false,
   failAt: null as number | null,
@@ -56,8 +56,8 @@ vi.mock('./ai', async (original) => {
 })
 vi.mock('./browser', () => ({
   screenshotPages: async (urls: string[]) => {
-    const row = harness.current.sqlite.prepare(`SELECT progress FROM carousel WHERE status = 'generating'`).get() as { progress: string }
-    fake.renders.push({ url: urls[0], progress: JSON.parse(row.progress) })
+    const row = harness.current.sqlite.prepare(`SELECT progress, live FROM carousel JOIN carousel_conversation ON carousel_id = carousel.id WHERE status = 'generating'`).get() as { progress: string; live: string }
+    fake.renders.push({ url: urls[0], progress: JSON.parse(row.progress), live: JSON.parse(row.live) })
     return [new Uint8Array([0xff, 0xd8, fake.renders.length])]
   },
 }))
@@ -199,13 +199,18 @@ beforeEach(() => {
 })
 
 const requests = () => fake.requests as DraftRequest[]
+/** The ids of the calls in the answer saved at `seq`, in order. */
+const toolCallIds = (seq: number) => {
+  const [answer] = JSON.parse(String(rows(`SELECT content FROM carousel_message WHERE seq = ${seq}`)[0].content)) as { toolCalls: { id: string }[] }[]
+  const ids = answer.toolCalls.map((c) => c.id)
+  return [ids.slice(0, 3), ids[3]] as const
+}
 const askedTurns = () => requests().map((r) => r.messages.filter((m) => m.role === 'assistant').length + 1)
 const seqs = () => rows(`SELECT seq, role FROM carousel_message ORDER BY seq`).map((r) => `${r.seq}${String(r.role)[0]}`).join(' ')
 const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u'
 
-/** A part as one line: a slide's row as its number, idea and trail. */
-const said = (p: ConversationPart) =>
-  p.type === 'text' ? p.text : p.type === 'activity' ? p.label : `${p.slideIndex === null ? 'Removed slide' : `Slide ${p.slideIndex + 1}`} · ${p.idea}: ${p.trail.join(' · ')}`
+/** A part as one line. */
+const said = (p: ConversationPart) => (p.type === 'text' ? p.text : p.label)
 
 describe('the CAROUSEL Workflow', () => {
   it('writes the draft as a tool loop: outline, slides drawn in layers with no photo, a render and a frame it looked at, the whole carousel, then finish', async () => {
@@ -248,12 +253,16 @@ describe('the CAROUSEL Workflow', () => {
       'Turn this video into an Instagram carousel.',
       'Bold type on black.',
       'Wrote the outline: 2 slides',
-      'Slide 1 · Hook: designed · checked',
+      'Wrote slide 1',
+      'Checked slide 1',
       'Looked closer at 0:07 in your video',
-      'Slide 2 · The end: designed',
+      'Wrote slide 2',
       'Looked at the whole carousel',
       'Two slides, hook first.',
     ])
+    expect(conversation.messages.flatMap((m) => m.parts.map((p) => (p.type === 'step' ? p.status : 'text')))).not.toContain('queued')
+    // Once saved, nothing is live.
+    expect(rows(`SELECT live FROM carousel_conversation`)).toEqual([{ live: null }])
     // Deleting the carousel takes its renders with it.
     await deleteCarousel(dana, { carouselId: id })
     expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([])
@@ -280,6 +289,29 @@ describe('the CAROUSEL Workflow', () => {
       { latest: 1, slideStatus: ['done', 'checking'] },
     ])
     expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE seq = 4`))).not.toContain('not written yet')
+    // While each render runs, the live reply has the calls before it done, it running, and the rest waiting.
+    const [first, second] = toolCallIds(3)
+    expect(fake.renders.map((r) => r.live)).toEqual([
+      { seq: 3, thinking: false, parts: [], status: { [first[0]]: 'done', [first[1]]: 'done', [first[2]]: 'running' } },
+      { seq: 3, thinking: false, parts: [], status: { [first[0]]: 'done', [first[1]]: 'done', [first[2]]: 'done', [second]: 'running' } },
+    ])
+  })
+
+  it('marks a call that fails as failed in the live reply and in the conversation', async () => {
+    let live: unknown
+    fake.script = (turn) => {
+      if (turn === 2) return { calls: [{ name: 'render_slide', input: { index: 5 } }, { name: 'write_slide', input: hook }, { name: 'render_slide', input: { index: 0 } }] }
+      if (turn === 3) live = rows(`SELECT live FROM carousel_conversation`)[0].live
+      return turn === 1 ? { calls: [{ name: 'set_outline', input: outline }] } : { calls: [{ name: 'finish', input: { summary: 'One slide.' } }] }
+    }
+    const id = await generated()
+    await runWorkflow(id)
+    expect(fake.renders[0].live).toMatchObject({ status: { 'toolu_2x0abcdef': 'failed', 'toolu_2x1abcdef': 'done', 'toolu_2x2abcdef': 'running' } })
+    // The next turn starts thinking.
+    expect(JSON.parse(String(live))).toEqual({ seq: 5, thinking: true, parts: [], status: {} })
+    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    if (!conversation.ok) throw new Error(conversation.error)
+    expect(conversation.messages[2].parts.map((p) => (p.type === 'step' ? `${p.label} ${p.status}` : p.text))).toEqual(["Couldn't check slide 6 failed", 'Wrote slide 1 done', 'Checked slide 1 done'])
   })
 
   describe('while an answer streams', () => {
@@ -484,6 +516,7 @@ describe('the CAROUSEL Workflow', () => {
       'Finding your style.',
       'Looked at your styles',
       'Read your style: Cozy explainer',
+      "Couldn't find that style",
     ])
   })
 

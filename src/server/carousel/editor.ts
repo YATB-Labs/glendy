@@ -1,5 +1,5 @@
 // What the carousel editor opens with (docs/design/carousel-editor.md, "The editor"): the carousel, the source video
-// it is cut from, and Glendy's conversation that wrote it, in one read.
+// it is cut from, and Glendy's conversation that wrote it, in one read; and what it follows while the draft is written.
 import { z } from 'zod'
 import { getCarousel } from './carousels'
 import { getConversion } from './conversions'
@@ -37,4 +37,16 @@ export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getC
       sheets: conversion.sheets,
     },
   }
+}
+
+export const getDraftLiveInput = z.object({ carouselId: z.string().min(1) })
+
+/**
+ * The carousel with its progress and the draft's conversation with Glendy's live reply, in one read, for a client
+ * that follows the draft while it is written.
+ */
+export async function getDraftLive(actor: Actor, input: z.infer<typeof getDraftLiveInput>) {
+  const [result, read] = await Promise.all([getCarousel(actor, input), getCarouselConversation(actor, { conversationId: draftConversationId(input.carouselId) })])
+  if (!result.ok) return { ok: false, error: 'not_found' } as const
+  return { ok: true as const, carousel: result.carousel, messages: read.ok ? read.messages : [] }
 }

@@ -3,7 +3,7 @@ import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text,
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
-import type { StoredModelMessage } from '#/server/carousel/conversations'
+import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -696,6 +696,8 @@ export const carouselConversation = sqliteTable(
     createdByUserId: text('created_by_user_id')
       .notNull()
       .references(() => user.id),
+    // The reply Glendy is writing or running, until its results are saved; null between replies.
+    live: text('live', { mode: 'json' }).$type<LiveReply>(),
     ...timestamps,
   },
   (t) => [index('carousel_conversation_carousel_idx').on(t.carouselId, t.createdAt)],

@@ -3,6 +3,7 @@
 // only memory: each step reads them, rebuilds the draft from the tool calls they answered, asks the model once, runs
 // its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
 // a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
+import type { StreamChunk } from '@tanstack/ai'
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { contactSheet, type BuildingSlide, type CarouselError, type CarouselProgress } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
@@ -17,8 +18,11 @@ import {
   conversationMessages,
   draftConversationId,
   note,
+  setLiveReply,
   startDraftConversation,
   toolCalls,
+  watchReply,
+  type LiveReply,
   type StoredImage,
   type StoredMessage,
   type StoredModelMessage,
@@ -65,15 +69,23 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   let answer = history.at(-1)
   // The slides the progress shows Glendy writing in this answer, until each one's write replaces it.
   let building: BuildingSlide[] = []
+  // What the panel shows while it lasts: a failed save leaves the draft as it is.
+  const shows = (what: string) => (error: unknown) => console.error(`Draft ${what} save failed`, { carouselId, error: String(error) })
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
+    const seq = history.length
+    await setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply'))
     const shown = await images(trimHistory(history))
     const context = contextParts(await draftInput(run.assetId, run.durationMs), aspect)
-    // A preview only: a failed save leaves the draft as it is.
-    const watch = watchSlides(aspect, (preview) =>
-      patchProgress(carouselId, attempt, { building: preview }).catch((error: unknown) => console.error('Draft preview save failed', { carouselId, error: String(error) })),
+    const watch = watchSlides(aspect, (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')))
+    const live = watchReply(seq, (reply) => setLiveReply(carouselId, attempt, reply).catch(shows('live reply')))
+    const onChunk = (chunk: StreamChunk) => {
+      watch.onChunk(chunk)
+      live.onChunk(chunk)
+    }
+    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), onChunk).finally(() =>
+      Promise.all([watch.done(), live.done()]),
     )
-    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), watch.onChunk).finally(watch.done)
     building = watch.saved
     console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
@@ -105,8 +117,15 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
     else await saveProgress(carouselId, attempt, { phase: 'designing', aspect, facts, ...next, latest: latest ?? null, building })
   }
   const results: StoredModelMessage[] = []
+  // Each call's status for the panel until the results are saved: a retried step starts every call over.
+  const live: LiveReply = { seq: answer.seq, thinking: false, parts: [], status: {} }
+  const mark = (id: string, status: LiveReply['status'][string]) => {
+    live.status[id] = status
+    return setLiveReply(carouselId, attempt, live).catch(shows('live reply'))
+  }
   let done = false
   for (const call of calls) {
+    await mark(call.id, 'running')
     const checked = checkCall(state, call, aspect, usage, run.durationMs)
     const result = (text: string, image?: StoredImage) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }, ...(image ? [image] : [])] })
     const failure = (text: string) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
@@ -176,6 +195,7 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
         result('Done.')
         break
     }
+    await mark(call.id, results.find((r) => r.toolCallId === call.id)?.error === undefined ? 'done' : 'failed')
   }
   // Whatever no write replaced, such as a call that failed or a preview a crashed run of this step left.
   await patchProgress(carouselId, attempt, { building: [] })
@@ -187,6 +207,7 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
 
 /** Saves what the conversation built as the draft. False, and the carousel failed, when it built no slide. */
 async function saveDraft({ run, carouselId, attempt, aspect, facts }: Turn) {
+  await setLiveReply(carouselId, attempt, null)
   const history = await conversationMessages(draftConversationId(carouselId))
   const { state } = replay(history, aspect, run.durationMs)
   const slides = state.slides.filter((s): s is Slide => s !== null)
@@ -232,7 +253,10 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       return saved ? { status: 'draft' } : { status: 'failed', errorCode: 'script_failed' }
     } catch (error) {
       const detail = error instanceof AiFailure ? error.detail : String(error).slice(0, 500)
-      await step.do('finished', () => failCarousel(carouselId, attempt, stage.error, detail))
+      await step.do('finished', async () => {
+        await setLiveReply(carouselId, attempt, null)
+        await failCarousel(carouselId, attempt, stage.error, detail)
+      })
       return { status: 'failed', errorCode: stage.error }
     }
   }
