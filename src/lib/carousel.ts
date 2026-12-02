@@ -54,25 +54,8 @@ export type CarouselProgress = {
   latest: number | null
 }
 
-/**
- * The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts): the lead's, its two that hand
- * slides to slide designers in a parallel draft, and `done`, a slide designer's last call.
- */
-export const DRAFT_TOOLS = [
-  'list_styles',
-  'get_style',
-  'set_outline',
-  'write_slide',
-  'render_slide',
-  'render_carousel',
-  'view_frame',
-  'delete_slide',
-  'move_slide',
-  'finish',
-  'design_slides',
-  'revise_slide',
-  'done',
-] as const
+/** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */
+export const DRAFT_TOOLS = ['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
 export type DraftTool = (typeof DRAFT_TOOLS)[number]
 
 /**
@@ -92,33 +75,15 @@ export const MAX_REQUEST_CHARS = 2000
 /** What a creator asks Glendy for, naming one of their styles or none. Glendy finds a named style with its tools. */
 export const carouselRequest = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
 
+/** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
+export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }
 /**
- * A carousel conversation as a client sees it (docs/design/carousel-editor.md, "Conversations"). A slide thread, a
- * slide designer's run in a parallel draft, names its lead conversation and its slide; a lead has neither.
- */
-export type ConversationView = { id: string; carouselId: string; title: string; parentId: string | null; slideIndex: number | null; createdAt: Date; updatedAt: Date }
-/** A lead conversation as listed: with its slide threads, oldest first. */
-export type ConversationListItem = ConversationView & { threads: ConversationView[] }
-/**
- * One slide's steps in a lead conversation, folded into one row where the conversation first touches the slide. `key`
+ * One slide's steps in a conversation, folded into one row where the conversation first touches the slide. `key`
  * names the slide across deletes and moves; `slideIndex` is where it stands now, null once deleted. Its trail runs
- * oldest first, such as "designed", "checked", "fixed: callout overflowed"; only the latest fix keeps its note. In a
- * parallel draft, its slide designers' steps join the trail, and `threads` holds one thread per round with the
- * feedback that sent it back.
+ * oldest first, such as "designed", "checked", "fixed: callout overflowed"; only the latest fix keeps its note.
  */
-export type SlideActivity = {
-  type: 'slide'
-  key: string
-  slideIndex: number | null
-  idea: string
-  trail: string[]
-  failed: boolean
-  threads: { id: string; round: number; feedback: string | null }[]
-}
-/**
- * What a message shows: words, one of Glendy's steps, such as "Wrote the outline: 6 slides", or a slide's row. A slide
- * thread shows its steps one by one, such as "Checked the slide", with the slide it was on.
- */
+export type SlideActivity = { type: 'slide'; key: string; slideIndex: number | null; idea: string; trail: string[] }
+/** What a message shows: words, one of Glendy's steps, such as "Wrote the outline: 6 slides", or a slide's row. */
 export type ConversationPart = { type: 'text'; text: string } | { type: 'activity'; tool: DraftTool; label: string; slideIndex: number | null } | SlideActivity
 export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[] }
 

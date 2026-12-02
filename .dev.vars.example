@@ -54,7 +54,3 @@ APIFY_API_ORIGIN=http://localhost:3103
 # refuses a model call when both are empty. Locally the token stays empty.
 AI_GATEWAY_BASE_URL=http://localhost:3104
 AI_GATEWAY_TOKEN=
-
-# The carousel draft: "parallel" has the lead write the outline and slide designers write every slide at once; "serial", the
-# default in wrangler.jsonc, has one agent write every slide. verify:flow drives the parallel draft.
-DRAFT_MODE=parallel

@@ -25,8 +25,6 @@ if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
   throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
 }
 if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLISH_ENABLED=true in .dev.vars, as in .dev.vars.example')
-// The serial draft is covered by the CAROUSEL Workflow's unit tests; this run proves the parallel one end to end.
-if (devVars.DRAFT_MODE !== 'parallel') throw new Error('Set DRAFT_MODE=parallel in .dev.vars, as in .dev.vars.example')
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
@@ -143,7 +141,7 @@ async function sampleVideo(page: Page) {
 /** get_style's answer in the fake AI's latest draft turn: whether it holds the marker in its instruction tags, and its reference image count. */
 async function lastDraftStyle() {
   const requests = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
-  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.slide === null).at(-1)
+  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic').at(-1)
   const guidance = draft?.style?.includes(`<style_instructions>\n${STYLE_MARKER}\n</style_instructions>`) ? 'guidance' : 'no guidance'
   return `${guidance} + ${draft?.styleImages} image`
 }

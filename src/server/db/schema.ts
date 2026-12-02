@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
@@ -684,8 +684,7 @@ export const carouselRevision = sqliteTable(
 )
 
 // A conversation with Glendy about one carousel. The draft's run is the first, "Convert to carousel"; later ones start
-// fresh, with none of the earlier messages in their context. A slide thread is a sub-agent's run on one slide of a
-// parallel draft: its parent is the lead's conversation and it names its slide. A lead has neither.
+// fresh, with none of the earlier messages in their context.
 export const carouselConversation = sqliteTable(
   'carousel_conversation',
   {
@@ -697,8 +696,6 @@ export const carouselConversation = sqliteTable(
     createdByUserId: text('created_by_user_id')
       .notNull()
       .references(() => user.id),
-    parentId: text('parent_id').references((): AnySQLiteColumn => carouselConversation.id, { onDelete: 'cascade' }),
-    slideIndex: integer('slide_index'),
     ...timestamps,
   },
   (t) => [index('carousel_conversation_carousel_idx').on(t.carouselId, t.createdAt)],

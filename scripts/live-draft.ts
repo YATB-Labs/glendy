@@ -1,4 +1,4 @@
-// Live drafts against the real model, to compare serial and parallel drafting (DRAFT_MODE) on one video. It logs in
+// Live drafts against the real model on one video. It logs in
 // with the code the dev server logs, converts the video once per style through the Style picker in parallel, recorded,
 // waits for each draft, exports its slides, and prints time, turns and Haiku 5.5 cost per carousel from the dev log.
 // It spends real tokens. See .claude/skills/verify/features/carousels.md, "Live drafts".
@@ -27,12 +27,10 @@ function usage(carouselId: string) {
     .map((b) => b.slice(0, b.indexOf('\n}')))
     .filter((b) => b.includes(`carouselId: '${carouselId}'`))
   const n = (b: string, key: string) => Number(b.match(new RegExp(`${key}: (\\d+)`))?.[1] ?? 0)
-  const t = { leadTurns: 0, designerTurns: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }
+  const t = { turns: turns.length, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }
   for (const b of turns) {
     const write = n(b, 'cacheWriteTokens')
     const read = n(b, 'cachedTokens')
-    if (b.includes(`conversationId: 'draft-`)) t.leadTurns++
-    else t.designerTurns++
     t.cacheWrite += write
     t.cacheRead += read
     t.input += n(b, 'promptTokens') - write - read
