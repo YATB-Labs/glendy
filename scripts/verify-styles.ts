@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
-import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, submitWhenTurnstileReady, until } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const authUrl = devVars.BETTER_AUTH_URL?.trim()
@@ -33,11 +33,6 @@ async function shot(page: Page, name: string) {
 }
 
 const sql = (value: string) => `'${value.replaceAll("'", "''")}'`
-
-function codeSentTo(email: string, since: number) {
-  const pattern = new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Your sign-in code: (\\d{6})`, 'g')
-  return until(`sign-in code to ${email}`, () => [...serverLog.slice(since).matchAll(pattern)].at(-1)?.[1] ?? null)
-}
 
 function brandOf(email: string) {
   const [row] = d1Rows(`select b.id from brand b join user u on u.id = b.owner_user_id where u.email = ${sql(email)}`)
@@ -119,11 +114,9 @@ async function signUp(page: Page) {
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Password').fill(user.password)
   const since = serverLog.length
-  const submit = page.getByRole('button', { name: 'Create account', exact: true })
-  await until('Turnstile token', async () => ((await submit.isEnabled()) ? true : null))
-  await submit.click()
+  await submitWhenTurnstileReady(page, 'Create account')
   await page.getByText('Check your email').waitFor()
-  await page.getByLabel('Code').fill(await codeSentTo(user.email, since))
+  await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, user.email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
   await page.waitForURL(`${BASE}/onboarding/you`)
   await hydrated(page, 'input[name=displayName]')

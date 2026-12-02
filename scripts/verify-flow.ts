@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
-import { checksPassed, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -64,16 +64,6 @@ const server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPor
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
 
-/** Reads the code from the Email Service binding's local log, for an email sent after `since`. */
-function codeSentTo(email: string, subject: string, since: number) {
-  const escaped = email.replace(/[.+]/g, '\\$&')
-  const pattern = new RegExp(`To: ${escaped}\\s+Subject: ${subject}: (\\d{6})`, 'g')
-  return until(`"${subject}" email to ${email}`, () => {
-    const matches = [...serverLog.slice(since).matchAll(pattern)]
-    return matches.at(-1)?.[1] ?? null
-  })
-}
-
 async function statusAndLocation(path: string, init?: RequestInit) {
   const res = await fetch(BASE + path, { redirect: 'manual', ...init })
   const location = res.headers.get('location')
@@ -90,13 +80,6 @@ async function landedOn(page: Page, path: string) {
 function serverFnUrl(file: string, exportName: string) {
   const id = Buffer.from(JSON.stringify({ file: `${file}?tss-serverfn-split`, export: exportName })).toString('base64url')
   return `/_serverFn/${id}`
-}
-
-async function submitWhenTurnstileReady(page: Page, button: string) {
-  const submit = page.getByRole('button', { name: button, exact: true })
-  await submit.waitFor()
-  await until(`Turnstile token for "${button}"`, async () => ((await submit.isEnabled()) ? true : null))
-  await submit.click()
 }
 
 async function logOut(page: Page) {
@@ -247,7 +230,7 @@ async function main() {
     let since = serverLog.length
     await submitWhenTurnstileReady(page, 'Create account')
     await page.getByText('Check your email').waitFor()
-    const signupCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    const signupCode = await codeSentTo(() => serverLog, user.email, since)
     ok(`sign-up code sent through EMAIL binding (code ${signupCode})`)
     expectEqual('no account exists until the email is proven', d1Profile(user.email), undefined)
     await page.getByLabel('Code').fill(signupCode)
@@ -1083,7 +1066,7 @@ async function main() {
     await strangerPage.getByLabel('Password').fill(user.password)
     since = serverLog.length
     await submitWhenTurnstileReady(strangerPage, 'Create account')
-    await strangerPage.getByLabel('Code').fill(await codeSentTo(`verify+${run}-other@example.com`, 'Your sign-in code', since))
+    await strangerPage.getByLabel('Code').fill(await codeSentTo(() => serverLog, `verify+${run}-other@example.com`, since))
     await strangerPage.getByRole('button', { name: 'Create account' }).click()
     await strangerPage.waitForURL(`${BASE}/onboarding/you`)
     expectEqual(
@@ -1308,7 +1291,7 @@ async function main() {
     await page.getByLabel('Email').fill(user.email)
     since = serverLog.length
     await submitWhenTurnstileReady(page, 'Email me a code')
-    const signInCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    const signInCode = await codeSentTo(() => serverLog, user.email, since)
     ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
     await page.getByLabel('Code').fill(signInCode)
     await page.getByRole('button', { name: 'Log in' }).click()
@@ -1335,7 +1318,7 @@ async function main() {
     await page.getByLabel('Password').fill('a-different-password-456')
     since = serverLog.length
     await submitWhenTurnstileReady(page, 'Create account')
-    const repeatCode = await codeSentTo(user.email, 'Your sign-in code', since)
+    const repeatCode = await codeSentTo(() => serverLog, user.email, since)
     await page.getByLabel('Code').fill(repeatCode)
     await page.getByRole('button', { name: 'Create account' }).click()
     await page.waitForURL(`${BASE}/analytics`)

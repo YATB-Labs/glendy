@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { d1Rows, until } from './verify-harness.ts'
+import { codeSentTo, d1Rows, submitWhenTurnstileReady, until } from './verify-harness.ts'
 
 const [devLog, out, email, postId, styles] = process.argv.slice(2)
 if (!styles) throw new Error('usage: node scripts/live-draft.ts <dev log> <out dir> <email> <post id> <style>[,<style>...]')
@@ -52,10 +52,8 @@ const session = join(out, 'session.json')
   })
   await page.getByLabel('Email').fill(email)
   const since = log().length
-  await until('Turnstile', async () => ((await send.isEnabled()) ? true : null))
-  await send.click()
-  const sent = new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Your sign-in code: (\\d{6})`, 'g')
-  await page.getByLabel('Code').fill(await until('the sign-in code', () => [...log().slice(since).matchAll(sent)].at(-1)?.[1] ?? null))
+  await submitWhenTurnstileReady(page, 'Email me a code')
+  await page.getByLabel('Code').fill(await codeSentTo(log, email, since))
   await page.getByRole('button', { name: 'Log in' }).click()
   await page.waitForURL((url) => !url.pathname.startsWith('/login'))
   await page.context().storageState({ path: session })
