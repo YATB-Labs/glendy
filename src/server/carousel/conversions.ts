@@ -10,7 +10,7 @@ import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { CoverSlide, stopRuns } from './carousels'
+import { coverJson, CoverSlide, stopRuns } from './carousels'
 import { openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
@@ -189,8 +189,7 @@ export async function listConversions(
   const rows = await conversionViews({
     // Spelled out: drizzle writes no table alias in a subquery, and c.id would shadow video_conversion.id.
     carouselCount: sql<number>`(select count(*) from ${carousel} c where c.conversion_id = video_conversion.id)`,
-    cover: sql<string | null>`(select json_object('aspect', json_extract(c.doc, '$.aspect'), 'slide', json(json_extract(c.doc, '$.slides[0]')))
-      from ${carousel} c where c.conversion_id = video_conversion.id and c.doc is not null order by c.created_at desc limit 1)`,
+    cover: sql<string | null>`(select ${coverJson(sql.raw('c.doc'))} from ${carousel} c where c.conversion_id = video_conversion.id and c.doc is not null order by c.created_at desc limit 1)`,
   })
     .where(
       and(

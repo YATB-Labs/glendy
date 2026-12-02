@@ -2,6 +2,7 @@
 // client sent in an op, is cut down to inline-styled text, photos of the carousel's own video, and plain SVG before it
 // is stored. Nothing in it can run code or load anything from outside: no scripts, handlers, links or external URLs.
 import sanitize from 'sanitize-html'
+import { PHOTO_REF } from '#/lib/carousel-doc'
 
 const SVG_TAGS = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'linearGradient', 'radialGradient', 'stop', 'clipPath']
 const TAGS = ['div', 'span', 'p', 'b', 'strong', 'i', 'em', 'u', 'br', 'img', ...SVG_TAGS]
@@ -15,7 +16,7 @@ const SVG_ATTRIBUTES = [
 const UNSAFE = /url\(|image-set\(|image\(|cross-fade\(|element\(|src\(|expression|javascript:|@import|behavior|-moz-binding|\\|\/\*/i
 // A paint server inside the same SVG, as fill="url(#fade)".
 const LOCAL_REF = /^url\(#[A-Za-z_][\w-]*\)$/
-const PHOTO_SRC = /^photo:[a-z]{2}_[A-Za-z0-9]{8,}$/
+const PHOTO_SRC = new RegExp(`^${PHOTO_REF.source}$`)
 // The parser lowercases every name, so SVG's camelCase ones are put back.
 const SVG_CASE = Object.fromEntries(
   ['linearGradient', 'radialGradient', 'clipPath', 'viewBox', 'gradientUnits', 'gradientTransform', 'preserveAspectRatio'].map((n) => [n.toLowerCase(), n]),

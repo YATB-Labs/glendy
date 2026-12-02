@@ -10,6 +10,7 @@ import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, 
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { startCarousel, startConversion } from '#/server/carousel/functions'
+import { clock } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
 export const BLOCK_COPY: Record<BlockReason, string> = {
@@ -81,11 +82,7 @@ export const accountLabel = (post: Pick<PostSummary, 'platform' | 'accountName'>
 /** "TikTok · @dana.cooks" */
 export const sourceLabel = (post: PostLike) => `${PLATFORM_LABEL[post.platform]} · ${accountLabel(post)}`
 
-export function duration(ms: number | null) {
-  if (ms === null) return null
-  const s = Math.round(ms / 1000)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
+export const duration = (ms: number | null) => (ms === null ? null : clock(ms))
 
 /** "My video · TikTok Reel · 0:48" */
 export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>) =>

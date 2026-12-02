@@ -4,8 +4,8 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { CarouselSlide, LayerContent, SlidePhoto, coverBox, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
-import { ASPECT_RATIO, DEFAULT_CROP, MAX_TEXT, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { MiniButton, clamp, layerSelection, round, useSize, useSource, type Selection } from './shared'
+import { ASPECT_RATIO, DEFAULT_CROP, MAX_TEXT, round, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { MiniButton, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 
 // Every slide is SLIDE_W world units wide, in one row with GAP between.
@@ -265,10 +265,6 @@ type Geometry = { x: number; y: number; w: number; h?: number; size?: number }
 // `box` resizes an html layer's width and height apart: its markup reflows at the new size.
 type Drag = { id: string; mode: 'move' | 'width' | 'scale' | 'box'; startX: number; startY: number; from: Geometry; heightFrac: number; wasSelected: boolean }
 
-/** What the canvas calls a layer. */
-const layerName = (layer: Layer) =>
-  layer.type === 'text' ? `Text: ${layer.text}` : layer.type === 'html' ? layer.name || 'Layer' : `${layer.shape === 'rect' ? 'Box' : 'Circle'} shape`
-
 type CanvasProps = {
   slide: Slide
   aspect: Aspect
@@ -411,7 +407,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
             data-layer
             role="button"
             tabIndex={adjusting ? -1 : 0}
-            aria-label={layerName(l)}
+            aria-label={layerLabel(l)}
             aria-pressed={isSelected}
             onFocus={() => selected !== l.id && onSelect(layerSelection(l.id))}
             onPointerDown={(e) => start(e, l, 'move')}

@@ -4,11 +4,12 @@
 import { parsePartialJSON, type ContentPart, type JSONSchema, type ModelMessage, type StreamChunk, type TextPart, type Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import { DRAFT_TOOLS, turnTo, type BuildingSlide, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
-import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, round, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
+import { clock, plural } from '#/lib/format'
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
-import { clock, factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
+import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { sanitizeHtml } from './html'
 import { throttledSaves } from './throttle'
 
@@ -207,7 +208,6 @@ export type Checked =
   | { kind: 'finish' }
   | { kind: 'error'; text: string }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const moved = <T>(list: readonly T[], from: number, to: number) => {
   const next = [...list]
   const [item] = next.splice(from, 1)
@@ -215,7 +215,6 @@ const moved = <T>(list: readonly T[], from: number, to: number) => {
   return next
 }
 const without = <T>(list: readonly T[], at: number) => list.filter((_, i) => i !== at)
-const round = (n: number) => Math.round(n * 1e4) / 1e4
 const pad = <T>(list: readonly T[], length: number, fill: T) => [...list, ...Array<T>(Math.max(0, length - list.length)).fill(fill)]
 const HEX = /^#[0-9a-f]{6}$/i
 // Ids from the tool call's id, so replaying a call rebuilds the same slide.

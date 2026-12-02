@@ -10,6 +10,7 @@ import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
 import { carouselRequest } from '#/lib/carousel'
+import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 import { startCarousel, startConversion } from '#/server/carousel/functions'
 import { fetchStyles } from '#/server/styles/functions'
@@ -19,7 +20,6 @@ const name = siteConfig.name
 const NONE = 'none'
 const usable = (list: StyleListItem[]) => list.find((s) => !s.isEmpty)?.id ?? ''
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function detail(style: StyleListItem) {
   if (style.isEmpty) return 'Empty. Add a slide or instructions first.'

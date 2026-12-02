@@ -2,7 +2,7 @@
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -15,7 +15,8 @@ import { Inspector } from './inspector'
 import { Conversation } from './conversation'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
-import { NONE, SourceContext, layerSelection, round, useSource, type EditorSource, type Selection } from './shared'
+import { plural } from '#/lib/format'
+import { NONE, SourceContext, layerSelection, useSource, type EditorSource, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
 import { siteConfig } from '#/lib/site'
@@ -389,7 +390,7 @@ function DraftSummary({ doc, messages, videoLine }: { doc: CarouselDoc; messages
     <div className="space-y-3 text-sm">
       {messages.length > 0 && <Conversation messages={messages} videoLine={videoLine} />}
       <p className="rounded-2xl bg-zinc-50 p-4">
-        Your draft is ready: {doc.slides.length} {doc.slides.length === 1 ? 'slide' : 'slides'}, each built from layers you can change.
+        Your draft is ready: {plural(doc.slides.length, 'slide')}, each built from layers you can change.
       </p>
       {people.length > 0 && (
         <p className="rounded-2xl bg-zinc-50 p-4">

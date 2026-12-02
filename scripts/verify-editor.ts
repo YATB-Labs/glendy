@@ -27,7 +27,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   }
   const saved = () => page.locator('header [role=status]:visible').filter({ hasText: /^Saved$/ }).waitFor()
   const canvas = page.locator('[data-canvas]')
-  const layer = (text: string) => canvas.getByRole('button', { name: `Text: ${text}` })
+  const layer = (text: string) => canvas.getByRole('button', { name: `Text · ${text}` })
   let revision = Number(row().revision)
   const start = doc()
 

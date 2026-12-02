@@ -196,7 +196,7 @@ describe('reading conversations', () => {
         parts: [
           // No results yet: each call waits its turn.
           step('toolu_5', 'write_slide', 'Fixing slide 1', 'queued', 'headline overflowed'),
-          step('toolu_6', 'view_frame', 'Looking closer at 0:12 in your video', 'queued'),
+          step('toolu_6', 'view_frame', 'Looking closer at 0:13 in your video', 'queued'),
           step('toolu_7', 'move_slide', 'Moving slide 2 to 1', 'queued'),
           step('toolu_8', 'delete_slide', 'Removing slide 2', 'queued'),
           { type: 'text', text: 'Two slides, hook first.' },

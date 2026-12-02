@@ -18,6 +18,8 @@ export const MAX_DOC_BYTES = 256 * 1024
 export const DESIGN_WIDTH = 1080
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
+/** Rounds a stored fraction to 4 decimals: about 0.1 px at 1080 wide. */
+export const round = (n: number) => Math.round(n * 1e4) / 1e4
 
 // Made by the client, so retries and optimistic UI agree on them.
 export const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/)
@@ -216,8 +218,11 @@ export function applyAll(doc: CarouselDoc, ops: readonly Op[]): { doc: CarouselD
   return { doc: current, inverse }
 }
 
+/** How an html layer's markup names one of the carousel's photos, as an img's src: `photo:` and the photo's id. */
+export const PHOTO_REF = /photo:([a-z]{2}_[A-Za-z0-9]{8,})/
+
 /** The photo ids an html layer's markup shows, in order, each once. */
-export const photoRefs = (html: string) => [...new Set(Array.from(html.matchAll(/src="photo:([a-z]{2}_[A-Za-z0-9]{8,})"/g), (m) => m[1]))]
+export const photoRefs = (html: string) => [...new Set(Array.from(html.matchAll(new RegExp(`src="${PHOTO_REF.source}"`, 'g')), (m) => m[1]))]
 
 /** A fresh id such as `sl_3f9a0c1b2d4e`: `sl` slides, `ly` layers, `ph` photos. */
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`

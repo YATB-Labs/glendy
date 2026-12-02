@@ -6,6 +6,7 @@ import { orderedAssistantBlocks, type ModelMessage, type TextPart } from '@tanst
 import { and, asc, desc, eq, exists, gt } from 'drizzle-orm'
 import { z } from 'zod'
 import { carouselRequest, DRAFT_TOOLS, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool, type StepStatus } from '#/lib/carousel'
+import { clock, plural } from '#/lib/format'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_ROLES } from '#/server/db/schema'
 
@@ -163,7 +164,6 @@ export async function getCarouselConversation(
   return { ok: true, conversation, messages: messageViews(rows, live) }
 }
 
-export const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const str = (value: unknown) => (typeof value === 'string' ? value : null)
 
@@ -208,7 +208,7 @@ function labels(tool: Exclude<DraftTool, 'finish'>, f: CallFacts, outlined: bool
       return ['Reading your style', styleTitle ? `Read your style: ${styleTitle}` : 'Read your style', "Couldn't find that style"]
     case 'set_outline': {
       const [doing, did, failed] = forms(outlined ? ['Revising', 'Revised', 'revise'] : WRITE, 'the outline')
-      return [doing, f.slides === undefined ? did : `${did}: ${f.slides} ${f.slides === 1 ? 'slide' : 'slides'}`, failed]
+      return [doing, f.slides === undefined ? did : `${did}: ${plural(f.slides, 'slide')}`, failed]
     }
     case 'write_slide':
       return forms(f.note ? ['Fixing', 'Fixed', 'fix'] : WRITE, slide(f.index))

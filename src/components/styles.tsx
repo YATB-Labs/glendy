@@ -5,6 +5,7 @@ import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
 import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
+import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 import { createStyleSession, type StyleSession, type StyleTransport, type Tile } from '#/lib/style-session'
 import { IMAGE_TYPES, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, STYLE_ERRORS, STYLE_ERROR_COPY, UNTITLED } from '#/lib/styles'
@@ -71,7 +72,6 @@ function Fan({ styleId, tiles }: { styleId: string; tiles: StyleFanTile[] }) {
   )
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function summary(style: StyleListItem) {
   if (style.isEmpty) return 'Empty so far. Add a slide or some instructions.'

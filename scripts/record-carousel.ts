@@ -140,7 +140,7 @@ async function main() {
       await beat(page, 1200)
     }
     const canvas = (page: Page) => page.locator('[data-canvas]')
-    const layer = (page: Page, text: string) => canvas(page).getByRole('button', { name: `Text: ${text}` })
+    const layer = (page: Page, text: string) => canvas(page).getByRole('button', { name: `Text · ${text}` })
 
     await record(browser, storageState, 'a-draft', desktop, async (page) => {
       await page.goto(`${BASE}/carousels/new`)

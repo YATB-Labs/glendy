@@ -11,6 +11,7 @@ import type { ConvertiblePost } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConvertiblePosts } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
+import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
 type Search = { post?: string; account?: string }
@@ -242,7 +243,6 @@ function useCarousels(conversionId: string | null) {
 }
 
 const STATE: Record<CarouselListItem['status'], string> = { draft: 'Draft', generating: 'Writing…', failed: 'Failed' }
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** A converted post's carousels, each opening in the editor. New ones come from Convert below. */
 function FromThisVideo({ conversionId, carousels }: { conversionId: string; carousels: CarouselListItem[] }) {

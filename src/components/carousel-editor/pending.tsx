@@ -17,7 +17,7 @@ import type { PostSummary } from '#/server/carousel/conversions'
 import { fetchDraftLive } from '#/server/carousel/functions'
 import { EditorPage, TopBar } from './chrome'
 import { Conversation } from './conversation'
-import { useSize, useSource } from './shared'
+import { layerLabel, useSize, useSource } from './shared'
 
 type PendingProps = {
   carousel: CarouselView
@@ -268,7 +268,7 @@ function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
           <ol key={slide.id} className="mt-2 space-y-1">
             {slide.layers.map((l) => (
               <li key={l.id} className="rounded-xl bg-zinc-50 px-3 py-2 text-sm motion-safe:animate-drop-in">
-                {l.type === 'html' ? (l.role === 'person' ? `${l.name} · a spot for your photo` : l.name) : l.type === 'text' ? `Text · ${l.text}` : 'Shape'}
+                {layerLabel(l)}
               </li>
             ))}
           </ol>

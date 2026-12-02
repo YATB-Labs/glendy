@@ -4,9 +4,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_TEXT, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { MAX_TEXT, round, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { siteConfig } from '#/lib/site'
-import { layerSelection, round, type Selection } from './shared'
+import { layerLabel, layerSelection, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -190,8 +190,6 @@ type InspectorProps = {
   /** More cards for the slide's photo, such as Remove captions. */
   photoTools?: ReactNode
 }
-
-const layerLabel = (layer: Layer) => (layer.type === 'text' ? `Text · ${layer.text}` : layer.type === 'html' ? layer.name || 'Layer' : layer.shape === 'rect' ? 'Box' : 'Circle')
 
 export function Inspector(props: InspectorProps) {
   const { slide, index, selection, onSelect } = props
