@@ -1,6 +1,7 @@
 // The editor while the draft is written, or after it failed (docs/design/carousel-editor.md, "States and failures"):
 // Glendy's conversation live in its panel, the slides filling in from carousel.progress as each is written and written
-// again, each one it works on ringed, and the layers of the slide it touched last.
+// again, each one it works on ringed with Glendy's cursor on it, and the layers of the slide it touched last.
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useNavSlot } from '#/components/app-nav'
 import { CarouselFailedCard, Cover } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
@@ -35,19 +36,102 @@ function chipOf(progress: CarouselProgress | null) {
   return `${progress.slideStatus[active[0]] === 'checking' ? 'Checking' : 'Designing'} slide ${active[0] + 1}`
 }
 
+/** Glendy's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
+function Pointer({ className = '', style }: { className?: string; style?: CSSProperties }) {
+  return (
+    <span className={`absolute -mt-px -ml-px flex items-start gap-0.5 ${className}`} style={style}>
+      <svg width="14" height="16" viewBox="0 0 14 16" className="shrink-0">
+        <path d="M1 1l11 6.5-5 1.2-2.4 5.3z" strokeWidth="1.4" strokeLinejoin="round" className="fill-brand-600 stroke-white" />
+      </svg>
+      <span className="mt-2.5 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft">{siteConfig.name}</span>
+    </span>
+  )
+}
+
+/** A selection with marching ants and corner handles. */
+function Selection({ className = '', style }: { className?: string; style?: CSSProperties }) {
+  return (
+    <span className={`absolute bg-brand-500/10 ${className}`} style={style}>
+      <svg className="absolute inset-0 size-full overflow-visible">
+        {/* A white edge under the ants, so the selection shows on a slide of any color. */}
+        <rect width="100%" height="100%" fill="none" strokeWidth="3" className="stroke-white/90" />
+        <rect width="100%" height="100%" fill="none" strokeWidth="1.5" strokeDasharray="5 3" className="stroke-brand-600 motion-safe:animate-flow" />
+      </svg>
+      {['-top-[3px] -left-[3px]', '-top-[3px] -right-[3px]', '-bottom-[3px] -left-[3px]', '-right-[3px] -bottom-[3px]'].map((at) => (
+        <span key={at} className={`absolute size-1.5 border border-brand-600 bg-white ${at}`} />
+      ))}
+    </span>
+  )
+}
+
+// Room the pointer and its name take right of and below their tip, so they stay on the slide.
+const POINTER_W = 72
+const POINTER_H = 26
+
+/**
+ * Glendy at work on a written slide: the selection and pointer move from layer to layer, back to front, the way a
+ * designer builds a slide, and start over when the slide is written again. With reduced motion they rest on the top layer.
+ */
+function LayerCursor({ width, height }: { width: number; height: number }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [at, setAt] = useState<{ box: CSSProperties; x: number; y: number } | null>(null)
+  useEffect(() => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let i = -1
+    const hop = () => {
+      const layers = ref.current?.parentElement?.querySelectorAll<HTMLElement>('[data-layer-box]') ?? []
+      if (layers.length === 0) return
+      i = still ? layers.length - 1 : (i + 1) % layers.length
+      const { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: h } = layers[i]
+      setAt({
+        box: { left, top, width: w, height: h },
+        x: Math.max(0, Math.min(left + w, width - POINTER_W)),
+        y: Math.max(0, Math.min(top + h, height - POINTER_H)),
+      })
+    }
+    hop()
+    if (still) return
+    const timer = setInterval(hop, 1100)
+    return () => clearInterval(timer)
+  }, [width, height])
+  const move = 'motion-safe:transition-all motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
+  return (
+    <span ref={ref} aria-hidden className="pointer-events-none absolute inset-0">
+      {at && (
+        <>
+          <Selection className={move} style={at.box} />
+          <Pointer className={move} style={{ left: at.x, top: at.y }} />
+        </>
+      )}
+    </span>
+  )
+}
+
+/** Glendy dragging out the first box of a slide it has not written yet. */
+function DragCursor() {
+  return (
+    <span aria-hidden className="pointer-events-none absolute top-[10%] left-[8%] h-[40%] w-1/2 motion-safe:animate-drag">
+      <Selection className="inset-0" />
+      <Pointer className="top-full left-full" />
+    </span>
+  )
+}
+
 /** A written slide, drawn by the one renderer, its layers dropping in one after another each time it is rewritten. */
-function WrittenSlot({ slide, index, aspect }: { slide: Slide; index: number; aspect: Aspect }) {
+function WrittenSlot({ slide, index, aspect, working }: { slide: Slide; index: number; aspect: Aspect; working: boolean }) {
   const { conversionId } = useSource()
   const [ref, { width }] = useSize<HTMLDivElement>()
+  const height = width / ASPECT_RATIO[aspect]
   return (
     <div
       ref={ref}
       aria-label={`Slide ${index + 1}`}
       role="img"
       style={{ aspectRatio: ASPECT_RATIO[aspect] }}
-      className="overflow-hidden rounded-xl shadow-soft motion-safe:[&_[data-layer-box]]:animate-drop-in [&_[data-layer-box]]:[animation-delay:calc(var(--i)*90ms)]"
+      className="relative overflow-hidden rounded-xl shadow-soft motion-safe:[&_[data-layer-box]]:animate-drop-in [&_[data-layer-box]]:[animation-delay:calc(var(--i)*90ms)]"
     >
       {width > 0 && <CarouselSlide key={slide.id} slide={slide} aspect={aspect} width={width} photoSrc={(id) => photoUrl(conversionId, id)} />}
+      {working && width > 0 && <LayerCursor key={`cursor-${slide.id}`} width={width} height={height} />}
     </div>
   )
 }
@@ -65,13 +149,13 @@ function Slots({ progress }: { progress: CarouselProgress }) {
             <p className={`mb-1.5 text-xs font-semibold tabular-nums ${working ? 'text-brand-700' : 'text-zinc-500'}`}>Slide {i + 1}</p>
             <div className={`rounded-xl ${working ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`}>
               {slide ? (
-                <WrittenSlot slide={slide} index={i} aspect={progress.aspect} />
+                <WrittenSlot slide={slide} index={i} aspect={progress.aspect} working={working} />
               ) : (
                 <div
                   style={{ aspectRatio: ASPECT_RATIO[progress.aspect] }}
                   className={`relative flex items-end overflow-hidden rounded-xl p-3 text-xs ${working ? 'bg-zinc-100 text-zinc-700' : 'border-2 border-dashed border-zinc-200 text-zinc-500'}`}
                 >
-                  {working && <span aria-hidden className="absolute inset-0 bg-[linear-gradient(110deg,transparent_30%,rgb(255_255_255/0.7)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-shimmer" />}
+                  {working && <DragCursor />}
                   <span className="relative line-clamp-4">{ideas[i]?.idea}</span>
                 </div>
               )}
