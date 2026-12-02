@@ -1,17 +1,20 @@
 // The editor while the video is prepped and the draft is written, or after either failed (docs/design/carousel-editor.md,
 // "States and failures"): Glendy's conversation live in its panel, the prep step while the video gets ready, the slides
-// filling in from carousel.progress as each is written and written again, each one it works on ringed with Glendy's
-// cursor on it, and the layers of the slide it touched last.
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+// built in front of the creator from carousel.progress, each layer drawn by Glendy's cursor as the model writes it,
+// and the layers of the slide Glendy is on.
+import { useRouter } from '@tanstack/react-router'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useNavSlot } from '#/components/app-nav'
 import { CarouselFailedCard, ConversionFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
+import { useReducedMotion } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
-import { isActive, isFinal, type CarouselProgress, type ConversationMessageView, type ConversionError, type ConversionStatus } from '#/lib/carousel'
-import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { isActive, isFinal, liveStatus, type CarouselProgress, type ConversationMessageView, type ConversionError, type ConversionStatus } from '#/lib/carousel'
+import { ASPECT_RATIO, clamp, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { siteConfig } from '#/lib/site'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
+import { fetchCarousel } from '#/server/carousel/functions'
 import { EditorPage, TopBar } from './chrome'
 import { Conversation } from './conversation'
 import { useSize, useSource } from './shared'
@@ -34,20 +37,51 @@ function chipOf(progress: CarouselProgress | null, prep: string | null) {
   if (!progress || progress.phase === 'reading') return 'Watching your video'
   if (progress.phase === 'saving') return 'Saving your draft'
   if (!progress.plan) return 'Writing the outline'
-  const active = progress.slideStatus.flatMap((s, i) => (isActive(s) ? [i] : []))
+  const status = liveStatus(progress)
+  const active = status.flatMap((s, i) => (isActive(s) ? [i] : []))
   if (active.length > 1) return `Designing ${active.length} slides`
   if (active.length === 0) return 'Designing'
-  return `${progress.slideStatus[active[0]] === 'checking' ? 'Checking' : 'Designing'} slide ${active[0] + 1}`
+  return `${status[active[0]] === 'checking' ? 'Checking' : 'Designing'} slide ${active[0] + 1}`
+}
+
+// The page's loader reads the whole editor every 2 s, too seldom for layers that arrive a second apart.
+const LIVE_MS = 800
+
+/** The draft's progress, read on its own every LIVE_MS while it is written; the page reloads once the draft is done or failed. */
+function useLiveProgress(carousel: CarouselView) {
+  const router = useRouter()
+  const [live, setLive] = useState<CarouselProgress | null>(null)
+  useEffect(() => {
+    if (carousel.status !== 'generating') return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    const read = async () => {
+      const result = await fetchCarousel({ data: { carouselId: carousel.id } }).catch(() => null)
+      if (stopped) return
+      if (result?.ok && result.carousel.status !== 'generating') return void router.invalidate()
+      if (result?.ok) setLive(result.carousel.progress)
+      timer = setTimeout(() => void read(), LIVE_MS)
+    }
+    timer = setTimeout(() => void read(), LIVE_MS)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [carousel.id, carousel.status, router])
+  return live ?? carousel.progress
 }
 
 /** Glendy's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
-function Pointer({ className = '', style }: { className?: string; style?: CSSProperties }) {
+function Pointer({ label, className = '', style }: { label?: string; className?: string; style?: CSSProperties }) {
   return (
     <span className={`absolute -mt-px -ml-px flex items-start gap-0.5 ${className}`} style={style}>
       <svg width="14" height="16" viewBox="0 0 14 16" className="shrink-0">
         <path d="M1 1l11 6.5-5 1.2-2.4 5.3z" strokeWidth="1.4" strokeLinejoin="round" className="fill-brand-600 stroke-white" />
       </svg>
-      <span className="mt-2.5 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft">{siteConfig.name}</span>
+      <span className="mt-2.5 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft">
+        {siteConfig.name}
+        {label && ` · ${label}`}
+      </span>
     </span>
   )
 }
@@ -71,95 +105,127 @@ function Selection({ className = '', style }: { className?: string; style?: CSSP
 // Room the pointer and its name take right of and below their tip, so they stay on the slide.
 const POINTER_W = 72
 const POINTER_H = 26
+// Each layer Glendy draws: the cursor moves to the layer's top left, then drags its box out, then the layer shows.
+const MOVE_MS = 160
+const DRAG_MS = 240
+
+type Box = { left: number; top: number; width: number; height: number }
+// A draft's layers are html; a text layer's height follows its text, so its box here is a line.
+const boxOf = (l: Layer, width: number, height: number): Box => ({ left: l.x * width, top: l.y * height, width: l.w * width, height: l.type === 'text' ? 0 : l.h * width })
 
 /**
- * Glendy at work on a written slide: the selection and pointer move from layer to layer, back to front, the way a
- * designer builds a slide, and start over when the slide is written again. With reduced motion they rest on the top layer.
+ * Glendy's selection on `box` with its pointer at the box's bottom right, gliding there in `ms`. With no box, the
+ * pointer waits on the slot, its name saying what Glendy is doing. `layer` is the layer it is on, for verify.
  */
-function LayerCursor({ width, height }: { width: number; height: number }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const [at, setAt] = useState<{ box: CSSProperties; x: number; y: number } | null>(null)
-  useEffect(() => {
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    let i = -1
-    const hop = () => {
-      const layers = ref.current?.parentElement?.querySelectorAll<HTMLElement>('[data-layer-box]') ?? []
-      if (layers.length === 0) return
-      i = still ? layers.length - 1 : (i + 1) % layers.length
-      const { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: h } = layers[i]
-      setAt({
-        box: { left, top, width: w, height: h },
-        x: Math.max(0, Math.min(left + w, width - POINTER_W)),
-        y: Math.max(0, Math.min(top + h, height - POINTER_H)),
-      })
-    }
-    hop()
-    if (still) return
-    const timer = setInterval(hop, 1100)
-    return () => clearInterval(timer)
-  }, [width, height])
-  const move = 'motion-safe:transition-all motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
+function Cursor({ box, size, label, ms, layer }: { box: Box | null; size: { width: number; height: number }; label?: string; ms: number; layer?: number }) {
+  const glide = 'motion-safe:transition-[left,top,width,height] motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
+  const at = box ?? { left: size.width * 0.2, top: size.height * 0.4, width: 0, height: 0 }
+  const tip = { left: clamp(at.left + at.width, 0, size.width - POINTER_W), top: clamp(at.top + at.height, 0, size.height - POINTER_H) }
   return (
-    <span ref={ref} aria-hidden className="pointer-events-none absolute inset-0">
-      {at && (
-        <>
-          <Selection className={move} style={at.box} />
-          <Pointer className={move} style={{ left: at.x, top: at.y }} />
-        </>
-      )}
+    <span aria-hidden data-cursor={label ?? 'drawing'} data-cursor-layer={layer} className="pointer-events-none absolute inset-0">
+      {box && <Selection className={glide} style={{ ...box, transitionDuration: `${ms}ms` }} />}
+      <Pointer label={label} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
     </span>
   )
 }
 
-/** Glendy dragging out the first box of a slide it has not written yet. */
-function DragCursor() {
-  return (
-    <span aria-hidden className="pointer-events-none absolute top-[10%] left-[8%] h-[40%] w-1/2 motion-safe:animate-drag">
-      <Selection className="inset-0" />
-      <Pointer className="top-full left-full" />
-    </span>
-  )
-}
+/** What Glendy does on a slide: builds it, checks a render of it, or nothing. */
+type Work = 'build' | 'check' | null
 
-/** A written slide, drawn by the one renderer, its layers dropping in one after another each time it is rewritten. */
-function WrittenSlot({ slide, index, aspect, working }: { slide: Slide; index: number; aspect: Aspect; working: boolean }) {
+/**
+ * A slide in its slot, drawn by the one renderer. While Glendy builds it, each layer of `preview` (the slide the model
+ * is writing) shows only once Glendy's cursor has dragged its box out, one after another however many arrive at once,
+ * over the version it replaces faded underneath (`under`); the cursor then stays on the newest layer, or waits on the
+ * slot before the first. Checking a render, the slide is selected whole and scanned once. With reduced motion every
+ * layer shows as it arrives, with the cursor on the newest.
+ */
+function SlideSlot({ slide, under, preview, work, index, aspect }: { slide: Slide; under: Slide | null; preview: boolean; work: Work; index: number; aspect: Aspect }) {
   const { conversionId } = useSource()
   const [ref, { width }] = useSize<HTMLDivElement>()
   const height = width / ASPECT_RATIO[aspect]
+  const still = useReducedMotion()
+  const total = slide.layers.length
+  // A slide first seen as a preview is drawn from its first layer; one first seen saved shows whole.
+  const [drawn, setDrawn] = useState({ id: slide.id, count: preview ? 0 : total, dragging: false })
+  if (drawn.id !== slide.id) setDrawn({ id: slide.id, count: preview ? 0 : total, dragging: false })
+  const drawing = work === 'build' && !still && drawn.id === slide.id && drawn.count < total
+  const shown = drawing ? drawn.count : total
+  useEffect(() => {
+    if (!drawing) return
+    const next = setTimeout(() => setDrawn((d) => (d.dragging ? { ...d, count: d.count + 1, dragging: false } : { ...d, dragging: true })), drawn.dragging ? DRAG_MS : MOVE_MS)
+    return () => clearTimeout(next)
+  }, [drawing, drawn])
+
+  const photoSrc = (id: string) => photoUrl(conversionId, id)
+  const size = { width, height }
+  let cursor = null
+  if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} />
+  else if (work === 'build' && drawing) {
+    const box = boxOf(slide.layers[shown], width, height)
+    cursor = <Cursor box={drawn.dragging ? box : { ...box, width: 0, height: 0 }} size={size} ms={drawn.dragging ? DRAG_MS : MOVE_MS} layer={shown} />
+  } else if (work === 'build')
+    cursor = shown ? <Cursor box={boxOf(slide.layers[shown - 1], width, height)} size={size} ms={MOVE_MS} layer={shown - 1} /> : <Cursor box={null} size={size} label="thinking" ms={MOVE_MS} />
   return (
     <div
       ref={ref}
       aria-label={`Slide ${index + 1}`}
       role="img"
       style={{ aspectRatio: ASPECT_RATIO[aspect] }}
-      className="relative overflow-hidden rounded-xl shadow-soft motion-safe:[&_[data-layer-box]]:animate-drop-in [&_[data-layer-box]]:[animation-delay:calc(var(--i)*90ms)]"
+      className="relative overflow-hidden rounded-xl shadow-soft motion-safe:[&_[data-layer-box]]:animate-drop-in"
     >
-      {width > 0 && <CarouselSlide key={slide.id} slide={slide} aspect={aspect} width={width} photoSrc={(id) => photoUrl(conversionId, id)} />}
-      {working && width > 0 && <LayerCursor key={`cursor-${slide.id}`} width={width} height={height} />}
+      {width > 0 && (
+        <CarouselSlide
+          key={slide.id}
+          slide={shown === total ? slide : { ...slide, layers: slide.layers.slice(0, shown) }}
+          aspect={aspect}
+          width={width}
+          photoSrc={photoSrc}
+          under={
+            under && (
+              <div data-old-version className="absolute inset-0 opacity-30">
+                <CarouselSlide slide={under} aspect={aspect} width={width} photoSrc={photoSrc} />
+              </div>
+            )
+          }
+        />
+      )}
+      {work === 'check' && <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/40 motion-safe:animate-inspect" />}
+      {width > 0 && cursor}
     </div>
   )
 }
 
 function Slots({ progress }: { progress: CarouselProgress }) {
   const ideas = progress.plan?.slides ?? []
-  const count = Math.max(ideas.length, progress.slides.length)
+  const building = progress.building ?? []
+  const status = liveStatus(progress)
+  const count = Math.max(ideas.length, progress.slides.length, status.length)
   return (
     <ol className="mx-auto grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6">
       {Array.from({ length: count }, (_, i) => {
-        const slide = progress.slides[i]
-        const working = isActive(progress.slideStatus[i])
+        const preview = building.filter((b) => b.index === i).at(-1)?.slide
+        const written = progress.slides[i]
+        const slide = preview ?? written
+        const working = isActive(status[i])
+        const work: Work = working ? (status[i] === 'checking' ? 'check' : 'build') : null
         return (
           <li key={i} aria-current={working ? 'step' : undefined}>
             <p className={`mb-1.5 text-xs font-semibold tabular-nums ${working ? 'text-brand-700' : 'text-zinc-500'}`}>Slide {i + 1}</p>
             <div className={`rounded-xl ${working ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`}>
               {slide ? (
-                <WrittenSlot slide={slide} index={i} aspect={progress.aspect} working={working} />
+                <SlideSlot
+                  slide={slide}
+                  under={preview && written && written.id !== preview.id ? written : null}
+                  preview={Boolean(preview)}
+                  work={work}
+                  index={i}
+                  aspect={progress.aspect}
+                />
               ) : (
                 <div
                   style={{ aspectRatio: ASPECT_RATIO[progress.aspect] }}
-                  className={`relative flex items-end overflow-hidden rounded-xl p-3 text-xs ${working ? 'bg-zinc-100 text-zinc-700' : 'border-2 border-dashed border-zinc-200 text-zinc-500'}`}
+                  className="relative flex items-end overflow-hidden rounded-xl border-2 border-dashed border-zinc-200 p-3 text-xs text-zinc-500"
                 >
-                  {working && <DragCursor />}
                   <span className="relative line-clamp-4">{ideas[i]?.idea}</span>
                 </div>
               )}
@@ -186,10 +252,11 @@ function Reading({ progress, post, prep }: { progress: CarouselProgress | null; 
   )
 }
 
-/** The layers of the slide Glendy wrote or rendered last, by name, back to front as it wrote them. */
+/** The layers of the slide Glendy is writing, as they arrive, or else of the slide it wrote or rendered last, back to front. */
 function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
-  const at = progress?.latest ?? null
-  const slide = at === null ? null : progress?.slides[at]
+  const writing = progress?.building?.at(-1)
+  const at = writing ? writing.index : (progress?.latest ?? null)
+  const slide = writing ? writing.slide : at === null ? null : progress?.slides[at]
   return (
     <section aria-labelledby="feed-heading">
       <h2 id="feed-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
@@ -199,8 +266,8 @@ function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
         <>
           <p className="mt-3 text-sm font-semibold">Slide {at + 1}</p>
           <ol key={slide.id} className="mt-2 space-y-1">
-            {slide.layers.map((l, i) => (
-              <li key={l.id} style={{ animationDelay: `${i * 90}ms` }} className="rounded-xl bg-zinc-50 px-3 py-2 text-sm motion-safe:animate-drop-in">
+            {slide.layers.map((l) => (
+              <li key={l.id} className="rounded-xl bg-zinc-50 px-3 py-2 text-sm motion-safe:animate-drop-in">
                 {l.type === 'html' ? (l.role === 'person' ? `${l.name} · a spot for your photo` : l.name) : l.type === 'text' ? `Text · ${l.text}` : 'Shape'}
               </li>
             ))}
@@ -218,8 +285,8 @@ export function Pending({ carousel, messages, post, videoLine, conversion }: Pen
   const failed = videoFailed || carousel.status === 'failed'
   const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
   const { navShown } = useNavSlot()
-  const { progress } = carousel
-  const conversation = <Conversation messages={messages} videoLine={videoLine} working={!failed} slideStatus={progress?.slideStatus} />
+  const progress = useLiveProgress(carousel)
+  const conversation = <Conversation messages={messages} videoLine={videoLine} working={!failed} slideStatus={progress ? liveStatus(progress) : undefined} />
   return (
     <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : conversation}>
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>

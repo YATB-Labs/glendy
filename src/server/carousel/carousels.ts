@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, MAX_REQUEST_CHARS, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
+import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, Slide, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -656,19 +656,20 @@ export async function saveProgress(carouselId: string, attempt: number, progress
 }
 
 /**
- * Sets single entries of this attempt's progress (slides and statuses by index, and `latest`) in one statement and
+ * Sets single entries of this attempt's progress (slides and statuses by index, `latest` and `building`) in one statement and
  * leaves the rest as it stands, so writers of different slides never undo each other. An index must already exist:
  * the outline gives every planned slide its place.
  */
 export async function patchProgress(
   carouselId: string,
   attempt: number,
-  patch: { slides?: Record<number, Slide | null>; slideStatus?: Record<number, SlideStatus>; latest?: number | null },
+  patch: { slides?: Record<number, Slide | null>; slideStatus?: Record<number, SlideStatus>; latest?: number | null; building?: BuildingSlide[] },
 ) {
   const entries = [
     ...Object.entries(patch.slides ?? {}).map(([i, value]) => [`$.slides[${Number(i)}]`, value] as const),
     ...Object.entries(patch.slideStatus ?? {}).map(([i, value]) => [`$.slideStatus[${Number(i)}]`, value] as const),
     ...(patch.latest === undefined ? [] : [['$.latest', patch.latest] as const]),
+    ...(patch.building === undefined ? [] : [['$.building', patch.building] as const]),
   ]
   if (entries.length === 0) return
   const pairs = sql.join(entries.map(([path, value]) => sql`${path}, json(${JSON.stringify(value)})`), sql`, `)

@@ -1,6 +1,6 @@
 // Model calls for video to carousel, through Cloudflare AI Gateway (docs/design/carousel-editor.md, "How the draft is
 // written" and "The slide panel: Remove captions"). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
-import { chat, maxIterations, type ModelMessage, type TokenUsage, type Tool } from '@tanstack/ai'
+import { chat, maxIterations, type ModelMessage, type StreamChunk, type TokenUsage, type Tool } from '@tanstack/ai'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import type { TranscriptSegment } from '#/server/db/schema'
@@ -92,10 +92,10 @@ export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string
 
 /**
  * One turn of the draft model: its whole answer to `request`, streamed so a long answer keeps the connection busy
- * through the gateway. No tool has `execute` and the loop stops after one model call, so the Workflow runs the tool
- * calls itself. Any failure is final or transient as `final` decides.
+ * through the gateway, with each chunk handed to `watch` as it arrives. No tool has `execute` and the loop stops after
+ * one model call, so the Workflow runs the tool calls itself. Any failure is final or transient as `final` decides.
  */
-export async function askDraftModel(request: DraftRequest): Promise<DraftAnswer> {
+export async function askDraftModel(request: DraftRequest, watch?: (chunk: StreamChunk) => void): Promise<DraftAnswer> {
   let answer: DraftAnswer | undefined
   try {
     await chat({
@@ -105,6 +105,7 @@ export async function askDraftModel(request: DraftRequest): Promise<DraftAnswer>
       agentLoopStrategy: maxIterations(1),
       middleware: [
         {
+          onChunk: (_, chunk) => watch?.(chunk),
           onFinish: (ctx, info) => {
             // An answer's content is its text, never parts.
             const messages = ctx.messages.slice(ctx.messageCount).map((m) => ({ ...m, content: typeof m.content === 'string' ? m.content : null }))

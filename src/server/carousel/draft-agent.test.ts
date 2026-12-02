@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { carouselRequest } from '#/lib/carousel'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { carouselRequest, type BuildingSlide } from '#/lib/carousel'
 import type { StoredMessage, StoredModelMessage, ToolCall } from './conversations'
 import {
   checkCall,
@@ -10,10 +10,12 @@ import {
   MAX_RENDERS_PER_SLIDE,
   MAX_SHEETS,
   PERSON_SVG,
+  previewSlide,
   replay,
   SYSTEM_PROMPT,
   TOOLS,
   trimHistory,
+  watchSlides,
   type DraftState,
   type Usage,
 } from './draft-agent'
@@ -205,6 +207,97 @@ const history: StoredMessage[] = [
   { seq: 8, role: 'user', content: [text('e', 'Saved.'), text('g', 'Could not render.', true)] },
   answer(9, [toolCall('h', 'delete_slide', { index: 0 })], false),
 ]
+
+describe('previewSlide', () => {
+  const input = {
+    index: 1,
+    note: null,
+    layers: [
+      layer('Background', '<div style="width:100%;height:100%;background:#000"><img src="https://evil.co/x.png"></div>'),
+      { name: 'Broken', role: null, left: 0, top: 0, width: 'wide', height: 10, html: '<p>?</p>' },
+      layer('Headline', '<p style="color:#fff">Ship it</p>', { left: 72, top: 900, width: 936, height: 200 }),
+    ],
+  }
+  const json = JSON.stringify(input)
+  const names = (b: BuildingSlide | null) => b && `${b.index}: ${b.slide.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join(', ')}`
+
+  it("holds back the layer still streaming, and drops a layer that breaks the schema, until the input ends", () => {
+    expect(previewSlide('toolu_01AbCdEfGh', json.slice(0, json.indexOf('Ship')), false, '4:5')).toMatchObject({ index: 1, slide: { layers: [{ name: 'Background' }] } })
+    expect(names(previewSlide('toolu_01AbCdEfGh', json.slice(0, json.indexOf('"layers"')), false, '4:5'))).toBe('1: ')
+    expect(names(previewSlide('toolu_01AbCdEfGh', json, true, '4:5'))).toBe('1: Background, Headline')
+    expect(previewSlide('toolu_01AbCdEfGh', '{"ind', false, '4:5')).toBeNull()
+    expect(previewSlide('toolu_01AbCdEfGh', JSON.stringify({ ...input, index: MAX_DRAFT_SLIDES }), true, '4:5')).toBeNull()
+  })
+
+  it('builds the slide the write saves: markup sanitized, the same ids', () => {
+    const valid = { ...input, layers: [input.layers[0], input.layers[2]] }
+    const done = check(planned(), { id: 'toolu_01AbCdEfGh', name: 'write_slide', input: valid })
+    if (done.kind !== 'edit') throw new Error(done.kind)
+    const preview = previewSlide('toolu_01AbCdEfGh', JSON.stringify(valid), true, '4:5')
+    expect(preview?.slide).toEqual(done.state.slides[1])
+    expect(preview?.slide.layers[0]).toMatchObject({ html: '<div style="width:100%;height:100%;background:#000"></div>' })
+  })
+})
+
+describe('watchSlides', () => {
+  afterEach(() => vi.useRealTimers())
+  const slide = (index: number, count: number) => JSON.stringify({ index, note: null, layers: Array.from({ length: count }, (_, i) => layer(`L${i}`, '<p>x</p>')) })
+  const shape = (building: BuildingSlide[]) => building.map((b) => `${b.index}:${b.slide.layers.length}`).join(' ')
+  const start = (id: string, name = 'write_slide') => ({ type: 'TOOL_CALL_START', toolCallId: id, toolCallName: name }) as never
+  const args = (id: string, delta: string) => ({ type: 'TOOL_CALL_ARGS', toolCallId: id, delta }) as never
+  const end = (id: string) => ({ type: 'TOOL_CALL_END', toolCallId: id }) as never
+
+  it('saves when a slide starts or gains a layer, at most every 300 ms while it streams, and at once when its call ends', async () => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    const saves: string[] = []
+    const watch = watchSlides('4:5', async (building) => void saves.push(shape(building)))
+    const full = slide(0, 3)
+    const cut = full.indexOf('"L2"')
+    watch.onChunk(start('a'))
+    watch.onChunk(start('other', 'render_slide'))
+    watch.onChunk(args('other', '{"index":0'))
+    watch.onChunk(args('a', full.slice(0, 20)))
+    await watch.done()
+    // Two complete layers, but within 300 ms of the last save.
+    watch.onChunk(args('a', full.slice(20, cut)))
+    await watch.done()
+    vi.advanceTimersByTime(300)
+    watch.onChunk(args('a', full.slice(cut, cut + 5)))
+    await watch.done()
+    // 300 ms on, but no new layer.
+    vi.advanceTimersByTime(300)
+    watch.onChunk(args('a', full.slice(cut + 5, -2)))
+    await watch.done()
+    watch.onChunk(end('a'))
+    await watch.done()
+    watch.onChunk(start('b'))
+    watch.onChunk(args('b', slide(1, 1)))
+    watch.onChunk(end('b'))
+    await watch.done()
+    expect(saves).toEqual(['0:0', '0:2', '0:3', '0:3 1:1'])
+    expect(shape(watch.saved)).toBe('0:3 1:1')
+  })
+
+  it('saves one at a time, and a save that waits is skipped for a newer one', async () => {
+    const saves: string[] = []
+    let release = () => {}
+    const watch = watchSlides('4:5', (building) => {
+      saves.push(shape(building))
+      return new Promise((resolve) => (release = resolve))
+    })
+    for (const [id, index] of [['a', 0], ['b', 1], ['c', 2]] as const) {
+      watch.onChunk(start(id))
+      watch.onChunk(args(id, slide(index, 1)))
+      watch.onChunk(end(id))
+    }
+    expect(saves).toEqual(['0:0'])
+    release()
+    await vi.waitFor(() => expect(saves).toHaveLength(2))
+    release()
+    await watch.done()
+    expect(saves).toEqual(['0:0', '0:1 1:1 2:1'])
+  })
+})
 
 describe('replay', () => {
   it('rebuilds the draft from the calls the history answered, and counts the renders and frames that worked', () => {

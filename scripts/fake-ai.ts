@@ -9,8 +9,9 @@
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
 // POST /__fake/edit-delay?ms=N holds each image edit N ms so the slide panel's working state can be seen and cancelled,
-// and POST /__fake/slide-delay?ms=N holds each turn that writes a slide N ms so the draft's loading screen can be seen
-// mid-build. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
+// and POST /__fake/slide-delay?ms=N spreads the write_slide inputs of each turn over N ms, so the draft's loading screen
+// shows layers arriving as the model writes them. A write_slide input always streams in small pieces, as the API sends
+// it. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -270,30 +271,34 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           cacheRead,
           maxTokens: body.max_tokens,
         })
-        if (calls.some((c) => c.name === 'write_slide')) await new Promise((resolve) => setTimeout(resolve, slideDelayMs))
         const id = `msg_fake_${requests.length}`
         const stop = stopNext ?? 'tool_use'
         stopNext = null
         const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
-        const blocks = [
-          ...(say ? [event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }), event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: say } }), event('content_block_stop', { index: 0 })] : []),
-          ...calls.flatMap((call, i) => {
+        const deltas = (call: Call) => (call.name === 'write_slide' ? (JSON.stringify(call.input).match(/[\s\S]{1,48}/g) ?? []) : [JSON.stringify(call.input)])
+        const wait = slideDelayMs / Math.max(1, calls.filter((c) => c.name === 'write_slide').reduce((n, c) => n + deltas(c).length, 0))
+        // Each event with how long to wait before sending it.
+        const blocks: [string, number][] = [
+          ...(say
+            ? ([event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }), event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: say } }), event('content_block_stop', { index: 0 })].map((e) => [e, 0]) as [string, number][])
+            : []),
+          ...calls.flatMap((call, i): [string, number][] => {
             const index = i + (say ? 1 : 0)
             return [
-              event('content_block_start', { index, content_block: { type: 'tool_use', id: `toolu_fake${requests.length}x${i}`, name: call.name, input: {} } }),
-              event('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(call.input) } }),
-              event('content_block_stop', { index }),
+              [event('content_block_start', { index, content_block: { type: 'tool_use', id: `toolu_fake${requests.length}x${i}`, name: call.name, input: {} } }), 0],
+              ...deltas(call).map((partial_json): [string, number] => [event('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json } }), call.name === 'write_slide' ? wait : 0]),
+              [event('content_block_stop', { index }), 0],
             ]
           }),
         ]
         const usage = { input_tokens: sizes.at(-1)! - cacheRead, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 1 }
         res.writeHead(200, { 'content-type': 'text/event-stream' })
-        return void res.end(
-          event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage } }) +
-            blocks.join('') +
-            event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } }) +
-            event('message_stop', {}),
-        )
+        res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage } }))
+        for (const [text, ms] of blocks) {
+          if (ms) await new Promise((resolve) => setTimeout(resolve, ms))
+          res.write(text)
+        }
+        return void res.end(event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } }) + event('message_stop', {}))
       }
       if (req.method === 'POST' && url.pathname === '/ai/run') {
         const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[] } }

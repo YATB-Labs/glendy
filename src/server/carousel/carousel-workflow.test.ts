@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
+import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ConversationPart } from '#/lib/carousel'
+import type { CarouselProgress, ConversationPart } from '#/lib/carousel'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -21,19 +22,34 @@ const fake = vi.hoisted(() => ({
   cuts: [] as number[][],
   failCut: false,
   failAt: null as number | null,
+  // Set to stream each write_slide input in two pieces, the last layer cut in half, calling it after each piece.
+  onStream: null as ((at: string) => Promise<void>) | null,
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is faked in media.ts')) }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   return {
     ...ai,
-    askDraftModel: async (request: DraftRequest): Promise<DraftAnswer> => {
+    askDraftModel: async (request: DraftRequest, watch?: (chunk: StreamChunk) => void): Promise<DraftAnswer> => {
       fake.requests.push(request)
       const turn = request.messages.filter((m) => m.role === 'assistant').length + 1
       if (turn === fake.failAt) throw new ai.AiFailure('script_failed', 'the model answered with a 400')
       const { say, calls = [], finish = calls.length ? 'tool_calls' : 'stop' } = fake.script(turn)
       if (finish === 'length') return { messages: [], finishReason: 'length' }
       const toolCalls = calls.map((c, i) => ({ id: `toolu_${turn}x${i}abcdef`, type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.input) } }))
+      for (const { id, function: call } of toolCalls) {
+        if (!fake.onStream || !watch || call.name !== 'write_slide') continue
+        const cut = call.arguments.lastIndexOf('{"name"') + 12
+        const index = (JSON.parse(call.arguments) as { index: number }).index
+        // Past the preview's 300 ms throttle.
+        vi.setSystemTime(Date.now() + 1000)
+        watch({ type: 'TOOL_CALL_START', toolCallId: id, toolCallName: call.name } as StreamChunk)
+        watch({ type: 'TOOL_CALL_ARGS', toolCallId: id, delta: call.arguments.slice(0, cut) } as StreamChunk)
+        await fake.onStream(`${index} streaming`)
+        watch({ type: 'TOOL_CALL_ARGS', toolCallId: id, delta: call.arguments.slice(cut) } as StreamChunk)
+        watch({ type: 'TOOL_CALL_END', toolCallId: id } as StreamChunk)
+        await fake.onStream(`${index} written`)
+      }
       return { messages: [{ role: 'assistant', content: say ?? null, ...(toolCalls.length && { toolCalls }) }], finishReason: finish }
     },
   }
@@ -157,7 +173,8 @@ const story: Script = (turn) =>
   ][turn - 1] ?? {}
 
 beforeEach(() => {
-  Object.assign(fake, { script: story, requests: [], renders: [], cuts: [], failCut: false, failAt: null })
+  Object.assign(fake, { script: story, requests: [], renders: [], cuts: [], failCut: false, failAt: null, onStream: null })
+  vi.useRealTimers()
   runs.length = 0
   terminated.length = 0
   bucket.clear()
@@ -263,6 +280,69 @@ describe('the CAROUSEL Workflow', () => {
       { latest: 1, slideStatus: ['done', 'checking'] },
     ])
     expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE seq = 4`))).not.toContain('not written yet')
+  })
+
+  describe('while an answer streams', () => {
+    const twoSlides: Script = (turn) =>
+      [
+        { calls: [{ name: 'set_outline', input: outline }] },
+        { calls: [{ name: 'write_slide', input: hook }, { name: 'write_slide', input: end }, { name: 'render_slide', input: { index: 0 } }] },
+        { calls: [{ name: 'finish', input: { summary: 'Two slides.' } }] },
+      ][turn - 1] ?? {}
+    const progressNow = () => JSON.parse(String(rows(`SELECT progress FROM carousel`)[0].progress)) as CarouselProgress
+    const building = (p: CarouselProgress) => (p.building ?? []).map((b) => `${b.index}:${b.slide.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join(',')}`).join(' ')
+    /** Lets the preview's save land, then notes what the progress shows. */
+    const watching = (seen: string[], then?: (at: string) => void) => async (at: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      const p = progressNow()
+      seen.push(`${at}: ${building(p)} | ${p.slides.map((s) => s?.layers.length ?? '-').join(',')}`)
+      then?.(at)
+    }
+
+    it("shows each slide's complete layers in progress.building as they arrive, and the write that saves a slide replaces its preview", async () => {
+      fake.script = twoSlides
+      const seen: string[] = []
+      let previewIds: string[] = []
+      fake.onStream = watching(seen, (at) => at === '1 written' && (previewIds = (progressNow().building ?? []).map((b) => b.slide.id)))
+      const id = await generated()
+      expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+      expect(seen).toEqual([
+        '0 streaming: 0:Background | -,-',
+        '0 written: 0:Background,Person | -,-',
+        '1 streaming: 0:Background,Person 1: | -,-',
+        '1 written: 0:Background,Person 1:Headline | -,-',
+      ])
+      // Both writes ran before the render, each taking its own slide out of the preview.
+      const atRender = fake.renders[0].progress as CarouselProgress
+      expect(building(atRender)).toBe('')
+      // The preview is the slide the write saved, ids included, so it turns into it in place.
+      expect(atRender.slides.map((s) => s?.id)).toEqual(previewIds)
+    })
+
+    it('clears a preview whose call fails', async () => {
+      let afterFailure = ''
+      fake.script = (turn) => {
+        if (turn === 3) afterFailure = `${building(progressNow())} | ${progressNow().slides.map((s) => s?.layers.length ?? '-').join(',')}`
+        return turn === 2 ? { calls: [{ name: 'write_slide', input: { ...hook, layers: [...hook.layers, { name: 'Bad', left: 0 }] } }] } : twoSlides(turn)
+      }
+      const seen: string[] = []
+      fake.onStream = watching(seen)
+      const id = await generated()
+      await runWorkflow(id)
+      expect(seen.at(-1)).toBe('0 written: 0:Background,Person | -,-')
+      expect(afterFailure).toBe(' | -,-')
+    })
+
+    it('writes no preview for a stale attempt', async () => {
+      const id = await generated()
+      const seen: string[] = []
+      fake.script = twoSlides
+      fake.onStream = watching(seen, (at) => at === '0 streaming' && void rows(`UPDATE carousel SET attempt = 2 WHERE id = '${id}'`))
+      await runWorkflow(id)
+      // The progress stays as it was when the attempt moved on.
+      expect(new Set(seen.map((s) => s.split(': ')[1]))).toEqual(new Set(['0:Background | -,-']))
+      expect(seen).toHaveLength(4)
+    })
   })
 
   it('renders a slide of the progress, or all of them tiled, only for its own signed slide or sheet and attempt, while the draft is being written', async () => {

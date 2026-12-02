@@ -1,11 +1,12 @@
 // The carousel editor journey for verify:flow (docs/design/carousel-editor.md, "The editor"), run on the draft the
 // flow's conversion just wrote. Every edit is checked twice: on the page, and as a carousel_revision row and the
 // document in D1.
+import { mkdirSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
-import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shots, until } from './verify-harness.ts'
+import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
 
 export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
@@ -242,27 +243,57 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     '1 1 0',
   )
   await shots(page, 'editor-failed')
-  // Each turn that writes a slide takes 5 s, so the loading screen can be seen mid-build: after the turn that fixed
-  // slide 1 and designed slide 2, while the next one designs slide 3.
-  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=5000`, { method: 'POST' })
+  // Each turn's write_slide inputs stream over 6 s, so the loading screen shows the slides built layer by layer: slide 1,
+  // then a fix of slide 1 and slide 2 in one turn, then slide 3.
+  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=6000`, { method: 'POST' })
   await page.getByRole('button', { name: 'Try again' }).click()
+  // With VERIFY_SHOTS, a frame every 300 ms while the slides are built, for a recording of it.
+  let filming = Boolean(process.env.VERIFY_SHOTS)
+  const film = (async () => {
+    if (filming) mkdirSync(`${process.env.VERIFY_SHOTS}/building`, { recursive: true })
+    try {
+      for (let n = 0; filming; n++) {
+        await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/building/${String(n).padStart(4, '0')}.png` })
+        await page.waitForTimeout(300)
+      }
+    } catch {
+      // The page closed: a check failed, and its error is the one to report.
+    }
+  })()
   const chip = page.locator('header [role=status]')
-  await chip.filter({ hasText: 'Designing slide 2' }).waitFor({ timeout: 60_000 })
   const panel = page.getByRole('complementary', { name: 'Glendy' })
   const slots = page.getByRole('region', { name: 'Slides' })
+  const slot = (n: number) => slots.getByRole('img', { name: `Slide ${n}` })
+  const feed = page.getByRole('complementary', { name: 'Layers' }).getByRole('listitem')
+  await chip.filter({ hasText: 'Designing slide 2' }).waitFor({ timeout: 60_000 })
+  await slot(2).locator('[data-layer-box]').first().waitFor()
+  const [drawn, cursorOn] = await slot(2).evaluate((el) => [el.querySelectorAll('[data-layer-box]').length, Number(el.querySelector('[data-cursor]')?.getAttribute('data-cursor-layer'))])
+  const listed = (await feed.allInnerTexts()).join('+')
   expectEqual(
-    "while it works, Glendy's panel shows the conversation live with slide 2's row under way, the slides fill in with slide 2 ringed, and its layers show",
+    "mid-build, slide 2 shows the layers written so far, fewer than its 3, with Glendy's cursor on the newest or drawing the next; the Layers panel lists what arrived; slide 1's fix shows over its old version",
+    [drawn < 3, cursorOn === drawn - 1 || cursorOn === drawn, listed.length > 0 && 'Background+Headline+Badge'.startsWith(listed), await slot(1).locator('[data-old-version]').count()].join(' '),
+    'true true true 1',
+  )
+  await shot(page, 'editor-building')
+  await slot(2).locator('[data-layer-box]').nth(2).waitFor()
+  ok("then the cursor draws slide 2's last layer")
+  await chip.filter({ hasText: 'Designing slide 3' }).waitFor({ timeout: 30_000 })
+  // The conversation comes with the whole editor, read every 2 s; the chip with the progress, read more often.
+  await panel.getByText('designed · checked · fixed: headline overflowed', { exact: true }).waitFor({ timeout: 5_000 })
+  expectEqual(
+    "once that turn is saved, Glendy's panel shows slide 1's fix, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits",
     [
-      (await panel.getByRole('list', { name: 'What Glendy did' }).locator('[aria-current=step]').allInnerTexts()).map((t) => t.split(' · ')[0].trim()).join('+'),
       await panel.getByText('designed · checked · fixed: headline overflowed', { exact: true }).count(),
-      await slots.getByRole('img', { name: 'Slide 1' }).locator('[data-layer-box]').count(),
-      await slots.locator('li[aria-current=step] > p:text-is("Slide 2")').count(),
-      await slots.getByRole('img', { name: 'Slide 3' }).count(),
-      (await page.getByRole('complementary', { name: 'Layers' }).getByRole('listitem').allInnerTexts()).join('+'),
+      await slot(1).locator('[data-layer-box]').count(),
+      await slot(1).locator('[data-old-version]').count(),
+      await slot(2).locator('[data-layer-box]').count(),
+      await slots.locator('li[aria-current=step] > p:text-is("Slide 3")').count(),
       await page.getByRole('button', { name: 'Export' }).isDisabled(),
     ].join(' | '),
-    'Slide 2 | 1 | 3 | 1 | 0 | Background+Headline+Badge | true',
+    '1 | 3 | 0 | 3 | 1 | true',
   )
+  filming = false
+  await film
   await shots(page, 'editor-generating')
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })
   await canvas.waitFor({ timeout: 90_000 })

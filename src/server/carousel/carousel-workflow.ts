@@ -4,7 +4,7 @@
 // its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
 // a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
-import { contactSheet, type CarouselError, type CarouselProgress } from '#/lib/carousel'
+import { contactSheet, type BuildingSlide, type CarouselError, type CarouselProgress } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
@@ -23,7 +23,7 @@ import {
   type StoredMessage,
   type StoredModelMessage,
 } from './conversations'
-import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, type DraftState } from './draft-agent'
+import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchSlides, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
@@ -63,15 +63,23 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   // A stale attempt never started its conversation over.
   if (history.length === 0) return { done: true }
   let answer = history.at(-1)
+  // The slides the progress shows Glendy writing in this answer, until each one's write replaces it.
+  let building: BuildingSlide[] = []
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
     const shown = await images(trimHistory(history))
     const context = contextParts(await draftInput(run.assetId, run.durationMs), aspect)
-    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)))
+    // A preview only: a failed save leaves the draft as it is.
+    const watch = watchSlides(aspect, (preview) =>
+      patchProgress(carouselId, attempt, { building: preview }).catch((error: unknown) => console.error('Draft preview save failed', { carouselId, error: String(error) })),
+    )
+    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), watch.onChunk).finally(watch.done)
+    building = watch.saved
     console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
     // A cut-off answer may hold a tool call with half its input, so none of it is kept or run.
     if (reply.finishReason === 'length') {
+      await patchProgress(carouselId, attempt, { building: [] })
       const cut = note('Your answer was cut off at the length limit, so none of it was kept. Write it again with less markup.')
       return { done: !(await appendDraftMessage(carouselId, attempt, { seq: history.length, role: 'user', content: [cut] })) }
     }
@@ -84,13 +92,17 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   const replayed = replay(history, aspect, run.durationMs)
   const { usage } = replayed
   let { state } = replayed
-  /** Moves the draft to `next` and mirrors it in the progress, with `latest` the slide it touched (undefined keeps it). */
+  /**
+   * Moves the draft to `next` and mirrors it in the progress, with `latest` the slide it touched (undefined keeps it). A
+   * slide it saves leaves `building` in the same write, so the preview turns into the slide without a gap.
+   */
   const progress = async (next: DraftState, latest?: number | null) => {
     const before = state
     state = next
+    building = building.filter((b) => !next.slides.some((s) => s?.id === b.slide.id))
     if (next.plan === before.plan && next.slides.length === before.slides.length)
-      await patchProgress(carouselId, attempt, { slides: changed(before.slides, next.slides), slideStatus: changed(before.slideStatus, next.slideStatus), latest })
-    else await saveProgress(carouselId, attempt, { phase: 'designing', aspect, facts, ...next, latest: latest ?? null })
+      await patchProgress(carouselId, attempt, { slides: changed(before.slides, next.slides), slideStatus: changed(before.slideStatus, next.slideStatus), latest, building })
+    else await saveProgress(carouselId, attempt, { phase: 'designing', aspect, facts, ...next, latest: latest ?? null, building })
   }
   const results: StoredModelMessage[] = []
   let done = false
@@ -165,6 +177,8 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
         break
     }
   }
+  // Whatever no write replaced, such as a call that failed or a preview a crashed run of this step left.
+  await patchProgress(carouselId, attempt, { building: [] })
   const left = MAX_TURNS - turn
   const wrapUp = !done && left <= WRAP_UP_TURNS ? [note(`${left} turns left. Finish the slides you have and call finish.`)] : []
   const appended = await appendDraftMessage(carouselId, attempt, { seq: answer.seq + 1, role: 'user', content: [...results, ...wrapUp] })

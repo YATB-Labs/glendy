@@ -37,12 +37,21 @@ export type DraftPlan = { title: string; look: DraftLook; slides: DraftOutlineSl
  */
 export type SlideStatus = 'queued' | 'designing' | 'checking' | 'done' | 'failed'
 export const isActive = (status: SlideStatus | undefined) => status === 'designing' || status === 'checking'
+/** The statuses once Glendy turns to slide `index` (or to none): the slide it left is done. */
+export const turnTo = (status: readonly SlideStatus[], index: number | null, to: SlideStatus) => status.map((s, i) => (i === index ? to : isActive(s) ? 'done' : s))
+
+/**
+ * A slide Glendy is writing in the answer that is streaming: the layers of its write_slide call that are complete so
+ * far, built as the call builds them, so its slide and layer ids are the ones the write saves.
+ */
+export type BuildingSlide = { index: number; slide: Slide }
 
 /**
  * How far a draft has come while it is generating (docs/design/carousel-editor.md, "How the draft is written"): what
- * Glendy read, the outline it wrote, each slide as it stands by index (null until written) with its status, and the
- * slide written or rendered last. Null before the first step and after. A slide and its status are written alone, so
- * writers of different slides never undo each other.
+ * Glendy read, the outline it wrote, each slide as it stands by index (null until written) with its status, the
+ * slide written or rendered last, and the slides the answer in flight is writing, the last one the slide Glendy is on.
+ * Null before the first step and after. A slide and its status are written alone, so writers of different slides never
+ * undo each other.
  */
 export type CarouselProgress = {
   phase: 'reading' | 'designing' | 'saving'
@@ -52,6 +61,15 @@ export type CarouselProgress = {
   slides: (Slide | null)[]
   slideStatus: SlideStatus[]
   latest: number | null
+  /** A preview, absent or empty between answers: each slide's write replaces its entry. */
+  building?: BuildingSlide[]
+}
+
+/** Each slide's status as the creator sees it: the slide Glendy is writing now is designing, and the one it left is done. */
+export function liveStatus({ slideStatus, building }: Pick<CarouselProgress, 'slideStatus' | 'building'>): SlideStatus[] {
+  const at = building?.at(-1)?.index
+  if (at === undefined) return slideStatus
+  return turnTo(Array.from({ length: Math.max(slideStatus.length, at + 1) }, (_, i) => slideStatus[i] ?? 'queued'), at, 'designing')
 }
 
 /** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */

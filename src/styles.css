@@ -57,13 +57,8 @@
     to { top: 100%; }
   }
 
-  /* Glendy's selection dragged out on a slide it has not written yet, over and over until it writes it. */
-  --animate-drag: drag 2.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  @keyframes drag {
-    0% { width: 0; height: 0; }
-    55%, 88% { width: 50%; height: 40%; opacity: 1; }
-    100% { width: 50%; height: 40%; opacity: 0; }
-  }
+  /* One pass of the scan line over a slide each time Glendy checks a render of it. */
+  --animate-inspect: scan 1.4s ease-in-out both;
 
   /* The first-export confetti: each piece flies to its own --to-x, --to-y and spin, then fades. */
   --animate-confetti: confetti 1.4s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;

@@ -1,9 +1,9 @@
 // Glendy's draft loop, the parts that need no I/O (docs/design/carousel-editor.md, "How the draft is written"): the
 // system prompt, the tools, what a tool call does to the draft, the draft rebuilt from the conversation, and the
 // conversation trimmed for the next request. The CAROUSEL Workflow (./carousel-workflow.ts) runs one turn per step.
-import type { ContentPart, JSONSchema, ModelMessage, TextPart, Tool } from '@tanstack/ai'
+import { parsePartialJSON, type ContentPart, type JSONSchema, type ModelMessage, type StreamChunk, type TextPart, type Tool } from '@tanstack/ai'
 import { z } from 'zod'
-import { DRAFT_TOOLS, isActive, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
+import { DRAFT_TOOLS, turnTo, type BuildingSlide, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
@@ -216,8 +216,6 @@ const moved = <T>(list: readonly T[], from: number, to: number) => {
 const without = <T>(list: readonly T[], at: number) => list.filter((_, i) => i !== at)
 const round = (n: number) => Math.round(n * 1e4) / 1e4
 const pad = <T>(list: readonly T[], length: number, fill: T) => [...list, ...Array<T>(Math.max(0, length - list.length)).fill(fill)]
-/** The statuses once Glendy turns to slide `index` (or to none): the slide it left is done. */
-const turnTo = (status: readonly SlideStatus[], index: number | null, to: SlideStatus) => status.map((s, i) => (i === index ? to : isActive(s) ? 'done' : s))
 const HEX = /^#[0-9a-f]{6}$/i
 // Ids from the tool call's id, so replaying a call rebuilds the same slide.
 const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
@@ -344,6 +342,76 @@ function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: As
     ]
   })
   return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
+}
+
+/**
+ * What a write_slide call's input builds so far, from its raw JSON as it streams: its index once known, and its layers
+ * that are complete and valid, built as the call builds them. A layer is complete once the next one starts or the input
+ * ends. Null before the index.
+ */
+export function previewSlide(callId: string, args: string, ended: boolean, aspect: Aspect): BuildingSlide | null {
+  const input = (parsePartialJSON(args) ?? {}) as { index?: unknown; layers?: unknown }
+  const { index } = input
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_DRAFT_SLIDES) return null
+  const layers = Array.isArray(input.layers) ? input.layers.slice(0, ended ? undefined : -1) : []
+  const valid = layers.flatMap((l) => {
+    const parsed = layerInput.safeParse(l)
+    return parsed.success ? [parsed.data] : []
+  })
+  return { index, slide: buildSlide(idFrom('sl', callId), valid, aspect, callId).slide }
+}
+
+/**
+ * Follows the write_slide calls of an answer as it streams, and hands `save` the slides they build so far each time
+ * one starts or gains a layer: at most once every `ms` while the input streams, at once when a call ends, and one save
+ * at a time with the newest waiting. `saved` is what the last save was given; `done` waits for the saves.
+ */
+export function watchSlides(aspect: Aspect, save: (building: BuildingSlide[]) => Promise<void>, ms = 300) {
+  const calls = new Map<string, { args: string; ended: boolean }>()
+  let saved: BuildingSlide[] = []
+  let shape = ''
+  let checkedAt = -Infinity
+  let next: BuildingSlide[] | null = null
+  let saving: Promise<void> | null = null
+  const check = (now: boolean) => {
+    if (!now && Date.now() - checkedAt < ms) return
+    checkedAt = Date.now()
+    const building = [...calls].flatMap(([id, c]) => previewSlide(id, c.args, c.ended, aspect) ?? [])
+    const at = building.map((b) => `${b.index}:${b.slide.layers.length}`).join()
+    if (at === shape) return
+    shape = at
+    next = building
+    saving ??= (async () => {
+      while (next) {
+        const building = next
+        next = null
+        await save(building)
+        saved = building
+      }
+      saving = null
+    })()
+  }
+  return {
+    onChunk(chunk: StreamChunk) {
+      if (chunk.type === 'TOOL_CALL_START' && chunk.toolCallName === 'write_slide') calls.set(chunk.toolCallId, { args: '', ended: false })
+      const call = 'toolCallId' in chunk && typeof chunk.toolCallId === 'string' ? calls.get(chunk.toolCallId) : undefined
+      if (!call) return
+      if (chunk.type === 'TOOL_CALL_ARGS') {
+        call.args += chunk.delta
+        check(false)
+      } else if (chunk.type === 'TOOL_CALL_END') {
+        // An adapter that sends no deltas sends the whole input here.
+        Object.assign(call, { ended: true, args: call.args || JSON.stringify(chunk.input ?? {}) })
+        check(true)
+      }
+    },
+    get saved() {
+      return saved
+    },
+    done: async () => {
+      while (saving) await saving
+    },
+  }
 }
 
 const counts = (html: string, pattern: RegExp) => {
