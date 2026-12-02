@@ -60,6 +60,16 @@ describe('askDraftModel', () => {
     expect(await recorded()).toEqual([expect.objectContaining({ provider: 'anthropic', model: DRAFT_MODEL, turn: 1, strict: true, called: ['set_outline'], cacheRead: 0 })])
   })
 
+  it('sends strict tools on every turn, the same as a body parsed whole', async () => {
+    const bodies = await bodiesOf(async () => {
+      await askDraftModel(request([opening]))
+      await askDraftModel(request([opening]))
+    })
+    expect(bodies).toHaveLength(2)
+    for (const body of bodies) expect(body.tools.every((t) => t.strict === true && 'additionalProperties' in t.input_schema)).toBe(true)
+    expect(bodies[1].tools).toEqual(bodies[0].tools)
+  })
+
   it('reads the cached prefix on the next turn: the context and the turn before it', async () => {
     const turn = (seq: number, answer: Awaited<ReturnType<typeof askDraftModel>>): StoredMessage[] => [
       { seq, role: 'assistant', content: answer.messages },

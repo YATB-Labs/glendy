@@ -325,7 +325,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 | --- | --- | --- | --- |
 | `generateCarousel` | `conversionId`, `aspect?`, `requestId?`, `message?` (the creator's words, at most 2,000 characters; default the conversion's message, else "Turn this video into an Instagram carousel."), or `carouselId` to retry a failed one | `CarouselView` (status `generating`) | `not_found`, `not_ready` |
 | `getCarousel` | `carouselId` | `CarouselView` with `doc` and `revision` | `not_found` |
-| `listCarousels` | `conversionId?`, `brandId?`, `before?`, `limit` | `CarouselView[]` without `doc`, newest first, and `next` | `not_found` |
+| `listCarousels` | `conversionId?`, `brandId?`, `before?`, `limit` | `CarouselView[]` without `doc` or `progress`, each with its cover slide and slide count, newest first, and `next` | `not_found` |
 | `applyCarouselOps` | `carouselId`, `batchId` (uuid), `baseRevision?`, `ops` (1 to 200) | `{ revision, doc }` | `not_found`, `not_draft`, `invalid_op { index, reason }` |
 | `undoCarousel` | `carouselId`, `revision?` | `{ revision, doc }` | `not_found`, `nothing_to_undo`, `conflict` |
 | `redoCarousel` | `carouselId` | `{ revision, doc }` | `not_found`, `nothing_to_redo`, `conflict` |

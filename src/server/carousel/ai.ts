@@ -61,12 +61,20 @@ async function gateway(provider: 'anthropic' | 'openai') {
 // The SDK's constructor requires a key; gateway() removes it from every request.
 const GATEWAY_KEY = 'held-by-ai-gateway'
 
+// Every turn sends the same tools, so after the first request their text is swapped for the strict text instead of
+// parsing and writing again a body that holds every image as base64. A body without that exact text is parsed.
+let toolsText: { sent: string; strict: string } | undefined
+
 // shortcut: @tanstack/ai-anthropic 1.2 sends neither a tool's `strict` nor its schema's top-level
 // `additionalProperties`, so they go back on here. Drop this once the adapter sends them.
 const strictTools: typeof fetch = (input, init) => {
   if (typeof init?.body !== 'string') return fetch(input, init)
+  const cached = toolsText
+  if (cached && init.body.includes(cached.sent)) return fetch(input, { ...init, body: init.body.replace(cached.sent, () => cached.strict) })
   const body = JSON.parse(init.body) as { tools?: { input_schema: object }[] }
+  const sent = body.tools && `"tools":${JSON.stringify(body.tools)}`
   for (const tool of body.tools ?? []) Object.assign(tool, { strict: true, input_schema: { ...tool.input_schema, additionalProperties: false } })
+  if (sent) toolsText = { sent, strict: `"tools":${JSON.stringify(body.tools)}` }
   return fetch(input, { ...init, body: JSON.stringify(body) })
 }
 

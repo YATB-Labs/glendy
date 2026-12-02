@@ -72,9 +72,12 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
     const seq = history.length
-    await setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply'))
-    const shown = await images(trimHistory(history))
-    const context = contextParts(await draftInput(run.assetId, run.durationMs), aspect)
+    const [, shown, input] = await Promise.all([
+      setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
+      images(trimHistory(history)),
+      draftInput(run.assetId, run.durationMs),
+    ])
+    const context = contextParts(input, aspect)
     const watch = watchAnswer(seq, aspect, {
       live: (live) => setLiveReply(carouselId, attempt, live).catch(shows('live reply')),
       building: (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')),

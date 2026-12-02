@@ -97,8 +97,10 @@ export const listCarouselsInput = z.object({
 export const CoverSlide = z.object({ aspect: Aspect, slide: Slide })
 /** The cover of the carousel document `doc` as JSON text, for CoverSlide to parse. */
 export const coverJson = (doc: SQLWrapper) => sql<string | null>`json_object('aspect', json_extract(${doc}, '$.aspect'), 'slide', json(json_extract(${doc}, '$.slides[0]')))`
-/** A carousel in a list: its first slide and how many it has, both null until its draft is written. */
-export type CarouselListItem = CarouselView & { cover: z.infer<typeof CoverSlide> | null; slideCount: number | null }
+/** A carousel in a list: its first slide and how many it has, both null until its draft is written. Lists leave out the progress. */
+export type CarouselListItem = Omit<CarouselView, 'progress'> & { cover: z.infer<typeof CoverSlide> | null; slideCount: number | null }
+
+const { progress: _progress, ...LIST_VIEW } = VIEW
 
 /** Carousels newest first, each with its cover slide instead of its document. */
 export async function listCarousels(
@@ -118,7 +120,7 @@ export async function listCarousels(
   if (!scope) return { ok: false, error: 'not_found' }
   const rows = await db
     .select({
-      ...VIEW,
+      ...LIST_VIEW,
       cover: sql<string | null>`case when ${carousel.doc} is null then null else ${coverJson(carousel.doc)} end`,
       slideCount: sql<number | null>`json_array_length(${carousel.doc}, '$.slides')`,
     })
