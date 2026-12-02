@@ -144,17 +144,17 @@ const plan: DraftPlan = {
     { idea: 'Two', layout: 'list', content: ['One', 'Two'], needsPerson: false },
   ],
 }
-const outlined = { phase: 'designing', aspect: '4:5', facts: { durationMs: 48000, words: 120 }, plan } as const
+const outlined = { aspect: '4:5', plan } as const
 
 describe('progress', () => {
   it('shows how far a draft has come, for this attempt only, and clears when the draft saves', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
     const progress = () => getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
     const [first, second] = draft.slides
-    await saveProgress('c2', 2, { ...outlined, slides: [first, null], slideStatus: ['designing', 'queued'], latest: 0 })
-    await saveProgress('c2', 1, { ...outlined, slides: [first, second], slideStatus: ['done', 'designing'], latest: 1 })
+    await saveProgress('c2', 2, { ...outlined, slides: [first, null], slideStatus: ['designing', 'queued'] })
+    await saveProgress('c2', 1, { ...outlined, slides: [first, second], slideStatus: ['done', 'designing'] })
     await patchProgress('c2', 1, { slides: { 1: second } })
-    expect(await progress()).toMatchObject({ phase: 'designing', plan, slides: [first, null], slideStatus: ['designing', 'queued'], latest: 0 })
+    expect(await progress()).toMatchObject({ plan, slides: [first, null], slideStatus: ['designing', 'queued'] })
     expect(await writeDraft('c2', 2, { doc: draft, model: 'm' })).toBe(true)
     expect(await progress()).toBe(null)
   })
@@ -162,15 +162,13 @@ describe('progress', () => {
   it('writes one slide and its status alone, so two writers of different slides both keep their slide', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 1)`)
     const [first, second] = draft.slides
-    await saveProgress('c2', 1, { ...outlined, slides: [null, null, null], slideStatus: ['queued', 'queued', 'queued'], latest: null })
+    await saveProgress('c2', 1, { ...outlined, slides: [null, null, null], slideStatus: ['queued', 'queued', 'queued'] })
     await Promise.all([
-      patchProgress('c2', 1, { slides: { 0: first }, slideStatus: { 0: 'designing' }, latest: 0 }),
-      patchProgress('c2', 1, { slides: { 2: second }, slideStatus: { 2: 'checking' }, latest: 2 }),
+      patchProgress('c2', 1, { slides: { 0: first }, slideStatus: { 0: 'designing' } }),
+      patchProgress('c2', 1, { slides: { 2: second }, slideStatus: { 2: 'checking' } }),
     ])
     const progress = await getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
     expect(progress).toMatchObject({ plan, slides: [first, null, second], slideStatus: ['designing', 'queued', 'checking'] })
-    // `latest` is whichever writer came last.
-    expect([0, 2]).toContain(progress && progress.latest)
   })
 })
 

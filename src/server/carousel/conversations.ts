@@ -304,8 +304,8 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[], live
   const text = (t: string): ConversationPart[] => (t.trim() ? [{ type: 'text', text: t.trim() }] : [])
   const views: ConversationMessageView[] = []
   const show = (seq: number, role: ConversationMessageView['role'], createdAt: Date, parts: ConversationPart[]) => {
-    const now = live?.seq === seq ? { live: { thinking: live.thinking } } : {}
-    if (parts.length || now.live?.thinking) views.push({ seq, role, createdAt, parts, ...now })
+    const thinking = live?.seq === seq ? live.thinking : undefined
+    if (parts.length || thinking) views.push({ seq, role, createdAt, parts, ...(thinking !== undefined && { thinking }) })
   }
   for (const row of rows) {
     const parts = row.content.flatMap((m): ConversationPart[] => {

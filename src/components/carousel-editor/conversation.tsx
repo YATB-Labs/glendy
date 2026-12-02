@@ -77,8 +77,8 @@ function useFollow(following: boolean, content: unknown) {
 
 export function Conversation({ messages, videoLine, waiting }: ConversationProps) {
   const list = useFollow(waiting !== undefined, messages)
-  const live = messages.at(-1)?.live
-  const under = waiting === undefined ? null : live ? (live.thinking ? 'Thinking' : null) : waiting
+  const thinking = messages.at(-1)?.thinking
+  const under = waiting === undefined ? null : thinking === undefined ? waiting : thinking ? 'Thinking' : null
   return (
     <ol ref={list} aria-label={`Your conversation with ${siteConfig.name}`} aria-live="polite" className="space-y-3">
       {messages.map((message, i) =>

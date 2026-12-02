@@ -32,10 +32,9 @@ export type DraftPlan = { title: string; look: DraftLook; slides: DraftOutlineSl
 
 /**
  * Where a draft's slide is: `queued` until it is written, `designing` once written, `checking` once rendered, and
- * `done` once Glendy turns to another slide or the whole carousel, or saves the draft. `failed` when its design was
- * given up.
+ * `done` once Glendy turns to another slide or the whole carousel, or saves the draft.
  */
-export type SlideStatus = 'queued' | 'designing' | 'checking' | 'done' | 'failed'
+export type SlideStatus = 'queued' | 'designing' | 'checking' | 'done'
 export const isActive = (status: SlideStatus | undefined) => status === 'designing' || status === 'checking'
 /** The statuses once Glendy turns to slide `index` (or to none): the slide it left is done. */
 export const turnTo = (status: readonly SlideStatus[], index: number | null, to: SlideStatus) => status.map((s, i) => (i === index ? to : isActive(s) ? 'done' : s))
@@ -47,20 +46,16 @@ export const turnTo = (status: readonly SlideStatus[], index: number | null, to:
 export type BuildingSlide = { index: number; slide: Slide }
 
 /**
- * How far a draft has come while it is generating (docs/design/carousel-editor.md, "How the draft is written"): what
- * Glendy read, the outline it wrote, each slide as it stands by index (null until written) with its status, the
- * slide written or rendered last, and the slides the answer in flight is writing, the last one the slide Glendy is on.
- * Null before the first step and after. A slide and its status are written alone, so writers of different slides never
- * undo each other.
+ * How far a draft has come while it is generating (docs/design/carousel-editor.md, "How the draft is written"): the
+ * outline Glendy wrote (null while it still reads the video), each slide as it stands by index (null until written)
+ * with its status, and the slides the answer in flight is writing, the last one the slide Glendy is on. Null before
+ * the first step and after. A slide and its status are written alone, so writers of different slides never undo each other.
  */
 export type CarouselProgress = {
-  phase: 'reading' | 'designing' | 'saving'
   aspect: Aspect
-  facts: { durationMs: number; words: number } | null
   plan: DraftPlan | null
   slides: (Slide | null)[]
   slideStatus: SlideStatus[]
-  latest: number | null
   /** A preview, absent or empty between answers: each slide's write replaces its entry. */
   building?: BuildingSlide[]
 }
@@ -107,9 +102,9 @@ export type StepStatus = 'writing' | 'queued' | 'running' | 'done' | 'failed'
 export type ConversationPart = { type: 'text'; text: string } | { type: 'step'; id: string; tool: DraftTool; label: string; status: StepStatus; detail: string | null }
 /**
  * One message of a conversation as a client shows it. The reply Glendy is writing or running now is the last one and
- * has `live`, `thinking` while the model has said nothing since it started or last thought.
+ * has `thinking`, true while the model has said nothing since it started or last thought.
  */
-export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[]; live?: { thinking: boolean } }
+export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[]; thinking?: boolean }
 
 export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'
 

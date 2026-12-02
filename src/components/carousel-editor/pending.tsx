@@ -34,14 +34,11 @@ type PendingProps = {
 /** What Glendy is doing, in a few words, for the top bar. `prep` is the video's prep step while it gets ready. */
 function chipOf(progress: CarouselProgress | null, prep: string | null) {
   if (!progress && prep) return prep
-  if (!progress || progress.phase === 'reading') return 'Watching your video'
-  if (progress.phase === 'saving') return 'Saving your draft'
-  if (!progress.plan) return 'Writing the outline'
+  if (!progress?.plan) return 'Watching your video'
   const status = liveStatus(progress)
-  const active = status.flatMap((s, i) => (isActive(s) ? [i] : []))
-  if (active.length > 1) return `Designing ${active.length} slides`
-  if (active.length === 0) return 'Designing'
-  return `${status[active[0]] === 'checking' ? 'Checking' : 'Designing'} slide ${active[0] + 1}`
+  const at = status.findIndex(isActive)
+  if (at < 0) return 'Designing'
+  return `${status[at] === 'checking' ? 'Checking' : 'Designing'} slide ${at + 1}`
 }
 
 // Often enough for layers that arrive a second apart and for Glendy's reply as it writes it.
@@ -249,23 +246,23 @@ function Reading({ progress, post, prep }: { progress: CarouselProgress | null; 
         <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
       </div>
       <p className="text-sm text-zinc-600">
-        {progress?.facts ? 'Planning the story from what you said.' : !progress && prep ? `${prep}.` : 'Watching your video from start to finish.'}
+        {progress ? 'Planning the story from what you said.' : prep ? `${prep}.` : 'Watching your video from start to finish.'}
       </p>
     </div>
   )
 }
 
-/** The layers of the slide Glendy is writing, as they arrive, or else of the slide it wrote or rendered last, back to front. */
+/** The layers of the slide Glendy is writing, as they arrive, or else of the slide it is on, back to front. */
 function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
   const writing = progress?.building?.at(-1)
-  const at = writing ? writing.index : (progress?.latest ?? null)
-  const slide = writing ? writing.slide : at === null ? null : progress?.slides[at]
+  const at = writing ? writing.index : progress ? liveStatus(progress).findIndex(isActive) : -1
+  const slide = writing ? writing.slide : progress?.slides[at]
   return (
     <section aria-labelledby="feed-heading">
       <h2 id="feed-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
         Layers, as {siteConfig.name} adds them
       </h2>
-      {slide && at !== null ? (
+      {slide ? (
         <>
           <p className="mt-3 text-sm font-semibold">Slide {at + 1}</p>
           <ol key={slide.id} className="mt-2 space-y-1">
@@ -290,7 +287,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion }: Pen
   const { navShown } = useNavSlot()
   const live = useDraftLive(carousel, messages)
   const { progress } = live
-  const waiting = progress?.phase === 'saving' ? 'Saving your draft' : live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
+  const waiting = live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
   const conversation = <Conversation messages={live.messages} videoLine={videoLine} waiting={waiting} />
   return (
     <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : conversation}>

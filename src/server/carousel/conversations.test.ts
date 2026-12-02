@@ -254,7 +254,7 @@ describe("Glendy's live reply", () => {
       { type: 'TOOL_CALL_END', toolCallId: 'w' },
       { type: 'REASONING_START', messageId: 'r2' },
     ])
-    const shown = (live: LiveReply) => messageViews([], live).flatMap((v) => [...v.parts.map((p) => (p.type === 'text' ? p.text : `${p.label} [${p.status}]${p.detail ? ` ${p.detail}` : ''}`)), ...(v.live?.thinking ? ['thinking'] : [])])
+    const shown = (live: LiveReply) => messageViews([], live).flatMap((v) => [...v.parts.map((p) => (p.type === 'text' ? p.text : `${p.label} [${p.status}]${p.detail ? ` ${p.detail}` : ''}`)), ...(v.thinking ? ['thinking'] : [])])
     expect(saved.map(shown)).toEqual([
       ['thinking'],
       ['Fixing'],
@@ -276,7 +276,7 @@ describe("Glendy's live reply", () => {
   describe('saved on the conversation', () => {
     const liveNow = () => JSON.parse(String(rows(`SELECT live FROM carousel_conversation`)[0].live)) as LiveReply | null
     const lines = (messages: ConversationMessageView[]) =>
-      messages.flatMap((m) => [...m.parts.map((p) => `${m.seq} ${p.type === 'text' ? p.text : `${p.label} [${p.status}]`}`), ...(m.live?.thinking ? [`${m.seq} thinking`] : [])])
+      messages.flatMap((m) => [...m.parts.map((p) => `${m.seq} ${p.type === 'text' ? p.text : `${p.label} [${p.status}]`}`), ...(m.thinking ? [`${m.seq} thinking`] : [])])
     const read = async () => {
       const result = await getCarouselConversation(dana, { conversationId })
       if (!result.ok) throw new Error(result.error)

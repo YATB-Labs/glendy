@@ -5,7 +5,7 @@
 // a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
 import type { StreamChunk } from '@tanstack/ai'
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
-import { contactSheet, type BuildingSlide, type CarouselError, type CarouselProgress } from '#/lib/carousel'
+import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
@@ -34,7 +34,7 @@ import { framePhotos } from './photos'
 import { draftRenderUrl, draftSheetUrl } from './render'
 
 type Run = NonNullable<Awaited<ReturnType<typeof carouselForRun>>>
-type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect; facts: CarouselProgress['facts'] }
+type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect }
 
 /** A moment of the video, kept inside it and snapped to the start of a frame. */
 const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
@@ -62,7 +62,7 @@ const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEnt
  * from the conversation, and appends their results. Safe to rerun: the answer is reused, and the calls work the
  * same against the same draft. `done` when the loop should stop.
  */
-async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn: number): Promise<{ done: boolean }> {
+async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number): Promise<{ done: boolean }> {
   let history = await conversationMessages(draftConversationId(carouselId))
   // A stale attempt never started its conversation over.
   if (history.length === 0) return { done: true }
@@ -104,17 +104,14 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
   const replayed = replay(history, aspect, run.durationMs)
   const { usage } = replayed
   let { state } = replayed
-  /**
-   * Moves the draft to `next` and mirrors it in the progress, with `latest` the slide it touched (undefined keeps it). A
-   * slide it saves leaves `building` in the same write, so the preview turns into the slide without a gap.
-   */
-  const progress = async (next: DraftState, latest?: number | null) => {
+  /** Moves the draft to `next` and mirrors it in the progress. A slide it saves leaves `building` in the same write, so the preview turns into the slide without a gap. */
+  const progress = async (next: DraftState) => {
     const before = state
     state = next
     building = building.filter((b) => !next.slides.some((s) => s?.id === b.slide.id))
     if (next.plan === before.plan && next.slides.length === before.slides.length)
-      await patchProgress(carouselId, attempt, { slides: changed(before.slides, next.slides), slideStatus: changed(before.slideStatus, next.slideStatus), latest, building })
-    else await saveProgress(carouselId, attempt, { phase: 'designing', aspect, facts, ...next, latest: latest ?? null, building })
+      await patchProgress(carouselId, attempt, { slides: changed(before.slides, next.slides), slideStatus: changed(before.slideStatus, next.slideStatus), building })
+    else await saveProgress(carouselId, attempt, { aspect, ...next, building })
   }
   const results: StoredModelMessage[] = []
   // Each call's status for the panel until the results are saved: a retried step starts every call over.
@@ -153,11 +150,11 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
         break
       }
       case 'edit':
-        await progress(checked.state, checked.index)
+        await progress(checked.state)
         result(checked.text)
         break
       case 'render': {
-        await progress(checked.state, checked.index)
+        await progress(checked.state)
         const [width, height] = EXPORT_SIZE[aspect]
         try {
           const image = await shoot(await draftRenderUrl(carouselId, attempt, checked.index), { width, height })
@@ -206,7 +203,7 @@ async function takeTurn({ run, carouselId, attempt, aspect, facts }: Turn, turn:
 }
 
 /** Saves what the conversation built as the draft. False, and the carousel failed, when it built no slide. */
-async function saveDraft({ run, carouselId, attempt, aspect, facts }: Turn) {
+async function saveDraft({ run, carouselId, attempt, aspect }: Turn) {
   await setLiveReply(carouselId, attempt, null)
   const history = await conversationMessages(draftConversationId(carouselId))
   const { state } = replay(history, aspect, run.durationMs)
@@ -215,8 +212,6 @@ async function saveDraft({ run, carouselId, attempt, aspect, facts }: Turn) {
     await failCarousel(carouselId, attempt, 'script_failed', 'Glendy wrote no slides')
     return false
   }
-  const slideStatus = state.slides.map((s) => (s ? ('done' as const) : ('queued' as const)))
-  await saveProgress(carouselId, attempt, { phase: 'saving', aspect, facts, plan: state.plan, slides: state.slides, slideStatus, latest: null })
   await writeDraft(carouselId, attempt, { doc: { v: 1, title: state.plan?.title || 'Carousel', aspect, slides }, model: DRAFT_MODEL })
   return true
 }
@@ -230,16 +225,12 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       const run = await step.do('load', RETRY, () => carouselForRun(carouselId, attempt))
       if (!run) return { status: 'skipped' }
 
-      const facts = await step.do('reading', RETRY, async () => {
-        const { segments } = await draftInput(run.assetId, run.durationMs)
-        const words = segments.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0)
-        const read = { durationMs: run.durationMs, words }
+      await step.do('reading', RETRY, async () => {
         await startDraftConversation(carouselId, attempt)
-        await saveProgress(carouselId, attempt, { phase: 'reading', aspect, facts: read, plan: null, slides: [], slideStatus: [], latest: null })
-        return read
+        await saveProgress(carouselId, attempt, { aspect, plan: null, slides: [], slideStatus: [] })
       })
 
-      const turn: Turn = { run, carouselId, attempt, aspect, facts }
+      const turn: Turn = { run, carouselId, attempt, aspect }
       stage.error = 'script_failed'
       for (let n = 1; n <= MAX_TURNS; n++) {
         const taken = await step.do(`turn-${n}`, RETRY, () => outcome(() => takeTurn(turn, n), AiFailure))

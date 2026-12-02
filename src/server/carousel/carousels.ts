@@ -656,19 +656,18 @@ export async function saveProgress(carouselId: string, attempt: number, progress
 }
 
 /**
- * Sets single entries of this attempt's progress (slides and statuses by index, `latest` and `building`) in one statement and
+ * Sets single entries of this attempt's progress (slides and statuses by index, and `building`) in one statement and
  * leaves the rest as it stands, so writers of different slides never undo each other. An index must already exist:
  * the outline gives every planned slide its place.
  */
 export async function patchProgress(
   carouselId: string,
   attempt: number,
-  patch: { slides?: Record<number, Slide | null>; slideStatus?: Record<number, SlideStatus>; latest?: number | null; building?: BuildingSlide[] },
+  patch: { slides?: Record<number, Slide | null>; slideStatus?: Record<number, SlideStatus>; building?: BuildingSlide[] },
 ) {
   const entries = [
     ...Object.entries(patch.slides ?? {}).map(([i, value]) => [`$.slides[${Number(i)}]`, value] as const),
     ...Object.entries(patch.slideStatus ?? {}).map(([i, value]) => [`$.slideStatus[${Number(i)}]`, value] as const),
-    ...(patch.latest === undefined ? [] : [['$.latest', patch.latest] as const]),
     ...(patch.building === undefined ? [] : [['$.building', patch.building] as const]),
   ]
   if (entries.length === 0) return

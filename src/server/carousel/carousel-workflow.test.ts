@@ -231,10 +231,10 @@ describe('the CAROUSEL Workflow', () => {
 
     // The render loaded slide 0 from the progress through a signed URL, and its picture went to R2 under the carousel.
     const [render, sheet] = fake.renders
-    expect(render.progress).toMatchObject({ phase: 'designing', aspect: '4:5', latest: 0, plan: { title: 'Three things I learned' }, slides: [{ id: doc.slides[0].id }, null], slideStatus: ['checking', 'queued'] })
+    expect(render.progress).toMatchObject({ aspect: '4:5', plan: { title: 'Three things I learned' }, slides: [{ id: doc.slides[0].id }, null], slideStatus: ['checking', 'queued'] })
     expect([...new URL(render.url).searchParams.keys()].sort()).toEqual(['attempt', 'slide', 'token'])
     // render_carousel loaded every written slide through a sheet URL, once each was done.
-    expect(sheet.progress).toMatchObject({ latest: 1, slides: [{ id: doc.slides[0].id }, { id: doc.slides[1].id }], slideStatus: ['done', 'done'] })
+    expect(sheet.progress).toMatchObject({ slides: [{ id: doc.slides[0].id }, { id: doc.slides[1].id }], slideStatus: ['done', 'done'] })
     expect([...new URL(sheet.url).searchParams.keys()].sort()).toEqual(['attempt', 'sheet', 'token'])
     expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([`brands/b1/carousels/${id}/drafts/1/toolu_3x0abcdef.jpg`, `brands/b1/carousels/${id}/drafts/1/toolu_5x0abcdef.jpg`])
 
@@ -285,8 +285,8 @@ describe('the CAROUSEL Workflow', () => {
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'draft' })
     expect(fake.renders.map((r) => r.progress)).toMatchObject([
-      { latest: 0, slideStatus: ['checking', 'done'] },
-      { latest: 1, slideStatus: ['done', 'checking'] },
+      { slideStatus: ['checking', 'done'] },
+      { slideStatus: ['done', 'checking'] },
     ])
     expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE seq = 4`))).not.toContain('not written yet')
     // While each render runs, the live reply has the calls before it done, it running, and the rest waiting.

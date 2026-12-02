@@ -152,7 +152,7 @@ describe('checkCall', () => {
     expect(check(state, frame, { ...fresh(), frames: MAX_FRAME_VIEWS })).toMatchObject({ kind: 'error' })
     const finish = { id: 't', name: 'finish', input: { summary: 'Done.' } }
     expect(check(planned(), finish)).toMatchObject({ kind: 'error' })
-    expect(check(state, finish)).toEqual({ kind: 'finish', summary: 'Done.' })
+    expect(check(state, finish)).toEqual({ kind: 'finish' })
   })
 
   it('leaves reading styles to the Workflow, and needs a style id', () => {

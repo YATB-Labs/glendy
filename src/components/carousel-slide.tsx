@@ -162,9 +162,8 @@ export function CarouselSlide({ slide, aspect, width, photoSrc, onPhotoLoad, und
     <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
       {slide.photo && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={slide.photo.crop} width={width} height={height} onLoad={onPhotoLoad} />}
       {under}
-      {slide.layers.map((l, i) => (
-        // --i is the layer's place back to front, for an entrance staggered by layer.
-        <div key={l.id} data-layer-box style={{ ...layerBox(l, width, height), '--i': i } as CSSProperties}>
+      {slide.layers.map((l) => (
+        <div key={l.id} data-layer-box style={layerBox(l, width, height)}>
           <LayerContent layer={l} width={width} photoSrc={photoSrc} />
         </div>
       ))}

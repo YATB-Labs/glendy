@@ -200,11 +200,11 @@ export type Usage = { renders: Map<number, number>; frames: number; sheets: numb
 export type Checked =
   | { kind: 'styles' }
   | { kind: 'style'; styleId: string }
-  | { kind: 'edit'; state: DraftState; text: string; index: number | null }
+  | { kind: 'edit'; state: DraftState; text: string }
   | { kind: 'render'; state: DraftState; index: number }
   | { kind: 'sheet'; state: DraftState }
   | { kind: 'frame'; ms: number }
-  | { kind: 'finish'; summary: string }
+  | { kind: 'finish' }
   | { kind: 'error'; text: string }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -252,7 +252,7 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       // Every planned slide gets a place, so each can later be written alone.
       const count = Math.max(plan.slides.length, state.slides.length)
       const next = { plan, slides: pad(state.slides, count, null), slideStatus: pad(state.slideStatus, count, 'queued') }
-      return { kind: 'edit', state: next, text: `Saved the outline: ${plural(plan.slides.length, 'slide')}.`, index: null }
+      return { kind: 'edit', state: next, text: `Saved the outline: ${plural(plan.slides.length, 'slide')}.` }
     }
     case 'write_slide': {
       const { index, layers } = parsed.data as z.infer<typeof INPUTS.write_slide>
@@ -268,7 +268,7 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
         `Saved slide ${index}: ${plural(slide.layers.length, 'layer')}${people ? `, ${plural(people, 'person placeholder')}` : ''}.`,
         ...(dropped.length ? [`The sanitizer took out ${dropped.join(', ')}. Only the allowed tags, inline styles and no images.`] : []),
       ].join(' ')
-      return { kind: 'edit', state: { ...state, slides, slideStatus }, text, index }
+      return { kind: 'edit', state: { ...state, slides, slideStatus }, text }
     }
     case 'render_slide': {
       const { index } = parsed.data as z.infer<typeof INPUTS.render_slide>
@@ -291,7 +291,7 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       const { index } = parsed.data as z.infer<typeof INPUTS.delete_slide>
       if (index < 0 || index >= Math.max(state.slides.length, state.plan?.slides.length ?? 0)) return { kind: 'error', text: `There is no slide ${index}.` }
       const plan = state.plan && { ...state.plan, slides: without(state.plan.slides, index) }
-      return { kind: 'edit', state: { plan, slides: without(state.slides, index), slideStatus: without(state.slideStatus, index) }, text: `Deleted slide ${index}.`, index: null }
+      return { kind: 'edit', state: { plan, slides: without(state.slides, index), slideStatus: without(state.slideStatus, index) }, text: `Deleted slide ${index}.` }
     }
     case 'move_slide': {
       const { from, to } = parsed.data as z.infer<typeof INPUTS.move_slide>
@@ -299,13 +299,11 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       if (from < 0 || from >= count || to < 0 || to >= count) return { kind: 'error', text: `Slides are numbered 0 to ${count - 1}.` }
       const plan = state.plan && { ...state.plan, slides: moved(pad(state.plan.slides, count, { idea: '', layout: '', content: [], needsPerson: false }), from, to) }
       const next = { plan, slides: moved(pad(state.slides, count, null), from, to), slideStatus: moved(pad(state.slideStatus, count, 'queued'), from, to) }
-      return { kind: 'edit', state: next, text: `Moved slide ${from} to ${to}.`, index: to }
+      return { kind: 'edit', state: next, text: `Moved slide ${from} to ${to}.` }
     }
-    case 'finish': {
-      const { summary } = parsed.data as z.infer<typeof INPUTS.finish>
+    case 'finish':
       if (!state.slides.some(Boolean)) return { kind: 'error', text: 'Write at least one slide first.' }
-      return { kind: 'finish', summary: summary.slice(0, 1000) }
-    }
+      return { kind: 'finish' }
   }
 }
 
