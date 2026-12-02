@@ -322,7 +322,9 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
         return read
       })
 
-      const role: Role = { kind: 'lead', parallel: draftMode() === 'parallel' }
+      // In a step, so a replay after DRAFT_MODE changed keeps the mode the run started with.
+      const parallel = await step.do('mode', async () => draftMode() === 'parallel')
+      const role: Role = { kind: 'lead', parallel }
       const turn: Turn = { run, carouselId, attempt, aspect, facts, role, conversationId: draftConversationId(carouselId) }
       stage.error = 'script_failed'
       for (let n = 1; n <= roleConfig(role).maxTurns; n++) {

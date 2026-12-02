@@ -599,6 +599,33 @@ describe('a parallel draft', () => {
     expect(refusals).toContain('Slide 1 is not written yet.')
     expect(slides.size).toBe(0)
   })
+
+  it('keeps the mode a run started with when DRAFT_MODE changes before a replay', async () => {
+    // A step's value is saved: a replay returns it instead of running the step again.
+    const saved = new Map<string, unknown>()
+    const step = {
+      do: async (name: string, ...args: unknown[]) => {
+        if (!saved.has(name)) saved.set(name, await (args.at(-1) as () => Promise<unknown>)())
+        return saved.get(name)
+      },
+      sleep: async () => {},
+      waitForEvent: async () => {
+        throw new Error('timed out')
+      },
+    }
+    fake.script = (turn) => (turn === 1 ? { calls: [{ name: 'set_outline', input: outline }] } : {})
+    fake.failAt = 2
+    const id = await generated()
+    const run = () => new CarouselWorkflow({} as never, {} as never).run({ payload: { carouselId: id, attempt: 1 } } as never, step as never)
+    await run()
+    // A deploy that changed DRAFT_MODE, then a replay that runs turn 2 again.
+    Object.assign(env, { DRAFT_MODE: 'serial' })
+    fake.failAt = null
+    saved.delete('turn-2')
+    saved.delete('save')
+    await run()
+    expect(requests().map((r) => r.tools.some((t) => t.name === 'design_slides'))).toEqual([true, true, true])
+  })
 })
 
 describe('captureFrame', () => {
