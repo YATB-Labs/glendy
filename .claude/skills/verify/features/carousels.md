@@ -26,3 +26,14 @@ Before converting, the harness deletes the picked hub post's conversions and ass
 ## Real Apify (costs one actor run)
 
 `VERIFY_APIFY_URL=https://www.tiktok.com/@<handle>/video/<id> npm run verify:flow` converts that public TikTok video through real Apify instead of the fixture. `.dev.vars` keeps the fake TikTok and Meta values, plus `APIFY_API_ORIGIN=https://api.apify.com` and the real `APIFY_API_TOKEN` copied from `npm run env:pull` (never print it). The harness points the picked post at the URL, checks the downloaded video, transcript and sheets against the scraped length, and prints the run's `usageTotalUsd`; the Workflow logs it too (`Apify run finished`). Keep to one or two runs per change.
+
+## Live drafts (costs real model tokens)
+
+`scripts/live-draft.ts` compares serial and parallel drafting (`DRAFT_MODE`) on one real video, against the real AI Gateway. It needs a dev server on port 3000 whose output goes to a file, a user with a converted video and styles in that checkout's local D1, and the `DRAFT_MODE` you want to measure in `.dev.vars` (restart the server after changing it; a run keeps the mode it started with). Run it from the checkout that owns the D1:
+
+```sh
+npm run dev -- --strictPort > "$TMPDIR/dev.log" 2>&1 &
+node scripts/live-draft.ts "$TMPDIR/dev.log" "$TMPDIR/ab/parallel" <email> <post id> <style>,<style>
+```
+
+It logs in with the sign-in code the server logs, converts the post once per style through the Style picker (all at once, each recorded as a webm), screenshots the loading screen 90 s in and the editor at the end, exports each draft and unzips its JPEGs, then prints and writes `results.json`: status, seconds from Convert to draft, lead and designer turns, tokens, and the cost at Haiku 5.5's rates. A style title it can't find fails before anything is created, which makes a free check of the login and the picker. Each draft costs a few cents.
