@@ -41,48 +41,50 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     `select m.seq, m.role, m.content, c.title from carousel_message m join carousel_conversation c on c.id = m.conversation_id where c.carousel_id = '${carouselId}' and c.parent_id is null order by m.seq`,
   )
   expectEqual(
-    'the lead\'s run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then ten turns of answers and tool results',
+    'the lead\'s run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then seven turns of answers and tool results',
     `${messages[0]?.title} ${messages.map((m) => `${m.seq}${String(m.role)[0]}`).join(' ')}`,
-    `Convert to carousel ${Array.from({ length: 21 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
+    `Convert to carousel ${Array.from({ length: 15 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
   )
   const threads = d1Rows(
-    `select c.title, c.parent_id as parentId, c.slide_index as slideIndex, (select group_concat(s, ' ') from (select m.seq || substr(m.role, 1, 1) as s from carousel_message m where m.conversation_id = c.id order by m.seq)) as seqs from carousel_conversation c where c.carousel_id = '${carouselId}' and c.parent_id is not null order by c.created_at, c.id`,
+    `select c.id, c.title, c.parent_id as parentId, c.slide_index as slideIndex, (select group_concat(s, ' ') from (select m.seq || substr(m.role, 1, 1) as s from carousel_message m where m.conversation_id = c.id order by m.seq)) as seqs from carousel_conversation c where c.carousel_id = '${carouselId}' and c.parent_id is not null order by c.created_at, c.id`,
   )
   expectEqual(
-    'the lead handed slides 2 and 3 to slide designers and sent slide 3 back once: three threads under its conversation, each the handoff, then a write, a render and done',
+    "the lead handed every slide to slide designers and sent slide 3 back once: four threads under its conversation, each the handoff, then a write, a render and done, with slide 1's fix after its render",
     threads.map((t) => `${t.title}@${t.slideIndex}${t.parentId === `draft-${carouselId}` ? '' : ' (orphan)'}: ${t.seqs}`).join(' | '),
-    ['Slide 2@1', 'Slide 3@2', 'Slide 3, round 2@2'].map((t) => `${t}: 0u 1a 2u 3a 4u 5a 6u`).join(' | '),
+    [`Slide 1@0: 0u 1a 2u 3a 4u 5a 6u 7a 8u`, ...['Slide 2@1', 'Slide 3@2', 'Slide 3, round 2@2'].map((t) => `${t}: 0u 1a 2u 3a 4u 5a 6u`)].join(' | '),
   )
+  const slideOne = d1Rows(`select seq, content from carousel_message where conversation_id = '${threads[0]?.id}' order by seq`)
   expectEqual(
     'Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key',
     [String(messages[1]?.content).includes('"list_styles"'), String(messages[3]?.content).includes('"get_style"'), /<style_instructions>[\s\S]*"key":"brands\/[^"]+\/styles\//.test(String(messages[4]?.content))].join(' '),
     'true true true',
   )
   expectEqual(
-    'the sanitizer took the image, the class and the url() out of the first write of slide 1, and told the model',
-    String(messages[8]?.content).includes('The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style.'),
+    "the sanitizer took the image, the class and the url() out of slide 1's designer's first write, and told the model",
+    String(slideOne[2]?.content).includes('The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style.'),
     true,
   )
   const renders = r2Keys(`brands/${brandId}/carousels/${carouselId}/drafts/1/`).map((key) => ({ key, size: ((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(key))) }))
   const slideRenders = renders.filter((r) => r.size === '1080x1350')
   const sheet = renders.find((r) => r.size !== '1080x1350')
   expectEqual(
-    'render_slide drew slide 1 for the lead and each designer its slide, and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation',
-    `${slideRenders.length} ${sheet?.size} ${slideRenders.some((r) => String(messages[10]?.content).includes(r.key))} ${String(messages[16]?.content).includes(String(sheet?.key))}`,
+    'render_slide drew each designer its slide, and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation',
+    `${slideRenders.length} ${sheet?.size} ${slideRenders.some((r) => String(slideOne[4]?.content).includes(r.key))} ${String(messages[10]?.content).includes(String(sheet?.key))}`,
     '4 996x459 true true',
   )
   const requests = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : []))
-  const turns = requests.filter((r) => r.slide === null).slice(-10)
+  const turns = requests.filter((r) => r.slide === null).slice(-7)
   expectEqual(
-    "each lead turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
+    "each lead turn sends strict tools, turn 3 on sees the style's reference and turn 6 on the whole carousel as images, and every turn after the first reads the cached prefix",
     turns.map((t) => `${t.turn}:${t.strict}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
-    '1:true:0:false 2:true:0:true 3:true:1:true 4:true:1:true 5:true:1:true 6:true:2:true 7:true:2:true 8:true:2:true 9:true:3:true 10:true:3:true',
+    '1:true:0:false 2:true:0:true 3:true:1:true 4:true:1:true 5:true:1:true 6:true:2:true 7:true:2:true',
   )
-  const designers = requests.filter((r) => r.slide !== null && r.turn === 1)
+  // Slides 2 and 3 start together, so their order in the log is not fixed.
+  const designers = requests.filter((r) => r.slide !== null && r.turn === 1).sort((a, b) => Number(a.slide) - Number(b.slide))
   expectEqual(
-    "each slide designer's first turn sends strict tools and the style's words and reference in its handoff, and the designers after the first read their shared handoff from the cache",
+    "each slide designer's first turn sends strict tools and the style's words and reference in its handoff, and the designers after slide 1's, which starts first, read their shared handoff from the cache",
     designers.map((t) => `${t.slide}:${t.strict}:${t.style?.includes('<style_instructions>') ?? false}:${t.styleImages}:${t.cacheRead > 0}`).join(' '),
-    '1:true:true:1:false 2:true:true:1:true 2:true:true:1:true',
+    '0:true:true:1:false 1:true:true:1:true 2:true:true:1:true 2:true:true:1:true',
   )
 
   await canvas.waitFor()
@@ -98,7 +100,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
       await glendy.getByText('Read your style: Verify voice').count(),
       await glendy.getByText('designed · checked · fixed: headline overflowed', { exact: true }).count(),
-      await glendy.getByText('Handed 2 slides to designers').count(),
+      await glendy.getByText('Handed 3 slides to designers').count(),
       await glendy.getByText('designed · checked · sent back · fixed: bigger quote · checked', { exact: true }).count(),
       await glendy.getByText('Looked at the whole carousel').count(),
       await glendy.getByText('Three slides: a hook with you on it').count(),
@@ -117,7 +119,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
       await slide3.getAttribute('aria-expanded'),
       (await glendy.getByRole('region', { name: /^Round/ }).allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()).join(' / '),
     ].join(' | '),
-    "true | Round 1 Designed the slide Checked the slide Slide 3 matches slide 1's type and margins. / Round 2: Make the quote bigger. Making the quote bigger. Fixed the slide: bigger quote Checked the slide Slide 3 matches slide 1's type and margins.",
+    'true | Round 1 Designed the slide Checked the slide Slide 3 follows the look. / Round 2: Make the quote bigger. Making the quote bigger. Fixed the slide: bigger quote Checked the slide Slide 3 follows the look.',
   )
   await glendy.getByRole('region', { name: 'Round 2' }).scrollIntoViewIfNeeded()
   await shots(page, 'editor')
@@ -274,25 +276,26 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   await shots(page, 'editor-failed')
   // Each turn that writes a slide, and each slide designer's turn, takes 5 s, so the loading screen can be seen
-  // mid-build: once slide 2's designer wrote it, while slide 3's, started 5 s later, is still writing.
+  // mid-build: once slide 1's designer wrote it, while slides 2 and 3's, started 5 s later, are still writing.
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=5000`, { method: 'POST' })
   await page.getByRole('button', { name: 'Try again' }).click()
   const chip = page.locator('header [role=status]')
-  await chip.filter({ hasText: 'Designing slide 2' }).waitFor({ timeout: 60_000 })
+  await chip.filter({ hasText: 'Designing slide 1' }).waitFor({ timeout: 60_000 })
   const panel = page.getByRole('complementary', { name: 'Glendy' })
   const slots = page.getByRole('region', { name: 'Slides' })
   expectEqual(
-    "while it works, Glendy's panel shows the conversation live, the slides fill in with slide 2 ringed, and its layers show",
+    "while it works, Glendy's panel shows the conversation live with every slide at a designer, slide 1 fills in ringed, and its layers show",
     [
       (await panel.getByRole('list', { name: 'What Glendy did' }).locator('[aria-current=step]').allInnerTexts()).map((t) => t.split(' · ')[0].trim()).join('+'),
-      await panel.getByText('fixed: headline overflowed', { exact: false }).count(),
+      await panel.getByText('Handed 3 slides to designers').count(),
+      await panel.getByText('designed', { exact: true }).count(),
       await slots.getByRole('img', { name: 'Slide 1' }).locator('[data-layer-box]').count(),
-      await slots.locator('li[aria-current=step] > p:text-is("Slide 2")').count(),
-      await slots.getByRole('img', { name: 'Slide 3' }).count(),
+      await slots.locator('li[aria-current=step] > p:text-is("Slide 1")').count(),
+      await slots.getByRole('img', { name: /^Slide [23]$/ }).count(),
       (await page.getByRole('complementary', { name: 'Layers' }).getByRole('listitem').allInnerTexts()).join('+'),
       await page.getByRole('button', { name: 'Export' }).isDisabled(),
     ].join(' | '),
-    'Slide 2+Slide 3 | 1 | 3 | 1 | 0 | Background+Headline+Badge | true',
+    'Slide 1+Slide 2+Slide 3 | 1 | 1 | 3 | 1 | 0 | Background+Headline+Person · a spot for your photo | true',
   )
   await shots(page, 'editor-generating')
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })

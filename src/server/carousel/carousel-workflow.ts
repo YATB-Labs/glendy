@@ -33,8 +33,8 @@ import {
   contextParts,
   draftRequest,
   finishedWith,
-  handoffSources,
   imageKeys,
+  lastStyle,
   replay,
   roleConfig,
   slideBrief,
@@ -64,7 +64,7 @@ type Wait = { seq: number; callId: string; slides: Handoff[]; feedback: string |
 /** A moment of the video, kept inside it and snapped to the start of a frame. */
 export const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
 
-/** Serial: the lead writes every slide. Parallel: it writes slide 0 and hands the rest to slide designers. Serial when unset. */
+/** Serial: the lead writes every slide. Parallel: it plans them and hands every slide to a slide designer. Serial when unset. */
 export const draftMode = () => z.enum(['serial', 'parallel']).catch('serial').parse(env.DRAFT_MODE)
 
 /** The note that tells the model how many turns it has left, once few are. */
@@ -230,14 +230,13 @@ const slideInstanceId = (carouselId: string, attempt: number, { index, round }: 
 
 /** Opens each slide's thread with its handoff, from the lead's history, and starts its SLIDE Workflow. Idempotent. */
 async function startSlides({ run, carouselId, attempt, aspect, conversationId }: Turn, wait: Wait, slides: Handoff[]) {
-  // The turn's own results so far count, such as a fix of slide 0 in the same answer as the handoff.
+  // The turn's own results so far count, such as a write of the slide in the same answer as its revise_slide.
   const history = [...(await conversationMessages(conversationId)), { seq: wait.seq, role: 'user' as const, content: JSON.parse(wait.results) as StoredModelMessage[] }]
   const { state } = replay(history, aspect, run.durationMs, { kind: 'lead', parallel: true })
-  const anchor = state.slides[0]
-  if (!state.plan || !anchor) throw new Error(`carousel ${carouselId}: a handoff with no outline or slide 0`)
-  const sources = handoffSources(history)
+  if (!state.plan) throw new Error(`carousel ${carouselId}: a handoff with no outline`)
+  const style = lastStyle(history)
   for (const handoff of slides) {
-    const content = slideBrief({ plan: state.plan, aspect, index: handoff.index, style: sources.style, anchor, anchorRender: sources.anchorRender, current: state.slides[handoff.index] ?? null, feedback: wait.feedback })
+    const content = slideBrief({ plan: state.plan, aspect, index: handoff.index, style, current: state.slides[handoff.index] ?? null, feedback: wait.feedback })
     await openSlideThread(carouselId, attempt, handoff, content)
     await startOnce(env.SLIDE, slideInstanceId(carouselId, attempt, handoff), { carouselId, attempt, aspect, slideIndex: handoff.index, round: handoff.round, parentInstanceId: instanceId(carouselId, attempt) })
   }

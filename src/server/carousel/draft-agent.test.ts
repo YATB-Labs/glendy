@@ -324,7 +324,8 @@ describe('roles', () => {
     expect(names(PARALLEL)).toEqual([...TOOLS.map((t) => t.name), 'design_slides', 'revise_slide'])
     expect(names(designer)).toEqual(['write_slide', 'render_slide', 'view_frame', 'done'])
     expect([roleConfig(SERIAL).system, roleConfig(PARALLEL).system, roleConfig(designer).system]).toEqual([SYSTEM_PROMPT, PARALLEL_SYSTEM_PROMPT, SLIDE_SYSTEM_PROMPT])
-    expect(PARALLEL_SYSTEM_PROMPT).toContain('Design slide 0 yourself')
+    expect(PARALLEL_SYSTEM_PROMPT).toContain('call design_slides with the index of every slide, 0 included')
+    expect(`${PARALLEL_SYSTEM_PROMPT}${SLIDE_SYSTEM_PROMPT}`).not.toMatch(/slide 0 (yourself|first)|matching slide 0|slide 0's/)
     expect(roleConfig(designer).maxTurns).toBe(MAX_SLIDE_TURNS)
     // A tool outside the role is not there at all.
     expect(check(planned(), { id: 't', name: 'design_slides', input: { indices: [1] } })).toEqual({ kind: 'error', text: 'There is no tool named design_slides.' })
@@ -344,12 +345,13 @@ describe('roles', () => {
     expect(check(mine.state, { id: 'd', name: 'done', input: { summary: 'A quote.' } }, fresh(), designer)).toEqual({ kind: 'finish', summary: 'A quote.' })
   })
 
-  it('hand out written-slide-0 drafts only, each slide once a call, numbering its rounds up to the limit', () => {
-    const state = written(planned(), 0)
+  it('hand out the outline\'s slides once it is set, slide 0 included, each slide once a call, numbering its rounds up to the limit', () => {
+    const state = planned()
     const handoff = (input: object, usage = fresh()) => check(state, { id: 'h', name: 'design_slides', input }, usage, PARALLEL)
-    expect(check(planned(), { id: 'h', name: 'design_slides', input: { indices: [1] } }, fresh(), PARALLEL)).toMatchObject({ kind: 'error', text: expect.stringContaining('slide 0 first') })
-    expect(handoff({ indices: [0, 1] })).toEqual({ kind: 'error', text: 'Pick from slides 1 to 2: slide 0 is yours.' })
-    expect(handoff({ indices: [2, 1, 2] })).toMatchObject({ kind: 'spawn', slides: [{ index: 1, round: 1 }, { index: 2, round: 1 }], feedback: null })
+    expect(check(empty, { id: 'h', name: 'design_slides', input: { indices: [0] } }, fresh(), PARALLEL)).toEqual({ kind: 'error', text: 'Call set_outline first.' })
+    expect(handoff({ indices: [0, 3] })).toEqual({ kind: 'error', text: 'Pick from slides 0 to 2.' })
+    expect(handoff({ indices: [] })).toEqual({ kind: 'error', text: 'Pick from slides 0 to 2.' })
+    expect(handoff({ indices: [2, 0, 1, 2] })).toMatchObject({ kind: 'spawn', slides: [{ index: 0, round: 1 }, { index: 1, round: 1 }, { index: 2, round: 1 }], feedback: null })
     expect(handoff({ indices: [2] }, { ...fresh(), rounds: new Map([[2, MAX_ROUNDS]]) })).toMatchObject({ kind: 'error', text: expect.stringContaining(`${MAX_ROUNDS} times already`) })
     const revise = (input: object) => check(written(state, 1), { id: 'v', name: 'revise_slide', input }, { ...fresh(), rounds: new Map([[1, 1]]) }, PARALLEL)
     expect(revise({ index: 1, feedback: '  Bigger.  ' })).toMatchObject({ kind: 'spawn', slides: [{ index: 1, round: 2 }], feedback: 'Bigger.' })
@@ -378,7 +380,7 @@ describe('roles', () => {
     expect(fixed.state.slides[1]?.layers.map((l) => (l.type === 'html' ? l.name : l.type))).toEqual(['Fix'])
 
     // A designer's thread starts from the outline and its slide as it was handed over.
-    const brief = slideBrief({ plan: state.plan!, aspect: '4:5', index: 1, style: null, anchor: state.slides[0]!, anchorRender: null, current: slide('before'), feedback: 'Bigger.' })
+    const brief = slideBrief({ plan: state.plan!, aspect: '4:5', index: 1, style: null, current: slide('before'), feedback: 'Bigger.' })
     expect(JSON.stringify(brief[1].content)).toContain("Glendy's feedback: Bigger.")
     const thread = replay([{ seq: 0, role: 'user', content: brief }], '4:5', 10_000, designer)
     expect(thread.state.plan).toEqual(state.plan)

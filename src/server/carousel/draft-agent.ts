@@ -44,13 +44,12 @@ const SERIAL_STEPS = [
   FINISH,
 ]
 
-// A parallel draft: the lead designs slide 0 itself, then hands every other slide to a slide designer at once.
+// A parallel draft: the lead plans the carousel, then hands every slide to a slide designer at once.
 const PARALLEL_STEPS = [
   FIND_STYLE,
   READ,
   OUTLINE,
-  `Design slide 0 yourself: it is the anchor every other slide matches. write_slide, then render_slide, then ${CHECK}`,
-  `When slide 0 is right, call design_slides with the index of every other slide. A slide designer builds each one at the same time, from the outline, the look, the style and slide 0, and checks its own render. The answer says how each one went.`,
+  `When the outline is set, call design_slides with the index of every slide, 0 included. A slide designer builds each one at the same time from the outline, the look and the style, without seeing the other slides, and checks its own render. The answer says how each one went.`,
   `${COMPARE[0].toUpperCase()}${COMPARE.slice(1)} When a slide needs real work, call revise_slide with what to change, specific and short; a slide can go back ${MAX_ROUNDS - 1} times. A small fix you make yourself with write_slide, and render that slide. Call render_carousel again if you need to, at most ${MAX_SHEETS} times.`,
   FINISH,
 ]
@@ -92,11 +91,11 @@ export const SYSTEM_PROMPT = leadPrompt(SERIAL_STEPS)
 export const PARALLEL_SYSTEM_PROMPT = `${leadPrompt(PARALLEL_STEPS)}
 - design_slides hands slides to slide designers, who work at the same time; revise_slide sends one back with your feedback. Both answer once the designers finish, and their slides are then in the draft like yours.`
 
-export const SLIDE_SYSTEM_PROMPT = `You are a slide designer on Glendy's team. Glendy, the lead designer, is turning a creator's video into an Instagram carousel, and hands you one slide of it. Other designers build the other slides at the same time from the same outline and look, each matching slide 0, which Glendy designed.
+export const SLIDE_SYSTEM_PROMPT = `You are a slide designer on Glendy's team. Glendy, the lead designer, is turning a creator's video into an Instagram carousel, and hands you one slide of it. Other designers build the other slides at the same time from the same outline and look. None of you sees the others' slides, so the look is what makes them one carousel.
 
 # How you work
 
-1. Read the outline, the look and the style. Your slide follows the look exactly (its fonts, type sizes, colors, margin, background treatment and decoration rules) and matches slide 0's margins, type sizes and decorations, so the slides read as one carousel. Its layout is the one the outline gives it, not slide 0's.
+1. Read the outline, the look and the style. Your slide follows the look exactly (its fonts, type sizes, colors, margin, background treatment and decoration rules), so the slides read as one carousel. Its layout is the one the outline gives it.
 2. Write your slide with write_slide, from its outline entry: its idea, its layout and its exact lines. Every word, fact and number comes from the outline and the video. Never invent any.
 3. Render it with render_slide and ${CHECK}
 4. Call done with one or two plain sentences for Glendy: what the slide shows, and anything you could not fix.
@@ -175,7 +174,7 @@ const INPUTS = {
   delete_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
   move_slide: z.object({ from: z.number().int().describe('The slide to move.'), to: z.number().int().describe('Where it goes.') }),
   finish: z.object({ summary: z.string().describe('One or two plain sentences for the creator: what the carousel says and how it looks.') }),
-  design_slides: z.object({ indices: z.array(z.number().int()).describe('The slides to hand out: every slide but 0, once slide 0 is checked.') }),
+  design_slides: z.object({ indices: z.array(z.number().int()).describe('The slides to hand out, each once, numbered from 0.') }),
   revise_slide: z.object({
     index: z.number().int().describe('Which slide.'),
     feedback: z.string().describe('What to change, specific and short, such as "the headline wraps to four lines: use the subhead size".'),
@@ -194,7 +193,7 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
   delete_slide: 'Deletes one slide and its place in the outline.',
   move_slide: 'Moves one slide, and its place in the outline, to another position.',
   finish: 'Ends your work on the draft. Call it once every slide is written and checked.',
-  design_slides: 'Hands slides to slide designers, one each, who design them at the same time from the outline, the look, the style and slide 0, and check their renders. Answers once they finish, with how each went.',
+  design_slides: 'Hands slides to slide designers, one each, who design them at the same time from the outline, the look and the style, and check their renders. Answers once they finish, with how each went.',
   revise_slide: "Sends one written slide back to a slide designer with your feedback. Answers once it finishes, with how it went.",
   done: 'Ends your work on your slide. Call it once your slide is written and checked.',
 }
@@ -414,9 +413,8 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       const { indices } = parsed.data as z.infer<typeof INPUTS.design_slides>
       const count = state.plan?.slides.length ?? 0
       if (!state.plan) return { kind: 'error', text: 'Call set_outline first.' }
-      if (!slideAt(0)) return { kind: 'error', text: 'Design and check slide 0 first: every other slide matches it.' }
       const wanted = [...new Set(indices)].sort((a, b) => a - b)
-      if (wanted.length === 0 || wanted.some((i) => i < 1 || i >= count)) return { kind: 'error', text: `Pick from slides 1 to ${count - 1}: slide 0 is yours.` }
+      if (wanted.length === 0 || wanted.some((i) => i < 0 || i >= count)) return { kind: 'error', text: `Pick from slides 0 to ${count - 1}.` }
       return spawn(wanted.map((index) => ({ index, round: round(index) })), null)
     }
     case 'revise_slide': {
@@ -623,7 +621,7 @@ export function draftRequest(threadId: string, context: ContentPart[], history: 
 }
 
 /** A slide's layers as write_slide takes them, in px, so a slide designer reads a slide the way it writes one. */
-export function layersPx(slide: Slide, aspect: Aspect) {
+function layersPx(slide: Slide, aspect: Aspect) {
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   return slide.layers.flatMap((l) =>
     l.type === 'html'
@@ -632,44 +630,32 @@ export function layersPx(slide: Slide, aspect: Aspect) {
   )
 }
 
-/**
- * What a slide designer starts from, found in the lead's history: the last style it read (its words and reference
- * images, the same R2 keys) and the newest render of slide 0.
- */
-export function handoffSources(history: StoredMessage[]) {
+/** The last style the lead read, as get_style answered it (its words and reference images, the same R2 keys), or null. */
+export function lastStyle(history: StoredMessage[]) {
   const calls = new Map(history.flatMap((r) => toolCalls(r).map((c) => [c.id, c] as const)))
   const results = history.flatMap((r) => r.content.filter((m) => m.role === 'tool' && m.toolCallId && m.error === undefined))
   const style = results.filter((m) => calls.get(m.toolCallId ?? '')?.name === 'get_style').at(-1)
-  const anchor = results.filter((m) => {
-    const call = calls.get(m.toolCallId ?? '')
-    return call?.name === 'render_slide' && (call.input as { index?: unknown }).index === 0
-  })
-  const image = (m: StoredModelMessage | undefined) => (Array.isArray(m?.content) ? m.content.find((p): p is StoredImage => p.type === 'image') : undefined)
-  return { style: Array.isArray(style?.content) ? style.content : null, anchorRender: image(anchor.at(-1)) ?? null }
+  return Array.isArray(style?.content) ? style.content : null
 }
 
 /**
  * A slide thread's first message, two of Glendy's notes to the model. The first is the same for every slide of one
- * handoff (the style, the outline and look, slide 0's layers and render), so with the context before it the slide
- * designers share one cached prefix; its end is a cache breakpoint. The second is this slide's brief, and carries the
- * outline and the slide as it stood for the replay.
+ * handoff (the style, the outline and look), so with the context before it the slide designers share one cached prefix;
+ * its end is a cache breakpoint. The second is this slide's brief, and carries the outline and the slide as it stood
+ * for the replay.
  */
 export function slideBrief(input: {
   plan: DraftPlan
   aspect: Aspect
   index: number
   style: (TextPart | StoredImage)[] | null
-  anchor: Slide
-  anchorRender: StoredImage | null
   current: Slide | null
   feedback: string | null
 }): StoredModelMessage[] {
-  const { plan, aspect, index, style, anchor, anchorRender, current, feedback } = input
+  const { plan, aspect, index, style, current, feedback } = input
   const shared: (TextPart | StoredImage)[] = [
     ...(style ?? [{ type: 'text', content: 'The creator named no style: follow the look below.' }]),
     { type: 'text', content: `The carousel's outline, and the look every slide follows:\n${JSON.stringify(plan)}` },
-    { type: 'text', content: `Slide 0, which Glendy designed and every slide matches, as its layers:\n${JSON.stringify(layersPx(anchor, aspect))}` },
-    ...(anchorRender ? [{ type: 'text', content: 'Slide 0 as it renders:' } as const, anchorRender] : []),
   ]
   const brief = [
     `You are designing slide ${index} (slides count from 0; it is number ${index + 1} of ${plan.slides.length}): ${JSON.stringify(plan.slides[index])}`,

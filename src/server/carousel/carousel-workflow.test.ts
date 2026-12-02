@@ -465,9 +465,7 @@ describe('a parallel draft', () => {
       return (
         [
           { calls: [{ name: 'set_outline', input: three }] },
-          { calls: [{ name: 'write_slide', input: hook }] },
-          { calls: [{ name: 'render_slide', input: { index: 0 } }] },
-          { say: 'Handing out the rest.', calls: [{ name: 'design_slides', input: { indices: [2, 1, 1] } }] },
+          { say: 'Handing out the slides.', calls: [{ name: 'design_slides', input: { indices: [2, 0, 1, 1] } }] },
           {
             calls: [
               { name: 'write_slide', input: { index: 1, note: 'tighter', layers: [lines(1), { ...lines(1), name: 'Underline' }] } },
@@ -484,9 +482,9 @@ describe('a parallel draft', () => {
     if (index === 2 && round === 1) return turn === 1 ? { calls: [{ name: 'done', input: { summary: 'Nothing to show.' } }] } : {}
     return (
       [
-        { calls: [{ name: 'write_slide', input: { index: index === 1 ? 2 : 0, note: null, layers: [lines(index)] } }, { name: 'write_slide', input: { index, note: null, layers: [lines(index)] } }] },
+        { calls: [{ name: 'write_slide', input: { index: index === 1 ? 2 : 1, note: null, layers: [lines(index)] } }, { name: 'write_slide', input: index === 0 ? hook : { index, note: null, layers: [lines(index)] } }] },
         { calls: [{ name: 'render_slide', input: { index } }] },
-        { calls: [{ name: 'done', input: { summary: `Slide ${index} as a ${index === 1 ? 'quote' : 'list'}.` } }] },
+        { calls: [{ name: 'done', input: { summary: `Slide ${index} as a ${['hook', 'quote', 'list'][index]}.` } }] },
       ][turn - 1] ?? {}
     )
   }
@@ -499,33 +497,34 @@ describe('a parallel draft', () => {
     Object.assign(env, { DRAFT_MODE: undefined })
   })
 
-  it('has the lead design slide 0, hand the rest to slide designers that match it, and save their slides under its later writes', async () => {
+  it('has the lead hand every slide to slide designers once the outline is set, and save their slides under its later writes', async () => {
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'draft' })
 
     // Each handoff started one SLIDE instance per slide and round, named after the lead's instance.
-    expect([...slides.keys()]).toEqual([`${id}-1-s1-r1`, `${id}-1-s2-r1`, `${id}-1-s2-r2`])
+    expect([...slides.keys()]).toEqual([`${id}-1-s0-r1`, `${id}-1-s1-r1`, `${id}-1-s2-r1`, `${id}-1-s2-r2`])
     expect(slides.get(`${id}-1-s2-r2`)).toEqual({ carouselId: id, attempt: 1, aspect: '4:5', slideIndex: 2, round: 2, parentInstanceId: `${id}-1` })
     expect([...events].sort((a, b) => a.type.localeCompare(b.type))).toEqual([
+      { instance: `${id}-1`, type: 'slide-done-0-r1', payload: { status: 'done', summary: 'Slide 0 as a hook.' } },
       { instance: `${id}-1`, type: 'slide-done-1-r1', payload: { status: 'done', summary: 'Slide 1 as a quote.' } },
       { instance: `${id}-1`, type: 'slide-done-2-r1', payload: { status: 'failed', summary: 'It stopped without calling done.' } },
       { instance: `${id}-1`, type: 'slide-done-2-r2', payload: { status: 'done', summary: 'Slide 2 as a list.' } },
     ])
 
-    // A slide designer sends its own system prompt and tools, then the shared handoff (the outline and slide 0 as
-    // layers and its render) with a breakpoint at its end, then its brief. Both of the first handoff share the prefix.
+    // A slide designer sends its own system prompt and tools, then the shared handoff (the style and the outline with
+    // its look, nothing of another slide) with a breakpoint at its end, then its brief. A handoff's designers share the prefix.
     const workers = requests().filter((r) => r.threadId.startsWith('slide-') && r.messages.length === 2)
-    expect(workers.map((r) => r.threadId)).toEqual([`slide-${id}-1-s1-r1`, `slide-${id}-1-s2-r1`, `slide-${id}-1-s2-r2`])
+    expect(workers.map((r) => r.threadId)).toEqual([`slide-${id}-1-s0-r1`, `slide-${id}-1-s1-r1`, `slide-${id}-1-s2-r1`, `slide-${id}-1-s2-r2`])
     const [first] = workers
     expect(first.systemPrompts).toEqual([SLIDE_SYSTEM_PROMPT])
     expect(first.tools.map((t) => t.name)).toEqual(['write_slide', 'render_slide', 'view_frame', 'done'])
     const shared = JSON.stringify(first.messages[0])
     expect(shared).toContain('The creator named no style')
     expect(shared).toContain('Three things I learned')
-    expect(shared).toContain(JSON.stringify('"name":"Person","role":"person","left":540,"top":700,"width":540,"height":650').slice(1, -1))
-    expect(shared).toContain(Buffer.from([0xff, 0xd8, 1]).toString('base64'))
+    expect(shared).not.toMatch(/"left":|Slide 0/)
     expect(JSON.stringify(workers[1].messages[0])).toBe(shared)
-    expect(JSON.stringify(first.messages[1])).toContain('You are designing slide 1 (slides count from 0; it is number 2 of 3)')
+    expect(JSON.stringify(workers[2].messages[0])).toBe(shared)
+    expect(JSON.stringify(first.messages[1])).toContain('You are designing slide 0 (slides count from 0; it is number 1 of 3)')
     expect(JSON.stringify(first.messages).match(/cache_control/g)).toHaveLength(2)
 
     // A designer writes its own slide only.
@@ -538,25 +537,25 @@ describe('a parallel draft', () => {
     const listed = await listCarouselConversations(dana, { carouselId: id })
     if (!listed.ok) throw new Error(listed.error)
     expect(listed.conversations.map((c) => [c.id, c.threads.map((t) => [t.title, t.slideIndex])])).toEqual([
-      [`draft-${id}`, [['Slide 2', 1], ['Slide 3', 2], ['Slide 3, round 2', 2]]],
+      [`draft-${id}`, [['Slide 1', 0], ['Slide 2', 1], ['Slide 3', 2], ['Slide 3, round 2', 2]]],
     ])
     const lead = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
     if (!lead.ok) throw new Error(lead.error)
     expect(lead.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'text' ? [] : [said(p)])))).toEqual([
       'Wrote the outline: 3 slides',
+      'Handed 3 slides to designers',
       'Slide 1 · Hook: designed · checked',
-      'Handed 2 slides to designers',
       'Slide 2 · The end: designed · checked · fixed: tighter',
       'Slide 3 · Why: gave up · sent back · designed · checked',
       'Handed 1 slide to designers',
       'Looked at the whole carousel',
     ])
     // A call after a handoff in the same answer waits for it; the handoff's answer says how each slide went.
-    const fifth = JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 10`))
-    expect(fifth).toContain('Not run: wait for the answer to design_slides, then call render_carousel again.')
-    expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 8`))).toContain('Slide 2: failed. It stopped without calling done.')
+    const third = JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 6`))
+    expect(third).toContain('Not run: wait for the answer to design_slides, then call render_carousel again.')
+    expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 4`))).toContain('Slide 2: failed. It stopped without calling done.')
 
-    // Slide 0 and the fix of slide 1 are the lead's; slide 2 is its second designer's.
+    // Slide 0 is its designer's, the fix of slide 1 the lead's, and slide 2 its second designer's.
     const result = await getCarousel(dana, { carouselId: id })
     if (!result.ok || !result.doc) throw new Error('expected a draft')
     expect(result.doc.slides.map((s) => s.layers.map((l) => (l.type === 'html' ? `${l.name}:${l.html}` : l.type)).join('+'))).toEqual([
@@ -571,34 +570,32 @@ describe('a parallel draft', () => {
   it('marks a slide failed and stops its designer when no event comes in time, and saves the rest', async () => {
     fake.script = (turn, request) =>
       request.threadId.startsWith('draft-')
-        ? ([{ calls: [{ name: 'set_outline', input: outline }] }, { calls: [{ name: 'write_slide', input: hook }] }, { calls: [{ name: 'design_slides', input: { indices: [1] } }] }, { calls: [{ name: 'finish', input: { summary: 'One slide.' } }] }][turn - 1] ?? {})
-        : {}
+        ? ([{ calls: [{ name: 'set_outline', input: outline }] }, { calls: [{ name: 'design_slides', input: { indices: [0, 1] } }] }, { calls: [{ name: 'finish', input: { summary: 'One slide.' } }] }][turn - 1] ?? {})
+        : ([{ calls: [{ name: 'write_slide', input: hook }] }, { calls: [{ name: 'done', input: { summary: 'The hook.' } }] }][turn - 1] ?? {})
     const id = await generated()
     expect(await runWorkflow(id, 1, () => {}, new Set([1]))).toEqual({ status: 'draft' })
     expect(terminated).toEqual([`${id}-1-s1-r1`])
-    expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 6`))).toContain('Slide 1: failed. Its designer ran out of time.')
+    expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 4`))).toContain('Slide 1: failed. Its designer ran out of time.')
     const result = await getCarousel(dana, { carouselId: id })
     expect(result.ok && result.doc?.slides).toHaveLength(1)
   })
 
-  it('refuses a handoff before slide 0, of slide 0, past the outline, or past the rounds a slide can take', async () => {
+  it('refuses a handoff before the outline, past the outline, or a revision of a slide not written', async () => {
     const answers: unknown[] = []
     fake.script = (turn, request) => {
       answers.push(request.messages.slice(-3))
       return (
         [
+          { calls: [{ name: 'design_slides', input: { indices: [0] } }] },
           { calls: [{ name: 'set_outline', input: outline }] },
-          { calls: [{ name: 'design_slides', input: { indices: [1] } }] },
-          { calls: [{ name: 'write_slide', input: hook }] },
-          { calls: [{ name: 'design_slides', input: { indices: [0, 1] } }, { name: 'design_slides', input: { indices: [5] } }, { name: 'revise_slide', input: { index: 1, feedback: 'More.' } }] },
-          { calls: [{ name: 'finish', input: { summary: 'One slide.' } }] },
+          { calls: [{ name: 'design_slides', input: { indices: [0, 2] } }, { name: 'design_slides', input: { indices: [] } }, { name: 'revise_slide', input: { index: 1, feedback: 'More.' } }] },
         ][turn - 1] ?? {}
       )
     }
     await runWorkflow(await generated())
-    expect(JSON.stringify(answers[2])).toContain('Design and check slide 0 first')
-    const refusals = JSON.stringify(answers[4])
-    expect(refusals).toContain('Pick from slides 1 to 1: slide 0 is yours.')
+    expect(JSON.stringify(answers[1])).toContain('Call set_outline first.')
+    const refusals = JSON.stringify(answers[3])
+    expect(refusals).toContain('Pick from slides 0 to 1.')
     expect(refusals).toContain('Slide 1 is not written yet.')
     expect(slides.size).toBe(0)
   })

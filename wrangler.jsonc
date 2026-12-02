@@ -40,7 +40,7 @@
 		"AI_GATEWAY_ID": "glendy",
 		"AI_GATEWAY_BASE_URL": "",
 		// How the carousel draft is written (docs/design/carousel-editor.md, "Lead and slide designers"): "serial", one
-		// agent writes every slide, or "parallel", the lead writes slide 0 and slide designers write the rest at once.
+		// agent writes every slide, or "parallel", the lead writes the outline and slide designers write every slide at once.
 		"DRAFT_MODE": "serial"
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],

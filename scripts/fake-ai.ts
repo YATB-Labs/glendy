@@ -3,9 +3,10 @@
 // told apart by how many answers the conversation already holds: when the request names a style ("in my style, X."),
 // list_styles and then get_style for the listed style titled X; then the outline, slide 0 with markup the sanitizer
 // trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, a render of the whole carousel, then finish. A
-// parallel lead (its tools include design_slides) fixes slide 0 alone, hands slides 1 and 2 to slide designers, renders
+// parallel lead (its tools include design_slides) hands slides 0, 1 and 2 to slide designers after the outline, renders
 // the whole carousel, sends slide 2 back with feedback, then finishes. A slide designer (its tools include done) writes
-// the slide its brief names, renders it, then calls done. It answers with the transcript's lines, and
+// the slide its brief names, renders it, then calls done; slide 0's writes it with the markup to trim and fixes it
+// after the render, as the serial script does. It answers with the transcript's lines, and
 // reports cache reads the way the API would: a request whose prefix up to a block matches an earlier request's cache
 // breakpoint reads that much. OpenAI image edits (Remove captions) answer the input photo with the fixture video's
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
@@ -78,35 +79,39 @@ const slideOne = (height: number, words: string) => [
 ]
 const slideTwo = (height: number, words: string) => [background(height), headline(words, 700), { name: 'Person', role: 'person', left: 300, top: 120, width: 480, height: 520, html: PERSON }]
 const fixedHook = (height: number, words: string) => [background(height), headline(words, height - 420), { name: 'Person', role: 'person', left: 540, top: 80, width: 480, height: 560, html: PERSON }]
+const hook = (height: number, words: string) => [
+  background(height),
+  // An image, a class and a url() for the sanitizer to take out.
+  { ...headline(words, height - 520), html: `<p class="big" style="margin:0;font-family:'Anton';font-size:84px;color:#fff;background:url(https://evil.co/x.png)">${words}<img src="https://evil.co/me.png"></p>` },
+  { name: 'Person', role: 'person', left: 540, top: 80, width: 480, height: 560, html: PERSON },
+]
 
-/** A slide designer's turn `turn` on slide `index`, the same slides the serial script writes. */
+/** A slide designer's turn `turn` on slide `index`, the same slides the serial script writes, slide 0 fixed after its render. */
 export function fakeSlideTurn(turn: number, index: number, lines: Line[], height: number, revising: boolean): { say: string | null; calls: Call[] } {
   const words = lines[index]?.text ?? `Slide ${index + 1}`
-  switch (turn) {
-    case 1:
-      return { say: revising ? 'Making the quote bigger.' : null, calls: [{ name: 'write_slide', input: { index, note: revising ? 'bigger quote' : null, layers: index === 1 ? slideOne(height, words) : slideTwo(height, words) } }] }
-    case 2:
-      return { say: null, calls: [{ name: 'render_slide', input: { index } }] }
-    default:
-      return { say: null, calls: [{ name: 'done', input: { summary: `Slide ${index + 1} matches slide 1's type and margins.` } }] }
+  const write = (note: string | null, layers: object[]) => ({ name: 'write_slide', input: { index, note, layers } })
+  if (turn === 1) {
+    if (revising) return { say: 'Making the quote bigger.', calls: [write('bigger quote', slideTwo(height, words))] }
+    return { say: null, calls: [write(null, [hook, slideOne, slideTwo][Math.min(index, 2)](height, words))] }
   }
+  if (turn === 2) return { say: null, calls: [{ name: 'render_slide', input: { index } }] }
+  if (turn === 3 && index === 0 && !revising) return { say: 'The headline ran long. Fixing it.', calls: [write('headline overflowed', fixedHook(height, words))] }
+  return { say: null, calls: [{ name: 'done', input: { summary: `Slide ${index + 1} follows the look.` } }] }
 }
 
-/** A parallel lead's turn `turn`: the serial script up to the fix of slide 0, then the handoffs. */
+/** A parallel lead's turn `turn`: the outline, the handoff of every slide, a look at the whole carousel, a revision, then finish. */
 export function fakeLeadTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
   switch (turn) {
-    case 4:
-      return { say: 'The headline ran long. Fixing it.', calls: [{ name: 'write_slide', input: { index: 0, note: 'headline overflowed', layers: fixedHook(height, lines[0]?.text ?? 'Slide 1') } }] }
-    case 5:
-      return { say: 'Handing the other slides to the designers.', calls: [{ name: 'design_slides', input: { indices: [1, 2] } }] }
-    case 6:
+    case 1:
+      return fakeTurn(1, lines, height)
+    case 2:
+      return { say: 'Handing the slides to the designers.', calls: [{ name: 'design_slides', input: { indices: [0, 1, 2] } }] }
+    case 3:
       return { say: 'Checking the slides side by side.', calls: [{ name: 'render_carousel', input: {} }] }
-    case 7:
+    case 4:
       return { say: null, calls: [{ name: 'revise_slide', input: { index: 2, feedback: 'Make the quote bigger.' } }] }
-    case 8:
-      return fakeTurn(7, lines, height)
     default:
-      return fakeTurn(turn, lines, height)
+      return fakeTurn(7, lines, height)
   }
 }
 
@@ -149,12 +154,7 @@ export function fakeTurn(turn: number, lines: Line[], height: number): { say: st
             input: {
               index: 0,
               note: null,
-              layers: [
-                background(height),
-                // An image, a class and a url() for the sanitizer to take out.
-                { ...headline(line(0), height - 520), html: `<p class="big" style="margin:0;font-family:'Anton';font-size:84px;color:#fff;background:url(https://evil.co/x.png)">${line(0)}<img src="https://evil.co/me.png"></p>` },
-                { name: 'Person', role: 'person', left: 540, top: 80, width: 480, height: 560, html: PERSON },
-              ],
+              layers: hook(height, line(0)),
             },
           },
         ],
@@ -312,8 +312,10 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           cacheRead,
           maxTokens: body.max_tokens,
         })
+        // Numbered before the delay, so requests in flight together never share an id.
+        const n = requests.length
         if (slide !== null || calls.some((c) => c.name === 'write_slide')) await new Promise((resolve) => setTimeout(resolve, slideDelayMs))
-        const id = `msg_fake_${requests.length}`
+        const id = `msg_fake_${n}`
         const stop = stopNext ?? 'tool_use'
         stopNext = null
         const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
@@ -322,7 +324,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           ...calls.flatMap((call, i) => {
             const index = i + (say ? 1 : 0)
             return [
-              event('content_block_start', { index, content_block: { type: 'tool_use', id: `toolu_fake${requests.length}x${i}`, name: call.name, input: {} } }),
+              event('content_block_start', { index, content_block: { type: 'tool_use', id: `toolu_fake${n}x${i}`, name: call.name, input: {} } }),
               event('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(call.input) } }),
               event('content_block_stop', { index }),
             ]
