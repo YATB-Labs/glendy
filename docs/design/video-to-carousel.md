@@ -71,7 +71,7 @@ Videos from your connected accounts.                 │  phone     │
 ### 3. Converting (the first carousel's editor)
 
 - Convert saves the conversion and its first carousel together, and opens that carousel's editor at `/carousels/$conversionId/$carouselId`. There is no separate prep screen: the editor's loading screen shows the whole job, video prep included (`carousel-editor.md`, "States and failures").
-- While the video is prepped, Glendy's panel holds the creator's request, the center shows the video's cover under a scan line once the cover is downloaded (a plain placeholder before), and the header chip and the line under the cover name the prep step: Grabbing the video and its cover, Listening for what you said, Watching it second by second. Once the video is ready the same screen goes on to the draft. The page polls `getCarouselEditor` every 2 seconds.
+- While the video is prepped, Glendy's panel holds the creator's request, the center shows the video's cover under a scan line once the cover is downloaded (a plain placeholder before), and the header chip and the line under the cover name the prep step: Grabbing the video and its cover, Listening for what you said, Watching it second by second. Once the video is ready the same screen goes on to the draft. The page polls `getDraftLive` every 800 ms.
 - `/carousels/$conversionId` redirects to the conversion's newest carousel whenever it has one and has not failed. With no carousel to open (a Convert that crashed before saving it) it falls back to a checklist page: the cover, the title, the steps, the current one bold with `aria-current="step"`, the mascot bobbing (`motion-safe:` only), and "You can leave this page. Glendy keeps going."
 
 ### 4. Ready

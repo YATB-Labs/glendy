@@ -44,22 +44,36 @@ function chipOf(progress: CarouselProgress | null, prep: string | null) {
 // Often enough for layers that arrive a second apart and for Glendy's reply as it writes it.
 const LIVE_MS = 800
 
+type Live = { progress: CarouselProgress | null; messages: ConversationMessageView[]; conversion: PendingProps['conversion'] }
+
 /**
- * The draft's progress and its conversation with Glendy's live reply, read together every LIVE_MS while the draft is
- * written; the page reloads once the draft is done or failed.
+ * The draft's progress, its conversation with Glendy's live reply, and the video's prep, read together every LIVE_MS
+ * while the draft waits or is written; the page reloads once the video's prep ends or the draft is done or failed. An
+ * unchanged read keeps the state it had, so the slides render only when something changed.
  */
-function useDraftLive(carousel: CarouselView, messages: ConversationMessageView[]) {
+function useDraftLive({ carousel, messages, conversion }: Pick<PendingProps, 'carousel' | 'messages' | 'conversion'>) {
   const router = useRouter()
-  const [live, setLive] = useState<{ progress: CarouselProgress | null; messages: ConversationMessageView[] } | null>(null)
+  const [live, setLive] = useState<(Live & { key: string }) | null>(null)
+  // A reload's data is newer than the last read, as after Try again on a failed video.
+  const [loaded, setLoaded] = useState(conversion)
+  if (loaded !== conversion) {
+    setLoaded(conversion)
+    setLive(null)
+  }
+  const prepping = !isFinal(conversion.status)
   useEffect(() => {
     if (carousel.status !== 'generating') return
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     const read = async () => {
-      const result = await fetchDraftLive({ data: { carouselId: carousel.id } }).catch(() => null)
+      const result = await fetchDraftLive({ data: { conversionId: carousel.conversionId, carouselId: carousel.id } }).catch(() => null)
       if (stopped) return
-      if (result?.ok && result.carousel.status !== 'generating') return void router.invalidate()
-      if (result?.ok) setLive({ progress: result.carousel.progress, messages: result.messages })
+      if (result?.ok) {
+        const next = { progress: result.carousel.progress, messages: result.messages, conversion: result.conversion }
+        const key = JSON.stringify(next)
+        setLive((now) => (now?.key === key ? now : { ...next, key }))
+        if (result.carousel.status !== 'generating' || (prepping && isFinal(result.conversion.status))) return void router.invalidate()
+      }
       timer = setTimeout(() => void read(), LIVE_MS)
     }
     timer = setTimeout(() => void read(), LIVE_MS)
@@ -67,8 +81,8 @@ function useDraftLive(carousel: CarouselView, messages: ConversationMessageView[
       stopped = true
       clearTimeout(timer)
     }
-  }, [carousel.id, carousel.status, router])
-  return live ?? { progress: carousel.progress, messages }
+  }, [carousel.id, carousel.conversionId, carousel.status, prepping, router])
+  return live ?? { progress: carousel.progress, messages, conversion }
 }
 
 /** Glendy's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
@@ -280,13 +294,13 @@ function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
   )
 }
 
-export function Pending({ carousel, messages, post, videoLine, conversion }: PendingProps) {
+export function Pending({ carousel, messages, post, videoLine, conversion: loaded }: PendingProps) {
+  const live = useDraftLive({ carousel, messages, conversion: loaded })
+  const { progress, conversion } = live
   const videoFailed = conversion.status === 'failed'
   const failed = videoFailed || carousel.status === 'failed'
   const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
   const { navShown } = useNavSlot()
-  const live = useDraftLive(carousel, messages)
-  const { progress } = live
   const waiting = live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
   const conversation = <Conversation messages={live.messages} videoLine={videoLine} waiting={waiting} />
   return (

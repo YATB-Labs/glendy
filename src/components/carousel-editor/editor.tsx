@@ -45,8 +45,8 @@ const PROBLEM_COPY: Record<SyncProblem, string> = {
 export type CarouselEditorProps = {
   carousel: CarouselView
   doc: CarouselDoc | null
-  /** The conversation that wrote the draft, so far; null before it starts. */
-  conversation: { messages: ConversationMessageView[] } | null
+  /** The conversation that wrote the draft, so far; empty before it starts. */
+  messages: ConversationMessageView[]
   source: EditorSource
   /** The video's post, whose cover shows while Glendy watches it. */
   post: PostSummary
@@ -59,7 +59,7 @@ export type CarouselEditorProps = {
 export function CarouselEditor(props: CarouselEditorProps) {
   return (
     <SourceContext value={props.source}>
-      {props.doc && props.carousel.status === 'draft' ? <DraftEditor {...props} doc={props.doc} /> : <Pending {...props} messages={props.conversation?.messages ?? []} />}
+      {props.doc && props.carousel.status === 'draft' ? <DraftEditor {...props} doc={props.doc} /> : <Pending {...props} />}
     </SourceContext>
   )
 }
@@ -114,7 +114,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   fill: '#548cff',
 })
 
-function DraftEditor({ carousel, doc: initial, conversation, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
@@ -289,7 +289,7 @@ function DraftEditor({ carousel, doc: initial, conversation, videoLine }: Carous
   const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
 
   return (
-    <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={conversation?.messages ?? []} videoLine={videoLine} />}>
+    <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}>
       <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}

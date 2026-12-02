@@ -210,6 +210,14 @@ export async function listConversions(
   }
 }
 
+/** The prep status of one of the actor's conversions, or null when it is missing or someone else's. */
+export async function conversionStatus(actor: Actor, conversionId: string): Promise<Pick<ConversionView, 'status' | 'errorCode'> | null> {
+  const row = await conversionViews()
+    .where(and(eq(videoConversion.id, conversionId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return row ? { status: toView(row).status, errorCode: row.errorCode } : null
+}
+
 export type AssetView = { id: string; role: 'video' | 'image' | 'audio' | 'cover'; ordinal: number; contentType: string; sizeBytes: number; durationMs: number | null }
 
 export type TranscriptView = { language: string | null; hasSpeech: boolean; text: string; srt: string; segments: TranscriptSegment[] }
