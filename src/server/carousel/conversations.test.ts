@@ -114,6 +114,7 @@ beforeEach(() => {
 })
 
 describe('the draft conversation', () => {
+  const stored = async () => (await conversationMessages(conversationId)).map(({ createdAt: _createdAt, ...m }) => m)
   it('opens with the request, appends each message once, and starts over after the request on the next attempt', async () => {
     await open('Turn this video into a carousel.')
     // Opening it again changes nothing.
@@ -122,7 +123,7 @@ describe('the draft conversation', () => {
     for (const message of turns.slice(0, 2)) await appendDraftMessage('c1', 2, message)
     // A retried step writes the same seq again; the first write stays.
     await appendDraftMessage('c1', 2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
-    expect(await conversationMessages(conversationId)).toEqual([
+    expect(await stored()).toEqual([
       { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into a carousel.' }] }] },
       ...turns.slice(0, 2),
     ])
@@ -141,7 +142,7 @@ describe('the draft conversation', () => {
 
   it('opens with the default request when the carousel has no conversation yet', async () => {
     await startDraftConversation('c1', 2)
-    expect(await conversationMessages(conversationId)).toEqual([
+    expect(await stored()).toEqual([
       { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into an Instagram carousel.' }] }] },
     ])
   })

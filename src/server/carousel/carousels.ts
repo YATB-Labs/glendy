@@ -515,10 +515,7 @@ export async function generateCarousel(
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
     id = input.requestId ?? crypto.randomUUID()
     aspect = input.aspect
-    await db.batch([
-      db.insert(carousel).values({ id, conversionId: input.conversionId, brandId: conversion.brandId, createdByUserId: actor.userId, status: 'generating' }).onConflictDoNothing(),
-      ...openDraftConversation(id, actor.userId, input.message ?? conversion.message ?? carouselRequest(null)),
-    ])
+    await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId }, input.message ?? conversion.message ?? carouselRequest(null)))
   }
   // The conversion check also keeps a request id that names another conversion's carousel from reaching it.
   const view = await db
@@ -532,6 +529,20 @@ export async function generateCarousel(
   return { ok: true, carousel: view }
 }
 
+/**
+ * The writes that save a new carousel waiting for its draft, with its draft conversation opened on the creator's
+ * `request`, for one batch. Writing them again changes nothing.
+ */
+export const newCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string }, request: string) =>
+  [
+    db.insert(carousel).values({ id: c.id, conversionId: c.conversionId, brandId: c.brandId, createdByUserId: c.userId, status: 'generating' }).onConflictDoNothing(),
+    ...openDraftConversation(c.id, c.userId, request),
+  ] as const
+
+/** A conversion's first carousel, the one Convert saved, or undefined when it has none. */
+export const firstCarousel = (conversionId: string) =>
+  db.select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt }).from(carousel).where(eq(carousel.conversionId, conversionId)).orderBy(carousel.createdAt).get()
+
 export type CarouselParams = { carouselId: string; attempt: number; aspect?: Aspect }
 
 const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
@@ -542,12 +553,7 @@ const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL
  * rerun step finds the carousel instead of making a second one.
  */
 export async function startFirstCarousel(conversionId: string) {
-  const first = await db
-    .select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt })
-    .from(carousel)
-    .where(eq(carousel.conversionId, conversionId))
-    .orderBy(carousel.createdAt)
-    .get()
+  const first = await firstCarousel(conversionId)
   if (first?.status === 'generating') return startCarouselWorkflow({ carouselId: first.id, attempt: first.attempt })
   if (first) return
   const conversion = await db

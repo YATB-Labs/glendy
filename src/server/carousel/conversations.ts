@@ -102,10 +102,10 @@ export async function setLiveReply(carouselId: string, attempt: number, live: Li
     .where(and(eq(carouselConversation.id, draftConversationId(carouselId)), exists(runs)))
 }
 
-/** A conversation's messages in order. */
-export const conversationMessages = (conversationId: string): Promise<StoredMessage[]> =>
+/** A conversation's messages in order, each with when it was saved. */
+export const conversationMessages = (conversationId: string): Promise<(StoredMessage & { createdAt: Date })[]> =>
   db
-    .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content })
+    .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content, createdAt: carouselMessage.createdAt })
     .from(carouselMessage)
     .where(eq(carouselMessage.conversationId, conversationId))
     .orderBy(asc(carouselMessage.seq))
@@ -156,12 +156,7 @@ export async function getCarouselConversation(
     .get()
   if (!found) return { ok: false, error: 'not_found' }
   const { live, ...conversation } = found
-  const rows = await db
-    .select({ seq: carouselMessage.seq, role: carouselMessage.role, content: carouselMessage.content, createdAt: carouselMessage.createdAt })
-    .from(carouselMessage)
-    .where(eq(carouselMessage.conversationId, conversation.id))
-    .orderBy(asc(carouselMessage.seq))
-  return { ok: true, conversation, messages: messageViews(rows, live) }
+  return { ok: true, conversation, messages: messageViews(await conversationMessages(conversation.id), live) }
 }
 
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)

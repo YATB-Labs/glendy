@@ -61,7 +61,7 @@ const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEnt
  * same against the same draft. `done` when the loop should stop.
  */
 async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number): Promise<{ done: boolean }> {
-  let history = await conversationMessages(draftConversationId(carouselId))
+  let history: StoredMessage[] = await conversationMessages(draftConversationId(carouselId))
   // A stale attempt never started its conversation over.
   if (history.length === 0) return { done: true }
   let answer = history.at(-1)

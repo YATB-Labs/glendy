@@ -10,8 +10,7 @@ import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { coverJson, CoverSlide, stopRuns } from './carousels'
-import { openDraftConversation } from './conversations'
+import { coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
@@ -329,15 +328,11 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   const created = row.id === id
   // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
   if (created) {
-    const carouselId = crypto.randomUUID()
-    await db.batch([
-      db.insert(carousel).values({ id: carouselId, conversionId: id, brandId: owned.id, createdByUserId: actor.userId, status: 'generating' }),
-      ...openDraftConversation(carouselId, actor.userId, input.message ?? carouselRequest(null)),
-    ])
+    await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: id, brandId: owned.id, userId: actor.userId }, input.message ?? carouselRequest(null)))
   }
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   if (row.status !== 'ready') await startWorkflow(row.id, row.attempt)
-  const first = await db.select({ id: carousel.id }).from(carousel).where(eq(carousel.conversionId, row.id)).orderBy(carousel.createdAt).get()
+  const first = await firstCarousel(row.id)
   return { ok: true, conversion: toView(row), created, carouselId: first?.id ?? null }
 }
 
