@@ -15,46 +15,46 @@ import { exportAt } from './exports'
 import { exportDocKey } from './keys'
 
 const RENDER_PURPOSE = 'glendy render v1'
-const DRAFT_RENDER_PURPOSE = 'glendy render draft v1'
-const DRAFT_SHEET_PURPOSE = 'glendy render draft sheet v1'
+const DRAFT_PURPOSE = 'glendy render draft v1'
 const RENDER_TTL_S = 15 * 60
 
-/** A token that lets the render route show this carousel revision until it expires. */
-export async function renderToken(carouselId: string, revision: number, now = Date.now()) {
-  const { expires, sig } = await signUntil(RENDER_PURPOSE, `${carouselId}.${revision}`, RENDER_TTL_S, now)
+const sign = async (purpose: string, message: string, now: number) => {
+  const { expires, sig } = await signUntil(purpose, message, RENDER_TTL_S, now)
   return `${expires}.${sig}`
 }
 
-export async function verifyRenderToken(token: string, carouselId: string, revision: number, now = Date.now()) {
+const verify = (purpose: string, message: string, token: string, now = Date.now()) => {
   const [expires, sig] = token.split('.')
-  return verifyUntil(RENDER_PURPOSE, `${carouselId}.${revision}`, expires, sig ?? '', now)
+  return verifyUntil(purpose, message, expires, sig ?? '', now)
 }
+
+/** A token that lets the render route show this carousel revision until it expires. */
+export const renderToken = (carouselId: string, revision: number, now = Date.now()) => sign(RENDER_PURPOSE, `${carouselId}.${revision}`, now)
+
+export const verifyRenderToken = (token: string, carouselId: string, revision: number, now = Date.now()) => verify(RENDER_PURPOSE, `${carouselId}.${revision}`, token, now)
 
 /** The page Browser Run screenshots for one slide (0 is the first). */
 export const renderUrl = (carouselId: string, revision: number, slide: number, token: string) =>
   new URL(`/render/carousels/${carouselId}?${new URLSearchParams({ revision: String(revision), slide: String(slide), token })}`, env.BETTER_AUTH_URL).toString()
 
-const draftMessage = (carouselId: string, attempt: number, slide: number) => `${carouselId}.${attempt}.${slide}`
+/** What a draft token is signed for: one slide of an attempt, or its sheet. */
+type DraftView = number | 'sheet'
 
-/** The page Browser Run screenshots for slide `slide` of a draft being written, as it stands in the progress. */
-export async function draftRenderUrl(carouselId: string, attempt: number, slide: number, now = Date.now()) {
-  const { expires, sig } = await signUntil(DRAFT_RENDER_PURPOSE, draftMessage(carouselId, attempt, slide), RENDER_TTL_S, now)
-  const query = new URLSearchParams({ attempt: String(attempt), slide: String(slide), token: `${expires}.${sig}` })
+/**
+ * The page Browser Run screenshots while a draft is written, as it stands in the progress: slide `view` (0 is the
+ * first), or the sheet, every written slide tiled in one picture.
+ */
+export async function draftRenderUrl(carouselId: string, attempt: number, view: DraftView, now = Date.now()) {
+  const token = await sign(DRAFT_PURPOSE, `${carouselId}.${attempt}.${view}`, now)
+  const query = new URLSearchParams({ attempt: String(attempt), ...(view === 'sheet' ? { sheet: '1' } : { slide: String(view) }), token })
   return new URL(`/render/carousels/${carouselId}?${query}`, env.BETTER_AUTH_URL).toString()
 }
 
-const sheetMessage = (carouselId: string, attempt: number) => `${carouselId}.${attempt}.sheet`
-
-/** The page Browser Run screenshots for every written slide of a draft being written, tiled in one picture. */
-export async function draftSheetUrl(carouselId: string, attempt: number, now = Date.now()) {
-  const { expires, sig } = await signUntil(DRAFT_SHEET_PURPOSE, sheetMessage(carouselId, attempt), RENDER_TTL_S, now)
-  const query = new URLSearchParams({ attempt: String(attempt), sheet: '1', token: `${expires}.${sig}` })
-  return new URL(`/render/carousels/${carouselId}?${query}`, env.BETTER_AUTH_URL).toString()
+/** This attempt's progress while it is still generating, when `token` was signed for `view` of it. */
+async function draftProgress(carouselId: string, attempt: number, view: DraftView, token: string) {
+  if (!(await verify(DRAFT_PURPOSE, `${carouselId}.${attempt}.${view}`, token))) return null
+  return (await db.select({ progress: carousel.progress }).from(carousel).where(attemptRunning(carouselId, attempt)).get())?.progress ?? null
 }
-
-/** This attempt's progress, while it is still generating. */
-const draftProgress = async (carouselId: string, attempt: number) =>
-  (await db.select({ progress: carousel.progress }).from(carousel).where(attemptRunning(carouselId, attempt)).get())?.progress ?? null
 
 export const renderSheetInput = z.object({
   carouselId: z.string().min(1),
@@ -72,9 +72,7 @@ export async function renderSheet(
   const parsed = renderSheetInput.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'not_found' }
   const { carouselId, attempt, token } = parsed.data
-  const [expires, sig] = token.split('.')
-  if (!(await verifyUntil(DRAFT_SHEET_PURPOSE, sheetMessage(carouselId, attempt), expires, sig ?? ''))) return { ok: false, error: 'not_found' }
-  const progress = await draftProgress(carouselId, attempt)
+  const progress = await draftProgress(carouselId, attempt, 'sheet', token)
   const slides = progress?.slides.flatMap((slide, index) => (slide ? [{ index, slide }] : [])) ?? []
   if (!progress || slides.length === 0) return { ok: false, error: 'not_found' }
   return { ok: true, aspect: progress.aspect, slides, ...contactSheet(progress.aspect, slides.length) }
@@ -91,15 +89,6 @@ export const renderSlideInput = z.object({
   token: z.string().min(1),
 })
 
-/** Slide `index` of the draft attempt as it stands in the progress, while that attempt is still generating. */
-async function draftSlide(carouselId: string, attempt: number, index: number, token: string) {
-  const [expires, sig] = token.split('.')
-  if (!(await verifyUntil(DRAFT_RENDER_PURPOSE, draftMessage(carouselId, attempt, index), expires, sig ?? ''))) return null
-  const progress = await draftProgress(carouselId, attempt)
-  const slide = progress?.slides[index]
-  return progress && slide ? { aspect: progress.aspect, slide } : null
-}
-
 /**
  * What the render route draws: one slide of the exported revision, its shape and export size, and a URL for each
  * photo it shows, its own and its html layers', that works without a session. Anything wrong is `not_found`, so a URL
@@ -113,10 +102,11 @@ export async function renderSlide(
   const { carouselId, revision, attempt, slide: index, token } = parsed.data
   if (attempt > 0) {
     // A draft's slides show no photos (the sanitizer keeps img out of what Glendy writes), so there are none to sign.
-    const draft = await draftSlide(carouselId, attempt, index, token)
-    if (!draft) return { ok: false, error: 'not_found' }
-    const [width, height] = EXPORT_SIZE[draft.aspect]
-    return { ok: true, aspect: draft.aspect, width, height, slide: draft.slide, photos: {} }
+    const progress = await draftProgress(carouselId, attempt, index, token)
+    const slide = progress?.slides[index]
+    if (!progress || !slide) return { ok: false, error: 'not_found' }
+    const [width, height] = EXPORT_SIZE[progress.aspect]
+    return { ok: true, aspect: progress.aspect, width, height, slide, photos: {} }
   }
   if (!(await verifyRenderToken(token, carouselId, revision))) return { ok: false, error: 'not_found' }
   const row = await exportAt(carouselId, revision)

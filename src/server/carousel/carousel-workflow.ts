@@ -29,7 +29,7 @@ import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, st
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
-import { draftRenderUrl, draftSheetUrl } from './render'
+import { draftRenderUrl } from './render'
 
 type Run = NonNullable<Awaited<ReturnType<typeof carouselForRun>>>
 type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect }
@@ -164,7 +164,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
         await progress(checked.state)
         const sheet = contactSheet(aspect, state.slides.filter(Boolean).length)
         try {
-          const image = await shoot(await draftSheetUrl(carouselId, attempt), sheet)
+          const image = await shoot(await draftRenderUrl(carouselId, attempt, 'sheet'), sheet)
           usage.sheets++
           result(`Every written slide in order, each under its index, ${sheet.tile.width} px wide:`, image)
         } catch (error) {
