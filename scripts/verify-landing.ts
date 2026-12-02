@@ -43,7 +43,7 @@ try {
     const { lead, middle, punch } = copy.hero.headline
     check((await page.locator('h1').innerText()).replace(/\s+/g, ' ') === `${lead}${middle}${punch}`, `${name}: headline reads "${lead}${middle}${punch}"`)
     const headings = await page.locator('h2, h3').allInnerTexts()
-    const expected = [copy.how.title, ...copy.how.steps.map((s) => s.title), copy.founder.heading, copy.final.title]
+    const expected = [copy.how.title, ...copy.how.steps.map((s) => s.title), copy.buildIt.title, copy.founder.heading, copy.final.title]
     check(expected.every((h) => headings.includes(h)), `${name}: every section heading from landingCopy is on the page`)
     check((await page.getByText('Placeholder', { exact: true }).count()) === 0, `${name}: no placeholder cards are left`)
     const broken = await page.evaluate(() => [...document.images].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src))

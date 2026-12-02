@@ -1,26 +1,28 @@
 # Landing page
 
-The public page at `/` (`src/routes/index.tsx`) sells one outcome to solo TikTok and Instagram creators: double the views for zero additional work, because Glendy turns every video into a carousel. All of its copy lives in `landingCopy` in `src/lib/site.ts`. The illustrations are inline SVG and CSS in `src/components/landing-art.tsx`, so the page loads no images.
+The public page at `/` (`src/routes/index.tsx`) sells one outcome to solo TikTok and Instagram creators: double the views for zero additional work, because glendy turns every video into a carousel. Its copy lives in `landingCopy` in `src/lib/site.ts`. The demos run the app's own components (`src/components/landing-demo.tsx`) on real data from the showcase (`src/server/showcase/`), or on made-up data (`src/lib/landing-demo.ts`) when there is none.
 
 ## Sub-features
 
-- Hero: the headline, the subhead, the "Double my views" CTA to `/signup`, and "See how it works" to `#how` (hidden on phones). The art shows a video passing the `thinking` mascot and coming out as a carousel. Its carousel slides deal out once on load.
-- How it works and Why it works: each is a stack of full-screen cards (`PanelStack` in `src/routes/index.tsx`), three steps and four reasons. The cards are `position: sticky`, so while you scroll each next card slides up over the last. Under reduced motion they are plain cards one after another. The step cards hold dashed "Illustration goes here" slots. The audience-pockets reason draws two crowds that barely overlap.
-- `landingCopy.carouselStat` is `null` until there is a citable source. When it is set, the "Carousels are having a moment" card shows the number with a link to its source. Never set it to an unsourced number.
-- Social proof: three dashed cards, each badged "Placeholder", until real creator quotes exist.
+- Hero: the headline, the subhead, the "Double my views" CTA to `/signup`, and "See how it works" to `#how` (hidden on phones). The art (`src/components/landing-art.tsx`) is the showcase post's video clip next to the showcase carousel as a feed post you can swipe, scroll or arrow through, with a counter, dots and a double-tap like.
+- How it works: three full-screen cards (`PanelStack`) that pin as you scroll, plain under reduced motion. Step 1 is the video picker with the showcase account's latest videos (`listShowcasePosts`, covers from `/api/showcase/:id/cover`). Step 2 replays the showcase carousel's saved draft conversation through the editor's chat, slots and layer feed, starting with slide 1 being built. Step 3 is that carousel to swipe.
+- The showcase: `SHOWCASE_ACCOUNT` ("platform:handle") and `SHOWCASE_CAROUSEL` (a carousel id) in `wrangler.jsonc`, overridable in `.dev.vars`. Only a still-connected account's videos with stored covers, and only its finished drafts with no photos, are shown. Without them the demos use made-up posts and the made-up "4 pasta mistakes" carousel.
+- "Can't AI just build this for me?": a brand-blue band with Thomas's answer.
+- Founder: a letter from Thomas (`src/components/founder.tsx`) with his profile picture (`public/landing/thomas.jpg`), two showcase covers taped on, and his follower and video counts as stickers linking to his profiles. The counts are rounded down in `src/lib/site.ts`, which records the exact numbers and the date they were read.
 - Final CTA: a brand-blue panel with the `happy` mascot and a second "Double my views" link.
 
 ## How to get to it (user POV)
 
-Open `/` signed out, on a phone and on a laptop. Scroll to the end, then tap either CTA.
+Open `/` signed out, on a phone and on a laptop. Pick a video in step 1, watch step 2 build, swipe step 3 and the hero, then tap either CTA.
 
 ## Driving it
 
-With `vite dev` running, `npm run verify:landing` opens `/` in headless Chrome at 1280px and 390px. It checks the headline and every section heading against `landingCopy`, the placeholder badges, the art's text alternative, that nothing scrolls sideways, that both CTAs reach `/signup`, that Privacy and Terms still render, that CSS animations stop under reduced motion, and that the how and why cards pin by default and not under reduced motion. Pass looks like 27 `✓` lines and exit 0. `npm run verify:landing -- <dir>` also saves full-page screenshots and a scroll-through recording per width as mp4 and GIF (needs `ffmpeg`). `LANDING_URL` overrides `http://localhost:3000`.
+With the dev server running (`scripts/run-glendy`), `LANDING_URL=http://localhost:<port> npm run verify:landing` opens `/` in headless Chrome at 1280px and 390px. It checks the headline and every section heading against `landingCopy`, that no placeholder cards are left and every image loads, the hero art's label and that it swipes, picking a video in the picker demo and Convert scrolling to step 2, the build demo drawing layers as it plays, the swipe demo's Next, that nothing scrolls sideways, both CTAs reaching `/signup`, Privacy and Terms, CSS animations stopping under reduced motion, the how cards pinning (and not under reduced motion), and the build demo showing the finished slides, still, under reduced motion. Pass looks like 40 `✓` lines and exit 0. `npm run verify:landing -- <dir>` also saves full-page screenshots and a scroll-through recording per width (needs `ffmpeg`).
 
 `npm run verify:flow` clicks the hero CTA on its way into sign-up, so it also covers the landing-to-signup step.
 
 ## Gotchas
 
 - The checks read copy from `landingCopy`, so editing copy never breaks them. Adding or removing a section does: update the heading list in `scripts/verify-landing.ts` with it.
-- `siteConfig.tagline` is printed on `public/og-image.png`. After changing it, run `npm run brand:assets`.
+- To see the real showcase locally, the checkout's local D1 and R2 need the showcase account's posts and carousel, for example copied from a checkout that has them, with `SHOWCASE_CAROUSEL` set in `.dev.vars`.
+- `siteConfig.name` and `siteConfig.tagline` are printed on `public/og-image.png`. After changing either, run `npm run brand:assets`.

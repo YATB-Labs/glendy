@@ -4,12 +4,27 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { landingCopy } from '#/lib/site'
 
 const copy = landingCopy.founder
-const plus = (n: number) => `${new Intl.NumberFormat('en-US').format(n)}+`
+const plus = (n: number, notation?: 'compact') => `${new Intl.NumberFormat('en-US', { notation }).format(n)}+`
 
 // A sticker or taped cover: straightens and lifts on hover.
 const LIFT = 'transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-safe:hover:-translate-y-1 motion-safe:hover:rotate-0'
-const STICKER = `inline-flex items-baseline gap-2 rounded-full px-5 py-3 shadow-soft focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 ${LIFT}`
+const STICKER = `flex flex-col rounded-3xl px-5 py-3 shadow-soft focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 ${LIFT}`
 const COVER = `absolute w-32 aspect-[9/16] rounded-3xl object-cover ring-[5px] ring-white shadow-soft max-lg:hidden ${LIFT}`
+
+/** A platform's numbers as a sticker that links to Thomas's profile there: followers big, videos under them. */
+function Sticker({ href, stat, platform, followers, made = 'videos', className, muted }: { href: string; stat: { followers: number; videos: number }; platform: string; followers: string; made?: string; className: string; muted: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className={`${className} ${STICKER}`}>
+      <span className="flex items-baseline gap-2">
+        <span className="font-display text-3xl leading-none font-extrabold">{plus(stat.followers, 'compact')}</span>
+        <span className="text-sm font-semibold">
+          {platform} {followers}
+        </span>
+      </span>
+      <span className={`mt-1 text-xs font-medium ${muted}`}>{plus(stat.videos)} {made}</span>
+    </a>
+  )
+}
 
 /**
  * Who's making this. `covers` are Thomas's video covers to tape around the letter, newest first; without them the
@@ -40,24 +55,15 @@ export function Founder({ covers }: { covers: string[] }) {
           </div>
         </article>
 
-        <ul aria-label="Where I post" className="mt-10 flex flex-wrap justify-center gap-3 lg:contents">
-          <li className="rotate-6 lg:absolute lg:top-24 lg:right-24">
-            <a href={profiles.tiktok} target="_blank" rel="noreferrer" className={`bg-zinc-900 text-white ${STICKER}`}>
-              <span className="font-display text-3xl leading-none font-extrabold">{plus(counts.tiktok)}</span>
-              <span className="text-sm font-semibold text-white/80">TikToks</span>
-            </a>
+        <ul aria-label="Where I post" className="mt-10 flex flex-wrap justify-center gap-3 xl:contents">
+          <li className="rotate-6 xl:absolute xl:top-24 xl:-right-2">
+            <Sticker href={profiles.tiktok} stat={counts.tiktok} platform="TikTok" followers="followers" className="bg-zinc-900 text-white" muted="text-white/75" />
           </li>
-          <li className="-rotate-4 lg:absolute lg:top-48 lg:right-14">
-            <a href={profiles.instagram} target="_blank" rel="noreferrer" className={`bg-brand-100 text-brand-700 ${STICKER}`}>
-              <span className="font-display text-3xl leading-none font-extrabold">{plus(counts.instagram)}</span>
-              <span className="text-sm font-semibold">Instagram posts</span>
-            </a>
+          <li className="-rotate-4 xl:absolute xl:top-52 xl:-right-6">
+            <Sticker href={profiles.instagram} stat={counts.instagram} platform="Instagram" followers="followers" made="posts" className="bg-brand-100 text-brand-700" muted="text-brand-700/80" />
           </li>
-          <li className="-rotate-6 lg:absolute lg:bottom-28 lg:left-12">
-            <a href={profiles.youtube} target="_blank" rel="noreferrer" className={`bg-white text-zinc-900 ${STICKER}`}>
-              <span className="font-display text-3xl leading-none font-extrabold text-brand-600">{plus(counts.youtube)}</span>
-              <span className="text-sm font-semibold text-zinc-600">YouTube videos</span>
-            </a>
+          <li className="-rotate-6 xl:absolute xl:bottom-28 xl:-left-4">
+            <Sticker href={profiles.youtube} stat={counts.youtube} platform="YouTube" followers="subscribers" className="bg-white text-zinc-900" muted="text-zinc-600" />
           </li>
         </ul>
       </div>

@@ -66,7 +66,7 @@ function PanelStack({ section, label, panels }: { section: string; label: string
 }
 
 function Landing() {
-  const { hero, how, final } = copy
+  const { hero, how, buildIt, final } = copy
   const { showcase, carousel } = Route.useLoaderData()
   const cover = (id: string) => `/api/showcase/${id}/cover`
   const covers = showcase.filter((p) => p.id !== carousel.postId).slice(0, 2).map((p) => cover(p.id))
@@ -120,6 +120,21 @@ function Landing() {
               { ...how.steps[1], art: <BuildDemo label={how.steps[1].demo} carousel={carousel} /> },
               { ...how.steps[2], art: <SwipeDemo label={how.steps[2].demo} carousel={carousel} /> },
             ]} />
+        </section>
+
+        <section aria-labelledby="build-it-heading" className="px-4 py-16 sm:py-20">
+          <div className="relative isolate mx-auto grid max-w-6xl items-center gap-8 overflow-hidden rounded-[2.75rem] bg-brand-600 px-6 py-10 text-white sm:px-14 sm:py-14 lg:grid-cols-2 lg:gap-14">
+            <div aria-hidden className="absolute -top-24 -right-20 -z-10 size-64 rounded-full bg-white/10" />
+            <div>
+              <h2 id="build-it-heading" className="font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
+                {buildIt.title}
+              </h2>
+            </div>
+            <div className="space-y-4">
+              <p className="text-xl font-semibold text-pretty">{buildIt.answer}</p>
+              <p className="text-pretty text-white/85">{buildIt.detail}</p>
+            </div>
+          </div>
         </section>
 
         <Founder covers={covers} />
