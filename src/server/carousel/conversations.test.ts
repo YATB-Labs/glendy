@@ -22,8 +22,8 @@ const {
   openDraftConversation,
   setLiveReply,
   startDraftConversation,
-  watchReply,
 } = await import('./conversations')
+const { watchAnswer } = await import('./draft-agent')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -231,7 +231,7 @@ describe("Glendy's live reply", () => {
   /** Feeds `chunks` to a watcher and returns every reply it saved. */
   const watched = async (chunks: object[]) => {
     const saved: LiveReply[] = []
-    const watcher = watchReply(3, async (live) => void saved.push(live), 0)
+    const watcher = watchAnswer(3, '4:5', { live: async (live) => void saved.push(live), building: async () => {} }, 0)
     for (const c of chunks) {
       watcher.onChunk(chunk(c))
       // Lets each save land, so none is replaced by a newer one while it waits.

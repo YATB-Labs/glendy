@@ -10,6 +10,7 @@ import { CarouselDoc, EXPORT_SIZE, photoRefs, type Aspect, type Slide } from '#/
 import { db } from '#/server/db/client'
 import { carousel, carouselPhoto } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
+import { attemptRunning } from './conversations'
 import { exportAt } from './exports'
 import { exportDocKey } from './keys'
 
@@ -53,13 +54,7 @@ export async function draftSheetUrl(carouselId: string, attempt: number, now = D
 
 /** This attempt's progress, while it is still generating. */
 const draftProgress = async (carouselId: string, attempt: number) =>
-  (
-    await db
-      .select({ progress: carousel.progress })
-      .from(carousel)
-      .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt)))
-      .get()
-  )?.progress ?? null
+  (await db.select({ progress: carousel.progress }).from(carousel).where(attemptRunning(carouselId, attempt)).get())?.progress ?? null
 
 export const renderSheetInput = z.object({
   carouselId: z.string().min(1),

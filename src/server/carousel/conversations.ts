@@ -2,13 +2,12 @@
 // is saved, turn by turn, in TanStack AI's provider-neutral message shape. The draft's run is the first conversation.
 // While Glendy answers, the conversation also holds its live reply. Reads turn both into what a client shows, in order:
 // the creator's words, Glendy's words, and each of Glendy's tool calls as a step with its status.
-import { orderedAssistantBlocks, parsePartialJSON, type ModelMessage, type StreamChunk, type TextPart } from '@tanstack/ai'
+import { orderedAssistantBlocks, type ModelMessage, type TextPart } from '@tanstack/ai'
 import { and, asc, desc, eq, exists, gt } from 'drizzle-orm'
 import { z } from 'zod'
 import { carouselRequest, DRAFT_TOOLS, type ConversationMessageView, type ConversationPart, type ConversationView, type DraftTool, type StepStatus } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselConversation, carouselMessage, type MESSAGE_ROLES } from '#/server/db/schema'
-import { throttledSaves } from './throttle'
 
 type Actor = { userId: string }
 
@@ -44,12 +43,10 @@ const DRAFT_CONVERSATION_TITLE = 'Convert to carousel'
 /** The draft run's conversation, one per carousel, so a retried step finds it instead of making another. */
 export const draftConversationId = (carouselId: string) => `draft-${carouselId}`
 
-const running = (carouselId: string, attempt: number) =>
-  db
-    .select({ userId: carousel.createdByUserId })
-    .from(carousel)
-    .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt)))
-    .get()
+/** Matches the carousel while its draft attempt `attempt` runs, and nothing once that attempt is stale or finished. */
+export const attemptRunning = (carouselId: string, attempt: number) => and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))
+
+const running = (carouselId: string, attempt: number) => db.select({ userId: carousel.createdByUserId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
 
 /**
  * The writes that open a carousel's draft conversation, with the creator's message as message 0, for the batch that
@@ -97,66 +94,11 @@ export async function appendDraftMessage(carouselId: string, attempt: number, me
 
 /** Saves the draft's live reply, or clears it with null, while this attempt still runs. */
 export async function setLiveReply(carouselId: string, attempt: number, live: LiveReply | null) {
-  const runs = db
-    .select({ id: carousel.id })
-    .from(carousel)
-    .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt)))
+  const runs = db.select({ id: carousel.id }).from(carousel).where(attemptRunning(carouselId, attempt))
   await db
     .update(carouselConversation)
     .set({ live })
     .where(and(eq(carouselConversation.id, draftConversationId(carouselId)), exists(runs)))
-}
-
-/**
- * Follows an answer as it streams as message `seq`, and hands `save` the live reply each time what it shows changes:
- * its text and tool calls in order, each call `writing` until its input ends and `queued` after, and `thinking` until
- * the model says or calls something, and again whenever it starts to think. At most once every `ms`, at once when a
- * call starts or ends or the answer ends, one save at a time.
- */
-export function watchReply(seq: number, save: (live: LiveReply) => Promise<void>, ms = 300) {
-  const parts: ({ type: 'text'; text: string } | { type: 'call'; id: string; name: string; args: string })[] = []
-  const status: Record<string, StepStatus> = {}
-  let thinking = true
-  const saves = throttledSaves(save, ms)
-  const reply = (): LiveReply => ({
-    seq,
-    thinking,
-    parts: parts.map((p) => (p.type === 'text' ? { ...p } : { type: 'call', id: p.id, name: p.name, facts: factsOf(parsePartialJSON(p.args)) })),
-    status: { ...status },
-  })
-  const callOf = (id: string) => parts.find((p) => p.type === 'call' && p.id === id) as { args: string } | undefined
-  return {
-    onChunk(chunk: StreamChunk) {
-      let now = false
-      if (chunk.type === 'REASONING_START') thinking = now = true
-      else if (chunk.type === 'TEXT_MESSAGE_CONTENT') {
-        thinking = false
-        const last = parts.at(-1)
-        if (last?.type === 'text') last.text += chunk.delta
-        else parts.push({ type: 'text', text: chunk.delta })
-      } else if (chunk.type === 'TOOL_CALL_START') {
-        thinking = false
-        parts.push({ type: 'call', id: chunk.toolCallId, name: chunk.toolCallName, args: '' })
-        status[chunk.toolCallId] = 'writing'
-        now = true
-      } else if (chunk.type === 'TOOL_CALL_ARGS') {
-        const call = callOf(chunk.toolCallId)
-        if (call) call.args += chunk.delta
-      } else if (chunk.type === 'TOOL_CALL_END') {
-        const call = callOf(chunk.toolCallId)
-        // An adapter that sends no deltas sends the whole input here.
-        if (call) call.args ||= JSON.stringify(chunk.input ?? {})
-        status[chunk.toolCallId] = 'queued'
-        now = true
-      } else if (chunk.type === 'RUN_FINISHED') now = true
-      else return
-      saves.check(now, () => {
-        const value = reply()
-        return { value, key: JSON.stringify(value) }
-      })
-    },
-    done: saves.done,
-  }
 }
 
 /** A conversation's messages in order. */
@@ -245,7 +187,8 @@ const texts = (content: StoredModelMessage['content']) =>
 
 const isDraftTool = (name: string): name is DraftTool => (DRAFT_TOOLS as readonly string[]).includes(name)
 
-const factsOf = (input: unknown): CallFacts => {
+/** The facts a call's step shows, from its input or the part of it streamed so far. */
+export const factsOf = (input: unknown): CallFacts => {
   const i = (input ?? {}) as Record<string, unknown>
   const facts = { index: num(i.index), note: str(i.note)?.trim(), slides: Array.isArray(i.slides) ? i.slides.length : null, ms: num(i.ms), from: num(i.from), to: num(i.to), summary: str(i.summary)?.trim() }
   return Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && v !== undefined && v !== '')) as CallFacts

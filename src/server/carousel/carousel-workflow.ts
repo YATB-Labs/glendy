@@ -3,7 +3,6 @@
 // only memory: each step reads them, rebuilds the draft from the tool calls they answered, asks the model once, runs
 // its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
 // a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
-import type { StreamChunk } from '@tanstack/ai'
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
@@ -21,13 +20,12 @@ import {
   setLiveReply,
   startDraftConversation,
   toolCalls,
-  watchReply,
   type LiveReply,
   type StoredImage,
   type StoredMessage,
   type StoredModelMessage,
 } from './conversations'
-import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchSlides, type DraftState } from './draft-agent'
+import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
@@ -77,16 +75,12 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
     await setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply'))
     const shown = await images(trimHistory(history))
     const context = contextParts(await draftInput(run.assetId, run.durationMs), aspect)
-    const watch = watchSlides(aspect, (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')))
-    const live = watchReply(seq, (reply) => setLiveReply(carouselId, attempt, reply).catch(shows('live reply')))
-    const onChunk = (chunk: StreamChunk) => {
-      watch.onChunk(chunk)
-      live.onChunk(chunk)
-    }
-    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), onChunk).finally(() =>
-      Promise.all([watch.done(), live.done()]),
-    )
-    building = watch.saved
+    const watch = watchAnswer(seq, aspect, {
+      live: (live) => setLiveReply(carouselId, attempt, live).catch(shows('live reply')),
+      building: (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')),
+    })
+    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), watch.onChunk).finally(watch.done)
+    building = watch.building
     console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
     // A cut-off answer may hold a tool call with half its input, so none of it is kept or run.

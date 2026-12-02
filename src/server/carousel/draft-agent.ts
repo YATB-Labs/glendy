@@ -8,7 +8,7 @@ import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS,
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
-import { clock, toolCalls, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
+import { clock, factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { sanitizeHtml } from './html'
 import { throttledSaves } from './throttle'
 
@@ -308,89 +308,139 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
 }
 
 /**
- * The model's layers as a slide: markup sanitized with no images, each box kept on the canvas at its size, px turned
- * into fractions. Markup too long for a layer is left out. `dropped` names what the sanitizer took out, for the model.
+ * One of the model's layers as a slide's layer, `i` its place: markup sanitized with no images, its box kept on the
+ * canvas at its size, px turned into fractions. Null when its markup is too long. `dropped` collects what was taken out.
  */
+function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: string, height: number, dropped?: Set<string>): HtmlLayer | null {
+  const html = sanitizeHtml(l.html, { images: false })
+  if (dropped) for (const what of removed(l.html, html)) dropped.add(what)
+  if (html.length > MAX_HTML) {
+    dropped?.add(`layer "${l.name}" (its markup is over ${MAX_HTML} characters)`)
+    return null
+  }
+  const w = clamp(l.width, 1, DESIGN_WIDTH)
+  const h = clamp(l.height, 1, height)
+  const person = l.role === 'person'
+  return {
+    id: idFrom('ly', callId, String(i).padStart(2, '0')),
+    type: 'html',
+    x: round(clamp(l.left, 0, DESIGN_WIDTH - w) / DESIGN_WIDTH),
+    y: round(clamp(l.top, 0, height - h) / height),
+    w: round(w / DESIGN_WIDTH),
+    h: round(h / DESIGN_WIDTH),
+    rotation: 0,
+    opacity: 1,
+    name: person ? 'Person' : l.name.slice(0, 80) || 'Layer',
+    html,
+    ...(person && { role: 'person' as const }),
+  }
+}
+
+/** The model's layers as a slide. `dropped` names what the sanitizer took out, for the model. */
 function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: Aspect, callId: string): { slide: Slide; dropped: string[] } {
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   const dropped = new Set<string>()
-  const built = layers.slice(0, MAX_LAYERS).flatMap((l, i): HtmlLayer[] => {
-    const html = sanitizeHtml(l.html, { images: false })
-    for (const what of removed(l.html, html)) dropped.add(what)
-    if (html.length > MAX_HTML) {
-      dropped.add(`layer "${l.name}" (its markup is over ${MAX_HTML} characters)`)
-      return []
-    }
-    const w = clamp(l.width, 1, DESIGN_WIDTH)
-    const h = clamp(l.height, 1, height)
-    const person = l.role === 'person'
-    return [
-      {
-        id: idFrom('ly', callId, String(i).padStart(2, '0')),
-        type: 'html',
-        x: round(clamp(l.left, 0, DESIGN_WIDTH - w) / DESIGN_WIDTH),
-        y: round(clamp(l.top, 0, height - h) / height),
-        w: round(w / DESIGN_WIDTH),
-        h: round(h / DESIGN_WIDTH),
-        rotation: 0,
-        opacity: 1,
-        name: person ? 'Person' : l.name.slice(0, 80) || 'Layer',
-        html,
-        ...(person && { role: 'person' as const }),
-      },
-    ]
-  })
+  const built = layers.slice(0, MAX_LAYERS).flatMap((l, i) => buildLayer(l, i, callId, height, dropped) ?? [])
   return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
 }
 
-/**
- * What a write_slide call's input builds so far, from its raw JSON as it streams: its index once known, and its layers
- * that are complete and valid, built as the call builds them. A layer is complete once the next one starts or the input
- * ends. Null before the index.
- */
-export function previewSlide(callId: string, args: string, ended: boolean, aspect: Aspect): BuildingSlide | null {
-  const input = (parsePartialJSON(args) ?? {}) as { index?: unknown; layers?: unknown }
-  const { index } = input
-  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_DRAFT_SLIDES) return null
-  const layers = Array.isArray(input.layers) ? input.layers.slice(0, ended ? undefined : -1) : []
-  const valid = layers.flatMap((l) => {
-    const parsed = layerInput.safeParse(l)
-    return parsed.success ? [parsed.data] : []
-  })
-  return { index, slide: buildSlide(idFrom('sl', callId), valid, aspect, callId).slide }
-}
+/** How much of a streaming write_slide call is built: the raw layers read, the valid ones among them, and their layers. */
+export type Built = { read: number; valid: number; layers: HtmlLayer[] }
 
 /**
- * Follows the write_slide calls of an answer as it streams, and hands `save` the slides they build so far each time
- * one starts or gains a layer: at most once every `ms` while the input streams, at once when a call ends, and one save
- * at a time with the newest waiting. `saved` is what the last save was given; `done` waits for the saves.
+ * What a write_slide call's input builds so far, from its input as it streams: its index once known, and its layers
+ * that are complete and valid, built as the call builds them. A layer is complete once the next one starts or the input
+ * ends, and never changes after, so `built` keeps the layers built from earlier reads and only new ones are built. Null
+ * before the index.
  */
-export function watchSlides(aspect: Aspect, save: (building: BuildingSlide[]) => Promise<void>, ms = 300) {
-  const calls = new Map<string, { args: string; ended: boolean }>()
-  const saves = throttledSaves(save, ms)
-  const check = (now: boolean) =>
-    saves.check(now, () => {
-      const building = [...calls].flatMap(([id, c]) => previewSlide(id, c.args, c.ended, aspect) ?? [])
-      return { value: building, key: building.map((b) => `${b.index}:${b.slide.layers.length}`).join() }
-    })
+export function previewSlide(callId: string, input: unknown, ended: boolean, aspect: Aspect, built: Built = { read: 0, valid: 0, layers: [] }): BuildingSlide | null {
+  const { index, layers } = (input ?? {}) as { index?: unknown; layers?: unknown }
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_DRAFT_SLIDES) return null
+  const complete = Array.isArray(layers) ? layers.slice(0, ended ? undefined : -1) : []
+  const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
+  for (; built.read < complete.length && built.valid < MAX_LAYERS; built.read++) {
+    const parsed = layerInput.safeParse(complete[built.read])
+    if (!parsed.success) continue
+    const layer = buildLayer(parsed.data, built.valid++, callId, height)
+    if (layer) built.layers.push(layer)
+  }
+  return { index, slide: { id: idFrom('sl', callId), photo: null, layers: [...built.layers] } }
+}
+
+type StreamedCall = { type: 'call'; id: string; name: string; args: string; ended: boolean; input: unknown; parsedAt: number; built: Built }
+
+/**
+ * Follows an answer as it streams as message `seq`, and saves what it shows as that changes, one save at a time with
+ * the newest waiting, each call's input parsed once per change:
+ * - `live`, the live reply: its text and tool calls in order, each call `writing` until its input ends and `queued`
+ *   after, and `thinking` until the model says or calls something, and again whenever it starts to think. At most once
+ *   every `ms`, at once when a call starts or ends or the answer ends.
+ * - `building`, the slides its write_slide calls build so far, when one starts or gains a layer. At most once every
+ *   `ms` while the input streams, at once when a call ends.
+ * `building` is what the last save of the slides was given; `done` waits for the saves.
+ */
+export function watchAnswer(
+  seq: number,
+  aspect: Aspect,
+  save: { live: (live: LiveReply) => Promise<void>; building: (building: BuildingSlide[]) => Promise<void> },
+  ms = 300,
+) {
+  const parts: ({ type: 'text'; text: string } | StreamedCall)[] = []
+  const calls = new Map<string, StreamedCall>()
+  let thinking = true
+  const lives = throttledSaves(save.live, ms)
+  const slides = throttledSaves(save.building, ms)
+  const inputOf = (call: StreamedCall) => {
+    if (call.parsedAt !== call.args.length) Object.assign(call, { input: parsePartialJSON(call.args), parsedAt: call.args.length })
+    return call.input
+  }
+  const reply = (): LiveReply => ({
+    seq,
+    thinking,
+    parts: parts.map((p) => (p.type === 'text' ? { ...p } : { type: 'call', id: p.id, name: p.name, facts: factsOf(inputOf(p)) })),
+    status: Object.fromEntries([...calls.values()].map((c) => [c.id, c.ended ? 'queued' : 'writing'])),
+  })
+  const building = () => [...calls.values()].flatMap((c) => (c.name === 'write_slide' ? (previewSlide(c.id, inputOf(c), c.ended, aspect, c.built) ?? []) : []))
   return {
     onChunk(chunk: StreamChunk) {
-      if (chunk.type === 'TOOL_CALL_START' && chunk.toolCallName === 'write_slide') calls.set(chunk.toolCallId, { args: '', ended: false })
       const call = 'toolCallId' in chunk && typeof chunk.toolCallId === 'string' ? calls.get(chunk.toolCallId) : undefined
-      if (!call) return
-      if (chunk.type === 'TOOL_CALL_ARGS') {
-        call.args += chunk.delta
-        check(false)
+      let now = false
+      if (chunk.type === 'REASONING_START') thinking = now = true
+      else if (chunk.type === 'TEXT_MESSAGE_CONTENT') {
+        thinking = false
+        const last = parts.at(-1)
+        if (last?.type === 'text') last.text += chunk.delta
+        else parts.push({ type: 'text', text: chunk.delta })
+      } else if (chunk.type === 'TOOL_CALL_START') {
+        thinking = false
+        const started: StreamedCall = { type: 'call', id: chunk.toolCallId, name: chunk.toolCallName, args: '', ended: false, input: undefined, parsedAt: -1, built: { read: 0, valid: 0, layers: [] } }
+        parts.push(started)
+        calls.set(started.id, started)
+        now = true
+      } else if (chunk.type === 'TOOL_CALL_ARGS') {
+        if (call) call.args += chunk.delta
       } else if (chunk.type === 'TOOL_CALL_END') {
         // An adapter that sends no deltas sends the whole input here.
-        Object.assign(call, { ended: true, args: call.args || JSON.stringify(chunk.input ?? {}) })
-        check(true)
-      }
+        if (call) Object.assign(call, { ended: true, args: call.args || JSON.stringify(chunk.input ?? {}) })
+        now = true
+      } else if (chunk.type === 'RUN_FINISHED') now = true
+      else return
+      lives.check(now, () => {
+        const value = reply()
+        return { value, key: JSON.stringify(value) }
+      })
+      if (call?.name === 'write_slide' && (chunk.type === 'TOOL_CALL_ARGS' || chunk.type === 'TOOL_CALL_END'))
+        slides.check(chunk.type === 'TOOL_CALL_END', () => {
+          const value = building()
+          return { value, key: value.map((b) => `${b.index}:${b.slide.layers.length}`).join() }
+        })
     },
-    get saved() {
-      return saves.saved ?? []
+    get building() {
+      return slides.saved ?? []
     },
-    done: saves.done,
+    done: async () => {
+      await Promise.all([lives.done(), slides.done()])
+    },
   }
 }
 

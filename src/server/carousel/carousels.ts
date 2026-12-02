@@ -9,7 +9,7 @@ import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { openDraftConversation } from './conversations'
+import { attemptRunning, openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
@@ -629,12 +629,8 @@ function setSlidePhoto(
 
 /** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
 export async function carouselForRun(carouselId: string, attempt: number) {
-  const row = await db
-    .select({ conversionId: carousel.conversionId, brandId: carousel.brandId, status: carousel.status, attempt: carousel.attempt })
-    .from(carousel)
-    .where(eq(carousel.id, carouselId))
-    .get()
-  if (!row || row.status !== 'generating' || row.attempt !== attempt) return null
+  const row = await db.select({ conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
+  if (!row) return null
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) throw new Error(`conversion ${row.conversionId} has no probed video`)
   return { conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps }
@@ -645,14 +641,12 @@ export async function failCarousel(carouselId: string, attempt: number, errorCod
   await db
     .update(carousel)
     .set({ status: 'failed', errorCode, errorDetail, progress: null })
-    .where(and(eq(carousel.id, carouselId), eq(carousel.attempt, attempt), eq(carousel.status, 'generating')))
+    .where(attemptRunning(carouselId, attempt))
 }
-
-const running = (carouselId: string, attempt: number) => and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))
 
 /** Replaces this attempt's progress. A stale or finished attempt changes nothing, so a retried step converges. */
 export async function saveProgress(carouselId: string, attempt: number, progress: CarouselProgress) {
-  await db.update(carousel).set({ progress }).where(running(carouselId, attempt))
+  await db.update(carousel).set({ progress }).where(attemptRunning(carouselId, attempt))
 }
 
 /**
@@ -672,7 +666,7 @@ export async function patchProgress(
   ]
   if (entries.length === 0) return
   const pairs = sql.join(entries.map(([path, value]) => sql`${path}, json(${JSON.stringify(value)})`), sql`, `)
-  await db.update(carousel).set({ progress: sql`json_set(${carousel.progress}, ${pairs})` }).where(running(carouselId, attempt))
+  await db.update(carousel).set({ progress: sql`json_set(${carousel.progress}, ${pairs})` }).where(attemptRunning(carouselId, attempt))
 }
 
 /**
@@ -682,18 +676,14 @@ export async function patchProgress(
 export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }) {
   const doc = CarouselDoc.parse(draft.doc)
   if (docBytes(doc) > MAX_DOC_BYTES) throw new Error(`carousel ${carouselId}: the draft is ${docBytes(doc)} bytes`)
-  const row = await db
-    .select({ status: carousel.status, attempt: carousel.attempt, userId: carousel.createdByUserId })
-    .from(carousel)
-    .where(eq(carousel.id, carouselId))
-    .get()
-  if (!row || row.status !== 'generating' || row.attempt !== attempt) return false
+  const row = await db.select({ userId: carousel.createdByUserId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
+  if (!row) return false
   await db.batch([
     db.insert(carouselRevision).values({ carouselId, revision: 1, batchId: `draft-${attempt}`, actorVia: 'system', actorUserId: row.userId, ops: [], inverse: [] }),
     db
       .update(carousel)
       .set({ status: 'draft', doc, title: doc.title, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
-      .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))),
+      .where(attemptRunning(carouselId, attempt)),
   ])
   return true
 }
