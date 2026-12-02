@@ -38,7 +38,7 @@ const GOOGLE_AXES: Record<Exclude<(typeof FONTS)[number], 'TikTok Sans'>, string
   Caveat: 'wght@400..700',
 }
 
-export const GOOGLE_FONTS_URL = `https://fonts.googleapis.com/css2?${Object.entries(GOOGLE_AXES)
+const GOOGLE_FONTS_URL = `https://fonts.googleapis.com/css2?${Object.entries(GOOGLE_AXES)
   .map(([family, axes]) => `family=${family.replaceAll(' ', '+')}${axes && `:${axes}`}`)
   .join('&')}&display=swap`
 

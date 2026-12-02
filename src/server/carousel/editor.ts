@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { getCarousel } from './carousels'
 import { getConversion } from './conversions'
-import { getCarouselConversation, listCarouselConversations } from './conversations'
+import { draftConversationId, getCarouselConversation } from './conversations'
 
 type Actor = { userId: string }
 
@@ -11,16 +11,14 @@ export const getCarouselEditorInput = z.object({ conversionId: z.string().min(1)
 
 /**
  * The carousel with its document, its post, the source (the video's URL and length, the transcript lines and the
- * storyboard sheets), and its first conversation, the one that wrote the draft, once it has started.
+ * storyboard sheets), and the conversation that wrote the draft, once it has started.
  */
 export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getCarouselEditorInput>) {
   const { conversionId, carouselId } = input
   const [result, conversion] = await Promise.all([getCarousel(actor, { carouselId }), getConversion(actor, { conversionId })])
   if (!result.ok || result.carousel.conversionId !== conversionId || !conversion.ok) return { ok: false, error: 'not_found' } as const
   const video = conversion.assets.find((a) => a.role === 'video' && a.ordinal === 0)
-  const listed = await listCarouselConversations(actor, { carouselId })
-  const first = listed.ok ? listed.conversations.at(-1) : undefined
-  const read = first && (await getCarouselConversation(actor, { conversationId: first.id }))
+  const read = await getCarouselConversation(actor, { conversationId: draftConversationId(carouselId) })
   // Before the file is probed, the post's length, or else just past the last slide's moment.
   const photoTimes = result.doc?.slides.map((s) => s.photo?.timeMs ?? 0) ?? []
   return {
@@ -28,7 +26,7 @@ export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getC
     carousel: result.carousel,
     doc: result.doc,
     post: conversion.conversion.post,
-    conversation: read?.ok ? { ...read.conversation, messages: read.messages } : null,
+    conversation: read.ok ? { ...read.conversation, messages: read.messages } : null,
     source: {
       conversionId,
       videoUrl: video ? `/api/conversions/${conversionId}/assets/${video.id}` : null,

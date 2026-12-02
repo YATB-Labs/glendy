@@ -62,10 +62,10 @@ type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect; fac
 type Wait = { seq: number; callId: string; slides: Handoff[]; feedback: string | null; results: string; at: number }
 
 /** A moment of the video, kept inside it and snapped to the start of a frame. */
-export const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
+const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
 
 /** Serial: the lead writes every slide. Parallel: it plans them and hands every slide to a slide designer. Serial when unset. */
-export const draftMode = () => z.enum(['serial', 'parallel']).catch('serial').parse(env.DRAFT_MODE)
+const draftMode = () => z.enum(['serial', 'parallel']).catch('serial').parse(env.DRAFT_MODE)
 
 /** The note that tells the model how many turns it has left, once few are. */
 const wrapUp = (role: Role, turn: number, done: boolean) => {
@@ -223,9 +223,9 @@ const SLIDE_TIMEOUT = '6 minutes'
 const CACHE_WARM_UP = '5 seconds'
 
 /** The event a slide designer sends the lead when it stops. */
-export const slideDoneEvent = ({ index, round }: Handoff) => `slide-done-${index}-r${round}`
-export type SlideDone = { status: SlideOutcome['status']; summary: string }
-export type SlideParams = { carouselId: string; attempt: number; aspect: Aspect; slideIndex: number; round: number; parentInstanceId: string }
+const slideDoneEvent = ({ index, round }: Handoff) => `slide-done-${index}-r${round}`
+type SlideDone = { status: SlideOutcome['status']; summary: string }
+type SlideParams = { carouselId: string; attempt: number; aspect: Aspect; slideIndex: number; round: number; parentInstanceId: string }
 const slideInstanceId = (carouselId: string, attempt: number, { index, round }: Handoff) => `${instanceId(carouselId, attempt)}-s${index}-r${round}`
 
 /** Opens each slide's thread with its handoff, from the lead's history, and starts its SLIDE Workflow. Idempotent. */

@@ -52,7 +52,7 @@ type Block = { type: string; text?: string; content?: Block[]; cache_control?: u
 type Message = { role: string; content: string | Block[] }
 type Call = { name: string; input: object }
 
-export const PERSON = '<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle></svg>'
+const PERSON = '<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle></svg>'
 const background = (height: number, fill = '#0f172a') => ({ name: 'Background', role: null, left: 0, top: 0, width: 1080, height, html: `<div style="width:100%;height:100%;background:${fill}"></div>` })
 const headline = (words: string, top: number) => ({
   name: 'Headline',
@@ -87,7 +87,7 @@ const hook = (height: number, words: string) => [
 ]
 
 /** A slide designer's turn `turn` on slide `index`, the same slides the serial script writes, slide 0 fixed after its render. */
-export function fakeSlideTurn(turn: number, index: number, lines: Line[], height: number, revising: boolean): { say: string | null; calls: Call[] } {
+function fakeSlideTurn(turn: number, index: number, lines: Line[], height: number, revising: boolean): { say: string | null; calls: Call[] } {
   const words = lines[index]?.text ?? `Slide ${index + 1}`
   const write = (note: string | null, layers: object[]) => ({ name: 'write_slide', input: { index, note, layers } })
   if (turn === 1) {
@@ -100,7 +100,7 @@ export function fakeSlideTurn(turn: number, index: number, lines: Line[], height
 }
 
 /** A parallel lead's turn `turn`: the outline, the handoff of every slide, a look at the whole carousel, a revision, then finish. */
-export function fakeLeadTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
+function fakeLeadTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
   switch (turn) {
     case 1:
       return fakeTurn(1, lines, height)
@@ -116,7 +116,7 @@ export function fakeLeadTurn(turn: number, lines: Line[], height: number): { say
 }
 
 /** Glendy's turn `turn` of the script: what it says, and the tools it calls. */
-export function fakeTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
+function fakeTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
   const line = (i: number) => lines[i]?.text ?? `Slide ${i + 1}`
   switch (turn) {
     case 1:

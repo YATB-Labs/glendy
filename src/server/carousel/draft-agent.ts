@@ -8,7 +8,7 @@ import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS,
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
-import { toolCalls, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
+import { clock, toolCalls, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { sanitizeHtml } from './html'
 
 export const MAX_TURNS = 40
@@ -505,7 +505,7 @@ export const finishedWith = (history: StoredMessage[]) =>
     .at(-1) ?? null
 
 /** A slide thread's brief, from its first message. */
-export const briefOf = (history: StoredMessage[]) => history[0]?.content.find((m) => m.metadata?.brief)?.metadata?.brief as SlideBrief | undefined
+const briefOf = (history: StoredMessage[]) => history[0]?.content.find((m) => m.metadata?.brief)?.metadata?.brief as SlideBrief | undefined
 
 /** Where a role's draft starts: empty for the lead; for a slide designer, the outline and its slide as it was handed over. */
 function seed(history: StoredMessage[], role: Role): DraftState {
@@ -516,7 +516,7 @@ function seed(history: StoredMessage[], role: Role): DraftState {
 }
 
 /** The draft with the slide designers' slides in: each one that wrote a slide replaces it, and each slide takes its status. */
-export function withOutcomes(state: DraftState, outcomes: readonly SlideOutcome[]): DraftState {
+function withOutcomes(state: DraftState, outcomes: readonly SlideOutcome[]): DraftState {
   const slides = [...state.slides]
   const slideStatus = [...state.slideStatus]
   for (const o of outcomes) {
@@ -547,8 +547,6 @@ export function replay(history: StoredMessage[], aspect: Aspect, durationMs: num
   }
   return { state, usage }
 }
-
-const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
 /** The images a message shows, by R2 key. */
 export const imageKeys = (message: StoredModelMessage) => (Array.isArray(message.content) ? message.content.flatMap((p) => (p.type === 'image' ? [p.source.key] : [])) : [])

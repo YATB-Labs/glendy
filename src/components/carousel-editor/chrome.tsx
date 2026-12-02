@@ -31,7 +31,7 @@ export function EditorPage({ panel, mood, children }: EditorPageProps) {
       {!navShown && (
         <aside aria-label={siteConfig.name} className="hidden w-[360px] shrink-0 flex-col border-r border-zinc-100 lg:flex">
           <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
-            <button type="button" onClick={() => showNav(true)} aria-label="Back to the app menu" className={buttonClass('secondary', 'sm')}>
+            <button type="button" onClick={showNav} aria-label="Back to the app menu" className={buttonClass('secondary', 'sm')}>
               <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
               Back
             </button>

@@ -6,7 +6,7 @@ import { isActive, type ConversationMessageView, type ConversationPart, type Sli
 import { siteConfig } from '#/lib/site'
 import { fetchCarouselConversation } from '#/server/carousel/functions'
 
-export type ConversationProps = {
+type ConversationProps = {
   messages: ConversationMessageView[]
   /** "My video · TikTok · 0:48", under the request. */
   videoLine: string

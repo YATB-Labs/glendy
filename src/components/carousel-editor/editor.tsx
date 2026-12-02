@@ -49,7 +49,7 @@ export type CarouselEditorProps = {
   source: EditorSource
   /** The video's post, whose cover shows while Glendy watches it. */
   post: Pick<PostSummary, 'id' | 'hasCover'>
-  /** "My video · TikTok · 0:48", under the generating card. */
+  /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
   videoLine: string
 }
 

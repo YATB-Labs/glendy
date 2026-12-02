@@ -5,7 +5,7 @@ import { createContext, use } from 'react'
 export type NavSlot = {
   /** The nav sidebar is in the slot. False while a page's own panel is. */
   navShown: boolean
-  showNav: (shown: boolean) => void
+  showNav: () => void
 }
 
 export const NavSlotContext = createContext<NavSlot>({ navShown: true, showNav: () => {} })

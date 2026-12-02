@@ -24,7 +24,7 @@ export type StoredMessage = { seq: number; role: (typeof MESSAGE_ROLES)[number];
 /** Glendy's word to the model, which the creator never sees. */
 export const note = (text: string): StoredModelMessage => ({ role: 'user', content: [{ type: 'text', content: text }], metadata: { note: true } })
 
-export const DRAFT_CONVERSATION_TITLE = 'Convert to carousel'
+const DRAFT_CONVERSATION_TITLE = 'Convert to carousel'
 /** The draft run's conversation, one per carousel, so a retried step finds it instead of making another. */
 export const draftConversationId = (carouselId: string) => `draft-${carouselId}`
 /** A slide designer's thread: one per slide and round of an attempt, so a retried handoff finds it. */
@@ -177,7 +177,7 @@ export async function getCarouselConversation(
   return { ok: true, conversation, messages: messageViews(rows, { threadId: (index, round) => slideThreadId(conversation.carouselId, attempt, index, round), threads }) }
 }
 
-const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+export const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const str = (value: unknown) => (typeof value === 'string' ? value : null)
 
@@ -200,7 +200,7 @@ const texts = (content: StoredModelMessage['content']) =>
   typeof content === 'string' ? [content] : (content ?? []).flatMap((p) => (p.type === 'text' ? [p.content] : []))
 
 /** A lead conversation's slide threads, by id, and the id of the thread for a slide's handoff. */
-export type LeadThreads = { threadId: (index: number, round: number) => string; threads: Map<string, StoredMessage[]> }
+type LeadThreads = { threadId: (index: number, round: number) => string; threads: Map<string, StoredMessage[]> }
 
 const failedCalls = (rows: StoredMessage[]) =>
   new Set(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId && m.error !== undefined ? [m.toolCallId] : []))))

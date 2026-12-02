@@ -42,7 +42,7 @@ function AppShell() {
   }
 
   return (
-    <NavSlotContext value={{ navShown, showNav: (shown) => setNavAt(shown ? pathname : null) }}>
+    <NavSlotContext value={{ navShown, showNav: () => setNavAt(pathname) }}>
       <div className="min-h-dvh md:flex">
         <aside
           className={`sticky top-0 z-10 flex flex-wrap items-center gap-y-2 border-b border-zinc-200 bg-white px-4 pt-3 pb-2 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0 md:px-3 md:py-4 ${navShown ? '' : 'lg:hidden'}`}
