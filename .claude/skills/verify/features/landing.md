@@ -4,20 +4,21 @@ The public page at `/` (`src/routes/index.tsx`) sells one outcome to solo TikTok
 
 ## Sub-features
 
-- Hero: the headline, the subhead, the "Double my views" CTA to `/signup`, and "See how it works" to `#how` (hidden on phones). The art (`src/components/landing-art.tsx`) is the showcase post's video clip next to the showcase carousel as a feed post you can swipe, scroll or arrow through, with a counter, dots and a double-tap like.
+- Header: the logo, links to How it works (`#how`) and Who's building it (`#founder`, hidden on phones), Log in, and Get started to `/signup`.
+- Hero: top-down. The headline, the subhead, Get started to `/signup`, "See how it works" to `#how`, and a proof line with Thomas's photo and his follower total (summed from `founderCounts` in `src/lib/site.ts`), centered. Under them, `SplitArt` (`src/components/landing-art.tsx`) plays all three steps at once: the showcase post's video clip in a phone dressed as a For You feed, the build demo in its compact form (`BuildDemo compact`, looping) inside glendy's turning blue glow ring (the `glow-ring` utility in `src/styles.css`) with the mascot perched on it saying what it is doing, and the showcase carousel posted in a second phone (`FeedPost bare`) to swipe, scroll or arrow through, with a counter, dots and a double-tap like. The phones stay ink and white so blue stays glendy's. Left to right from 1024px, stacked below.
 - How it works: three full-screen cards (`PanelStack`) that pin as you scroll, plain under reduced motion. Step 1 is the video picker with the showcase account's latest videos (`listShowcasePosts`, covers from `/api/showcase/:id/cover`). Step 2 replays the showcase carousel's saved draft conversation through the editor's chat, slots and layer feed, starting with slide 1 being built. Step 3 is that carousel to swipe.
 - The showcase: `SHOWCASE_ACCOUNT` ("platform:handle") and `SHOWCASE_CAROUSEL` (a carousel id) in `wrangler.jsonc`, overridable in `.dev.vars`. Only a still-connected account's videos with stored covers, and only its finished drafts with no photos, are shown. Without them the demos use made-up posts and the made-up "4 pasta mistakes" carousel.
 - "Can't AI just build this for me?": a brand-blue band with Thomas's answer.
 - Founder: a letter from Thomas (`src/components/founder.tsx`) with his profile picture (`public/landing/thomas.jpg`), two showcase covers taped on, and his follower and video counts as stickers linking to his profiles. The counts are rounded down in `src/lib/site.ts`, which records the exact numbers and the date they were read.
-- Final CTA: a brand-blue panel with the `happy` mascot and a second "Double my views" link.
+- Final CTA: a brand-blue panel with the `happy` mascot, "Ready to get started?" and a Get started link.
 
 ## How to get to it (user POV)
 
-Open `/` signed out, on a phone and on a laptop. Pick a video in step 1, watch step 2 build, swipe step 3 and the hero, then tap either CTA.
+Open `/` signed out, on a phone and on a laptop. Scroll the hero's slides, pick a video in step 1, watch step 2 build, swipe step 3, then tap Get started.
 
 ## Driving it
 
-With the dev server running (`scripts/run-glendy`), `LANDING_URL=http://localhost:<port> npm run verify:landing` opens `/` in headless Chrome at 1280px and 390px. It checks the headline and every section heading against `landingCopy`, that no placeholder cards are left and every image loads, the hero art's label and that it swipes, picking a video in the picker demo and Convert scrolling to step 2, the build demo drawing layers as it plays, the swipe demo's Next, that nothing scrolls sideways, both CTAs reaching `/signup`, Privacy and Terms, CSS animations stopping under reduced motion, the how cards pinning (and not under reduced motion), and the build demo showing the finished slides, still, under reduced motion. Pass looks like 40 `✓` lines and exit 0. `npm run verify:landing -- <dir>` also saves full-page screenshots and a scroll-through recording per width (needs `ffmpeg`).
+With the dev server running (`scripts/run-glendy`), `LANDING_URL=http://localhost:<port> npm run verify:landing` opens `/` in headless Chrome at 1280px and 390px. It checks the headline and every section heading against `landingCopy`, that no placeholder cards are left and every image loads, the hero art's label, that its three panels fit the screen, that its slides scroll and that it names who builds it, picking a video in the picker demo and Convert scrolling to step 2, the build demo drawing layers as it plays, the swipe demo's Next, that nothing scrolls sideways, the header, hero and closing Get started links reaching `/signup`, Privacy and Terms, CSS animations stopping under reduced motion, the how cards pinning (and not under reduced motion), and the build demo showing the finished slides, still, under reduced motion. Pass looks like 44 `✓` lines and exit 0. `npm run verify:landing -- <dir>` also saves full-page screenshots and a scroll-through recording per width (needs `ffmpeg`).
 
 `npm run verify:flow` clicks the hero CTA on its way into sign-up, so it also covers the landing-to-signup step.
 

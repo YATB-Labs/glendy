@@ -33,7 +33,7 @@ function Sticker({ href, stat, platform, followers, made = 'videos', className, 
 export function Founder({ covers }: { covers: string[] }) {
   const { counts, profiles } = copy
   return (
-    <section aria-labelledby="founder-heading" className="overflow-hidden bg-brand-50 px-4 py-20 sm:py-28">
+    <section id="founder" aria-labelledby="founder-heading" className="scroll-mt-4 overflow-hidden bg-brand-50 px-4 py-20 sm:py-28">
       <div className="relative mx-auto max-w-6xl">
         {/* Taped over the letter's top-left corner, in front of the card. */}
         {covers[0] && <img src={covers[0]} alt="" className={`-top-12 left-[calc(50%-27rem)] z-10 -rotate-9 ${COVER}`} />}

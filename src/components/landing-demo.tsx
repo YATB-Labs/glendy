@@ -6,7 +6,7 @@ import { Conversation } from '#/components/carousel-editor/conversation'
 import { LayerFeed, Slots, chipOf } from '#/components/carousel-editor/live-slots'
 import { MiniButton, SourceContext, useSize, type EditorSource } from '#/components/carousel-editor/shared'
 import { CarouselSlide } from '#/components/carousel-slide'
-import { useReducedMotion } from '#/components/glendy-mark'
+import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { PhonePreview, PostCard } from '#/components/post-card'
 import { Button, Picker } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
@@ -146,7 +146,8 @@ function useOnScreen<T extends HTMLElement>() {
  * slots and layer feed. It plays while on screen and starts over at the end; under reduced motion it shows the
  * finished draft.
  */
-export function BuildDemo({ label, carousel }: { label: string; carousel: ShowcaseCarousel }) {
+/** `compact` is the hero's shorter editor, without the layer feed, with glendy perched on top saying what it is doing. */
+export function BuildDemo({ label, carousel, compact = false }: { label: string; carousel: ShowcaseCarousel; compact?: boolean }) {
   const frames = useMemo(() => replayFrames(carousel.doc, carousel.messages), [carousel])
   // It starts, and starts over, with the outline's slots laid out and slide 1 being built, not at the request.
   const start = Math.max(0, frames.findIndex((f) => f.progress.building?.some((b) => b.index === 0)))
@@ -168,31 +169,40 @@ export function BuildDemo({ label, carousel }: { label: string; carousel: Showca
   const videoLine = titleLine({ ...carousel.video, accountName: null, mediaType: 'video', surface: null })
   const chip = frame.done ? 'Draft ready' : chipOf(frame.progress, null)
   return (
-    <div ref={ref} role="img" aria-label={label} className="w-full">
-      <Fit width={980} narrow={600} at={420}>
-        {(wide) => (
-          <SourceContext value={DEMO_SOURCE}>
-            <div aria-hidden className="flex h-[780px] overflow-hidden rounded-3xl border border-zinc-200 bg-white text-left shadow-soft">
-              <aside className={`shrink-0 overflow-y-auto border-r border-zinc-100 p-4 ${wide ? 'w-64' : 'w-52'}`}>
-                <Conversation messages={frame.messages} videoLine={videoLine} waiting={frame.done ? undefined : 'Thinking'} />
-              </aside>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
-                  <p className="min-w-0 truncate text-sm font-semibold">{carousel.title}</p>
-                  <span className="ml-auto shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{chip}</span>
-                </div>
-                <div className="min-h-0 flex-1 overflow-hidden bg-zinc-50 p-5">
-                  {frame.progress.plan ? <Slots key={round} progress={frame.progress} /> : <p className="pt-24 text-center text-sm text-zinc-600">Watching your video and reading your style.</p>}
-                </div>
-              </div>
-              {wide && (
-                <aside className="w-52 shrink-0 border-l border-zinc-100 p-4">
-                  <LayerFeed progress={frame.progress} />
+    <div ref={ref} role="img" aria-label={label} className="relative w-full">
+      {compact && (
+        <div aria-hidden className="absolute -top-11 left-5 z-10 flex items-end gap-1">
+          <GlendyMark size={64} mood={frame.done ? 'happy' : 'thinking'} />
+          <span className="mb-7 rounded-full border-[1.5px] border-brand-500 bg-white px-3 py-1 text-xs font-semibold text-brand-700 shadow-soft">{chip}</span>
+        </div>
+      )}
+      <Fit width={compact ? 720 : 980} narrow={600} at={420}>
+        {(roomy) => {
+          const wide = roomy && !compact
+          return (
+            <SourceContext value={DEMO_SOURCE}>
+              <div aria-hidden className={`flex overflow-hidden rounded-3xl border border-zinc-200 bg-white text-left shadow-soft ${compact ? 'h-[560px]' : 'h-[780px]'}`}>
+                <aside className={`shrink-0 overflow-y-auto border-r border-zinc-100 p-4 ${wide ? 'w-64' : 'w-52'}`}>
+                  <Conversation messages={frame.messages} videoLine={videoLine} waiting={frame.done ? undefined : 'Thinking'} />
                 </aside>
-              )}
-            </div>
-          </SourceContext>
-        )}
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
+                    <p className="min-w-0 truncate text-sm font-semibold">{carousel.title}</p>
+                    {!compact && <span className="ml-auto shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{chip}</span>}
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-hidden bg-zinc-50 p-5">
+                    {frame.progress.plan ? <Slots key={round} progress={frame.progress} /> : <p className="pt-24 text-center text-sm text-zinc-600">Watching your video and reading your style.</p>}
+                  </div>
+                </div>
+                {wide && (
+                  <aside className="w-52 shrink-0 border-l border-zinc-100 p-4">
+                    <LayerFeed progress={frame.progress} />
+                  </aside>
+                )}
+              </div>
+            </SourceContext>
+          )
+        }}
       </Fit>
     </div>
   )
@@ -244,7 +254,8 @@ const ARROW = 'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center
  * The hero's second post: the showcase carousel as a post in a feed, to swipe, scroll or arrow through, with a counter,
  * dots, and a like that a double-tap on a slide also gives.
  */
-export function FeedPost({ carousel }: { carousel: ShowcaseCarousel }) {
+/** `bare` drops the card around it, for a post shown inside a phone. */
+export function FeedPost({ carousel, bare = false }: { carousel: ShowcaseCarousel; bare?: boolean }) {
   const { doc, video } = carousel
   const count = doc.slides.length
   const { track, index, go, onScroll } = useTrack(count)
@@ -252,7 +263,7 @@ export function FeedPost({ carousel }: { carousel: ShowcaseCarousel }) {
   // Bumped on each double-tap, so the heart's pop plays again.
   const [pops, setPops] = useState(0)
   return (
-    <article className="w-40 overflow-hidden rounded-3xl bg-white text-left shadow-soft ring-1 ring-zinc-900/5 sm:w-56 lg:w-64">
+    <article className={`overflow-hidden bg-white text-left ${bare ? 'w-full' : 'w-72 rounded-3xl shadow-soft ring-1 ring-zinc-900/5 lg:w-60 xl:w-64'}`}>
       <header className="flex items-center gap-2 px-2.5 py-2 sm:px-3 sm:py-2.5">
         {video.hasCover ? (
           <img src={`/api/showcase/${carousel.postId}/cover`} alt="" className="size-7 shrink-0 rounded-full object-cover object-top ring-2 ring-brand-500 ring-offset-2 sm:size-8" />

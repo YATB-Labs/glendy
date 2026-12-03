@@ -22,16 +22,20 @@ const founderCounts = {
 /** Copy for the public landing page at `/`, top to bottom. */
 export const landingCopy = {
   hero: {
-    // The headline renders as lead + middle + punch, so each part can carry its own emphasis.
-    headline: { lead: 'Double', middle: ' the amount of views for ', punch: 'zero additional work.' },
-    subhead: `${name} automatically turns every video you post into a carousel. Same idea, a second post, a whole new crowd.`,
-    cta: 'Double my views',
+    headline: 'Double the amount of views for zero additional work.',
+    subhead: `${name} turns every video you post into a carousel. Same idea, a second post, a whole new crowd.`,
+    cta: 'Get started',
     secondary: 'See how it works',
+    proof: `Built by YourAverageTechBro, a creator with ${Math.floor(Object.values(founderCounts).reduce((sum, c) => sum + c.followers, 0) / 100_000) * 100}K+ followers`,
   },
   split: {
-    label: `A real TikTok next to the carousel ${name} made from it, which you can swipe through.`,
-    video: 'Post 1 · your video',
-    carousel: `Post 2 · made by ${name}`,
+    label: `Thomas's TikTok, ${name} designing a carousel from it, and the finished carousel to swipe through.`,
+    video: 'Your video',
+    videoNote: 'Posted like always',
+    build: `${name} converts it to a carousel`,
+    buildDemo: `${name} designing the carousel from the video, slide by slide, its cursor drawing each layer.`,
+    carousel: `The carousel ${name} made`,
+    carouselNote: 'A second post, ready to go',
   },
   how: {
     title: 'How it works',
@@ -59,10 +63,11 @@ export const landingCopy = {
     title: 'Can’t AI just build this for me?',
     answer: 'It could, but it still takes time to build it all out from scratch.',
     detail:
-      'Don’t worry, our app is entirely open source, so once we launch you can hand it off to your favorite AI agent and it can build off of the foundation we built if you want to customize the features.',
+      'Don’t worry, our app is entirely open source, so once we launch you can hand it off to your favorite AI agent and it can build on top of the foundation we built if you want to customize the features.',
   },
   founder: {
     heading: 'Hi, I’m Thomas',
+    nav: 'Who’s building it',
     counts: founderCounts,
     profiles: {
       tiktok: 'https://www.tiktok.com/@youraveragetechbro',
@@ -80,8 +85,7 @@ export const landingCopy = {
     byline: 'Thomas (YourAverageTechBro)',
   },
   final: {
-    title: 'Your next video is already two posts.',
-    body: `Connect your account and let ${name} make the carousel.`,
-    cta: 'Double my views',
+    title: 'Ready to get started?',
+    cta: 'Get started',
   },
 }

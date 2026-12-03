@@ -72,41 +72,47 @@ function Landing() {
   const covers = showcase.filter((p) => p.id !== carousel.postId).slice(0, 2).map((p) => cover(p.id))
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip">
-      <header className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
-        <GlendyLogo />
-        <nav className="flex items-center gap-2 text-sm sm:gap-4">
-          <Link to="/login" className="px-2 py-3 font-medium text-zinc-700 hover:text-zinc-900">
-            Log in
-          </Link>
-          <Link to="/signup" className={buttonClass('primary', 'sm')}>
-            Sign up
-          </Link>
-        </nav>
+      <header className="border-b border-zinc-100">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-10 px-4">
+          <GlendyLogo />
+          <nav aria-label="Sections" className="flex gap-7 text-sm text-zinc-600 max-sm:hidden">
+            <a href="#how" className="hover:text-zinc-900">
+              {how.title}
+            </a>
+            <a href="#founder" className="hover:text-zinc-900">
+              {copy.founder.nav}
+            </a>
+          </nav>
+          <nav aria-label="Account" className="ml-auto flex items-center gap-2 text-sm sm:gap-4">
+            <Link to="/login" className="px-2 py-3 font-medium text-zinc-600 hover:text-zinc-900">
+              Log in
+            </Link>
+            <Link to="/signup" className={buttonClass('primary', 'sm')}>
+              {hero.cta}
+            </Link>
+          </nav>
+        </div>
       </header>
 
       <main className="flex-1">
-        <section className="relative isolate">
-          <div aria-hidden className="absolute inset-x-0 -top-16 -z-10 h-[44rem] bg-radial-[at_75%_10%] from-brand-100 to-transparent to-65%" />
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-6 pb-20 sm:gap-14 sm:pt-16 lg:grid-cols-[1.15fr_1fr] lg:gap-8 lg:pt-20 lg:pb-28">
-            <div className="text-center lg:text-left">
-              <h1 className="font-display text-[2.6rem] leading-[1.04] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-7xl">
-                <span className="text-brand-600">{hero.headline.lead}</span>
-                {hero.headline.middle}
-                <span className="underline decoration-brand-500 decoration-wavy decoration-[0.07em] underline-offset-[0.2em] [text-decoration-skip-ink:none]">
-                  {hero.headline.punch}
-                </span>
-              </h1>
-              <p className="mx-auto mt-5 max-w-xl text-pretty text-zinc-600 sm:mt-6 sm:text-xl lg:mx-0">{hero.subhead}</p>
-              <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:justify-center lg:justify-start">
-                <Link to="/signup" className={`w-full sm:w-auto ${buttonClass('primary')}`}>
-                  {hero.cta}
-                  <ArrowRight />
-                </Link>
-                <a href="#how" className={`max-sm:hidden ${buttonClass('secondary')}`}>
-                  {hero.secondary}
-                </a>
-              </div>
+        <section className="px-4 pt-12 pb-16 sm:pt-20 sm:pb-24">
+          <div className="mx-auto max-w-3xl text-center">
+            <h1 className="text-[2.5rem] leading-[1.05] font-semibold tracking-[-0.035em] text-balance text-zinc-950 sm:text-6xl">{hero.headline}</h1>
+            <p className="mx-auto mt-5 max-w-xl text-lg text-pretty text-zinc-600 sm:text-xl">{hero.subhead}</p>
+            <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:justify-center sm:gap-7">
+              <Link to="/signup" className={buttonClass('primary')}>
+                {hero.cta}
+              </Link>
+              <a href="#how" className="font-medium text-zinc-900 hover:text-brand-700">
+                {hero.secondary} <span aria-hidden>→</span>
+              </a>
             </div>
+            <p className="mt-8 flex items-center justify-center gap-2.5 text-sm text-pretty text-zinc-600">
+              <img src="/landing/thomas.jpg" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
+              {hero.proof}
+            </p>
+          </div>
+          <div className="mt-14 sm:mt-16">
             <SplitArt carousel={carousel} />
           </div>
         </section>
@@ -147,7 +153,6 @@ function Landing() {
               <GlendyMark size={84} mood="happy" />
             </span>
             <h2 className="mx-auto mt-8 max-w-2xl font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">{final.title}</h2>
-            <p className="mt-4 text-lg text-white/85">{final.body}</p>
             <Link to="/signup" className={`mt-8 w-full sm:w-auto ${buttonClass('inverse')}`}>
               {final.cta}
               <ArrowRight />
