@@ -1,0 +1,44 @@
+✓ desktop: / renders
+✓ desktop: headline reads "Double the amount of views for zero additional work."
+✓ desktop: every section heading from landingCopy is on the page
+✓ desktop: no placeholder cards are left
+✓ desktop: every image loads
+✓ desktop: the video-to-carousel art has a text alternative
+✓ desktop: all three hero panels fit the screen
+✓ desktop: the hero's 7 carousel slides scroll sideways
+✓ desktop: the hero says who builds it
+✓ desktop: all 3 "Get started" links (header, hero, closing) go to /signup
+✓ desktop: nothing scrolls sideways
+✓ desktop: "See how it works" links to the steps
+✓ desktop: picking "System 1 AI models are the most underrat" in the picker demo shows it in the phone preview
+✓ desktop: Convert in the picker demo scrolls to step 2
+✓ desktop: the build demo draws more layers as it plays (6, then 7)
+✓ desktop: Next scrolls the swipe demo's slides
+✓ desktop: the hero CTA opens /signup
+✓ desktop: /privacy still renders
+✓ desktop: /terms still renders
+✓ mobile: / renders
+✓ mobile: headline reads "Double the amount of views for zero additional work."
+✓ mobile: every section heading from landingCopy is on the page
+✓ mobile: no placeholder cards are left
+✓ mobile: every image loads
+✓ mobile: the video-to-carousel art has a text alternative
+✓ mobile: all three hero panels fit the screen
+✓ mobile: the hero's 7 carousel slides scroll sideways
+✓ mobile: the hero says who builds it
+✓ mobile: all 3 "Get started" links (header, hero, closing) go to /signup
+✓ mobile: nothing scrolls sideways
+✓ mobile: "See how it works" links to the steps
+✓ mobile: picking "System 1 AI models are the most underrat" in the picker demo shows it in the phone preview
+✓ mobile: Convert in the picker demo scrolls to step 2
+✓ mobile: the build demo draws more layers as it plays (6, then 7)
+✓ mobile: Next scrolls the swipe demo's slides
+✓ mobile: the hero CTA opens /signup
+✓ mobile: /privacy still renders
+✓ mobile: /terms still renders
+✓ CSS animations play by default (5 running)
+✓ the 3 how-it-works panels pin as you scroll (3 pinned)
+✓ CSS animations are off under reduced motion (0 running)
+✓ the 3 how-it-works panels stack plainly under reduced motion (0 pinned)
+✓ the build demo shows the finished 7 slides, still, under reduced motion (7 shown)
+✓ no page errors
