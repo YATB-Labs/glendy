@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { createFileRoute } from '@tanstack/react-router'
+import { SIGN_IN_OPEN } from '#/lib/access'
 import { auth } from '#/server/auth'
 
 const OTP_SEND_PATHS = new Set(['/api/auth/email-otp/send-verification-otp'])
@@ -16,11 +17,17 @@ async function limited(request: Request): Promise<Response | null> {
   )
 }
 
+// While sign-in is closed, people already signed in can still read their session and sign out; every endpoint that
+// signs someone in or creates an account (codes, passwords, Google and its callback) is gone.
+const OPEN_WHILE_CLOSED = new Set(['/api/auth/get-session', '/api/auth/sign-out'])
+const closed = (request: Request) => !SIGN_IN_OPEN && !OPEN_WHILE_CLOSED.has(new URL(request.url).pathname)
+
 export const Route = createFileRoute('/api/auth/$')({
   server: {
     handlers: {
-      GET: ({ request }) => auth.handler(request),
-      POST: async ({ request }) => (await limited(request)) ?? auth.handler(request),
+      GET: ({ request }) => (closed(request) ? new Response(null, { status: 404 }) : auth.handler(request)),
+      POST: async ({ request }) =>
+        closed(request) ? new Response(null, { status: 404 }) : ((await limited(request)) ?? auth.handler(request)),
     },
   },
 })

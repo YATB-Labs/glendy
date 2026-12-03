@@ -15,6 +15,7 @@ First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (
 | Hosting and server code | Workers (with Static Assets) | `wrangler.jsonc`, `vite.config.ts` |
 | Database | D1, binding `DB` | `src/server/db/`, `drizzle/` migrations |
 | Sign-in codes and email verification | Email Service, `send_email` binding `EMAIL` | `src/server/email.ts` |
+| Landing page waitlist and its confirmation email | D1 `waitlist` table, `EMAIL`, Turnstile, `OTP_LIMITER` | `src/server/waitlist/` |
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Secrets | Wrangler secrets, sourced from Infisical (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required`, [docs/dev-setup.md](docs/dev-setup.md) |
@@ -161,6 +162,8 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 | Signed in, onboarding finished | Allowed | → `/analytics` | → `/analytics` | Allowed |
 
 After any successful sign-in, the client navigates to `/analytics`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
+
+Until launch, sign-in is closed in production builds: `SIGN_IN_OPEN` in `src/lib/access.ts` is only true under `vite dev`. In production, `/login` and `/signup` redirect to `/`, and `/api/auth` answers 404 to everything except `get-session` and `sign-out`, so existing sessions keep working but nobody new can sign in or sign up. Set `SIGN_IN_OPEN` to `true` to reopen.
 
 Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the current step. Earlier steps stay open for Back, and later steps redirect to the current one.
 

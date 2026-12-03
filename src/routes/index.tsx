@@ -8,26 +8,20 @@ import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
 import { slideFontLinks } from '#/lib/fonts'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
 import { getShowcase } from '#/server/showcase/functions'
+import { getPublicConfig } from '#/server/viewer'
+import { WaitlistForm } from '#/components/waitlist-form'
 import { landingCopy as copy, siteConfig } from '#/lib/site'
 
 // The demos draw slides, so the page links the fonts slides use.
 export const Route = createFileRoute('/')({
   // The demos show the showcase's real videos and carousel; without them, made-up ones.
   loader: async () => {
-    const showcase = await getShowcase().catch(() => null)
-    return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }
+    const [showcase, { turnstileSiteKey }] = await Promise.all([getShowcase().catch(() => null), getPublicConfig()])
+    return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE, turnstileSiteKey }
   },
   head: () => ({ links: slideFontLinks }),
   component: Landing,
 })
-
-function ArrowRight() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden className="size-4 fill-current">
-      <path d="M3 10a.75.75 0 0 1 .75-.75h10.64l-3.72-3.72a.75.75 0 1 1 1.06-1.06l5 5a.75.75 0 0 1 0 1.06l-5 5a.75.75 0 1 1-1.06-1.06l3.72-3.72H3.75A.75.75 0 0 1 3 10Z" />
-    </svg>
-  )
-}
 
 function SectionHeading({ title }: { title: string }) {
   return (
@@ -66,8 +60,8 @@ function PanelStack({ section, label, panels }: { section: string; label: string
 }
 
 function Landing() {
-  const { hero, how, buildIt, final } = copy
-  const { showcase, carousel } = Route.useLoaderData()
+  const { hero, how, buildIt, final, waitlist } = copy
+  const { showcase, carousel, turnstileSiteKey } = Route.useLoaderData()
   const cover = (id: string) => `/api/showcase/${id}/cover`
   const covers = showcase.filter((p) => p.id !== carousel.postId).slice(0, 2).map((p) => cover(p.id))
   return (
@@ -84,12 +78,9 @@ function Landing() {
             </a>
           </nav>
           <nav aria-label="Account" className="ml-auto flex items-center gap-2 text-sm sm:gap-4">
-            <Link to="/login" className="px-2 py-3 font-medium text-zinc-600 hover:text-zinc-900">
-              Log in
-            </Link>
-            <Link to="/signup" className={buttonClass('primary', 'sm')}>
-              {hero.cta}
-            </Link>
+            <a href="#waitlist" className={buttonClass('primary', 'sm')}>
+              {waitlist.cta}
+            </a>
           </nav>
         </div>
       </header>
@@ -99,10 +90,8 @@ function Landing() {
           <div className="mx-auto max-w-3xl text-center">
             <h1 className="text-[2.5rem] leading-[1.05] font-semibold tracking-[-0.035em] text-balance text-zinc-950 sm:text-6xl">{hero.headline}</h1>
             <p className="mx-auto mt-5 max-w-xl text-lg text-pretty text-zinc-600 sm:text-xl">{hero.subhead}</p>
-            <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:justify-center sm:gap-7">
-              <Link to="/signup" className={buttonClass('primary')}>
-                {hero.cta}
-              </Link>
+            <div className="mt-8 flex flex-col items-center gap-5">
+              <WaitlistForm id="waitlist" source="hero" siteKey={turnstileSiteKey} />
               <a href="#how" className="font-medium text-zinc-900 hover:text-brand-700">
                 {hero.secondary} <span aria-hidden>→</span>
               </a>
@@ -153,10 +142,9 @@ function Landing() {
               <GlendyMark size={84} mood="happy" />
             </span>
             <h2 className="mx-auto mt-8 max-w-2xl font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">{final.title}</h2>
-            <Link to="/signup" className={`mt-8 w-full sm:w-auto ${buttonClass('inverse')}`}>
-              {final.cta}
-              <ArrowRight />
-            </Link>
+            <div className="mt-8">
+              <WaitlistForm source="closing" siteKey={turnstileSiteKey} blue />
+            </div>
           </div>
         </section>
       </main>
