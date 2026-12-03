@@ -24,7 +24,6 @@ export const landingCopy = {
   hero: {
     headline: 'Double the amount of views for zero additional work.',
     subhead: `${name} turns every video you post into a carousel. Same idea, a second post, a whole new crowd.`,
-    cta: 'Get started',
     secondary: 'See how it works',
     proof: `Built by YourAverageTechBro, a creator with ${Math.floor(Object.values(founderCounts).reduce((sum, c) => sum + c.followers, 0) / 100_000) * 100}K+ followers`,
   },
@@ -84,8 +83,18 @@ export const landingCopy = {
     ],
     byline: 'Thomas (YourAverageTechBro)',
   },
+  waitlist: {
+    label: 'Email',
+    placeholder: 'you@example.com',
+    cta: 'Join the waitlist',
+    joined: `You're on the list! We just sent you a hello from ${name}.`,
+    errors: {
+      rate_limited: 'Too many tries from here. Wait a minute and try again.',
+      captcha_failed: "We couldn't confirm you're human. Reload the page and try again.",
+      failed: "That didn't go through. Check your connection and try again.",
+    },
+  },
   final: {
     title: 'Ready to get started?',
-    cta: 'Get started',
   },
 }

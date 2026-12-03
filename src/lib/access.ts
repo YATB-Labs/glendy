@@ -10,6 +10,10 @@ export type ViewerStatus = Viewer['status']
 
 export type Area = 'guest-only' | 'onboarding' | 'app'
 
+// shortcut: sign-in and sign-up are closed in production until launch (the waitlist takes their place) but stay open
+// under `vite dev` for local work and verify:flow. To reopen production, set this to true.
+export const SIGN_IN_OPEN = import.meta.env.DEV
+
 export type Destination = '/login' | '/onboarding' | '/analytics'
 
 const HOME: Record<Exclude<ViewerStatus, 'anonymous'>, Destination> = {

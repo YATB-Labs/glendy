@@ -148,6 +148,13 @@
       "when": 1796228472508,
       "tag": "0020_carousel_live_reply",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796266619646,
+      "tag": "0021_waitlist",
+      "breakpoints": true
     }
   ]
 }

@@ -11,7 +11,7 @@ const { name, company } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 14, 2026">
+    <LegalPage title="Privacy Policy" updated="December 2, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           {company} ("we", "us") runs {name} at glendy.ai. {name} helps creators see how their content performs and
@@ -39,6 +39,11 @@ function PrivacyPolicy() {
           and the code expires after 5 minutes. If you choose to sign in with Google, Google shares your name, email
           address and profile picture with us, along with the sign-in tokens Google issues. For each signed-in
           session we store the IP address and browser type it came from.
+        </p>
+        <p>
+          <strong>Your waitlist sign-up.</strong> If you join the waitlist, your email address, which form on the page
+          you used, and when you joined. We use it to send you one confirmation email and to tell you when you can
+          start using {name}. To be taken off the list, email <ContactEmail />.
         </p>
         <p>
           <strong>Your answers during onboarding.</strong> The name you want us to call you, how you plan to use{' '}

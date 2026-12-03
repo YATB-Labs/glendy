@@ -4,7 +4,7 @@ A returning user signs in with a password or an emailed code. Guards send each k
 
 ## Sub-features
 
-- Password login and email-code login at `/login`.
+- Password login and email-code login at `/login`. Closed in production builds until launch (`SIGN_IN_OPEN` in `src/lib/access.ts`); open under `vite dev`.
 - Guards: a signed-out viewer goes to `/login`, a viewer mid-onboarding goes to `/onboarding`, and an onboarded viewer goes to `/analytics`.
 - Abuse controls: Turnstile is enforced, disabled Better Auth endpoints return 404, a cross-site server function call gets 403, and the code-send limiter returns 429.
 

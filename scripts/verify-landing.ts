@@ -40,7 +40,9 @@ try {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 2, ...(OUT ? { recordVideo: { dir: `${OUT}/raw-${name}`, size: viewport } } : {}) })
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push(e.message))
-    const res = await page.goto(BASE, { waitUntil: 'networkidle' })
+    // networkidle never comes: the waitlist form's Turnstile frame keeps polling. Load, then let the demos fetch.
+    const res = await page.goto(BASE, { waitUntil: 'load' })
+    await page.waitForTimeout(1500)
     check(res?.status() === 200, `${name}: / renders`)
     check((await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim() === copy.hero.headline, `${name}: headline reads "${copy.hero.headline}"`)
     const headings = await page.locator('h2, h3').allInnerTexts()
@@ -59,9 +61,8 @@ try {
     await page.waitForTimeout(300)
     check(slides > 1 && (await heroTrack.evaluate((el) => el.scrollLeft)) > 0, `${name}: the hero's ${slides} carousel slides scroll sideways`)
     check(await page.getByText(copy.hero.proof).isVisible(), `${name}: the hero says who builds it`)
-    const ctas = page.getByRole('link', { name: copy.hero.cta, exact: true })
-    const hrefs = await ctas.evaluateAll((a) => a.map((l) => l.getAttribute('href')))
-    check(hrefs.length === 3 && hrefs.every((h) => h === '/signup'), `${name}: all ${hrefs.length} "${copy.hero.cta}" links (header, hero, closing) go to /signup`)
+    check((await page.getByRole('link', { name: copy.waitlist.cta, exact: true }).getAttribute('href')) === '#waitlist', `${name}: the header's "${copy.waitlist.cta}" goes to the hero's form`)
+    check((await page.getByLabel(copy.waitlist.label, { exact: true }).count()) === 2, `${name}: the hero and the closing section each have a waitlist form`)
     check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, `${name}: nothing scrolls sideways`)
     const howLink = page.getByRole('link', { name: copy.hero.secondary })
     check((await howLink.isVisible()) && (await howLink.getAttribute('href')) === '#how', `${name}: "${copy.hero.secondary}" links to the steps`)
@@ -97,9 +98,15 @@ try {
     await page.waitForTimeout(800)
     const moved = await swiper.locator('[tabindex="0"]').evaluate((el) => el.scrollLeft)
     check(moved > 0 && (await swiper.getByRole('img', { name: /^Slide 1 of / }).count()) === 1, `${name}: Next scrolls the swipe demo's slides`)
-    await ctas.first().click()
-    await page.waitForURL(`${BASE}/signup`)
-    check(true, `${name}: the hero CTA opens /signup`)
+    await page.evaluate(() => scrollTo(0, 0))
+    const form = page.locator('#waitlist')
+    await form.getByLabel(copy.waitlist.label).fill(`landing+${Date.now()}-${name}@example.com`)
+    const join = form.getByRole('button', { name: copy.waitlist.cta })
+    await join.waitFor()
+    for (let i = 0; i < 50 && !(await join.isEnabled()); i++) await page.waitForTimeout(200)
+    await join.click()
+    const joined = await page.getByRole('status').filter({ hasText: copy.waitlist.joined }).waitFor({ timeout: 10_000 }).then(() => true, () => false)
+    check(joined, `${name}: joining the waitlist from the hero shows "${copy.waitlist.joined}"`)
     for (const legal of ['privacy', 'terms']) {
       check((await page.goto(`${BASE}/${legal}`))?.status() === 200, `${name}: /${legal} still renders`)
     }
@@ -115,7 +122,8 @@ try {
 
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const page = await browser.newPage({ reducedMotion })
-    await page.goto(BASE, { waitUntil: 'networkidle' })
+    await page.goto(BASE, { waitUntil: 'load' })
+    await page.waitForTimeout(1500)
     const running = await page.evaluate(() => document.getAnimations().length)
     check(reducedMotion === 'reduce' ? running === 0 : running > 0, `CSS animations ${reducedMotion === 'reduce' ? 'are off under reduced motion' : 'play by default'} (${running} running)`)
     const panels = copy.how.steps.length

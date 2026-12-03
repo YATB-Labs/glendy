@@ -6,6 +6,7 @@ type TurnstileApi = {
     opts: {
       sitekey: string
       size?: 'normal' | 'flexible' | 'compact'
+      appearance?: 'always' | 'execute' | 'interaction-only'
       callback: (token: string) => void
       'expired-callback': () => void
       'error-callback': () => void
@@ -39,8 +40,11 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return scriptPromise
 }
 
-/** Renders a Turnstile widget. Tokens are single use, so call `reset` after every submit. */
-export function useTurnstile(siteKey: string) {
+/**
+ * Renders a Turnstile widget. Tokens are single use, so call `reset` after every submit. A `quiet` widget takes no room
+ * and shows only when Cloudflare needs the visitor to do something.
+ */
+export function useTurnstile(siteKey: string, { quiet = false } = {}) {
   const [token, setToken] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
@@ -53,6 +57,7 @@ export function useTurnstile(siteKey: string) {
         widgetId.current = turnstile.render(containerRef.current, {
           sitekey: siteKey,
           size: 'flexible',
+          appearance: quiet ? 'interaction-only' : 'always',
           callback: setToken,
           'expired-callback': () => setToken(null),
           'error-callback': () => setToken(null),
@@ -64,14 +69,14 @@ export function useTurnstile(siteKey: string) {
       if (widgetId.current) window.turnstile?.remove(widgetId.current)
       widgetId.current = null
     }
-  }, [siteKey])
+  }, [siteKey, quiet])
 
   const reset = useCallback(() => {
     setToken(null)
     if (widgetId.current) window.turnstile?.reset(widgetId.current)
   }, [])
 
-  const widget = <div ref={containerRef} className="min-h-[65px]" />
+  const widget = <div ref={containerRef} className={quiet ? '' : 'min-h-[65px]'} />
   const headers = token ? { 'x-captcha-response': token } : undefined
 
   return { token, headers, reset, widget }

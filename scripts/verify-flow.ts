@@ -151,7 +151,7 @@ async function main() {
   console.log('\nServer-side guards and auth hardening')
   const landing = await statusAndLocation('/')
   expectEqual('landing renders', landing.status, 200)
-  expectEqual('landing has Sign up CTA', landing.body.includes('href="/signup"'), true)
+  expectEqual('landing has the waitlist form', landing.body.includes('id="waitlist"'), true)
   expectEqual('anonymous /analytics redirects to /login', (await statusAndLocation('/analytics')).location, '/login')
   expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
   const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
@@ -218,12 +218,26 @@ async function main() {
   try {
     const page = await (await browser.newContext()).newPage()
 
-    console.log('\nNew user: landing -> sign up -> verify email -> onboarding -> app')
-    await page.goto(BASE)
-    await shots(page, 'landing')
-    await page.getByRole('link', { name: landingCopy.hero.cta }).first().click()
-    await page.waitForURL(`${BASE}/signup`)
-    ok('the hero CTA opens /signup')
+    console.log('\nWaitlist: join from the landing page, twice')
+    const waitlister = `waitlist+${run}@example.com`
+    const confirmations = () => [...serverLog.matchAll(new RegExp(`To: ${waitlister.replace(/[.+]/g, '\\$&')}\\s+Subject: You're on the ${siteConfig.name} waitlist`, 'g'))].length
+    for (const typed of [waitlister.toUpperCase(), waitlister]) {
+      await page.goto(BASE)
+      const form = page.locator('#waitlist')
+      await form.getByLabel(landingCopy.waitlist.label).fill(typed)
+      const join = form.getByRole('button', { name: landingCopy.waitlist.cta })
+      await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
+      await join.click()
+      await page.getByRole('status').filter({ hasText: landingCopy.waitlist.joined }).waitFor()
+      await until('the waitlist confirmation email', () => (confirmations() ? true : null))
+    }
+    await shots(page, 'landing-joined')
+    ok('joining the waitlist shows the joined message')
+    expectEqual('the waitlist keeps one row, lowercased, from the hero form', JSON.stringify(d1Rows(`select email, source from waitlist where lower(email) = '${waitlister}'`)), JSON.stringify([{ email: waitlister, source: 'hero' }]))
+    expectEqual('joining again sends no second confirmation email', confirmations(), 1)
+
+    console.log('\nNew user: sign up -> verify email -> onboarding -> app')
+    await page.goto(`${BASE}/signup`)
     await shots(page, 'signup')
     await page.getByLabel('Email').fill(user.email)
     await page.getByLabel('Password').fill(user.password)

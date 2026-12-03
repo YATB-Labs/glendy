@@ -3,6 +3,7 @@ import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text,
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
+import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -14,6 +15,14 @@ const timestamps = {
     .default(sql`(unixepoch() * 1000)`)
     .$onUpdate(() => new Date()),
 }
+
+// The landing page's waitlist: one row per address, stored lowercased, and the form it came from.
+export const waitlist = sqliteTable('waitlist', {
+  id: text('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  source: text('source', { enum: WAITLIST_SOURCES }).notNull(),
+  createdAt: timestamps.createdAt,
+})
 
 // Better Auth core tables. Property names must match Better Auth's field names.
 export const user = sqliteTable('user', {
