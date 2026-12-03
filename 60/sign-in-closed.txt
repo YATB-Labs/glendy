@@ -1,0 +1,27 @@
+$ npx vite build && npx vite preview --port 3300   # production build, SIGN_IN_OPEN=false
+$ curl -sI http://localhost:3300/
+  -> 200 
+$ curl -sI http://localhost:3300/login
+  -> 307 http://localhost:3300/
+$ curl -sI http://localhost:3300/signup
+  -> 307 http://localhost:3300/
+$ curl -sI http://localhost:3300/analytics
+  -> 307 http://localhost:3300/login
+$ curl -s http://localhost:3300/ | grep -c '>Log in<'
+  -> 0
+$ curl -X POST http://localhost:3300/api/auth/email-otp/send-verification-otp
+  -> 404
+$ curl -X POST http://localhost:3300/api/auth/sign-in/email
+  -> 404
+$ curl -X POST http://localhost:3300/api/auth/sign-in/email-otp
+  -> 404
+$ curl -X POST http://localhost:3300/api/auth/sign-in/social
+  -> 404
+$ curl http://localhost:3300/api/auth/callback/google
+  -> 404
+$ curl http://localhost:3300/api/auth/get-session
+null  (200)
+
+$ npx vite dev --port 3001   # local dev, SIGN_IN_OPEN=true
+$ curl -sI http://localhost:3001/login
+  -> 200

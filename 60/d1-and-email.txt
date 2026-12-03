@@ -1,0 +1,29 @@
+$ npx wrangler d1 execute DB --local --command "select email, source, created_at from waitlist where email like 'proof+proof0701%'"
+┌─────────┬───────────────────────────────────────┬────────┬───────────────┐
+│ (index) │ email                                 │ source │ created_at    │
+├─────────┼───────────────────────────────────────┼────────┼───────────────┤
+│ 0       │ 'proof+proof0701-desktop@example.com' │ 'hero' │ 1796299309000 │
+│ 1       │ 'proof+proof0701-mobile@example.com'  │ 'hero' │ 1796299313000 │
+└─────────┴───────────────────────────────────────┴────────┴───────────────┘
+
+# dev server log: the send_email binding (Cloudflare Email, simulated locally), once per new address
+send_email binding called with MessageBuilder:
+From: "glendy" <no-reply@glendy.ai>
+To: proof+proof0701-desktop@example.com
+Subject: You're on the glendy waitlist
+Text:
+  Thanks for joining the glendy waitlist. You're on the list.
+  
+  glendy turns every video you post into a carousel: same idea, a second post, a whole new crowd. We'll email you as soon as it's your turn.
+  
+  Thomas (YourAverageTechBro)
+send_email binding called with MessageBuilder:
+From: "glendy" <no-reply@glendy.ai>
+To: proof+proof0701-mobile@example.com
+Subject: You're on the glendy waitlist
+Text:
+  Thanks for joining the glendy waitlist. You're on the list.
+  
+  glendy turns every video you post into a carousel: same idea, a second post, a whole new crowd. We'll email you as soon as it's your turn.
+  
+  Thomas (YourAverageTechBro)
