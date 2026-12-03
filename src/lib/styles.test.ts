@@ -60,7 +60,7 @@ describe('refusal', () => {
   it('writes one alert line per file in the design copy', () => {
     expect(fileRefusalCopy({ name: 'whole-deck.png', size: 14 * 1024 * 1024 }, 'too_large')).toBe('whole-deck.png is 14 MB. The limit is 10 MB a slide.')
     expect(fileRefusalCopy({ name: 'IMG_2210.HEIC', size: 1 }, 'unsupported_type')).toBe(
-      'IMG_2210.HEIC: Glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.',
+      'IMG_2210.HEIC: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.',
     )
   })
 })

@@ -56,6 +56,22 @@
     to { top: 100%; }
   }
 
+  /* A double-tap's heart on the hero carousel: it pops in, holds, and fades. */
+  --animate-heart-pop: heart-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  @keyframes heart-pop {
+    0% { transform: scale(0.3); opacity: 0; }
+    20% { transform: scale(1.15); opacity: 1; }
+    35% { transform: scale(1); }
+    75% { opacity: 1; }
+    100% { transform: scale(1); opacity: 0; }
+  }
+
+  /* glendy's glow ring turning around the hero's editor (see the glow-ring utility). */
+  --animate-ring-spin: ring-spin 3.5s linear infinite;
+  @keyframes ring-spin {
+    to { --ring-angle: 360deg; }
+  }
+
   /* One pass of the scan line over a slide each time Glendy checks a render of it. */
   --animate-inspect: scan 1.4s ease-in-out both;
 
@@ -85,6 +101,17 @@
   font-display: block;
   src: url("/fonts/tiktok-sans-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* glendy at work: a brand-blue gradient ring with a soft halo. Add motion-safe:animate-ring-spin to turn it. */
+@property --ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@utility glow-ring {
+  background: conic-gradient(from var(--ring-angle), var(--color-brand-500), var(--color-brand-100) 20%, var(--color-brand-500) 45%, var(--color-brand-700) 70%, var(--color-brand-500));
+  box-shadow: 0 0 0 7px color-mix(in oklab, var(--color-brand-500) 12%, transparent), 0 24px 70px -12px color-mix(in oklab, var(--color-brand-500) 60%, transparent);
 }
 
 /* Native select arrows ignore padding and crowd a pill's curved edge, so draw our own (zinc-500). */

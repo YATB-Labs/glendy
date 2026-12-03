@@ -1,8 +1,9 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState, type ReactNode } from 'react'
-import { BLOCK_COPY, Cover, ago, day, duration, kindLabel, accountLabel, sourceLabel } from '#/components/carousel'
+import { BLOCK_COPY, Cover, ago, day, duration, kindLabel, sourceLabel } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
+import { PhonePreview, PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { ConvertWithStyle } from '#/components/style-picker'
 import { Button, buttonClass } from '#/components/ui'
@@ -143,32 +144,6 @@ function Picker({
   )
 }
 
-function PostCard({ post, selected, onSelect }: { post: ConvertiblePost; selected: boolean; onSelect: () => void }) {
-  const length = post.mediaType === 'video' ? duration(post.durationMs) : null
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onSelect}
-      className="block w-full rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"
-    >
-      <div
-        className={`relative overflow-hidden rounded-2xl transition-shadow ${selected ? 'ring-3 ring-brand-500 ring-offset-2' : 'hover:ring-2 hover:ring-zinc-200'}`}
-      >
-        <Cover post={post} className={`w-full ${post.blocked ? 'opacity-50' : ''}`} />
-        <span className="absolute top-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">
-          {kindLabel(post)}
-        </span>
-        {post.conversionId && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Converted</span>
-        )}
-      </div>
-      <p className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || 'No caption'}</p>
-      <p className="mt-0.5 hidden text-xs text-zinc-500 sm:block">{[post.postedAt && day.format(new Date(post.postedAt)), length].filter(Boolean).join(' · ')}</p>
-    </button>
-  )
-}
-
 /** The selected post with its Convert button: a phone preview beside the grid, a bottom sheet on phones. */
 function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost | null }) {
   const carousels = useCarousels(post?.conversionId ?? null)
@@ -178,22 +153,7 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
       aria-label="Selected video"
       className={`fixed inset-x-0 bottom-0 z-20 space-y-3 border-t border-zinc-200 bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft lg:sticky lg:top-8 lg:z-auto lg:self-start lg:border-0 lg:p-0 lg:shadow-none ${post ? '' : 'max-lg:hidden'}`}
     >
-      <div className={`mx-auto hidden aspect-[9/18] w-full overflow-hidden rounded-[2.5rem] border-[6px] border-zinc-900 bg-zinc-900 lg:block ${carousels.length ? 'max-w-[11rem]' : 'max-w-[16rem]'}`}>
-        {post ? (
-          <div className="relative size-full">
-            <Cover post={post} className="size-full" />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-zinc-950/85 to-transparent px-4 pt-16 pb-5 text-sm text-white">
-              <p className="font-semibold">{accountLabel(post)}</p>
-              <p className="mt-1 line-clamp-3">{post.caption || 'No caption'}</p>
-              <p className="mt-1.5 text-xs text-white/75">{meta}</p>
-            </div>
-          </div>
-        ) : (
-          <p className="flex size-full items-center justify-center bg-zinc-50 p-6 text-center text-sm text-zinc-500">
-            Pick a video to preview it here.
-          </p>
-        )}
-      </div>
+      <PhonePreview post={post} meta={meta} className={`hidden lg:block ${carousels.length ? 'max-w-[11rem]' : 'max-w-[16rem]'}`} />
       {post && (
         <div className="flex items-center gap-3 lg:hidden">
           <Cover post={post} className="w-10 rounded-lg" />

@@ -42,6 +42,7 @@ import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tik
 import { Route as ApiExportsExportIdZipRouteImport } from './routes/api/exports/$exportId.zip'
 import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
+import { Route as ApiShowcasePostIdCoverRouteImport } from './routes/api/showcase/$postId.cover'
 import { Route as ApiConversionsConversionIdAssetsAssetIdRouteImport } from './routes/api/conversions/$conversionId.assets.$assetId'
 import { Route as ApiConversionsConversionIdPhotosPhotoIdRouteImport } from './routes/api/conversions/$conversionId.photos.$photoId'
 import { Route as ApiConversionsConversionIdStoryboardsSheetRouteImport } from './routes/api/conversions/$conversionId.storyboards.$sheet'
@@ -218,6 +219,11 @@ const ApiPostsPostIdCoverRoute = ApiPostsPostIdCoverRouteImport.update({
   path: '/api/posts/$postId/cover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiShowcasePostIdCoverRoute = ApiShowcasePostIdCoverRouteImport.update({
+  id: '/api/showcase/$postId/cover',
+  path: '/api/showcase/$postId/cover',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiConversionsConversionIdAssetsAssetIdRoute =
   ApiConversionsConversionIdAssetsAssetIdRouteImport.update({
     id: '/api/conversions/$conversionId/assets/$assetId',
@@ -299,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -339,6 +346,7 @@ export interface FileRoutesByTo {
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -383,6 +391,7 @@ export interface FileRoutesById {
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
+  '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -426,6 +435,7 @@ export interface FileRouteTypes {
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/showcase/$postId/cover'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -466,6 +476,7 @@ export interface FileRouteTypes {
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/showcase/$postId/cover'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -509,6 +520,7 @@ export interface FileRouteTypes {
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
+    | '/api/showcase/$postId/cover'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -535,6 +547,7 @@ export interface RootRouteChildren {
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
+  ApiShowcasePostIdCoverRoute: typeof ApiShowcasePostIdCoverRoute
   ApiConversionsConversionIdAssetsAssetIdRoute: typeof ApiConversionsConversionIdAssetsAssetIdRoute
   ApiConversionsConversionIdPhotosPhotoIdRoute: typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   ApiConversionsConversionIdStoryboardsSheetRoute: typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -778,6 +791,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPostsPostIdCoverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/showcase/$postId/cover': {
+      id: '/api/showcase/$postId/cover'
+      path: '/api/showcase/$postId/cover'
+      fullPath: '/api/showcase/$postId/cover'
+      preLoaderRoute: typeof ApiShowcasePostIdCoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/conversions/$conversionId/assets/$assetId': {
       id: '/api/conversions/$conversionId/assets/$assetId'
       path: '/api/conversions/$conversionId/assets/$assetId'
@@ -945,6 +965,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,
   ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
+  ApiShowcasePostIdCoverRoute: ApiShowcasePostIdCoverRoute,
   ApiConversionsConversionIdAssetsAssetIdRoute:
     ApiConversionsConversionIdAssetsAssetIdRoute,
   ApiConversionsConversionIdPhotosPhotoIdRoute:

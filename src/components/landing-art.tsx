@@ -1,167 +1,127 @@
-import type { CSSProperties } from 'react'
-import { GlendyMark } from '#/components/glendy-mark'
+import type { ReactNode } from 'react'
+import { BuildDemo, FeedPost } from '#/components/landing-demo'
 import { landingCopy } from '#/lib/site'
+import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
-const SLIDE = 'aspect-[4/5] rounded-2xl border border-zinc-100 bg-white p-3 shadow-soft'
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-function Lines({ widths }: { widths: string[] }) {
+/** A muted looping clip that plays on its own, except under reduced motion, where it stays on its poster with controls. */
+/** Without a `label` it is decorative and hidden from screen readers. */
+function LoopVideo({ src, poster, label, className = '' }: { src: string; poster: string; label?: string; className?: string }) {
   return (
-    <div className="space-y-1.5">
-      {widths.map((w, i) => (
-        <div key={i} className={`h-1.5 rounded-full bg-zinc-200 ${w}`} />
-      ))}
+    <video
+      ref={(v) => {
+        if (!v) return
+        v.muted = true
+        if (reducedMotion()) v.controls = true
+        else v.play().catch(() => (v.controls = true))
+      }}
+      src={src}
+      poster={poster}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      className={className}
+    />
+  )
+}
+
+/** A phone, its screen holding `children`. */
+function Phone({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <div className="relative h-[32.5rem] w-60 shrink-0 rounded-[2.4rem] bg-zinc-950 p-2 shadow-soft ring-1 ring-zinc-800">
+      <span aria-hidden className="absolute top-3.5 left-1/2 z-10 h-[1.15rem] w-16 -translate-x-1/2 rounded-full bg-zinc-950" />
+      <div className={`relative size-full overflow-hidden rounded-[1.9rem] ${className}`}>{children}</div>
     </div>
   )
 }
 
-function VideoCard() {
+const RAIL_ICON = 'size-6 fill-none stroke-white stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round]'
+
+/** The showcase video playing in a phone, the way it shows in a For You feed. */
+function VideoPhone({ carousel }: { carousel: ShowcaseCarousel }) {
   return (
-    <div className="relative aspect-[9/16] w-[7.25rem] overflow-hidden rounded-[1.6rem] lg:w-48 bg-linear-to-b from-zinc-700 to-zinc-950 shadow-soft ring-4 ring-white sm:w-40 sm:rounded-[2rem]">
-      <div className="absolute inset-0 bg-radial-[at_30%_25%] from-brand-500/70 to-transparent to-70%" />
-      <div className="absolute inset-0 grid place-items-center">
-        <span className="grid size-11 place-items-center rounded-full bg-white/90 sm:size-14">
-          <svg viewBox="0 0 24 24" className="ml-0.5 size-5 fill-zinc-900 sm:size-6">
-            <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
-          </svg>
-        </span>
+    <Phone className="bg-black">
+      <LoopVideo src="/landing/agents-video.mp4" poster="/landing/agents-video-poster.jpg" className="size-full object-cover" />
+      <div aria-hidden className="absolute inset-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.35),transparent_18%,transparent_62%,rgb(0_0_0/0.6))]" />
+      <div aria-hidden className="absolute inset-x-0 top-9 flex justify-center gap-3.5 text-xs font-semibold text-white/70">
+        <span>Following</span>
+        <span className="border-b-2 border-white pb-0.5 text-white">For You</span>
       </div>
-      <div className="absolute right-2 bottom-12 space-y-2 sm:bottom-16">
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="block size-4 rounded-full bg-white/75 sm:size-5" />
-        ))}
+      <div aria-hidden className="absolute right-2.5 bottom-24 flex flex-col items-center gap-4">
+        <img src="/landing/thomas.jpg" alt="" className="size-8 rounded-full border-[1.5px] border-white object-cover" />
+        <svg viewBox="0 0 24 24" className={RAIL_ICON}><path d="M12 20.5s-7.5-4.6-9.6-9.2C1 8 3 4.5 6.4 4.5c2.1 0 3.6 1.2 4.6 2.8 1-1.6 2.5-2.8 4.6-2.8C19 4.5 21 8 19.6 11.3c-2.1 4.6-7.6 9.2-7.6 9.2z" /></svg>
+        <svg viewBox="0 0 24 24" className={RAIL_ICON}><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z" /></svg>
+        <svg viewBox="0 0 24 24" className={RAIL_ICON}><path d="M14 5l7 7-7 7M21 12H9a6 6 0 0 0-6 6" /></svg>
       </div>
-      <div className="absolute inset-x-3 bottom-4 space-y-1.5 sm:bottom-5">
-        <div className="h-1.5 w-3/4 rounded-full bg-white/80" />
-        <div className="h-1.5 w-1/2 rounded-full bg-white/50" />
-        <div className="mt-3 h-1 rounded-full bg-white/25">
-          <div className="h-full w-2/5 rounded-full bg-brand-500" />
-        </div>
-      </div>
-    </div>
+      <p aria-hidden className="absolute right-14 bottom-5 left-3 text-xs leading-snug text-white">
+        <span className="block font-semibold">@{carousel.video.handle}</span>
+        <span className="line-clamp-2">{carousel.title}</span>
+      </p>
+    </Phone>
   )
 }
 
-function CarouselStack() {
-  const deal = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` })
+/** The finished carousel, posted, in a second phone. */
+function PostPhone({ carousel }: { carousel: ShowcaseCarousel }) {
   return (
-    <div className="w-[8.25rem] sm:w-44 lg:w-52">
-      <div className="relative">
-        <div style={deal(450)} className={`${SLIDE} absolute inset-0 translate-x-5 rotate-[9deg] motion-safe:animate-deal`} />
-        <div style={deal(300)} className={`${SLIDE} absolute inset-0 translate-x-2.5 rotate-[4deg] motion-safe:animate-deal`} />
-        <div style={deal(150)} className={`${SLIDE} relative flex flex-col motion-safe:animate-deal`}>
-          <div className="flex items-center justify-between">
-            <span className="h-1.5 w-7 rounded-full bg-brand-500" />
-            <span className="rounded-full bg-zinc-900 px-1.5 text-[0.55rem] leading-4 font-semibold text-white">1/5</span>
-          </div>
-          <p className="mt-2 font-display text-[0.8rem] leading-tight font-extrabold text-zinc-900 sm:text-base">
-            {landingCopy.split.slideTitle}
-          </p>
-          <div className="mt-auto">
-            <Lines widths={['w-full', 'w-4/5']} />
-            <div className="mt-2 h-6 rounded-lg bg-brand-100 sm:h-9" />
-          </div>
-        </div>
-      </div>
-      <div className="mt-3 flex justify-center gap-1">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <span key={i} className={`size-1.5 rounded-full ${i === 0 ? 'bg-brand-500' : 'bg-zinc-300'}`} />
-        ))}
-      </div>
-    </div>
+    <Phone className="bg-white">
+      <div className="h-9" />
+      <p aria-hidden className="flex h-7 items-center justify-between border-b border-zinc-100 px-3 text-sm font-bold">
+        <span>‹</span>Posts<span className="w-2" />
+      </p>
+      <FeedPost carousel={carousel} bare />
+    </Phone>
   )
 }
 
-function Chip({ children }: { children: string }) {
-  return <span className="rounded-full bg-white px-2.5 py-1 text-center text-[0.7rem] leading-tight font-medium text-zinc-700 shadow-soft sm:text-xs">{children}</span>
-}
-
-/** The hero picture: one video goes past the mascot and comes out as the video plus a carousel. */
-export function SplitArt() {
-  const c = landingCopy.split
+function Label({ title, note }: { title: string; note: string }) {
   return (
-    <div role="img" aria-label={c.label} className="relative mx-auto w-full max-w-lg select-none lg:max-w-none">
-      <div className="flex items-start justify-center gap-1.5 sm:gap-4">
-        <div className="flex flex-col items-center gap-4">
-          <VideoCard />
-          <Chip>{c.video}</Chip>
-        </div>
-        <div className="flex flex-col items-center gap-1 pt-16 sm:pt-24 lg:pt-32">
-          <GlendyMark size={52} mood="thinking" className="sm:size-16 lg:size-20" />
-          <svg viewBox="0 0 64 24" className="w-11 text-brand-500 sm:w-14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 12h48" strokeDasharray="2 6" className="motion-safe:animate-flow" />
-            <path d="M48 5l9 7-9 7" />
-          </svg>
-        </div>
-        <div className="flex flex-col items-center gap-4 pt-6 sm:pt-10 lg:pt-14">
-          <CarouselStack />
-          <Chip>{c.carousel}</Chip>
-        </div>
-      </div>
-    </div>
+    <span className="flex flex-col items-center gap-0.5 text-center">
+      <span className="text-sm font-semibold text-zinc-900">{title}</span>
+      <span className="text-xs text-zinc-500">{note}</span>
+    </span>
   )
 }
 
-// Sunflower-spaced dots inside a circle, so each crowd looks like a crowd without random numbers.
-function crowd(cx: number, cy: number, r: number, count: number) {
-  return Array.from({ length: count }, (_, i) => {
-    const d = r * Math.sqrt((i + 0.5) / count)
-    const a = i * 2.39996
-    return [cx + d * Math.cos(a), cy + d * Math.sin(a)] as const
-  })
-}
-const WATCHERS = { cx: 112, cy: 92, r: 80 }
-const SWIPERS = { cx: 208, cy: 92, r: 80 }
-const inside = ([x, y]: readonly [number, number], c: typeof WATCHERS) => Math.hypot(x - c.cx, y - c.cy) < c.r - 6
-const watcherDots = crowd(WATCHERS.cx, WATCHERS.cy, WATCHERS.r - 12, 46).filter((p) => !inside(p, SWIPERS))
-const swiperDots = crowd(SWIPERS.cx, SWIPERS.cy, SWIPERS.r - 12, 46).filter((p) => !inside(p, WATCHERS))
-
-/** Two crowds that barely overlap: who sees the video and who sees the carousel. */
-export function PocketsArt() {
-  const c = landingCopy.why.pockets
+function Arrow() {
   return (
-    <svg viewBox="0 0 320 200" aria-hidden className="w-full">
-      <circle {...WATCHERS} className="fill-brand-50 stroke-brand-500" strokeWidth={2} />
-      <circle {...SWIPERS} className="fill-zinc-900/[0.03] stroke-zinc-900" strokeWidth={2} strokeDasharray="5 5" />
-      {watcherDots.map(([x, y], i) => (
-        <circle key={`w${i}`} cx={x} cy={y} r={3.2} className="fill-brand-500" />
-      ))}
-      {swiperDots.map(([x, y], i) => (
-        <rect key={`s${i}`} x={x - 3} y={y - 3.6} width={6} height={7.2} rx={1.6} className="fill-zinc-900" />
-      ))}
-      <text x={WATCHERS.cx - 18} y={194} textAnchor="middle" className="fill-brand-700 text-[13px] font-semibold">
-        {c.watchers}
-      </text>
-      <text x={SWIPERS.cx + 18} y={194} textAnchor="middle" className="fill-zinc-900 text-[13px] font-semibold">
-        {c.swipers}
-      </text>
+    <svg aria-hidden viewBox="0 0 40 16" className="w-8 shrink-0 rotate-90 fill-none stroke-zinc-400 stroke-[1.6] [stroke-linecap:round] [stroke-linejoin:round] lg:w-10 lg:rotate-0">
+      <path d="M2 8h34M30 3l6 5-6 5" />
     </svg>
   )
 }
 
-/** A row of slides running off the edge, as if mid-swipe. */
-export function SwipeStrip() {
+/**
+ * The hero picture, all three steps playing at once: the showcase post's video in a phone, glendy building the
+ * carousel from it inside its turning blue glow ring (the build demo, looping), and the finished carousel posted in a
+ * second phone, to swipe. The phones stay in ink and white so blue stays glendy's. Left to right from 1024px, stacked below.
+ */
+export function HeroArt({ carousel }: { carousel: ShowcaseCarousel }) {
+  const c = landingCopy.heroArt
   return (
-    <div aria-hidden className="flex gap-2 overflow-hidden mask-r-from-55%">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className={`w-20 shrink-0 ${SLIDE} p-2.5`}>
-          <span className={`block h-1.5 w-6 rounded-full ${i === 0 ? 'bg-brand-500' : 'bg-zinc-300'}`} />
-          <div className="mt-3">
-            <Lines widths={['w-full', 'w-2/3']} />
-          </div>
+    <figure aria-label={c.label} className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center justify-items-center gap-5 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] lg:gap-6">
+      <div className="flex flex-col items-center gap-3">
+        <VideoPhone carousel={carousel} />
+        <figcaption>
+          <Label title={c.video} note={c.videoNote} />
+        </figcaption>
+      </div>
+      <Arrow />
+      <div className="flex w-full max-w-xl flex-col items-center gap-4 pt-12 lg:max-w-none">
+        <div className="glow-ring w-full rounded-[1.7rem] p-[3px] motion-safe:animate-ring-spin">
+          <BuildDemo label={c.buildDemo} carousel={carousel} compact />
         </div>
-      ))}
-    </div>
-  )
-}
-
-/** A switch that's already on: the carousel happens without the creator doing anything. */
-export function AutopilotToggle() {
-  return (
-    <span aria-hidden className="inline-flex items-center gap-3 rounded-full border border-zinc-100 bg-white py-2 pr-5 pl-2 shadow-soft">
-      <span className="flex h-7 w-12 items-center justify-end rounded-full bg-brand-600 p-1">
-        <span className="size-5 rounded-full bg-white shadow-sm" />
-      </span>
-      <span className="text-sm font-semibold whitespace-nowrap text-zinc-800">{landingCopy.why.autopilot.toggle}</span>
-    </span>
+        <span className="text-sm font-semibold text-brand-700">{c.build}</span>
+      </div>
+      <Arrow />
+      <div className="flex flex-col items-center gap-3">
+        <PostPhone carousel={carousel} />
+        <Label title={c.carousel} note={c.carouselNote} />
+      </div>
+    </figure>
   )
 }

@@ -13,7 +13,7 @@ import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, 
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
-import { landingCopy } from '../src/lib/site.ts'
+import { landingCopy, siteConfig } from '../src/lib/site.ts'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -193,8 +193,8 @@ async function main() {
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>',
     '<link rel="manifest" href="/site.webmanifest"/>',
     '<meta name="theme-color" content="#548CFF"/>',
-    '<title>Glendy</title>',
-    '<meta property="og:site_name" content="Glendy"/>',
+    `<title>${siteConfig.name}</title>`,
+    `<meta property="og:site_name" content="${siteConfig.name}"/>`,
     '<meta property="og:image" content="https://glendy.ai/og-image.png"/>',
     '<meta name="twitter:card" content="summary_large_image"/>',
   ]
@@ -293,7 +293,7 @@ async function main() {
       await fake.getByLabel('video.list').uncheck()
       await fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
     })
-    await tiktok.getByText(/Glendy needs to see your public videos/).waitFor()
+    await tiktok.getByText(/glendy needs to see your public videos/i).waitFor()
     ok('unticking a required permission is refused with the missing-scope message')
     const connectedAt = Date.now()
     await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
@@ -1158,7 +1158,7 @@ async function main() {
     await other.goto(`${BASE}/analytics`)
     await openSheet(other)
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
-    await row(other, '@dana.cooks').getByText(/Glendy stops syncing it and its posts leave your analytics/).waitFor()
+    await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your analytics/i).waitFor()
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
     await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
     ok('disconnecting a TikTok account asks first, then confirms in the sheet')
@@ -1173,7 +1173,7 @@ async function main() {
     // This tab still shows two TikTok accounts, so its Disconnect reaches the server, which refuses the last one.
     await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
     await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
-    await row(page, '@dana.kim').getByText(/TikTok is Glendy's home base/).waitFor()
+    await row(page, '@dana.kim').getByText(/TikTok is glendy's home base/i).waitFor()
     expectEqual('the server refuses to disconnect the last TikTok account', connection('dana.kim')[0].status, 'active')
     await page.reload()
     await openSheet(page)
