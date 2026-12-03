@@ -2,44 +2,46 @@
 // connect client. No Request, cookies or redirects here; the browser adapter is connect-flow.ts.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
-import type { ConnectError } from '#/lib/connect'
+import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import { requireBrand } from '#/server/brands'
 import { OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
-import { META_SCOPES, metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
-import { TIKTOK_SCOPES, tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
+import { availableFeatures, neededScopes, requestedScopes } from './features'
+import { metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
+import { tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
 import { PlatformError, type Grant, type PlatformProfile, type SocialAccountId } from './types'
 
 /** What connecting needs from a platform that sends an authorization code back to a callback URL. */
 type CodeFlowClient = {
-  scopes: readonly string[]
   configured: () => boolean
-  authorizeUrl: (state: string, redirectUri: string) => URL
-  exchangeCode: (code: string, redirectUri: string) => Promise<Grant>
+  authorizeUrl: (state: string, redirectUri: string, features: readonly ConnectFeature[]) => URL
+  /** The tokens, and the scopes they carry within `requested`. */
+  exchangeCode: (code: string, redirectUri: string, requested: readonly string[]) => Promise<Grant>
   /** The accounts this grant covers. TikTok is always one; a Meta login can share several. */
   accounts: (accessToken: string) => Promise<PlatformProfile[]>
 }
 
 export const CODE_FLOW = {
   tiktok: {
-    scopes: TIKTOK_SCOPES,
     configured: tiktokConfigured,
-    authorizeUrl: tiktokAuthorizeUrl,
-    exchangeCode: tiktokExchangeCode,
+    authorizeUrl: (state, redirectUri, features) => tiktokAuthorizeUrl(state, redirectUri, requestedScopes('tiktok', features)),
+    // TikTok reports the token's own scopes.
+    exchangeCode: async (code, redirectUri, requested) => {
+      const grant = await tiktokExchangeCode(code, redirectUri)
+      return { ...grant, scopes: grant.scopes.filter((s) => requested.includes(s)) }
+    },
     accounts: async (token) => [await tiktokProfile(token)],
   },
   instagram: {
-    scopes: META_SCOPES.instagram,
     configured: metaConfigured,
-    authorizeUrl: (state, redirectUri) => metaAuthorizeUrl('instagram', state, redirectUri),
-    exchangeCode: metaExchangeCode('instagram'),
+    authorizeUrl: (state, redirectUri, features) => metaAuthorizeUrl('instagram', state, redirectUri, features),
+    exchangeCode: metaExchangeCode,
     accounts: metaInstagramAccounts,
   },
   facebook: {
-    scopes: META_SCOPES.facebook,
     configured: metaConfigured,
-    authorizeUrl: (state, redirectUri) => metaAuthorizeUrl('facebook', state, redirectUri),
-    exchangeCode: metaExchangeCode('facebook'),
+    authorizeUrl: (state, redirectUri, features) => metaAuthorizeUrl('facebook', state, redirectUri, features),
+    exchangeCode: metaExchangeCode,
     accounts: metaPages,
   },
 } satisfies Record<string, CodeFlowClient>
@@ -49,6 +51,13 @@ export type CodeFlowPlatform = keyof typeof CODE_FLOW
 
 /** The platforms whose app credentials are set. A platform without them has no connect card. */
 export const connectablePlatforms = () => CODE_FLOW_PLATFORMS.filter((p) => CODE_FLOW[p].configured())
+
+/** Each connectable platform with the features a connect to it can offer, for the picker. */
+export const connectOptions = () => connectablePlatforms().map((platform) => ({ platform, features: availableFeatures(platform) }))
+
+/** A selection as the platform can serve it now: view always first, then the other picks it offers, in order. */
+const usable = (platform: CodeFlowPlatform, picked: readonly ConnectFeature[]) =>
+  availableFeatures(platform).filter((f) => f === 'view' || picked.includes(f))
 
 /** The callback URL registered with each platform. Every client sends the user back to the same one. */
 export const redirectUri = (platform: CodeFlowPlatform) =>
@@ -60,21 +69,29 @@ export const startConnectInput = z.object({
   platform: z.enum(CODE_FLOW_PLATFORMS),
   brandId: z.string().min(1),
   returnTo: z.enum(OAUTH_RETURN_TOS).default('onboarding'),
+  /** What glendy may do with the account. `view` is always added. Without it, every feature but `replies`. */
+  features: z.array(z.enum(CONNECT_FEATURES)).max(CONNECT_FEATURES.length).optional(),
 })
 
-/** Opens a connect attempt. The client sends the user to `authorizeUrl`; the platform returns them to the
- *  callback with the attempt's `state`, which `completeConnect` takes. */
+/** Opens a connect attempt for the features picked. The client sends the user to `authorizeUrl`; the platform
+ *  returns them to the callback with the attempt's `state`, which `completeConnect` takes. A feature the platform
+ *  can't offer now (posting with TIKTOK_PUBLISH_ENABLED off, replies with COMMENT_AUTO_REPLY_ENABLED off) is
+ *  `not_found`, as if it didn't exist. */
 export async function startConnect(
   actor: Actor,
-  input: z.infer<typeof startConnectInput>,
+  input: z.input<typeof startConnectInput>,
 ): Promise<{ ok: true; authorizeUrl: string } | { ok: false; error: 'not_found' | 'rate_limited' }> {
-  const client: CodeFlowClient = CODE_FLOW[input.platform]
+  const { features: picked, ...attempt } = startConnectInput.parse(input)
+  const client: CodeFlowClient = CODE_FLOW[attempt.platform]
   if (!client.configured()) return { ok: false, error: 'not_found' }
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
-  const { success } = await env.AUTH_LIMITER.limit({ key: `${actor.userId}:connect:${input.platform}` })
+  const available = availableFeatures(attempt.platform)
+  if (picked?.some((f) => !available.includes(f))) return { ok: false, error: 'not_found' }
+  const features = usable(attempt.platform, picked ?? available.filter((f) => f !== 'replies'))
+  if (!(await requireBrand(actor.userId, attempt.brandId))) return { ok: false, error: 'not_found' }
+  const { success } = await env.AUTH_LIMITER.limit({ key: `${actor.userId}:connect:${attempt.platform}` })
   if (!success) return { ok: false, error: 'rate_limited' }
-  const state = await createOAuthState({ userId: actor.userId, ...input })
-  return { ok: true, authorizeUrl: client.authorizeUrl(state, redirectUri(input.platform)).toString() }
+  const state = await createOAuthState({ userId: actor.userId, ...attempt, features })
+  return { ok: true, authorizeUrl: client.authorizeUrl(state, redirectUri(attempt.platform), features).toString() }
 }
 
 export const completeConnectInput = z.object({
@@ -124,17 +141,22 @@ export async function completeConnect(
   if (input.error) return fail(input.error === 'access_denied' ? 'denied' : 'unknown')
   if (!input.code) return fail('unknown')
 
+  // Checked again: a feature turned off since the start (COMMENT_AUTO_REPLY_ENABLED) is dropped, and its scopes with it.
+  // A state with no features was started before they were recorded (every new one has view), when every connect
+  // asked for everything but replies.
+  const features = usable(platform, row.features.length ? row.features : availableFeatures(platform).filter((f) => f !== 'replies'))
   try {
-    const grant = await client.exchangeCode(input.code, redirectUri(platform))
-    // TikTok lets the user untick permissions on the consent screen.
-    if (!client.scopes.every((scope) => grant.scopes.includes(scope))) return fail('missing_scope')
+    const grant = await client.exchangeCode(input.code, redirectUri(platform), requestedScopes(platform, features))
+    // People can untick permissions on the consent screen. Viewing is required; the other features show what's
+    // missing on the account instead.
+    if (!neededScopes(platform, ['view']).every((scope) => grant.scopes.includes(scope))) return fail('missing_scope')
     const profiles = await client.accounts(grant.tokens.accessToken)
     if (profiles.length === 0) return fail('no_accounts')
     const accounts: ConnectedAccount[] = []
     for (const profile of profiles) {
-      const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant })
+      const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features })
       await startSync(saved.accountId)
-      accounts.push({ ...saved, name: profile.handle ?? profile.displayName ?? '' })
+      accounts.push({ accountId: saved.accountId, outcome: saved.outcome, name: profile.handle ?? profile.displayName ?? '' })
     }
     return { ok: true, returnTo: row.returnTo, accounts }
   } catch (caught) {

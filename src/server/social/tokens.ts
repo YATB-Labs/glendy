@@ -75,7 +75,8 @@ const readToken = (connectionId: ConnectionId) =>
 export type Refresh = (platform: Platform, tokens: TokenSet) => Promise<TokenSet>
 
 /**
- * A working access token for an account, from whichever of its active connections expires last.
+ * A working access token for an account, from whichever of its active connections expires last, preferring one
+ * whose grant holds `scope` (connections can carry different features, so the newest token may lack it).
  * Refreshes under a lease, because TikTok rotates refresh tokens and two concurrent refreshes would
  * leave one connection holding a dead token.
  */
@@ -83,6 +84,7 @@ export async function getAccessToken(
   accountId: SocialAccountId,
   refresh: Refresh,
   clock: () => number = Date.now,
+  scope?: string,
 ): Promise<string> {
   const candidate = await db
     .select({ connectionId: socialConnection.id, platform: socialConnection.platform, token: connectionToken })
@@ -91,6 +93,8 @@ export async function getAccessToken(
     .where(and(eq(socialConnection.socialAccountId, accountId), eq(socialConnection.status, 'active')))
     // Ties (Meta tokens never expire) go to the newest grant.
     .orderBy(
+      // instr, not LIKE: every Meta scope has an underscore, which LIKE reads as a wildcard.
+      ...(scope ? [sql`instr(' ' || ${socialConnection.scopes} || ' ', ${` ${scope} `}) > 0 DESC`] : []),
       sql`${connectionToken.accessExpiresAt} IS NULL DESC`,
       desc(connectionToken.accessExpiresAt),
       desc(connectionToken.issuedAt),
@@ -113,7 +117,7 @@ export async function getAccessToken(
       ),
     )
     .returning({ connectionId: connectionToken.connectionId })
-  if (lease.length === 0) return waitForRefresh(accountId, connectionId, token, refresh, clock)
+  if (lease.length === 0) return waitForRefresh(accountId, connectionId, token, refresh, clock, scope)
 
   let refreshed: TokenSet
   try {
@@ -121,7 +125,7 @@ export async function getAccessToken(
   } catch (error) {
     if (error instanceof PlatformError && error.kind === 'auth_invalid') {
       await markNeedsReauth(connectionId)
-      return getAccessToken(accountId, refresh, clock)
+      return getAccessToken(accountId, refresh, clock, scope)
     }
     await db
       .update(connectionToken)
@@ -139,18 +143,19 @@ async function waitForRefresh(
   stale: StoredToken,
   refresh: Refresh,
   clock: () => number,
+  scope: string | undefined,
 ): Promise<string> {
   const deadline = clock() + LEASE_WAIT_MS
   while (clock() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, LEASE_POLL_MS))
     const current = await readToken(connectionId)
-    if (!current) return getAccessToken(accountId, refresh, clock)
+    if (!current) return getAccessToken(accountId, refresh, clock, scope)
     if (current.issuedAt.getTime() !== stale.issuedAt.getTime()) {
       return (await openTokens(connectionId, current)).accessToken
     }
   }
   const latest = await readToken(connectionId)
-  if (!latest) return getAccessToken(accountId, refresh, clock)
+  if (!latest) return getAccessToken(accountId, refresh, clock, scope)
   return (await openTokens(connectionId, latest)).accessToken
 }
 

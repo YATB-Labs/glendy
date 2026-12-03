@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
-import { ADD, connectNotice, LABEL, MISSING_SCOPE, TONE, type ConnectReturn, type Notice } from './connect-card'
+import { ConnectPicker, connectNotice, LABEL, MISSING_FEATURE, MISSING_SCOPE, TONE, type ConnectReturn, type Notice } from './connect-card'
 import { useBackdropClose } from './sheet'
 import { Button, buttonClass } from './ui'
 import { siteConfig } from '#/lib/site'
@@ -144,14 +144,11 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
                 <AccountRow key={a.connectionId} account={a} brandId={list.brand.id} onNotice={setNotice} />
               ))}
           </ul>
-          {list.platforms.includes(platform) && (
-            <a
-              href={startUrl(platform, list.brand.id)}
-              className={`w-full ${buttonClass('secondary')}`}
-            >
-              {ADD[platform]}
-            </a>
-          )}
+          {list.options
+            .filter((o) => o.platform === platform)
+            .map((o) => (
+              <ConnectPicker key={platform} platform={platform} brandId={list.brand.id} returnTo="app" features={o.features} />
+            ))}
         </section>
       ))}
     </div>
@@ -163,7 +160,11 @@ function Status({ account }: { account: Account }) {
     case 'needs_reconnect':
       return <span className="text-amber-800">{siteConfig.name} lost access. Reconnect to keep syncing.</span>
     case 'missing_scopes':
-      return <span className="text-amber-800">{MISSING_SCOPE[account.platform]}</span>
+      return (
+        <span className="text-amber-800">
+          {account.missingFeatures.includes('view') ? MISSING_SCOPE[account.platform] : MISSING_FEATURE[account.platform]}
+        </span>
+      )
     case 'ok':
       return account.lastSyncedAt ? (
         <span className="text-emerald-700" suppressHydrationWarning>

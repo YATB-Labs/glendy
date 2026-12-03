@@ -18,6 +18,23 @@ export const FAKE_PAGES = {
 } as const
 type Asset = { kind: 'instagram'; key: keyof typeof FAKE_INSTAGRAM_ACCOUNTS } | { kind: 'page'; key: keyof typeof FAKE_PAGES }
 
+/** The permissions each fake login configuration asks for, as in .dev.vars.example. Any other id is the Instagram one. */
+export const FAKE_META_CONFIGS: Record<string, { pages: boolean; permissions: string[] }> = {
+  'fake-instagram-config': { pages: false, permissions: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'] },
+  'fake-instagram-view-config': { pages: false, permissions: ['instagram_basic', 'instagram_manage_insights'] },
+  'fake-instagram-replies-config': {
+    pages: false,
+    permissions: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights', 'instagram_manage_comments', 'instagram_manage_messages'],
+  },
+  'fake-instagram-replies-view-config': {
+    pages: false,
+    permissions: ['instagram_basic', 'instagram_manage_insights', 'instagram_manage_comments', 'instagram_manage_messages'],
+  },
+  'fake-pages-config': { pages: true, permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'] },
+  'fake-pages-view-config': { pages: true, permissions: ['pages_show_list', 'pages_read_engagement', 'business_management'] },
+}
+const ALL_PERMISSIONS = [...new Set(Object.values(FAKE_META_CONFIGS).flatMap((c) => c.permissions))]
+
 const NEWEST = Date.UTC(2026, 10, 1)
 const graphTime = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, '+0000')
 const IG_TYPES = ['VIDEO', 'IMAGE', 'CAROUSEL_ALBUM'] as const
@@ -98,8 +115,11 @@ async function fetchMedia(url: string) {
 const bareIds = (json: string) => json.replace(/"id":"(\d{16,})"/g, '"id":$1')
 
 export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
-  const codes = new Map<string, Asset[]>()
+  const codes = new Map<string, { assets: Asset[]; permissions: string[] }>()
   const tokens = new Map<string, Asset[]>()
+  // What each token was granted, and the app it was issued to, for debug_token and /me/permissions.
+  const grants = new Map<string, { permissions: string[]; appId: string }>()
+  let debugTokenDown = false
   const revoked: Asset[][] = []
   type Container = { igId: string; kind: 'image' | 'video'; caption: string; file: { bytes: Buffer; contentType: string | null }; checks: number; status: string }
   const containers = new Map<string, Container>()
@@ -122,16 +142,19 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
       const hidden = ['redirect_uri', 'state']
         .map((k) => `<input type="hidden" name="${k}" value="${escape(q.get(k) ?? '')}">`)
         .join('')
-      // The Pages configuration offers Pages; any other configuration offers Instagram accounts.
-      const pages = q.get('config_id') === 'fake-pages-config'
-      const choices = pages
+      const config = FAKE_META_CONFIGS[q.get('config_id') ?? ''] ?? FAKE_META_CONFIGS['fake-instagram-config']
+      const choices = config.pages
         ? Object.entries(FAKE_PAGES).map(([k, p]) => `<label><input type="checkbox" name="page" value="${k}" checked> ${escape(p.name)}</label>`)
         : Object.entries(FAKE_INSTAGRAM_ACCOUNTS).map(([k, a]) => `<label><input type="checkbox" name="instagram" value="${k}"> @${a.username}</label>`)
+      // Each permission the configuration asks for, on by default. Turning one off makes a partial grant.
+      const permissions = config.permissions.map(
+        (p) => `<label><input type="checkbox" name="permission" value="${p}" checked> ${p}</label>`,
+      )
       return {
         status: 200,
         type: 'text/html',
         body: `<!doctype html><title>Fake Meta</title><h1>Fake Meta</h1><p>client_id: ${escape(q.get('client_id') ?? '')} config_id: ${escape(q.get('config_id') ?? '')}</p>
-<form action="/__fake/decide">${hidden}${choices.join('<br>')}<br><button name="continue" value="1">Continue</button> <button name="cancel" value="1">Cancel</button></form>`,
+<form action="/__fake/decide">${hidden}<fieldset><legend>Share</legend>${choices.join('<br>')}</fieldset><fieldset><legend>Permissions</legend>${permissions.join('<br>')}</fieldset><button name="continue" value="1">Continue</button> <button name="cancel" value="1">Cancel</button></form>`,
       }
     }
 
@@ -144,22 +167,48 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
         return { status: 302, location: back.toString() }
       }
       const code = `code-${crypto.randomUUID()}`
-      codes.set(code, [
-        ...q.getAll('instagram').map((key) => ({ kind: 'instagram', key }) as Asset),
-        ...q.getAll('page').map((key) => ({ kind: 'page', key }) as Asset),
-      ])
+      codes.set(code, {
+        assets: [
+          ...q.getAll('instagram').map((key) => ({ kind: 'instagram', key }) as Asset),
+          ...q.getAll('page').map((key) => ({ kind: 'page', key }) as Asset),
+        ],
+        // The consent page sends continue=1, so turning every permission off grants none. A test that skips the page
+        // grants everything.
+        permissions: q.has('permission') || q.has('continue') ? q.getAll('permission') : ALL_PERMISSIONS,
+      })
       back.searchParams.set('code', code)
       return { status: 302, location: back.toString() }
     }
 
+    // Test control: debug_token answers with an error until turned back on, to exercise the /me/permissions fallback.
+    if (req.method === 'POST' && path === '/__fake/debug-token') {
+      debugTokenDown = q.get('down') === '1'
+      return json(200, { down: debugTokenDown })
+    }
+
+    if (req.method === 'GET' && path === '/debug_token') {
+      const grant = grants.get(q.get('input_token') ?? '')
+      if (debugTokenDown) return json(400, { error: { message: 'An unknown error occurred', type: 'OAuthException', code: 1, fbtrace_id: 'fake' } })
+      if (!(q.get('access_token') ?? '').includes('|')) return graphError()
+      // Like Graph, an invalid token's answer has no app_id.
+      return json(200, { data: grant ? { app_id: grant.appId, type: 'SYSTEM_USER', is_valid: true, scopes: grant.permissions } : { is_valid: false, error: { code: 190, message: 'Invalid OAuth access token' } } })
+    }
+
+    if (req.method === 'GET' && path === '/me/permissions') {
+      const grant = grants.get(q.get('access_token') ?? '')
+      if (!grant) return graphError()
+      return json(200, { data: grant.permissions.map((permission) => ({ permission, status: 'granted' })) })
+    }
+
     if (req.method === 'GET' && path === '/oauth/access_token') {
-      const assets = codes.get(q.get('code') ?? '')
-      if (!assets || !q.get('client_id') || !q.get('client_secret') || !q.get('redirect_uri')) {
+      const issued = codes.get(q.get('code') ?? '')
+      if (!issued || !q.get('client_id') || !q.get('client_secret') || !q.get('redirect_uri')) {
         return json(400, { error: { message: 'Invalid verification code format.', type: 'OAuthException', code: 100, fbtrace_id: 'fake' } })
       }
       codes.delete(q.get('code') ?? '')
       const token = `EAAfake.${crypto.randomUUID()}`
-      tokens.set(token, assets)
+      tokens.set(token, issued.assets)
+      grants.set(token, { permissions: issued.permissions, appId: q.get('client_id') ?? '' })
       return json(200, { access_token: token, token_type: 'bearer' })
     }
 
@@ -167,6 +216,7 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
       const assets = tokens.get(q.get('revoke_token') ?? '')
       if (!assets || !q.get('client_id') || !q.get('client_secret') || q.get('access_token') !== q.get('revoke_token')) return graphError()
       tokens.delete(q.get('revoke_token') ?? '')
+      grants.delete(q.get('revoke_token') ?? '')
       revoked.push(assets)
       return json(200, { success: 'true' })
     }

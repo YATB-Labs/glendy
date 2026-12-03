@@ -12,16 +12,35 @@ A sheet, not a new page: the app sidebar and settings arrive in other work, and 
 
 ## The sheet
 
-One group per platform (TikTok, Instagram, Facebook), each ending in the existing "+ Add a … account" link (the same `/api/auth/{platform}` start route onboarding uses, with `return=app`). Each account row shows avatar, name, followers, a state, and its actions.
+One group per platform (TikTok, Instagram, Facebook), each ending in the "+ Add a … account" picker (the same one onboarding uses, with `return=app`). Each account row shows avatar, name, followers, a state, and its actions.
 
 | State | Shown when | Row shows | Actions |
 | --- | --- | --- | --- |
 | Connected | `active`, all scopes, synced | "✓ Connected · Synced 3 min ago" | Disconnect |
 | Importing | `active`, `lastSyncedAt` null | "Importing posts…" | Disconnect |
 | Needs reconnect | `needs_reauth` or `revoked` | "Glendy lost access. Reconnect to keep syncing." | **Reconnect**, Disconnect |
-| Missing permissions | `active`, a required scope not granted | "Missing: video.list. Reconnect and allow it." | **Reconnect**, Disconnect |
+| Missing permissions | `active`, viewing's scopes not all granted | "glendy needs your profile and insights. Connect again and allow every permission …" | **Reconnect**, Disconnect |
+| Posting off | `active`, publishing was picked but not granted | "Posting is off: Instagram didn't allow it. Reconnect and allow publishing …" | **Reconnect**, Disconnect |
 
-Reconnect runs the same connect flow for the account's platform. Connecting an account the brand already has reuses its connection row (`finishConnect`), so the row goes back to `active` and a new sync starts.
+Health compares the grant with what the person picked, not with everything glendy could ask for: a view-only account is healthy. Comment replies are left out of health; `/replies` shows their state.
+
+Reconnect runs the same connect flow for the account's platform and asks for the features the connection already has, minus any the platform no longer offers (a flag turned off). Connecting an account the brand already has reuses its connection row (`finishConnect`), so the row goes back to `active` and a new sync starts.
+
+## Choosing what glendy may do
+
+"+ Add a … account" opens a small picker before the platform's consent screen:
+
+| Choice | Platforms | Starts | Asks for |
+| --- | --- | --- | --- |
+| View posts | all | on, locked | TikTok `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list`; Instagram `instagram_basic`, `instagram_manage_insights`; Pages `pages_show_list`, `pages_read_engagement`, `business_management` |
+| Publish posts | all; TikTok only while `TIKTOK_PUBLISH_ENABLED` is on | on | TikTok `video.publish` (and `video.upload`); Instagram `instagram_content_publish`; Pages `pages_manage_posts` |
+| Manage comments | Instagram, only while `COMMENT_AUTO_REPLY_ENABLED` is on and `META_INSTAGRAM_REPLIES_CONFIG_ID` is set | off | `instagram_manage_comments`, `instagram_manage_messages` |
+
+- The picker is a plain GET form to `/api/auth/{platform}` with `feature=` values, inside a `<details>`, so it works before hydration. It always sends `feature=view`.
+- TikTok takes the scopes in its `scope` parameter. Meta ignores scopes: each selection maps to its own login configuration (`metaConfigId` in `src/server/social/meta.ts`, listed in `docs/app-review/meta.md`).
+- The selection is stored with the OAuth state (`oauth_state_feature`, single use) and checked again at the callback: a feature turned off since the start is dropped.
+- glendy records only what it asked for and the platform granted. For Meta it reads the token's real permissions (`debug_token`, then `/me/permissions`), because a person can turn some off on the consent screen. The stored scopes describe the stored token, so a new connect replaces them rather than merging. The selection is saved per connection (`social_connection_feature`).
+- Viewing is required: a grant without it is refused with `missing_scope`. A partial grant of the other features connects, and the account shows what's off.
 
 ## Disconnect
 
@@ -40,8 +59,9 @@ A brand must keep at least one TikTok account. Disconnecting the brand's last li
 
 All in `src/server/social/accounts.ts`, taking `{ userId }` and an owned brand:
 
-- `listAccounts(actor, { brandId? })` → `{ brand, platforms, accounts[] }`; each account has `connectionId`, `platform`, names, `status`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `lastSyncedAt`, and `disconnect` (`allowed | last_tiktok`).
-- `startReconnect(actor, { brandId, connectionId, returnTo })` → `{ ok, authorizeUrl }` or `not_found | rate_limited`.
+- `listAccounts(actor, { brandId? })` → `{ brand, platforms, options, accounts[] }`; `options` lists each platform's offered features. Each account has `connectionId`, `platform`, names, `status`, `features`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `missingFeatures`, `lastSyncedAt`, and `disconnect` (`allowed | last_tiktok`).
+- `startConnect(actor, { platform, brandId, returnTo, features? })` (in `connect.ts`) → `{ ok, authorizeUrl }` or `not_found | rate_limited`. A feature the platform can't offer now is `not_found`.
+- `startReconnect(actor, { brandId, connectionId, returnTo, features? })` → the same; without `features`, the connection's own.
 - `disconnectAccount(actor, { brandId, connectionId })` → `{ ok: true, revoked }` (idempotent: an already disconnected connection returns `ok`) or `not_found | last_tiktok`.
 
 Server functions in `src/server/social/functions.ts` and the `/api/auth/{platform}?connection=…` start route are the adapters.

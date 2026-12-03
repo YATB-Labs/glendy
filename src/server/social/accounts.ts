@@ -1,16 +1,33 @@
 // Managing a brand's connected accounts (docs/design/connected-accounts.md): list them with their health,
 // reconnect one, disconnect one. functions.ts and the /api/auth/{platform}?connection= route are the adapters.
-import { and, asc, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownedBrand, requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { OAUTH_RETURN_TOS, socialAccount, socialConnection } from '#/server/db/schema'
-import { CODE_FLOW, connectablePlatforms, startConnect, type Actor } from './connect'
+import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
+import { OAUTH_RETURN_TOS, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
+import { connectOptions, startConnect, type Actor } from './connect'
+import { availableFeatures, legacyFeatures, neededScopes } from './features'
 import { markDisconnected } from './connections'
 import { metaRevoke } from './meta'
 import { tiktokRevoke } from './tiktok'
 import { revocableToken } from './tokens'
 import type { ConnectionId, Platform } from './types'
+
+/** Each connection's picked features. A connection made before they were recorded gets legacyFeatures(). */
+export async function connectionFeatures(rows: readonly { connectionId: string; platform: Platform; scopes: string }[]) {
+  const ids = rows.map((r) => r.connectionId)
+  const picked = ids.length
+    ? await db.select().from(socialConnectionFeature).where(inArray(socialConnectionFeature.connectionId, ids))
+    : []
+  return new Map(
+    rows.map((r) => {
+      const own = picked.filter((p) => p.connectionId === r.connectionId).map((p) => p.feature)
+      const features = own.length ? own : legacyFeatures(r.platform, r.scopes.split(' '))
+      return [r.connectionId, CONNECT_FEATURES.filter((f) => features.includes(f))] as const
+    }),
+  )
+}
 
 const REVOKE: Record<Platform, (accessToken: string) => Promise<void>> = {
   tiktok: tiktokRevoke,
@@ -48,19 +65,28 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
     .where(and(eq(socialConnection.brandId, brand.id), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
   const tiktoks = rows.filter((r) => r.platform === 'tiktok').length
+  const featuresOf = await connectionFeatures(rows)
   const accounts = rows.map(({ scopes, ...row }) => {
     const granted = scopes.split(' ')
-    const missingScopes = CODE_FLOW[row.platform].scopes.filter((s) => !granted.includes(s))
+    const features = featuresOf.get(row.connectionId) ?? ['view']
+    // Replies have their own state on /replies: a partial grant there turns replies off, not the account.
+    // A feature no longer offered (TIKTOK_PUBLISH_ENABLED turned off) isn't asked for again, so it can't be missing.
+    const checked = features.filter((f) => f !== 'replies' && availableFeatures(row.platform).includes(f))
+    const missingScopes = neededScopes(row.platform, checked).filter((s) => !granted.includes(s))
     return {
       ...row,
       connectionId: row.connectionId as ConnectionId,
+      features,
+      /** The picked features the grant doesn't cover, so the UI can say which. */
+      missingFeatures: checked.filter((f) => neededScopes(row.platform, [f]).some((s) => !granted.includes(s))),
       health:
         row.status !== 'active' ? ('needs_reconnect' as const) : missingScopes.length ? ('missing_scopes' as const) : ('ok' as const),
       missingScopes,
       disconnect: row.platform === 'tiktok' && tiktoks === 1 ? ('last_tiktok' as const) : ('allowed' as const),
     }
   })
-  return { ok: true as const, brand: { id: brand.id, name: brand.name }, platforms: connectablePlatforms(), accounts }
+  const options = connectOptions()
+  return { ok: true as const, brand: { id: brand.id, name: brand.name }, platforms: options.map((o) => o.platform), options, accounts }
 }
 
 export type AccountList = Extract<Awaited<ReturnType<typeof listAccounts>>, { ok: true }>
@@ -71,21 +97,31 @@ const connectionInput = z.object({ brandId: z.string().min(1), connectionId: z.s
 async function brandConnection(actor: Actor, input: z.infer<typeof connectionInput>) {
   if (!(await requireBrand(actor.userId, input.brandId))) return undefined
   return db
-    .select({ id: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status })
+    .select({ id: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
     .from(socialConnection)
     .where(and(eq(socialConnection.id, input.connectionId), eq(socialConnection.brandId, input.brandId)))
     .get()
 }
 
-export const startReconnectInput = connectionInput.extend({ returnTo: z.enum(OAUTH_RETURN_TOS).default('app') })
+export const startReconnectInput = connectionInput.extend({
+  returnTo: z.enum(OAUTH_RETURN_TOS).default('app'),
+  /** What to ask for this time. Without it, the features the connection already has. */
+  features: z.array(z.enum(CONNECT_FEATURES)).max(CONNECT_FEATURES.length).optional(),
+})
 
-/** Starts the connect flow again for a connection's platform. Connecting the same account brings its row back
- *  to active with new tokens and scopes, and starts a sync. */
+/** Starts the connect flow again for a connection's platform, asking for the same features unless told otherwise.
+ *  Connecting the same account brings its row back to active with new tokens and scopes, and starts a sync. */
 export async function startReconnect(actor: Actor, input: z.input<typeof startReconnectInput>) {
-  const { returnTo, ...ids } = startReconnectInput.parse(input)
+  const { returnTo, features, ...ids } = startReconnectInput.parse(input)
   const connection = await brandConnection(actor, ids)
   if (!connection || connection.status === 'disconnected') return { ok: false as const, error: 'not_found' as const }
-  return startConnect(actor, { platform: connection.platform, brandId: ids.brandId, returnTo })
+  // A kept feature the platform no longer offers (a flag turned off) is left out rather than refusing the reconnect.
+  const kept: ConnectFeature[] | undefined =
+    features ??
+    (await connectionFeatures([{ ...connection, connectionId: connection.id }]))
+      .get(connection.id)
+      ?.filter((f) => availableFeatures(connection.platform).includes(f))
+  return startConnect(actor, { platform: connection.platform, brandId: ids.brandId, returnTo, features: kept })
 }
 
 export const disconnectAccountInput = connectionInput

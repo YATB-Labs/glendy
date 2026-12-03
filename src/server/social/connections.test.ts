@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
+import type { ConnectFeature } from '#/lib/connect'
 import type { Grant, PlatformProfile } from './types'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -33,8 +34,8 @@ const grant = (scopes: string[]): Grant => ({
   scopes,
 })
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
-const connect = async (handle: string, scopes = ['video.list']) =>
-  (await finishConnect({ userId: 'u1', brandId: 'b1', platform: 'tiktok', profile: profile(handle), grant: grant(scopes) }))
+const connect = async (handle: string, scopes = ['video.list'], features: ConnectFeature[] = ['view']) =>
+  (await finishConnect({ userId: 'u1', brandId: 'b1', platform: 'tiktok', profile: profile(handle), grant: grant(scopes), features }))
     .outcome
 
 beforeEach(() => {
@@ -53,11 +54,13 @@ describe('finishConnect', () => {
     expect(rows(`SELECT substr(access_token, 1, 3) AS prefix FROM connection_token`)).toEqual([{ prefix: 'v1.' }])
   })
 
-  it('reports an account the brand already has, refreshes its profile, and merges scopes', async () => {
-    await connect('dana', ['user.info.basic'])
+  it('reports an account the brand already has, and takes the new grant and features as they are', async () => {
+    await connect('dana', ['user.info.basic', 'video.publish'], ['view', 'publish'])
     expect(await connect('dana', ['video.list'])).toBe('already_connected')
     expect(rows(`SELECT count(*) AS n FROM social_connection`)).toEqual([{ n: 1 }])
-    expect(rows(`SELECT scopes FROM social_connection`)).toEqual([{ scopes: 'user.info.basic video.list' }])
+    // The scopes describe the token stored with them, which is the new one.
+    expect(rows(`SELECT scopes FROM social_connection`)).toEqual([{ scopes: 'video.list' }])
+    expect(rows(`SELECT feature FROM social_connection_feature`)).toEqual([{ feature: 'view' }])
   })
 
   it('brings a needs_reauth connection back to active on the same row, with new tokens', async () => {

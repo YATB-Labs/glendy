@@ -4,30 +4,34 @@
 // Never log request URLs: they carry the app secret and the access token.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import type { ConnectFeature } from '#/lib/connect'
 import { PlatformError, type Grant, type PlatformPost, type PlatformProfile, type PostPage } from './types'
 
 const GRAPH_VERSION = 'v27.0'
 
-/** The permissions each configuration requests (set in the App Dashboard). Meta requires every one, so a
- *  successful login has granted all of them. */
-export const META_SCOPES = {
-  instagram: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'],
-  facebook: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'],
-} as const
-export type MetaPlatform = keyof typeof META_SCOPES
+export type MetaPlatform = 'instagram' | 'facebook'
 
 export const metaConfigured = () => Boolean(env.META_APP_ID && env.META_APP_SECRET)
 
-const CONFIG_ID: Record<MetaPlatform, () => string> = {
-  instagram: () => env.META_INSTAGRAM_CONFIG_ID,
-  facebook: () => env.META_PAGES_CONFIG_ID,
+/**
+ * The login configuration for a selection. Meta ignores a scope parameter: the configuration decides the permissions,
+ * so each selection has its own (docs/app-review/meta.md, "Login configurations"). An optional one that isn't set
+ * falls back to a broader one; the grant is still recorded only within what was asked for.
+ */
+export function metaConfigId(platform: MetaPlatform, features: readonly ConnectFeature[]) {
+  const publish = features.includes('publish')
+  if (platform === 'facebook') return publish ? env.META_PAGES_CONFIG_ID : env.META_PAGES_VIEW_CONFIG_ID || env.META_PAGES_CONFIG_ID
+  if (features.includes('replies')) {
+    return publish ? env.META_INSTAGRAM_REPLIES_CONFIG_ID : env.META_INSTAGRAM_REPLIES_VIEW_CONFIG_ID || env.META_INSTAGRAM_REPLIES_CONFIG_ID
+  }
+  return publish ? env.META_INSTAGRAM_CONFIG_ID : env.META_INSTAGRAM_VIEW_CONFIG_ID || env.META_INSTAGRAM_CONFIG_ID
 }
 
-export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirectUri: string) {
+export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirectUri: string, features: readonly ConnectFeature[]) {
   const url = new URL(`/${GRAPH_VERSION}/dialog/oauth`, env.META_AUTH_ORIGIN)
   url.search = new URLSearchParams({
     client_id: env.META_APP_ID,
-    config_id: CONFIG_ID[platform](),
+    config_id: metaConfigId(platform, features),
     redirect_uri: redirectUri,
     response_type: 'code',
     override_default_response_type: 'true',
@@ -92,17 +96,44 @@ async function graph<T>(
   throw new PlatformError(kind, detail)
 }
 
-/** Code → system user access token. It doesn't expire and has no refresh token. */
-export function metaExchangeCode(platform: MetaPlatform) {
-  return async (code: string, redirectUri: string): Promise<Grant> => {
-    const { access_token } = await graph(
-      '/oauth/access_token',
-      { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, redirect_uri: redirectUri, code },
-      tokenResponse,
+/** Code → system user access token, and the scopes it carries within `requested`. The token doesn't expire and has
+ *  no refresh token. */
+export async function metaExchangeCode(code: string, redirectUri: string, requested: readonly string[]): Promise<Grant> {
+  const { access_token } = await graph(
+    '/oauth/access_token',
+    { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, redirect_uri: redirectUri, code },
+    tokenResponse,
+  )
+  const tokens = { accessToken: access_token, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }
+  const granted = await metaGrantedScopes(access_token)
+  return { tokens, scopes: requested.filter((s) => granted.includes(s)) }
+}
+
+const debugToken = z.object({
+  // Meta leaves app_id out of an invalid token's answer.
+  data: z.object({ app_id: z.string().nullish(), is_valid: z.boolean(), scopes: z.array(z.string()).nullish() }),
+})
+const permissions = z.object({ data: z.array(z.object({ permission: z.string(), status: z.string() })) })
+
+/**
+ * The permissions a token really carries: someone can turn some off on the consent screen. Asks debug_token with the
+ * app token first, which also proves the token is this app's; /me/permissions is the fallback when it can't answer.
+ * shortcut: neither is proven live for a Business Integration System User token, see docs/app-review/meta.md.
+ */
+export async function metaGrantedScopes(accessToken: string): Promise<string[]> {
+  try {
+    const { data } = await graph(
+      '/debug_token',
+      { input_token: accessToken, access_token: `${env.META_APP_ID}|${env.META_APP_SECRET}` },
+      debugToken,
     )
-    const tokens = { accessToken: access_token, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }
-    return { tokens, scopes: [...META_SCOPES[platform]] }
+    if (!data.is_valid || data.app_id !== env.META_APP_ID) throw new PlatformError('auth_invalid', { code: 'debug_token' })
+    if (data.scopes) return data.scopes
+  } catch (error) {
+    if (!(error instanceof PlatformError) || error.kind === 'auth_invalid') throw error
   }
+  const { data } = await graph('/me/permissions', { access_token: accessToken }, permissions)
+  return data.filter((p) => p.status === 'granted').map((p) => p.permission)
 }
 
 /** Invalidates a login's system user token, which cuts off every asset shared in that login. */

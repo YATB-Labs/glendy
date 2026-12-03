@@ -1,7 +1,7 @@
-import { CONNECT_ERRORS, type ConnectError } from '#/lib/connect'
+import { CONNECT_ERRORS, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
-import { buttonClass } from './ui'
+import { Button, buttonClass } from './ui'
 import { siteConfig } from '#/lib/site'
 
 export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
@@ -20,6 +20,68 @@ export const MISSING_SCOPE: Record<Platform, string> = {
   tiktok: `${siteConfig.name} needs to see your public videos. Connect again and leave 'Access your public videos' on.`,
   instagram: `${siteConfig.name} needs your profile and insights. Connect again and allow every permission Instagram asks for.`,
   facebook: `${siteConfig.name} needs your Page and its engagement. Connect again and allow every permission Facebook asks for.`,
+}
+
+const FEATURE_COPY: Record<ConnectFeature, { label: string; detail: string }> = {
+  view: { label: 'View posts', detail: `Your profile, posts and analytics. Always on: it's how ${siteConfig.name} learns what works.` },
+  publish: { label: 'Publish posts', detail: 'Post the videos and photos you upload here.' },
+  replies: { label: 'Manage comments', detail: 'Auto-reply to comments with a reply and a private message.' },
+}
+
+/**
+ * "+ Add an account", then the choice of what glendy may do before the platform's consent screen. A plain GET form to
+ * the connect start route, so it works before hydration. View is always sent; posting starts on, replies off.
+ */
+export function ConnectPicker({
+  platform,
+  brandId,
+  returnTo,
+  features,
+}: {
+  platform: Platform
+  brandId: string
+  returnTo: ReturnTo
+  features: readonly ConnectFeature[]
+}) {
+  return (
+    <details className="mt-3">
+      <summary className={`w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass('secondary')}`}>
+        {ADD[platform]}
+      </summary>
+      <form action={`/api/auth/${platform}`} method="get" className="mt-3 space-y-4 rounded-3xl bg-zinc-50 p-4">
+        <input type="hidden" name="brand" value={brandId} />
+        <input type="hidden" name="return" value={returnTo} />
+        <input type="hidden" name="feature" value="view" />
+        <fieldset className="space-y-3">
+          <legend className="mb-3 text-sm font-medium text-zinc-900">What can {siteConfig.name} do?</legend>
+          {features.map((feature) => (
+            <label key={feature} className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                name="feature"
+                value={feature}
+                defaultChecked={feature !== 'replies'}
+                disabled={feature === 'view'}
+                className="mt-0.5 size-4 shrink-0 accent-brand-600"
+              />
+              <span>
+                <span className="font-medium text-zinc-900">{FEATURE_COPY[feature].label}</span>
+                <span className="block text-zinc-600">{FEATURE_COPY[feature].detail}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <Button type="submit">Continue to {LABEL[platform]}</Button>
+      </form>
+    </details>
+  )
+}
+
+/** A picked feature other than viewing that the platform didn't grant. */
+export const MISSING_FEATURE: Record<Platform, string> = {
+  tiktok: `Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from ${siteConfig.name}.`,
+  instagram: `Posting is off: Instagram didn't allow it. Reconnect and allow publishing to post from ${siteConfig.name}.`,
+  facebook: `Posting is off: Facebook didn't allow it. Reconnect and allow publishing to post from ${siteConfig.name}.`,
 }
 
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]
@@ -93,16 +155,17 @@ export function ConnectCard({
   returnTo,
   connections,
   result,
+  features,
 }: {
   platform: Platform
   brandId: string
   returnTo: ReturnTo
   connections: ConnectionRow[]
   result: ConnectReturn
+  features: readonly ConnectFeature[]
 }) {
   const label = LABEL[platform]
   const notice = result.platform === platform ? connectNotice(platform, result) : null
-  const start = `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: returnTo })}`
 
   return (
     <section aria-label={label} className="rounded-2xl border border-zinc-200 p-4">
@@ -134,12 +197,7 @@ export function ConnectCard({
           {notice.text}
         </p>
       )}
-      <a
-        href={start}
-        className={`mt-3 w-full ${buttonClass('secondary')}`}
-      >
-        {ADD[platform]}
-      </a>
+      <ConnectPicker platform={platform} brandId={brandId} returnTo={returnTo} features={features} />
     </section>
   )
 }

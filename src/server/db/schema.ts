@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { CONNECT_FEATURES } from '#/lib/connect'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
@@ -122,6 +123,9 @@ export const connectionStatus = lookupTable('connection_status', CONNECTION_STAT
 export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings'] as const
 export const oauthReturnTo = lookupTable('oauth_return_to', OAUTH_RETURN_TOS)
 
+// What a connect lets glendy do (src/lib/connect.ts). Each feature maps to scopes in src/server/social/features.ts.
+export const connectFeature = lookupTable('connect_feature', CONNECT_FEATURES)
+
 // TikTok lists videos; Instagram adds images and carousels; Facebook Pages also post text and links.
 export const POST_MEDIA_TYPES = ['video', 'image', 'carousel', 'text', 'link'] as const
 export const postMediaType = lookupTable('post_media_type', POST_MEDIA_TYPES)
@@ -185,6 +189,7 @@ export const LOOKUP_TABLES = [
   [platform, PLATFORMS],
   [connectionStatus, CONNECTION_STATUSES],
   [oauthReturnTo, OAUTH_RETURN_TOS],
+  [connectFeature, CONNECT_FEATURES],
   [postMediaType, POST_MEDIA_TYPES],
   [postSurface, POST_SURFACES],
   [mediaKind, MEDIA_KINDS],
@@ -353,6 +358,35 @@ export const oauthState = sqliteTable('oauth_state', {
     .references(() => oauthReturnTo.code),
   expiresAt: ms('expires_at').notNull(),
 })
+
+// The features an OAuth attempt asked for. Read before its state is consumed, and deleted with it.
+export const oauthStateFeature = sqliteTable(
+  'oauth_state_feature',
+  {
+    state: text('state')
+      .notNull()
+      .references(() => oauthState.state, { onDelete: 'cascade' }),
+    feature: text('feature', { enum: CONNECT_FEATURES })
+      .notNull()
+      .references(() => connectFeature.code),
+  },
+  (t) => [primaryKey({ columns: [t.state, t.feature] })],
+)
+
+// The features the user picked for a connection, as of its latest connect. Health compares the granted scopes with
+// these, and a reconnect asks for them again. A connection made before migration 0023 has none (see accounts.ts).
+export const socialConnectionFeature = sqliteTable(
+  'social_connection_feature',
+  {
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    feature: text('feature', { enum: CONNECT_FEATURES })
+      .notNull()
+      .references(() => connectFeature.code),
+  },
+  (t) => [primaryKey({ columns: [t.connectionId, t.feature] })],
+)
 
 // Hub: one row per platform post, shared by everything that uses it: a brand's own synced posts and posts pasted by URL.
 // social_account_id is set when the author is an account Glendy knows; a pasted post may have none.

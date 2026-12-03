@@ -295,13 +295,34 @@ async function main() {
 
     const tiktok = page.getByRole('region', { name: 'TikTok' })
     const backOnConnect = (url: URL) => url.origin === BASE && url.pathname === '/onboarding/connect'
-    async function connectTiktok(choose: (fake: Page) => Promise<void>) {
-      await tiktok.getByRole('link', { name: '+ Add a TikTok account' }).click()
+    /** Opens the card's picker, sets what glendy may do, and continues to the platform. */
+    async function startPicked(region: ReturnType<Page['getByRole']>, add: string, platform: string, set: Record<string, boolean> = {}) {
+      await region.getByText(add, { exact: true }).click()
+      for (const [label, on] of Object.entries(set)) await region.getByRole('checkbox', { name: new RegExp(`^${label}`) }).setChecked(on)
+      await region.getByRole('button', { name: `Continue to ${platform}` }).click()
+    }
+    async function connectTiktok(choose: (fake: Page) => Promise<void>, set: Record<string, boolean> = {}) {
+      await startPicked(tiktok, '+ Add a TikTok account', 'TikTok', set)
       await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
       await choose(page)
       await page.waitForURL(backOnConnect)
     }
-    await connectTiktok((fake) => fake.getByRole('button', { name: 'Cancel' }).click())
+    await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
+    expectEqual(
+      'the TikTok picker offers viewing (always on) and posting, and no comment replies',
+      await tiktok.getByRole('checkbox').evaluateAll((boxes) =>
+        boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.textContent}:${(b as HTMLInputElement).checked}${(b as HTMLInputElement).disabled ? ' (locked)' : ''}`).join(', '),
+      ),
+      'View posts:true (locked), Publish posts:true',
+    )
+    await shots(page, 'onboarding-connect-picker')
+    await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
+    let tiktokScope = ''
+    await connectTiktok(async (fake) => {
+      tiktokScope = new URL(fake.url()).searchParams.get('scope') ?? ''
+      await fake.getByRole('button', { name: 'Cancel' }).click()
+    }, { 'Publish posts': false })
+    expectEqual('turning posting off asks TikTok for the viewing scopes only', tiktokScope, 'user.info.basic,user.info.profile,user.info.stats,video.list')
     await tiktok.getByText('No problem. You can connect TikTok anytime.').waitFor()
     ok('cancelling on TikTok shows the neutral message')
     await connectTiktok(async (fake) => {
@@ -416,17 +437,37 @@ async function main() {
         },
         60_000,
       )
-    async function connectMeta(card: string, link: string, choose: (fake: Page) => Promise<void>) {
-      await page.getByRole('region', { name: card }).getByRole('link', { name: link }).click()
+    async function connectMeta(card: string, link: string, choose: (fake: Page) => Promise<void>, set: Record<string, boolean> = {}) {
+      await startPicked(page.getByRole('region', { name: card }), link, card, set)
       await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
       await choose(page)
       await page.waitForURL(backOnConnect)
     }
     const instagram = page.getByRole('region', { name: 'Instagram' })
     const facebook = page.getByRole('region', { name: 'Facebook' })
-    await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Cancel' }).click())
+    const fakeConfig = async (fake: Page) => {
+      const config = /config_id: (\S+)/.exec(await fake.locator('p').first().textContent() ?? '')?.[1]
+      const permissions = await fake.getByRole('group', { name: 'Permissions' }).getByRole('checkbox').evaluateAll((b) => b.map((x) => (x as HTMLInputElement).value))
+      return `${config}: ${permissions.join(' ')}`
+    }
+    let shown = ''
+    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+      shown = await fakeConfig(fake)
+      await shots(fake, 'meta-consent-view-only')
+      await fake.getByRole('button', { name: 'Cancel' }).click()
+    }, { 'Publish posts': false })
+    expectEqual('view only asks Meta for the view configuration, without posting', shown, 'fake-instagram-view-config: instagram_basic instagram_manage_insights')
     await instagram.getByText('No problem. You can connect Instagram anytime.').waitFor()
     ok('cancelling on Meta shows the neutral message')
+    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+      shown = await fakeConfig(fake)
+      await fake.getByRole('button', { name: 'Cancel' }).click()
+    }, { 'Manage comments': true })
+    expectEqual(
+      'picking Manage comments asks for the separate replies configuration with the comment and message permissions',
+      shown,
+      'fake-instagram-replies-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
+    )
     await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
     await instagram.getByText(/No Instagram account was shared/).waitFor()
     ok('a login that shares no Instagram account says so')
@@ -456,7 +497,7 @@ async function main() {
           id,
           handle,
           status: 'active',
-          scopes: 'instagram_basic instagram_content_publish instagram_manage_insights',
+          scopes: 'instagram_basic instagram_manage_insights instagram_content_publish',
           access: 'v1.',
           expires: null,
           refresh: null,
@@ -469,6 +510,23 @@ async function main() {
     })
     await instagram.getByText('@dana.studio is already connected to this brand.').waitFor()
     ok('sharing the same Instagram account again keeps one connection')
+    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+      await fake.getByLabel('@dana.makes').check()
+      await fake.getByLabel('instagram_content_publish').uncheck()
+      await fake.getByRole('button', { name: 'Continue' }).click()
+    })
+    await instagram.getByText('@dana.makes is already connected to this brand.').waitFor()
+    expectEqual(
+      'a partial grant records what Meta granted, not the configuration, and keeps the picked features',
+      JSON.stringify(
+        d1Rows(
+          `select c.scopes, (select group_concat(f.feature, ' ') from social_connection_feature f where f.connection_id = c.id) as features
+           from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
+           join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = 'dana.makes' and c.status = 'active'`,
+        ),
+      ),
+      JSON.stringify([{ scopes: 'instagram_basic instagram_manage_insights', features: 'publish view' }]),
+    )
     await connectMeta('Facebook', '+ Add a Facebook Page', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
     await facebook.getByText("Dana's Bakery is connected.").waitFor()
     await facebook.getByText('5.4K followers').waitFor()
@@ -585,7 +643,12 @@ async function main() {
     expectEqual('the video bytes are in the local R2 bucket under the brand', r2Object(`brands/${videoRow.brandId}/media/${videoRow.id}`).equals(video), true)
     console.log('\nPublishing to TikTok (fake TikTok server)')
     expectEqual('a TikTok account connected without video.publish is listed but blocked', await page.getByRole('radio', { name: /@dana\.cooks/ }).isDisabled(), true)
-    await page.getByText('Reconnect and allow posting').waitFor()
+    await page.getByText('Reconnect and allow posting').first().waitFor()
+    expectEqual(
+      'an Instagram account whose grant left out publishing is blocked on /publish too (use-time check)',
+      await page.getByRole('radio', { name: /@dana\.makes/ }).isDisabled(),
+      true,
+    )
     await page.getByText('@dana.kim', { exact: true }).click()
     const tiktokForm = page.getByRole('region', { name: 'TikTok settings' })
     await tiktokForm.getByText('Posting to TikTok as Dana Kim').waitFor()
@@ -837,10 +900,12 @@ async function main() {
     ok('the pick lives in ?post=, so a reload keeps it')
     await shots(page, 'picker-video')
 
-    // A verify run stopped midway leaves its conversion of this hub post and the files, which would skip the download.
+    // An earlier verify run leaves its conversion of this hub post, the files and the post marked processed, which would
+    // skip the download, or with the files gone, read the post as having no video.
     const pickedPost = new URL(page.url()).searchParams.get('post')!
     d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
     d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
+    d1Rows(`update post set process_status = null, process_error_code = null, processed_at = null where id = '${pickedPost}'`)
     if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
     await stylePick.click()
     await styleList.getByRole('option', { name: 'New style…' }).click()
@@ -1156,12 +1221,13 @@ async function main() {
         )
         // Accounts shared in one login are created in the same second, so their order isn't fixed.
         .then((list) => list.sort().join(','))
-    await page.getByText('5 accounts').waitFor()
+    // @dana.cooks and @dana.makes picked posting, then left it off on the consent screen.
+    await page.getByRole('button', { name: /^Accounts\s*2$/ }).waitFor()
     await openSheet(page)
     expectEqual(
       'the accounts sheet lists every connected account by platform with its state',
       await states(page),
-      "@dana.cooks=✓ Connected,@dana.kim=✓ Connected,@dana.makes=✓ Connected,@dana.studio=✓ Connected,Dana's Bakery=✓ Connected",
+      "@dana.cooks=Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from glendy.,@dana.kim=✓ Connected,@dana.makes=Posting is off: Instagram didn't allow it. Reconnect and allow publishing to post from glendy.,@dana.studio=✓ Connected,Dana's Bakery=✓ Connected",
     )
     const makesCover = await page
       .getByRole('region', { name: 'Instagram @dana.makes' })
@@ -1194,17 +1260,17 @@ async function main() {
     await openSheet(page)
     await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
     await row(page, '@dana.kim').getByText(/Add another TikTok account first/).waitFor()
-    await sheet(page).getByRole('link', { name: '+ Add a TikTok account' }).waitFor()
+    await sheet(page).getByText('+ Add a TikTok account', { exact: true }).waitFor()
     ok("the last TikTok account's Disconnect explains why it stays, next to the link to add another")
 
     await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect' }).click()
     await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
     await sheet(page).getByText('Disconnected @dana.makes.').waitFor()
-    // Sharing @dana.studio again during onboarding moved it to a newer login, so @dana.makes alone held the first one.
+    // Sharing @dana.makes again during onboarding moved it to a login of its own, which nothing else holds.
     expectEqual(
       "an Instagram account's Meta login token is revoked once no other connection holds it",
       await fakeRevoked(FAKE_META_PORT),
-      '[[{"kind":"instagram","key":"studio"},{"kind":"instagram","key":"makes"}]]',
+      '[[{"kind":"instagram","key":"makes"}]]',
     )
     expectEqual("a disconnected account's covers are no longer served to the brand", (await page.request.get(`${BASE}${makesCover}`)).status(), 404)
 
@@ -1238,7 +1304,7 @@ async function main() {
     expectEqual(
       "a Facebook Page's login token is revoked at Meta when nothing else uses it",
       await fakeRevoked(FAKE_META_PORT),
-      '[[{"kind":"instagram","key":"studio"},{"kind":"instagram","key":"makes"}],[{"kind":"page","key":"bakery"}]]',
+      '[[{"kind":"instagram","key":"makes"}],[{"kind":"page","key":"bakery"}]]',
     )
     await page.keyboard.press('Escape')
     await page.waitForURL(`${BASE}/posts`)

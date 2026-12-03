@@ -67,7 +67,7 @@ export async function getTiktokCreator(
   if (!connection) return { ok: false, error: 'not_found' }
   if (!connection.scopes.split(' ').includes(TIKTOK_PUBLISH_SCOPE)) return { ok: false, error: 'missing_scope' }
   try {
-    return { ok: true, creator: await tiktokCreatorInfo(await publishToken(input.accountId as SocialAccountId)) }
+    return { ok: true, creator: await tiktokCreatorInfo(await publishToken(input.accountId as SocialAccountId, TIKTOK_PUBLISH_SCOPE)) }
   } catch (error) {
     return { ok: false, error: tiktokError(error) }
   }

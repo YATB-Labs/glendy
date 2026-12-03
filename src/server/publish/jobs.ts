@@ -6,8 +6,11 @@ import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus }
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
+import type { ConnectFeature } from '#/lib/connect'
+import { connectionFeatures } from '#/server/social/accounts'
 import type { Actor } from '#/server/social/connect'
-import type { Platform, SocialAccountId } from '#/server/social/types'
+import { availableFeatures } from '#/server/social/features'
+import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
 import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
 import { PUBLISHERS } from './publishers'
@@ -24,6 +27,10 @@ export type PublishTarget = {
   kinds: readonly MediaKind[]
   /** Why the account can't be posted to, or null when it can. */
   blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
+  connectionId: ConnectionId
+  /** What Reconnect asks for: the connection's own features plus posting, as far as the platform offers them now, so
+   *  reconnecting to post never drops comment replies. */
+  reconnectFeatures: ConnectFeature[]
 }
 
 export const listPublishTargetsInput = z.object({ brandId: z.string().min(1) })
@@ -36,6 +43,7 @@ export async function listPublishTargets(
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
   const rows = await db
     .select({
+      connectionId: socialConnection.id,
       accountId: socialAccount.id,
       platform: socialConnection.platform,
       status: socialConnection.status,
@@ -48,6 +56,7 @@ export async function listPublishTargets(
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth'])))
     .orderBy(socialConnection.createdAt)
+  const featuresOf = await connectionFeatures(rows)
   const targets = rows.map(({ status, scopes, ...row }): PublishTarget => {
     const publisher = PUBLISHERS[row.platform]
     const blocked =
@@ -58,7 +67,15 @@ export async function listPublishTargets(
           : publisher.scopeRequested?.() === false
             ? 'unsupported'
             : 'missing_scope'
-    return { ...row, accountId: row.accountId as SocialAccountId, kinds: publisher.kinds, blocked }
+    const wanted = [...(featuresOf.get(row.connectionId) ?? ['view']), 'publish']
+    return {
+      ...row,
+      connectionId: row.connectionId as ConnectionId,
+      accountId: row.accountId as SocialAccountId,
+      kinds: publisher.kinds,
+      blocked,
+      reconnectFeatures: availableFeatures(row.platform).filter((f) => wanted.includes(f)),
+    }
   })
   return { ok: true, targets }
 }
@@ -185,7 +202,7 @@ export async function createPublishJob(
 
   if (publisher.check) {
     try {
-      const problem = await publisher.check(await publishToken(input.accountId as SocialAccountId), {
+      const problem = await publisher.check(await publishToken(input.accountId as SocialAccountId, publisher.scope), {
         media: file,
         caption: input.caption,
         settings: settings.data,

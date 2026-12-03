@@ -138,6 +138,20 @@ describe('getAccessToken', () => {
     expect(await getAccessToken(account, vi.fn())).toBe('suat.new')
   })
 
+  it('prefers a connection whose grant holds the scope the call needs, even if older', async () => {
+    setUp('instagram')
+    connect('c2', 'b2', 'instagram')
+    sql(`UPDATE social_connection SET scopes = 'instagram_basic instagram_content_publish' WHERE id = 'c1'`)
+    sql(`UPDATE social_connection SET scopes = 'instagram_basic' WHERE id = 'c2'`)
+    const never = (token: string) => ({ ...tokens(token, null), refreshToken: null, refreshExpiresAt: null })
+    await storeTokens(c1, never('suat.publish'), new Date(Date.now() - 30 * DAY))
+    await storeTokens(c2, never('suat.view'), new Date(Date.now() - DAY))
+    expect(await getAccessToken(account, vi.fn())).toBe('suat.view')
+    expect(await getAccessToken(account, vi.fn(), Date.now, 'instagram_content_publish')).toBe('suat.publish')
+    // An underscore is a literal, not a wildcard.
+    expect(await getAccessToken(account, vi.fn(), Date.now, 'instagram_content_publis_')).toBe('suat.view')
+  })
+
   it.each(['facebook', 'instagram'] as const)('never refreshes a %s system user token, which has no expiry', async (platform) => {
     setUp(platform)
     await storeTokens(c1, { ...tokens('suat', null), refreshToken: null, refreshExpiresAt: null }, new Date(Date.now() - 400 * DAY))

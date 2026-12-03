@@ -2,7 +2,15 @@
 import { and, asc, eq, exists, gt, ne, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { db } from '#/server/db/client'
-import { oauthState, socialAccount, socialConnection, type OAUTH_RETURN_TOS } from '#/server/db/schema'
+import type { ConnectFeature } from '#/lib/connect'
+import {
+  oauthState,
+  oauthStateFeature,
+  socialAccount,
+  socialConnection,
+  socialConnectionFeature,
+  type OAUTH_RETURN_TOS,
+} from '#/server/db/schema'
 import { tokenUpsert } from './tokens'
 import type { ConnectionId, Grant, Platform, PlatformProfile, SocialAccountId } from './types'
 
@@ -10,19 +18,33 @@ const STATE_TTL_MS = 10 * 60_000
 
 export type ReturnTo = (typeof OAUTH_RETURN_TOS)[number]
 
-export async function createOAuthState(input: { userId: string; brandId: string; platform: Platform; returnTo: ReturnTo }) {
+export async function createOAuthState(input: {
+  userId: string
+  brandId: string
+  platform: Platform
+  returnTo: ReturnTo
+  features: readonly ConnectFeature[]
+}) {
+  const { features, ...row } = input
   const state = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
-  await db.insert(oauthState).values({ state, ...input, expiresAt: new Date(Date.now() + STATE_TTL_MS) })
+  await db.batch([
+    db.insert(oauthState).values({ state, ...row, expiresAt: new Date(Date.now() + STATE_TTL_MS) }),
+    db.insert(oauthStateFeature).values(features.map((feature) => ({ state, feature }))),
+  ])
   return state
 }
 
-/** Single use: the row is deleted as it is read, so a replayed callback finds nothing. */
+/** Single use: the row is deleted as it is read, so a replayed callback finds nothing. Its features go with it, so
+ *  they are read in the same batch, first. */
 export async function consumeOAuthState(state: string) {
-  const [row] = await db
-    .delete(oauthState)
-    .where(and(eq(oauthState.state, state), gt(oauthState.expiresAt, new Date())))
-    .returning()
-  return row ?? null
+  const [features, [row]] = await db.batch([
+    db.select({ feature: oauthStateFeature.feature }).from(oauthStateFeature).where(eq(oauthStateFeature.state, state)),
+    db
+      .delete(oauthState)
+      .where(and(eq(oauthState.state, state), gt(oauthState.expiresAt, new Date())))
+      .returning(),
+  ])
+  return row ? { ...row, features: features.map((f) => f.feature) } : null
 }
 
 /** The hub columns a profile fills, minus the platform account id, which never changes. */
@@ -41,8 +63,9 @@ export const profileColumns = (p: PlatformProfile) => ({
 })
 
 /**
- * Saves a successful connect: the hub account (created or refreshed), the brand's connection to it, and its
- * sealed tokens, in one atomic batch. Connecting an account the brand already has live reuses that row.
+ * Saves a successful connect: the hub account (created or refreshed), the brand's connection to it, its sealed
+ * tokens and the features the user picked, in one atomic batch. Connecting an account the brand already has live
+ * reuses that row. The scopes become exactly the new grant's, because they describe the token stored with them.
  * Returns the hub account's id so the caller can start its sync.
  */
 export async function finishConnect(input: {
@@ -51,8 +74,9 @@ export async function finishConnect(input: {
   platform: Platform
   profile: PlatformProfile
   grant: Grant
-}): Promise<{ outcome: 'connected' | 'already_connected'; accountId: SocialAccountId }> {
-  const { userId, brandId, platform, profile, grant } = input
+  features: readonly ConnectFeature[]
+}): Promise<{ outcome: 'connected' | 'already_connected'; accountId: SocialAccountId; connectionId: ConnectionId }> {
+  const { userId, brandId, platform, profile, grant, features } = input
   const now = new Date()
   const existingAccount = await db
     .select({ id: socialAccount.id })
@@ -74,7 +98,7 @@ export async function finishConnect(input: {
         .get()
     : undefined
   const connectionId = (live?.id ?? crypto.randomUUID()) as ConnectionId
-  const scopes = [...new Set([...(live?.scopes.split(' ') ?? []), ...grant.scopes])].filter(Boolean).join(' ')
+  const scopes = [...new Set(grant.scopes)].join(' ')
   const accountFields = profileColumns(profile)
 
   const { statement: saveTokens } = await tokenUpsert(connectionId, grant.tokens, now)
@@ -107,8 +131,10 @@ export async function finishConnect(input: {
           statusChangedAt: now,
         }),
     saveTokens,
+    db.delete(socialConnectionFeature).where(eq(socialConnectionFeature.connectionId, connectionId)),
+    db.insert(socialConnectionFeature).values(features.map((feature) => ({ connectionId, feature }))),
   ])
-  return { outcome: live?.status === 'active' ? 'already_connected' : 'connected', accountId }
+  return { outcome: live?.status === 'active' ? 'already_connected' : 'connected', accountId, connectionId }
 }
 
 /** The platform rejected this connection's token. A database trigger deletes its tokens. */

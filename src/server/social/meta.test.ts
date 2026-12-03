@@ -4,7 +4,6 @@ import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFakeMeta } from '../../../scripts/fake-meta'
 import {
-  META_SCOPES,
   metaAuthorizeUrl,
   metaContainerStatus,
   metaInstagramContainer,
@@ -14,6 +13,7 @@ import {
   metaPageVideo,
   metaPageVideoStatus,
   metaExchangeCode,
+  metaGrantedScopes,
   metaInstagramAccount,
   metaInstagramAccounts,
   metaInstagramPosts,
@@ -36,6 +36,10 @@ beforeAll(() => {
     META_APP_SECRET: 'secret',
     META_INSTAGRAM_CONFIG_ID: 'fake-instagram-config',
     META_PAGES_CONFIG_ID: 'fake-pages-config',
+    META_INSTAGRAM_VIEW_CONFIG_ID: '',
+    META_INSTAGRAM_REPLIES_CONFIG_ID: 'fake-instagram-replies-config',
+    META_INSTAGRAM_REPLIES_VIEW_CONFIG_ID: '',
+    META_PAGES_VIEW_CONFIG_ID: 'fake-pages-view-config',
   })
 })
 afterAll(() => {
@@ -48,24 +52,74 @@ async function tokenFor(shared: Record<string, string[]>) {
   for (const [kind, keys] of Object.entries(shared)) for (const key of keys) decide.searchParams.append(kind, key)
   const location = (await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? ''
   const code = new URL(location).searchParams.get('code') ?? ''
-  return (await metaExchangeCode('instagram')(code, redirectUri)).tokens.accessToken
+  return (await metaExchangeCode(code, redirectUri, [])).tokens.accessToken
 }
 
+const IG = ['instagram_basic', 'instagram_manage_insights', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_messages']
+
 describe('metaAuthorizeUrl', () => {
-  it("asks for each card's own configuration", () => {
-    expect(metaAuthorizeUrl('instagram', 's', redirectUri).searchParams.get('config_id')).toBe('fake-instagram-config')
-    expect(metaAuthorizeUrl('facebook', 's', redirectUri).searchParams.get('config_id')).toBe('fake-pages-config')
+  const config = (platform: 'instagram' | 'facebook', features: ('view' | 'publish' | 'replies')[]) =>
+    metaAuthorizeUrl(platform, 's', redirectUri, features).searchParams.get('config_id')
+
+  it('asks for the configuration that matches the selection, falling back from an unset optional one', () => {
+    expect(config('instagram', ['view', 'publish'])).toBe('fake-instagram-config')
+    expect(config('instagram', ['view'])).toBe('fake-instagram-config')
+    expect(config('instagram', ['view', 'publish', 'replies'])).toBe('fake-instagram-replies-config')
+    expect(config('instagram', ['view', 'replies'])).toBe('fake-instagram-replies-config')
+    expect(config('facebook', ['view', 'publish'])).toBe('fake-pages-config')
+    expect(config('facebook', ['view'])).toBe('fake-pages-view-config')
+  })
+
+  it('never asks for comment or message permissions without replies', () => {
+    Object.assign(env, { META_INSTAGRAM_VIEW_CONFIG_ID: 'fake-instagram-view-config' })
+    expect(config('instagram', ['view'])).toBe('fake-instagram-view-config')
+    Object.assign(env, { META_INSTAGRAM_VIEW_CONFIG_ID: '' })
   })
 })
 
+async function codeFor(permissions?: string[]) {
+  const decide = new URL('/__fake/decide', origin)
+  decide.search = new URLSearchParams({ redirect_uri: redirectUri, state: 's', instagram: 'studio' }).toString()
+  for (const p of permissions ?? []) decide.searchParams.append('permission', p)
+  return new URL((await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? '').searchParams.get('code') ?? ''
+}
+
 describe('metaExchangeCode', () => {
-  it('returns a system user token with no expiry and no refresh token, and the configuration scopes', async () => {
-    const decide = new URL('/__fake/decide', origin)
-    decide.search = new URLSearchParams({ redirect_uri: redirectUri, state: 's', instagram: 'studio' }).toString()
-    const code = new URL((await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? '').searchParams.get('code') ?? ''
-    const grant = await metaExchangeCode('instagram')(code, redirectUri)
-    expect(grant).toMatchObject({ tokens: { accessExpiresAt: null, refreshToken: null }, scopes: [...META_SCOPES.instagram] })
-    await expect(metaExchangeCode('instagram')(code, redirectUri)).rejects.toMatchObject({ kind: 'bad_response' })
+  it('returns a system user token with no expiry and no refresh token, and only the requested scopes it was granted', async () => {
+    const code = await codeFor()
+    const grant = await metaExchangeCode(code, redirectUri, ['instagram_basic', 'instagram_manage_insights'])
+    expect(grant).toMatchObject({ tokens: { accessExpiresAt: null, refreshToken: null }, scopes: ['instagram_basic', 'instagram_manage_insights'] })
+    await expect(metaExchangeCode(code, redirectUri, [])).rejects.toMatchObject({ kind: 'bad_response' })
+  })
+
+  it('records a partial grant as it is, not the configuration list', async () => {
+    const granted = ['instagram_basic', 'instagram_manage_insights', 'instagram_manage_comments']
+    const grant = await metaExchangeCode(await codeFor(granted), redirectUri, IG)
+    expect(grant.scopes).toEqual(granted)
+  })
+
+  it('falls back to /me/permissions when debug_token cannot answer', async () => {
+    await fetch(new URL('/__fake/debug-token?down=1', origin), { method: 'POST' })
+    try {
+      const grant = await metaExchangeCode(await codeFor(['instagram_basic']), redirectUri, IG)
+      expect(grant.scopes).toEqual(['instagram_basic'])
+    } finally {
+      await fetch(new URL('/__fake/debug-token?down=0', origin), { method: 'POST' })
+    }
+  })
+
+  it('refuses a token debug_token calls invalid, which comes without an app_id', async () => {
+    await expect(metaGrantedScopes('EAAbogus')).rejects.toMatchObject({ kind: 'auth_invalid', detail: { code: 'debug_token' } })
+  })
+
+  it('refuses a token that debug_token says belongs to another app', async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    Object.assign(env, { META_APP_ID: 'other-app' })
+    try {
+      await expect(metaGrantedScopes(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
+    } finally {
+      Object.assign(env, { META_APP_ID: 'app' })
+    }
   })
 })
 

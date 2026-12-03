@@ -29,9 +29,17 @@
 		"TIKTOK_PUBLISH_ENABLED": "true",
 		"META_AUTH_ORIGIN": "https://www.facebook.com",
 		"META_GRAPH_ORIGIN": "https://graph.facebook.com",
-		// Facebook Login for Business configurations in the Glendy Meta app. Not secrets.
+		// Facebook Login for Business configurations in the Glendy Meta app, one per set of permissions: Meta ignores a
+		// scope parameter, so each selection in the connect picker maps to a configuration (src/server/social/meta.ts).
+		// Not secrets. An empty optional one falls back to a broader one. See docs/app-review/meta.md.
 		"META_INSTAGRAM_CONFIG_ID": "29104111085865103",
+		"META_INSTAGRAM_VIEW_CONFIG_ID": "",
+		// The comment and message permissions live only here, never in META_INSTAGRAM_CONFIG_ID, so the approved
+		// configuration can go Live without them. Empty hides "Manage comments" even with the flag on.
+		"META_INSTAGRAM_REPLIES_CONFIG_ID": "",
+		"META_INSTAGRAM_REPLIES_VIEW_CONFIG_ID": "",
 		"META_PAGES_CONFIG_ID": "2085548838749913",
+		"META_PAGES_VIEW_CONFIG_ID": "",
 		// "true" turns on comment auto-replies: the /replies page, the "Manage comments" choice when connecting Instagram,
 		// the Instagram webhook and its sends. "false" until Meta approves instagram_manage_comments and
 		// instagram_manage_messages (docs/app-review/meta.md). .dev.vars sets "true".

@@ -85,7 +85,12 @@ export function errorFor(error: unknown): PublishError {
 }
 
 /** A working access token for the account. Meta tokens never expire, so only TikTok refreshes. */
-export const publishToken = (accountId: SocialAccountId) =>
-  getAccessToken(accountId, (platform, tokens) =>
-    platform === 'tiktok' ? tiktokRefresh(tokens) : Promise.reject(new PlatformError('auth_invalid', { code: 'no_refresh' })),
+/** `scope`: what the call needs, so a connection that holds it is preferred (see getAccessToken). */
+export const publishToken = (accountId: SocialAccountId, scope?: string) =>
+  getAccessToken(
+    accountId,
+    (platform, tokens) =>
+      platform === 'tiktok' ? tiktokRefresh(tokens) : Promise.reject(new PlatformError('auth_invalid', { code: 'no_refresh' })),
+    Date.now,
+    scope,
   )

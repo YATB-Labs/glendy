@@ -22,10 +22,13 @@ export async function startConnectRoute(platform: CodeFlowPlatform, request: Req
   const user = await verifiedUser({ fresh: true })
   if (!user) return redirect('/login')
   const query = new URL(request.url).searchParams
+  // The picker form always sends feature=view, so a selection without posting still reads as a selection.
+  const features = query.getAll('feature')
   const input = startConnectInput.safeParse({
     platform,
     brandId: query.get('brand'),
     returnTo: query.get('return') ?? undefined,
+    features: features.length ? features : undefined,
   })
   if (!input.success) return notFound()
   // ?connection= reconnects one of the brand's connections, through its own platform's flow.
