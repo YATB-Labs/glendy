@@ -6,6 +6,7 @@ import { Button, GlendyLogo } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
+import { getAppNav } from '#/server/replies/functions'
 
 // Every signed-in page is a file under src/routes/_app/ and one entry here.
 type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: string; soon: true }
@@ -15,9 +16,12 @@ const NAV: readonly NavItem[] = [
   { label: 'Carousels', to: '/carousels' },
   { label: 'Carousel Styles', to: '/styles' },
 ]
+// Only while COMMENT_AUTO_REPLY_ENABLED is on.
+const AUTO_REPLIES: NavItem = { label: 'Auto replies', to: '/replies' }
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: guard('app'),
+  loader: () => getAppNav(),
   component: AppShell,
 })
 
@@ -25,6 +29,8 @@ const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm fo
 
 function AppShell() {
   const { viewer } = Route.useRouteContext()
+  const { autoReplies } = Route.useLoaderData()
+  const nav = autoReplies ? [...NAV, AUTO_REPLIES] : NAV
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
   // At lg and up the carousel editor shows Glendy's panel in the nav's place, until its Back asks for the nav. The
@@ -61,7 +67,7 @@ function AppShell() {
           )}
           <nav aria-label="App" className="order-last w-full md:order-none">
             <ul className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col">
-              {NAV.map((item) => (
+              {nav.map((item) => (
                 <li key={item.label}>
                   {'to' in item ? (
                     <Link

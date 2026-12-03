@@ -42,6 +42,9 @@ META_AUTH_ORIGIN=http://localhost:3102
 META_GRAPH_ORIGIN=http://localhost:3102
 META_INSTAGRAM_CONFIG_ID=fake-instagram-config
 META_PAGES_CONFIG_ID=fake-pages-config
+# Comment auto-replies (the /replies page, the Instagram webhook and its sends). "false" in wrangler.jsonc until Meta
+# approves the comment and message permissions; "true" here so dev and verify:flow cover the feature.
+COMMENT_AUTO_REPLY_ENABLED=true
 
 # Apify scrapes TikTok and Instagram posts for video to carousel. Locally it points at the fake Apify server
 # (npm run fake:apify, started by verify:flow), which accepts any token.

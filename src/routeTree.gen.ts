@@ -27,6 +27,7 @@ import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
 import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
+import { Route as AppRepliesIndexRouteImport } from './routes/_app/replies.index'
 import { Route as AppStylesIndexRouteImport } from './routes/_app/styles.index'
 import { Route as AppStylesStyleIdRouteImport } from './routes/_app/styles.$styleId'
 import { Route as AppStylesNewRouteImport } from './routes/_app/styles.new'
@@ -139,6 +140,11 @@ const AppCarouselsConversionIdRoute =
 const AppCarouselsNewRoute = AppCarouselsNewRouteImport.update({
   id: '/carousels/new',
   path: '/carousels/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRepliesIndexRoute = AppRepliesIndexRouteImport.update({
+  id: '/replies/',
+  path: '/replies/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppStylesIndexRoute = AppStylesIndexRouteImport.update({
@@ -297,6 +303,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
+  '/replies/': typeof AppRepliesIndexRoute
   '/styles/': typeof AppStylesIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -338,6 +345,7 @@ export interface FileRoutesByTo {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
+  '/replies': typeof AppRepliesIndexRoute
   '/styles': typeof AppStylesIndexRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -383,6 +391,7 @@ export interface FileRoutesById {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
+  '/_app/replies/': typeof AppRepliesIndexRoute
   '/_app/styles/': typeof AppStylesIndexRoute
   '/_app/carousels/$conversionId_/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -427,6 +436,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/carousels/'
+    | '/replies/'
     | '/styles/'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -468,6 +478,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/carousels'
+    | '/replies'
     | '/styles'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -512,6 +523,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/render/carousels/$carouselId'
     | '/_app/carousels/'
+    | '/_app/replies/'
     | '/_app/styles/'
     | '/_app/carousels/$conversionId_/$carouselId'
     | '/api/auth/facebook/callback'
@@ -684,6 +696,13 @@ declare module '@tanstack/react-router' {
       path: '/carousels/new'
       fullPath: '/carousels/new'
       preLoaderRoute: typeof AppCarouselsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/replies/': {
+      id: '/_app/replies/'
+      path: '/replies'
+      fullPath: '/replies/'
+      preLoaderRoute: typeof AppRepliesIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/styles/': {
@@ -883,6 +902,7 @@ interface AppRouteChildren {
   AppStylesStyleIdRoute: typeof AppStylesStyleIdRoute
   AppStylesNewRoute: typeof AppStylesNewRoute
   AppCarouselsIndexRoute: typeof AppCarouselsIndexRoute
+  AppRepliesIndexRoute: typeof AppRepliesIndexRoute
   AppStylesIndexRoute: typeof AppStylesIndexRoute
   AppCarouselsConversionIdCarouselIdRoute: typeof AppCarouselsConversionIdCarouselIdRoute
 }
@@ -895,6 +915,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStylesStyleIdRoute: AppStylesStyleIdRoute,
   AppStylesNewRoute: AppStylesNewRoute,
   AppCarouselsIndexRoute: AppCarouselsIndexRoute,
+  AppRepliesIndexRoute: AppRepliesIndexRoute,
   AppStylesIndexRoute: AppStylesIndexRoute,
   AppCarouselsConversionIdCarouselIdRoute:
     AppCarouselsConversionIdCarouselIdRoute,

@@ -25,6 +25,7 @@ if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
   throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
 }
 if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLISH_ENABLED=true in .dev.vars, as in .dev.vars.example')
+if (devVars.COMMENT_AUTO_REPLY_ENABLED !== 'true') throw new Error('Set COMMENT_AUTO_REPLY_ENABLED=true in .dev.vars, as in .dev.vars.example')
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
@@ -1271,7 +1272,7 @@ async function main() {
     console.log('\nApp sidebar')
     const nav = page.getByRole('navigation', { name: 'App' })
     expectEqual(
-      'the sidebar marks Posts active and links to Carousels and Styles',
+      'the sidebar marks Posts active and links to Carousels, Styles and Auto replies (the flag is on)',
       await nav.locator('li > *').evaluateAll((items) =>
         items
           .map((el) =>
@@ -1279,10 +1280,16 @@ async function main() {
           )
           .join(', '),
       ),
-      '/posts page, /carousels idle, /styles idle',
+      '/posts page, /carousels idle, /styles idle, /replies idle',
     )
     await page.getByRole('complementary').getByText(user.email).waitFor()
     ok('the sidebar shows the signed-in account')
+    // A click on server-rendered markup before hydration can be lost.
+    await hydrated(page, 'main button')
+    await nav.getByRole('link', { name: 'Auto replies' }).click()
+    await page.getByRole('heading', { name: 'Auto replies', level: 1 }).waitFor()
+    expectEqual('Auto replies opens /replies', new URL(page.url()).pathname, '/replies')
+    await page.goto(`${BASE}/posts`)
     await page.setViewportSize({ width: 390, height: 844 })
     await nav.getByRole('link', { name: 'Posts' }).waitFor()
     expectEqual(
