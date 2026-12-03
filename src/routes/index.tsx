@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
-import { SplitArt } from '#/components/landing-art'
+import { HeroArt } from '#/components/landing-art'
 import { Founder } from '#/components/founder'
 import { BuildDemo, PickerDemo, SwipeDemo } from '#/components/landing-demo'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
@@ -113,7 +113,7 @@ function Landing() {
             </p>
           </div>
           <div className="mt-14 sm:mt-16">
-            <SplitArt carousel={carousel} />
+            <HeroArt carousel={carousel} />
           </div>
         </section>
 

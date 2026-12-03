@@ -7,7 +7,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 /** A muted looping clip that plays on its own, except under reduced motion, where it stays on its poster with controls. */
 /** Without a `label` it is decorative and hidden from screen readers. */
-export function LoopVideo({ src, poster, label, className = '' }: { src: string; poster: string; label?: string; className?: string }) {
+function LoopVideo({ src, poster, label, className = '' }: { src: string; poster: string; label?: string; className?: string }) {
   return (
     <video
       ref={(v) => {
@@ -100,8 +100,8 @@ function Arrow() {
  * carousel from it inside its turning blue glow ring (the build demo, looping), and the finished carousel posted in a
  * second phone, to swipe. The phones stay in ink and white so blue stays glendy's. Left to right from 1024px, stacked below.
  */
-export function SplitArt({ carousel }: { carousel: ShowcaseCarousel }) {
-  const c = landingCopy.split
+export function HeroArt({ carousel }: { carousel: ShowcaseCarousel }) {
+  const c = landingCopy.heroArt
   return (
     <figure aria-label={c.label} className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center justify-items-center gap-5 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] lg:gap-6">
       <div className="flex flex-col items-center gap-3">

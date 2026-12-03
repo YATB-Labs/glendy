@@ -29,6 +29,8 @@ async function scrollThrough(page: Page) {
     await page.waitForTimeout(16)
   }
   await page.waitForTimeout(800)
+  // Back to the top: from the bottom, scrolling up to step 1 leaves the pinned step 2 and 3 cards over it.
+  await page.evaluate(() => scrollTo(0, 0))
 }
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -47,7 +49,7 @@ try {
     check((await page.getByText('Placeholder', { exact: true }).count()) === 0, `${name}: no placeholder cards are left`)
     const broken = await page.evaluate(() => [...document.images].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src))
     check(broken.length === 0, `${name}: every image loads${broken.length ? ` (broken: ${broken.join(', ')})` : ''}`)
-    const hero = page.getByRole('figure', { name: copy.split.label })
+    const hero = page.getByRole('figure', { name: copy.heroArt.label })
     check(await hero.isVisible(), `${name}: the video-to-carousel art has a text alternative`)
     // The page clips sideways overflow, so a too-wide hero would not scroll; it would run off the screen instead.
     check(await hero.evaluate((el) => [...el.querySelectorAll('figure > *')].every((c) => c.getBoundingClientRect().right <= innerWidth)), `${name}: all three hero panels fit the screen`)

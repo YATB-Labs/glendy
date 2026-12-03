@@ -28,7 +28,7 @@ export const landingCopy = {
     secondary: 'See how it works',
     proof: `Built by YourAverageTechBro, a creator with ${Math.floor(Object.values(founderCounts).reduce((sum, c) => sum + c.followers, 0) / 100_000) * 100}K+ followers`,
   },
-  split: {
+  heroArt: {
     label: `Thomas's TikTok, ${name} designing a carousel from it, and the finished carousel to swipe through.`,
     video: 'Your video',
     videoNote: 'Posted like always',

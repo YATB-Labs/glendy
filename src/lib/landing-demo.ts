@@ -140,7 +140,7 @@ const SLIDES: Slide[] = [
 export const DEMO_CAROUSEL: CarouselDoc = { v: 1, title: '4 pasta mistakes you’re probably making', aspect: '4:5', slides: SLIDES }
 
 /** A draft's conversation as the editor shows it once done, and the same with every step still under way, part for part. */
-export type ReplayMessages = ShowcaseCarousel['messages']
+type ReplayMessages = ShowcaseCarousel['messages']
 
 type Step = [tool: DraftTool, doing: string, did: string, detail?: string]
 
@@ -186,7 +186,7 @@ export const DEMO_SHOWCASE: ShowcaseCarousel = {
 }
 
 /** One moment of a replayed draft: what the editor shows, and how long it stays. */
-export type DemoFrame = { progress: CarouselProgress; messages: ConversationMessageView[]; done: boolean; ms: number }
+type DemoFrame = { progress: CarouselProgress; messages: ConversationMessageView[]; done: boolean; ms: number }
 
 // Close to the editor's own pace: each layer takes its cursor a move and a drag (live-slots' MOVE_MS + DRAG_MS).
 const LAYER_MS = 400
