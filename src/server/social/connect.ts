@@ -124,7 +124,7 @@ function errorFor(error: unknown): ConnectError {
 
 /** Imports the profile and every post in the background. The connection is already saved, so a failure here
  *  is logged and the account still counts as connected. */
-async function startSync(accountId: SocialAccountId) {
+export async function startSync(accountId: SocialAccountId) {
   try {
     await env.ACCOUNT_SYNC.create({ params: { accountId } })
   } catch (error) {

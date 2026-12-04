@@ -16,7 +16,7 @@ While it is off:
 - The sidebar has no "Auto replies" entry, and `/replies` is not found for a signed-in user. Signed out, it redirects
   to `/login` like every other app page, because the `_app` guard runs first; nothing is shown either way.
 - There is no permission picker at all: every connect card is the one "+ Add …" button it was, asking for viewing and
-  posting, and account rows have no Change access (`connectOptions`). A start that asks for "Manage comments" is
+  posting, and account rows have no access switches (`connectOptions`, `listAccounts`). A start that asks for "Manage comments" is
   `not_found`.
 - The webhook POST still checks `x-hub-signature-256` (401 without a valid one), then answers 200 and ignores the
   delivery. Sends stop at their next check.
@@ -48,7 +48,7 @@ never holds them.
 - A person gets them by picking "Manage comments" when connecting Instagram, or with **Allow replies** on `/replies` for
   an account already connected. Allow replies is a targeted reconnect that asks for exactly the connection's features
   plus `replies` (`allowReplies` in `src/server/replies/access.ts`); the callback returns to `/replies`. When that
-  selection has no configuration, the account offers no Allow replies and points to Change access instead.
+  selection has no configuration, the account offers no Allow replies and points to the Accounts sheet's switches instead.
 - Both permissions must be in Meta's actual grant. A partial grant connects the account as usual and leaves replies off.
 - With both, glendy calls `POST /{ig-id}/subscribed_apps` with `subscribed_fields=comments,messages,messaging_postbacks`
   (always all three), with the connection's own token. `social_connection.replies_subscription_pending` is set before the

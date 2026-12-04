@@ -1,20 +1,22 @@
 // Managing a brand's connected accounts (docs/design/connected-accounts.md): list them with their health,
 // reconnect one, disconnect one. functions.ts and the /api/auth/{platform}?connection= route are the adapters.
-import { and, asc, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, exists, inArray, ne, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { ownedBrand, requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
-import { OAUTH_RETURN_TOS, socialAccount, socialConnection } from '#/server/db/schema'
-import { connectOptions, startConnect, type Actor } from './connect'
-import { availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
+import { OAUTH_RETURN_TOS, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
+import { connectOptions, startConnect, startSync, type Actor } from './connect'
+import { accessOf, availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
+import { confirmRepliesSubscription } from '#/server/replies/subscription'
 import { markDisconnected } from './connections'
 import { metaRevoke } from './meta'
 import { forgetConnectionReplies } from '#/server/replies/forget'
 import { tiktokRevoke } from './tiktok'
 import { revocableToken } from './tokens'
-import type { ConnectionId, Platform } from './types'
+import type { ConnectionId, Platform, SocialAccountId } from './types'
 
 /**
  * What Reconnect asks for: the connection's features the platform still offers, or, while the picker is off
@@ -75,6 +77,8 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
       ...row,
       connectionId: row.connectionId as ConnectionId,
       features,
+      /** Each feature's switch while the picker is on (COMMENT_AUTO_REPLY_ENABLED) and the connection active; else null. */
+      access: commentAutoReplyEnabled() && row.status === 'active' ? accessOf(row.platform, features, granted) : null,
       /** Whether Reconnect can ask for the same features again. False when that selection has no Meta configuration
        *  any more or a flag turned part of it off: the person picks again instead. */
       reconnectable: comboAvailable(row.platform, reconnectAsk(row.platform, features)),
@@ -98,7 +102,13 @@ const connectionInput = z.object({ brandId: z.string().min(1), connectionId: z.s
 async function brandConnection(actor: Actor, input: z.infer<typeof connectionInput>) {
   if (!(await requireBrand(actor.userId, input.brandId))) return undefined
   return db
-    .select({ id: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
+    .select({
+      id: socialConnection.id,
+      accountId: socialConnection.socialAccountId,
+      platform: socialConnection.platform,
+      status: socialConnection.status,
+      scopes: socialConnection.scopes,
+    })
     .from(socialConnection)
     .where(and(eq(socialConnection.id, input.connectionId), eq(socialConnection.brandId, input.brandId)))
     .get()
@@ -122,6 +132,89 @@ export async function startReconnect(actor: Actor, input: z.input<typeof startRe
   const kept = features ?? (own && reconnectAsk(connection.platform, own))
   if (!kept?.length) return { ok: false as const, error: 'not_found' as const }
   return startConnect(actor, { platform: connection.platform, brandId: ids.brandId, returnTo, features: kept })
+}
+
+export const setFeatureInput = connectionInput.extend({
+  feature: z.enum(CONNECT_FEATURES),
+  on: z.boolean(),
+  returnTo: z.enum(OAUTH_RETURN_TOS).default('app'),
+})
+
+/**
+ * Switches one feature on a connection, as the Accounts switches do, while the picker is on (COMMENT_AUTO_REPLY_ENABLED).
+ * Off, and on again while the latest grant still covers it, change only glendy's picks, each in one statement, so two
+ * switches at once can't undo each other or leave no pick. On without the grant returns `authorizeUrl`: a reconnect
+ * asking for the connection's offered picks plus this feature. Idempotent: a feature already in the asked state is ok.
+ */
+export async function setFeature(
+  actor: Actor,
+  input: z.input<typeof setFeatureInput>,
+): Promise<{ ok: true; authorizeUrl?: string } | { ok: false; error: 'not_found' | 'last_feature' | 'unavailable' | 'rate_limited' }> {
+  const { feature, on, returnTo, ...ids } = setFeatureInput.parse(input)
+  if (!commentAutoReplyEnabled()) return { ok: false, error: 'not_found' }
+  const connection = await brandConnection(actor, ids)
+  if (!connection || connection.status !== 'active') return { ok: false, error: 'not_found' }
+  const id = connection.id
+  const picks = async () => (await connectionFeatures([{ ...connection, connectionId: id }])).get(id) ?? []
+  const picked = await picks()
+  const row = accessOf(connection.platform, picked, connection.scopes.split(' ')).find((a) => a.feature === feature)
+  if (!row) return { ok: false, error: 'not_found' }
+  // A connection from before the picker has no rows; it gets its inferred picks first, or one change would replace them.
+  // A query builder, not db.run: D1's batch prepares each item, which raw SQL can't be.
+  const materialize = db
+    .insert(socialConnectionFeature)
+    .select(
+      sql`SELECT ${id}, value FROM json_each(${JSON.stringify(picked)})
+          WHERE NOT EXISTS (SELECT 1 FROM ${socialConnectionFeature} WHERE connection_id = ${id})`,
+    )
+    .onConflictDoNothing()
+  if (!on) {
+    if (!picked.includes(feature)) return { ok: true }
+    const other = alias(socialConnectionFeature, 'other')
+    const [, deleted] = await db.batch([
+      materialize,
+      db
+        .delete(socialConnectionFeature)
+        .where(
+          and(
+            eq(socialConnectionFeature.connectionId, id),
+            eq(socialConnectionFeature.feature, feature),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(other)
+                .where(and(eq(other.connectionId, id), ne(other.feature, feature), inArray(other.feature, availableFeatures(connection.platform)))),
+            ),
+          ),
+        )
+        .returning({ feature: socialConnectionFeature.feature }),
+    ])
+    if (deleted.length || !(await picks()).includes(feature)) return { ok: true }
+    return { ok: false, error: 'last_feature' }
+  }
+  if (row.state === 'on') return { ok: true }
+  if (row.allow === 'local') {
+    await db.batch([
+      materialize,
+      db.insert(socialConnectionFeature).values({ connectionId: id, feature }).onConflictDoNothing(),
+      // As a connect does, in the same batch: Meta must confirm comment notifications before replies count as on.
+      ...(feature === 'replies'
+        ? [
+            db
+              .update(socialConnection)
+              .set({ repliesSubscriptionPending: new Date() })
+              .where(and(eq(socialConnection.id, id), eq(socialConnection.status, 'active'))),
+          ]
+        : []),
+    ])
+    if (feature === 'view') await startSync(connection.accountId as SocialAccountId)
+    if (feature === 'replies') await confirmRepliesSubscription(id as ConnectionId).catch(() => false)
+    return { ok: true }
+  }
+  if (row.allow !== 'platform') return { ok: false, error: 'unavailable' }
+  const kept = keptFeatures(connection.platform, picked)
+  const started = await startReconnect(actor, { ...ids, returnTo, features: [...new Set([...kept, feature])] })
+  return started.ok ? { ok: true, authorizeUrl: started.authorizeUrl } : { ok: false, error: started.error }
 }
 
 export const disconnectAccountInput = connectionInput

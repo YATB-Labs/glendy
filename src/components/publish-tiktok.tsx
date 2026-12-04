@@ -13,7 +13,7 @@ import {
 } from '#/lib/tiktok-publish'
 import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import { ERROR_MESSAGE, type SettingsFormProps } from './publish'
-import { SELECT } from './ui'
+import { SELECT, SWITCH } from './ui'
 
 const BRANDED_PRIVATE = 'Branded content visibility cannot be set to private.'
 const DISCLOSE_HINT = 'You need to indicate if your content promotes yourself, a third party, or both.'
@@ -189,7 +189,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
                 setBrandedContent(false)
               }
             }}
-            className="relative mt-0.5 h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-zinc-300 transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform checked:bg-brand-600 checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none motion-reduce:before:transition-none"
+            className={`mt-0.5 ${SWITCH}`}
           />
         </label>
         {disclose && (

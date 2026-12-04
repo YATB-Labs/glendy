@@ -7,6 +7,7 @@ import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
 import { ConnectPicker, connectNotice, LABEL, MISSING_FEATURE, MISSING_VIEW, TONE, type ConnectReturn, type Notice } from './connect-card'
+import { AccessList } from './access'
 import { useBackdropClose } from './sheet'
 import { Button, buttonClass } from './ui'
 import { siteConfig } from '#/lib/site'
@@ -251,7 +252,10 @@ function AccountRow({
           </button>
         )}
       </div>
-      {(combos.length > 1 || !account.reconnectable) && (
+      {account.access?.length ? (
+        <AccessList platform={account.platform} brandId={brandId} connectionId={account.connectionId} access={account.access} />
+      ) : null}
+      {((!account.access?.length && combos.length > 1) || !account.reconnectable) && (
         // Changing what glendy may do reconnects asking for exactly the new selection, which then decides what is on.
         <ConnectPicker
           platform={account.platform}

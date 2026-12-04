@@ -2,7 +2,7 @@
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
-import { disconnectAccount, disconnectAccountInput, listAccounts, listAccountsInput } from './accounts'
+import { disconnectAccount, disconnectAccountInput, listAccounts, listAccountsInput, setFeature, setFeatureInput } from './accounts'
 
 export const getAccounts = createServerFn({ method: 'GET' })
   .validator(listAccountsInput)
@@ -18,4 +18,11 @@ export const disconnect = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const user = await requireVerifiedUser()
     return disconnectAccount({ userId: user.id }, data)
+  })
+
+export const switchFeature = createServerFn({ method: 'POST' })
+  .validator(setFeatureInput)
+  .handler(async ({ data }) => {
+    const user = await requireVerifiedUser()
+    return setFeature({ userId: user.id }, data)
   })

@@ -1250,7 +1250,7 @@ async function main() {
       sheet(p)
         .getByRole('listitem')
         .evaluateAll((items) =>
-          items.map((li) => `${li.getAttribute('aria-label')}=${li.querySelector('p + p')?.textContent?.split(' · ')[0]}`),
+          items.filter((li) => li.hasAttribute('aria-label')).map((li) => `${li.getAttribute('aria-label')}=${li.querySelector('p + p')?.textContent?.split(' · ')[0]}`),
         )
         // Accounts shared in one login are created in the same second, so their order isn't fixed.
         .then((list) => list.sort().join(','))
@@ -1331,27 +1331,35 @@ async function main() {
       JSON.stringify([{ handle: 'dana.studio', name: 'Dana Studio', status: 'active', tokens: 1 }]),
     )
     const kim = row(page, '@dana.kim')
-    await kim.getByText('Change access', { exact: true }).click()
-    await kim.getByRole('checkbox', { name: /^Publish posts/ }).uncheck()
-    let changedScope = ''
-    await kim.getByRole('button', { name: 'Continue to TikTok' }).click()
-    await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
-    changedScope = new URL(page.url()).searchParams.get('scope') ?? ''
-    await page.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
-    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
-    expectEqual('Change access asks TikTok for only the new selection', changedScope, 'user.info.basic,user.info.profile,user.info.stats,video.list')
-    expectEqual(
-      'dropping posting stores the new grant (flag on) and turns posting off through the picked features',
+    const kimGrant = () =>
       JSON.stringify(
         d1Rows(
           `select instr(' ' || c.scopes || ' ', ' video.publish ') > 0 as keepsPublishScope,
-             (select group_concat(feature) from social_connection_feature f where f.connection_id = c.id) as features
+             (select group_concat(feature, ',') from (select feature from social_connection_feature f where f.connection_id = c.id order by feature)) as features
            from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
            join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = 'dana.kim' and c.status = 'active'`,
         ),
-      ),
-      JSON.stringify([{ keepsPublishScope: 0, features: 'view' }]),
+      )
+    await kim.getByRole('switch', { name: 'Publish posts' }).click()
+    await kim.getByRole('switch', { name: 'Publish posts', checked: false }).waitFor()
+    expectEqual(
+      "switching posting off changes only glendy's picks: no trip to TikTok, and its grant stays",
+      JSON.stringify([new URL(page.url()).pathname, kimGrant()]),
+      JSON.stringify(['/posts', JSON.stringify([{ keepsPublishScope: 1, features: 'view' }])]),
     )
+    expectEqual('the last feature on stays on: its switch is disabled', await kim.getByRole('switch', { name: 'View posts' }).isDisabled(), true)
+    await kim.getByRole('switch', { name: 'Publish posts' }).click()
+    await kim.getByRole('switch', { name: 'Publish posts', checked: true }).waitFor()
+    expectEqual('switching posting on again while TikTok still grants it is instant too', kimGrant(), JSON.stringify([{ keepsPublishScope: 1, features: 'publish,view' }]))
+    await row(page, '@dana.studio').getByRole('switch', { name: 'Manage comments' }).click()
+    await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+    expectEqual(
+      "switching on a feature the grant lacks goes to Meta, asking for the picks plus that feature",
+      new URL(page.url()).searchParams.get('config_id'),
+      devVars.META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID,
+    )
+    await page.goto(`${BASE}/posts`)
+    await openSheet(page)
 
     await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect' }).click()
     await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect', exact: true }).last().click()

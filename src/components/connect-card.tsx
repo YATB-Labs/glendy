@@ -31,7 +31,7 @@ export const MISSING_VIEW: Record<Platform, string> = {
   facebook: `Viewing posts is off: Facebook didn't allow it. Reconnect and allow it to see your analytics.`,
 }
 
-const FEATURE_COPY: Record<ConnectFeature, { label: string; detail: string }> = {
+export const FEATURE_COPY: Record<ConnectFeature, { label: string; detail: string }> = {
   view: { label: 'View posts', detail: 'Your profile, posts and analytics.' },
   publish: { label: 'Publish posts', detail: 'Post the videos and photos you upload here.' },
   replies: { label: 'Manage comments', detail: 'Auto-reply to comments with a reply and a private message.' },

@@ -24,7 +24,7 @@ optional link, or "Ask first": a message with a button, then the link after the 
   restarts lost starts, deletes activity after 30 days; disconnecting deletes the account's activity (`forget.ts`).
 - Activity (`activity.ts`, `src/routes/_app/replies.activity.tsx`): filters by account and outcome, pages back.
 - The flag off hides the sidebar entry and `/replies`, shows no permission picker (one "+ Add …" button per card, no
-  Change access), refuses "Manage comments" at connect, stops the five-minute sweep, and makes the webhook POST check
+  access switches), refuses "Manage comments" at connect, stops the five-minute sweep, and makes the webhook POST check
   the signature, then answer 200 and ignore the delivery.
 
 ## How to get to it (user POV)
@@ -55,7 +55,7 @@ comment ids and its Instagram account repeat across runs.
 
 To check the flag off by hand: set `COMMENT_AUTO_REPLY_ENABLED=false` in `.dev.vars`, restart the dev server, and see
 that the sidebar has no "Auto replies", `/replies` is not found, every connect card is a single "+ Add …" button with no
-permission picker, and account rows have no "Change access". `npm run record:replies` films this as `e-flag-off`.
+permission picker, and account rows have no access switches. `npm run record:replies` films this as `e-flag-off`.
 
 ## Driving it against real Meta (manual, needs the human)
 

@@ -2,7 +2,7 @@
 // picks, the scopes each one needs on each platform, and which combinations can be asked for right now. The only place
 // that maps features to scopes.
 import { inArray, sql } from 'drizzle-orm'
-import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
+import { CONNECT_FEATURES, type AccessAllow, type AccessState, type ConnectFeature } from '#/lib/connect'
 import { db } from '#/server/db/client'
 import { socialConnection, socialConnectionFeature } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
@@ -132,6 +132,25 @@ export async function connectionFeatures(rows: readonly { connectionId: string; 
       return [r.connectionId, CONNECT_FEATURES.filter((f) => features.includes(f))] as const
     }),
   )
+}
+
+/** Each offered feature's state on a connection, from its picks and stored scopes, for the Accounts switches and the
+ *  locked screens. `removable`: switching it off leaves at least one pick, since a connection with none reads as one
+ *  from before the picker. */
+export function accessOf(platform: Platform, picked: readonly ConnectFeature[], scopes: readonly string[]) {
+  // Pages take their fixed pair: nothing to switch.
+  if (FIXED[platform]) return []
+  // A pick the platform no longer offers (a flag turned it off) has no switch and can't be asked for again.
+  const offered = availableFeatures(platform)
+  const kept = offered.filter((f) => picked.includes(f))
+  return offered.map((feature) => {
+    const granted = hasFeature(platform, feature, scopes)
+    const chosen = kept.includes(feature)
+    const state: AccessState = chosen ? (granted ? 'on' : 'declined') : granted ? 'off' : 'ask'
+    const allow: AccessAllow =
+      state === 'off' ? 'local' : state === 'on' || !comboAvailable(platform, [...new Set([...kept, feature])]) ? null : 'platform'
+    return { feature, state, allow, removable: chosen && kept.length > 1 }
+  })
 }
 
 /** One connection's effectiveScopes: its stored scopes narrowed to the features its user picked. */

@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { completeConnect, connectOptions, startConnect } = await import('./connect')
-const { listAccounts, startReconnect } = await import('./accounts')
+const { listAccounts, setFeature, startReconnect } = await import('./accounts')
 const { listPublishTargets } = await import('#/server/publish/jobs')
 
 const server = await startFakeMeta(0)
@@ -306,5 +306,86 @@ describe('health and reconnecting', () => {
     harness.current.sqlite.exec(`UPDATE social_connection SET status = 'needs_reauth'`)
     const again = await startReconnect(dana, { brandId: 'b1', connectionId: id, features: ['view', 'publish', 'replies'] })
     expect(again.ok && param(again.authorizeUrl, 'config_id')).toBe('fake-instagram-view-publish-comments-config')
+  })
+})
+
+describe('the access switches', () => {
+  const access = async () => {
+    const list = await listAccounts(dana, { brandId: 'b1' })
+    if (!list.ok) throw new Error(list.error)
+    return Object.fromEntries((list.accounts[0].access ?? []).map((a) => [a.feature, `${a.state}:${a.allow}`]))
+  }
+  const connectionId = () => (rows(`SELECT id FROM social_connection`) as { id: string }[])[0].id
+  const set = (feature: 'view' | 'publish' | 'replies', on: boolean) => setFeature(dana, { brandId: 'b1', connectionId: connectionId(), feature, on })
+
+  it('tells picked and granted apart: a declined pick, and the platform trip a missing one takes', async () => {
+    await connectInstagram(['view', 'publish'], IG_ALL.filter((p) => p !== 'instagram_content_publish'))
+    expect(await access()).toEqual({ view: 'on:null', publish: 'declined:platform', replies: 'ask:platform' })
+    const asked = await set('replies', true)
+    expect(asked.ok && asked.authorizeUrl && param(asked.authorizeUrl, 'config_id')).toBe('fake-instagram-view-publish-comments-config')
+  })
+
+  it('switches a granted feature off and on again in glendy alone, and keeps one on', async () => {
+    await connectInstagram(['view', 'publish'])
+    expect(await set('publish', false)).toEqual({ ok: true })
+    expect(await access()).toEqual({ view: 'on:null', publish: 'off:local', replies: 'ask:platform' })
+    expect(await set('publish', false)).toEqual({ ok: true })
+    expect(await set('view', false)).toEqual({ ok: false, error: 'last_feature' })
+    expect(await set('publish', true)).toEqual({ ok: true })
+    expect(await access()).toEqual({ view: 'on:null', publish: 'on:null', replies: 'ask:platform' })
+  })
+
+  const picks = () => (rows(`SELECT feature FROM social_connection_feature ORDER BY feature`) as { feature: string }[]).map((r) => r.feature)
+
+  it('starts a sync when viewing comes back on, and waits for Meta again when replies do', async () => {
+    const created: unknown[] = []
+    Object.assign(env, { ACCOUNT_SYNC: { create: async (o: unknown) => created.push(o) } })
+    await connectInstagram(['view', 'publish', 'replies'])
+    created.length = 0
+    expect(await set('view', false)).toEqual({ ok: true })
+    expect(await set('view', true)).toEqual({ ok: true })
+    expect(created).toHaveLength(1)
+    expect(await set('replies', false)).toEqual({ ok: true })
+    await fetch(new URL('/__fake/subscriptions', origin), { method: 'DELETE' })
+    expect(await set('replies', true)).toEqual({ ok: true })
+    expect(picks()).toEqual(['publish', 'replies', 'view'])
+    // Subscribed at Meta again in the same call, which clears the marker set with the pick.
+    expect(Object.keys(await (await fetch(new URL('/__fake/subscriptions', origin))).json())).toHaveLength(1)
+    expect(rows(`SELECT replies_subscription_pending AS pending FROM social_connection`)).toEqual([{ pending: null }])
+  })
+
+  it("refuses what it can't do: a selection without a configuration, a lost connection, another user's", async () => {
+    await connectInstagram(['view', 'publish'])
+    Object.assign(env, { META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID: '' })
+    expect(await access()).toMatchObject({ replies: 'ask:null' })
+    expect(await set('replies', true)).toEqual({ ok: false, error: 'unavailable' })
+    expect(await setFeature({ userId: 'u2' }, { brandId: 'b1', connectionId: connectionId(), feature: 'publish', on: false })).toEqual(notFound)
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'needs_reauth'`)
+    expect(await set('publish', false)).toEqual(notFound)
+    const list = await listAccounts(dana, { brandId: 'b1' })
+    expect(list.ok && list.accounts[0].access).toBeNull()
+  })
+
+  it('keeps the inferred picks of a connection from before the picker when one changes', async () => {
+    await connectInstagram(['view', 'publish'])
+    harness.current.sqlite.exec(`DELETE FROM social_connection_feature`)
+    expect(await set('publish', false)).toEqual({ ok: true })
+    expect(picks()).toEqual(['view'])
+  })
+
+  it('never leaves no pick, even when two switches go off at once', async () => {
+    await connectInstagram(['view', 'publish'])
+    const results = await Promise.all([set('view', false), set('publish', false)])
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: 'last_feature' }])
+    expect(picks()).toHaveLength(1)
+  })
+
+  it('is off with the flag: no switches, and switching is not found', async () => {
+    await connectInstagram(['view', 'publish'])
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    const list = await listAccounts(dana, { brandId: 'b1' })
+    expect(list.ok && list.accounts[0].access).toBeNull()
+    expect(await set('publish', false)).toEqual(notFound)
   })
 })
