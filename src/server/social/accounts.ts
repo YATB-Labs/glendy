@@ -7,13 +7,21 @@ import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { OAUTH_RETURN_TOS, socialAccount, socialConnection } from '#/server/db/schema'
 import { connectOptions, startConnect, type Actor } from './connect'
-import { availableFeatures, comboAvailable, connectionFeatures, neededScopes } from './features'
+import { availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
+import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import { markDisconnected } from './connections'
 import { metaRevoke } from './meta'
 import { forgetConnectionReplies } from '#/server/replies/forget'
 import { tiktokRevoke } from './tiktok'
 import { revocableToken } from './tokens'
 import type { ConnectionId, Platform } from './types'
+
+/**
+ * What Reconnect asks for: the connection's features the platform still offers, or, while the picker is off
+ * (COMMENT_AUTO_REPLY_ENABLED, see connectOptions), the platform's default selection, as every reconnect did before it.
+ */
+export const reconnectAsk = (platform: Platform, features: readonly ConnectFeature[]) =>
+  commentAutoReplyEnabled() ? keptFeatures(platform, features) : (defaultCombo(platform) ?? [])
 
 /** A connection's features that the platform still offers. */
 export const keptFeatures = (platform: Platform, features: readonly ConnectFeature[]) =>
@@ -69,7 +77,7 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
       features,
       /** Whether Reconnect can ask for the same features again. False when that selection has no Meta configuration
        *  any more or a flag turned part of it off: the person picks again instead. */
-      reconnectable: comboAvailable(row.platform, keptFeatures(row.platform, features)),
+      reconnectable: comboAvailable(row.platform, reconnectAsk(row.platform, features)),
       /** The picked features the grant doesn't cover, so the UI can say which. */
       missingFeatures: checked.filter((f) => neededScopes(row.platform, [f]).some((s) => !granted.includes(s))),
       health:
@@ -111,7 +119,7 @@ export async function startReconnect(actor: Actor, input: z.input<typeof startRe
   // A kept feature the platform no longer offers (a flag turned off) is left out; what remains must still be a
   // selection glendy can ask for exactly, or startConnect refuses it.
   const own = (await connectionFeatures([{ ...connection, connectionId: connection.id }])).get(connection.id)
-  const kept = features ?? (own && keptFeatures(connection.platform, own))
+  const kept = features ?? (own && reconnectAsk(connection.platform, own))
   if (!kept?.length) return { ok: false as const, error: 'not_found' as const }
   return startConnect(actor, { platform: connection.platform, brandId: ids.brandId, returnTo, features: kept })
 }

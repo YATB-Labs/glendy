@@ -11,7 +11,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { completeConnect, startConnect } = await import('./connect')
+const { completeConnect, connectOptions, startConnect } = await import('./connect')
 const { listAccounts, startReconnect } = await import('./accounts')
 const { listPublishTargets } = await import('#/server/publish/jobs')
 
@@ -185,6 +185,33 @@ describe('completeConnect', () => {
   })
 })
 
+describe('the picker', () => {
+  const shown = async () =>
+    ((await listAccounts(dana, {})) as { options: { platform: string; combos: string[][] }[] }).options.map((o) => [o.platform, o.combos.length])
+
+  it('ships with comment auto-replies: while the flag is off every platform offers only viewing and posting, so no picker shows', async () => {
+    expect(await shown()).toEqual([
+      ['tiktok', 3],
+      ['instagram', 6],
+      ['facebook', 1],
+    ])
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    expect(connectOptions()).toEqual([
+      { platform: 'tiktok', combos: [['view', 'publish']], initial: ['view', 'publish'] },
+      { platform: 'instagram', combos: [['view', 'publish']], initial: ['view', 'publish'] },
+      { platform: 'facebook', combos: [['view', 'publish']], initial: ['view', 'publish'] },
+    ])
+    expect(await shown()).toEqual([
+      ['tiktok', 1],
+      ['instagram', 1],
+      ['facebook', 1],
+    ])
+    // Without posting on TikTok, its one selection is viewing.
+    Object.assign(env, { TIKTOK_PUBLISH_ENABLED: 'false' })
+    expect(connectOptions()[0]).toEqual({ platform: 'tiktok', combos: [['view']], initial: ['view'] })
+  })
+})
+
 describe('health and reconnecting', () => {
   it('does not count a feature the platform no longer offers as missing', async () => {
     harness.current.sqlite.exec(`
@@ -215,15 +242,48 @@ describe('health and reconnecting', () => {
     const [{ id }] = rows(`SELECT id FROM social_connection`) as { id: string }[]
     const again = await startReconnect(dana, { brandId: 'b1', connectionId: id })
     expect(again.ok && param(again.authorizeUrl, 'config_id')).toBe('fake-instagram-view-comments-config')
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
-    const off = await startReconnect(dana, { brandId: 'b1', connectionId: id })
-    expect(off.ok && param(off.authorizeUrl, 'config_id')).toBe('fake-instagram-view-config')
+    // A feature the platform no longer offers is left out of what Reconnect asks for.
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('t1', 'tiktok', 'union-t1', 'dana.kim');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('ct', 'b1', 't1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list video.publish', 'u1', 0);
+      INSERT INTO social_connection_feature (connection_id, feature) VALUES ('ct', 'view'), ('ct', 'publish');
+    `)
+    Object.assign(env, { TIKTOK_PUBLISH_ENABLED: 'false' })
+    const narrowed = await startReconnect(dana, { brandId: 'b1', connectionId: 'ct' })
+    expect(narrowed.ok && param(narrowed.authorizeUrl, 'scope')).toBe('user.info.basic,user.info.profile,user.info.stats,video.list')
+  })
+
+  it('reconnects with viewing and posting while the picker is off, as before it, whatever the connection picked', async () => {
+    await connectInstagram(['view', 'replies'])
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('p1', 'facebook', 'page-1', 'Old Page');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('cp', 'b1', 'p1', 'facebook', 'needs_reauth', 'pages_show_list pages_read_engagement business_management', 'u1', 0);
+    `)
+    const [{ id }] = rows(`SELECT id FROM social_connection WHERE platform = 'instagram'`) as { id: string }[]
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', META_INSTAGRAM_VIEW_CONFIG_ID: '' })
+    const ig = await startReconnect(dana, { brandId: 'b1', connectionId: id })
+    expect(ig.ok && param(ig.authorizeUrl, 'config_id')).toBe('fake-instagram-config')
+    // A Page connected before publishing: its own selection (viewing) has no configuration, but Reconnect still works.
+    const page = await startReconnect(dana, { brandId: 'b1', connectionId: 'cp' })
+    expect(page.ok && param(page.authorizeUrl, 'config_id')).toBe('fake-pages-config')
+    const list = await listAccounts(dana, {})
+    expect(list.ok && list.accounts.map((a) => [a.platform, a.reconnectable])).toEqual([
+      ['instagram', true],
+      ['facebook', true],
+    ])
+    const targets = await listPublishTargets(dana, { brandId: 'b1' })
+    expect(targets.ok && targets.targets.map((t) => [t.platform, t.reconnectFeatures])).toEqual([
+      ['instagram', ['view', 'publish']],
+      ['facebook', ['view', 'publish']],
+    ])
   })
 
   it('refuses a reconnect whose remaining selection has no configuration, and says so on the account', async () => {
     await connectInstagram(['view', 'replies'])
     const [{ id }] = rows(`SELECT id FROM social_connection`) as { id: string }[]
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', META_INSTAGRAM_VIEW_CONFIG_ID: '' })
+    Object.assign(env, { META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID: '' })
     expect(await startReconnect(dana, { brandId: 'b1', connectionId: id })).toEqual(notFound)
     const list = await listAccounts(dana, {})
     expect(list.ok && list.accounts.map((a) => a.reconnectable)).toEqual([false])

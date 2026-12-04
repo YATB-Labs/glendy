@@ -30,8 +30,11 @@ Reconnect runs the same connect flow for the account's platform and asks for the
 
 ## Choosing what glendy may do
 
-Connecting TikTok or Instagram opens a picker before the platform's consent screen. The person picks any non-empty
-selection of:
+The picker ships with comment auto-replies: while `COMMENT_AUTO_REPLY_ENABLED` is off, `connectOptions` offers each
+platform only its default selection (viewing and posting), so each card is a single "+ Add …" button, account rows
+have no Change access, and Reconnect asks for viewing and posting whatever the connection picked (`reconnectAsk`), as
+before. With the flag on, connecting TikTok or Instagram opens a picker before the platform's
+consent screen. The person picks any non-empty selection of:
 
 | Choice | Platforms | Starts | Adds |
 | --- | --- | --- | --- |

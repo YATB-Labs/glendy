@@ -151,7 +151,11 @@ function AppHome() {
       ) : (
         <div className="mt-6 space-y-12">
           {visibleAccounts.map((account) => (
-            <AccountSection key={account.id} account={account} />
+            <AccountSection
+              key={account.id}
+              account={account}
+              changeAccess={(accountList.options.find((o) => o.platform === account.platform)?.combos.length ?? 0) > 1}
+            />
           ))}
         </div>
       )}
@@ -161,7 +165,8 @@ function AppHome() {
   )
 }
 
-function AccountSection({ account }: { account: Account }) {
+/** `changeAccess`: the Accounts sheet offers Change access for this platform (the picker is on). */
+function AccountSection({ account, changeAccess }: { account: Account; changeAccess: boolean }) {
   const name = account.handle ? `@${account.handle}` : (account.displayName ?? PLATFORM[account.platform])
   const stats = [
     account.followerCount !== null && `${compact.format(account.followerCount)} followers`,
@@ -194,7 +199,9 @@ function AccountSection({ account }: { account: Account }) {
       {account.posts.length === 0 ? (
         <p className="mt-4 rounded-3xl border-2 border-dashed border-zinc-200 p-6 text-sm text-zinc-500">
           {!account.views
-            ? `View posts is off for this account. Turn it on under Accounts, Change access, to see its posts here.`
+            ? changeAccess
+              ? 'View posts is off for this account. Turn it on under Accounts, Change access, to see its posts here.'
+              : 'Viewing posts is off for this account. Reconnect it under Accounts and allow it, to see its posts here.'
             : account.lastSyncedAt
               ? 'No public posts yet.'
               : 'Importing your posts… check back in a minute.'}

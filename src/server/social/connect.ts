@@ -54,9 +54,16 @@ export type CodeFlowPlatform = keyof typeof CODE_FLOW
 /** The platforms whose app credentials are set. A platform without them has no connect card. */
 export const connectablePlatforms = () => CODE_FLOW_PLATFORMS.filter((p) => CODE_FLOW[p].configured())
 
-/** Each connectable platform with the selections a connect to it can ask for now, for the picker. */
+/**
+ * Each connectable platform with the selections a connect to it can ask for now, for the picker. The picker ships with
+ * comment auto-replies: while COMMENT_AUTO_REPLY_ENABLED is off, each platform offers only its default selection, so a
+ * card is the one "+ Add …" button it was and an account row has no Change access.
+ */
 export const connectOptions = () =>
-  connectablePlatforms().map((platform) => ({ platform, combos: availableCombos(platform), initial: defaultCombo(platform) }))
+  connectablePlatforms().map((platform) => {
+    const initial = defaultCombo(platform)
+    return { platform, combos: commentAutoReplyEnabled() ? availableCombos(platform) : initial ? [initial] : [], initial }
+  })
 
 /** The callback URL registered with each platform. Every client sends the user back to the same one. */
 export const redirectUri = (platform: CodeFlowPlatform) =>

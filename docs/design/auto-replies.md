@@ -15,7 +15,9 @@ While it is off:
 
 - The sidebar has no "Auto replies" entry, and `/replies` is not found for a signed-in user. Signed out, it redirects
   to `/login` like every other app page, because the `_app` guard runs first; nothing is shown either way.
-- Connecting Instagram never offers "Manage comments", and a start that asks for it is `not_found`.
+- There is no permission picker at all: every connect card is the one "+ Add …" button it was, asking for viewing and
+  posting, and account rows have no Change access (`connectOptions`). A start that asks for "Manage comments" is
+  `not_found`.
 - The webhook POST answers 200 and ignores the delivery. Sends stop at their next check.
 - No comment or message permission is ever requested.
 

@@ -7,7 +7,8 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
-import { comboAvailable, connectionFeatures, effectiveScopes, grantedScopes } from '#/server/social/features'
+import { keptFeatures } from '#/server/social/accounts'
+import { comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
@@ -67,14 +68,16 @@ export async function listPublishTargets(
           : publisher.scopeRequested?.() === false
             ? 'unsupported'
             : 'missing_scope'
-    const wanted = [...new Set([...(featuresOf.get(row.connectionId) ?? []), 'publish' as const])]
+    // Posting on top of what the connection may ask for again; while the picker is off, the default selection.
+    const own = featuresOf.get(row.connectionId) ?? []
+    const wanted = commentAutoReplyEnabled() ? [...new Set([...keptFeatures(row.platform, own), 'publish' as const])] : (defaultCombo(row.platform) ?? [])
     return {
       ...row,
       connectionId: row.connectionId as ConnectionId,
       accountId: row.accountId as SocialAccountId,
       kinds: publisher.kinds,
       blocked,
-      reconnectFeatures: comboAvailable(row.platform, wanted) ? wanted : null,
+      reconnectFeatures: wanted.includes('publish') && comboAvailable(row.platform, wanted) ? wanted : null,
     }
   })
   return { ok: true, targets }
