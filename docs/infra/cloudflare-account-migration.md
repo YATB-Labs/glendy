@@ -1,6 +1,8 @@
 # Move glendy.ai to YATB
 
-**Cutover is parked pending Thomas’s explicit approval.** The staging Worker has no public routes. Keep YK Labs read-only. Leave the migration PR in draft until the cutover window and coordinate its merge with the Build switch.
+On December 4, 2026, Thomas approved the cutover, a temporary source write freeze, pausing the source Builds trigger, and merging the migration PR. This runbook records the migration procedure and rollback requirements. Keep the source resources available for recovery.
+
+The active YATB zone is `81603c254f95501988ef5116c2139f67`. Namecheap delegates `glendy.ai` to `janet.ns.cloudflare.com` and `leo.ns.cloudflare.com`. The post-delegation check matched all 52 D1 table and sequence checksums and all 1,445 R2 objects. That baseline includes 13 waitlist entries, five starter styles, and 43 starter-style objects.
 
 ## Data and bindings
 
