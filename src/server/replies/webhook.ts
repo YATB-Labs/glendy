@@ -30,7 +30,7 @@ const comment = z.object({
   media: z.object({ id: platformId }),
 })
 
-export type InstagramComment = { accountId: string } & z.infer<typeof comment>
+type InstagramComment = { accountId: string } & z.infer<typeof comment>
 
 // Ask first's button tap. recipient.id is the professional account when Meta sends it; its absence or an odd shape never
 // drops the tap.
@@ -46,7 +46,7 @@ const postback = z.object({
   postback: z.object({ mid: z.string().min(1).max(512), payload: z.string().max(256) }),
 })
 
-export type InstagramTap = { accountId: string; senderId: string; recipientId?: string; timestamp?: number; mid: string; payload: string }
+type InstagramTap = { accountId: string; senderId: string; recipientId?: string; timestamp?: number; mid: string; payload: string }
 
 function parseTap(accountId: string, value: unknown): InstagramTap[] {
   const parsed = postback.safeParse(value)
@@ -152,7 +152,7 @@ export async function queueComments(comments: InstagramComment[], now = new Date
 
 /** Thrown when a tap names an event whose button message is still being recorded: the route answers 500, so Meta
  *  delivers the tap again once it can be matched. */
-export class TapTooEarly extends Error {}
+class TapTooEarly extends Error {}
 
 /**
  * Claims each tap on an Ask first button once and starts its link. The payload must be signed for the account the tap

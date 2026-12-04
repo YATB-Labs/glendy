@@ -27,7 +27,7 @@ import { Button, buttonClass, CARD, Field, FormError, INPUT, SELECT, TEXTAREA } 
 type Account = RepliesOverview['accounts'][number]
 type Rule = Account['rules'][number]
 
-export const RULE_ERROR: Record<ReplyRuleError, string> = {
+const RULE_ERROR: Record<ReplyRuleError, string> = {
   not_found: "That rule or post isn't here any more. Reload and try again.",
   replies_off: `${siteConfig.name} can't answer comments on this account right now. Check its state on Auto replies.`,
   all_posts_taken: 'This account already has a rule for all posts. Edit that one.',
@@ -270,7 +270,7 @@ function PostPicker({
   )
 }
 
-export type RuleEditorProps = {
+type RuleEditorProps = {
   brandId: string
   /** The accounts a new rule can be for: each one that can answer comments. */
   accounts: { connectionId: string; handle: string | null }[]

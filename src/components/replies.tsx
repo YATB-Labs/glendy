@@ -186,7 +186,7 @@ const FAILURE_COPY: Record<ReplyFailure, string> = {
 const at = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' })
 
 /** What one send came to, said plainly. Null when there was nothing to send. */
-export function sendOutcome(
+function sendOutcome(
   kind: 'reply' | 'message' | 'link',
   state: ReplySendState | null,
   failure: ReplyFailure | null,

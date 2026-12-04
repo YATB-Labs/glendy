@@ -65,4 +65,3 @@ export function repliesState(connection: { status: string; scopes: string; repli
   if (!hasFeature('instagram', 'replies', connection.scopes.split(' '))) return 'off' as const
   return connection.repliesSubscriptionPending ? ('pending' as const) : ('on' as const)
 }
-export type RepliesState = ReturnType<typeof repliesState>

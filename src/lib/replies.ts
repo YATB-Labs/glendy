@@ -46,9 +46,8 @@ export const POSTBACK_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Sends per Instagram account per hour, under Meta's 750 private replies an hour. */
 export const REPLY_HOURLY_LIMITS = { public: 300, private: 150 } as const
 
-export type ReplyTarget = (typeof REPLY_TARGETS)[number]
+type ReplyTarget = (typeof REPLY_TARGETS)[number]
 export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number]
-export type ReplyRuleStatus = (typeof REPLY_RULE_STATUSES)[number]
 
 export const MAX_KEYWORDS = 20
 export const MAX_KEYWORD_LENGTH = 50
@@ -65,14 +64,13 @@ export const MAX_BUTTON_LABEL_LENGTH = 20
 export const MAX_POST_RULES = 50
 
 /** What a rule operation can refuse with. The editor maps each to copy. */
-export const REPLY_RULE_ERRORS = ['not_found', 'replies_off', 'all_posts_taken', 'post_taken', 'too_many_post_rules', 'account_taken'] as const
-export type ReplyRuleError = (typeof REPLY_RULE_ERRORS)[number]
+export type ReplyRuleError = 'not_found' | 'replies_off' | 'all_posts_taken' | 'post_taken' | 'too_many_post_rules' | 'account_taken'
 
 /** An Instagram media id, as a comment webhook names it. */
 export const platformId = z.string().regex(/^\d{1,40}$/)
 
 /** NFKC, lower case, accents off, so "Café" matches "cafe". Emoji modifiers and keycaps stay. */
-export const normalizeKeyword = (value: string) =>
+const normalizeKeyword = (value: string) =>
   value
     .trim()
     .normalize('NFKC')
@@ -135,7 +133,7 @@ export function validReplyLink(value: string) {
 export const privateReplyText = (text: string, link: string | null) => (link ? `${text}\n${link}` : text)
 
 /** Whether a private message fits Instagram: 900 characters and 1,000 bytes, the link included. */
-export const fitsPrivateReply = (text: string) => text.length <= MAX_MESSAGE_LENGTH && new TextEncoder().encode(text).length <= MAX_MESSAGE_BYTES
+const fitsPrivateReply = (text: string) => text.length <= MAX_MESSAGE_LENGTH && new TextEncoder().encode(text).length <= MAX_MESSAGE_BYTES
 
 /** What's wrong with a rule's content, field by field, or nothing. The editor and the zod schema share it. */
 export function replyContentProblems(value: {

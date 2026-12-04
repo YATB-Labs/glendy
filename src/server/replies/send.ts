@@ -34,7 +34,7 @@ export type SendOutcome =
   | { state: 'skipped' }
 
 /** How a send failed: `failed` when the platform answered, `uncertain` when it may have posted. */
-export function sendFailure(error: unknown): { state: 'failed' | 'uncertain'; code: ReplyFailure } {
+function sendFailure(error: unknown): { state: 'failed' | 'uncertain'; code: ReplyFailure } {
   if (!(error instanceof PlatformError)) return { state: 'uncertain', code: 'uncertain' }
   switch (error.kind) {
     case 'auth_invalid':
@@ -60,7 +60,7 @@ export function sendFailure(error: unknown): { state: 'failed' | 'uncertain'; co
 
 /** A private reply's refusals that aren't about the grant: told apart by Instagram's code and words. 10 with
  *  "allow access to messages" is the account's setting, not a lost permission, so it never marks the token dead. */
-export function messageFailure(error: unknown): { state: 'failed' | 'uncertain'; code: ReplyFailure } {
+function messageFailure(error: unknown): { state: 'failed' | 'uncertain'; code: ReplyFailure } {
   if (error instanceof PlatformError) {
     const { code, subcode, message = '' } = error.detail
     const words = message.toLowerCase()
