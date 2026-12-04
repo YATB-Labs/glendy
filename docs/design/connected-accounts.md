@@ -19,8 +19,10 @@ One group per platform (TikTok, Instagram, Facebook), each ending in the "+ Add 
 | Connected | `active`, all scopes, synced | "✓ Connected · Synced 3 min ago" | Disconnect |
 | Importing | `active`, `lastSyncedAt` null | "Importing posts…" | Disconnect |
 | Needs reconnect | `needs_reauth` or `revoked` | "Glendy lost access. Reconnect to keep syncing." | **Reconnect**, Disconnect |
-| Missing permissions | `active`, viewing's scopes not all granted | "glendy needs your profile and insights. Connect again and allow every permission …" | **Reconnect**, Disconnect |
+| Viewing off | `active`, viewing was picked but not granted | "Viewing posts is off: Instagram didn't allow it. Reconnect and allow it …" | **Reconnect**, Disconnect |
 | Posting off | `active`, publishing was picked but not granted | "Posting is off: Instagram didn't allow it. Reconnect and allow publishing …" | **Reconnect**, Disconnect |
+
+Every TikTok and Instagram row also has **Change access** (below).
 
 Health compares the grant with what the person picked, not with everything glendy could ask for: a view-only account is healthy. Comment replies are left out of health; `/replies` shows their state.
 
@@ -28,19 +30,36 @@ Reconnect runs the same connect flow for the account's platform and asks for the
 
 ## Choosing what glendy may do
 
-"+ Add a … account" opens a small picker before the platform's consent screen:
+Connecting TikTok or Instagram opens a picker before the platform's consent screen. The person picks any non-empty
+selection of:
 
-| Choice | Platforms | Starts | Asks for |
+| Choice | Platforms | Starts | Adds |
 | --- | --- | --- | --- |
-| View posts | all | on, locked | TikTok `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list`; Instagram `instagram_basic`, `instagram_manage_insights`; Pages `pages_show_list`, `pages_read_engagement`, `business_management` |
-| Publish posts | all; TikTok only while `TIKTOK_PUBLISH_ENABLED` is on | on | TikTok `video.publish` (and `video.upload`); Instagram `instagram_content_publish`; Pages `pages_manage_posts` |
-| Manage comments | Instagram, only while `COMMENT_AUTO_REPLY_ENABLED` is on and `META_INSTAGRAM_REPLIES_CONFIG_ID` is set | off | `instagram_manage_comments`, `instagram_manage_messages` |
+| View posts | TikTok, Instagram | on | TikTok `user.info.profile`, `user.info.stats`, `video.list`; Instagram `instagram_manage_insights` |
+| Publish posts | TikTok (while `TIKTOK_PUBLISH_ENABLED` is on), Instagram | on | TikTok `video.publish` (and `video.upload`); Instagram `instagram_content_publish` |
+| Manage comments | Instagram, while `COMMENT_AUTO_REPLY_ENABLED` is on | off | `instagram_manage_comments`, `instagram_manage_messages` |
 
-- The picker is a plain GET form to `/api/auth/{platform}` with `feature=` values, inside a `<details>`, so it works before hydration. It always sends `feature=view`.
-- TikTok takes the scopes in its `scope` parameter. Meta ignores scopes: each selection maps to its own login configuration (`metaConfigId` in `src/server/social/meta.ts`, listed in `docs/app-review/meta.md`).
-- The selection is stored with the OAuth state (`oauth_state_feature`, single use) and checked again at the callback: a feature turned off since the start is dropped.
-- glendy records only what it asked for and the platform granted. For Meta it reads the token's real permissions (`debug_token`, then `/me/permissions`), because a person can turn some off on the consent screen. The stored scopes describe the stored token, so a new connect replaces them rather than merging. The selection is saved per connection (`social_connection_feature`).
-- Viewing is required: a grant without it is refused with `missing_scope`. A partial grant of the other features connects, and the account shows what's off.
+- Every connect also asks for what identifies the account: TikTok `user.info.basic`, Instagram `instagram_basic`. A grant
+  without it is refused with `missing_scope`. A picked feature the person turned off on the consent screen connects, and
+  the account shows what's off.
+- glendy asks for exactly the selection, never more. TikTok takes the scopes in its `scope` parameter. Meta ignores
+  scopes, so each Instagram selection has its own login configuration (`metaConfigId` in `src/server/social/meta.ts`,
+  the seven in `docs/app-review/meta.md`). A selection whose configuration isn't set can't be asked for: the picker says
+  "Instagram can't give glendy that mix yet" and turns Continue off, and the start route answers `not_found`.
+- Facebook Pages have no picker yet: "+ Add a Facebook Page" is a link that asks for the one Pages configuration.
+- The selection is stored with the OAuth state (`oauth_state_feature`, single use) and checked again at the callback: a
+  feature turned off since the start is dropped, so a grant only ever narrows.
+- glendy records only what it asked for and the platform granted. For Meta it reads the token's real permissions
+  (`debug_token`, falling back to `/me/permissions`). The stored scopes describe the stored token, so a new connect
+  replaces them rather than merging. The selection is saved per connection (`social_connection_feature`).
+- Without "View posts" a brand sees the account but not its posts, covers or metrics, and the sync imports no posts
+  unless another connection to the account holds the grant (`viewGranted`, `syncTarget`).
+- **Change access** on each TikTok or Instagram row in the Accounts sheet opens the same picker for that connection. It
+  reconnects with exactly the new selection: adding or removing a feature re-asks the platform, and nothing from the old
+  grant is kept. When a connection's own selection can't be asked for any more (its configuration was removed, or a flag
+  turned part of it off), Reconnect is replaced by "Reconnect: choose access".
+- A feature used later without its grant asks for a reconnect with that feature added: `/publish` links to a reconnect
+  with the connection's features plus posting, or to Posts (its Accounts sheet) when that selection has no configuration.
 
 ## Disconnect
 
@@ -59,8 +78,8 @@ A brand must keep at least one TikTok account. Disconnecting the brand's last li
 
 All in `src/server/social/accounts.ts`, taking `{ userId }` and an owned brand:
 
-- `listAccounts(actor, { brandId? })` → `{ brand, platforms, options, accounts[] }`; `options` lists each platform's offered features. Each account has `connectionId`, `platform`, names, `status`, `features`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `missingFeatures`, `lastSyncedAt`, and `disconnect` (`allowed | last_tiktok`).
-- `startConnect(actor, { platform, brandId, returnTo, features? })` (in `connect.ts`) → `{ ok, authorizeUrl }` or `not_found | rate_limited`. A feature the platform can't offer now is `not_found`.
+- `listAccounts(actor, { brandId? })` → `{ brand, platforms, options, accounts[] }`; `options` lists each platform's available selections (`combos`) and its default. Each account has `connectionId`, `platform`, names, `status`, `features`, `reconnectable`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `missingFeatures`, `lastSyncedAt`, and `disconnect` (`allowed | last_tiktok`).
+- `startConnect(actor, { platform, brandId, returnTo, features? })` (in `connect.ts`) → `{ ok, authorizeUrl }` or `not_found | rate_limited`. A selection the platform can't ask for exactly now is `not_found`.
 - `startReconnect(actor, { brandId, connectionId, returnTo, features? })` → the same; without `features`, the connection's own.
 - `disconnectAccount(actor, { brandId, connectionId })` → `{ ok: true, revoked }` (idempotent: an already disconnected connection returns `ok`) or `not_found | last_tiktok`.
 

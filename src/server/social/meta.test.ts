@@ -37,9 +37,6 @@ beforeAll(() => {
     META_INSTAGRAM_CONFIG_ID: 'fake-instagram-config',
     META_PAGES_CONFIG_ID: 'fake-pages-config',
     META_INSTAGRAM_VIEW_CONFIG_ID: '',
-    META_INSTAGRAM_REPLIES_CONFIG_ID: 'fake-instagram-replies-config',
-    META_INSTAGRAM_REPLIES_VIEW_CONFIG_ID: '',
-    META_PAGES_VIEW_CONFIG_ID: 'fake-pages-view-config',
   })
 })
 afterAll(() => {
@@ -61,19 +58,13 @@ describe('metaAuthorizeUrl', () => {
   const config = (platform: 'instagram' | 'facebook', features: ('view' | 'publish' | 'replies')[]) =>
     metaAuthorizeUrl(platform, 's', redirectUri, features).searchParams.get('config_id')
 
-  it('asks for the configuration that matches the selection, falling back from an unset optional one', () => {
+  it("asks for each selection's own configuration, and never a broader one", () => {
+    Object.assign(env, { META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID: 'fake-instagram-view-publish-comments-config' })
     expect(config('instagram', ['view', 'publish'])).toBe('fake-instagram-config')
-    expect(config('instagram', ['view'])).toBe('fake-instagram-config')
-    expect(config('instagram', ['view', 'publish', 'replies'])).toBe('fake-instagram-replies-config')
-    expect(config('instagram', ['view', 'replies'])).toBe('fake-instagram-replies-config')
+    expect(config('instagram', ['publish', 'replies', 'view'])).toBe('fake-instagram-view-publish-comments-config')
+    // Unset: nothing to ask for, rather than the view-and-post configuration.
+    expect(config('instagram', ['view'])).toBe('')
     expect(config('facebook', ['view', 'publish'])).toBe('fake-pages-config')
-    expect(config('facebook', ['view'])).toBe('fake-pages-view-config')
-  })
-
-  it('never asks for comment or message permissions without replies', () => {
-    Object.assign(env, { META_INSTAGRAM_VIEW_CONFIG_ID: 'fake-instagram-view-config' })
-    expect(config('instagram', ['view'])).toBe('fake-instagram-view-config')
-    Object.assign(env, { META_INSTAGRAM_VIEW_CONFIG_ID: '' })
   })
 })
 

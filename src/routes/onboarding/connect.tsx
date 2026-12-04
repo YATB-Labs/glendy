@@ -56,7 +56,8 @@ function ConnectAccounts() {
               returnTo="onboarding"
               connections={connections.filter((c) => c.platform === platform)}
               result={result}
-              features={options.find((o) => o.platform === platform)?.features ?? ['view']}
+              combos={options.find((o) => o.platform === platform)?.combos ?? []}
+              initial={options.find((o) => o.platform === platform)?.initial ?? null}
             />
           ))
         )}

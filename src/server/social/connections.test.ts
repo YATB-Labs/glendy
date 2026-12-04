@@ -63,6 +63,21 @@ describe('finishConnect', () => {
     expect(rows(`SELECT feature FROM social_connection_feature`)).toEqual([{ feature: 'view' }])
   })
 
+  it("doesn't erase the shared profile when a connect could only read who the account is", async () => {
+    await connect('dana', ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list'])
+    await finishConnect({
+      userId: 'u1',
+      brandId: 'b1',
+      platform: 'tiktok',
+      profile: { ...profile('dana'), handle: null, bio: null, followerCount: null, displayName: 'Dana New' },
+      grant: grant(['user.info.basic', 'video.publish']),
+      features: ['publish'],
+    })
+    expect(rows(`SELECT handle, follower_count AS followers, display_name AS name FROM social_account`)).toEqual([
+      { handle: 'dana', followers: 10, name: 'Dana New' },
+    ])
+  })
+
   it('brings a needs_reauth connection back to active on the same row, with new tokens', async () => {
     await connect('dana')
     const [{ id }] = rows(`SELECT id FROM social_connection`) as Array<{ id: string }>

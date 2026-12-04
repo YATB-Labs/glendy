@@ -1,59 +1,127 @@
-// What a connect asks for (docs/design/connected-accounts.md, "Choosing what glendy may do"): the features the user
-// picks and the scopes each one needs on each platform. The only place that maps features to scopes.
-import { env } from 'cloudflare:workers'
+// What a connect asks for (docs/design/connected-accounts.md, "Choosing what glendy may do"): the features the person
+// picks, the scopes each one needs on each platform, and which combinations can be asked for right now. The only place
+// that maps features to scopes.
+import { sql } from 'drizzle-orm'
 import type { ConnectFeature } from '#/lib/connect'
+import { socialConnection } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
-import { TIKTOK_SCOPES, tiktokPublishEnabled } from './tiktok'
+import { metaConfigId } from './meta'
+import { tiktokPublishEnabled } from './tiktok'
 import type { Platform } from './types'
 
-/** The scopes each feature needs. `view` is required: every connect imports the account's profile and posts. */
+/** What every connect asks for, whatever was picked, so glendy can tell which account it is. */
+export const BASE_SCOPES = {
+  tiktok: ['user.info.basic'],
+  instagram: ['instagram_basic'],
+  facebook: ['pages_show_list'],
+} as const satisfies Record<Platform, readonly string[]>
+
+/** The scopes each feature adds on top of BASE_SCOPES. */
 export const FEATURE_SCOPES = {
-  tiktok: { view: TIKTOK_SCOPES, publish: ['video.publish'] },
+  tiktok: { view: ['user.info.profile', 'user.info.stats', 'video.list'], publish: ['video.publish'] },
   instagram: {
-    view: ['instagram_basic', 'instagram_manage_insights'],
+    view: ['instagram_manage_insights'],
     publish: ['instagram_content_publish'],
     replies: ['instagram_manage_comments', 'instagram_manage_messages'],
   },
   facebook: {
-    view: ['pages_show_list', 'pages_read_engagement', 'business_management'],
+    view: ['pages_read_engagement', 'business_management'],
     publish: ['pages_manage_posts'],
   },
-} as const satisfies Record<Platform, { view: readonly string[] } & Partial<Record<ConnectFeature, readonly string[]>>>
+} as const satisfies Record<Platform, Partial<Record<ConnectFeature, readonly string[]>>>
 
 /** Scopes asked for beyond what a feature needs: TikTok's video.upload comes with Direct Post, so the grant covers
  *  every Content Posting scope the app has, but posting works without it. */
 const EXTRA: Partial<Record<Platform, Partial<Record<ConnectFeature, readonly string[]>>>> = { tiktok: { publish: ['video.upload'] } }
 
+/** What the picker lets a person choose from. Facebook Pages has no picker yet: a Page connect always asks for viewing
+ *  and posting, the one Pages configuration. */
+const PICKABLE: Record<Platform, readonly ConnectFeature[]> = {
+  tiktok: ['view', 'publish'],
+  instagram: ['view', 'publish', 'replies'],
+  facebook: [],
+}
+const FIXED: Partial<Record<Platform, readonly ConnectFeature[]>> = { facebook: ['view', 'publish'] }
+
+/** A selection in the one order every list uses. */
+const ordered = (features: readonly ConnectFeature[]) => (['view', 'publish', 'replies'] as const).filter((f) => features.includes(f))
+
 const scopesOf = (platform: Platform, feature: ConnectFeature): readonly string[] =>
   (FEATURE_SCOPES[platform] as Partial<Record<ConnectFeature, readonly string[]>>)[feature] ?? []
 
-/** The scopes the features need. Health and capabilities compare the grant with these. */
+/** The scopes the features need, identity included. Health and capabilities compare the grant with these. */
 export const neededScopes = (platform: Platform, features: readonly ConnectFeature[]) => [
-  ...new Set(features.flatMap((f) => scopesOf(platform, f))),
+  ...new Set([...BASE_SCOPES[platform], ...ordered(features).flatMap((f) => scopesOf(platform, f))]),
 ]
 
 /** The scopes a connect asks the platform for. A grant is recorded only within these. */
 export const requestedScopes = (platform: Platform, features: readonly ConnectFeature[]) => [
-  ...new Set(features.flatMap((f) => [...scopesOf(platform, f), ...(EXTRA[platform]?.[f] ?? [])])),
+  ...new Set([...neededScopes(platform, features), ...ordered(features).flatMap((f) => EXTRA[platform]?.[f] ?? [])]),
 ]
 
 /** Whether the scopes hold everything a feature needs. */
 export const hasFeature = (platform: Platform, feature: ConnectFeature, scopes: readonly string[]) =>
-  scopesOf(platform, feature).length > 0 && scopesOf(platform, feature).every((s) => scopes.includes(s))
+  scopesOf(platform, feature).length > 0 && neededScopes(platform, [feature]).every((s) => scopes.includes(s))
 
-/** Comment auto-replies can be offered: the flag is on and the Meta replies login configuration exists. */
-export const repliesAvailable = () => commentAutoReplyEnabled() && Boolean(env.META_INSTAGRAM_REPLIES_CONFIG_ID)
 
-/** The features a connect to the platform can offer right now. */
-export function availableFeatures(platform: Platform): ConnectFeature[] {
-  const publish = platform === 'tiktok' ? tiktokPublishEnabled() : true
-  return ['view', ...(publish ? (['publish'] as const) : []), ...(platform === 'instagram' && repliesAvailable() ? (['replies'] as const) : [])]
+/**
+ * Whether glendy can ask for exactly this selection now. Never a broader one instead: TikTok takes any subset as scopes
+ * (posting only while TIKTOK_PUBLISH_ENABLED is on); Instagram needs this combination's own login configuration, and
+ * replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair.
+ */
+export function comboAvailable(platform: Platform, features: readonly ConnectFeature[]) {
+  const picked = ordered(features)
+  if (picked.length === 0 || picked.length !== new Set(features).size) return false
+  const fixed = FIXED[platform]
+  if (fixed) return picked.join() === ordered(fixed).join() && Boolean(metaConfigId('facebook', picked))
+  if (picked.some((f) => !PICKABLE[platform].includes(f))) return false
+  if (platform === 'tiktok') return !picked.includes('publish') || tiktokPublishEnabled()
+  if (picked.includes('replies') && !commentAutoReplyEnabled()) return false
+  return Boolean(metaConfigId('instagram', picked))
 }
 
-/** What a connection made before features were recorded asked for: view, plus publish if it holds the publish grant.
- *  So an old connection stays as healthy as it was. */
-export const legacyFeatures = (platform: Platform, scopes: readonly string[]): ConnectFeature[] => [
-  'view',
-  ...(hasFeature(platform, 'publish', scopes) ? (['publish'] as const) : []),
-  ...(hasFeature(platform, 'replies', scopes) ? (['replies'] as const) : []),
-]
+/** Every selection glendy can ask for on the platform now, for the picker. */
+export function availableCombos(platform: Platform): ConnectFeature[][] {
+  const fixed = FIXED[platform]
+  const options = PICKABLE[platform]
+  const subsets = fixed
+    ? [[...fixed]]
+    : Array.from({ length: 2 ** options.length - 1 }, (_, i) => options.filter((_, bit) => (i + 1) & (1 << bit)))
+  return subsets.filter((s) => comboAvailable(platform, s)).map(ordered)
+}
+
+/** The features that are part of at least one available selection. */
+export const availableFeatures = (platform: Platform): ConnectFeature[] => ordered(availableCombos(platform).flat())
+
+/** The selection a client that names none gets: viewing and posting, as every connect asked for before the picker, or
+ *  failing that the first available one. Never replies. */
+export function defaultCombo(platform: Platform): ConnectFeature[] | null {
+  const combos = availableCombos(platform).filter((c) => !c.includes('replies'))
+  return combos.find((c) => c.join() === 'view,publish') ?? combos[0] ?? null
+}
+
+/** Comment auto-replies can be offered: the flag is on and at least one Instagram combination with replies exists. */
+export const repliesAvailable = () => availableFeatures('instagram').includes('replies')
+
+/** What a connection made before features were recorded asked for: what its grant covers, and always viewing, which
+ *  every connect asked for then. So an old connection stays as healthy as it was. */
+export const legacyFeatures = (platform: Platform, scopes: readonly string[]): ConnectFeature[] =>
+  ordered(['view', ...(['publish', 'replies'] as const).filter((f) => hasFeature(platform, f, scopes))])
+
+/** SQL: the connection's grant covers viewing posts on its platform. A brand sees an account's posts, covers and
+ *  metrics only through such a connection, even when another brand's grant imported them. */
+export const viewGranted = () =>
+  sql.join(
+    [
+      sql`CASE ${socialConnection.platform}`,
+      ...(['tiktok', 'instagram', 'facebook'] as const).map(
+        (p) =>
+          sql`WHEN ${p} THEN (${sql.join(
+            neededScopes(p, ['view']).map((s) => sql`instr(' ' || ${socialConnection.scopes} || ' ', ${` ${s} `}) > 0`),
+            sql` AND `,
+          )})`,
+      ),
+      sql`ELSE 0 END`,
+    ],
+    sql` `,
+  )

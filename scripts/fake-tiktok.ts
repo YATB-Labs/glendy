@@ -206,6 +206,9 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
 
     if (req.method === 'GET' && url.pathname === '/v2/user/info/') {
       if (!account) return invalidToken()
+      // Like TikTok, a field the token's scopes don't cover is refused.
+      const needs: Record<string, string> = { username: 'user.info.profile', bio_description: 'user.info.profile', profile_deep_link: 'user.info.profile', is_verified: 'user.info.profile', follower_count: 'user.info.stats', following_count: 'user.info.stats', likes_count: 'user.info.stats', video_count: 'user.info.stats' }
+      if (fields.some((f) => needs[f] && !grant?.scopes.includes(needs[f]))) return json(401, { error: { code: 'scope_not_authorized', message: '', log_id: 'fake' } })
       return json(200, {
         data: { user: pick({ ...FAKE_TIKTOK_ACCOUNTS[account], avatar_url: null }) },
         error: { code: 'ok', message: '', log_id: 'fake' },

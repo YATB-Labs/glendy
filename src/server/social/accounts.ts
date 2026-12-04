@@ -7,7 +7,7 @@ import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { OAUTH_RETURN_TOS, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
 import { connectOptions, startConnect, type Actor } from './connect'
-import { availableFeatures, legacyFeatures, neededScopes } from './features'
+import { availableFeatures, comboAvailable, legacyFeatures, neededScopes } from './features'
 import { markDisconnected } from './connections'
 import { metaRevoke } from './meta'
 import { tiktokRevoke } from './tiktok'
@@ -28,6 +28,10 @@ export async function connectionFeatures(rows: readonly { connectionId: string; 
     }),
   )
 }
+
+/** A connection's features that the platform still offers. */
+const keptFeatures = (platform: Platform, features: readonly ConnectFeature[]) =>
+  features.filter((f) => availableFeatures(platform).includes(f))
 
 const REVOKE: Record<Platform, (accessToken: string) => Promise<void>> = {
   tiktok: tiktokRevoke,
@@ -77,6 +81,9 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
       ...row,
       connectionId: row.connectionId as ConnectionId,
       features,
+      /** Whether Reconnect can ask for the same features again. False when that selection has no Meta configuration
+       *  any more or a flag turned part of it off: the person picks again instead. */
+      reconnectable: comboAvailable(row.platform, keptFeatures(row.platform, features)),
       /** The picked features the grant doesn't cover, so the UI can say which. */
       missingFeatures: checked.filter((f) => neededScopes(row.platform, [f]).some((s) => !granted.includes(s))),
       health:
@@ -106,7 +113,7 @@ async function brandConnection(actor: Actor, input: z.infer<typeof connectionInp
 export const startReconnectInput = connectionInput.extend({
   returnTo: z.enum(OAUTH_RETURN_TOS).default('app'),
   /** What to ask for this time. Without it, the features the connection already has. */
-  features: z.array(z.enum(CONNECT_FEATURES)).max(CONNECT_FEATURES.length).optional(),
+  features: z.array(z.enum(CONNECT_FEATURES)).min(1).max(CONNECT_FEATURES.length).optional(),
 })
 
 /** Starts the connect flow again for a connection's platform, asking for the same features unless told otherwise.
@@ -115,12 +122,11 @@ export async function startReconnect(actor: Actor, input: z.input<typeof startRe
   const { returnTo, features, ...ids } = startReconnectInput.parse(input)
   const connection = await brandConnection(actor, ids)
   if (!connection || connection.status === 'disconnected') return { ok: false as const, error: 'not_found' as const }
-  // A kept feature the platform no longer offers (a flag turned off) is left out rather than refusing the reconnect.
-  const kept: ConnectFeature[] | undefined =
-    features ??
-    (await connectionFeatures([{ ...connection, connectionId: connection.id }]))
-      .get(connection.id)
-      ?.filter((f) => availableFeatures(connection.platform).includes(f))
+  // A kept feature the platform no longer offers (a flag turned off) is left out; what remains must still be a
+  // selection glendy can ask for exactly, or startConnect refuses it.
+  const own = (await connectionFeatures([{ ...connection, connectionId: connection.id }])).get(connection.id)
+  const kept = features ?? (own && keptFeatures(connection.platform, own))
+  if (!kept?.length) return { ok: false as const, error: 'not_found' as const }
   return startConnect(actor, { platform: connection.platform, brandId: ids.brandId, returnTo, features: kept })
 }
 

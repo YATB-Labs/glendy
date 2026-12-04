@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { CONNECT_ERRORS, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
@@ -16,52 +17,89 @@ const NO_ACCOUNTS: Record<Platform, string> = {
     "No Instagram account was shared. Connect again and pick your account. Only Creator or Business accounts show up; switch in Instagram under Settings → Account type and tools.",
   facebook: 'No Facebook Page was shared. Connect again and pick at least one Page.',
 }
+/** The connect was refused: the grant doesn't say which account it is. */
 export const MISSING_SCOPE: Record<Platform, string> = {
-  tiktok: `${siteConfig.name} needs to see your public videos. Connect again and leave 'Access your public videos' on.`,
-  instagram: `${siteConfig.name} needs your profile and insights. Connect again and allow every permission Instagram asks for.`,
-  facebook: `${siteConfig.name} needs your Page and its engagement. Connect again and allow every permission Facebook asks for.`,
+  tiktok: `${siteConfig.name} needs your basic TikTok profile to know which account this is. Connect again and leave it on.`,
+  instagram: `${siteConfig.name} needs your basic Instagram profile to know which account this is. Connect again and leave it on.`,
+  facebook: `${siteConfig.name} needs to see which Pages you share. Connect again and leave that permission on.`,
+}
+
+/** Viewing was picked but not granted. */
+export const MISSING_VIEW: Record<Platform, string> = {
+  tiktok: `Viewing posts is off: TikTok didn't allow it. Reconnect and allow it to see your analytics.`,
+  instagram: `Viewing posts is off: Instagram didn't allow it. Reconnect and allow it to see your analytics.`,
+  facebook: `Viewing posts is off: Facebook didn't allow it. Reconnect and allow it to see your analytics.`,
 }
 
 const FEATURE_COPY: Record<ConnectFeature, { label: string; detail: string }> = {
-  view: { label: 'View posts', detail: `Your profile, posts and analytics. Always on: it's how ${siteConfig.name} learns what works.` },
+  view: { label: 'View posts', detail: 'Your profile, posts and analytics.' },
   publish: { label: 'Publish posts', detail: 'Post the videos and photos you upload here.' },
   replies: { label: 'Manage comments', detail: 'Auto-reply to comments with a reply and a private message.' },
 }
+const ORDER = ['view', 'publish', 'replies'] as const
+
+const startHref = (platform: Platform, params: [string, string][]) => `/api/auth/${platform}?${new URLSearchParams(params)}`
 
 /**
- * "+ Add an account", then the choice of what glendy may do before the platform's consent screen. A plain GET form to
- * the connect start route, so it works before hydration. View is always sent; posting starts on, replies off.
+ * `summary`, then the choice of what glendy may do before the platform's consent screen: any selection in `combos`,
+ * the ones glendy can ask for exactly. Another one turns Continue off rather than asking for more. A GET form to the
+ * connect start route; with `connectionId` it changes that connection's access. Adding an account on a platform with
+ * one selection (Pages) gets a plain link.
  */
 export function ConnectPicker({
   platform,
   brandId,
   returnTo,
-  features,
+  combos,
+  initial,
+  connectionId,
+  summary = ADD[platform],
 }: {
   platform: Platform
   brandId: string
   returnTo: ReturnTo
-  features: readonly ConnectFeature[]
+  combos: readonly (readonly ConnectFeature[])[]
+  initial: readonly ConnectFeature[] | null
+  connectionId?: string
+  summary?: string
 }) {
+  const hidden: [string, string][] = [['brand', brandId], ['return', returnTo], ...(connectionId ? [['connection', connectionId] as [string, string]] : [])]
+  const offered = ORDER.filter((f) => combos.some((c) => c.includes(f)))
+  // A feature no longer offered (a flag turned off) has no checkbox, so it can't stay picked.
+  const [picked, setPicked] = useState<readonly ConnectFeature[]>(() => (initial ?? combos[0] ?? []).filter((f) => offered.includes(f)))
+  if (combos.length === 0) return null
+  // Changing one connection's access always shows what will be asked for, even with one choice.
+  if (combos.length === 1 && !connectionId) {
+    return (
+      <a href={startHref(platform, [...hidden, ...combos[0].map((f): [string, string] => ['feature', f])])} className={`mt-3 w-full ${buttonClass('secondary')}`}>
+        {summary}
+      </a>
+    )
+  }
+  const key = (features: readonly ConnectFeature[]) => ORDER.filter((f) => features.includes(f)).join()
+  const possible = combos.some((c) => key(c) === key(picked))
+  const toggle = (feature: ConnectFeature, on: boolean) =>
+    setPicked((now) => (on ? ORDER.filter((f) => f === feature || now.includes(f)) : now.filter((f) => f !== feature)))
+
   return (
     <details className="mt-3">
-      <summary className={`w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass('secondary')}`}>
-        {ADD[platform]}
-      </summary>
+      <summary className={`w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass('secondary')}`}>{summary}</summary>
       <form action={`/api/auth/${platform}`} method="get" className="mt-3 space-y-4 rounded-3xl bg-zinc-50 p-4">
-        <input type="hidden" name="brand" value={brandId} />
-        <input type="hidden" name="return" value={returnTo} />
-        <input type="hidden" name="feature" value="view" />
+        {hidden.map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
+        {/* Says the features came from this picker, so none ticked (before hydration) is refused, not the default. */}
+        <input type="hidden" name="picked" value="1" />
         <fieldset className="space-y-3">
           <legend className="mb-3 text-sm font-medium text-zinc-900">What can {siteConfig.name} do?</legend>
-          {features.map((feature) => (
+          {offered.map((feature) => (
             <label key={feature} className="flex items-start gap-3 text-sm">
               <input
                 type="checkbox"
                 name="feature"
                 value={feature}
-                defaultChecked={feature !== 'replies'}
-                disabled={feature === 'view'}
+                checked={picked.includes(feature)}
+                onChange={(e) => toggle(feature, e.target.checked)}
                 className="mt-0.5 size-4 shrink-0 accent-brand-600"
               />
               <span>
@@ -71,7 +109,16 @@ export function ConnectPicker({
             </label>
           ))}
         </fieldset>
-        <Button type="submit">Continue to {LABEL[platform]}</Button>
+        {!possible && (
+          <p role="status" className="text-sm text-amber-800">
+            {picked.length === 0
+              ? 'Pick at least one.'
+              : `${LABEL[platform]} can't give ${siteConfig.name} that mix yet. Add or drop one.`}
+          </p>
+        )}
+        <Button type="submit" disabled={!possible}>
+          Continue to {LABEL[platform]}
+        </Button>
       </form>
     </details>
   )
@@ -155,14 +202,16 @@ export function ConnectCard({
   returnTo,
   connections,
   result,
-  features,
+  combos,
+  initial,
 }: {
   platform: Platform
   brandId: string
   returnTo: ReturnTo
   connections: ConnectionRow[]
   result: ConnectReturn
-  features: readonly ConnectFeature[]
+  combos: readonly (readonly ConnectFeature[])[]
+  initial: readonly ConnectFeature[] | null
 }) {
   const label = LABEL[platform]
   const notice = result.platform === platform ? connectNotice(platform, result) : null
@@ -197,7 +246,7 @@ export function ConnectCard({
           {notice.text}
         </p>
       )}
-      <ConnectPicker platform={platform} brandId={brandId} returnTo={returnTo} features={features} />
+      <ConnectPicker platform={platform} brandId={brandId} returnTo={returnTo} combos={combos} initial={initial} />
     </section>
   )
 }

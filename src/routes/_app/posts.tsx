@@ -193,7 +193,11 @@ function AccountSection({ account }: { account: Account }) {
       </div>
       {account.posts.length === 0 ? (
         <p className="mt-4 rounded-3xl border-2 border-dashed border-zinc-200 p-6 text-sm text-zinc-500">
-          {account.lastSyncedAt ? 'No public posts yet.' : 'Importing your posts… check back in a minute.'}
+          {!account.views
+            ? `View posts is off for this account. Turn it on under Accounts, Change access, to see its posts here.`
+            : account.lastSyncedAt
+              ? 'No public posts yet.'
+              : 'Importing your posts… check back in a minute.'}
         </p>
       ) : (
         <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">

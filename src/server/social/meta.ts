@@ -14,17 +14,26 @@ export type MetaPlatform = 'instagram' | 'facebook'
 export const metaConfigured = () => Boolean(env.META_APP_ID && env.META_APP_SECRET)
 
 /**
- * The login configuration for a selection. Meta ignores a scope parameter: the configuration decides the permissions,
- * so each selection has its own (docs/app-review/meta.md, "Login configurations"). An optional one that isn't set
- * falls back to a broader one; the grant is still recorded only within what was asked for.
+ * Instagram's login configuration for each selection, keyed by its features in order. Meta ignores a scope parameter:
+ * the configuration decides the permissions, so each selection has its own (docs/app-review/meta.md, "Login
+ * configurations"), and an unset one makes that selection unavailable rather than asking for a broader one. The comment
+ * and message permissions live only in the replies ones, never in META_INSTAGRAM_CONFIG_ID.
  */
+const INSTAGRAM_CONFIGS: Record<string, () => string> = {
+  view: () => env.META_INSTAGRAM_VIEW_CONFIG_ID,
+  publish: () => env.META_INSTAGRAM_PUBLISH_CONFIG_ID,
+  'view,publish': () => env.META_INSTAGRAM_CONFIG_ID,
+  replies: () => env.META_INSTAGRAM_COMMENTS_CONFIG_ID,
+  'view,replies': () => env.META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID,
+  'publish,replies': () => env.META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID,
+  'view,publish,replies': () => env.META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID,
+}
+
+/** The configuration for exactly this selection, or '' when it has none. Pages have one configuration. */
 export function metaConfigId(platform: MetaPlatform, features: readonly ConnectFeature[]) {
-  const publish = features.includes('publish')
-  if (platform === 'facebook') return publish ? env.META_PAGES_CONFIG_ID : env.META_PAGES_VIEW_CONFIG_ID || env.META_PAGES_CONFIG_ID
-  if (features.includes('replies')) {
-    return publish ? env.META_INSTAGRAM_REPLIES_CONFIG_ID : env.META_INSTAGRAM_REPLIES_VIEW_CONFIG_ID || env.META_INSTAGRAM_REPLIES_CONFIG_ID
-  }
-  return publish ? env.META_INSTAGRAM_CONFIG_ID : env.META_INSTAGRAM_VIEW_CONFIG_ID || env.META_INSTAGRAM_CONFIG_ID
+  if (platform === 'facebook') return env.META_PAGES_CONFIG_ID
+  const key = (['view', 'publish', 'replies'] as const).filter((f) => features.includes(f)).join()
+  return INSTAGRAM_CONFIGS[key]?.() ?? ''
 }
 
 export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirectUri: string, features: readonly ConnectFeature[]) {

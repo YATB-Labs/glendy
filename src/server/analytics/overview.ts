@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { blockReason } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
+import { viewGranted } from '#/server/social/features'
 import { brand, post, postMetricSnapshot, socialAccount, socialConnection, videoConversion } from '#/server/db/schema'
 
 type Actor = { userId: string }
@@ -37,6 +38,7 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
       postCount: socialAccount.postCount,
       lastSyncedAt: socialAccount.lastSyncedAt,
       status: socialConnection.status,
+      views: viewGranted().mapWith(Boolean),
     })
     .from(socialConnection)
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
@@ -50,7 +52,9 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
     .as('latest')
 
   const withPosts = await Promise.all(
-    accounts.map(async (account) => {
+    accounts.map(async ({ views, ...account }) => {
+      // Without "View posts" the brand sees the account, not its posts.
+      if (!views) return { ...account, views, posts: [] }
       const posts = await db
         .select({
           id: post.id,
@@ -81,7 +85,7 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
         .orderBy(desc(post.postedAt), desc(post.id))
         .limit(postsPerAccount)
       // `blocked` says why a post can't become a carousel, as on the /carousels/new picker.
-      return { ...account, posts: posts.map((p) => ({ ...p, blocked: blockReason(p.mediaType, p.durationMs) })) }
+      return { ...account, views, posts: posts.map((p) => ({ ...p, blocked: blockReason(p.mediaType, p.durationMs) })) }
     }),
   )
   return { ok: true as const, brand: { id: owned.id, name: owned.name }, accounts: withPosts }
@@ -96,7 +100,7 @@ export async function postCover(actor: Actor, postId: string) {
     .from(post)
     .innerJoin(socialConnection, eq(socialConnection.socialAccountId, post.socialAccountId))
     .innerJoin(brand, eq(brand.id, socialConnection.brandId))
-    .where(and(eq(post.id, postId), eq(brand.ownerUserId, actor.userId), inArray(socialConnection.status, VISIBLE)))
+    .where(and(eq(post.id, postId), eq(brand.ownerUserId, actor.userId), inArray(socialConnection.status, VISIBLE), viewGranted()))
     .get()
   const object = row?.key ? await env.MEDIA.get(row.key) : null
   return object ? { ok: true as const, object } : { ok: false as const, error: 'not_found' as const }

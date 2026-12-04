@@ -13,20 +13,26 @@ Both cards use Facebook Login for Business (the Instagram API with Facebook Logi
 
 ### Login configurations
 
-The connect picker (`docs/design/connected-accounts.md`) lets the person choose what glendy may do, and Meta ignores a scope parameter, so each selection has its own configuration (`metaConfigId` in `src/server/social/meta.ts`). The optional ones are empty in `wrangler.jsonc` until they exist; an empty one falls back as shown. glendy records only the permissions it asked for and the token really carries (`debug_token`, falling back to `/me/permissions`).
+The connect picker (`docs/design/connected-accounts.md`) lets the person pick any non-empty selection of view posts,
+publish posts and manage comments, and Meta ignores a scope parameter, so each Instagram selection has its own
+configuration (`metaConfigId` in `src/server/social/meta.ts`). `instagram_basic` is in every one, so glendy can tell
+which account it is. A selection whose variable is empty can't be asked for: the picker turns it off, and glendy never
+asks for a broader configuration instead. glendy records only the permissions it asked for and the token really carries
+(`debug_token`, falling back to `/me/permissions`).
 
 | Selection | Variable | Permissions | Status |
 | --- | --- | --- | --- |
-| Instagram: view and post | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | Exists |
-| Instagram: view only | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | To create. Empty falls back to the line above. |
-| Instagram: view, post and manage comments | `META_INSTAGRAM_REPLIES_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | To create. Empty hides "Manage comments". |
-| Instagram: view and manage comments | `META_INSTAGRAM_REPLIES_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | To create. Empty falls back to the line above. |
-| Pages: view and post | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | Exists |
-| Pages: view only | `META_PAGES_VIEW_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `business_management` | To create. Empty falls back to the line above. |
+| View | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | To create |
+| Publish | `META_INSTAGRAM_PUBLISH_CONFIG_ID` | `instagram_basic`, `instagram_content_publish` | To create |
+| View + Publish | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | Exists (`29104111085865103`). Never add comment or message permissions to it. |
+| Manage comments | `META_INSTAGRAM_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages` | To create; offered only while `COMMENT_AUTO_REPLY_ENABLED` is on |
+| View + Manage comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | To create; flag on only |
+| Publish + Manage comments | `META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages` | To create; flag on only |
+| View + Publish + Manage comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | To create; flag on only |
+| Facebook Pages | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | Exists (`2085548838749913`). No picker for Pages yet. |
 
-The comment and message permissions live only in the two replies configurations, never in `META_INSTAGRAM_CONFIG_ID`, so the approved configuration can go Live without them.
-
-Not yet proven live: that `debug_token` (with the app token) and `/me/permissions` both report a Business Integration System User token's permissions, and that a person can turn a permission off on a configuration's consent screen. Until a live check, the code trusts `debug_token` and falls back to `/me/permissions` only when `debug_token` errors.
+Not yet proven live: that `debug_token` (with the app token) and `/me/permissions` both report a Business Integration
+System User token's permissions, and that a person can turn a permission off on a configuration's consent screen.
 
 Every configuration returns a system user token that never expires. Instagram calls go to `graph.facebook.com` with the Instagram account id. Page calls use the Page's own token, which the system user token hands out (`GET /{page-id}?fields=access_token`).
 

@@ -22,8 +22,9 @@ export async function startConnectRoute(platform: CodeFlowPlatform, request: Req
   const user = await verifiedUser({ fresh: true })
   if (!user) return redirect('/login')
   const query = new URL(request.url).searchParams
-  // The picker form always sends feature=view, so a selection without posting still reads as a selection.
+  // The picker sends picked=1, so a selection with nothing ticked is refused rather than read as "no selection".
   const features = query.getAll('feature')
+  if (query.has('picked') && features.length === 0) return notFound()
   const input = startConnectInput.safeParse({
     platform,
     brandId: query.get('brand'),

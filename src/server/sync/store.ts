@@ -2,22 +2,25 @@
 // (docs/design/creator-profile-onboarding.md 5.2). Every write is an upsert, so a retried step changes nothing.
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
-import { accountMetricSnapshot, post, postMetricSnapshot, socialAccount } from '#/server/db/schema'
+import { accountMetricSnapshot, post, postMetricSnapshot, socialAccount, socialConnection } from '#/server/db/schema'
 import { profileColumns } from '#/server/social/connections'
 import type { Platform, PlatformPost, PlatformProfile, SocialAccountId } from '#/server/social/types'
 
-export async function saveProfile(accountId: SocialAccountId, profile: PlatformProfile, capturedAt: Date) {
+/** `complete`: read with "View posts". Without it, only what was read is saved, and no metrics snapshot. */
+export async function saveProfile(accountId: SocialAccountId, profile: PlatformProfile, capturedAt: Date, complete = true) {
   const counts = {
     followerCount: profile.followerCount,
     followingCount: profile.followingCount,
     likesCount: profile.likesCount,
     postCount: profile.postCount,
   }
+  const update = db
+    .update(socialAccount)
+    .set({ ...profileColumns(profile, complete), updatedAt: new Date() })
+    .where(eq(socialAccount.id, accountId))
+  if (!complete) return void (await update)
   await db.batch([
-    db
-      .update(socialAccount)
-      .set({ ...profileColumns(profile), updatedAt: new Date() })
-      .where(eq(socialAccount.id, accountId)),
+    update,
     db
       .insert(accountMetricSnapshot)
       .values({ socialAccountId: accountId, capturedAt, ...counts })
@@ -82,7 +85,8 @@ export async function markSynced(accountId: SocialAccountId, at = new Date()) {
   await db.update(socialAccount).set({ lastSyncedAt: at }).where(eq(socialAccount.id, accountId))
 }
 
-/** What a sync needs to know about the account it imports. */
+/** The account to sync, and each of its active connections' grants: what the sync may read, connection by
+ *  connection. */
 export async function syncTarget(accountId: SocialAccountId) {
   const row = await db
     .select({ platform: socialAccount.platform, platformAccountId: socialAccount.platformAccountId })
@@ -90,5 +94,9 @@ export async function syncTarget(accountId: SocialAccountId) {
     .where(eq(socialAccount.id, accountId))
     .get()
   if (!row) throw new Error(`No social account ${accountId}`)
-  return row
+  const grants = await db
+    .select({ scopes: socialConnection.scopes })
+    .from(socialConnection)
+    .where(and(eq(socialConnection.socialAccountId, accountId), eq(socialConnection.status, 'active')))
+  return { ...row, grants: grants.map((g) => g.scopes.split(' ').filter(Boolean)) }
 }

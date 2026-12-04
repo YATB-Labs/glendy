@@ -18,20 +18,21 @@ export const FAKE_PAGES = {
 } as const
 type Asset = { kind: 'instagram'; key: keyof typeof FAKE_INSTAGRAM_ACCOUNTS } | { kind: 'page'; key: keyof typeof FAKE_PAGES }
 
-/** The permissions each fake login configuration asks for, as in .dev.vars.example. Any other id is the Instagram one. */
+/** The permissions each fake login configuration asks for, as in .dev.vars.example and docs/app-review/meta.md. Any
+ *  other id is the Instagram view-and-post one. */
+const BASIC = 'instagram_basic'
+const INSIGHTS = 'instagram_manage_insights'
+const PUBLISH = 'instagram_content_publish'
+const COMMENTS = ['instagram_manage_comments', 'instagram_manage_messages']
 export const FAKE_META_CONFIGS: Record<string, { pages: boolean; permissions: string[] }> = {
-  'fake-instagram-config': { pages: false, permissions: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'] },
-  'fake-instagram-view-config': { pages: false, permissions: ['instagram_basic', 'instagram_manage_insights'] },
-  'fake-instagram-replies-config': {
-    pages: false,
-    permissions: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights', 'instagram_manage_comments', 'instagram_manage_messages'],
-  },
-  'fake-instagram-replies-view-config': {
-    pages: false,
-    permissions: ['instagram_basic', 'instagram_manage_insights', 'instagram_manage_comments', 'instagram_manage_messages'],
-  },
+  'fake-instagram-view-config': { pages: false, permissions: [BASIC, INSIGHTS] },
+  'fake-instagram-publish-config': { pages: false, permissions: [BASIC, PUBLISH] },
+  'fake-instagram-config': { pages: false, permissions: [BASIC, PUBLISH, INSIGHTS] },
+  'fake-instagram-comments-config': { pages: false, permissions: [BASIC, ...COMMENTS] },
+  'fake-instagram-view-comments-config': { pages: false, permissions: [BASIC, INSIGHTS, ...COMMENTS] },
+  'fake-instagram-publish-comments-config': { pages: false, permissions: [BASIC, PUBLISH, ...COMMENTS] },
+  'fake-instagram-view-publish-comments-config': { pages: false, permissions: [BASIC, PUBLISH, INSIGHTS, ...COMMENTS] },
   'fake-pages-config': { pages: true, permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'] },
-  'fake-pages-view-config': { pages: true, permissions: ['pages_show_list', 'pages_read_engagement', 'business_management'] },
 }
 const ALL_PERMISSIONS = [...new Set(Object.values(FAKE_META_CONFIGS).flatMap((c) => c.permissions))]
 

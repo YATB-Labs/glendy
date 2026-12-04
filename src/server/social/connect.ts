@@ -6,7 +6,7 @@ import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/
 import { requireBrand } from '#/server/brands'
 import { OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
-import { availableFeatures, neededScopes, requestedScopes } from './features'
+import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, requestedScopes } from './features'
 import { metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
 import { tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
 import { PlatformError, type Grant, type PlatformProfile, type SocialAccountId } from './types'
@@ -17,8 +17,8 @@ type CodeFlowClient = {
   authorizeUrl: (state: string, redirectUri: string, features: readonly ConnectFeature[]) => URL
   /** The tokens, and the scopes they carry within `requested`. */
   exchangeCode: (code: string, redirectUri: string, requested: readonly string[]) => Promise<Grant>
-  /** The accounts this grant covers. TikTok is always one; a Meta login can share several. */
-  accounts: (accessToken: string) => Promise<PlatformProfile[]>
+  /** The accounts this grant covers, read within its scopes. TikTok is always one; a Meta login can share several. */
+  accounts: (accessToken: string, scopes: readonly string[]) => Promise<PlatformProfile[]>
 }
 
 export const CODE_FLOW = {
@@ -30,7 +30,7 @@ export const CODE_FLOW = {
       const grant = await tiktokExchangeCode(code, redirectUri)
       return { ...grant, scopes: grant.scopes.filter((s) => requested.includes(s)) }
     },
-    accounts: async (token) => [await tiktokProfile(token)],
+    accounts: async (token, scopes) => [await tiktokProfile(token, scopes)],
   },
   instagram: {
     configured: metaConfigured,
@@ -52,12 +52,9 @@ export type CodeFlowPlatform = keyof typeof CODE_FLOW
 /** The platforms whose app credentials are set. A platform without them has no connect card. */
 export const connectablePlatforms = () => CODE_FLOW_PLATFORMS.filter((p) => CODE_FLOW[p].configured())
 
-/** Each connectable platform with the features a connect to it can offer, for the picker. */
-export const connectOptions = () => connectablePlatforms().map((platform) => ({ platform, features: availableFeatures(platform) }))
-
-/** A selection as the platform can serve it now: view always first, then the other picks it offers, in order. */
-const usable = (platform: CodeFlowPlatform, picked: readonly ConnectFeature[]) =>
-  availableFeatures(platform).filter((f) => f === 'view' || picked.includes(f))
+/** Each connectable platform with the selections a connect to it can ask for now, for the picker. */
+export const connectOptions = () =>
+  connectablePlatforms().map((platform) => ({ platform, combos: availableCombos(platform), initial: defaultCombo(platform) }))
 
 /** The callback URL registered with each platform. Every client sends the user back to the same one. */
 export const redirectUri = (platform: CodeFlowPlatform) =>
@@ -69,14 +66,15 @@ export const startConnectInput = z.object({
   platform: z.enum(CODE_FLOW_PLATFORMS),
   brandId: z.string().min(1),
   returnTo: z.enum(OAUTH_RETURN_TOS).default('onboarding'),
-  /** What glendy may do with the account. `view` is always added. Without it, every feature but `replies`. */
-  features: z.array(z.enum(CONNECT_FEATURES)).max(CONNECT_FEATURES.length).optional(),
+  /** What glendy may do with the account: any non-empty selection the platform offers now (availableCombos). Without
+   *  it, viewing and posting (defaultCombo). */
+  features: z.array(z.enum(CONNECT_FEATURES)).min(1).max(CONNECT_FEATURES.length).optional(),
 })
 
-/** Opens a connect attempt for the features picked. The client sends the user to `authorizeUrl`; the platform
- *  returns them to the callback with the attempt's `state`, which `completeConnect` takes. A feature the platform
- *  can't offer now (posting with TIKTOK_PUBLISH_ENABLED off, replies with COMMENT_AUTO_REPLY_ENABLED off) is
- *  `not_found`, as if it didn't exist. */
+/** Opens a connect attempt that asks for exactly the features picked, never more. The client sends the user to
+ *  `authorizeUrl`; the platform returns them to the callback with the attempt's `state`, which `completeConnect` takes.
+ *  A selection the platform can't ask for now (an Instagram one without its configuration, posting with
+ *  TIKTOK_PUBLISH_ENABLED off, replies with COMMENT_AUTO_REPLY_ENABLED off) is `not_found`, as if it didn't exist. */
 export async function startConnect(
   actor: Actor,
   input: z.input<typeof startConnectInput>,
@@ -84,9 +82,8 @@ export async function startConnect(
   const { features: picked, ...attempt } = startConnectInput.parse(input)
   const client: CodeFlowClient = CODE_FLOW[attempt.platform]
   if (!client.configured()) return { ok: false, error: 'not_found' }
-  const available = availableFeatures(attempt.platform)
-  if (picked?.some((f) => !available.includes(f))) return { ok: false, error: 'not_found' }
-  const features = usable(attempt.platform, picked ?? available.filter((f) => f !== 'replies'))
+  const features = picked ? [...new Set(picked)] : defaultCombo(attempt.platform)
+  if (!features || !comboAvailable(attempt.platform, features)) return { ok: false, error: 'not_found' }
   if (!(await requireBrand(actor.userId, attempt.brandId))) return { ok: false, error: 'not_found' }
   const { success } = await env.AUTH_LIMITER.limit({ key: `${actor.userId}:connect:${attempt.platform}` })
   if (!success) return { ok: false, error: 'rate_limited' }
@@ -141,16 +138,18 @@ export async function completeConnect(
   if (input.error) return fail(input.error === 'access_denied' ? 'denied' : 'unknown')
   if (!input.code) return fail('unknown')
 
-  // Checked again: a feature turned off since the start (COMMENT_AUTO_REPLY_ENABLED) is dropped, and its scopes with it.
-  // A state with no features was started before they were recorded (every new one has view), when every connect
-  // asked for everything but replies.
-  const features = usable(platform, row.features.length ? row.features : availableFeatures(platform).filter((f) => f !== 'replies'))
+  // Checked again: a feature turned off since the start (COMMENT_AUTO_REPLY_ENABLED) is dropped, and its scopes with it,
+  // so the grant only ever narrows. A state with no features was started before they were recorded, when every connect
+  // asked for viewing and posting.
+  const offered = availableFeatures(platform)
+  const features = (row.features.length ? row.features : (['view', 'publish'] as const)).filter((f) => offered.includes(f))
+  if (features.length === 0) return fail('unknown')
   try {
     const grant = await client.exchangeCode(input.code, redirectUri(platform), requestedScopes(platform, features))
-    // People can untick permissions on the consent screen. Viewing is required; the other features show what's
-    // missing on the account instead.
-    if (!neededScopes(platform, ['view']).every((scope) => grant.scopes.includes(scope))) return fail('missing_scope')
-    const profiles = await client.accounts(grant.tokens.accessToken)
+    // People can untick permissions on the consent screen. What identifies the account is required; a picked feature
+    // that wasn't granted shows on the account instead.
+    if (!BASE_SCOPES[platform].every((scope) => grant.scopes.includes(scope))) return fail('missing_scope')
+    const profiles = await client.accounts(grant.tokens.accessToken, grant.scopes)
     if (profiles.length === 0) return fail('no_accounts')
     const accounts: ConnectedAccount[] = []
     for (const profile of profiles) {

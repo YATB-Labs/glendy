@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { savePostPage, saveProfile } = await import('./store')
+const { savePostPage, saveProfile, syncTarget } = await import('./store')
 
 const account = 'a1' as SocialAccountId
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
@@ -53,6 +53,23 @@ beforeEach(() => {
   harness.current.sqlite.exec(
     `INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a1', 'tiktok', 'union-dana')`,
   )
+})
+
+describe('syncTarget', () => {
+  it("holds each active connection's grant on its own", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'One'), ('b2', 'u1', 'Two'), ('b3', 'u1', 'Three');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+        ('c1', 'b1', 'a1', 'tiktok', 'active', 'user.info.basic video.publish', 'u1', 0),
+        ('c2', 'b2', 'a1', 'tiktok', 'active', 'user.info.basic video.list', 'u1', 0),
+        ('c3', 'b3', 'a1', 'tiktok', 'needs_reauth', 'user.info.stats', 'u1', 0);
+    `)
+    expect((await syncTarget(account)).grants).toEqual([
+      ['user.info.basic', 'video.publish'],
+      ['user.info.basic', 'video.list'],
+    ])
+  })
 })
 
 describe('savePostPage', () => {

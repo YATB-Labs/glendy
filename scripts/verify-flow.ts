@@ -295,8 +295,11 @@ async function main() {
 
     const tiktok = page.getByRole('region', { name: 'TikTok' })
     const backOnConnect = (url: URL) => url.origin === BASE && url.pathname === '/onboarding/connect'
-    /** Opens the card's picker, sets what glendy may do, and continues to the platform. */
+    /** Opens the card's picker, sets what glendy may do, and continues to the platform. A platform with one selection
+     *  (Pages) has a plain link instead. */
     async function startPicked(region: ReturnType<Page['getByRole']>, add: string, platform: string, set: Record<string, boolean> = {}) {
+      const link = region.getByRole('link', { name: add, exact: true })
+      if (await link.count()) return link.click()
       await region.getByText(add, { exact: true }).click()
       for (const [label, on] of Object.entries(set)) await region.getByRole('checkbox', { name: new RegExp(`^${label}`) }).setChecked(on)
       await region.getByRole('button', { name: `Continue to ${platform}` }).click()
@@ -309,12 +312,18 @@ async function main() {
     }
     await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
     expectEqual(
-      'the TikTok picker offers viewing (always on) and posting, and no comment replies',
+      'the TikTok picker offers viewing and posting, both on, and no comment replies',
       await tiktok.getByRole('checkbox').evaluateAll((boxes) =>
-        boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.textContent}:${(b as HTMLInputElement).checked}${(b as HTMLInputElement).disabled ? ' (locked)' : ''}`).join(', '),
+        boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.textContent}:${(b as HTMLInputElement).checked}`).join(', '),
       ),
-      'View posts:true (locked), Publish posts:true',
+      'View posts:true, Publish posts:true',
     )
+    await tiktok.getByRole('checkbox', { name: /^View posts/ }).uncheck()
+    await tiktok.getByRole('checkbox', { name: /^Publish posts/ }).uncheck()
+    await tiktok.getByText('Pick at least one.').waitFor()
+    expectEqual('an empty selection turns Continue off', await tiktok.getByRole('button', { name: 'Continue to TikTok' }).isDisabled(), true)
+    await tiktok.getByRole('checkbox', { name: /^View posts/ }).check()
+    await tiktok.getByRole('checkbox', { name: /^Publish posts/ }).check()
     await shots(page, 'onboarding-connect-picker')
     await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
     let tiktokScope = ''
@@ -326,11 +335,16 @@ async function main() {
     await tiktok.getByText('No problem. You can connect TikTok anytime.').waitFor()
     ok('cancelling on TikTok shows the neutral message')
     await connectTiktok(async (fake) => {
-      await fake.getByLabel('video.list').uncheck()
+      tiktokScope = new URL(fake.url()).searchParams.get('scope') ?? ''
+      await fake.getByRole('button', { name: 'Cancel' }).click()
+    }, { 'View posts': false })
+    expectEqual('posting only asks TikTok for posting and the basic profile, nothing to read videos', tiktokScope, 'user.info.basic,video.publish,video.upload')
+    await connectTiktok(async (fake) => {
+      await fake.getByLabel('user.info.basic').uncheck()
       await fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
     })
-    await tiktok.getByText(/glendy needs to see your public videos/i).waitFor()
-    ok('unticking a required permission is refused with the missing-scope message')
+    await tiktok.getByText(/glendy needs your basic TikTok profile to know which account this is/i).waitFor()
+    ok('unticking the basic profile, which says which account it is, is refused with the missing-scope message')
     const connectedAt = Date.now()
     await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
     await tiktok.getByText('@dana.kim is connected.').waitFor()
@@ -464,10 +478,25 @@ async function main() {
       await fake.getByRole('button', { name: 'Cancel' }).click()
     }, { 'Manage comments': true })
     expectEqual(
-      'picking Manage comments asks for the separate replies configuration with the comment and message permissions',
+      'picking all three asks for their own configuration, the only kind that holds the comment and message permissions',
       shown,
-      'fake-instagram-replies-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
+      'fake-instagram-view-publish-comments-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
     )
+    await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
+    await instagram.getByRole('checkbox', { name: /^View posts/ }).uncheck()
+    await instagram.getByRole('checkbox', { name: /^Publish posts/ }).uncheck()
+    await instagram.getByRole('checkbox', { name: /^Manage comments/ }).check()
+    await instagram.getByText("Instagram can't give glendy that mix yet. Add or drop one.").waitFor()
+    await shots(page, 'onboarding-connect-picker-unavailable')
+    expectEqual(
+      'a selection without its own Meta configuration (comments only, unset in .dev.vars) turns Continue off instead of asking for more',
+      await instagram.getByRole('button', { name: 'Continue to Instagram' }).isDisabled(),
+      true,
+    )
+    await instagram.getByRole('checkbox', { name: /^Manage comments/ }).uncheck()
+    await instagram.getByRole('checkbox', { name: /^View posts/ }).check()
+    await instagram.getByRole('checkbox', { name: /^Publish posts/ }).check()
+    await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
     await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
     await instagram.getByText(/No Instagram account was shared/).waitFor()
     ok('a login that shares no Instagram account says so')
@@ -1296,6 +1325,27 @@ async function main() {
       'reconnecting brings the same connection back to active with a new token',
       JSON.stringify(connection('dana.studio')),
       JSON.stringify([{ handle: 'dana.studio', name: 'Dana Studio', status: 'active', tokens: 1 }]),
+    )
+    const kim = row(page, '@dana.kim')
+    await kim.getByText('Change access', { exact: true }).click()
+    await kim.getByRole('checkbox', { name: /^Publish posts/ }).uncheck()
+    let changedScope = ''
+    await kim.getByRole('button', { name: 'Continue to TikTok' }).click()
+    await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
+    changedScope = new URL(page.url()).searchParams.get('scope') ?? ''
+    await page.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
+    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+    expectEqual('Change access asks TikTok for only the new selection', changedScope, 'user.info.basic,user.info.profile,user.info.stats,video.list')
+    expectEqual(
+      "dropping posting replaces the grant: none of the old one's posting scopes are kept",
+      JSON.stringify(
+        d1Rows(
+          `select c.scopes, (select group_concat(feature) from social_connection_feature f where f.connection_id = c.id) as features
+           from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
+           join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = 'dana.kim' and c.status = 'active'`,
+        ),
+      ),
+      JSON.stringify([{ scopes: 'user.info.basic user.info.profile user.info.stats video.list', features: 'view' }]),
     )
 
     await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect' }).click()

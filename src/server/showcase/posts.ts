@@ -7,6 +7,7 @@ import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
 import { PLATFORMS, post, socialAccount, socialConnection } from '#/server/db/schema'
+import { viewGranted } from '#/server/social/features'
 
 // A connection that is still the creator's: a lapsed token keeps its posts up, a disconnect or revoke takes them down.
 const CONNECTED = ['active', 'needs_reauth'] as const
@@ -27,7 +28,8 @@ export function showcaseOnly(account: { platform: (typeof PLATFORMS)[number]; ha
   const connected = db
     .select({ id: socialConnection.socialAccountId })
     .from(socialConnection)
-    .where(inArray(socialConnection.status, CONNECTED))
+    // Only through a connection granted "View posts", like everything else that shows an account's posts.
+    .where(and(inArray(socialConnection.status, CONNECTED), viewGranted()))
   return and(
     eq(socialAccount.platform, account.platform),
     eq(socialAccount.handle, account.handle),

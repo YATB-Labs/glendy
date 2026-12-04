@@ -11,6 +11,7 @@ import {
   socialConnectionFeature,
   type OAUTH_RETURN_TOS,
 } from '#/server/db/schema'
+import { hasFeature } from './features'
 import { tokenUpsert } from './tokens'
 import type { ConnectionId, Grant, Platform, PlatformProfile, SocialAccountId } from './types'
 
@@ -48,19 +49,24 @@ export async function consumeOAuthState(state: string) {
 }
 
 /** The hub columns a profile fills, minus the platform account id, which never changes. */
-export const profileColumns = (p: PlatformProfile) => ({
-  appUserId: p.appUserId,
-  handle: p.handle,
-  displayName: p.displayName,
-  avatarUrl: p.avatarUrl,
-  bio: p.bio,
-  profileUrl: p.profileUrl,
-  isVerified: p.isVerified,
-  followerCount: p.followerCount,
-  followingCount: p.followingCount,
-  likesCount: p.likesCount,
-  postCount: p.postCount,
-})
+/** `complete`: the profile was read with "View posts", so a null means the platform has none. A read limited to who
+ *  the account is leaves the rest out, so it doesn't erase what a fuller grant stored on the shared hub. */
+export function profileColumns(p: PlatformProfile, complete = true) {
+  const columns = {
+    appUserId: p.appUserId,
+    handle: p.handle,
+    displayName: p.displayName,
+    avatarUrl: p.avatarUrl,
+    bio: p.bio,
+    profileUrl: p.profileUrl,
+    isVerified: p.isVerified,
+    followerCount: p.followerCount,
+    followingCount: p.followingCount,
+    likesCount: p.likesCount,
+    postCount: p.postCount,
+  }
+  return complete ? columns : (Object.fromEntries(Object.entries(columns).filter(([, v]) => v !== null)) as Partial<typeof columns>)
+}
 
 /**
  * Saves a successful connect: the hub account (created or refreshed), the brand's connection to it, its sealed
@@ -100,6 +106,7 @@ export async function finishConnect(input: {
   const connectionId = (live?.id ?? crypto.randomUUID()) as ConnectionId
   const scopes = [...new Set(grant.scopes)].join(' ')
   const accountFields = profileColumns(profile)
+  const complete = hasFeature(platform, 'view', grant.scopes)
 
   const { statement: saveTokens } = await tokenUpsert(connectionId, grant.tokens, now)
   await db.batch([
@@ -108,7 +115,7 @@ export async function finishConnect(input: {
       .values({ id: accountId, platform, platformAccountId: profile.platformAccountId, ...accountFields })
       .onConflictDoUpdate({
         target: [socialAccount.platform, socialAccount.platformAccountId],
-        set: { ...accountFields, updatedAt: now },
+        set: { ...profileColumns(profile, complete), updatedAt: now },
       }),
     live
       ? db

@@ -129,12 +129,16 @@ function AccountRow({
       </label>
       {reconnect && (
         <a
-          href={`/api/auth/${target.platform}?${new URLSearchParams([
-            ['brand', brandId],
-            ['return', 'app'],
-            ['connection', target.connectionId],
-            ...target.reconnectFeatures.map((f) => ['feature', f]),
-          ])}`}
+          href={
+            target.reconnectFeatures
+              ? `/api/auth/${target.platform}?${new URLSearchParams([
+                  ['brand', brandId],
+                  ['return', 'app'],
+                  ['connection', target.connectionId],
+                  ...target.reconnectFeatures.map((f) => ['feature', f]),
+                ])}`
+              : '/posts'
+          }
           className="mr-4 shrink-0 text-sm font-medium text-brand-700 hover:underline"
         >
           Reconnect

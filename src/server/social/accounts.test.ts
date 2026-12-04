@@ -31,6 +31,10 @@ Object.assign(env, {
   TIKTOK_AUTH_ORIGIN: 'https://tiktok.test',
   BETTER_AUTH_URL: 'https://glendy.test',
   AUTH_LIMITER: { limit: async () => ({ success: true }) },
+  TIKTOK_PUBLISH_ENABLED: 'true',
+  META_INSTAGRAM_CONFIG_ID: 'cfg-view-publish',
+  META_INSTAGRAM_VIEW_CONFIG_ID: 'cfg-view',
+  META_PAGES_CONFIG_ID: 'cfg-pages',
 })
 
 const dana = { userId: 'u1' }

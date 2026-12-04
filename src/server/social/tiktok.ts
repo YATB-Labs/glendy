@@ -107,20 +107,12 @@ export async function tiktokRevoke(accessToken: string): Promise<void> {
   if (error.success) throw new PlatformError('bad_response', { code: error.data.error, logId: error.data.log_id })
 }
 
-const PROFILE_FIELDS = [
-  'open_id',
-  'union_id',
-  'username',
-  'display_name',
-  'avatar_url',
-  'bio_description',
-  'profile_deep_link',
-  'is_verified',
-  'follower_count',
-  'following_count',
-  'likes_count',
-  'video_count',
-].join(',')
+/** The user info fields each scope unlocks. TikTok refuses a request for a field the token's scopes don't cover. */
+const PROFILE_FIELDS = {
+  'user.info.basic': ['open_id', 'union_id', 'display_name', 'avatar_url'],
+  'user.info.profile': ['username', 'bio_description', 'profile_deep_link', 'is_verified'],
+  'user.info.stats': ['follower_count', 'following_count', 'likes_count', 'video_count'],
+} as const
 const userInfo = z.object({
   data: z.object({
     user: z.object({
@@ -204,8 +196,10 @@ async function apiRequest<T>(accessToken: string, path: string, schema: z.ZodTyp
   throw new PlatformError(kind, error.success ? { code: error.data.error.code, logId: error.data.error.log_id } : {})
 }
 
-export async function tiktokProfile(accessToken: string): Promise<PlatformProfile> {
-  const { user: u } = (await apiRequest(accessToken, `/v2/user/info/?fields=${PROFILE_FIELDS}`, userInfo)).data
+/** The account's profile, with the fields `scopes` cover: a connect for posting only reads just who it is. */
+export async function tiktokProfile(accessToken: string, scopes: readonly string[]): Promise<PlatformProfile> {
+  const fields = Object.entries(PROFILE_FIELDS).flatMap(([scope, names]) => (scope === 'user.info.basic' || scopes.includes(scope) ? names : []))
+  const { user: u } = (await apiRequest(accessToken, `/v2/user/info/?fields=${fields.join(',')}`, userInfo)).data
   return {
     platformAccountId: u.union_id,
     appUserId: u.open_id,

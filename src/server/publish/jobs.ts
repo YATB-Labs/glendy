@@ -9,7 +9,7 @@ import { brand, media, publishJob, socialAccount, socialConnection } from '#/ser
 import type { ConnectFeature } from '#/lib/connect'
 import { connectionFeatures } from '#/server/social/accounts'
 import type { Actor } from '#/server/social/connect'
-import { availableFeatures } from '#/server/social/features'
+import { comboAvailable } from '#/server/social/features'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
 import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
@@ -28,9 +28,9 @@ export type PublishTarget = {
   /** Why the account can't be posted to, or null when it can. */
   blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
   connectionId: ConnectionId
-  /** What Reconnect asks for: the connection's own features plus posting, as far as the platform offers them now, so
-   *  reconnecting to post never drops comment replies. */
-  reconnectFeatures: ConnectFeature[]
+  /** What Reconnect asks for: the connection's own features plus posting, so reconnecting to post never drops comment
+   *  replies. Null when glendy can't ask for exactly that selection now; the person picks under Accounts on /posts. */
+  reconnectFeatures: ConnectFeature[] | null
 }
 
 export const listPublishTargetsInput = z.object({ brandId: z.string().min(1) })
@@ -67,14 +67,14 @@ export async function listPublishTargets(
           : publisher.scopeRequested?.() === false
             ? 'unsupported'
             : 'missing_scope'
-    const wanted = [...(featuresOf.get(row.connectionId) ?? ['view']), 'publish']
+    const wanted = [...new Set([...(featuresOf.get(row.connectionId) ?? []), 'publish' as const])]
     return {
       ...row,
       connectionId: row.connectionId as ConnectionId,
       accountId: row.accountId as SocialAccountId,
       kinds: publisher.kinds,
       blocked,
-      reconnectFeatures: availableFeatures(row.platform).filter((f) => wanted.includes(f)),
+      reconnectFeatures: comboAvailable(row.platform, wanted) ? wanted : null,
     }
   })
   return { ok: true, targets }
