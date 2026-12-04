@@ -109,6 +109,107 @@ async function dropFiles(page: Page, files: Fixture[]) {
   }, payload)
 }
 
+/** Calls an export of the styles server functions from the page, as a headless client would: the client build of
+ *  that module calls the Worker over RPC. */
+const serverFn = <T>(page: Page, name: string, data: unknown) =>
+  page.evaluate(async ([fn, input]) => {
+    const path = '/src/server/styles/functions.ts'
+    const fns = (await import(/* @vite-ignore */ path)) as Record<string, (arg: { data: unknown }) => Promise<unknown>>
+    return fns[fn]({ data: input })
+  }, [name, data] as const) as Promise<T>
+
+const STARTERS = ['Split-Screen Podcast', 'Editorial Photo Guide', 'Editorial Spotlight', 'Scrapbook Editorial', 'Clean White Breakdown']
+const startersIn = (brandId: string) =>
+  d1Rows(`select title, starter_slug as slug, (select count(*) from carousel_style_image i where i.style_id = carousel_style.id) as slides from carousel_style where brand_id = ${sql(brandId)} order by updated_at desc`) as { title: string; slug: string | null; slides: number }[]
+const cardTitles = (page: Page) => page.locator('main > ul > li a > span.font-medium').allInnerTexts()
+const shelf = (page: Page) => page.getByRole('region', { name: 'Starter styles' })
+const imagesLoaded = (scope: ReturnType<Page['locator']>, n: number) =>
+  until(`${n} images load`, () => scope.locator('img').evaluateAll((imgs, want) => (imgs.length === want && imgs.every((i) => i instanceof HTMLImageElement && i.complete && i.naturalWidth > 0)) || null, n))
+
+/** A new brand starts with Glendy's five starter styles; deleting one offers it back, and adding it restores it. */
+async function starters(page: Page, brandId: string) {
+  console.log('\nStarter styles')
+  await page.goto(`${BASE}/styles`)
+  await hydrated(page, 'main')
+  expectEqual('D1 seeded the five starters, each with its slug and slides', JSON.stringify(startersIn(brandId)), JSON.stringify([
+    { title: 'Split-Screen Podcast', slug: 'split-dialogue', slides: 7 },
+    { title: 'Editorial Photo Guide', slug: 'editorial-guide', slides: 9 },
+    { title: 'Editorial Spotlight', slug: 'editorial-spotlight', slides: 10 },
+    { title: 'Scrapbook Editorial', slug: 'scrapbook-editorial', slides: 9 },
+    { title: 'Clean White Breakdown', slug: 'clean-breakdown', slides: 8 },
+  ]))
+  expectEqual('the library shows them in catalog order', (await cardTitles(page)).join(' | '), STARTERS.join(' | '))
+  await imagesLoaded(page.locator('main > ul'), 15)
+  ok('every card fans three starter slides')
+  expectEqual('an untouched starter says it came from glendy', await page.getByText('7 slides · glendy starter').count(), 1)
+  expectEqual('nothing is offered while the brand has every starter', await shelf(page).count(), 0)
+  expectEqual('R2 holds the shared copy of every starter slide the draft model reads (npm run starters:r2)', r2Keys('starter-styles/').length, 43)
+  await shot(page, 'desktop-starters')
+
+  await page.getByRole('link', { name: /Editorial Spotlight/ }).click()
+  await hydrated(page, '#style-title')
+  const styleId = new URL(page.url()).pathname.split('/').at(-1)!
+  await imagesLoaded(page.locator('ul:has(li[data-tile])'), 10)
+  const [first] = imagesOf(styleId)
+  const redirect = await page.request.get(`${BASE}/api/styles/${styleId}/images/${first.id}`, { maxRedirects: 0 })
+  expectEqual('a starter slide redirects to its static file', `${redirect.status()} ${redirect.headers().location}`, `302 ${BASE}/starter-styles/editorial-spotlight/slide-01.jpg`)
+  await shot(page, 'desktop-starter-editor')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  const dialog = page.getByRole('alertdialog')
+  await dialog.getByText('Delete “Editorial Spotlight”?').waitFor()
+  expectEqual('the confirmation says a starter can be added back', await dialog.getByText('you can add it back anytime from Starter styles', { exact: false }).count(), 1)
+  await shot(page, 'desktop-starter-delete')
+  await dialog.getByRole('button', { name: 'Delete style' }).click()
+  await page.waitForURL(`${BASE}/styles`)
+  await shelf(page).waitFor()
+  expectEqual('the shelf offers just the deleted starter', await shelf(page).getByRole('button', { name: /^Add .* to your styles$/ }).allInnerTexts().then((t) => t.length), 1)
+  await shelf(page).getByRole('button', { name: 'Add Editorial Spotlight to your styles' }).waitFor()
+  expectEqual('no Add all for a single starter', await shelf(page).getByRole('button', { name: /Add all/ }).count(), 0)
+  await imagesLoaded(shelf(page), 3)
+  expectEqual('D1 dropped the style and its slides', `${startersIn(brandId).length} ${imagesOf(styleId).length}`, '4 0')
+  await shot(page, 'desktop-starter-offered')
+
+  await shelf(page).getByRole('button', { name: 'Add Editorial Spotlight to your styles' }).click()
+  await shelf(page).waitFor({ state: 'detached' })
+  const back = page.getByRole('link', { name: /Editorial Spotlight/ })
+  await back.getByText('Just added · make it yours').waitFor()
+  expectEqual('it comes back first in the library', (await cardTitles(page))[0], 'Editorial Spotlight')
+  expectEqual('D1 restored it with its slug and all 10 slides', JSON.stringify(startersIn(brandId)[0]), JSON.stringify({ title: 'Editorial Spotlight', slug: 'editorial-spotlight', slides: 10 }))
+  await imagesLoaded(back, 3)
+  await shot(page, 'desktop-starter-restored')
+  console.log('\nDelete from the card menu')
+  await page.getByRole('button', { name: 'More for Scrapbook Editorial' }).click()
+  await page.getByRole('menu', { name: 'Scrapbook Editorial' }).getByRole('menuitem', { name: 'Edit style' }).waitFor()
+  await shot(page, 'desktop-card-menu')
+  await page.getByRole('menuitem', { name: 'Delete style…' }).click()
+  const confirm = page.getByRole('alertdialog', { name: 'Delete “Scrapbook Editorial”?' })
+  await confirm.getByText('you can add it back anytime from Starter styles', { exact: false }).waitFor()
+  expectEqual('the confirmation takes focus on Keep it', await page.evaluate(() => document.activeElement?.textContent), 'Keep it')
+  await shot(page, 'desktop-card-menu-confirm')
+  await page.keyboard.press('Escape')
+  expectEqual('Escape closes it and keeps the style', `${await confirm.count()} ${startersIn(brandId).length}`, '0 5')
+  await page.getByRole('button', { name: 'More for Scrapbook Editorial' }).click()
+  await page.getByRole('menuitem', { name: 'Delete style…' }).click()
+  await confirm.getByRole('button', { name: 'Delete style' }).click()
+  await shelf(page).getByRole('button', { name: 'Add Scrapbook Editorial to your styles' }).waitFor()
+  expectEqual('the card is gone without leaving the library, and the shelf offers it back', `${(await cardTitles(page)).includes('Scrapbook Editorial')} ${page.url()}`, `false ${BASE}/styles`)
+  expectEqual('D1 dropped it', startersIn(brandId).some((r) => r.slug === 'scrapbook-editorial'), false)
+  await shot(page, 'desktop-card-menu-deleted')
+  await shelf(page).getByRole('button', { name: 'Add Scrapbook Editorial to your styles' }).click()
+  await shelf(page).waitFor({ state: 'detached' })
+
+  const twice = await serverFn<{ ok: boolean; styleIds: string[] }>(page, 'addStarters', { slugs: ['editorial-spotlight'] })
+  expectEqual('adding a starter the brand has is a no-op', `${twice.ok} ${twice.styleIds.length} ${startersIn(brandId).length}`, 'true 0 5')
+
+  for (const { id } of stylesIn(brandId)) await serverFn(page, 'removeStyle', { styleId: id })
+  await page.reload()
+  await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
+  expectEqual('an empty library offers all five starters', (await shelf(page).getByRole('button', { name: /to your styles$/ }).count()), 5)
+  await shelf(page).getByRole('button', { name: 'Add all 5' }).waitFor()
+  await imagesLoaded(shelf(page), 15)
+  await shot(page, 'desktop-starters-empty')
+}
+
 async function signUp(page: Page) {
   await page.goto(`${BASE}/signup`)
   await page.getByLabel('Email').fill(user.email)
@@ -153,6 +254,7 @@ async function desktop(browser: Browser, files: Awaited<ReturnType<typeof makeFi
   await recorded(browser, 'desktop', { viewport: { width: 1280, height: 860 } }, async (page, context) => {
     await signUp(page)
     const brandId = brandOf(user.email)
+    await starters(page, brandId)
 
     console.log('\nEmpty state')
     await page.goto(`${BASE}/styles`)
@@ -388,6 +490,14 @@ async function phone(browser: Browser, files: Awaited<ReturnType<typeof makeFixt
     await page.waitForURL(`${BASE}/styles`)
     await page.getByRole('heading', { name: 'What’s your style?' }).waitFor()
     expectEqual('D1 and R2 are empty again', `${stylesIn(brandId).length} ${r2Keys(`brands/${brandId}/styles/`).length}`, '0 0')
+    await shot(page, 'phone-starters-offered')
+    await shelf(page).getByRole('button', { name: 'Add all 5' }).tap()
+    await shelf(page).waitFor({ state: 'detached' })
+    expectEqual('Add all brings back every starter, in catalog order', (await cardTitles(page)).join(' | '), STARTERS.join(' | '))
+    expectEqual('Add all outlines none of them', await page.getByText('Just added · make it yours').count(), 0)
+    expectEqual('D1 holds the five starters again', startersIn(brandId).map((r) => r.slug).join(' '), 'split-dialogue editorial-guide editorial-spotlight scrapbook-editorial clean-breakdown')
+    expectEqual('no sideways scroll with the starters', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await shot(page, 'phone-starters-restored')
   })
 }
 
@@ -404,13 +514,7 @@ async function inspiration(browser: Browser, storageState: Awaited<ReturnType<Br
     console.log('\nInspiration carousels (server functions, fake Apify)')
     await page.goto(`${BASE}/styles`)
     await hydrated(page, 'main')
-    // The client build of the server functions module: each export calls the Worker over RPC.
-    const call = <T = { ok: boolean; error?: string; created?: boolean; carousel: Carousel }>(name: string, data: unknown) =>
-      page.evaluate(async ([fn, input]) => {
-        const path = '/src/server/styles/functions.ts'
-        const fns = (await import(/* @vite-ignore */ path)) as Record<string, (arg: { data: unknown }) => Promise<unknown>>
-        return fns[fn]({ data: input })
-      }, [name, data] as const) as Promise<T>
+    const call = <T = { ok: boolean; error?: string; created?: boolean; carousel: Carousel }>(name: string, data: unknown) => serverFn<T>(page, name, data)
     const styleId = crypto.randomUUID()
     const otherId = crypto.randomUUID()
     await call('startStyle', { id: styleId, title: 'Listicle' })

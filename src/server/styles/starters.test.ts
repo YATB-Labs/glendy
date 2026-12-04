@@ -1,0 +1,120 @@
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return harness.current.db
+  },
+}))
+const r2 = { deleted: [] as string[] }
+Object.assign(env, { MEDIA: { delete: async (key: string) => void r2.deleted.push(key), list: async () => ({ objects: [], truncated: false }) } })
+
+const { STARTER_STYLES, addStarterStyles, isStarterAssetKey, starterAssetPath } = await import('./starters')
+const { deleteStyle, getStyle, listStyles, removeStyleImage, restoreStarters, styleSnapshot } = await import('./styles')
+const { saveBrand } = await import('#/server/brands')
+
+const dana = { userId: 'u1' }
+const titles = STARTER_STYLES.map((s) => s.title)
+
+async function library() {
+  const result = await listStyles(dana, {})
+  if (!result.ok) throw new Error(result.error)
+  return result
+}
+
+describe('starter styles', () => {
+  beforeEach(() => {
+    r2.deleted = []
+    harness.current = migratedDrizzle()
+    harness.current.sqlite.exec(`
+      INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1);
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana Studio');
+    `)
+  })
+
+  it('gives a new brand every starter, in catalog order, with nothing left to offer', async () => {
+    await addStarterStyles('b1', 'u1')
+    const { styles, starters } = await library()
+    expect(styles.map((s) => s.title)).toEqual(titles)
+    expect(styles.map((s) => s.imageCount)).toEqual(STARTER_STYLES.map((s) => s.slides.length))
+    expect(starters).toEqual([])
+
+    // The draft model reads the one shared R2 copy of each slide; the library shows the static file.
+    const snap = await styleSnapshot('b1', styles[0].id)
+    expect(snap?.references.map((r) => r.key)).toEqual(STARTER_STYLES[0].slides.map((slide) => slide.path.slice(1)))
+    const [row] = harness.current.sqlite.prepare(`select r2_key as key from carousel_style_image where style_id = '${styles[0].id}' and ordinal = 0`).all() as { key: string }[]
+    expect(isStarterAssetKey(row.key) && starterAssetPath(row.key)).toBe('/starter-styles/split-dialogue/slide-01.jpg')
+    const style = await getStyle(dana, { styleId: styles[0].id })
+    expect(style.ok && style.style.starter).toBe(true)
+  })
+
+  it('gives a brand made in onboarding the starters once, and not again on a rename', async () => {
+    harness.current.sqlite.exec(`INSERT INTO user (id, name, email, email_verified) VALUES ('u3', 'Kim', 'kim@example.com', 1);`)
+    expect(await saveBrand({ userId: 'u3' }, { name: 'Kim Studio' })).toEqual({ ok: true })
+    expect(await saveBrand({ userId: 'u3' }, { name: 'Kim Studio' })).toEqual({ ok: true })
+    expect(await saveBrand({ userId: 'u3' }, { name: 'Kim Makes' })).toEqual({ ok: true })
+    const titles = harness.current.sqlite.prepare("select s.title from carousel_style s join brand b on b.id = s.brand_id where b.owner_user_id = 'u3' order by s.updated_at desc").all()
+    expect(titles.map((r) => (r as { title: string }).title)).toEqual(STARTER_STYLES.map((s) => s.title))
+  })
+
+  it('offers a deleted starter back, restores only the one asked for, and is idempotent', async () => {
+    await addStarterStyles('b1', 'u1')
+    const { styles } = await library()
+    const spotlight = styles.find((s) => s.title === 'Editorial Spotlight')!
+    const guide = styles.find((s) => s.title === 'Editorial Photo Guide')!
+    await deleteStyle(dana, { styleId: spotlight.id })
+    await deleteStyle(dana, { styleId: guide.id })
+    expect(r2.deleted).toEqual([])
+
+    const offered = (await library()).starters
+    expect(offered.map((s) => s.slug)).toEqual(['editorial-guide', 'editorial-spotlight'])
+    expect(offered[1]).toEqual({
+      slug: 'editorial-spotlight',
+      title: 'Editorial Spotlight',
+      slideCount: 10,
+      covers: ['/starter-styles/editorial-spotlight/slide-01.jpg', '/starter-styles/editorial-spotlight/slide-02.jpg', '/starter-styles/editorial-spotlight/slide-03.jpg'],
+    })
+
+    const restored = await restoreStarters(dana, { slugs: ['editorial-spotlight'] })
+    expect(restored.ok && restored.styleIds).toHaveLength(1)
+    expect(await restoreStarters(dana, { slugs: ['editorial-spotlight'] })).toEqual({ ok: true, styleIds: [] })
+    expect((await library()).starters.map((s) => s.slug)).toEqual(['editorial-guide'])
+
+    expect((await restoreStarters(dana, {})).ok).toBe(true)
+    const after = await library()
+    expect(after.starters).toEqual([])
+    expect(after.styles.map((s) => s.title).sort()).toEqual([...titles].sort())
+  })
+
+  it('offers every starter to a brand that predates them, and refuses past the style limit', async () => {
+    expect((await library()).starters).toHaveLength(STARTER_STYLES.length)
+    harness.current.sqlite.exec(
+      Array.from({ length: 47 }, (_, i) => `INSERT INTO carousel_style (id, brand_id, created_by_user_id, title) VALUES ('s${i}', 'b1', 'u1', 'Mine ${i}');`).join('\n'),
+    )
+    expect(await restoreStarters(dana, {})).toEqual({ ok: false, error: 'too_many_styles' })
+    expect((await restoreStarters(dana, { slugs: ['clean-breakdown'] })).ok).toBe(true)
+  })
+
+  it("refuses another user's brand", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO user (id, name, email, email_verified) VALUES ('u2', 'Eve', 'eve@example.com', 1);
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b2', 'u2', 'Eve Studio');
+    `)
+    expect(await restoreStarters(dana, { brandId: 'b2' })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('removes a starter slide without touching R2, and seeds two brands without r2_key conflicts', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO user (id, name, email, email_verified) VALUES ('u2', 'Eve', 'eve@example.com', 1);
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b2', 'u2', 'Eve Studio');
+    `)
+    await addStarterStyles('b1', 'u1')
+    await addStarterStyles('b2', 'u2')
+    const [first] = (await library()).styles
+    expect(await removeStyleImage(dana, { styleId: first.id, imageId: first.fan[0].id })).toEqual({ ok: true })
+    expect((await library()).styles[0].imageCount).toBe(STARTER_STYLES[0].slides.length - 1)
+    expect(r2.deleted).toEqual([])
+  })
+})

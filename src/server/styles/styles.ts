@@ -7,6 +7,7 @@ import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { brand, carouselStyle, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
 import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
+import { addStarterStyles, isStarterAssetKey, STARTER_SLUGS, starterObjectKey, starterOffers, type StarterOffer } from './starters'
 
 type Actor = { userId: string }
 type Fail<E extends StyleError> = { ok: false; error: E }
@@ -39,6 +40,8 @@ export type StyleView = {
   id: string
   title: string
   instructions: string
+  /** Added from one of Glendy's starters, so deleting it can be undone from the library. */
+  starter: boolean
   images: StyleImageView[]
   inspirationCarousels: InspirationCarouselView[]
   isEmpty: boolean
@@ -48,18 +51,19 @@ export type StyleView = {
 
 async function styleView(styleId: string): Promise<StyleView | null> {
   const row = await db
-    .select({ id: carouselStyle.id, title: carouselStyle.title, instructions: carouselStyle.instructions, createdAt: carouselStyle.createdAt, updatedAt: carouselStyle.updatedAt })
+    .select({ id: carouselStyle.id, title: carouselStyle.title, instructions: carouselStyle.instructions, starterSlug: carouselStyle.starterSlug, createdAt: carouselStyle.createdAt, updatedAt: carouselStyle.updatedAt })
     .from(carouselStyle)
     .where(eq(carouselStyle.id, styleId))
     .get()
   if (!row) return null
+  const { starterSlug, ...fields } = row
   const images = await db
     .select({ id: carouselStyleImage.id, width: carouselStyleImage.width, height: carouselStyleImage.height, ordinal: carouselStyleImage.ordinal })
     .from(carouselStyleImage)
     .where(eq(carouselStyleImage.styleId, styleId))
     .orderBy(asc(carouselStyleImage.ordinal))
   const carousels = await inspirationCarousels(styleId)
-  return { ...row, images, inspirationCarousels: carousels, isEmpty: images.length === 0 && carousels.length === 0 && row.instructions === '' }
+  return { ...fields, starter: starterSlug !== null, images, inspirationCarousels: carousels, isEmpty: images.length === 0 && carousels.length === 0 && row.instructions === '' }
 }
 
 export const listStylesInput = z.object({
@@ -78,6 +82,9 @@ export type StyleListItem = {
   /** Up to three tiles for the card: uploaded images and the first slide of each ready inspiration carousel, alternating. */
   fan: StyleFanTile[]
   isEmpty: boolean
+  /** Added from one of Glendy's starters. */
+  starter: boolean
+  createdAt: Date
   updatedAt: Date
 }
 
@@ -87,11 +94,12 @@ const interleave = <T>(a: T[], b: T[]) => Array.from({ length: Math.max(a.length
 export async function listStyles(
   actor: Actor,
   input: z.input<typeof listStylesInput>,
-): Promise<{ ok: true; brandId: string; styles: StyleListItem[] } | Fail<'not_found'>> {
+): Promise<{ ok: true; brandId: string; styles: StyleListItem[]; starters: StarterOffer[] } | Fail<'not_found'>> {
   const { brandId } = listStylesInput.parse(input)
   const owned = await ownedBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
-  return { ok: true, brandId: owned.id, styles: await brandStyles(owned.id) }
+  const [styles, starters] = await Promise.all([brandStyles(owned.id), starterOffers(owned.id)])
+  return { ok: true, brandId: owned.id, styles, starters }
 }
 
 /** A brand's styles, newest first, for a caller that already knows the brand is the actor's. */
@@ -101,6 +109,8 @@ export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
       id: carouselStyle.id,
       title: carouselStyle.title,
       instructions: sql<string>`substr(${carouselStyle.instructions}, 1, ${CARD_INSTRUCTIONS_CHARS})`,
+      starterSlug: carouselStyle.starterSlug,
+      createdAt: carouselStyle.createdAt,
       updatedAt: carouselStyle.updatedAt,
       // Spelled out: drizzle writes no table alias in a subquery, and i.id would shadow carousel_style.id.
       imageCount: sql<number>`(select count(*) from ${carouselStyleImage} i where i.style_id = carousel_style.id)`,
@@ -117,14 +127,35 @@ export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
     .from(carouselStyle)
     .where(eq(carouselStyle.brandId, brandId))
     .orderBy(desc(carouselStyle.updatedAt), desc(carouselStyle.id))
-  return rows.map(({ fan, slides, ...row }) => ({
+  return rows.map(({ fan, slides, starterSlug, ...row }) => ({
     ...row,
+    starter: starterSlug !== null,
     fan: interleave<StyleFanTile>(
       ids.parse(JSON.parse(fan)).map((id) => ({ kind: 'image' as const, id })),
       ids.parse(JSON.parse(slides)).map((id) => ({ kind: 'slide' as const, id })),
     ).slice(0, 3),
     isEmpty: row.imageCount === 0 && row.carouselCount === 0 && row.instructions === '',
   }))
+}
+
+export const restoreStartersInput = z.object({
+  /** Defaults to the actor's first brand. */
+  brandId: z.string().min(1).optional(),
+  /** Which starters to add back. Omitted adds every one the brand is missing. */
+  slugs: z.array(z.enum(STARTER_SLUGS as [string, ...string[]])).optional(),
+})
+
+/** Adds Glendy's starter styles back to the actor's brand. Idempotent: a starter the brand already has is skipped. */
+export async function restoreStarters(
+  actor: Actor,
+  input: z.infer<typeof restoreStartersInput>,
+): Promise<{ ok: true; styleIds: string[] } | Fail<'not_found' | 'too_many_styles'>> {
+  const owned = await ownedBrand(actor.userId, input.brandId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const wanted = (await starterOffers(owned.id)).filter((s) => !input.slugs || input.slugs.includes(s.slug))
+  const [{ n }] = await db.select({ n: count() }).from(carouselStyle).where(eq(carouselStyle.brandId, owned.id))
+  if (n + wanted.length > MAX_STYLES) return { ok: false, error: 'too_many_styles' }
+  return { ok: true, styleIds: await addStarterStyles(owned.id, actor.userId, input.slugs) }
 }
 
 export const getStyleInput = z.object({ styleId: z.string().min(1) })
@@ -300,7 +331,7 @@ export async function removeStyleImage(actor: Actor, input: z.infer<typeof remov
       .where(eq(carouselStyleImage.styleId, owned.id)),
     touch(owned.id),
   ])
-  await env.MEDIA.delete(row.key)
+  if (!isStarterAssetKey(row.key)) await env.MEDIA.delete(row.key)
   return { ok: true }
 }
 
@@ -342,7 +373,7 @@ export async function styleImageKey(actor: Actor, input: z.infer<typeof styleIma
 // shortcut: 20 references, the most one upload can add; get_style skips what the request can't carry.
 const MAX_REFERENCES = MAX_IMAGES
 
-/** A style as the draft model reads it: its words, and the R2 keys of its reference images in the order it sees them. */
+/** A style as the draft model reads it: its words, and the R2 keys of its reference images in the order it sees them. A starter's slides are its shared copies. */
 export type StyleSnapshot = { id: string; title: string; instructions: string; references: { key: string; contentType: string }[] }
 
 /**
@@ -366,5 +397,6 @@ export async function styleSnapshot(brandId: string, styleId: string): Promise<S
   const rows = slideIds.length ? await db.select({ id: postAsset.id, key: postAsset.r2Key, contentType: postAsset.contentType }).from(postAsset).where(inArray(postAsset.id, slideIds)) : []
   const byId = new Map(rows.map((r) => [r.id, { key: r.key, contentType: r.contentType }]))
   const slides = slideIds.flatMap((id) => byId.get(id) ?? [])
-  return { ...style, references: [...images, ...slides].slice(0, MAX_REFERENCES) }
+  const uploaded = images.map((i) => (isStarterAssetKey(i.key) ? { ...i, key: starterObjectKey(i.key) } : i))
+  return { ...style, references: [...uploaded, ...slides].slice(0, MAX_REFERENCES) }
 }

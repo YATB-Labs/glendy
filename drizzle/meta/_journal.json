@@ -155,6 +155,13 @@
       "when": 1796266619646,
       "tag": "0021_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796349387696,
+      "tag": "0022_starter_styles",
+      "breakpoints": true
     }
   ]
 }

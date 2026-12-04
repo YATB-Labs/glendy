@@ -99,7 +99,7 @@ async function signUpAndConnect(browser: Browser) {
   // The page comes back from TikTok server-rendered; a click before hydration does nothing.
   await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Continue' }).click()
-  await page.waitForURL(`${BASE}/analytics`)
+  await page.waitForURL(`${BASE}/posts`)
   const state = await context.storageState()
   await context.close()
   return state

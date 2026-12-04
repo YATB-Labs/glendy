@@ -1,5 +1,5 @@
-// The accounts strip on /analytics and the sheet it opens: every connected account with its state, and
-// connect, reconnect and disconnect (docs/design/connected-accounts.md).
+// The connected-accounts header button and management sheet on /posts: every connected account with its state,
+// and connect, reconnect and disconnect (docs/design/connected-accounts.md).
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
@@ -30,54 +30,85 @@ function ago(date: Date) {
   return relative.format(Math.round(minutes / (24 * 60)), 'day')
 }
 
-export function AccountsStrip({ list, result }: { list: AccountList; result: ConnectReturn }) {
+export function AccountsHeaderButton({ list, onClick }: { list: AccountList; onClick: () => void }) {
+  const attention = list.accounts.filter((a) => a.health !== 'ok').length
+  const hasAccounts = list.accounts.length > 0
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white text-sm font-medium text-zinc-900 shadow-soft transition-colors hover:border-zinc-300 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${
+        hasAccounts ? 'px-3 py-1.5' : 'px-4'
+      }`}
+    >
+      {hasAccounts && (
+        <span className="flex -space-x-1.5" aria-hidden="true">
+          {list.accounts.slice(0, 4).map((a) =>
+            a.avatarUrl ? (
+              <img
+                key={a.connectionId}
+                src={a.avatarUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="size-6 rounded-full bg-zinc-100 object-cover ring-2 ring-white"
+              />
+            ) : (
+              <span key={a.connectionId} className="size-6 rounded-full bg-brand-100 ring-2 ring-white" />
+            ),
+          )}
+        </span>
+      )}
+      <span>Accounts</span>
+      {attention > 0 ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+          <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+          {attention}
+        </span>
+      ) : (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" className="size-3.5 text-zinc-400" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </button>
+  )
+}
+
+export function AccountsSheet({
+  open,
+  onOpenChange,
+  list,
+  result,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  list: AccountList
+  result: ConnectReturn
+}) {
   const navigate = useNavigate()
-  // The OAuth callback lands here with ?platform=…; show its result where the user started.
-  const [open, setOpen] = useState(result.platform !== undefined)
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
-  const attention = list.accounts.filter((a) => a.health !== 'ok').length
 
   useEffect(() => {
     const d = dialog.current
     if (open && !d?.open) d?.showModal()
+    if (!open && d?.open) d.close()
   }, [open])
 
   function closed() {
-    setOpen(false)
-    if (result.platform) void navigate({ to: '/analytics', search: {}, replace: true })
+    onOpenChange(false)
+    if (result.platform) void navigate({ to: '/posts', search: {}, replace: true })
   }
 
   return (
-    <>
-      <div className="mt-5 flex max-w-xl items-center gap-3 rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-3 shadow-soft">
-        <div className="flex -space-x-2" aria-hidden="true">
-          {list.accounts.slice(0, 5).map((a) =>
-            a.avatarUrl ? (
-              <img key={a.connectionId} src={a.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-7 rounded-full border-2 border-white bg-zinc-100" />
-            ) : (
-              <span key={a.connectionId} className="size-7 rounded-full border-2 border-white bg-brand-100" />
-            ),
-          )}
-        </div>
-        <p className="min-w-0 flex-1 text-sm">
-          {list.accounts.length === 1 ? '1 account' : `${list.accounts.length} accounts`}
-          {attention > 0 && <span className="font-medium text-amber-800"> · {attention} need{attention === 1 ? 's' : ''} you</span>}
-        </p>
-        <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setOpen(true)}>
-          Manage accounts
-        </Button>
-      </div>
-      <dialog
-        ref={dialog}
-        aria-labelledby="accounts-title"
-        onClose={closed}
-        {...backdropClose}
-        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-white p-0 shadow-xl backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-3xl"
-      >
-        {open && <Sheet list={list} result={result} onClose={() => dialog.current?.close()} />}
-      </dialog>
-    </>
+    <dialog
+      ref={dialog}
+      aria-labelledby="accounts-title"
+      onClose={closed}
+      {...backdropClose}
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-white p-0 shadow-xl backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-3xl"
+    >
+      {open && <Sheet list={list} result={result} onClose={() => dialog.current?.close()} />}
+    </dialog>
   )
 }
 
@@ -206,7 +237,7 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
       {step === 'confirm' && (
         <div className="space-y-3 rounded-xl border border-zinc-200 p-3">
           <p className="text-sm text-zinc-700">
-            Disconnect {name}? {siteConfig.name} stops syncing it and its posts leave your analytics. They're tucked away if you ever reconnect.
+            Disconnect {name}? {siteConfig.name} stops syncing it and its posts leave your Posts page. They're tucked away if you ever reconnect.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setStep('idle')} disabled={pending}>

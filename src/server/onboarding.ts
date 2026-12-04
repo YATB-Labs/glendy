@@ -7,6 +7,7 @@ import { requireVerifiedUser } from './session'
 import { listLiveConnections } from './social/connections'
 import { connectablePlatforms } from './social/connect'
 import type { Platform } from './social/types'
+import { saveBrand, saveBrandInput } from './brands'
 
 function firstBrand(userId: string) {
   return db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt)).limit(1).get()
@@ -52,32 +53,9 @@ export const saveAboutYou = createServerFn({ method: 'POST' })
     return { ok: true as const }
   })
 
-function isUniqueViolation(error: unknown) {
-  return /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
-}
-
-/** Creates the user's brand on first save, and renames it after that. Onboarding never makes a second one. */
 export const saveBrandName = createServerFn({ method: 'POST' })
-  .validator(z.object({ name: z.string().trim().min(1).max(80) }))
-  .handler(async ({ data }) => {
-    const user = await requireVerifiedUser()
-    const existing = await firstBrand(user.id)
-    try {
-      if (existing) {
-        await db.update(brand).set({ name: data.name, updatedAt: new Date() }).where(eq(brand.id, existing.id))
-      } else {
-        // A double submit of the same name hits the unique index and is a no-op.
-        await db
-          .insert(brand)
-          .values({ id: crypto.randomUUID(), ownerUserId: user.id, name: data.name })
-          .onConflictDoNothing()
-      }
-    } catch (error) {
-      if (isUniqueViolation(error)) return { ok: false as const, error: 'name_taken' as const }
-      throw error
-    }
-    return { ok: true as const }
-  })
+  .validator(saveBrandInput)
+  .handler(async ({ data }) => saveBrand({ userId: (await requireVerifiedUser()).id }, data))
 
 /** Platforms whose app credentials are set. A platform without them has no connect card. */
 function enabledPlatforms(): Platform[] {

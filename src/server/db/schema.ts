@@ -834,10 +834,13 @@ export const carouselStyle = sqliteTable(
       .references(() => user.id),
     title: text('title').notNull(),
     instructions: text('instructions').notNull().default(''),
+    /** The starter (`STARTER_STYLES` slug) this style was added from, so a brand can add back the ones it deleted. */
+    starterSlug: text('starter_slug'),
     ...timestamps,
   },
   (t) => [
     index('carousel_style_brand_idx').on(t.brandId, t.updatedAt),
+    uniqueIndex('carousel_style_brand_starter_unique').on(t.brandId, t.starterSlug),
     check('carousel_style_title_length', sql`length(trim(${t.title})) BETWEEN 1 AND 60`),
     check('carousel_style_instructions_length', sql`length(${t.instructions}) <= 4000`),
   ],

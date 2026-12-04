@@ -13,6 +13,8 @@ import {
   removeStyleImageInput,
   reorderStyleImages,
   reorderStyleImagesInput,
+  restoreStarters,
+  restoreStartersInput,
   updateStyle,
   updateStyleInput,
 } from './styles'
@@ -65,3 +67,7 @@ export const removeCarousel = createServerFn({ method: 'POST' })
 export const retryCarousel = createServerFn({ method: 'POST' })
   .validator(inspirationCarouselInput)
   .handler(async ({ data }) => retryInspirationCarousel(await actor(), data))
+
+export const addStarters = createServerFn({ method: 'POST' })
+  .validator(restoreStartersInput)
+  .handler(async ({ data }) => restoreStarters(await actor(), data))

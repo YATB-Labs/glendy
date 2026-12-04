@@ -187,7 +187,7 @@ function SlideStrip({ styleId, slides }: { styleId: string; slides: InspirationC
   )
 }
 
-function Dots() {
+export function Dots() {
   return (
     <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-current">
       <circle cx="3" cy="8" r="1.5" />

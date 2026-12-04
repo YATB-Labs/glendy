@@ -16,7 +16,7 @@ import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
 type Actor = { userId: string }
 
-// The posts a brand sees: its accounts until it disconnects them, as on /analytics.
+// The posts a brand sees: its accounts until it disconnects them, as on /posts.
 const VISIBLE = ['active', 'needs_reauth', 'revoked'] as const
 
 const visibleTo = (brandId: string) =>

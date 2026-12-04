@@ -9,8 +9,8 @@ import { startReconnect } from './accounts'
 const RETURN_PATH: Record<ReturnTo, string> = {
   onboarding: '/onboarding/connect',
   // The posts and settings screens arrive in later phases.
-  app: '/analytics',
-  settings: '/analytics',
+  app: '/posts',
+  settings: '/posts',
 }
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } })

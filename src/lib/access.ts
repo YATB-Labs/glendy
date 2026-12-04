@@ -14,11 +14,11 @@ export type Area = 'guest-only' | 'onboarding' | 'app'
 // under `vite dev` for local work and verify:flow. To reopen production, set this to true.
 export const SIGN_IN_OPEN = import.meta.env.DEV
 
-export type Destination = '/login' | '/onboarding' | '/analytics'
+export type Destination = '/login' | '/onboarding' | '/posts'
 
 const HOME: Record<Exclude<ViewerStatus, 'anonymous'>, Destination> = {
   'needs-onboarding': '/onboarding',
-  ready: '/analytics',
+  ready: '/posts',
 }
 
 const ALLOWED: Record<Area, ReadonlySet<ViewerStatus>> = {
