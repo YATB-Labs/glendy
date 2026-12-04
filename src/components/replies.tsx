@@ -1,4 +1,5 @@
 // The auto replies page's pieces (docs/design/auto-replies.md).
+import { useSwitchFeature } from './access'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
@@ -7,7 +8,7 @@ import { siteConfig } from '#/lib/site'
 import type { ReplyActivity } from '#/server/replies/activity'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { retrySubscription } from '#/server/replies/functions'
-import { connectNotice, TONE, type ConnectReturn, type Notice } from './connect-card'
+import { connectNotice, missingSentence, TONE, type ConnectReturn, type Notice } from './connect-card'
 import { Button, buttonClass } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
@@ -38,14 +39,17 @@ export function repliesNotice(result: ConnectReturn, accounts: Account[]): Notic
   const account = accounts.find((a) => a.handle === handle.split(',')[0])
   if (!account) return connectNotice('instagram', result)
   const name = nameOf(account)
+  // Something else the person picked that Instagram left out this time (replies have their own sentence).
+  const left = missingSentence('instagram', result.missing, ['replies'])
+  const also = left ? ` ${left}` : ''
   switch (account.replies) {
     case 'on':
-      return { tone: 'good', text: `Replies are on for ${name}. ${siteConfig.name} is ready when the comments roll in.` }
+      return { tone: left ? 'warn' : 'good', text: `Replies are on for ${name}. ${siteConfig.name} is ready when the comments roll in.${also}` }
     case 'pending':
-      return { tone: 'neutral', text: `${name} is connected, but Instagram hasn't confirmed comment notifications yet. Try again below.` }
+      return { tone: left ? 'warn' : 'neutral', text: `${name} is connected, but Instagram hasn't confirmed comment notifications yet. Try again below.${also}` }
     case 'off':
       return account.askedForReplies
-        ? { tone: 'bad', text: `Instagram didn't allow both comments and messages for ${name}, so replies stay off. Allow replies again and leave both on.` }
+        ? { tone: 'bad', text: `Instagram didn't allow both comments and messages for ${name}, so replies stay off. Allow replies again and leave both on.${also}` }
         : connectNotice('instagram', result)
     case 'reconnect':
       return { tone: 'bad', text: `Instagram took ${name}'s access back. Reconnect it to turn replies on.` }
@@ -97,10 +101,15 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
               ? `Instagram still didn't confirm comment notifications for ${name}. Try again in a minute.`
               : `Instagram hasn't confirmed comment notifications for ${name} yet.`)}
           {account.replies === 'off' &&
-            (account.allowFeatures
+            (account.access?.allow === 'local'
+              ? `Replies are switched off for ${name}.`
+              : account.allowFeatures
               ? `${siteConfig.name} needs permission to answer comments on ${name}.`
-              : `Instagram can't give ${siteConfig.name} comment replies with ${name}'s current access yet. Pick another mix on Posts, under Accounts, Change access.`)}
+              : `Instagram can't give ${siteConfig.name} comment replies with ${name}'s current access yet. Change its switches on Posts, under Accounts.`)}
           {account.replies === 'reconnect' && `Instagram access ended. Reconnect ${name} and its replies pick up where they left off.`}
+          {(account.replies === 'off' || account.replies === 'reconnect') &&
+            account.rules.length > 0 &&
+            ` Its ${account.rules.length === 1 ? 'rule waits' : `${account.rules.length} rules wait`} until replies are on.`}
         </p>
       </div>
       {account.replies === 'pending' && (
@@ -108,10 +117,15 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
           {pending ? 'Trying…' : 'Try again'}
         </Button>
       )}
-      {account.replies === 'off' && account.allowFeatures && (
-        <a href={startUrl(brandId, account, account.allowFeatures)} className={buttonClass('primary', 'sm')}>
-          Allow replies
-        </a>
+      {account.replies === 'off' && account.access?.allow === 'local' ? (
+        <TurnOnReplies account={account} brandId={brandId} />
+      ) : (
+        account.replies === 'off' &&
+        account.allowFeatures && (
+          <a href={startUrl(brandId, account, account.allowFeatures)} className={buttonClass('primary', 'sm')}>
+            Allow replies
+          </a>
+        )
       )}
       {account.replies === 'reconnect' &&
         (account.reconnectable ? (
@@ -125,6 +139,23 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
           </Link>
         ))}
     </div>
+  )
+}
+
+/** Replies Instagram still allows, switched off in glendy: on again without asking Meta. */
+function TurnOnReplies({ account, brandId }: { account: Account; brandId: string }) {
+  const { set, pending, error } = useSwitchFeature(brandId, account.connectionId, 'replies')
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <Button size="sm" className="w-auto!" onClick={() => set('replies', true)} disabled={pending !== null}>
+        Turn on replies
+      </Button>
+      {error && (
+        <span role="alert" className="text-xs text-amber-800">
+          {error}
+        </span>
+      )}
+    </span>
   )
 }
 

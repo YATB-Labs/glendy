@@ -125,3 +125,37 @@ export function AccessList({ platform, brandId, connectionId, access }: { platfo
     </div>
   )
 }
+
+/** The one way out of a locked screen: turns `access.feature` on, here when the grant covers it, else at the platform.
+ *  Nothing when glendy can't ask for it now; the caller's copy then points to the Accounts sheet. */
+export function AllowButton({
+  platform,
+  brandId,
+  connectionId,
+  returnTo,
+  access,
+  label = `Allow ${FEATURE_COPY[access.feature].label}`,
+}: {
+  platform: Platform
+  brandId: string
+  connectionId: string
+  returnTo: ReturnTo
+  access: Access
+  label?: string
+}) {
+  const { set, pending, error } = useSwitchFeature(brandId, connectionId, returnTo)
+  if (!access.allow) return null
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <button type="button" disabled={pending !== null} onClick={() => set(access.feature, true)} className={buttonClass('primary')}>
+        {access.allow === 'local' ? `Turn on ${FEATURE_COPY[access.feature].label}` : label}
+      </button>
+      {access.allow === 'platform' && <p className="text-xs text-zinc-500">Opens {LABEL[platform]}. Keep everything it lists switched on.</p>}
+      {error && (
+        <p role="alert" className="text-sm text-amber-800">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

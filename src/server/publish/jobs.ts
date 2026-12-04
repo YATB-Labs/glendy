@@ -8,7 +8,7 @@ import { db } from '#/server/db/client'
 import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
-import { comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
+import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
@@ -32,6 +32,9 @@ export type PublishTarget = {
   /** What Reconnect asks for: the connection's own features plus posting, so reconnecting to post never drops comment
    *  replies. Null when glendy can't ask for exactly that selection now; the person picks under Accounts on /posts. */
   reconnectFeatures: ConnectFeature[] | null
+  /** Posting's switch on the account (accessOf), while the picker is on (COMMENT_AUTO_REPLY_ENABLED) and the connection
+   *  is active; else null, and Reconnect uses reconnectFeatures. */
+  access: ReturnType<typeof accessOf>[number] | null
 }
 
 export const listPublishTargetsInput = z.object({ brandId: z.string().min(1) })
@@ -78,6 +81,10 @@ export async function listPublishTargets(
       kinds: publisher.kinds,
       blocked,
       reconnectFeatures: wanted.includes('publish') && comboAvailable(row.platform, wanted) ? wanted : null,
+      access:
+        commentAutoReplyEnabled() && status === 'active'
+          ? (accessOf(row.platform, own, scopes.split(' ')).find((a) => a.feature === 'publish') ?? null)
+          : null,
     }
   })
   return { ok: true, targets }

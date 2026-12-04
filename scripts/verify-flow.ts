@@ -553,7 +553,10 @@ async function main() {
       await fake.getByLabel('instagram_content_publish').uncheck()
       await fake.getByRole('button', { name: 'Continue' }).click()
     })
-    await instagram.getByText('@dana.makes is already connected to this brand.').waitFor()
+    await instagram
+      .getByText(`Instagram didn't give ${siteConfig.name} Publish posts, so it's off. Try again and keep everything it lists switched on.`)
+      .waitFor()
+    ok('a reconnect that leaves out a picked feature says so on return')
     expectEqual(
       'a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features',
       JSON.stringify(connectionGrant('dana.makes').map(({ pending, ...rest }) => rest)),
@@ -676,7 +679,9 @@ async function main() {
     expectEqual('the video bytes are in the local R2 bucket under the brand', r2Object(`brands/${videoRow.brandId}/media/${videoRow.id}`).equals(video), true)
     console.log('\nPublishing to TikTok (fake TikTok server)')
     expectEqual('a TikTok account connected without video.publish is listed but blocked', await page.getByRole('radio', { name: /@dana\.cooks/ }).isDisabled(), true)
-    await page.getByText('Reconnect and allow posting').first().waitFor()
+    await page.getByRole('button', { name: 'Allow posting' }).first().waitFor()
+    ok('an account whose grant lacks posting offers Allow posting on /publish')
+    await shot(page, 'access-publish-allow')
     expectEqual(
       'an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts',
       await page.getByRole('radio', { name: /@dana\.makes/ }).isDisabled(),
@@ -1348,9 +1353,21 @@ async function main() {
       JSON.stringify(['/posts', JSON.stringify([{ keepsPublishScope: 1, features: 'view' }])]),
     )
     expectEqual('the last feature on stays on: its switch is disabled', await kim.getByRole('switch', { name: 'View posts' }).isDisabled(), true)
+    await shots(page, 'access-switches')
     await kim.getByRole('switch', { name: 'Publish posts' }).click()
     await kim.getByRole('switch', { name: 'Publish posts', checked: true }).waitFor()
     expectEqual('switching posting on again while TikTok still grants it is instant too', kimGrant(), JSON.stringify([{ keepsPublishScope: 1, features: 'publish,view' }]))
+    await kim.getByRole('switch', { name: 'View posts' }).click()
+    await kim.getByRole('switch', { name: 'View posts', checked: false }).waitFor()
+    await page.keyboard.press('Escape')
+    const kimPosts = page.getByRole('region', { name: 'TikTok @dana.kim' })
+    await kimPosts.getByText(`${siteConfig.name} can't see these posts yet`).waitFor()
+    ok('with View posts switched off, Posts locks the account and says what to allow')
+    await shot(page, 'access-posts-locked')
+    await kimPosts.getByRole('button', { name: 'Turn on View posts' }).click()
+    await kimPosts.getByRole('listitem').first().waitFor()
+    ok('Turn on View posts brings the posts back without leaving the page')
+    await openSheet(page)
     await row(page, '@dana.studio').getByRole('switch', { name: 'Manage comments' }).click()
     await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
     expectEqual(

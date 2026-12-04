@@ -29,3 +29,4 @@ Then, under "Managing connected accounts on /analytics", it opens the sheet and 
 
 - `src/server/analytics/overview.ts` imports `cloudflare:workers` and `db`. Client routes import only server functions from `functions.ts` and types from `overview.ts`; a value import of `overview.ts` breaks the client build.
 - In `npm run dev`, Tailwind may not pick up classes in a new or heavily changed route until the dev server restarts. `npm run build` is unaffected.
+- Locked screens (flag on): Posts shows "glendy can't see these posts yet" with Allow or Turn on View posts for an account without it; /publish dims an account without posting with Allow posting (back to /publish), and locks the composer when no account can post; a return that left a picked feature out says "<Platform> didn't give glendy <feature>, so it's off."

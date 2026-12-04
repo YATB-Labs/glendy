@@ -49,6 +49,9 @@ never holds them.
   an account already connected. Allow replies is a targeted reconnect that asks for exactly the connection's features
   plus `replies` (`allowReplies` in `src/server/replies/access.ts`); the callback returns to `/replies`. When that
   selection has no configuration, the account offers no Allow replies and points to the Accounts sheet's switches instead.
+  Replies Meta still allows but the person switched off in glendy show **Turn on replies**, which turns them on without
+  a trip to Meta (`setFeature`, then the subscription confirmation). An account whose replies are off says its rules
+  wait until then.
 - Both permissions must be in Meta's actual grant. A partial grant connects the account as usual and leaves replies off.
 - With both, glendy calls `POST /{ig-id}/subscribed_apps` with `subscribed_fields=comments,messages,messaging_postbacks`
   (always all three), with the connection's own token. `social_connection.replies_subscription_pending` is set before the

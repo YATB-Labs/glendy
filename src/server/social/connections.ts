@@ -12,7 +12,7 @@ import {
   type OAUTH_RETURN_TOS,
 } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
-import { FEATURE_SCOPES, hasFeature } from './features'
+import { FEATURE_SCOPES, connectionFeatures, hasFeature } from './features'
 import { tokenUpsert } from './tokens'
 import type { ConnectionId, Grant, Platform, PlatformProfile, SocialAccountId } from './types'
 
@@ -84,7 +84,7 @@ export async function finishConnect(input: {
   profile: PlatformProfile
   grant: Grant
   features: readonly ConnectFeature[]
-}): Promise<{ outcome: 'connected' | 'already_connected'; accountId: SocialAccountId; connectionId: ConnectionId }> {
+}): Promise<{ outcome: 'connected' | 'already_connected'; accountId: SocialAccountId; connectionId: ConnectionId; turnedOn: ConnectFeature[] }> {
   const { userId, brandId, platform, profile, grant, features } = input
   const now = new Date()
   const existingAccount = await db
@@ -107,6 +107,10 @@ export async function finishConnect(input: {
         .get()
     : undefined
   const connectionId = (live?.id ?? crypto.randomUUID()) as ConnectionId
+  // The picked features this grant turns on that weren't on before, so the page the person returns to can say so.
+  const before = live?.status === 'active' ? ((await connectionFeatures([{ connectionId: live.id, platform, scopes: live.scopes }])).get(live.id) ?? []) : []
+  const wasOn = (f: ConnectFeature) => before.includes(f) && hasFeature(platform, f, live?.scopes.split(' ') ?? [])
+  const turnedOn = features.filter((f) => hasFeature(platform, f, grant.scopes) && !wasOn(f))
   // While the flag is on, the latest grant is the truth: the connection keeps one token, and a permission the person
   // unticked this time must show as off. With it off, the union, as before the picker. Comment replies are never
   // carried over either way: only Meta's latest grant can turn them on.
@@ -156,7 +160,7 @@ export async function finishConnect(input: {
     db.delete(socialConnectionFeature).where(eq(socialConnectionFeature.connectionId, connectionId)),
     db.insert(socialConnectionFeature).values(features.map((feature) => ({ connectionId, feature }))),
   ])
-  return { outcome: live?.status === 'active' ? 'already_connected' : 'connected', accountId, connectionId }
+  return { outcome: live?.status === 'active' ? 'already_connected' : 'connected', accountId, connectionId, turnedOn }
 }
 
 /** The platform rejected this connection's token. A database trigger deletes its tokens. */

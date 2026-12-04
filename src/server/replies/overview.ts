@@ -6,7 +6,7 @@ import { db } from '#/server/db/client'
 import { socialAccount, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { keptFeatures } from '#/server/social/accounts'
-import { comboAvailable, connectionFeatures, effectiveScopes } from '#/server/social/features'
+import { accessOf, comboAvailable, connectionFeatures, effectiveScopes } from '#/server/social/features'
 import type { ConnectionId } from '#/server/social/types'
 import { allowRepliesFeatures } from './access'
 import { commentAutoReplyEnabled } from './flag'
@@ -55,6 +55,8 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
         /** Whether the person asked for replies: a grant without them reads "off" either way. */
         askedForReplies: features.includes('replies'),
         allowFeatures: allowRepliesFeatures(features),
+        /** Replies' switch on the account (accessOf), for an active connection: `off` turns on without asking Meta. */
+        access: a.status === 'active' ? (accessOf('instagram', features, scopes.split(' ')).find((x) => x.feature === 'replies') ?? null) : null,
         reconnectable: comboAvailable('instagram', keptFeatures('instagram', features)),
         rules: rules.filter((r) => r.connectionId === a.connectionId),
       }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CONNECT_ERRORS, type ConnectError, type ConnectFeature } from '#/lib/connect'
+import { CONNECT_ERRORS, CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
 import { Button, buttonClass } from './ui'
@@ -137,7 +137,9 @@ export const MISSING_FEATURE: Record<Platform, string> = {
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]
 
 /** What the OAuth callback put in the URL when it sent the user back. */
-export type ConnectReturn = { platform?: Platform; connected?: string; error?: ConnectError; handle?: string }
+/** `missing` and `on`: the picked features the platform left out, and those a reconnect turned on, comma-separated,
+ *  kept as the strings they came as so the router keeps them in the URL. */
+export type ConnectReturn = { platform?: Platform; connected?: string; error?: ConnectError; handle?: string; missing?: string; on?: string }
 
 export function parseConnectReturn(search: Record<string, unknown>): ConnectReturn {
   const text = (key: string) => {
@@ -151,8 +153,24 @@ export function parseConnectReturn(search: Record<string, unknown>): ConnectRetu
     connected: text('connected'),
     error: CONNECT_ERRORS.find((e) => e === error),
     handle: text('handle'),
+    missing: text('missing'),
+    on: text('on'),
   }
 }
+
+/** "<Platform> didn't give glendy …, so it's off." for the picked features in `missing` (ConnectReturn), minus `except`;
+ *  null when there are none. */
+export function missingSentence(platform: Platform, missing: string | undefined, except: readonly ConnectFeature[] = []) {
+  const features = featureLabels(missing, except)
+  if (!features.length) return null
+  return `${LABEL[platform]} didn't give ${siteConfig.name} ${listed(features)}, so ${features.length > 1 ? "they're" : "it's"} off.`
+}
+
+const featureLabels = (list: string | undefined, except: readonly ConnectFeature[] = []) =>
+  (list?.split(',') ?? [])
+    .filter((f): f is ConnectFeature => (CONNECT_FEATURES as readonly string[]).includes(f) && !except.includes(f as ConnectFeature))
+    .map((f) => FEATURE_COPY[f].label)
+const listed = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0])
 
 /** The notice for what the OAuth callback reported, or null. */
 export function connectNotice(platform: Platform, result: ConnectReturn): Notice | null {
@@ -162,6 +180,16 @@ export function connectNotice(platform: Platform, result: ConnectReturn): Notice
     return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
   }
   const plural = (list: string) => (list.includes(',') ? 'are' : 'is')
+  // The platform left out something the person picked (the picker on): say so with the result.
+  const left = missingSentence(platform, result.missing)
+  if (left && result.connected !== undefined) return { tone: 'warn', text: `${name(result.connected)} ${plural(result.connected)} connected. ${left}` }
+  // A reconnect of an account the brand has: say what it turned on rather than "already connected".
+  const on = featureLabels(result.on)
+  if (on.length && result.error === 'already_connected') {
+    const who = result.handle ? ` for ${name(result.handle)}` : ''
+    return { tone: left ? 'warn' : 'good', text: `${listed(on)} ${on.length > 1 ? 'are' : 'is'} on${who}.${left ? ` ${left}` : ''}` }
+  }
+  if (left && result.error === 'already_connected') return { tone: 'warn', text: `${left} Try again and keep everything it lists switched on.` }
   if (result.connected !== undefined) {
     return { tone: 'good', text: `${name(result.connected)} ${plural(result.connected)} connected.` }
   }
@@ -194,6 +222,7 @@ export type Notice = { tone: keyof typeof TONE; text: string }
 export const TONE = {
   good: 'bg-emerald-50 text-emerald-800',
   neutral: 'bg-zinc-100 text-zinc-700',
+  warn: 'bg-amber-50 text-amber-800',
   bad: 'bg-red-50 text-red-700',
 }
 

@@ -121,7 +121,7 @@ export const platform = lookupTable('platform', PLATFORMS)
 export const CONNECTION_STATUSES = ['active', 'needs_reauth', 'revoked', 'disconnected'] as const
 export const connectionStatus = lookupTable('connection_status', CONNECTION_STATUSES)
 
-export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings', 'replies'] as const
+export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings', 'replies', 'publish'] as const
 export const oauthReturnTo = lookupTable('oauth_return_to', OAUTH_RETURN_TOS)
 
 // What a connect lets glendy do (src/lib/connect.ts). Each feature maps to scopes in src/server/social/features.ts.

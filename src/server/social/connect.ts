@@ -112,7 +112,7 @@ export const completeConnectInput = z.object({
 
 export type ConnectedAccount = { accountId: SocialAccountId; name: string; outcome: 'connected' | 'already_connected' }
 export type CompleteConnectResult =
-  | { ok: true; returnTo: ReturnTo; accounts: ConnectedAccount[] }
+  | { ok: true; returnTo: ReturnTo; accounts: ConnectedAccount[]; missing: ConnectFeature[]; on: ConnectFeature[] }
   | { ok: false; returnTo: ReturnTo; error: ConnectError }
 
 function errorFor(error: unknown): ConnectError {
@@ -163,14 +163,21 @@ export async function completeConnect(
     const profiles = await client.accounts(grant.tokens.accessToken, grant.scopes)
     if (profiles.length === 0) return fail('no_accounts')
     const accounts: ConnectedAccount[] = []
+    const turnedOn = new Set<ConnectFeature>()
     for (const profile of profiles) {
       const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features })
+      for (const f of saved.turnedOn) turnedOn.add(f)
       await startSync(saved.accountId)
       // A failure leaves the marker set and the account connected; /replies offers Try again.
       if (platform === 'instagram' && hasFeature('instagram', 'replies', grant.scopes)) await confirmRepliesSubscription(saved.connectionId).catch(() => false)
       accounts.push({ accountId: saved.accountId, outcome: saved.outcome, name: profile.handle ?? profile.displayName ?? '' })
     }
-    return { ok: true, returnTo: row.returnTo, accounts }
+    // A picked feature the person unticked on the consent screen, so the page they return to can say so. Only with the
+    // picker on: with it off, the return is as before.
+    const missing = commentAutoReplyEnabled() ? offered.filter((f) => features.includes(f) && !hasFeature(platform, f, grant.scopes)) : []
+    // And what it turned on, for a reconnect of an account the brand has (a first connect turns on all it got).
+    const on = commentAutoReplyEnabled() ? offered.filter((f) => turnedOn.has(f)) : []
+    return { ok: true, returnTo: row.returnTo, accounts, missing, on }
   } catch (caught) {
     // Structured fields only: detail.message is Meta's own words, never logged.
     const detail =

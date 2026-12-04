@@ -381,6 +381,34 @@ describe('the access switches', () => {
     expect(picks()).toHaveLength(1)
   })
 
+  it('says which picked feature the platform left out, and /publish offers to allow it, only with the picker on', async () => {
+    const unticked = IG_ALL.filter((p) => p !== 'instagram_content_publish')
+    expect(await connectInstagram(['view', 'publish'], unticked)).toMatchObject({ ok: true, missing: ['publish'] })
+    const targets = await listPublishTargets(dana, { brandId: 'b1' })
+    expect(targets.ok && targets.targets.map((t) => [t.blocked, t.access?.state, t.access?.allow])).toEqual([['missing_scope', 'declined', 'platform']])
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    expect(await connectInstagram(['view', 'publish'], unticked)).toMatchObject({ ok: true, missing: [], on: [] })
+    const off = await listPublishTargets(dana, { brandId: 'b1' })
+    expect(off.ok && off.targets[0].access).toBeNull()
+  })
+
+  it('brings Allow posting back to /publish, with posting granted this time', async () => {
+    await connectInstagram(['view', 'publish'], IG_ALL.filter((p) => p !== 'instagram_content_publish'))
+    const asked = await setFeature(dana, { brandId: 'b1', connectionId: connectionId(), feature: 'publish', on: true, returnTo: 'publish' })
+    if (!asked.ok || !asked.authorizeUrl) throw new Error('expected a trip to Meta')
+    const back = await completeConnect(dana, { platform: 'instagram', ...(await consent(asked.authorizeUrl, IG_ALL)) })
+    expect(back).toMatchObject({ ok: true, returnTo: 'publish', missing: [], on: ['publish'] })
+    // Nothing new the second time.
+    expect(await connectInstagram(['view', 'publish'])).toMatchObject({ ok: true, missing: [], on: [] })
+    // A connection from before the picker: its inferred picks were on already.
+    harness.current.sqlite.exec(`DELETE FROM social_connection_feature`)
+    expect(await connectInstagram(['view', 'publish'])).toMatchObject({ ok: true, on: [] })
+    // One that lost access had nothing on, and comes back connected.
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'needs_reauth'`)
+    expect(await connectInstagram(['view', 'publish'])).toMatchObject({ ok: true, accounts: [{ outcome: 'connected' }], on: ['view', 'publish'] })
+    expect(await access()).toMatchObject({ publish: 'on:null' })
+  })
+
   it('is off with the flag: no switches, and switching is not found', async () => {
     await connectInstagram(['view', 'publish'])
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })

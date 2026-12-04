@@ -12,6 +12,7 @@ const RETURN_PATH: Record<ReturnTo, string> = {
   app: '/posts',
   settings: '/posts',
   replies: '/replies',
+  publish: '/publish',
 }
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } })
@@ -59,9 +60,9 @@ export async function finishConnectRoute(platform: CodeFlowPlatform, request: Re
   const names = (outcome: 'connected' | 'already_connected') =>
     result.accounts.filter((a) => a.outcome === outcome).map((a) => a.name)
   const added = names('connected')
-  return back(
-    platform,
-    result.returnTo,
-    added.length ? { connected: added.join(',') } : { error: 'already_connected', handle: names('already_connected').join(',') },
-  )
+  return back(platform, result.returnTo, {
+    ...(added.length ? { connected: added.join(',') } : { error: 'already_connected', handle: names('already_connected').join(',') }),
+    ...(result.missing.length ? { missing: result.missing.join(',') } : {}),
+    ...(result.on.length && !added.length ? { on: result.on.join(',') } : {}),
+  })
 }
