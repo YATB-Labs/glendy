@@ -28,6 +28,8 @@ import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.i
 import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
 import { Route as AppRepliesIndexRouteImport } from './routes/_app/replies.index'
+import { Route as AppRepliesRuleIdRouteImport } from './routes/_app/replies.$ruleId'
+import { Route as AppRepliesNewRouteImport } from './routes/_app/replies.new'
 import { Route as AppStylesIndexRouteImport } from './routes/_app/styles.index'
 import { Route as AppStylesStyleIdRouteImport } from './routes/_app/styles.$styleId'
 import { Route as AppStylesNewRouteImport } from './routes/_app/styles.new'
@@ -145,6 +147,16 @@ const AppCarouselsNewRoute = AppCarouselsNewRouteImport.update({
 const AppRepliesIndexRoute = AppRepliesIndexRouteImport.update({
   id: '/replies/',
   path: '/replies/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRepliesRuleIdRoute = AppRepliesRuleIdRouteImport.update({
+  id: '/replies/$ruleId',
+  path: '/replies/$ruleId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRepliesNewRoute = AppRepliesNewRouteImport.update({
+  id: '/replies/new',
+  path: '/replies/new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppStylesIndexRoute = AppStylesIndexRouteImport.update({
@@ -295,6 +307,8 @@ export interface FileRoutesByFullPath {
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/replies/$ruleId': typeof AppRepliesRuleIdRoute
+  '/replies/new': typeof AppRepliesNewRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -337,6 +351,8 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/replies/$ruleId': typeof AppRepliesRuleIdRoute
+  '/replies/new': typeof AppRepliesNewRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -383,6 +399,8 @@ export interface FileRoutesById {
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/_app/carousels/new': typeof AppCarouselsNewRoute
+  '/_app/replies/$ruleId': typeof AppRepliesRuleIdRoute
+  '/_app/replies/new': typeof AppRepliesNewRoute
   '/_app/styles/$styleId': typeof AppStylesStyleIdRoute
   '/_app/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -428,6 +446,8 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/carousels/$conversionId'
     | '/carousels/new'
+    | '/replies/$ruleId'
+    | '/replies/new'
     | '/styles/$styleId'
     | '/styles/new'
     | '/api/auth/$'
@@ -470,6 +490,8 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/carousels/$conversionId'
     | '/carousels/new'
+    | '/replies/$ruleId'
+    | '/replies/new'
     | '/styles/$styleId'
     | '/styles/new'
     | '/api/auth/$'
@@ -515,6 +537,8 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/_app/carousels/$conversionId'
     | '/_app/carousels/new'
+    | '/_app/replies/$ruleId'
+    | '/_app/replies/new'
     | '/_app/styles/$styleId'
     | '/_app/styles/new'
     | '/api/auth/$'
@@ -703,6 +727,20 @@ declare module '@tanstack/react-router' {
       path: '/replies'
       fullPath: '/replies/'
       preLoaderRoute: typeof AppRepliesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/replies/$ruleId': {
+      id: '/_app/replies/$ruleId'
+      path: '/replies/$ruleId'
+      fullPath: '/replies/$ruleId'
+      preLoaderRoute: typeof AppRepliesRuleIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/replies/new': {
+      id: '/_app/replies/new'
+      path: '/replies/new'
+      fullPath: '/replies/new'
+      preLoaderRoute: typeof AppRepliesNewRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/styles/': {
@@ -899,6 +937,8 @@ interface AppRouteChildren {
   AppPublishRoute: typeof AppPublishRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
   AppCarouselsNewRoute: typeof AppCarouselsNewRoute
+  AppRepliesRuleIdRoute: typeof AppRepliesRuleIdRoute
+  AppRepliesNewRoute: typeof AppRepliesNewRoute
   AppStylesStyleIdRoute: typeof AppStylesStyleIdRoute
   AppStylesNewRoute: typeof AppStylesNewRoute
   AppCarouselsIndexRoute: typeof AppCarouselsIndexRoute
@@ -912,6 +952,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppPublishRoute: AppPublishRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
   AppCarouselsNewRoute: AppCarouselsNewRoute,
+  AppRepliesRuleIdRoute: AppRepliesRuleIdRoute,
+  AppRepliesNewRoute: AppRepliesNewRoute,
   AppStylesStyleIdRoute: AppStylesStyleIdRoute,
   AppStylesNewRoute: AppStylesNewRoute,
   AppCarouselsIndexRoute: AppCarouselsIndexRoute,

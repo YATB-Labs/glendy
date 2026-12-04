@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
+import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_TARGETS, REPLY_TRIGGERS } from '#/lib/replies'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
@@ -126,6 +127,12 @@ export const oauthReturnTo = lookupTable('oauth_return_to', OAUTH_RETURN_TOS)
 // What a connect lets glendy do (src/lib/connect.ts). Each feature maps to scopes in src/server/social/features.ts.
 export const connectFeature = lookupTable('connect_feature', CONNECT_FEATURES)
 
+// Comment auto-replies (src/lib/replies.ts, docs/design/auto-replies.md).
+export const replyTarget = lookupTable('reply_target', REPLY_TARGETS)
+export const replyTrigger = lookupTable('reply_trigger', REPLY_TRIGGERS)
+export const replyRuleStatus = lookupTable('reply_rule_status', REPLY_RULE_STATUSES)
+export const replyDmMode = lookupTable('reply_dm_mode', REPLY_DM_MODES)
+
 // TikTok lists videos; Instagram adds images and carousels; Facebook Pages also post text and links.
 export const POST_MEDIA_TYPES = ['video', 'image', 'carousel', 'text', 'link'] as const
 export const postMediaType = lookupTable('post_media_type', POST_MEDIA_TYPES)
@@ -190,6 +197,10 @@ export const LOOKUP_TABLES = [
   [connectionStatus, CONNECTION_STATUSES],
   [oauthReturnTo, OAUTH_RETURN_TOS],
   [connectFeature, CONNECT_FEATURES],
+  [replyTarget, REPLY_TARGETS],
+  [replyTrigger, REPLY_TRIGGERS],
+  [replyRuleStatus, REPLY_RULE_STATUSES],
+  [replyDmMode, REPLY_DM_MODES],
   [postMediaType, POST_MEDIA_TYPES],
   [postSurface, POST_SURFACES],
   [mediaKind, MEDIA_KINDS],
@@ -923,4 +934,49 @@ export const carouselStylePost = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [primaryKey({ columns: [t.styleId, t.postId] })],
+)
+
+// A brand's rule for answering comments on one Instagram connection: on every post, or on one (by its Instagram media id,
+// as the comment webhook names it). Only `status` is the person's switch; whether it can run (the flag, the connection,
+// its grant) is derived at each read and send, so a reconnect resumes it (src/server/replies/rules.ts).
+export const replyRule = sqliteTable(
+  'reply_rule',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    target: text('target', { enum: REPLY_TARGETS })
+      .notNull()
+      .references(() => replyTarget.code),
+    mediaId: text('media_id'),
+    trigger: text('trigger', { enum: REPLY_TRIGGERS })
+      .notNull()
+      .references(() => replyTrigger.code),
+    // Normalized at save (savedKeywords). Empty for any_comment.
+    keywords: text('keywords', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    // One to three replies; each comment gets one of them, picked from its id.
+    publicReplies: text('public_replies', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    dmMode: text('dm_mode', { enum: REPLY_DM_MODES })
+      .notNull()
+      .default('text')
+      .references(() => replyDmMode.code),
+    status: text('status', { enum: REPLY_RULE_STATUSES })
+      .notNull()
+      .references(() => replyRuleStatus.code),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [
+    check('reply_rule_target_media', sql`(${t.target} = 'post') = (${t.mediaId} IS NOT NULL)`),
+    // One all-posts rule and one rule per post, per connection.
+    uniqueIndex('reply_rule_all_posts_unique').on(t.connectionId).where(sql`${t.target} = 'all_posts'`),
+    uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post'`),
+    index('reply_rule_brand_idx').on(t.brandId, t.createdAt),
+  ],
 )

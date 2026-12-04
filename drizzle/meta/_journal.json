@@ -176,6 +176,13 @@
       "when": 1796364665909,
       "tag": "0024_replies_subscription",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796364712460,
+      "tag": "0025_reply_rules",
+      "breakpoints": true
     }
   ]
 }

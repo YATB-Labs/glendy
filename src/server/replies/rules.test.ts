@@ -1,0 +1,145 @@
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return harness.current.db
+  },
+}))
+
+const { createReplyRule, deleteReplyRule, getReplyRule, listReplyPosts, setReplyRuleStatus, updateReplyRule } = await import('./rules')
+const { getRepliesOverview } = await import('./overview')
+
+const dana = { userId: 'u1' }
+const eve = { userId: 'u2' }
+const REPLIES = 'instagram_basic instagram_manage_insights instagram_manage_comments instagram_manage_messages'
+const content = { trigger: 'keywords' as const, keywords: ['Link', 'link', 'Recipe'], publicReplies: ['Sent!'] }
+const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
+
+beforeEach(() => {
+  Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true' })
+  harness.current = migratedDrizzle()
+  harness.current.sqlite.exec(`
+    INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
+    INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES
+      ('a1', 'instagram', '17841400000000001', 'dana.studio'), ('a2', 'instagram', '17841400000000002', 'dana.makes');
+    INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+      ('c1', 'b1', 'a1', 'instagram', 'active', '${REPLIES}', 'u1', 0),
+      ('c2', 'b2', 'a1', 'instagram', 'active', 'instagram_basic instagram_manage_insights', 'u2', 0);
+    INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, posted_at) VALUES
+      ('p1', 'instagram', 'a1', '17900000000000001', 'https://www.instagram.com/p/a/', 'video', 'Week in the Bay', 2000),
+      ('p2', 'instagram', 'a1', '17900000000000002', 'https://www.instagram.com/p/b/', 'image', 'Pasta', 1000),
+      ('p3', 'instagram', 'a2', '17900000000000003', 'https://www.instagram.com/p/c/', 'image', 'Not yours', 1000);
+  `)
+})
+
+const create = (rule: Record<string, unknown>, actor = dana, connectionId = 'c1', brandId = 'b1') =>
+  createReplyRule(actor, { brandId, connectionId, rule: { ...content, ...rule } as never })
+
+describe('createReplyRule', () => {
+  it('saves a rule on, with its keywords normalized once', async () => {
+    const result = await create({ target: 'all_posts' })
+    expect(result.ok).toBe(true)
+    expect(rows(`SELECT target, media_id AS media, keywords, public_replies AS replies, status FROM reply_rule`)).toEqual([
+      { target: 'all_posts', media: null, keywords: '["link","recipe"]', replies: '["Sent!"]', status: 'active' },
+    ])
+  })
+
+  it('keeps one all-posts rule and one rule per post, so a double submit makes one', async () => {
+    expect((await create({ target: 'all_posts' })).ok).toBe(true)
+    expect(await create({ target: 'all_posts' })).toEqual({ ok: false, error: 'all_posts_taken' })
+    expect((await create({ target: 'post', mediaId: '17900000000000001' })).ok).toBe(true)
+    expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'post_taken' })
+  })
+
+  it("refuses a post that isn't the account's, a connection without both reply permissions, and another brand", async () => {
+    expect(await create({ target: 'post', mediaId: '17999999999999999' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await create({ target: 'post', mediaId: '17900000000000003' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await create({ target: 'all_posts' }, eve, 'c2', 'b2')).toEqual({ ok: false, error: 'replies_off' })
+    expect(await create({ target: 'all_posts' }, eve, 'c1', 'b2')).toEqual({ ok: false, error: 'not_found' })
+    expect(await create({ target: 'all_posts' }, eve, 'c1', 'b1')).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('picks one post only through "View posts"', async () => {
+    harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'instagram_basic instagram_manage_comments instagram_manage_messages' WHERE id = 'c1'`)
+    expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'not_found' })
+    expect((await create({ target: 'all_posts' })).ok).toBe(true)
+  })
+
+  it('makes every operation not found while the flag is off, or once the connection is disconnected', async () => {
+    const created = await create({ target: 'all_posts' })
+    if (!created.ok) throw new Error(created.error)
+    const ruleId = created.id
+    for (const flag of ['false', 'true']) {
+      if (flag === 'true') harness.current.sqlite.exec(`UPDATE social_connection SET status = 'disconnected' WHERE id = 'c1'`)
+      Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: flag })
+      const notFound = { ok: false, error: 'not_found' }
+      expect(await create({ target: 'all_posts' })).toEqual(notFound)
+      expect(await updateReplyRule(dana, { ruleId, rule: content })).toEqual(notFound)
+      expect(await setReplyRuleStatus(dana, { ruleId, status: 'paused' })).toEqual(notFound)
+      expect(await deleteReplyRule(dana, { ruleId })).toEqual(notFound)
+      expect(await getReplyRule(dana, { ruleId })).toEqual(notFound)
+      expect(await listReplyPosts(dana, { brandId: 'b1', connectionId: 'c1' })).toEqual(notFound)
+    }
+  })
+
+  it('caps the post rules per account', async () => {
+    const values = Array.from({ length: 50 }, (_, i) => `('r${i}', 'b1', 'c1', 'post', '1${i}', 'any_comment', 'active', 'u1')`)
+    harness.current.sqlite.exec(`INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, status, created_by_user_id) VALUES ${values.join(',')}`)
+    expect(await create({ target: 'post', mediaId: '17900000000000002' })).toEqual({ ok: false, error: 'too_many_post_rules' })
+    // A retried submit for a post that already has its rule says so, even at the cap.
+    harness.current.sqlite.exec(`UPDATE reply_rule SET media_id = '17900000000000001' WHERE id = 'r0'`)
+    expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'post_taken' })
+  })
+})
+
+describe('changing a rule', () => {
+  it('edits, pauses, resumes and deletes, for the owner only', async () => {
+    const created = await create({ target: 'all_posts' })
+    if (!created.ok) throw new Error(created.error)
+    const ruleId = created.id
+    expect(await updateReplyRule(eve, { ruleId, rule: { ...content, trigger: 'any_comment' } })).toEqual({ ok: false, error: 'not_found' })
+    expect(await updateReplyRule(dana, { ruleId, rule: { trigger: 'any_comment', keywords: ['x'], publicReplies: ['A', 'B'] } })).toEqual({ ok: true })
+    expect(await getReplyRule(dana, { ruleId })).toMatchObject({ ok: true, rule: { trigger: 'any_comment', keywords: [], publicReplies: ['A', 'B'] } })
+    expect(await setReplyRuleStatus(dana, { ruleId, status: 'paused' })).toEqual({ ok: true })
+    expect(await setReplyRuleStatus(dana, { ruleId, status: 'paused' })).toEqual({ ok: true })
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'needs_reauth' WHERE id = 'c1'`)
+    expect(await setReplyRuleStatus(dana, { ruleId, status: 'active' })).toEqual({ ok: false, error: 'replies_off' })
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'active' WHERE id = 'c1'`)
+    expect(await setReplyRuleStatus(dana, { ruleId, status: 'active' })).toEqual({ ok: true })
+    expect(await deleteReplyRule(eve, { ruleId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await deleteReplyRule(dana, { ruleId })).toEqual({ ok: true })
+    expect(rows(`SELECT count(*) AS n FROM reply_rule`)).toEqual([{ n: 0 }])
+  })
+})
+
+describe('reading rules and posts', () => {
+  it('lists posts to pick only through a connection with View posts, newest first, a page at a time', async () => {
+    const result = await listReplyPosts(dana, { brandId: 'b1', connectionId: 'c1' })
+    expect(result.ok && result.posts.map((p) => p.mediaId)).toEqual(['17900000000000001', '17900000000000002'])
+    const many = Array.from({ length: 30 }, (_, i) => `('q${i}', 'instagram', 'a1', '18${i}', 'https://www.instagram.com/p/q${i}/', 'image', 'Q${i}', ${10_000 + i})`)
+    harness.current.sqlite.exec(`INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, posted_at) VALUES ${many.join(',')}`)
+    const first = await listReplyPosts(dana, { brandId: 'b1', connectionId: 'c1' })
+    if (!first.ok || !first.next) throw new Error('expected a second page')
+    const second = await listReplyPosts(dana, { brandId: 'b1', connectionId: 'c1', cursor: first.next })
+    expect([first.posts.length, second.ok && second.posts.length, second.ok && second.next]).toEqual([24, 8, null])
+    await expect(listReplyPosts(dana, { brandId: 'b1', connectionId: 'c1', cursor: 'abc:def' })).rejects.toThrow()
+    harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'instagram_basic instagram_manage_comments instagram_manage_messages' WHERE id = 'c1'`)
+    const blind = await listReplyPosts(dana, { brandId: 'b1', connectionId: 'c1' })
+    expect(blind.ok && blind.posts).toEqual([])
+  })
+
+  it("shows each account's rules on /replies with the post they answer, its caption only through View posts", async () => {
+    await create({ target: 'post', mediaId: '17900000000000002' })
+    const captions = async () => {
+      const overview = await getRepliesOverview(dana, {})
+      return overview.ok && overview.accounts[0].rules.map((r) => [r.target, r.caption, r.hasCover])
+    }
+    expect(await captions()).toEqual([['post', 'Pasta', false]])
+    harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'instagram_basic instagram_manage_comments instagram_manage_messages' WHERE id = 'c1'`)
+    expect(await captions()).toEqual([['post', null, false]])
+  })
+})

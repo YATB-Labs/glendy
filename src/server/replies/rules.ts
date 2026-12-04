@@ -1,0 +1,247 @@
+// Reply rules (docs/design/auto-replies.md, "Rules"): create, edit, pause, resume and delete a brand's rules, read one
+// for the editor, and list the posts a rule can target. functions.ts is the adapter.
+import { and, count, desc, eq, lt, ne, or } from 'drizzle-orm'
+import { z } from 'zod'
+import {
+  MAX_POST_RULES,
+  platformId,
+  REPLY_RULE_STATUSES,
+  replyRuleContent,
+  savedKeywords,
+  type ReplyRuleContent,
+  type ReplyRuleError,
+} from '#/lib/replies'
+import { requireBrand } from '#/server/brands'
+import { db } from '#/server/db/client'
+import { post, replyRule, socialConnection } from '#/server/db/schema'
+import type { Actor } from '#/server/social/connect'
+import { hasFeature, viewGranted } from '#/server/social/features'
+import { commentAutoReplyEnabled } from './flag'
+
+type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError }
+const fail = (error: ReplyRuleError) => ({ ok: false as const, error })
+
+/** The brand's live Instagram connection, if the actor owns the brand and the flag is on. */
+async function brandConnection(actor: Actor, brandId: string, connectionId: string) {
+  if (!commentAutoReplyEnabled() || !(await requireBrand(actor.userId, brandId))) return undefined
+  return db
+    .select({
+      id: socialConnection.id,
+      status: socialConnection.status,
+      scopes: socialConnection.scopes,
+      accountId: socialConnection.socialAccountId,
+    })
+    .from(socialConnection)
+    .where(
+      and(
+        eq(socialConnection.id, connectionId),
+        eq(socialConnection.brandId, brandId),
+        eq(socialConnection.platform, 'instagram'),
+        ne(socialConnection.status, 'disconnected'),
+      ),
+    )
+    .get()
+}
+
+/** Whether a connection can answer comments now: active, with both reply permissions. */
+const canReply = (c: { status: string; scopes: string }) => c.status === 'active' && hasFeature('instagram', 'replies', c.scopes.split(' '))
+
+/** The actor's rule, while its connection is live. A disconnected one's rules are gone as far as anyone can see. */
+async function ownRule(actor: Actor, ruleId: string) {
+  if (!commentAutoReplyEnabled()) return undefined
+  const row = await db
+    .select({ rule: replyRule, status: socialConnection.status, scopes: socialConnection.scopes })
+    .from(replyRule)
+    .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
+    .where(and(eq(replyRule.id, ruleId), ne(socialConnection.status, 'disconnected')))
+    .get()
+  return row && (await requireBrand(actor.userId, row.rule.brandId)) ? row : undefined
+}
+
+const isUnique = (error: unknown) => /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
+
+const content = (input: ReplyRuleContent) => ({
+  trigger: input.trigger,
+  keywords: savedKeywords(input.trigger, input.keywords),
+  publicReplies: input.publicReplies,
+})
+
+const target = z.discriminatedUnion('target', [
+  z.object({ target: z.literal('all_posts') }),
+  z.object({ target: z.literal('post'), mediaId: platformId }),
+])
+
+export const createReplyRuleInput = z.object({
+  brandId: z.string().min(1),
+  connectionId: z.string().min(1),
+  rule: z.intersection(target, replyRuleContent),
+})
+
+/**
+ * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise). One all-posts rule and up to
+ * MAX_POST_RULES post rules per connection; a double submit hits the unique index and reports the rule it would duplicate.
+ */
+export async function createReplyRule(actor: Actor, input: z.input<typeof createReplyRuleInput>): Promise<Result<{ id: string }>> {
+  const { brandId, connectionId, rule } = createReplyRuleInput.parse(input)
+  const connection = await brandConnection(actor, brandId, connectionId)
+  if (!connection) return fail('not_found')
+  if (!canReply(connection)) return fail('replies_off')
+  const mediaId = rule.target === 'post' ? rule.mediaId : null
+  if (mediaId) {
+    // Picking one post reads the account's posts, which needs "View posts" like every such read. And only a post of
+    // this account: a rule for another one could never match.
+    if (!hasFeature('instagram', 'view', connection.scopes.split(' '))) return fail('not_found')
+    const known = await db
+      .select({ id: post.id })
+      .from(post)
+      .where(and(eq(post.socialAccountId, connection.accountId), eq(post.platform, 'instagram'), eq(post.platformPostId, mediaId)))
+      .get()
+    if (!known) return fail('not_found')
+    // A retried submit for the same post reports the rule it would duplicate, whatever the count.
+    const taken = await db
+      .select({ id: replyRule.id })
+      .from(replyRule)
+      .where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'post'), eq(replyRule.mediaId, mediaId)))
+      .get()
+    if (taken) return fail('post_taken')
+    // shortcut: counted before the insert, so two concurrent creates can pass 50 by one; a conditional insert if it matters.
+    const [{ n }] = await db.select({ n: count() }).from(replyRule).where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'post')))
+    if (n >= MAX_POST_RULES) return fail('too_many_post_rules')
+  }
+  const id = crypto.randomUUID()
+  try {
+    await db.insert(replyRule).values({
+      id,
+      brandId,
+      connectionId,
+      target: rule.target,
+      mediaId,
+      ...content(rule),
+      status: 'active',
+      createdByUserId: actor.userId,
+    })
+  } catch (error) {
+    if (isUnique(error)) return fail(mediaId ? 'post_taken' : 'all_posts_taken')
+    throw error
+  }
+  return { ok: true, id }
+}
+
+export const updateReplyRuleInput = z.object({ ruleId: z.string().min(1), rule: replyRuleContent })
+
+/** Changes what a rule says and when. Its account and post stay. */
+export async function updateReplyRule(actor: Actor, input: z.input<typeof updateReplyRuleInput>): Promise<Result<object>> {
+  const { ruleId, rule } = updateReplyRuleInput.parse(input)
+  if (!(await ownRule(actor, ruleId))) return fail('not_found')
+  await db.update(replyRule).set(content(rule)).where(eq(replyRule.id, ruleId))
+  return { ok: true }
+}
+
+export const setReplyRuleStatusInput = z.object({ ruleId: z.string().min(1), status: z.enum(REPLY_RULE_STATUSES) })
+
+/** Pauses or resumes a rule. Resuming needs a connection that can answer comments. Idempotent. */
+export async function setReplyRuleStatus(actor: Actor, input: z.input<typeof setReplyRuleStatusInput>): Promise<Result<object>> {
+  const { ruleId, status } = setReplyRuleStatusInput.parse(input)
+  const row = await ownRule(actor, ruleId)
+  if (!row) return fail('not_found')
+  if (status === 'active' && !canReply(row)) return fail('replies_off')
+  await db.update(replyRule).set({ status }).where(eq(replyRule.id, ruleId))
+  return { ok: true }
+}
+
+export const replyRuleIdInput = z.object({ ruleId: z.string().min(1) })
+
+/** Deletes a rule. Its activity goes with it. */
+export async function deleteReplyRule(actor: Actor, input: z.input<typeof replyRuleIdInput>): Promise<Result<object>> {
+  const { ruleId } = replyRuleIdInput.parse(input)
+  if (!(await ownRule(actor, ruleId))) return fail('not_found')
+  await db.delete(replyRule).where(eq(replyRule.id, ruleId))
+  return { ok: true }
+}
+
+/** One rule, for the editor. */
+export async function getReplyRule(actor: Actor, input: z.input<typeof replyRuleIdInput>) {
+  const row = await ownRule(actor, replyRuleIdInput.parse(input).ruleId)
+  if (!row) return fail('not_found')
+  const { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, status } = row.rule
+  return { ok: true as const, rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, status } }
+}
+
+export const listReplyPostsInput = z.object({
+  brandId: z.string().min(1),
+  connectionId: z.string().min(1),
+  /** The last page's `next`. */
+  cursor: z
+    .string()
+    .regex(/^\d{1,15}:[\w-]+$/)
+    .optional(),
+})
+const PAGE = 24
+
+/** The connection's imported Instagram posts, newest first, for picking one post. Needs "View posts", like every read
+ *  of an account's posts; without it the list is empty and only "All posts" can be picked. */
+export async function listReplyPosts(actor: Actor, input: z.input<typeof listReplyPostsInput>) {
+  const { brandId, connectionId, cursor } = listReplyPostsInput.parse(input)
+  const connection = await brandConnection(actor, brandId, connectionId)
+  if (!connection) return fail('not_found')
+  const [at, after] = cursor?.split(':') ?? []
+  const rows = await db
+    .select({
+      postId: post.id,
+      mediaId: post.platformPostId,
+      caption: post.caption,
+      mediaType: post.mediaType,
+      permalink: post.permalink,
+      postedAt: post.postedAt,
+      coverKey: post.coverKey,
+    })
+    .from(post)
+    .innerJoin(socialConnection, eq(socialConnection.socialAccountId, post.socialAccountId))
+    .where(
+      and(
+        eq(socialConnection.id, connectionId),
+        eq(post.platform, 'instagram'),
+        viewGranted(),
+        at && after ? or(lt(post.postedAt, new Date(Number(at))), and(eq(post.postedAt, new Date(Number(at))), lt(post.id, after))) : undefined,
+      ),
+    )
+    .orderBy(desc(post.postedAt), desc(post.id))
+    .limit(PAGE + 1)
+  const posts = rows.slice(0, PAGE).map(({ coverKey, ...p }) => ({ ...p, hasCover: coverKey !== null }))
+  const last = posts.at(-1)
+  return { ok: true as const, posts, next: rows.length > PAGE && last?.postedAt ? `${last.postedAt.getTime()}:${last.postId}` : null }
+}
+
+/** The brand's rules with their account and post, for /replies. */
+export async function brandRules(brandId: string) {
+  const rows = await db
+    .select({
+      id: replyRule.id,
+      connectionId: replyRule.connectionId,
+      target: replyRule.target,
+      mediaId: replyRule.mediaId,
+      trigger: replyRule.trigger,
+      keywords: replyRule.keywords,
+      publicReplies: replyRule.publicReplies,
+      status: replyRule.status,
+      postId: post.id,
+      caption: post.caption,
+      coverKey: post.coverKey,
+    })
+    .from(replyRule)
+    .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
+    // The post's caption and cover only through "View posts", as everywhere: without it the rule shows as "One post".
+    .leftJoin(
+      post,
+      and(
+        eq(post.platform, 'instagram'),
+        eq(post.platformPostId, replyRule.mediaId),
+        eq(post.socialAccountId, socialConnection.socialAccountId),
+        viewGranted(),
+      ),
+    )
+    .where(and(eq(replyRule.brandId, brandId), ne(socialConnection.status, 'disconnected')))
+    .orderBy(desc(replyRule.createdAt))
+  return rows.map(({ coverKey, ...r }) => ({ ...r, hasCover: coverKey !== null }))
+}
+

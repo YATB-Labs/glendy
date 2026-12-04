@@ -61,3 +61,31 @@ accounts, and private replies need "Allow access to messages" on in the Instagra
 
 Disconnecting never revokes a Meta token that another live connection still holds: one login's token covers every
 account shared in it, and the same account can be connected in two brands (`revocableToken`).
+
+## Rules
+
+A rule belongs to a brand and one of its Instagram connections (`reply_rule`). It answers comments on **all posts** or
+on **one post** (by its Instagram media id), when a comment **has a keyword** or for **any comment**, with one of up to
+three public replies (one picked per comment, so they don't all look the same).
+
+- Per connection: one all-posts rule and up to 50 post rules, enforced by unique indexes and a count. A double submit
+  hits the index and reports the rule it would duplicate (`all_posts_taken`, `post_taken`).
+- Precedence: an active rule for the comment's post, then the all-posts rule (`selectReplyRule`). The editor says so.
+- Keywords are saved normalized (`savedKeywords`): NFKC, lower case, accents off. They match as whole words or
+  phrases with Unicode boundaries; an emoji keyword matches wherever its sequence appears (`matchComment`).
+- `status` (`active`, `paused`) is the person's switch only. Whether a rule can run (the flag, the connection being
+  active, both reply permissions) is derived at each read and send, so a reconnect resumes it. Resuming needs a
+  connection that can answer comments (`replies_off` otherwise).
+- The post picker lists the connection's imported Instagram posts, and only through a connection with "View posts",
+  like every read of an account's posts. Without it only "All posts" can be picked.
+- Deleting a rule deletes its activity (it cascades). The confirm says so.
+
+Operations in `src/server/replies/rules.ts`: `createReplyRule`, `updateReplyRule` (content only: the account and post
+stay), `setReplyRuleStatus`, `deleteReplyRule`, `getReplyRule`, `listReplyPosts`. Errors are `ReplyRuleError` codes
+from `src/lib/replies.ts`; the editor maps them to copy.
+
+### The editor
+
+`/replies/new` and `/replies/$ruleId`: the account, the posts (All posts or One post with the post grid), the trigger
+with its keywords, a "Try a comment" field that runs the same `matchComment` the server uses, and the replies. A preview
+on the right shows a comment and the reply under it, and "No reply" when the test comment doesn't match.

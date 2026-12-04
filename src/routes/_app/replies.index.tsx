@@ -2,7 +2,8 @@ import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { parseConnectReturn } from '#/components/connect-card'
 import { GlendyMark } from '#/components/glendy-mark'
 import { NoticeLine, RepliesAccount, RepliesNotes, repliesNotice } from '#/components/replies'
-import { buttonClass } from '#/components/ui'
+import { AccountRules } from '#/components/reply-rules'
+import { buttonClass, CARD } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { getRepliesPage } from '#/server/replies/functions'
 
@@ -23,7 +24,8 @@ export const Route = createFileRoute('/_app/replies/')({
 function RepliesPage() {
   const { brand, accounts } = Route.useLoaderData()
   const notice = repliesNotice(Route.useSearch(), accounts)
-  const anyOn = accounts.some((a) => a.replies === 'on')
+  // One delight moment per screen: the mascot cheers on the first account still waiting for a rule.
+  const firstEmpty = accounts.find((a) => a.rules.length === 0 && (a.replies === 'on' || a.replies === 'pending'))
   return (
     <main className="mx-auto max-w-5xl px-4 pt-10 pb-20">
       <h1 className="text-2xl font-semibold tracking-tight">Auto replies</h1>
@@ -48,18 +50,12 @@ function RepliesPage() {
         <>
           <ul aria-label="Instagram accounts" className="mt-8 space-y-3">
             {accounts.map((a) => (
-              <RepliesAccount key={a.connectionId} account={a} brandId={brand.id} />
+              <li key={a.connectionId} aria-label={a.handle ? `@${a.handle}` : 'Instagram account'} className={`p-4 ${CARD}`}>
+                <RepliesAccount account={a} brandId={brand.id} />
+                <AccountRules account={a} mascot={a === firstEmpty} />
+              </li>
             ))}
           </ul>
-          {anyOn && (
-            <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
-              <GlendyMark size={72} mood="happy" className="mx-auto" />
-              <h2 className="mt-4 text-lg font-semibold tracking-tight">Nobody’s said the magic word yet</h2>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-                A rule answers comments that contain a keyword, with a reply under the comment and a private message.
-              </p>
-            </div>
-          )}
           <RepliesNotes />
         </>
       )}

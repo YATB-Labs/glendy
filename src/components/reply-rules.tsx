@@ -1,0 +1,469 @@
+// Reply rules on /replies and their editor (docs/design/auto-replies.md, "Rules").
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useServerFn } from '@tanstack/react-start'
+import { useState, type ReactNode } from 'react'
+import {
+  DEFAULT_PUBLIC_REPLIES,
+  matchComment,
+  MAX_KEYWORD_LENGTH,
+  MAX_KEYWORDS,
+  MAX_PUBLIC_REPLIES,
+  MAX_PUBLIC_REPLY_LENGTH,
+  savedKeywords,
+  type ReplyRuleError,
+  type ReplyTrigger,
+} from '#/lib/replies'
+import { siteConfig } from '#/lib/site'
+import type { RepliesOverview } from '#/server/replies/overview'
+import { createRule, deleteRule, getReplyPosts, setRuleStatus, updateRule } from '#/server/replies/functions'
+import { GlendyMark } from './glendy-mark'
+import { Button, buttonClass, CARD, FormError, INPUT, SELECT } from './ui'
+
+type Account = RepliesOverview['accounts'][number]
+type Rule = Account['rules'][number]
+
+export const RULE_ERROR: Record<ReplyRuleError, string> = {
+  not_found: "That rule or post isn't here any more. Reload and try again.",
+  replies_off: `${siteConfig.name} can't answer comments on this account right now. Check its state on Auto replies.`,
+  all_posts_taken: 'This account already has a rule for all posts. Edit that one.',
+  post_taken: 'This post already has a rule. Edit that one.',
+  too_many_post_rules: 'This account already has 50 post rules. Delete one first.',
+}
+
+const keywordList = (text: string) =>
+  text
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean)
+
+function triggerText(rule: Pick<Rule, 'trigger' | 'keywords'>) {
+  return rule.trigger === 'any_comment' ? 'Any comment' : rule.keywords.map((k) => `“${k}”`).join(', ')
+}
+
+function PostThumb({ postId, hasCover }: { postId: string | null; hasCover: boolean }) {
+  return postId && hasCover ? (
+    <img src={`/api/posts/${postId}/cover`} alt="" loading="lazy" className="size-10 shrink-0 rounded-xl bg-zinc-100 object-cover" />
+  ) : (
+    <span className="size-10 shrink-0 rounded-xl bg-zinc-100" />
+  )
+}
+
+/** One rule on /replies: what it answers, its switch, and Edit and Delete. */
+function RuleRow({ rule }: { rule: Rule }) {
+  const router = useRouter()
+  const setStatus = useServerFn(setRuleStatus)
+  const remove = useServerFn(deleteRule)
+  const [confirming, setConfirming] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const label = rule.target === 'all_posts' ? 'All posts' : rule.caption || 'One post'
+
+  async function run(action: () => Promise<{ ok: true } | { ok: false; error: ReplyRuleError }>) {
+    setPending(true)
+    setError(null)
+    try {
+      const result = await action()
+      if (!result.ok) setError(RULE_ERROR[result.error])
+      await router.invalidate()
+    } catch {
+      setError("That didn't go through. Try again.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <li aria-label={`Rule: ${label}`} className="space-y-2 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {rule.target === 'post' && <PostThumb postId={rule.postId} hasCover={rule.hasCover} />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{label}</p>
+          <p className="truncate text-sm text-zinc-600">{triggerText(rule)}</p>
+        </div>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${rule.status === 'active' ? 'bg-emerald-50 text-emerald-800' : 'bg-zinc-100 text-zinc-700'}`}
+        >
+          {rule.status === 'active' ? 'On' : 'Paused'}
+        </span>
+        <Link to="/replies/$ruleId" params={{ ruleId: rule.id }} className={buttonClass('secondary', 'sm')}>
+          Edit
+        </Link>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="w-auto!"
+          disabled={pending}
+          onClick={() => run(() => setStatus({ data: { ruleId: rule.id, status: rule.status === 'active' ? 'paused' : 'active' } }))}
+        >
+          {rule.status === 'active' ? 'Pause' : 'Resume'}
+        </Button>
+        {!confirming && (
+          <button type="button" onClick={() => setConfirming(true)} className="text-[13px] text-zinc-600 underline hover:text-zinc-900">
+            Delete
+          </button>
+        )}
+      </div>
+      {confirming && (
+        <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-zinc-200 p-3 text-sm">
+          <span className="mr-auto text-zinc-700">Delete this rule? Its activity goes with it.</span>
+          <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setConfirming(false)} disabled={pending}>
+            Keep it
+          </Button>
+          <Button variant="danger" size="sm" className="w-auto!" disabled={pending} onClick={() => run(() => remove({ data: { ruleId: rule.id } }))}>
+            Delete rule
+          </Button>
+        </div>
+      )}
+      <FormError message={error} />
+    </li>
+  )
+}
+
+/** An account's rules, or the nudge to make the first one. `mascot`: this account's nudge is the page's one moment. */
+export function AccountRules({ account, mascot }: { account: Account; mascot: boolean }) {
+  const canAdd = account.replies === 'on' || account.replies === 'pending'
+  if (account.rules.length === 0) {
+    if (!canAdd) return null
+    return (
+      <div className="mt-3 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-8 text-center">
+        {mascot && <GlendyMark size={56} mood="happy" className="mx-auto mb-3" />}
+        <h3 className="font-semibold tracking-tight">Nobody’s said the magic word yet</h3>
+        <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">A rule answers comments that contain a keyword, with a reply under the comment.</p>
+        <Link to="/replies/new" search={{ connection: account.connectionId }} className={`mt-4 ${buttonClass()}`}>
+          New rule
+        </Link>
+      </div>
+    )
+  }
+  return (
+    <div className="mt-3">
+      <ul aria-label={`Rules for ${account.handle ? `@${account.handle}` : 'this account'}`} className="divide-y divide-zinc-100">
+        {account.rules.map((rule) => (
+          <RuleRow key={rule.id} rule={rule} />
+        ))}
+      </ul>
+      {canAdd && (
+        <Link to="/replies/new" search={{ connection: account.connectionId }} className={`mt-2 ${buttonClass('secondary', 'sm')}`}>
+          New rule
+        </Link>
+      )}
+    </div>
+  )
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <fieldset className="space-y-3">
+      <legend className="text-sm font-medium text-zinc-900">{title}</legend>
+      {hint && <p className="-mt-2 text-sm text-zinc-500">{hint}</p>}
+      {children}
+    </fieldset>
+  )
+}
+
+function Choice({ name, checked, onChange, children }: { name: string; checked: boolean; onChange: () => void; children: ReactNode }) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="size-4 accent-brand-600" />
+      {children}
+    </label>
+  )
+}
+
+type EditorPost = { postId: string; mediaId: string; caption: string | null; hasCover: boolean }
+
+/** The post grid: the account's imported posts, more on request. */
+function PostPicker({
+  brandId,
+  connectionId,
+  picked,
+  onPick,
+}: {
+  brandId: string
+  connectionId: string
+  picked: string | null
+  onPick: (mediaId: string) => void
+}) {
+  const load = useServerFn(getReplyPosts)
+  const [posts, setPosts] = useState<EditorPost[] | null>(null)
+  const [next, setNext] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function more(cursor?: string) {
+    setLoading(true)
+    setError(null)
+    try {
+      const page = await load({ data: { brandId, connectionId, cursor } })
+      if (!page.ok) return setError(RULE_ERROR[page.error])
+      setPosts((now) => [...(cursor ? (now ?? []) : []), ...page.posts])
+      setNext(page.next)
+    } catch {
+      setError("Couldn't load your posts. Try again.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (posts === null) {
+    return (
+      <div className="space-y-2">
+        {picked && <p className="text-sm text-zinc-700">A post is chosen.</p>}
+        <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => more()} disabled={loading}>
+          {loading ? 'Finding your posts…' : picked ? 'Choose another post' : 'Choose post'}
+        </Button>
+        <FormError message={error} />
+      </div>
+    )
+  }
+  if (posts.length === 0) {
+    return <p className="text-sm text-zinc-600">No posts to pick here. Posts show up once “View posts” is on for this account.</p>
+  }
+  return (
+    <div className="space-y-3">
+      <ul aria-label="Posts" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        {posts.map((p) => (
+          <li key={p.mediaId}>
+            <button
+              type="button"
+              aria-pressed={picked === p.mediaId}
+              aria-label={p.caption || 'Untitled post'}
+              onClick={() => onPick(p.mediaId)}
+              className={`block w-full overflow-hidden rounded-2xl border-2 text-left transition-colors ${picked === p.mediaId ? 'border-brand-600' : 'border-transparent hover:border-zinc-200'}`}
+            >
+              {p.hasCover ? (
+                <img src={`/api/posts/${p.postId}/cover`} alt="" loading="lazy" className="aspect-[4/5] w-full bg-zinc-100 object-cover" />
+              ) : (
+                <span className="block aspect-[4/5] w-full bg-zinc-100" />
+              )}
+              <span className="block truncate px-1.5 py-1 text-xs text-zinc-600">{p.caption || 'Untitled post'}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {next && (
+        <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => more(next)} disabled={loading}>
+          {loading ? 'Loading…' : 'More posts'}
+        </Button>
+      )}
+      <FormError message={error} />
+    </div>
+  )
+}
+
+export type RuleEditorProps = {
+  brandId: string
+  /** The accounts a new rule can be for: each one that can answer comments. */
+  accounts: { connectionId: string; handle: string | null }[]
+  initial: {
+    id?: string
+    connectionId: string
+    target: 'all_posts' | 'post'
+    mediaId: string | null
+    caption?: string | null
+    trigger: ReplyTrigger
+    keywords: string[]
+    publicReplies: string[]
+  }
+}
+
+/** Create or edit a rule, with a live preview. The account and post are fixed once saved. */
+export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
+  const navigate = useNavigate()
+  const create = useServerFn(createRule)
+  const update = useServerFn(updateRule)
+  const editing = Boolean(initial.id)
+  const [connectionId, setConnectionId] = useState(initial.connectionId)
+  const [target, setTarget] = useState(initial.target)
+  const [mediaId, setMediaId] = useState(initial.mediaId)
+  const [trigger, setTrigger] = useState(initial.trigger)
+  const [keywordText, setKeywordText] = useState(initial.keywords.join(', '))
+  const [replies, setReplies] = useState(initial.publicReplies)
+  const [sample, setSample] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // What would be saved: no keywords for Any comment, whatever the hidden field still holds. The same checks as
+  // replyRuleContent, so the server never refuses what the form let through.
+  const keywords = trigger === 'keywords' ? keywordList(keywordText) : []
+  const accountHandle = accounts.find((a) => a.connectionId === connectionId)?.handle
+  const handle = accountHandle ?? 'you'
+  const test = sample.trim() ? matchComment(sample, trigger, keywords) : null
+  const missing =
+    trigger === 'keywords' && savedKeywords('keywords', keywords).length === 0
+      ? 'Add a keyword, or choose Any comment.'
+      : keywords.length > MAX_KEYWORDS
+        ? `Keep it to ${MAX_KEYWORDS} keywords.`
+        : keywords.some((k) => k.length > MAX_KEYWORD_LENGTH)
+          ? `Keep each keyword to ${MAX_KEYWORD_LENGTH} characters.`
+          : replies.every((r) => !r.trim())
+            ? 'Add a reply.'
+            : target === 'post' && !mediaId
+              ? 'Choose the post.'
+              : null
+
+  async function save() {
+    if (missing) return setError(missing)
+    setPending(true)
+    setError(null)
+    const rule = { trigger, keywords, publicReplies: replies.map((r) => r.trim()).filter(Boolean) }
+    try {
+      const result = initial.id
+        ? await update({ data: { ruleId: initial.id, rule } })
+        : await create({
+            data: {
+              brandId,
+              connectionId,
+              rule: target === 'post' && mediaId ? { ...rule, target, mediaId } : { ...rule, target: 'all_posts' },
+            },
+          })
+      if (!result.ok) {
+        setError(RULE_ERROR[result.error])
+        setPending(false)
+        return
+      }
+      await navigate({ to: '/replies' })
+    } catch {
+      setError("That didn't save. Check your connection and try again.")
+      setPending(false)
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 pt-10 pb-20">
+      <Link to="/replies" className="text-sm text-zinc-600 hover:text-zinc-900">
+        ← Auto replies
+      </Link>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight">{editing ? 'Edit rule' : 'New rule'}</h1>
+      <div className="mt-8 grid gap-8 md:grid-cols-[1fr_20rem]">
+        <form
+          className="space-y-8"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <Section title="Account">
+            {editing || accounts.length < 2 ? (
+              <p className="text-sm text-zinc-700">{accountHandle ? `@${accountHandle}` : 'Instagram account'}</p>
+            ) : (
+              <select
+                aria-label="Account"
+                className={SELECT}
+                value={connectionId}
+                onChange={(e) => {
+                  setConnectionId(e.target.value)
+                  setMediaId(null)
+                }}
+              >
+                {accounts.map((a) => (
+                  <option key={a.connectionId} value={a.connectionId}>
+                    {a.handle ? `@${a.handle}` : 'Instagram account'}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Section>
+
+          <Section title="Posts" hint="A rule for one post answers before the rule for all posts.">
+            {editing ? (
+              <p className="text-sm text-zinc-700">{target === 'all_posts' ? 'All posts' : initial.caption || 'One post'}</p>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-4">
+                  <Choice name="target" checked={target === 'all_posts'} onChange={() => setTarget('all_posts')}>
+                    All posts
+                  </Choice>
+                  <Choice name="target" checked={target === 'post'} onChange={() => setTarget('post')}>
+                    One post
+                  </Choice>
+                </div>
+                {target === 'post' && <PostPicker key={connectionId} brandId={brandId} connectionId={connectionId} picked={mediaId} onPick={setMediaId} />}
+              </>
+            )}
+          </Section>
+
+          <Section title="When a comment">
+            <div className="flex flex-wrap gap-4">
+              <Choice name="trigger" checked={trigger === 'keywords'} onChange={() => setTrigger('keywords')}>
+                has a keyword
+              </Choice>
+              <Choice name="trigger" checked={trigger === 'any_comment'} onChange={() => setTrigger('any_comment')}>
+                is any comment
+              </Choice>
+            </div>
+            {trigger === 'keywords' && (
+              <label className="block text-sm">
+                <span className="mb-1.5 block font-medium text-zinc-700">Keywords</span>
+                <input className={INPUT} value={keywordText} onChange={(e) => setKeywordText(e.target.value)} placeholder="link, recipe" />
+                <span className="mt-1.5 block text-zinc-500">Separate them with commas. Whole words or phrases; case and accents don’t matter.</span>
+              </label>
+            )}
+            <label className="block text-sm">
+              <span className="mb-1.5 block font-medium text-zinc-700">Try a comment</span>
+              <input className={INPUT} value={sample} onChange={(e) => setSample(e.target.value)} placeholder="Can I get the link?" />
+              {test && (
+                <span role="status" className={`mt-1.5 block ${test.matched ? 'text-emerald-700' : 'text-zinc-600'}`}>
+                  {test.matched ? (test.keyword ? `✓ Matches “${test.keyword}”` : '✓ Matches') : 'No match: this comment gets no reply.'}
+                </span>
+              )}
+            </label>
+          </Section>
+
+          <Section title="Reply under the comment" hint="Each comment gets one of these, so your replies don’t all look the same.">
+            {replies.map((reply, i) => (
+              <div key={i} className="flex gap-2">
+                <input
+                  aria-label={`Reply ${i + 1}`}
+                  className={INPUT}
+                  value={reply}
+                  maxLength={MAX_PUBLIC_REPLY_LENGTH}
+                  onChange={(e) => setReplies((now) => now.map((r, j) => (j === i ? e.target.value : r)))}
+                />
+                {replies.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Remove reply ${i + 1}`}
+                    onClick={() => setReplies((now) => now.filter((_, j) => j !== i))}
+                    className="size-11 shrink-0 rounded-full text-xl text-zinc-500 hover:bg-zinc-100"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            {replies.length < MAX_PUBLIC_REPLIES && (
+              <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => setReplies((now) => [...now, ''])}>
+                Add a reply
+              </Button>
+            )}
+          </Section>
+
+          <FormError message={error} />
+          <div className="flex gap-3">
+            <Link to="/replies" className={buttonClass('secondary')}>
+              Cancel
+            </Link>
+            <Button type="submit" className="w-auto!" disabled={pending}>
+              {pending ? 'Saving…' : 'Save rule'}
+            </Button>
+          </div>
+        </form>
+
+        <aside aria-label="Preview" className={`h-fit space-y-3 p-4 md:sticky md:top-6 ${CARD}`}>
+          <p className="text-xs font-medium tracking-wide text-zinc-500 uppercase">Preview</p>
+          <div className="rounded-2xl bg-zinc-50 p-3 text-sm">
+            <span className="font-medium">maya_k</span> {sample.trim() || (trigger === 'keywords' ? `${keywords[0] ?? 'link'} please!` : 'Love this!')}
+          </div>
+          {test && !test.matched ? (
+            <p className="text-sm text-zinc-500">No reply: the comment has none of your keywords.</p>
+          ) : (
+            <div className="ml-6 rounded-2xl bg-brand-50 p-3 text-sm">
+              <span className="font-medium">{handle}</span> {replies.find((r) => r.trim()) ?? DEFAULT_PUBLIC_REPLIES[0]}
+            </div>
+          )}
+        </aside>
+      </div>
+    </main>
+  )
+}

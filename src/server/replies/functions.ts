@@ -3,6 +3,19 @@
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
+import {
+  createReplyRule,
+  createReplyRuleInput,
+  deleteReplyRule,
+  getReplyRule,
+  listReplyPosts,
+  listReplyPostsInput,
+  replyRuleIdInput,
+  setReplyRuleStatus,
+  setReplyRuleStatusInput,
+  updateReplyRule,
+  updateReplyRuleInput,
+} from './rules'
 import { commentAutoReplyEnabled } from './flag'
 import { getRepliesOverview, repliesOverviewInput } from './overview'
 
@@ -22,3 +35,27 @@ export const retrySubscription = createServerFn({ method: 'POST' })
     const user = await requireVerifiedUser()
     return retryRepliesSubscription({ userId: user.id }, data)
   })
+
+export const createRule = createServerFn({ method: 'POST' })
+  .validator(createReplyRuleInput)
+  .handler(async ({ data }) => createReplyRule({ userId: (await requireVerifiedUser()).id }, data))
+
+export const updateRule = createServerFn({ method: 'POST' })
+  .validator(updateReplyRuleInput)
+  .handler(async ({ data }) => updateReplyRule({ userId: (await requireVerifiedUser()).id }, data))
+
+export const setRuleStatus = createServerFn({ method: 'POST' })
+  .validator(setReplyRuleStatusInput)
+  .handler(async ({ data }) => setReplyRuleStatus({ userId: (await requireVerifiedUser()).id }, data))
+
+export const deleteRule = createServerFn({ method: 'POST' })
+  .validator(replyRuleIdInput)
+  .handler(async ({ data }) => deleteReplyRule({ userId: (await requireVerifiedUser()).id }, data))
+
+export const getRule = createServerFn({ method: 'GET' })
+  .validator(replyRuleIdInput)
+  .handler(async ({ data }) => getReplyRule({ userId: (await requireVerifiedUser()).id }, data))
+
+export const getReplyPosts = createServerFn({ method: 'GET' })
+  .validator(listReplyPostsInput)
+  .handler(async ({ data }) => listReplyPosts({ userId: (await requireVerifiedUser()).id }, data))

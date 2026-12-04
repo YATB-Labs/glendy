@@ -1477,6 +1477,78 @@ async function main() {
         },
       ]),
     )
+
+    console.log('\nAuto replies: rules')
+    await studioReplies.getByText('Nobody’s said the magic word yet').waitFor()
+    const replyRules = () =>
+      d1Rows(
+        `select r.target, r.media_id is not null as onePost, r.trigger, r.keywords, r.public_replies as replies, r.status
+         from reply_rule r join brand b on b.id = r.brand_id join user u on u.id = b.owner_user_id
+         where u.email = '${user.email}' order by r.created_at`,
+      )
+    async function openEditor(link: Promise<void>) {
+      await link
+      await page.waitForURL((url) => url.pathname.startsWith('/replies/'))
+      await hydrated(page, 'main form input')
+    }
+    await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
+    await page.getByLabel('Keywords').fill('link, Recipe')
+    await page.getByLabel('Try a comment').fill('Can I get the LINK?')
+    await page.getByRole('status').filter({ hasText: '✓ Matches “link”' }).waitFor()
+    await page.getByRole('complementary', { name: 'Preview' }).getByText('Thank you! 💙').waitFor()
+    await shots(page, 'replies-rule-new')
+    ok('the editor tests a comment with the same matcher the server uses, and previews the reply')
+    await page.getByLabel('Try a comment').fill('linked in bio')
+    await page.getByRole('status').filter({ hasText: 'No match' }).waitFor()
+    ok('a keyword matches whole words only ("linked" is not "link")')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.waitForURL(`${BASE}/replies`)
+    const allPostsRule = studioReplies.getByRole('listitem', { name: 'Rule: All posts' })
+    await allPostsRule.getByText('“link”, “recipe”').waitFor()
+    expectEqual(
+      'D1 holds the rule on, for all posts, with its keywords normalized',
+      JSON.stringify(replyRules()),
+      JSON.stringify([
+        { target: 'all_posts', onePost: 0, trigger: 'keywords', keywords: '["link","recipe"]', replies: '["Thank you! 💙","So glad you’re here!","Appreciate you ✨"]', status: 'active' },
+      ]),
+    )
+    await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
+    await page.getByLabel('Keywords').fill('link')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.getByRole('alert').filter({ hasText: 'This account already has a rule for all posts. Edit that one.' }).waitFor()
+    ok('a second all-posts rule for the account is refused with what to do instead')
+    await page.getByRole('radio', { name: 'One post' }).check()
+    await page.getByRole('button', { name: 'Choose post' }).click()
+    const firstPost = page.getByRole('list', { name: 'Posts' }).getByRole('button').first()
+    const pickedCaption = await firstPost.getAttribute('aria-label')
+    await firstPost.click()
+    await page.getByLabel('Keywords').fill('pasta')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.waitForURL(`${BASE}/replies`)
+    await studioReplies.getByRole('listitem', { name: `Rule: ${pickedCaption}` }).getByText('“pasta”').waitFor()
+    await shots(page, 'replies-rules')
+    ok('a rule for one post is made from the account’s imported posts and listed with its caption')
+    await openEditor(allPostsRule.getByRole('link', { name: 'Edit' }).click())
+    await page.getByRole('radio', { name: 'is any comment' }).check()
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.waitForURL(`${BASE}/replies`)
+    await allPostsRule.getByText('Any comment').waitFor()
+    ok('editing a rule switches it to any comment')
+    await allPostsRule.getByRole('button', { name: 'Pause' }).click()
+    await allPostsRule.getByText('Paused').waitFor()
+    await allPostsRule.getByRole('button', { name: 'Resume' }).click()
+    await allPostsRule.getByText('On', { exact: true }).waitFor()
+    ok('a rule pauses and resumes')
+    const postRule = studioReplies.getByRole('listitem', { name: `Rule: ${pickedCaption}` })
+    await postRule.getByRole('button', { name: 'Delete' }).click()
+    await postRule.getByRole('button', { name: 'Delete rule' }).click()
+    await postRule.waitFor({ state: 'detached' })
+    expectEqual(
+      'deleting asks first, then leaves only the all-posts rule, now for any comment',
+      JSON.stringify(replyRules().map((r) => [r.target, r.trigger, r.keywords, r.status])),
+      JSON.stringify([['all_posts', 'any_comment', '[]', 'active']]),
+    )
+
     await page.goto(`${BASE}/posts`)
     // Log out next: a click on server-rendered markup before hydration is lost.
     await hydrated(page, 'main button')

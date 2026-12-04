@@ -10,6 +10,7 @@ import { comboAvailable } from '#/server/social/features'
 import type { ConnectionId } from '#/server/social/types'
 import { allowRepliesFeatures } from './access'
 import { commentAutoReplyEnabled } from './flag'
+import { brandRules } from './rules'
 import { repliesState } from './subscription'
 
 export const repliesOverviewInput = z.object({
@@ -37,7 +38,10 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, brand.id), eq(socialConnection.platform, 'instagram'), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
-  const featuresOf = await connectionFeatures(accounts.map((a) => ({ ...a, platform: 'instagram' as const })))
+  const [featuresOf, rules] = await Promise.all([
+    connectionFeatures(accounts.map((a) => ({ ...a, platform: 'instagram' as const }))),
+    brandRules(brand.id),
+  ])
   return {
     ok: true as const,
     brand: { id: brand.id, name: brand.name },
@@ -52,6 +56,7 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
         askedForReplies: features.includes('replies'),
         allowFeatures: allowRepliesFeatures(features),
         reconnectable: comboAvailable('instagram', keptFeatures('instagram', features)),
+        rules: rules.filter((r) => r.connectionId === a.connectionId),
       }
     }),
   }

@@ -6,7 +6,7 @@ import { siteConfig } from '#/lib/site'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { retrySubscription } from '#/server/replies/functions'
 import { connectNotice, TONE, type ConnectReturn, type Notice } from './connect-card'
-import { Button, buttonClass, CARD } from './ui'
+import { Button, buttonClass } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
 
@@ -77,17 +77,17 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
   }
 
   return (
-    <li aria-label={name} className={`flex flex-wrap items-center gap-3 p-4 ${CARD}`}>
+    <div className="flex flex-wrap items-center gap-3">
       {account.avatarUrl ? (
         <img src={account.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-10 rounded-full bg-zinc-100" />
       ) : (
         <span className="size-10 shrink-0 rounded-full bg-brand-100" />
       )}
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 font-medium">
+        <h2 className="flex flex-wrap items-center gap-2 font-medium">
           {name}
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pill.className}`}>{pill.label}</span>
-        </p>
+        </h2>
         <p className="mt-0.5 text-sm text-zinc-600">
           {account.replies === 'on' && `${siteConfig.name} can answer comments on ${name}.`}
           {account.replies === 'pending' &&
@@ -122,7 +122,7 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
             Choose access
           </Link>
         ))}
-    </li>
+    </div>
   )
 }
 
