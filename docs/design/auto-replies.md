@@ -9,8 +9,9 @@ without Studio, Connect, organizations, the vault or Flagship.
 
 ## Flag
 
-`COMMENT_AUTO_REPLY_ENABLED` (wrangler var, `src/server/replies/flag.ts`). `"false"` in `wrangler.jsonc` until Meta
-approves `instagram_manage_comments` and `instagram_manage_messages`. While it is off:
+`COMMENT_AUTO_REPLY_ENABLED` (wrangler var, `src/server/replies/flag.ts`). `"false"` in `wrangler.jsonc` until it is
+time to record for Meta App Review, then on through the review (the go-live checklist in `docs/app-review/meta.md`).
+While it is off:
 
 - The sidebar has no "Auto replies" entry, and `/replies` is not found for a signed-in user. Signed out, it redirects
   to `/login` like every other app page, because the `_app` guard runs first; nothing is shown either way.
