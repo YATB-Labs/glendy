@@ -157,7 +157,7 @@ subscribed. Plain messages are ignored and never stored.
 | --- | --- | --- |
 | `COMMENT_AUTO_REPLY_ENABLED` | var | `"true"` turns the feature on, re-checked on the server at every boundary |
 | `META_INSTAGRAM_COMMENTS_CONFIG_ID` and the three other comment configuration ids | var | The four configurations above |
-| `META_WEBHOOK_VERIFY_TOKEN` | secret, in `secrets.required` | The webhook's verify token. **Add it to Infisical `prod` and run `npm run env:push:prod` before this branch deploys**: a required secret the Worker lacks fails the deploy |
+| `META_WEBHOOK_VERIFY_TOKEN` | secret, optional | The webhook's verify token. Not in `secrets.required`, so deploys never wait for it; while it is unset the webhook's verification answers 403. **Add it to Infisical `dev` and `prod` and run `npm run env:push:prod` before `COMMENT_AUTO_REPLY_ENABLED` is turned on** |
 | `META_APP_SECRET` | secret, existing | Verifies each delivery's signature |
 | `BETTER_AUTH_SECRET` | secret, existing | Signs Ask first's button payload (HMAC over the account and the event) |
 
@@ -286,13 +286,14 @@ The Meta app has one Instagram webhook callback, and `COMMENT_AUTO_REPLY_ENABLED
 preview builds), so the order matters.
 
 - [ ] Create the four comment configurations and set their variables in `wrangler.jsonc`.
-- [ ] Add `META_WEBHOOK_VERIFY_TOKEN` to Infisical `dev` and `prod`.
+- [ ] Add `META_WEBHOOK_VERIFY_TOKEN` to Infisical `dev` and `prod` (`npm run env:pull` brings `dev`'s into `.dev.vars`).
 - [ ] **Dev tunnel first.** Point the Meta app's Instagram webhook at `https://dev.glendy.ai/api/webhooks/instagram`
       with Infisical `dev`'s verify token, and check that Meta's verification succeeds. With the flag on locally:
       connect with "Manage comments", comment from a tester, and check the public reply, the private reply and an Ask
       first tap end to end. Settle each item under "Not proven live".
 - [ ] Apply the privacy and terms updates.
-- [ ] `npm run env:push:prod`, then merge and deploy (the flag is still `"false"`, so production shows nothing new).
+- [ ] Merge and deploy (the flag is still `"false"`, so production shows nothing new; the token isn't needed for this).
+- [ ] `npm run env:push:prod` (try `-- --dry-run` first), so the deployed Worker has `META_WEBHOOK_VERIFY_TOKEN`.
 - [ ] Point the webhook at `https://glendy.ai/api/webhooks/instagram` with `prod`'s verify token and check the
       verification succeeds.
 - [ ] Set `COMMENT_AUTO_REPLY_ENABLED` to `"true"` in `wrangler.jsonc` and deploy. Leave it on through Meta's review:

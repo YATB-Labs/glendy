@@ -11,10 +11,11 @@ export const SOURCE_LABELS: Record<Source, string> = {
   required: 'wrangler.jsonc secrets.required',
 }
 
-// Keys stored in Infisical before any code reads them. They may be absent from the Worker and from
-// `secrets.required`: a required name with no Worker secret fails `wrangler deploy`, and push skips
-// empty prod values. Remove a key from this list when you add it to `secrets.required`.
-export const NOT_YET_REQUIRED = new Set<string>()
+// Keys stored in Infisical that may be absent from the Worker and from `secrets.required`: ones no code
+// reads yet, and ones the code treats as optional (vite.config.ts declares those for local dev only).
+// A required name with no Worker secret fails `wrangler deploy`, and push skips empty prod values.
+// Remove a key from this list when you add it to `secrets.required`.
+export const NOT_YET_REQUIRED = new Set<string>(['META_WEBHOOK_VERIFY_TOKEN'])
 
 export interface SourceDrift {
   source: Source

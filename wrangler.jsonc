@@ -113,10 +113,7 @@
 			"META_APP_ID",
 			"META_APP_SECRET",
 			"APIFY_API_TOKEN",
-			"AI_GATEWAY_TOKEN",
-			// Answers Meta's webhook verification (GET /api/webhooks/instagram). Add it to Infisical dev and prod, and push
-			// it, before this deploys: a required secret the Worker lacks fails the deploy.
-			"META_WEBHOOK_VERIFY_TOKEN"
+			"AI_GATEWAY_TOKEN"
 		]
 	}
 }
