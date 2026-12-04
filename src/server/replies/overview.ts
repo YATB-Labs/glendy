@@ -5,15 +5,20 @@ import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { socialAccount, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
+import { connectionFeatures, keptFeatures } from '#/server/social/accounts'
+import { comboAvailable } from '#/server/social/features'
 import type { ConnectionId } from '#/server/social/types'
+import { allowRepliesFeatures } from './access'
 import { commentAutoReplyEnabled } from './flag'
+import { repliesState } from './subscription'
 
 export const repliesOverviewInput = z.object({
   /** Defaults to the actor's first brand. */
   brandId: z.string().min(1).optional(),
 })
 
-/** The brand's live Instagram connections. `not_found` while the flag is off, as if the feature didn't exist. */
+/** The brand's live Instagram connections, each with its replies state, what "Allow replies" asks for, and whether
+ *  Reconnect can ask for its own selection again. `not_found` while the flag is off, as if the feature didn't exist. */
 export async function getRepliesOverview(actor: Actor, input: z.input<typeof repliesOverviewInput>) {
   if (!commentAutoReplyEnabled()) return { ok: false as const, error: 'not_found' as const }
   const { brandId } = repliesOverviewInput.parse(input)
@@ -23,6 +28,8 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
     .select({
       connectionId: socialConnection.id,
       status: socialConnection.status,
+      scopes: socialConnection.scopes,
+      repliesSubscriptionPending: socialConnection.repliesSubscriptionPending,
       handle: socialAccount.handle,
       avatarUrl: socialAccount.avatarUrl,
     })
@@ -30,10 +37,23 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, brand.id), eq(socialConnection.platform, 'instagram'), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
+  const featuresOf = await connectionFeatures(accounts.map((a) => ({ ...a, platform: 'instagram' as const })))
   return {
     ok: true as const,
     brand: { id: brand.id, name: brand.name },
-    accounts: accounts.map((a) => ({ ...a, connectionId: a.connectionId as ConnectionId })),
+    accounts: accounts.map(({ scopes, repliesSubscriptionPending, ...a }) => {
+      const features = featuresOf.get(a.connectionId) ?? []
+      return {
+        connectionId: a.connectionId as ConnectionId,
+        handle: a.handle,
+        avatarUrl: a.avatarUrl,
+        replies: repliesState({ status: a.status, scopes, repliesSubscriptionPending }),
+        /** Whether the person asked for replies: a grant without them reads "off" either way. */
+        askedForReplies: features.includes('replies'),
+        allowFeatures: allowRepliesFeatures(features),
+        reconnectable: comboAvailable('instagram', keptFeatures('instagram', features)),
+      }
+    }),
   }
 }
 

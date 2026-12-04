@@ -107,6 +107,9 @@ export async function finishConnect(input: {
   const scopes = [...new Set(grant.scopes)].join(' ')
   const accountFields = profileColumns(profile)
   const complete = hasFeature(platform, 'view', grant.scopes)
+  // Set with the grant, in the same batch, so no crash can leave a replies grant that looks subscribed: only Meta's
+  // confirmation clears it (src/server/replies/subscription.ts). A grant without replies has nothing to confirm.
+  const repliesSubscriptionPending = platform === 'instagram' && hasFeature('instagram', 'replies', grant.scopes) ? now : null
 
   const { statement: saveTokens } = await tokenUpsert(connectionId, grant.tokens, now)
   await db.batch([
@@ -123,6 +126,7 @@ export async function finishConnect(input: {
           .set({
             status: 'active',
             scopes,
+            repliesSubscriptionPending,
             updatedAt: now,
             ...(live.status === 'active' ? {} : { statusChangedAt: now }),
           })
@@ -134,6 +138,7 @@ export async function finishConnect(input: {
           platform,
           status: 'active',
           scopes,
+          repliesSubscriptionPending,
           connectedByUserId: userId,
           statusChangedAt: now,
         }),

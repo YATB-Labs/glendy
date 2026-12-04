@@ -6,7 +6,9 @@ import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/
 import { requireBrand } from '#/server/brands'
 import { OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
-import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, requestedScopes } from './features'
+import { commentAutoReplyEnabled } from '#/server/replies/flag'
+import { confirmRepliesSubscription } from '#/server/replies/subscription'
+import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, requestedScopes } from './features'
 import { metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
 import { tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
 import { PlatformError, type Grant, type PlatformProfile, type SocialAccountId } from './types'
@@ -82,6 +84,8 @@ export async function startConnect(
   const { features: picked, ...attempt } = startConnectInput.parse(input)
   const client: CodeFlowClient = CODE_FLOW[attempt.platform]
   if (!client.configured()) return { ok: false, error: 'not_found' }
+  // The callback would land on /replies, which doesn't exist while the flag is off.
+  if (attempt.returnTo === 'replies' && !commentAutoReplyEnabled()) return { ok: false, error: 'not_found' }
   const features = picked ? [...new Set(picked)] : defaultCombo(attempt.platform)
   if (!features || !comboAvailable(attempt.platform, features)) return { ok: false, error: 'not_found' }
   if (!(await requireBrand(actor.userId, attempt.brandId))) return { ok: false, error: 'not_found' }
@@ -155,6 +159,8 @@ export async function completeConnect(
     for (const profile of profiles) {
       const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features })
       await startSync(saved.accountId)
+      // A failure leaves the marker set and the account connected; /replies offers Try again.
+      if (platform === 'instagram' && hasFeature('instagram', 'replies', grant.scopes)) await confirmRepliesSubscription(saved.connectionId).catch(() => false)
       accounts.push({ accountId: saved.accountId, outcome: saved.outcome, name: profile.handle ?? profile.displayName ?? '' })
     }
     return { ok: true, returnTo: row.returnTo, accounts }

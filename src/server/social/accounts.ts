@@ -30,7 +30,7 @@ export async function connectionFeatures(rows: readonly { connectionId: string; 
 }
 
 /** A connection's features that the platform still offers. */
-const keptFeatures = (platform: Platform, features: readonly ConnectFeature[]) =>
+export const keptFeatures = (platform: Platform, features: readonly ConnectFeature[]) =>
   features.filter((f) => availableFeatures(platform).includes(f))
 
 const REVOKE: Record<Platform, (accessToken: string) => Promise<void>> = {

@@ -459,6 +459,13 @@ async function main() {
     }
     const instagram = page.getByRole('region', { name: 'Instagram' })
     const facebook = page.getByRole('region', { name: 'Facebook' })
+    const connectionGrant = (handle: string) =>
+      d1Rows(
+        `select c.scopes, (select group_concat(f.feature, ' ') from (select feature from social_connection_feature
+           where connection_id = c.id order by feature) f) as features, c.replies_subscription_pending as pending
+         from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
+         join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = '${handle}' and c.status = 'active'`,
+      )
     const fakeConfig = async (fake: Page) => {
       const config = /config_id: (\S+)/.exec(await fake.locator('p').first().textContent() ?? '')?.[1]
       const permissions = await fake.getByRole('group', { name: 'Permissions' }).getByRole('checkbox').evaluateAll((b) => b.map((x) => (x as HTMLInputElement).value))
@@ -547,13 +554,7 @@ async function main() {
     await instagram.getByText('@dana.makes is already connected to this brand.').waitFor()
     expectEqual(
       'a partial grant records what Meta granted, not the configuration, and keeps the picked features',
-      JSON.stringify(
-        d1Rows(
-          `select c.scopes, (select group_concat(f.feature, ' ') from social_connection_feature f where f.connection_id = c.id) as features
-           from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
-           join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = 'dana.makes' and c.status = 'active'`,
-        ),
-      ),
+      JSON.stringify(connectionGrant('dana.makes').map(({ pending, ...rest }) => rest)),
       JSON.stringify([{ scopes: 'instagram_basic instagram_manage_insights', features: 'publish view' }]),
     )
     await connectMeta('Facebook', '+ Add a Facebook Page', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
@@ -1419,6 +1420,66 @@ async function main() {
       'true true true',
     )
     await page.setViewportSize({ width: 1280, height: 720 })
+
+    console.log('\nAuto replies: allow replies on an Instagram account (fake Meta)')
+    await page.goto(`${BASE}/replies`)
+    const studioReplies = page.getByRole('listitem', { name: '@dana.studio' })
+    await studioReplies.getByText('Replies off').waitFor()
+    await shots(page, 'replies-off')
+    ok('/replies lists the Instagram account with replies off and Allow replies')
+    async function allowReplies(choose: (fake: Page) => Promise<void>) {
+      await studioReplies.getByRole('link', { name: 'Allow replies' }).click()
+      await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+      await choose(page)
+      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/replies')
+    }
+    let consent = ''
+    await allowReplies(async (fake) => {
+      consent = await fakeConfig(fake)
+      await fake.getByLabel('@dana.studio').check()
+      await fake.getByLabel('instagram_manage_messages').uncheck()
+      await fake.getByRole('button', { name: 'Continue' }).click()
+    })
+    expectEqual(
+      "Allow replies asks for exactly the account's features plus comments: their own configuration",
+      consent,
+      'fake-instagram-view-publish-comments-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
+    )
+    await page.getByText(/Instagram didn't allow both comments and messages for @dana.studio, so replies stay off/).waitFor()
+    await studioReplies.getByText('Replies off').waitFor()
+    const metaSubscriptions = async () => JSON.stringify(await (await fetch(`http://localhost:${FAKE_META_PORT}/__fake/subscriptions`)).json())
+    expectEqual('a partial grant leaves replies off and subscribes nothing', await metaSubscriptions(), '{}')
+    await fetch(`http://localhost:${FAKE_META_PORT}/__fake/subscribed-apps?fail=1`, { method: 'POST' })
+    await allowReplies(async (fake) => {
+      await fake.getByLabel('@dana.studio').check()
+      await fake.getByRole('button', { name: 'Continue' }).click()
+    })
+    await page.getByText("@dana.studio is connected, but Instagram hasn't confirmed comment notifications yet.", { exact: false }).waitFor()
+    await studioReplies.getByText('Not confirmed').waitFor()
+    await shots(page, 'replies-pending')
+    ok("when Meta doesn't confirm the subscription, the account says so and offers Try again")
+    await studioReplies.getByRole('button', { name: 'Try again' }).click()
+    await studioReplies.getByText('Replies on').waitFor()
+    await shots(page, 'replies-on')
+    expectEqual(
+      'Try again subscribes the account to comments, messages and button taps',
+      await metaSubscriptions(),
+      JSON.stringify({ '17841400123456789': 'comments,messages,messaging_postbacks' }),
+    )
+    expectEqual(
+      'the connection now holds posting and both reply permissions, and its features say so',
+      JSON.stringify(connectionGrant('dana.studio')),
+      JSON.stringify([
+        {
+          scopes: 'instagram_basic instagram_manage_insights instagram_content_publish instagram_manage_comments instagram_manage_messages',
+          features: 'publish replies view',
+          pending: null,
+        },
+      ]),
+    )
+    await page.goto(`${BASE}/posts`)
+    // Log out next: a click on server-rendered markup before hydration is lost.
+    await hydrated(page, 'main button')
 
     console.log('\nReturning user')
     await logOut(page)

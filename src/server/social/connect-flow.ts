@@ -11,6 +11,7 @@ const RETURN_PATH: Record<ReturnTo, string> = {
   // The posts and settings screens arrive in later phases.
   app: '/posts',
   settings: '/posts',
+  replies: '/replies',
 }
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } })

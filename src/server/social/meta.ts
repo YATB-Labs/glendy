@@ -517,3 +517,18 @@ const igMediaFile = z.object({
 export function metaInstagramMedia(accessToken: string, mediaId: string) {
   return graph(`/${mediaId}`, { fields: 'media_type,media_url,thumbnail_url,children{media_type,media_url}', access_token: accessToken }, igMediaFile)
 }
+
+// Comment auto-replies (docs/design/auto-replies.md). Calls use the connection's own token, which holds the comment and
+// message permissions (connectionAccessToken in tokens.ts).
+
+/** Asks Meta to send this Instagram account's comments, messages and button taps to the app's webhook. Always all three
+ *  fields: if the call sets the list rather than adding to it, a shorter one would drop the others. */
+export async function metaSubscribeReplies(accessToken: string, igId: string) {
+  const r = await graph(
+    `/${igId}/subscribed_apps`,
+    { subscribed_fields: 'comments,messages,messaging_postbacks', access_token: accessToken },
+    z.object({ success: z.union([z.boolean(), z.literal('true')]) }),
+    'POST',
+  )
+  return r.success === true || r.success === 'true'
+}

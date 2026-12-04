@@ -169,6 +169,13 @@
       "when": 1796364600850,
       "tag": "0023_connect_features",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796364665909,
+      "tag": "0024_replies_subscription",
+      "breakpoints": true
     }
   ]
 }

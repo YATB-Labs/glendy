@@ -204,6 +204,18 @@ describe('disconnectAccount', () => {
     expect(sql(`SELECT count(*) AS n FROM connection_token WHERE connection_id = '${page}'`)).toEqual([{ n: 0 }])
   })
 
+  it('keeps a Meta token the same account still uses in another brand, as after an Allow replies consent', async () => {
+    await connect('dana.kim')
+    await connect('dana.kim', { brandId: 'b2' })
+    const inMain = await connect('dana.studio', { platform: 'instagram', token: 'replies-login' })
+    const inSide = await connect('dana.studio', { platform: 'instagram', brandId: 'b2', token: 'replies-login' })
+    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: inMain })).toEqual({ ok: true, revoked: false })
+    expect(harness.revoked).toEqual([])
+    expect(sql(`SELECT status FROM social_connection WHERE id = '${inSide}'`)).toEqual([{ status: 'active' }])
+    expect(await disconnectAccount(dana, { brandId: 'b2', connectionId: inSide })).toEqual({ ok: true, revoked: true })
+    expect(harness.revoked).toEqual(['replies-login'])
+  })
+
   it("refuses a connection of another brand or another user's brand", async () => {
     await connect('dana.kim')
     const other = await connect('dana.cooks', { brandId: 'b2' })

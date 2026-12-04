@@ -165,6 +165,19 @@ async function waitForRefresh(
   return (await openTokens(connectionId, latest)).accessToken
 }
 
+/** A Meta connection's own token, for calls that need what this connection was granted (comment replies), rather than
+ *  whichever connection to the account is newest. Null unless the connection is active. Meta tokens never expire, so
+ *  there is nothing to refresh. */
+export async function connectionAccessToken(connectionId: ConnectionId): Promise<string | null> {
+  const row = await db
+    .select({ token: connectionToken })
+    .from(socialConnection)
+    .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
+    .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active'), ne(socialConnection.platform, 'tiktok')))
+    .get()
+  return row ? (await openTokens(connectionId, row.token)).accessToken : null
+}
+
 /**
  * The connection's access token, if revoking it at the platform cuts off no other active connection; null
  * otherwise, or when it has no token. TikTok's revoke disconnects the app from the whole account, so any other

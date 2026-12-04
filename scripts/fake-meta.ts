@@ -121,6 +121,9 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
   // What each token was granted, and the app it was issued to, for debug_token and /me/permissions.
   const grants = new Map<string, { permissions: string[]; appId: string }>()
   let debugTokenDown = false
+  // Comment auto-replies: each account's subscribed fields, and a switch that fails the next subscribe.
+  const subscriptions = new Map<string, string>()
+  let failNextSubscribe = false
   const revoked: Asset[][] = []
   type Container = { igId: string; kind: 'image' | 'video'; caption: string; file: { bytes: Buffer; contentType: string | null }; checks: number; status: string }
   const containers = new Map<string, Container>()
@@ -187,6 +190,16 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
       return json(200, { down: debugTokenDown })
     }
 
+    if (req.method === 'POST' && path === '/__fake/subscribed-apps') {
+      failNextSubscribe = q.get('fail') === '1'
+      return json(200, { failNext: failNextSubscribe })
+    }
+    if (req.method === 'GET' && path === '/__fake/subscriptions') return json(200, Object.fromEntries(subscriptions))
+    if (req.method === 'DELETE' && path === '/__fake/subscriptions') {
+      subscriptions.clear()
+      return json(200, {})
+    }
+
     if (req.method === 'GET' && path === '/debug_token') {
       const grant = grants.get(q.get('input_token') ?? '')
       if (debugTokenDown) return json(400, { error: { message: 'An unknown error occurred', type: 'OAuthException', code: 1, fbtrace_id: 'fake' } })
@@ -237,6 +250,21 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
       Object.entries(FAKE_INSTAGRAM_ACCOUNTS).find(([k, a]) => a.id === id && assets?.some((s) => s.kind === 'instagram' && s.key === k))
     const sharedPage = (id: string) =>
       Object.entries(FAKE_PAGES).find(([k, p]) => p.id === id && assets?.some((s) => s.kind === 'page' && s.key === k))
+
+    const subscribe = /^\/(\d+)\/subscribed_apps$/.exec(path)
+    if (req.method === 'POST' && subscribe) {
+      if (!sharedInstagram(subscribe[1])) return graphError()
+      const granted = grants.get(q.get('access_token') ?? '')?.permissions ?? []
+      if (!granted.includes('instagram_manage_comments') || !granted.includes('instagram_manage_messages')) {
+        return json(403, { error: { message: '(#10) Application does not have permission for this action', type: 'OAuthException', code: 10, fbtrace_id: 'fake' } })
+      }
+      if (failNextSubscribe) {
+        failNextSubscribe = false
+        return json(400, { error: { message: 'An unknown error occurred', type: 'OAuthException', code: 1, fbtrace_id: 'fake' } })
+      }
+      subscriptions.set(subscribe[1], q.get('subscribed_fields') ?? '')
+      return json(200, { success: true })
+    }
 
     const media = /^\/(\d+)\/media$/.exec(path)
     if (req.method === 'GET' && media) {

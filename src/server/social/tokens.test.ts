@@ -10,7 +10,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { getAccessToken, storeTokens } = await import('./tokens')
+const { connectionAccessToken, getAccessToken, storeTokens } = await import('./tokens')
 
 Object.assign(env, { TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') })
 
@@ -48,6 +48,24 @@ function setUp(platform: string) {
 }
 
 beforeEach(() => setUp('tiktok'))
+
+describe('connectionAccessToken', () => {
+  it("returns that Meta connection's own token, never a newer one of another connection, and null once inactive", async () => {
+    setUp('instagram')
+    connect('c2', 'b2', 'instagram')
+    const never = (token: string) => ({ ...tokens(token, null), refreshToken: null, refreshExpiresAt: null })
+    await storeTokens(c1, never('suat.c1'), new Date(Date.now() - DAY))
+    await storeTokens(c2, never('suat.c2'))
+    expect(await connectionAccessToken(c1)).toBe('suat.c1')
+    sql(`UPDATE social_connection SET status = 'needs_reauth' WHERE id = 'c1'`)
+    expect(await connectionAccessToken(c1)).toBeNull()
+  })
+
+  it('never hands out a TikTok token, which needs refreshing', async () => {
+    await storeTokens(c1, tokens('act.tiktok', HOUR))
+    expect(await connectionAccessToken(c1)).toBeNull()
+  })
+})
 
 describe('storeTokens', () => {
   it('stores only sealed values', async () => {
