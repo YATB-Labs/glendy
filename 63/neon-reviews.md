@@ -135,3 +135,37 @@ Round 2 verdict: blockers or majors found.
 - major: startServer could accept another server already on the port in its first instant -> refuses an occupied port, and waits for Vite's 'Local:' line.
 - minor: stopServer cleared its handle before the exit, left a timer, didn't await after SIGKILL -> fixed.
 Round 3 verdict: no blockers or majors. All fixes confirmed; no findings.
+
+## Lead review follow-ups (reviewer: Gemini 4 Neon through the agy CLI, model gemini-4-neon-high, plan mode)
+
+### 62a9b92 Webhook verify token: optional, so a deploy never waits for it
+Round 1 verdict: no blockers or majors. Deploy config never requires the token (vite build output and .wrangler/deploy redirect checked).
+- minor: the vite config customizer returned the base list too, and the plugin's merge concatenates arrays, so dev listed every required secret twice -> returns only the optional secret.
+- nit: docs/dev-setup.md still described NOT_YET_REQUIRED the old way -> updated.
+
+### 085cc99 Comments webhook: take the comment id from id or comment_id
+Round 1 verdict: no blockers or majors. The zod transform drops a comment with neither id; downstream uses one id.
+- minor: the fake's own-reply webhook ignored the comment's id field -> carried over. minor: the loop check under the Unified Login shape wasn't exercised -> test added. nit: an invalid id with a valid comment_id -> asserted dropped.
+
+### 23211de Meta connect: an empty grant lookup keeps today's connect working
+Round 1 verdict: no blockers or majors.
+- minor: an empty debug_token list skipped /me/permissions -> it now falls through. minor: non-Platform errors were swallowed -> rethrown. minor: reply scopes duplicated -> one source (INSTAGRAM_REPLY_SCOPES in meta.ts, used by features.ts). minor: the fake's switches reset each other -> independent. minor: fallback tests -> added (both empty, debug_token empty only, debug_token down with /me/permissions empty). nit: double filter -> simplified.
+
+### 0ef916f Reconnect keeps the union of grants; the picked features decide what is on
+Round 1 verdict: blockers or majors found. All gates and legacy rows checked clean; featureChosen correlates in every query.
+- major: the union carried stale comment and message scopes, so replies could read "on" with a token lacking them -> reply scopes are never carried over; only the latest grant turns them on; test.
+- minor: a permission declined on a reconnect stays in the stored scopes (TikTok too) -> kept the uniform union the lead asked for; documented as a trade-off.
+- minor: test gaps -> added (replies not carried, repliesGranted and syncTarget follow the picks). nits: parentheses on the SQL gates, merged imports, stale comments -> fixed.
+Round 2 verdict: no blockers or majors.
+- nit: the subscription marker didn't check the picked feature -> gated on it.
+
+### b06dda7 Connect picker: only with comment auto-replies on
+Round 1 verdict: blockers or majors found. Onboarding and the sheet's add buttons checked clean.
+- major: a row not reconnectable with its own selection still opened a picker with the flag off (old view-only Instagram, Pages from before publishing), hiding main's one-click Reconnect -> with the flag off Reconnect asks for viewing and posting, as on main (reconnectAsk), so those rows show no picker; a one-choice picker starts on that choice.
+- minor: /publish's reconnect link led to a hidden picker -> it asks for the default with the flag off. minor: the Posts empty state named Change access -> only when the sheet offers it. minor: tests -> legacy Page and Instagram reconnect, /publish, TikTok without posting.
+Round 2 verdict: no blockers or majors.
+- minor: the narrowing test passed explicit features -> it now drops a feature turned off. nit: picker init -> simplified.
+
+### 48aeecb Flag off: no sweep, signed webhooks only, and the token's docs
+Round 1 verdict: no blockers or majors.
+- minor: the manual flag-off check in replies.md still mentioned the picker -> updated. nits: README's flag and token rows -> updated; the flag-off sweep test now seeds a disconnected straggler and a stuck call too.
