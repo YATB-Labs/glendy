@@ -18,7 +18,10 @@ While it is off:
 - There is no permission picker at all: every connect card is the one "+ Add …" button it was, asking for viewing and
   posting, and account rows have no Change access (`connectOptions`). A start that asks for "Manage comments" is
   `not_found`.
-- The webhook POST answers 200 and ignores the delivery. Sends stop at their next check.
+- The webhook POST still checks `x-hub-signature-256` (401 without a valid one), then answers 200 and ignores the
+  delivery. Sends stop at their next check.
+- The five-minute sweep does nothing, retention included: turning the flag off after it was on leaves activity unpruned
+  until it is on again.
 - No comment or message permission is ever requested.
 
 ## Information architecture
@@ -104,8 +107,8 @@ on the right shows a comment and the reply under it, and "No reply" when the tes
   `hub.verify_token` equals the secret `META_WEBHOOK_VERIFY_TOKEN` (compared in constant time). Otherwise 403.
 - **POST** reads the raw body once, at most 1 MiB (413 beyond, whatever `content-length` says), and checks
   `x-hub-signature-256` (HMAC-SHA256 with `META_APP_SECRET`, `crypto.subtle.verify`) before parsing: 401 when it is
-  missing or wrong, 400 when the body isn't a delivery. While `COMMENT_AUTO_REPLY_ENABLED` is off it answers 200 and
-  ignores the delivery.
+  missing or wrong, 400 when the body isn't a delivery. While `COMMENT_AUTO_REPLY_ENABLED` is off it still checks the
+  signature, then answers 200 and ignores the delivery.
 - Unified Login puts the Instagram professional account's id in `entry.id`, which is
   `social_account.platform_account_id`.
 - The comment's own id comes as `value.id` (Instagram Login) or `value.comment_id` (Meta's Unified Login examples).
@@ -207,7 +210,7 @@ private reply before the person answers, so the link comes in a second message o
 
 A Cron Trigger runs `recoverReplies` (`src/server/replies/recover.ts`) every five minutes:
 
-1. Retention first, whatever the flag says (below).
+1. Retention first (below). With the flag off the sweep stops before it, and runs no query at all.
 2. A send still `calling` after five minutes lost its Workflow mid-call: it may have posted, so it becomes `uncertain`.
    A late answer from that same Workflow still settles it.
 3. A send still `none` two minutes after its last change, with no wait pending (or one that ended two minutes ago, so

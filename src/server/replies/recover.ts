@@ -44,13 +44,14 @@ async function restart(first: string, params: ReplyParams): Promise<'created' | 
 }
 
 export async function recoverReplies(now = Date.now()) {
-  // Retention runs whatever the flag says: it only ever deletes.
+  // With the flag off the sweep does nothing at all, so production runs no new queries until auto replies go on.
+  // Turning the flag off after it was on leaves activity unpruned until it is on again.
+  if (!commentAutoReplyEnabled()) return { restarted: 0 }
   await db.delete(replyEvent).where(lt(replyEvent.receivedAt, new Date(now - REPLY_RETENTION_MS)))
   // A comment queued while its account was being disconnected can land after the disconnect's cleanup.
   const disconnected = db.select({ id: socialConnection.id }).from(socialConnection).where(eq(socialConnection.status, 'disconnected'))
   await db.delete(replyEvent).where(inArray(replyEvent.connectionId, disconnected))
   await pruneReplyRates(now)
-  if (!commentAutoReplyEnabled()) return { restarted: 0 }
 
   const stale = lt(replyEvent.updatedAt, new Date(now - STALE_CALL))
   // One statement for every send: updating the row moves updated_at, which would hide the others from a second one.

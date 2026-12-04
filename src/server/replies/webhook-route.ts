@@ -67,15 +67,16 @@ async function validSignature(raw: Uint8Array<ArrayBuffer>, header: string | nul
 
 /**
  * A delivery: 413 over 1 MiB, 401 unsigned or badly signed, 400 unreadable, 200 once recorded. 500 only when recording
- * failed, so Meta delivers again and the replay deduplicates. While the flag is off it accepts and ignores everything.
+ * failed, so Meta delivers again and the replay deduplicates. While the flag is off it still checks the signature, then
+ * answers 200 and ignores the delivery.
  */
 export async function receiveInstagramWebhook(request: Request) {
-  if (!commentAutoReplyEnabled()) return empty(200)
   const signature = request.headers.get('x-hub-signature-256')
   if (!/^sha256=[a-f0-9]{64}$/i.test(signature ?? '')) return empty(401)
   const raw = await boundedBody(request)
   if (!raw) return empty(413)
   if (!(await validSignature(raw, signature))) return empty(401)
+  if (!commentAutoReplyEnabled()) return empty(200)
   let delivery: ReturnType<typeof parseInstagramDelivery>
   try {
     delivery = parseInstagramDelivery(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)))

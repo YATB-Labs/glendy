@@ -155,10 +155,23 @@ describe('recoverReplies', () => {
     ])
   })
 
-  it('only prunes while the flag is off', async () => {
-    insert(event('lost', 'none', null), event('old', 'sent', null, { age: 31 * DAY }))
+  it('does nothing at all while the flag is off', async () => {
+    insert(event('lost', 'none', null), event('old', 'sent', null, { age: 31 * DAY }), event('stuck', 'calling', null, { idle: 6 * MIN }))
+    harness.current.sqlite.exec(`
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c2', 'b1', 'a1', 'instagram', 'disconnected', '', 'u1', 0);
+      INSERT INTO reply_event (id, brand_id, connection_id, rule_id, comment_id, media_id, commenter_id, comment_text, received_at, reply_state, updated_at)
+        VALUES ('straggler', 'b1', 'c2', 'r1', 'cm-s', 'm', 'p-s', 'hi', ${NOW}, 'failed', ${NOW});
+    `)
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
     expect(await recoverReplies(NOW)).toEqual({ restarted: 0 })
-    expect(rows(`SELECT id FROM reply_event`)).toEqual([{ id: 'lost' }])
+    expect(rows(`SELECT id, reply_state AS state FROM reply_event ORDER BY id`)).toEqual([
+      { id: 'lost', state: 'none' },
+      { id: 'old', state: 'sent' },
+      { id: 'straggler', state: 'failed' },
+      { id: 'stuck', state: 'calling' },
+    ])
+    expect(rows(`SELECT count(*) AS n FROM reply_rate`)).toEqual([{ n: 2 }])
+    expect(harness.created).toEqual([])
   })
 })

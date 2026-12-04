@@ -111,7 +111,7 @@ describe('the webhook', () => {
     expect((await get('wrong')).status).toBe(403)
   })
 
-  it('refuses an unsigned, a badly signed or an oversized delivery, and ignores everything while the flag is off', async () => {
+  it('refuses an unsigned, a badly signed or an oversized delivery, and while the flag is off still checks the signature, then ignores it', async () => {
     const body = JSON.stringify({ object: 'instagram', entry: [] })
     const post = (headers: Record<string, string>, payload = body) =>
       receiveInstagramWebhook(new Request('http://app/api/webhooks/instagram', { method: 'POST', headers, body: payload }))
@@ -123,7 +123,14 @@ describe('the webhook', () => {
     expect((await post({ 'x-hub-signature-256': sign(big) }, big)).status).toBe(413)
     expect((await post({ 'x-hub-signature-256': sign('{') }, '{')).status).toBe(400)
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
-    expect((await post({})).status).toBe(200)
+    expect((await post({})).status).toBe(401)
+    expect((await post({ 'x-hub-signature-256': sign(body, 'other-secret') })).status).toBe(401)
+    const comment = JSON.stringify({
+      object: 'instagram',
+      entry: [{ id: STUDIO, changes: [{ field: 'comments', value: { id: '17900000000000099', text: 'link', from: { id: FAN }, media: { id: MEDIA } } }] }],
+    })
+    expect((await post({ 'x-hub-signature-256': sign(comment) }, comment)).status).toBe(200)
+    expect(events()).toEqual([])
   })
 
   it('records a matching comment once and starts its send, and stores nothing for one that matches no rule', async () => {

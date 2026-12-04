@@ -157,7 +157,7 @@ subscribed. Plain messages are ignored and never stored.
 | --- | --- | --- |
 | `COMMENT_AUTO_REPLY_ENABLED` | var | `"true"` turns the feature on, re-checked on the server at every boundary |
 | `META_INSTAGRAM_COMMENTS_CONFIG_ID` and the three other comment configuration ids | var | The four configurations above |
-| `META_WEBHOOK_VERIFY_TOKEN` | secret, optional | The webhook's verify token. Not in `secrets.required`, so deploys never wait for it; while it is unset the webhook's verification answers 403. **Add it to Infisical `dev` and `prod` and run `npm run env:push:prod` before `COMMENT_AUTO_REPLY_ENABLED` is turned on** |
+| `META_WEBHOOK_VERIFY_TOKEN` | secret, optional | The webhook's verify token. Not in `secrets.required`, so deploys never wait for it; while it is unset the webhook's verification answers 403. **Add it to Infisical `dev` and `prod` and run `npm run env:push:prod` before the webhook is pointed at production or `COMMENT_AUTO_REPLY_ENABLED` is turned on**. It never blocks a merge |
 | `META_APP_SECRET` | secret, existing | Verifies each delivery's signature |
 | `BETTER_AUTH_SECRET` | secret, existing | Signs Ask first's button payload (HMAC over the account and the event) |
 
