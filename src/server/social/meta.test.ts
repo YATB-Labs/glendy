@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFakeMeta } from '../../../scripts/fake-meta'
 import {
   metaAuthorizeUrl,
@@ -97,6 +97,32 @@ describe('metaExchangeCode', () => {
     } finally {
       await fetch(new URL('/__fake/debug-token?down=0', origin), { method: 'POST' })
     }
+  })
+
+  describe("when Meta's lookups don't say", () => {
+    const fake = (params: string) => fetch(new URL(`/__fake/debug-token?${params}`, origin), { method: 'POST' })
+    afterEach(() => fake('down=0&empty=0&permissions-empty=0'))
+    const ASSUMED = ['instagram_basic', 'instagram_manage_insights', 'instagram_content_publish']
+
+    it("assumes the configuration's permissions when both list none, except comment replies, which need Meta's word", async () => {
+      await fake('empty=1&permissions-empty=1')
+      expect((await metaExchangeCode(await codeFor(), redirectUri, IG)).scopes).toEqual(ASSUMED)
+      const pages = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management']
+      expect((await metaExchangeCode(await codeFor(), redirectUri, pages)).scopes).toEqual(pages)
+    })
+
+    it('asks /me/permissions when debug_token lists none', async () => {
+      await fake('empty=1')
+      expect((await metaExchangeCode(await codeFor(['instagram_basic', 'instagram_manage_comments']), redirectUri, IG)).scopes).toEqual([
+        'instagram_basic',
+        'instagram_manage_comments',
+      ])
+    })
+
+    it('assumes the same when debug_token fails and /me/permissions lists none', async () => {
+      await fake('down=1&permissions-empty=1')
+      expect((await metaExchangeCode(await codeFor(), redirectUri, IG)).scopes).toEqual(ASSUMED)
+    })
   })
 
   it('refuses a token debug_token calls invalid, which comes without an app_id', async () => {

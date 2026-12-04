@@ -168,6 +168,9 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   // What each token was granted, and the app it was issued to, for debug_token and /me/permissions.
   const grants = new Map<string, { permissions: string[]; appId: string }>()
   let debugTokenDown = false
+  // A grant lookup answers valid but lists nothing, as a system user token's might: debug_token, /me/permissions or both.
+  let debugTokenEmpty = false
+  let permissionsEmpty = false
   // Comments on the accounts' posts, every send, and a switch that makes the next send of a kind fail.
   const comments = new Map<string, FakeComment>()
   const deliveries = new Map<string, string>()
@@ -269,10 +272,14 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       return { status: 302, location: back.toString() }
     }
 
-    // Test control: debug_token answers with an error until turned back on, to exercise the /me/permissions fallback.
+    // Test control: debug_token answers with an error until turned back on, to exercise the /me/permissions fallback;
+    // empty=1 makes it list no permissions, and permissions-empty=1 does the same for /me/permissions. Each switch
+    // changes only when given.
     if (req.method === 'POST' && path === '/__fake/debug-token') {
-      debugTokenDown = q.get('down') === '1'
-      return json(200, { down: debugTokenDown })
+      if (q.has('down')) debugTokenDown = q.get('down') === '1'
+      if (q.has('empty')) debugTokenEmpty = q.get('empty') === '1'
+      if (q.has('permissions-empty')) permissionsEmpty = q.get('permissions-empty') === '1'
+      return json(200, { down: debugTokenDown, empty: debugTokenEmpty, permissionsEmpty })
     }
 
     if (req.method === 'POST' && path === '/__fake/subscribed-apps') {
@@ -290,13 +297,13 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (debugTokenDown) return json(400, { error: { message: 'An unknown error occurred', type: 'OAuthException', code: 1, fbtrace_id: 'fake' } })
       if (!(q.get('access_token') ?? '').includes('|')) return graphError()
       // Like Graph, an invalid token's answer has no app_id.
-      return json(200, { data: grant ? { app_id: grant.appId, type: 'SYSTEM_USER', is_valid: true, scopes: grant.permissions } : { is_valid: false, error: { code: 190, message: 'Invalid OAuth access token' } } })
+      return json(200, { data: grant ? { app_id: grant.appId, type: 'SYSTEM_USER', is_valid: true, scopes: debugTokenEmpty ? [] : grant.permissions } : { is_valid: false, error: { code: 190, message: 'Invalid OAuth access token' } } })
     }
 
     if (req.method === 'GET' && path === '/me/permissions') {
       const grant = grants.get(q.get('access_token') ?? '')
       if (!grant) return graphError()
-      return json(200, { data: grant.permissions.map((permission) => ({ permission, status: 'granted' })) })
+      return json(200, { data: permissionsEmpty ? [] : grant.permissions.map((permission) => ({ permission, status: 'granted' })) })
     }
 
     if (req.method === 'GET' && path === '/oauth/access_token') {

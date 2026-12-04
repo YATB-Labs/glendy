@@ -114,9 +114,19 @@ export async function metaExchangeCode(code: string, redirectUri: string, reques
     tokenResponse,
   )
   const tokens = { accessToken: access_token, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }
-  const granted = await metaGrantedScopes(access_token)
-  return { tokens, scopes: requested.filter((s) => granted.includes(s)) }
+  const granted: string[] = await metaGrantedScopes(access_token).catch((error: unknown) => {
+    if (!(error instanceof PlatformError) || error.kind === 'auth_invalid') throw error
+    return []
+  })
+  // Unproven for system user tokens: when Meta lists nothing, assume what the configuration asked for, as before this
+  // lookup existed. Comment replies are the exception: they only ever count when Meta says they were granted.
+  const scopes = granted.length
+    ? requested.filter((s) => granted.includes(s))
+    : requested.filter((s) => !(INSTAGRAM_REPLY_SCOPES as readonly string[]).includes(s))
+  return { tokens, scopes }
 }
+/** Comment replies' permissions; features.ts maps the replies feature to these. */
+export const INSTAGRAM_REPLY_SCOPES = ['instagram_manage_comments', 'instagram_manage_messages'] as const
 
 const debugToken = z.object({
   // Meta leaves app_id out of an invalid token's answer.
@@ -137,7 +147,8 @@ export async function metaGrantedScopes(accessToken: string): Promise<string[]> 
       debugToken,
     )
     if (!data.is_valid || data.app_id !== env.META_APP_ID) throw new PlatformError('auth_invalid', { code: 'debug_token' })
-    if (data.scopes) return data.scopes
+    // An empty list says nothing either: /me/permissions may still know.
+    if (data.scopes?.length) return data.scopes
   } catch (error) {
     if (!(error instanceof PlatformError) || error.kind === 'auth_invalid') throw error
   }

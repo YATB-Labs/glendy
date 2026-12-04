@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm'
 import type { ConnectFeature } from '#/lib/connect'
 import { socialConnection } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
-import { metaConfigId } from './meta'
+import { INSTAGRAM_REPLY_SCOPES, metaConfigId } from './meta'
 import { tiktokPublishEnabled } from './tiktok'
 import type { Platform } from './types'
 
@@ -22,7 +22,7 @@ export const FEATURE_SCOPES = {
   instagram: {
     view: ['instagram_manage_insights'],
     publish: ['instagram_content_publish'],
-    replies: ['instagram_manage_comments', 'instagram_manage_messages'],
+    replies: INSTAGRAM_REPLY_SCOPES,
   },
   facebook: {
     view: ['pages_read_engagement', 'business_management'],
