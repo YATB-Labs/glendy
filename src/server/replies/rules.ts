@@ -64,6 +64,8 @@ const content = (input: ReplyRuleContent) => ({
   trigger: input.trigger,
   keywords: savedKeywords(input.trigger, input.keywords),
   publicReplies: input.publicReplies,
+  dmText: input.dmText,
+  linkUrl: input.dmText ? input.linkUrl : null,
 })
 
 const target = z.discriminatedUnion('target', [
@@ -163,8 +165,8 @@ export async function deleteReplyRule(actor: Actor, input: z.input<typeof replyR
 export async function getReplyRule(actor: Actor, input: z.input<typeof replyRuleIdInput>) {
   const row = await ownRule(actor, replyRuleIdInput.parse(input).ruleId)
   if (!row) return fail('not_found')
-  const { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, status } = row.rule
-  return { ok: true as const, rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, status } }
+  const { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, status } = row.rule
+  return { ok: true as const, rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, status } }
 }
 
 export const listReplyPostsInput = z.object({
@@ -223,6 +225,7 @@ export async function brandRules(brandId: string) {
       trigger: replyRule.trigger,
       keywords: replyRule.keywords,
       publicReplies: replyRule.publicReplies,
+      dmText: replyRule.dmText,
       status: replyRule.status,
       postId: post.id,
       caption: post.caption,

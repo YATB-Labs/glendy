@@ -131,6 +131,25 @@ event it claimed). So a D1 error after Instagram answered can't turn a reply tha
    `rate_limited`, or `failed` (200 included: it can be a restriction on one comment with a working grant). No answer,
    or one it couldn't read, is `uncertain`: it may have posted, so it is never sent again.
 
+## Private message
+
+A rule can also send one private message to the comment's author (`dm_text`, at most 900 characters with the link),
+with an optional `https:` link (`link_url`) on its own line after the text. A rule can be message-only: then the event's
+`reply_state` is `skipped` and only the message goes out. At least one public reply or a message is required
+(`replyContentProblems`, shared by the editor and the zod schema).
+
+- After the public reply, the Workflow runs `sendPrivateReply` once and records it in a retried step, as for the
+  public reply: `dm_state` moves `none` to `calling`, then `POST /{ig-id}/messages` with
+  `recipient={"comment_id": …}` and `message={"text": …}` (Graph takes them as JSON form fields).
+- It stores `dm_message_id` and `dm_recipient_id`, the id Instagram gives the person in the message thread, which
+  need not equal the comment's `from.id`.
+- Instagram allows one private reply per comment, within 7 days of it. Its refusals are told apart by code and words
+  (`messageFailure`): `window_closed` (100/2534022, or 10/2018278 from the Messenger Platform), `already_replied` (another app answered first; 10900 too),
+  `messages_closed` (10 with "allow access to messages": the account's setting, which never marks the token dead).
+  A plain 10 or 190 is `reconnect`.
+- Not proven live: glendy uses Unified Login, so the call goes to `graph.facebook.com/{ig-id}/messages` with the system
+  user token. Socialqueue proved the same body on Instagram Login (`graph.instagram.com`).
+
 ## Activity
 
 `/replies/activity` lists the brand's matched comments of the last 30 days, newest first, with what each one got
@@ -138,7 +157,10 @@ event it claimed). So a D1 error after Instagram answered can't turn a reply tha
 
 | State | Shows |
 | --- | --- |
-| `sent` | Replied |
-| `none`, `calling` | Sending… |
-| `failed` | Not sent, and why: Instagram access ended, too many replies for now, the rule or account stopped first, or Instagram refused it |
-| `uncertain` | Not confirmed: check the comment on Instagram |
+| `sent` | Replied, or Message sent |
+| `none`, `calling` | Reply sending…, or Message sending… |
+| `failed` | Not sent, and why: Instagram access ended, too many for now, the rule or account stopped first, the 7-day window passed, another app answered in private, the account doesn't allow access to messages, or Instagram refused it |
+| `uncertain` | Not confirmed: check on Instagram |
+| `skipped`, or no message | Nothing shown for that send |
+
+Each row shows the public reply and the message separately.

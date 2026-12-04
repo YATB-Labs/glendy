@@ -1599,6 +1599,48 @@ async function main() {
     await shots(page, 'replies-activity')
     ok('Activity lists the comment and that it was replied to')
 
+    console.log('\nAuto replies: a private message with a link')
+    await page.goto(`${BASE}/replies`)
+    await openEditor(page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }).click())
+    await page.getByLabel('Message').fill('Here’s the recipe, enjoy!')
+    await page.getByLabel('Link (optional)').fill('http://example.com/recipe')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.getByRole('alert').filter({ hasText: 'Use an https:// link.' }).waitFor()
+    ok('the editor refuses a link that isn’t https')
+    await page.getByLabel('Link (optional)').fill('https://glendy.ai/recipe')
+    await page.getByRole('complementary', { name: 'Preview' }).getByText('https://glendy.ai/recipe').waitFor()
+    await shots(page, 'replies-rule-message')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.waitForURL(`${BASE}/replies`)
+    await page.getByRole('listitem', { name: 'Rule: All posts' }).getByText('· sends a message').waitFor()
+    const asked = await igComment('Recipe please?', { from: '17841499999990011', username: 'joe.r' })
+    const privateMessage = await until(
+      'the private message',
+      async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === asked.commentId) ?? null,
+      30_000,
+    )
+    expectEqual(
+      'a matching comment gets the public reply, then one private message with the link on its own line',
+      `${(await fakeSends()).filter((x) => x.commentId === asked.commentId).map((x) => x.kind).join(',')} | ${privateMessage.message}`,
+      'public,private | Here’s the recipe, enjoy!\nhttps://glendy.ai/recipe',
+    )
+    expectEqual(
+      'D1 keeps the message id and the thread id Instagram gave the person',
+      JSON.stringify(
+        await until('the message to read sent', () => {
+          const [e] = d1Rows(`select dm_state as state, dm_message_id as id, dm_recipient_id as recipient from reply_event where comment_id = '${asked.commentId}'`)
+          return e?.state === 'sent' ? e : null
+        }),
+      ),
+      JSON.stringify({ state: 'sent', id: privateMessage.id, recipient: privateMessage.recipientId }),
+    )
+    await page.goto(`${BASE}/replies/activity`)
+    const joe = page.getByRole('listitem', { name: 'Comment by joe.r' })
+    await joe.getByText('Replied').waitFor()
+    await joe.getByText('Message sent').waitFor()
+    await shots(page, 'replies-activity-message')
+    ok('Activity shows the reply and the message')
+
     await page.goto(`${BASE}/posts`)
     // Log out next: a click on server-rendered markup before hydration is lost.
     await hydrated(page, 'main button')

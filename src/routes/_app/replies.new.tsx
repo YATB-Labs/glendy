@@ -35,6 +35,8 @@ function NewRulePage() {
         trigger: 'keywords',
         keywords: [],
         publicReplies: DEFAULT_PUBLIC_REPLIES,
+        dmText: null,
+        linkUrl: null,
       }}
     />
   )

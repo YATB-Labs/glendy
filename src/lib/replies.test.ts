@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchComment, replyRuleContent, savedKeywords, selectReplyRule } from './replies'
+import { matchComment, privateReplyText, replyContentProblems, replyRuleContent, savedKeywords, selectReplyRule, validReplyLink } from './replies'
 
 describe('matchComment', () => {
   it.each([
@@ -46,5 +46,32 @@ describe('replyRuleContent', () => {
   it('saves keywords normalized and once, and none for Any comment', () => {
     expect(savedKeywords('keywords', ['Link', 'link ', 'Café'])).toEqual(['link', 'cafe'])
     expect(savedKeywords('any_comment', ['link'])).toEqual([])
+  })
+})
+
+describe('the private message in a rule', () => {
+  const base = { trigger: 'any_comment' as const, keywords: [], publicReplies: [] as string[] }
+  const ok = (v: Record<string, unknown>) => replyRuleContent.safeParse({ ...base, ...v }).success
+
+  it('allows a message-only rule, but not an empty one or a link without a message', () => {
+    expect(ok({ dmText: 'Here you go' })).toBe(true)
+    expect(ok({})).toBe(false)
+    expect(ok({ publicReplies: ['hi'], linkUrl: 'https://glendy.ai' })).toBe(false)
+  })
+
+  it('takes only an https link, and keeps the message with its link within 900 characters', () => {
+    expect(validReplyLink('https://glendy.ai/x')).toBe(true)
+    expect(validReplyLink('http://glendy.ai')).toBe(false)
+    expect(validReplyLink('https://user:pw@glendy.ai')).toBe(false)
+    expect(ok({ dmText: 'a'.repeat(880), linkUrl: 'https://glendy.ai/' + 'b'.repeat(30) })).toBe(false)
+    expect(privateReplyText('Hi', 'https://glendy.ai')).toBe('Hi\nhttps://glendy.ai')
+    expect(validReplyLink('https://glendy.ai/a b')).toBe(false)
+    expect(validReplyLink('https://glendy.ai/\u0007')).toBe(false)
+  })
+
+  it('counts bytes too: 300 emoji are under 900 characters but over 1,000 bytes', () => {
+    expect(ok({ dmText: '😀'.repeat(300) })).toBe(false)
+    expect(replyContentProblems({ ...base, dmText: '😀'.repeat(300), linkUrl: null })[0].message).toMatch(/bytes/)
+    expect(ok({ dmText: 'é'.repeat(400) })).toBe(true)
   })
 })

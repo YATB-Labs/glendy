@@ -53,7 +53,7 @@ export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirect
 
 const tokenResponse = z.object({ access_token: z.string().min(1) })
 const graphError = z.object({
-  error: z.object({ code: z.number(), error_subcode: z.number().optional(), fbtrace_id: z.string().optional() }),
+  error: z.object({ code: z.number(), error_subcode: z.number().optional(), fbtrace_id: z.string().optional(), message: z.string().optional() }),
 })
 const ERROR_KINDS: Record<number, PlatformError['kind']> = {
   190: 'auth_invalid',
@@ -68,7 +68,7 @@ const ERROR_KINDS: Record<number, PlatformError['kind']> = {
 }
 
 /** Account ids can exceed Number.MAX_SAFE_INTEGER, so quote any numeric id before JSON.parse rounds it. */
-const quoteIds = (text: string) => text.replace(/"(id|ig_id)"\s*:\s*(\d+)/g, '"$1":"$2"')
+const quoteIds = (text: string) => text.replace(/"(id|ig_id|recipient_id)"\s*:\s*(\d+)/g, '"$1":"$2"')
 
 function parseJson(text: string): unknown {
   try {
@@ -100,7 +100,7 @@ async function graph<T>(
   const error = graphError.safeParse(json)
   const kind = (error.success && ERROR_KINDS[error.data.error.code]) || 'bad_response'
   const detail = error.success
-    ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id }
+    ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
     : {}
   throw new PlatformError(kind, detail)
 }
@@ -537,4 +537,16 @@ export async function metaSubscribeReplies(accessToken: string, igId: string) {
 export async function metaReplyToComment(accessToken: string, commentId: string, message: string) {
   const { id } = await graph(`/${commentId}/replies`, { message, access_token: accessToken }, created, 'POST')
   return id
+}
+
+/** One private reply to a comment's author, as text: Instagram allows one per comment, within 7 days of it. Returns
+ *  the message's id and the id Instagram gave the person in the message thread. */
+export async function metaPrivateReply(accessToken: string, igId: string, commentId: string, text: string) {
+  const r = await graph(
+    `/${igId}/messages`,
+    { recipient: JSON.stringify({ comment_id: commentId }), message: JSON.stringify({ text }), access_token: accessToken },
+    z.object({ recipient_id: z.string().min(1), message_id: z.string().min(1) }),
+    'POST',
+  )
+  return { messageId: r.message_id, recipientId: r.recipient_id }
 }

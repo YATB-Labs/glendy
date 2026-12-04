@@ -25,8 +25,13 @@ export const listReplyActivityInput = z.object({
 })
 const PAGE = 50
 
+/** An outcome matches when either send reached it. */
 const outcome = (o: (typeof REPLY_OUTCOMES)[number] | undefined) =>
-  o === undefined ? undefined : o === 'waiting' ? inArray(replyEvent.replyState, ['none', 'calling']) : eq(replyEvent.replyState, o)
+  o === undefined
+    ? undefined
+    : o === 'waiting'
+      ? or(inArray(replyEvent.replyState, ['none', 'calling']), inArray(replyEvent.dmState, ['none', 'calling']))
+      : or(eq(replyEvent.replyState, o), eq(replyEvent.dmState, o))
 
 export async function listReplyActivity(actor: Actor, input: z.input<typeof listReplyActivityInput>) {
   if (!commentAutoReplyEnabled()) return { ok: false as const, error: 'not_found' as const }
@@ -46,6 +51,8 @@ export async function listReplyActivity(actor: Actor, input: z.input<typeof list
       receivedAt: replyEvent.receivedAt,
       replyState: replyEvent.replyState,
       failureCode: replyEvent.failureCode,
+      dmState: replyEvent.dmState,
+      dmFailureCode: replyEvent.dmFailureCode,
     })
     .from(replyEvent)
     .innerJoin(replyRule, eq(replyRule.id, replyEvent.ruleId))

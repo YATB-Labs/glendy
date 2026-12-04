@@ -60,6 +60,13 @@ describe('listReplyActivity', () => {
     expect(await ids({ connectionId: 'c2' })).toEqual([])
   })
 
+  it("matches an outcome reached by the message too, and shows a message-only event's message", async () => {
+    harness.current.sqlite.exec(`UPDATE reply_event SET reply_state = 'skipped', dm_state = 'failed', dm_failure_code = 'messages_closed' WHERE id = 'e1'`)
+    expect(await ids({ outcome: 'failed' })).toEqual(['e1', 'e3'])
+    const result = await listReplyActivity(dana, {})
+    expect(result.ok && result.events[0]).toMatchObject({ replyState: 'skipped', dmState: 'failed', dmFailureCode: 'messages_closed' })
+  })
+
   it('is not found while the flag is off', async () => {
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
     expect(await ids()).toBe('not_found')

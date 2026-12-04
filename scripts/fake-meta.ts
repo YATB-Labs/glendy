@@ -116,18 +116,42 @@ async function fetchMedia(url: string) {
   }
 }
 
-const bareIds = (json: string) => json.replace(/"id":"(\d{16,})"/g, '"id":$1')
+const bareIds = (json: string) => json.replace(/"(id|recipient_id)":"(\d{16,})"/g, '"$1":$2')
 
 /** What a fake Instagram comment needs. `parentId` makes it a reply. */
 export type FakeComment = { accountId: string; mediaId: string; fromId: string; username?: string; text: string; parentId?: string }
 /** Everything the fake sent on an account's behalf, for verify:flow and the click-through page. */
-export type FakeSend = { kind: 'public'; accountId: string; commentId: string; message: string; id: string }
-type Failure = 'auth' | 'permission' | 'rate' | 'failed' | 'lost'
+export type FakeSend = {
+  kind: 'public' | 'private'
+  accountId: string
+  commentId: string
+  message: string
+  id: string
+  /** A private reply's recipient in the message thread. */
+  recipientId?: string
+}
+type Failure =
+  | 'auth'
+  | 'permission'
+  | 'rate'
+  | 'failed'
+  | 'lost'
+  | 'window'
+  | 'window_messenger'
+  | 'already_replied'
+  | 'already_replied_messenger'
+  | 'messages_closed'
 const GRAPH_FAILURES: Record<Exclude<Failure, 'lost'>, { code: number; message: string; error_subcode?: number }> = {
   auth: { code: 190, message: 'Error validating access token: Session has expired' },
   permission: { code: 10, message: 'Application does not have permission for this action' },
   rate: { code: 613, message: 'Calls to this API have exceeded the rate limit.' },
   failed: { code: 100, message: 'This request was refused' },
+  window: { code: 100, error_subcode: 2534022, message: 'This message is sent outside of allowed window.' },
+  // The Messenger Platform's answers, which graph.facebook.com may give instead.
+  window_messenger: { code: 10, error_subcode: 2018278, message: '(#10) This message is sent outside of allowed window.' },
+  already_replied: { code: 100, message: 'A private reply has already been sent for this comment.' },
+  already_replied_messenger: { code: 10900, message: 'Activity already replied to' },
+  messages_closed: { code: 10, message: 'This account does not allow access to messages.' },
 }
 
 /** `webhook`: where and with which app secret the fake delivers signed Instagram webhooks (comments, and later taps). */
@@ -317,7 +341,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     if (req.method === 'GET' && path === '/__fake/instagram/sends') return { status: 200, type: 'application/json', body: JSON.stringify(sends) }
     if (req.method === 'GET' && path === '/__fake/instagram') {
       const media = fakeInstagramMedia('studio', port).slice(0, 6)
-      const rows = sends.map((x) => `<li>${x.kind}: ${escape(x.message)} (on ${x.commentId})</li>`).join('')
+      const rows = sends.map((x) => `<li>${x.kind === 'public' ? 'Reply' : 'Private message'}: ${escape(x.message)} (on ${x.commentId})</li>`).join('')
       return {
         status: 200,
         type: 'text/html',
@@ -361,6 +385,37 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       // The send happened, but its answer is lost: the app can't tell it worked.
       if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
       return json(200, { id })
+    }
+
+    // Private replies: one per comment, to its author, as the account. Graph takes the objects as JSON form fields.
+    const messages = /^\/(\d+)\/messages$/.exec(path)
+    if (req.method === 'POST' && messages) {
+      const parse = (v: string | null) => {
+        try {
+          return JSON.parse(v ?? '') as Record<string, unknown>
+        } catch {
+          return null
+        }
+      }
+      const recipient = parse(q.get('recipient'))
+      const message = parse(q.get('message'))
+      const commentId = typeof recipient?.comment_id === 'string' ? recipient.comment_id : ''
+      const commented = comments.get(commentId)
+      if (!sharedInstagram(messages[1]) || !commented || commented.accountId !== messages[1]) {
+        return json(400, { error: { code: 100, message: 'Invalid recipient', type: 'OAuthException' } })
+      }
+      const granted = grants.get(q.get('access_token') ?? '')?.permissions ?? []
+      const already = sends.some((x) => x.kind === 'private' && x.commentId === commentId) ? 'already_replied' : undefined
+      const failure = failureFor('private') ?? (granted.includes('instagram_manage_messages') ? already : 'permission')
+      if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
+      const text = typeof message?.text === 'string' ? message.text : ''
+      if (!text) return json(400, { error: { code: 100, message: 'Missing message text', type: 'OAuthException' } })
+      // Instagram's id for the person in the thread: deliberately not the comment's from.id.
+      const recipientId = `9${commented.fromId.slice(1)}`
+      const id = `aWdfZAG1faWQ${sends.length + 1}`
+      sends.push({ kind: 'private', accountId: commented.accountId, commentId, message: text, id, recipientId })
+      if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
+      return json(200, { recipient_id: recipientId, message_id: id })
     }
 
     const subscribe = /^\/(\d+)\/subscribed_apps$/.exec(path)

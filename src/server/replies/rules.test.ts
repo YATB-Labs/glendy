@@ -96,6 +96,17 @@ describe('createReplyRule', () => {
   })
 })
 
+describe('a rule with a private message', () => {
+  it('saves a message-only rule, and drops a link once its message is gone', async () => {
+    const created = await create({ target: 'all_posts', publicReplies: [], dmText: 'Here you go', linkUrl: 'https://glendy.ai/r' })
+    if (!created.ok) throw new Error(created.error)
+    expect(await getReplyRule(dana, { ruleId: created.id })).toMatchObject({ ok: true, rule: { publicReplies: [], dmText: 'Here you go', linkUrl: 'https://glendy.ai/r' } })
+    await expect(updateReplyRule(dana, { ruleId: created.id, rule: { ...content, dmText: null, linkUrl: 'https://glendy.ai/r' } })).rejects.toThrow()
+    expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, dmText: null, linkUrl: null } })).toEqual({ ok: true })
+    expect(rows(`SELECT dm_text AS dm, link_url AS link FROM reply_rule`)).toEqual([{ dm: null, link: null }])
+  })
+})
+
 describe('changing a rule', () => {
   it('edits, pauses, resumes and deletes, for the owner only', async () => {
     const created = await create({ target: 'all_posts' })

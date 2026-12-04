@@ -2,6 +2,7 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
+import type { ReplyFailure, ReplySendState } from '#/lib/replies'
 import { siteConfig } from '#/lib/site'
 import type { ReplyActivity } from '#/server/replies/activity'
 import type { RepliesOverview } from '#/server/replies/overview'
@@ -166,31 +167,37 @@ export function RepliesTabs({ current }: { current: 'rules' | 'activity' }) {
 
 type ActivityEvent = ReplyActivity['events'][number]
 
-/** What a comment got, said plainly. */
-export function outcomeOf(e: Pick<ActivityEvent, 'replyState' | 'failureCode'>): { label: string; tone: 'good' | 'neutral' | 'bad'; detail?: string } {
-  switch (e.replyState) {
+type Outcome = { label: string; tone: 'good' | 'neutral' | 'bad'; detail?: string }
+
+const FAILURE_COPY: Record<ReplyFailure, string> = {
+  reconnect: 'Instagram access ended. Reconnect the account.',
+  rate_limited: 'Instagram said too many for now.',
+  access_ended: 'The rule or the account stopped before it went out.',
+  failed: 'Instagram refused it.',
+  uncertain: "We couldn't confirm it. Check on Instagram.",
+  window_closed: 'Instagram allows a private reply only within 7 days of the comment.',
+  already_replied: 'Another app already answered this comment in private.',
+  messages_closed: 'The account doesn’t allow access to messages. Turn it on in the Instagram app.',
+}
+
+/** What one send came to, said plainly. Null when there was nothing to send. */
+export function sendOutcome(kind: 'reply' | 'message', state: ReplySendState | null, failure: ReplyFailure | null): Outcome | null {
+  const noun = kind === 'reply' ? 'Reply' : 'Message'
+  switch (state) {
+    case null:
+    case 'skipped':
+      return null
     case 'sent':
-      return { label: 'Replied', tone: 'good' }
+      return { label: kind === 'reply' ? 'Replied' : 'Message sent', tone: 'good' }
     case 'none':
     case 'calling':
-      return { label: 'Sending…', tone: 'neutral' }
+      return { label: `${noun} sending…`, tone: 'neutral' }
     case 'uncertain':
-      return { label: 'Not confirmed', tone: 'neutral', detail: "We couldn't confirm this reply. Check the comment on Instagram." }
+      return { label: `${noun} not confirmed`, tone: 'neutral', detail: FAILURE_COPY.uncertain }
     case 'failed':
-      return {
-        label: 'Not sent',
-        tone: 'bad',
-        detail:
-          e.failureCode === 'reconnect'
-            ? 'Instagram access ended. Reconnect the account.'
-            : e.failureCode === 'rate_limited'
-              ? 'Instagram said too many replies for now.'
-              : e.failureCode === 'access_ended'
-                ? 'The rule or the account stopped before the reply went out.'
-                : 'Instagram refused this reply.',
-      }
+      return { label: `${noun} not sent`, tone: 'bad', detail: FAILURE_COPY[failure ?? 'failed'] }
     default: {
-      const unknown: never = e.replyState
+      const unknown: never = state
       return unknown
     }
   }
@@ -205,7 +212,7 @@ export function ActivityList({ events }: { events: ActivityEvent[] }) {
   return (
     <ul aria-label="Activity" className="mt-6 divide-y divide-zinc-100">
       {events.map((e) => {
-        const o = outcomeOf(e)
+        const outcomes = [sendOutcome('reply', e.replyState, e.failureCode), sendOutcome('message', e.dmState, e.dmFailureCode)].filter((o) => o !== null)
         return (
           <li key={e.id} aria-label={`Comment by ${e.commenterUsername ?? 'someone'}`} className="space-y-1 py-3 text-sm">
             <p className="flex flex-wrap items-center gap-x-2 text-zinc-500">
@@ -217,10 +224,12 @@ export function ActivityList({ events }: { events: ActivityEvent[] }) {
             <p>
               <span className="font-medium">{e.commenterUsername ?? 'Someone'}</span> <span className="text-zinc-700">“{e.commentText}”</span>
             </p>
-            <p className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[o.tone]}`}>{o.label}</span>
-              {o.detail && <span className="text-zinc-600">{o.detail}</span>}
-            </p>
+            {outcomes.map((o) => (
+              <p key={o.label} className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[o.tone]}`}>{o.label}</span>
+                {o.detail && <span className="text-zinc-600">{o.detail}</span>}
+              </p>
+            ))}
           </li>
         )
       })}

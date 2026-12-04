@@ -1,15 +1,17 @@
 // Reply rules on /replies and their editor (docs/design/auto-replies.md, "Rules").
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
-  DEFAULT_PUBLIC_REPLIES,
   matchComment,
   MAX_KEYWORD_LENGTH,
   MAX_KEYWORDS,
   MAX_PUBLIC_REPLIES,
+  MAX_LINK_LENGTH,
+  MAX_MESSAGE_LENGTH,
   MAX_PUBLIC_REPLY_LENGTH,
-  savedKeywords,
+  privateReplyText,
+  replyContentProblems,
   type ReplyRuleError,
   type ReplyTrigger,
 } from '#/lib/replies'
@@ -17,7 +19,7 @@ import { siteConfig } from '#/lib/site'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { createRule, deleteRule, getReplyPosts, setRuleStatus, updateRule } from '#/server/replies/functions'
 import { GlendyMark } from './glendy-mark'
-import { Button, buttonClass, CARD, FormError, INPUT, SELECT } from './ui'
+import { Button, buttonClass, CARD, FormError, INPUT, SELECT, TEXTAREA } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
 type Rule = Account['rules'][number]
@@ -78,7 +80,10 @@ function RuleRow({ rule }: { rule: Rule }) {
         {rule.target === 'post' && <PostThumb postId={rule.postId} hasCover={rule.hasCover} />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{label}</p>
-          <p className="truncate text-sm text-zinc-600">{triggerText(rule)}</p>
+          <p className="truncate text-sm text-zinc-600">
+            {triggerText(rule)}
+            {rule.dmText && ' · sends a message'}
+          </p>
         </div>
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${rule.status === 'active' ? 'bg-emerald-50 text-emerald-800' : 'bg-zinc-100 text-zinc-700'}`}
@@ -264,6 +269,8 @@ export type RuleEditorProps = {
     trigger: ReplyTrigger
     keywords: string[]
     publicReplies: string[]
+    dmText: string | null
+    linkUrl: string | null
   }
 }
 
@@ -279,6 +286,9 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
   const [trigger, setTrigger] = useState(initial.trigger)
   const [keywordText, setKeywordText] = useState(initial.keywords.join(', '))
   const [replies, setReplies] = useState(initial.publicReplies)
+  const ids = useId()
+  const [dmText, setDmText] = useState(initial.dmText ?? '')
+  const [linkUrl, setLinkUrl] = useState(initial.linkUrl ?? '')
   const [sample, setSample] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -289,24 +299,25 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
   const accountHandle = accounts.find((a) => a.connectionId === connectionId)?.handle
   const handle = accountHandle ?? 'you'
   const test = sample.trim() ? matchComment(sample, trigger, keywords) : null
+  const rule = {
+    trigger,
+    keywords,
+    publicReplies: replies.map((r) => r.trim()).filter(Boolean),
+    dmText: dmText.trim() || null,
+    linkUrl: (dmText.trim() && linkUrl.trim()) || null,
+  }
   const missing =
-    trigger === 'keywords' && savedKeywords('keywords', keywords).length === 0
-      ? 'Add a keyword, or choose Any comment.'
-      : keywords.length > MAX_KEYWORDS
-        ? `Keep it to ${MAX_KEYWORDS} keywords.`
-        : keywords.some((k) => k.length > MAX_KEYWORD_LENGTH)
-          ? `Keep each keyword to ${MAX_KEYWORD_LENGTH} characters.`
-          : replies.every((r) => !r.trim())
-            ? 'Add a reply.'
-            : target === 'post' && !mediaId
-              ? 'Choose the post.'
-              : null
+    keywords.length > MAX_KEYWORDS
+      ? `Keep it to ${MAX_KEYWORDS} keywords.`
+      : keywords.some((k) => k.length > MAX_KEYWORD_LENGTH)
+        ? `Keep each keyword to ${MAX_KEYWORD_LENGTH} characters.`
+        : (replyContentProblems({ ...rule, linkUrl: linkUrl.trim() || null })[0]?.message ??
+          (target === 'post' && !mediaId ? 'Choose the post.' : null))
 
   async function save() {
     if (missing) return setError(missing)
     setPending(true)
     setError(null)
-    const rule = { trigger, keywords, publicReplies: replies.map((r) => r.trim()).filter(Boolean) }
     try {
       const result = initial.id
         ? await update({ data: { ruleId: initial.id, rule } })
@@ -337,6 +348,7 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">{editing ? 'Edit rule' : 'New rule'}</h1>
       <div className="mt-8 grid gap-8 md:grid-cols-[1fr_20rem]">
         <form
+          noValidate
           className="space-y-8"
           onSubmit={(e) => {
             e.preventDefault()
@@ -393,21 +405,33 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
               </Choice>
             </div>
             {trigger === 'keywords' && (
-              <label className="block text-sm">
-                <span className="mb-1.5 block font-medium text-zinc-700">Keywords</span>
-                <input className={INPUT} value={keywordText} onChange={(e) => setKeywordText(e.target.value)} placeholder="link, recipe" />
-                <span className="mt-1.5 block text-zinc-500">Separate them with commas. Whole words or phrases; case and accents don’t matter.</span>
-              </label>
+              <div className="text-sm">
+                <label className="block">
+                  <span className="mb-1.5 block font-medium text-zinc-700">Keywords</span>
+                  <input
+                    className={INPUT}
+                    value={keywordText}
+                    onChange={(e) => setKeywordText(e.target.value)}
+                    placeholder="link, recipe"
+                    aria-describedby={`${ids}-keywords`}
+                  />
+                </label>
+                <span id={`${ids}-keywords`} className="mt-1.5 block text-zinc-500">
+                  Separate them with commas. Whole words or phrases; case and accents don’t matter.
+                </span>
+              </div>
             )}
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-zinc-700">Try a comment</span>
-              <input className={INPUT} value={sample} onChange={(e) => setSample(e.target.value)} placeholder="Can I get the link?" />
+            <div className="text-sm">
+              <label className="block">
+                <span className="mb-1.5 block font-medium text-zinc-700">Try a comment</span>
+                <input className={INPUT} value={sample} onChange={(e) => setSample(e.target.value)} placeholder="Can I get the link?" />
+              </label>
               {test && (
                 <span role="status" className={`mt-1.5 block ${test.matched ? 'text-emerald-700' : 'text-zinc-600'}`}>
                   {test.matched ? (test.keyword ? `✓ Matches “${test.keyword}”` : '✓ Matches') : 'No match: this comment gets no reply.'}
                 </span>
               )}
-            </label>
+            </div>
           </Section>
 
           <Section title="Reply under the comment" hint="Each comment gets one of these, so your replies don’t all look the same.">
@@ -420,7 +444,7 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                   maxLength={MAX_PUBLIC_REPLY_LENGTH}
                   onChange={(e) => setReplies((now) => now.map((r, j) => (j === i ? e.target.value : r)))}
                 />
-                {replies.length > 1 && (
+                {(replies.length > 1 || dmText.trim()) && (
                   <button
                     type="button"
                     aria-label={`Remove reply ${i + 1}`}
@@ -437,6 +461,38 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                 Add a reply
               </Button>
             )}
+          </Section>
+
+          <Section title="Private message" hint="Instagram allows one private message for each comment, within 7 days of it. Leave it empty to only reply.">
+            <label className="block text-sm">
+              <span className="mb-1.5 block font-medium text-zinc-700">Message</span>
+              <textarea
+                className={TEXTAREA}
+                rows={3}
+                value={dmText}
+                maxLength={MAX_MESSAGE_LENGTH}
+                onChange={(e) => setDmText(e.target.value)}
+                placeholder="Here’s the recipe, enjoy!"
+              />
+            </label>
+            <div className="text-sm">
+              <label className="block">
+                <span className="mb-1.5 block font-medium text-zinc-700">Link (optional)</span>
+                <input
+                  className={INPUT}
+                  type="url"
+                  inputMode="url"
+                  value={linkUrl}
+                  maxLength={MAX_LINK_LENGTH}
+                  onChange={(e) => setLinkUrl(e.target.value)}
+                  placeholder="https://…"
+                  aria-describedby={`${ids}-link`}
+                />
+              </label>
+              <span id={`${ids}-link`} className="mt-1.5 block text-zinc-500">
+                Added on its own line after the message.
+              </span>
+            </div>
           </Section>
 
           <FormError message={error} />
@@ -458,9 +514,21 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
           {test && !test.matched ? (
             <p className="text-sm text-zinc-500">No reply: the comment has none of your keywords.</p>
           ) : (
-            <div className="ml-6 rounded-2xl bg-brand-50 p-3 text-sm">
-              <span className="font-medium">{handle}</span> {replies.find((r) => r.trim()) ?? DEFAULT_PUBLIC_REPLIES[0]}
-            </div>
+            <>
+              {rule.publicReplies.length > 0 && (
+                <div className="ml-6 rounded-2xl bg-brand-50 p-3 text-sm">
+                  <span className="font-medium">{handle}</span> {rule.publicReplies[0]}
+                </div>
+              )}
+              {rule.dmText && (
+                <div className="space-y-1">
+                  <p className="text-xs text-zinc-500">
+                    <span aria-hidden="true">✉ </span>Private message to maya_k
+                  </p>
+                  <p className="rounded-2xl bg-zinc-900 p-3 text-sm wrap-anywhere whitespace-pre-line text-white">{privateReplyText(rule.dmText, rule.linkUrl)}</p>
+                </div>
+              )}
+            </>
           )}
         </aside>
       </div>

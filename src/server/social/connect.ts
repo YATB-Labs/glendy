@@ -165,7 +165,11 @@ export async function completeConnect(
     }
     return { ok: true, returnTo: row.returnTo, accounts }
   } catch (caught) {
-    const detail = caught instanceof PlatformError ? { kind: caught.kind, ...caught.detail } : String(caught)
+    // Structured fields only: detail.message is Meta's own words, never logged.
+    const detail =
+      caught instanceof PlatformError
+        ? { kind: caught.kind, code: caught.detail.code, subcode: caught.detail.subcode, logId: caught.detail.logId }
+        : String(caught)
     console.error(`${platform} connect failed`, detail)
     return fail(errorFor(caught))
   }

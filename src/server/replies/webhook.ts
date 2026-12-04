@@ -105,7 +105,9 @@ export async function queueComments(comments: InstagramComment[], now = new Date
         commenterUsername: c.from.username || null,
         commentText: [...c.text].slice(0, 300).join(''),
         receivedAt: now,
-        replyState: 'none',
+        // A message-only rule has no public reply to send.
+        replyState: rule.publicReplies.length ? 'none' : 'skipped',
+        dmState: rule.dmText ? 'none' : null,
       })
       .onConflictDoNothing()
       .returning({ id: replyEvent.id })

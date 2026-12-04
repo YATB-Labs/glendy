@@ -15,7 +15,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { receiveInstagramWebhook, verifyInstagramWebhook } = await import('./webhook-route')
-const { pickPublicReply, recordPublicReply, sendPublicReply } = await import('./send')
+const { pickPublicReply, recordPrivateReply, recordPublicReply, sendPrivateReply, sendPublicReply } = await import('./send')
 /** What the Workflow does: the send, then recording what it came to. */
 const send = async (eventId: string) => recordPublicReply(eventId, await sendPublicReply(eventId))
 const { storeTokens } = await import('#/server/social/tokens')
@@ -276,5 +276,78 @@ describe('the public reply', () => {
     await recordPublicReply(eventId(), outcome)
     await recordPublicReply(eventId(), outcome)
     expect(rows(`SELECT reply_state AS state FROM reply_event`)).toEqual([{ state: 'sent' }])
+  })
+})
+
+describe('the private message', () => {
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+  /** Both sends, as the Workflow runs them. */
+  const run = async (id: string) => {
+    await recordPublicReply(id, await sendPublicReply(id))
+    await recordPrivateReply(id, await sendPrivateReply(id))
+  }
+  const dm = () => rows(`SELECT reply_state AS reply, dm_state AS dm, dm_failure_code AS code FROM reply_event`)
+
+  beforeEach(() => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here you go!', link_url = 'https://glendy.ai/recipe'`)
+  })
+
+  it('sends one text message after the reply, with the link on its own line, and keeps its thread id', async () => {
+    const { commentId } = await comment('link please')
+    await run(eventId())
+    await run(eventId())
+    const messages = (await sends()).filter((x) => x.kind === 'private' && x.commentId === commentId)
+    expect(messages.map((m) => m.message)).toEqual(['Here you go!\nhttps://glendy.ai/recipe'])
+    expect(rows(`SELECT dm_state AS dm, dm_message_id AS id, dm_recipient_id AS recipient, commenter_id AS commenter FROM reply_event`)).toEqual([
+      { dm: 'sent', id: messages[0].id, recipient: messages[0].recipientId, commenter: FAN },
+    ])
+  })
+
+  it('sends only the message for a rule without public replies', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET public_replies = '[]'`)
+    const { commentId } = await comment('link please')
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'skipped', dm: 'sent', code: null }])
+    expect((await sends()).filter((x) => x.commentId === commentId).map((x) => x.kind)).toEqual(['private'])
+  })
+
+  it.each([
+    ['window', 'window_closed'],
+    ['window_messenger', 'window_closed'],
+    ['already_replied', 'already_replied'],
+    ['already_replied_messenger', 'already_replied'],
+    ['messages_closed', 'messages_closed'],
+  ])("records Instagram's %s refusal and leaves the connection alone", async (failure, code) => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure })
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'failed', code }])
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
+  })
+
+  it('follows the rule as it is at send time: a message removed meanwhile is not sent, one added later is not sent', async () => {
+    await comment('link')
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = NULL, link_url = NULL`)
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'failed', code: 'access_ended' }])
+    harness.current.sqlite.exec(`DELETE FROM reply_event; UPDATE reply_rule SET dm_text = NULL`)
+    const { commentId } = await comment('link', { from: '17841499999999998' })
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Late'`)
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: null, code: null }])
+    expect((await sends()).filter((x) => x.commentId === commentId).map((x) => x.kind)).toEqual(['public'])
+  })
+
+  it('marks the connection for reconnecting when the message permission is gone, and is uncertain when the answer is lost', async () => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure: 'lost' })
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'uncertain', code: 'uncertain' }])
+    harness.current.sqlite.exec(`DELETE FROM reply_event`)
+    await comment('link', { from: '17841499999999997' })
+    await control('/__fake/instagram/fail', { send: 'private', failure: 'permission' })
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'failed', code: 'reconnect' }])
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
   })
 })

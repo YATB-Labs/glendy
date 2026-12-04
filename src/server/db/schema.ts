@@ -962,6 +962,10 @@ export const replyRule = sqliteTable(
     keywords: text('keywords', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     // One to three replies; each comment gets one of them, picked from its id.
     publicReplies: text('public_replies', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    // The private message, at most 900 characters with its link. Null: no message.
+    dmText: text('dm_text'),
+    // An https link sent on its own line after dm_text.
+    linkUrl: text('link_url'),
     dmMode: text('dm_mode', { enum: REPLY_DM_MODES })
       .notNull()
       .default('text')
@@ -1013,6 +1017,12 @@ export const replyEvent = sqliteTable(
     // Our public reply's comment id, so its own webhook is never answered.
     replyCommentId: text('reply_comment_id'),
     failureCode: text('failure_code').$type<ReplyFailure>(),
+    // The private message. Null when the rule had none when the comment came in.
+    dmState: text('dm_state', { enum: REPLY_SEND_STATES }).references(() => replySendState.code),
+    dmMessageId: text('dm_message_id'),
+    // The id Instagram gave the person in the message thread: not necessarily the comment's from.id.
+    dmRecipientId: text('dm_recipient_id'),
+    dmFailureCode: text('dm_failure_code').$type<ReplyFailure>(),
     ...timestamps,
   },
   (t) => [

@@ -2,7 +2,7 @@
 // second start of the same event is a no-op.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { RETRY, startOnce } from '#/server/workflows'
-import { recordPublicReply, sendPublicReply } from './send'
+import { recordPrivateReply, recordPublicReply, sendPrivateReply, sendPublicReply } from './send'
 
 export type ReplyParams = { eventId: string }
 
@@ -15,6 +15,8 @@ export class ReplyWorkflow extends WorkflowEntrypoint<Env, ReplyParams> {
     // The call that may post runs once; writing its outcome is idempotent and retried.
     const outcome = await step.do('public-reply', ONCE, () => quiet(() => sendPublicReply(eventId)))
     await step.do('record-public-reply', RETRY, () => quiet(() => recordPublicReply(eventId, outcome)))
+    const message = await step.do('private-reply', ONCE, () => quiet(() => sendPrivateReply(eventId)))
+    await step.do('record-private-reply', RETRY, () => quiet(() => recordPrivateReply(eventId, message)))
   }
 }
 
