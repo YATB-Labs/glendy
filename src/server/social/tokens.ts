@@ -78,7 +78,7 @@ export type Refresh = (platform: Platform, tokens: TokenSet) => Promise<TokenSet
 
 /**
  * A working access token for an account, from whichever of its active connections whose grant holds every scope in
- * `need` (and whose user picked `feature`, since stored scopes keep every past grant) expires last: connections carry
+ * `need` (and whose user picked `feature`, since stored scopes can hold a grant the user switched off) expires last: connections carry
  * different features, so another one's token may lack them. None holding them is auth_invalid, as with no connection
  * at all.
  * Refreshes under a lease, because TikTok rotates refresh tokens and two concurrent refreshes would

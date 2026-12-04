@@ -150,10 +150,10 @@ describe('completeConnect', () => {
     expect(await connectInstagram(['view'], ['instagram_manage_insights'])).toEqual({ ok: false, returnTo: 'onboarding', error: 'missing_scope' })
   })
 
-  it('a new selection keeps the stored scopes and turns off what was dropped', async () => {
+  it('a new selection stores its own grant (flag on) and turns off what was dropped', async () => {
     await connectInstagram(['view', 'publish'])
     expect(await connectInstagram(['publish'])).toMatchObject({ ok: true, accounts: [{ outcome: 'already_connected' }] })
-    expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_manage_insights instagram_content_publish' }])
+    expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_content_publish' }])
     expect(features()).toEqual(['publish'])
     const viewing = rows(
       `SELECT c.id FROM social_connection c WHERE EXISTS (SELECT 1 FROM social_connection_feature f WHERE f.connection_id = c.id AND f.feature = 'view')`,

@@ -11,6 +11,7 @@ import {
   socialConnectionFeature,
   type OAUTH_RETURN_TOS,
 } from '#/server/db/schema'
+import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import { FEATURE_SCOPES, hasFeature } from './features'
 import { tokenUpsert } from './tokens'
 import type { ConnectionId, Grant, Platform, PlatformProfile, SocialAccountId } from './types'
@@ -71,8 +72,9 @@ export function profileColumns(p: PlatformProfile, complete = true) {
 /**
  * Saves a successful connect: the hub account (created or refreshed), the brand's connection to it, its sealed
  * tokens and the features the user picked, in one atomic batch. Connecting an account the brand already has live
- * reuses that row. Its scopes become the union of the old ones and the new grant's, so a reconnect never takes a scope
- * away from the token picker; the features the user picked now decide what each feature may use (effectiveScopes).
+ * reuses that row. Its scopes become the new grant's while COMMENT_AUTO_REPLY_ENABLED is on, else the union of the old
+ * ones and the new grant's, as before the picker; the features the user picked decide what each feature may use
+ * (effectiveScopes).
  * Returns the hub account's id so the caller can start its sync.
  */
 export async function finishConnect(input: {
@@ -105,9 +107,12 @@ export async function finishConnect(input: {
         .get()
     : undefined
   const connectionId = (live?.id ?? crypto.randomUUID()) as ConnectionId
-  // Comment replies are never carried over: only Meta's latest grant can turn them on (they also use only the
-  // connection's own latest token, never the token picker).
-  const carried = (live?.scopes.split(' ') ?? []).filter((s) => !(FEATURE_SCOPES.instagram.replies as readonly string[]).includes(s))
+  // While the flag is on, the latest grant is the truth: the connection keeps one token, and a permission the person
+  // unticked this time must show as off. With it off, the union, as before the picker. Comment replies are never
+  // carried over either way: only Meta's latest grant can turn them on.
+  const carried = commentAutoReplyEnabled()
+    ? []
+    : (live?.scopes.split(' ') ?? []).filter((s) => !(FEATURE_SCOPES.instagram.replies as readonly string[]).includes(s))
   const scopes = [...new Set([...carried, ...grant.scopes])].filter(Boolean).join(' ')
   const accountFields = profileColumns(profile)
   const complete = hasFeature(platform, 'view', grant.scopes)

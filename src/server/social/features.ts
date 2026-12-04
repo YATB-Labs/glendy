@@ -110,9 +110,9 @@ export const legacyFeatures = (platform: Platform, scopes: readonly string[]): C
   ordered(['view', ...(['publish', 'replies'] as const).filter((f) => hasFeature(platform, f, scopes))])
 
 /**
- * A connection's stored scopes keep every grant it ever had, so a reconnect never takes a scope away from the token
- * picker. What a feature may use is narrower: the scopes that identify the account plus those of the features its
- * user picked last. Dropping a feature in Change access turns it off here, whatever the stored scopes still say.
+ * What a feature may use: the stored scopes (the latest grant with the flag on, the union of every grant with it off)
+ * narrowed to the scopes that identify the account plus those of the features its user picked. Switching a feature off
+ * turns it off here, whatever the stored scopes still say.
  */
 export const effectiveScopes = (platform: Platform, scopes: readonly string[], features: readonly ConnectFeature[]) => {
   const allowed = neededScopes(platform, features)

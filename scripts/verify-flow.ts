@@ -555,9 +555,9 @@ async function main() {
     })
     await instagram.getByText('@dana.makes is already connected to this brand.').waitFor()
     expectEqual(
-      "a partial grant on a reconnect adds to the stored scopes, which never shrink, and keeps the picked features",
+      'a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features',
       JSON.stringify(connectionGrant('dana.makes').map(({ pending, ...rest }) => rest)),
-      JSON.stringify([{ scopes: 'instagram_basic instagram_manage_insights instagram_content_publish', features: 'publish view' }]),
+      JSON.stringify([{ scopes: 'instagram_basic instagram_manage_insights', features: 'publish view' }]),
     )
     await connectMeta('Facebook', '+ Add a Facebook Page', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
     await facebook.getByText("Dana's Bakery is connected.").waitFor()
@@ -677,12 +677,10 @@ async function main() {
     console.log('\nPublishing to TikTok (fake TikTok server)')
     expectEqual('a TikTok account connected without video.publish is listed but blocked', await page.getByRole('radio', { name: /@dana\.cooks/ }).isDisabled(), true)
     await page.getByText('Reconnect and allow posting').first().waitFor()
-    // @dana.makes declined publishing only on a reconnect: the stored scopes are the union of its grants and never
-    // shrink, so posting stays on until Meta refuses a post. A first connect that declines it is blocked, as above.
     expectEqual(
-      'an Instagram account that declined publishing only on a reconnect keeps it, since stored scopes never shrink',
+      'an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts',
       await page.getByRole('radio', { name: /@dana\.makes/ }).isDisabled(),
-      false,
+      true,
     )
     await page.getByText('@dana.kim', { exact: true }).click()
     const tiktokForm = page.getByRole('region', { name: 'TikTok settings' })
@@ -1256,14 +1254,13 @@ async function main() {
         )
         // Accounts shared in one login are created in the same second, so their order isn't fixed.
         .then((list) => list.sort().join(','))
-    // @dana.cooks picked posting, then left it off on its first consent screen. @dana.makes left it off only on a
-    // reconnect, which keeps the stored scopes (they never shrink), so it reads connected.
-    await page.getByRole('button', { name: /^Accounts\s*1$/ }).waitFor()
+    // @dana.cooks left posting off on its first consent screen, @dana.makes on a reconnect: both read off.
+    await page.getByRole('button', { name: /^Accounts\s*2$/ }).waitFor()
     await openSheet(page)
     expectEqual(
       'the accounts sheet lists every connected account by platform with its state',
       await states(page),
-      "@dana.cooks=Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from glendy.,@dana.kim=✓ Connected,@dana.makes=✓ Connected,@dana.studio=✓ Connected,Dana's Bakery=✓ Connected",
+      "@dana.cooks=Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from glendy.,@dana.kim=✓ Connected,@dana.makes=Posting is off: Instagram didn't allow it. Reconnect and allow publishing to post from glendy.,@dana.studio=✓ Connected,Dana's Bakery=✓ Connected",
     )
     const makesCover = await page
       .getByRole('region', { name: 'Instagram @dana.makes' })
@@ -1344,7 +1341,7 @@ async function main() {
     await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
     expectEqual('Change access asks TikTok for only the new selection', changedScope, 'user.info.basic,user.info.profile,user.info.stats,video.list')
     expectEqual(
-      'dropping posting keeps the stored scopes (the union of every grant) and turns posting off through the picked features',
+      'dropping posting stores the new grant (flag on) and turns posting off through the picked features',
       JSON.stringify(
         d1Rows(
           `select instr(' ' || c.scopes || ' ', ' video.publish ') > 0 as keepsPublishScope,
@@ -1353,7 +1350,7 @@ async function main() {
            join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = 'dana.kim' and c.status = 'active'`,
         ),
       ),
-      JSON.stringify([{ keepsPublishScope: 1, features: 'view' }]),
+      JSON.stringify([{ keepsPublishScope: 0, features: 'view' }]),
     )
 
     await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect' }).click()

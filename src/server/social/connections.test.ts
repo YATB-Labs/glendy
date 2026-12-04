@@ -59,7 +59,23 @@ describe('finishConnect', () => {
     expect(rows(`SELECT substr(access_token, 1, 3) AS prefix FROM connection_token`)).toEqual([{ prefix: 'v1.' }])
   })
 
-  it('reports an account the brand already has, keeps the union of its grants, and takes the new features as they are', async () => {
+  it('with comment auto-replies on, keeps only the latest grant, so a permission unticked on a reconnect is off', async () => {
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true' })
+    try {
+      await connect('dana', ['user.info.basic', 'video.list', 'video.publish'], ['view', 'publish'])
+      await connect('dana', ['user.info.basic', 'video.list'], ['view', 'publish'])
+      expect(rows(`SELECT scopes FROM social_connection`)).toEqual([{ scopes: 'user.info.basic video.list' }])
+      // Posting is still picked, but nothing reads it as granted.
+      const [{ id, accountId, scopes }] = rows(`SELECT id, social_account_id AS accountId, scopes FROM social_connection`) as { id: string; accountId: string; scopes: string }[]
+      expect(await grantedScopes({ connectionId: id, platform: 'tiktok', scopes })).toEqual(['user.info.basic', 'video.list'])
+      const noRefresh = () => Promise.reject(new Error('no refresh'))
+      await expect(getAccessToken(accountId as never, noRefresh, () => 0, ['video.publish'], 'publish')).rejects.toMatchObject({ kind: 'auth_invalid' })
+    } finally {
+      Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    }
+  })
+
+  it('reports an account the brand already has, keeps the union of its grants (flag off), and takes the new features as they are', async () => {
     await connect('dana', ['user.info.basic', 'video.publish'], ['view', 'publish'])
     expect(await connect('dana', ['user.info.basic', 'video.list'])).toBe('already_connected')
     expect(rows(`SELECT count(*) AS n FROM social_connection`)).toEqual([{ n: 1 }])

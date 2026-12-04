@@ -55,15 +55,15 @@ consent screen. The person picks any non-empty selection of:
 - glendy records only what it asked for and the platform granted. For Meta it reads the token's real permissions
   (`debug_token`, falling back to `/me/permissions`); when both list nothing (unproven for system user tokens), it assumes
   the configuration's permissions, as before the lookup existed, except comment replies, which need Meta's word.
-- A connection's stored scopes are the union of every grant it has had, as before the picker: a reconnect never takes a
-  scope away from the token picker that sync and publishing use. The selection, saved per connection
+- While `COMMENT_AUTO_REPLY_ENABLED` is on, a reconnect stores the latest grant: the connection keeps one token, so the
+  latest grant is what that token can do, and a permission unticked on the consent screen reads as off. While it is off,
+  the stored scopes are the union of every grant the connection has had, as before the picker. The selection, saved per connection
   (`social_connection_feature`), decides what each feature may use: `effectiveScopes` and `grantedScopes` narrow the
   stored scopes to it, and the SQL gates (`viewGranted`, `repliesGranted`, the token picker) add `featureChosen`. A
   connection from before the picker has no selection; its scopes alone decide, as they did. Comment replies are the
   exception: their scopes are never carried over, so only the latest grant can turn them on.
-- The trade-off: a permission the person declines on a reconnect's consent screen stays in the stored scopes, so glendy
-  treats it as granted until the platform refuses a call (a first connect that declines one shows "Posting is off").
-  Telling the two apart again would need the latest grant stored beside the union (a nullable column).
+- With the flag off, a permission the person declines on a reconnect's consent screen stays in the stored scopes, so
+  glendy treats it as granted until the platform refuses a call, as on `main`.
 - Without "View posts" a brand sees the account but not its posts, covers or metrics, and the sync imports no posts
   unless another connection to the account holds the grant (`viewGranted`, `syncTarget`).
 - **Change access** on each TikTok or Instagram row in the Accounts sheet opens the same picker for that connection. It
