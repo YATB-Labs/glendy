@@ -15,7 +15,7 @@ import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
+import { Route as AppPostsRouteImport } from './routes/_app/posts'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
@@ -80,9 +80,9 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
-  id: '/analytics',
-  path: '/analytics',
+const AppPostsRoute = AppPostsRouteImport.update({
+  id: '/posts',
+  path: '/posts',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPublishRoute = AppPublishRouteImport.update({
@@ -278,7 +278,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
-  '/analytics': typeof AppAnalyticsRoute
+  '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
@@ -319,7 +319,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
-  '/analytics': typeof AppAnalyticsRoute
+  '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
@@ -364,7 +364,7 @@ export interface FileRoutesById {
   '/_guest': typeof GuestRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
-  '/_app/analytics': typeof AppAnalyticsRoute
+  '/_app/posts': typeof AppPostsRoute
   '/_app/publish': typeof AppPublishRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
@@ -408,7 +408,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/privacy'
     | '/terms'
-    | '/analytics'
+    | '/posts'
     | '/publish'
     | '/login'
     | '/signup'
@@ -449,7 +449,7 @@ export interface FileRouteTypes {
     | '/'
     | '/privacy'
     | '/terms'
-    | '/analytics'
+    | '/posts'
     | '/publish'
     | '/login'
     | '/signup'
@@ -493,7 +493,7 @@ export interface FileRouteTypes {
     | '/_guest'
     | '/privacy'
     | '/terms'
-    | '/_app/analytics'
+    | '/_app/posts'
     | '/_app/publish'
     | '/_guest/login'
     | '/_guest/signup'
@@ -602,11 +602,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/analytics': {
-      id: '/_app/analytics'
-      path: '/analytics'
-      fullPath: '/analytics'
-      preLoaderRoute: typeof AppAnalyticsRouteImport
+    '/_app/posts': {
+      id: '/_app/posts'
+      path: '/posts'
+      fullPath: '/posts'
+      preLoaderRoute: typeof AppPostsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/publish': {
@@ -876,7 +876,7 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
-  AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppPostsRoute: typeof AppPostsRoute
   AppPublishRoute: typeof AppPublishRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
   AppCarouselsNewRoute: typeof AppCarouselsNewRoute
@@ -888,7 +888,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppAnalyticsRoute: AppAnalyticsRoute,
+  AppPostsRoute: AppPostsRoute,
   AppPublishRoute: AppPublishRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
   AppCarouselsNewRoute: AppCarouselsNewRoute,

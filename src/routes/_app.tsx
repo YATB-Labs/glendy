@@ -11,9 +11,8 @@ import { guard } from '#/lib/guard'
 type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: string; soon: true }
 
 const NAV: readonly NavItem[] = [
-  { label: 'Analytics', to: '/analytics' },
+  { label: 'Posts', to: '/posts' },
   { label: 'Carousels', to: '/carousels' },
-  { label: 'Publish', to: '/publish' },
   { label: 'Carousel Styles', to: '/styles' },
 ]
 

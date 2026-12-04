@@ -48,7 +48,7 @@ function PickerPage() {
       {data.accounts.length === 0 ? (
         <Empty>
           No connected accounts yet. Connect one, and its videos show up here.{' '}
-          <Link to="/analytics" className="font-medium text-brand-700 hover:underline">
+          <Link to="/posts" className="font-medium text-brand-700 hover:underline">
             Manage accounts
           </Link>
         </Empty>

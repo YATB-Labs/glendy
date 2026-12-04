@@ -152,7 +152,7 @@ async function main() {
   const landing = await statusAndLocation('/')
   expectEqual('landing renders', landing.status, 200)
   expectEqual('landing has the waitlist form', landing.body.includes('id="waitlist"'), true)
-  expectEqual('anonymous /analytics redirects to /login', (await statusAndLocation('/analytics')).location, '/login')
+  expectEqual('anonymous /posts redirects to /login', (await statusAndLocation('/posts')).location, '/login')
   expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
   const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
     method: 'POST',
@@ -251,7 +251,7 @@ async function main() {
     await page.getByRole('button', { name: 'Create account' }).click()
     await page.waitForURL(`${BASE}/onboarding/you`)
     ok('new user lands on /onboarding/you after entering the code')
-    expectEqual('unfinished user is sent from /analytics to step 1', await landedOn(page, '/analytics'), '/onboarding/you')
+    expectEqual('unfinished user is sent from /posts to step 1', await landedOn(page, '/posts'), '/onboarding/you')
     expectEqual('unfinished user is sent from /login to step 1', await landedOn(page, '/login'), '/onboarding/you')
     expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/you')
 
@@ -489,11 +489,11 @@ async function main() {
     )
 
     await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL(`${BASE}/analytics`)
-    await page.getByRole('heading', { name: 'Analytics' }).waitFor()
+    await page.waitForURL(`${BASE}/posts`)
+    await page.getByRole('heading', { name: 'Posts' }).waitFor()
     await page.getByText(`${user.name} Studio`).waitFor()
     await shots(page, 'analytics')
-    ok('finishing onboarding lands on /analytics for the brand')
+    ok('finishing onboarding lands on /posts for the brand')
     expectEqual(
       'the analytics page lists every connected account with its newest posts, 24 at most',
       await page.getByRole('region').evaluateAll((sections) =>
@@ -523,21 +523,21 @@ async function main() {
         }),
       )
     expectEqual(
-      'a video post card on /analytics offers Convert to carousel',
+      'a video post card on /posts offers Convert to carousel',
       (await convertState('TikTok @dana.kim'))[0],
       'Convert to carousel',
     )
     expectEqual(
-      'carousel, photo and text posts on /analytics show Convert disabled with a short reason',
+      'carousel, photo and text posts on /posts show Convert disabled with a short reason',
       [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
       'Convert to carousel (disabled): Already a carousel | Convert to carousel (disabled): No video to convert | Convert to carousel (disabled): Photos are already slides',
     )
-    // In its own tab, so this page stays on /analytics for the next step.
+    // In its own tab, so this page stays on /posts for the next step.
     const convertHref = await page.getByRole('region', { name: 'TikTok @dana.kim' }).getByRole('link', { name: 'Convert to carousel' }).first().getAttribute('href')
     const pickerTab = await page.context().newPage()
     await pickerTab.goto(`${BASE}${convertHref}`)
     expectEqual(
-      "a post card's Convert on /analytics opens the picker with that video and its style picker",
+      "a post card's Convert on /posts opens the picker with that video and its style picker",
       await pickerTab
         .getByRole('complementary', { name: 'Selected video' })
         .getByRole('combobox', { name: /^Style/ })
@@ -1125,10 +1125,10 @@ async function main() {
     )
     verifyR2Cleared(held)
 
-    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Analytics' }).click()
-    await page.waitForURL(`${BASE}/analytics`)
+    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).click()
+    await page.waitForURL(`${BASE}/posts`)
 
-    console.log('\nManaging connected accounts on /analytics')
+    console.log('\nManaging connected accounts on /posts')
     const brandConnections = `select a.handle, a.display_name as name, c.status, (select count(*) from connection_token t where t.connection_id = c.id) as tokens
       from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
       join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
@@ -1144,7 +1144,7 @@ async function main() {
     const row = (p: Page, name: string) => sheet(p).getByRole('listitem', { name })
     async function openSheet(p: Page) {
       await hydrated(p, 'main button')
-      await p.getByRole('button', { name: 'Manage accounts' }).click()
+      await p.getByRole('button', { name: /^Accounts/ }).click()
       await sheet(p).waitFor()
     }
     const states = (p: Page) =>
@@ -1169,7 +1169,7 @@ async function main() {
       .getAttribute('src')
 
     const other = await page.context().newPage()
-    await other.goto(`${BASE}/analytics`)
+    await other.goto(`${BASE}/posts`)
     await openSheet(other)
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
     await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your analytics/i).waitFor()
@@ -1222,9 +1222,9 @@ async function main() {
     await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
     await page.getByLabel('@dana.studio').check()
     await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/analytics')
+    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
     await sheet(page).getByText('@dana.studio is connected.').waitFor()
-    ok('reconnecting returns to /analytics with the sheet open on the result')
+    ok('reconnecting returns to /posts with the sheet open on the result')
     expectEqual(
       'reconnecting brings the same connection back to active with a new token',
       JSON.stringify(connection('dana.studio')),
@@ -1240,7 +1240,7 @@ async function main() {
       '[[{"kind":"instagram","key":"studio"},{"kind":"instagram","key":"makes"}],[{"kind":"page","key":"bakery"}]]',
     )
     await page.keyboard.press('Escape')
-    await page.waitForURL(`${BASE}/analytics`)
+    await page.waitForURL(`${BASE}/posts`)
     const remaining = 'TikTok @dana.kim,Instagram @dana.studio'
     expectEqual(
       'the analytics page now shows only the accounts still connected',
@@ -1265,13 +1265,13 @@ async function main() {
         brands: `${user.name} Studio`,
       }),
     )
-    expectEqual('finished user is sent from /onboarding to /analytics', await landedOn(page, '/onboarding'), '/analytics')
-    expectEqual('finished user is sent from /signup to /analytics', await landedOn(page, '/signup'), '/analytics')
+    expectEqual('finished user is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
+    expectEqual('finished user is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
 
     console.log('\nApp sidebar')
     const nav = page.getByRole('navigation', { name: 'App' })
     expectEqual(
-      'the sidebar marks Analytics active and links to Carousels, Publish and Styles',
+      'the sidebar marks Posts active and links to Carousels and Styles',
       await nav.locator('li > *').evaluateAll((items) =>
         items
           .map((el) =>
@@ -1279,12 +1279,12 @@ async function main() {
           )
           .join(', '),
       ),
-      '/analytics page, /carousels idle, /publish idle, /styles idle',
+      '/posts page, /carousels idle, /styles idle',
     )
     await page.getByRole('complementary').getByText(user.email).waitFor()
     ok('the sidebar shows the signed-in account')
     await page.setViewportSize({ width: 390, height: 844 })
-    await nav.getByRole('link', { name: 'Analytics' }).waitFor()
+    await nav.getByRole('link', { name: 'Posts' }).waitFor()
     expectEqual(
       'on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways',
       await page.evaluate(() => {
@@ -1299,7 +1299,7 @@ async function main() {
 
     console.log('\nReturning user')
     await logOut(page)
-    expectEqual('after log out, /analytics redirects to /login', await landedOn(page, '/analytics'), '/login')
+    expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
 
     await page.getByRole('button', { name: 'Email me a login code instead' }).click()
     await page.getByLabel('Email').fill(user.email)
@@ -1309,8 +1309,8 @@ async function main() {
     ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
     await page.getByLabel('Code').fill(signInCode)
     await page.getByRole('button', { name: 'Log in' }).click()
-    await page.waitForURL(`${BASE}/analytics`)
-    ok('email-code login sends a finished user straight to /analytics')
+    await page.waitForURL(`${BASE}/posts`)
+    ok('email-code login sends a finished user straight to /posts')
 
     await logOut(page)
     for (const legal of ['privacy', 'terms']) {
@@ -1322,8 +1322,8 @@ async function main() {
     await page.getByLabel('Email').fill(user.email)
     await page.getByLabel('Password').fill(user.password)
     await submitWhenTurnstileReady(page, 'Log in')
-    await page.waitForURL(`${BASE}/analytics`)
-    ok('password login sends a finished user straight to /analytics')
+    await page.waitForURL(`${BASE}/posts`)
+    ok('password login sends a finished user straight to /posts')
     await logOut(page)
 
     console.log('\nSigning up again cannot replace an existing password')
@@ -1335,8 +1335,8 @@ async function main() {
     const repeatCode = await codeSentTo(() => serverLog, user.email, since)
     await page.getByLabel('Code').fill(repeatCode)
     await page.getByRole('button', { name: 'Create account' }).click()
-    await page.waitForURL(`${BASE}/analytics`)
-    ok('existing user who signs up again is just signed in (lands on /analytics)')
+    await page.waitForURL(`${BASE}/posts`)
+    ok('existing user who signs up again is just signed in (lands on /posts)')
     await logOut(page)
     await page.goto(`${BASE}/login`)
     await page.getByLabel('Email').fill(user.email)
@@ -1346,7 +1346,7 @@ async function main() {
     ok('the second sign-up password was not attached (login rejected)')
     await page.getByLabel('Password').fill(user.password)
     await submitWhenTurnstileReady(page, 'Log in')
-    await page.waitForURL(`${BASE}/analytics`)
+    await page.waitForURL(`${BASE}/posts`)
     ok('the original password still works')
   } finally {
     await browser.close()
