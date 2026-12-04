@@ -6,7 +6,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { createInterface } from 'node:readline/promises'
 import { parseEnv, stripVTControlCharacters, styleText } from 'node:util'
 import { findDrift, NOT_YET_REQUIRED, SOURCE_LABELS, SOURCES, type Source } from './env-drift.ts'
-import { PRODUCTION_CONFIG, readWranglerConfig, WORKER, YATB_ACCOUNT_ID, YATB_CONFIG, YK_LABS_ACCOUNT_ID } from './wrangler-config.ts'
+import { PRODUCTION_CONFIG, readWranglerConfig, WORKER, YATB_ACCOUNT_ID, YATB_CONFIG } from './wrangler-config.ts'
 
 const PROJECT_ID = 'd0febc96-b2ea-4a16-b7b2-031226ff9809'
 const DEV_VARS = '.dev.vars'
@@ -47,10 +47,16 @@ function infisicalExport(env: InfisicalEnv) {
   return { text: res.stdout, vars: parseEnv(res.stdout) as Record<string, string> }
 }
 
+function yatbProdVars(): Record<string, string> {
+  const { vars } = infisicalExport('prod')
+  const { AI_GATEWAY_TOKEN_YATB, ...workerVars } = vars
+  return { ...workerVars, AI_GATEWAY_TOKEN: AI_GATEWAY_TOKEN_YATB ?? '' }
+}
+
 const emptyKeys = (vars: Record<string, string>) => Object.keys(vars).filter((k) => !vars[k].trim()).sort()
 
 function wrangler(yatb: boolean, args: string[], options: { input?: string } = {}) {
-  const accountId = yatb ? YATB_ACCOUNT_ID : YK_LABS_ACCOUNT_ID
+  const accountId = YATB_ACCOUNT_ID
   const config = yatb ? YATB_CONFIG : PRODUCTION_CONFIG
   const res = spawnSync('npx', ['wrangler', ...args, '--config', config], {
     encoding: 'utf8',
@@ -67,7 +73,7 @@ function wrangler(yatb: boolean, args: string[], options: { input?: string } = {
 
 function configFor(yatb: boolean) {
   const path = yatb ? YATB_CONFIG : PRODUCTION_CONFIG
-  const accountId = yatb ? YATB_ACCOUNT_ID : YK_LABS_ACCOUNT_ID
+  const accountId = YATB_ACCOUNT_ID
   try {
     return readWranglerConfig(path, accountId)
   } catch {
@@ -140,16 +146,17 @@ async function pushProd(args: string[]) {
   const dryRun = args.includes('--dry-run')
 
   const accountId = assertAccount(yatb)
-  const { vars } = infisicalExport('prod')
+  const vars = yatbProdVars()
   const skipped = emptyKeys(vars)
   const toPush = Object.keys(vars).filter((k) => !skipped.includes(k)).sort()
-  console.log(`Worker "${WORKER}" in ${yatb ? 'YATB' : 'YK Labs'} (${accountId}).`)
+  console.log(`Worker "${WORKER}" in YATB (${accountId}).`)
   console.log(`Would push ${toPush.length} secrets from Infisical prod:\n${list(toPush)}`)
   if (skipped.length) warn(`Skipping ${skipped.length} keys with empty values in Infisical prod:\n${list(skipped)}`)
   if (dryRun) {
     console.log('Dry run: wrangler secret bulk was not called.')
     return
   }
+  if (!vars.AI_GATEWAY_TOKEN.trim()) throw new Fail('Set AI_GATEWAY_TOKEN_YATB in Infisical prod before pushing to YATB.')
   if (!toPush.length) throw new Fail('Nothing to push.')
 
   if (yatb) wrangler(yatb, ['secret', 'list', '--format', 'json', '--name', WORKER])
@@ -184,7 +191,7 @@ function check(args: string[]) {
   read('example', () => Object.keys(parseEnv(readFileSync('.dev.vars.example', 'utf8'))))
   read('dev', () => Object.keys(infisicalExport('dev').vars))
   read('prod', () => {
-    const { vars } = infisicalExport('prod')
+    const vars = yatbProdVars()
     emptyInProd = new Set(emptyKeys(vars))
     return Object.keys(vars)
   })

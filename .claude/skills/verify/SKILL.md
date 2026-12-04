@@ -57,7 +57,7 @@ infisical --version                                   # only for env:pull and en
 - **Live Meta (Instagram, Facebook Pages):** manual, with the human. Follow `features/meta.md`.
 - **Env CLI:** see `features/env-cli.md`. The safe journeys are `env:pull`, `env:pull:prod` up to its prompt, `env:push:prod -- --dry-run`, and `env:check`.
 
-- **Cloudflare migration CLI:** see [cloudflare-migration.md](features/cloudflare-migration.md). Use local fixtures. Remote imports, copies and deploys require cutover approval.
+- **Cloudflare migration CLI:** see [cloudflare-migration.md](features/cloudflare-migration.md). Use local fixtures. Remote writes are limited to an explicitly approved YATB staging run. Production cutover has its own approval.
 
 ## Evidence
 
