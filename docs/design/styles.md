@@ -99,6 +99,8 @@ Slides come first because dropping screenshots is the easiest way to start. Inst
 
 Deleting returns to `/styles`. The mascot shows `mood="error"` on desktop only.
 
+A library card's ⋯ menu (top right of its fan) offers **Edit style** and **Delete style…**. Delete swaps the menu for the same confirmation in a popover, focused on **Keep it**; Escape or a click outside closes it. Deleting there keeps the creator on `/styles`.
+
 A starter style's confirmation drops the slide count and says the delete can be undone:
 
 > **Delete "Editorial Spotlight"?** Carousels you already made with it keep their look. It's one of Glendy's starters, so you can add it back anytime from Starter styles.

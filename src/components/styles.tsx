@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { z } from 'zod'
 import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
-import { InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
+import { Dots, InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
 import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
@@ -130,7 +130,7 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
       ) : (
         <ul className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {styles.map((style) => (
-            <li key={style.id}>
+            <li key={style.id} className="relative">
               <Link
                 to="/styles/$styleId"
                 params={{ styleId: style.id }}
@@ -148,6 +148,7 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
                 </span>
                 {style.instructions && <span className="mt-2 line-clamp-2 text-sm text-zinc-600">{style.instructions}</span>}
               </Link>
+              <StyleCardMenu style={style} onDeleted={() => router.invalidate()} />
             </li>
           ))}
         </ul>
@@ -164,6 +165,78 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
         />
       )}
     </main>
+  )
+}
+
+/** A library card's ⋯ menu: Edit, and Delete with its confirmation in the same popover. Sits over the card's link. */
+function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: () => Promise<void> }) {
+  const [step, setStep] = useState<'closed' | 'menu' | 'confirm' | 'deleting'>('closed')
+  const close = () => setStep((s) => (s === 'deleting' ? s : 'closed'))
+  const item = 'flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
+  const focus = (el: HTMLElement | null) => el?.focus()
+  async function remove() {
+    setStep('deleting')
+    try {
+      await removeStyle({ data: { styleId: style.id } })
+      await onDeleted()
+    } catch {
+      setStep('confirm')
+    }
+  }
+  return (
+    <div
+      className="absolute top-6 right-6 z-10"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || step === 'closed') return
+        e.stopPropagation()
+        close()
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`More for ${style.title}`}
+        aria-expanded={step !== 'closed'}
+        aria-haspopup="true"
+        onClick={() => setStep((s) => (s === 'closed' ? 'menu' : 'closed'))}
+        className="flex size-11 items-center justify-center rounded-full bg-white/90 text-zinc-600 shadow-sm hover:bg-white hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
+      >
+        <Dots />
+      </button>
+      {step !== 'closed' && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-30" onClick={close} />
+          {step === 'menu' ? (
+            <div role="menu" aria-label={style.title} className={`absolute top-full right-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
+              <Link role="menuitem" ref={focus} to="/styles/$styleId" params={{ styleId: style.id }} className={item}>
+                Edit style
+              </Link>
+              <button type="button" role="menuitem" onClick={() => setStep('confirm')} className={`${item} text-red-700`}>
+                Delete style…
+              </button>
+            </div>
+          ) : (
+            <div role="alertdialog" aria-labelledby={`delete-${style.id}`} aria-describedby={`delete-detail-${style.id}`} className={`absolute top-full right-0 z-40 mt-1 w-72 p-4 ${CARD}`}>
+              <p id={`delete-${style.id}`} className="font-semibold tracking-tight">
+                Delete “{style.title}”?
+              </p>
+              <p id={`delete-detail-${style.id}`} className="mt-1 text-sm text-zinc-600">
+                {style.starter
+                  ? `It’s one of ${siteConfig.name}’s starters, so you can add it back anytime from Starter styles.`
+                  : `Its ${plural(style.imageCount, 'reference slide')} and instructions go with it. Carousels you already made keep their look.`}
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" ref={focus} onClick={close} disabled={step === 'deleting'} className={buttonClass('secondary', 'sm')}>
+                  Keep it
+                </button>
+                <button type="button" onClick={remove} disabled={step === 'deleting'} className={buttonClass('danger', 'sm')}>
+                  {step === 'deleting' ? 'Deleting…' : 'Delete style'}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 
