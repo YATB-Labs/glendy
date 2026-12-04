@@ -532,3 +532,9 @@ export async function metaSubscribeReplies(accessToken: string, igId: string) {
   )
   return r.success === true || r.success === 'true'
 }
+
+/** Replies under a comment, publicly, as the account. Returns the reply's own comment id. */
+export async function metaReplyToComment(accessToken: string, commentId: string, message: string) {
+  const { id } = await graph(`/${commentId}/replies`, { message, access_token: accessToken }, created, 'POST')
+  return id
+}

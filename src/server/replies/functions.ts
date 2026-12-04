@@ -3,6 +3,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
+import { listReplyActivity, listReplyActivityInput } from './activity'
 import {
   createReplyRule,
   createReplyRuleInput,
@@ -59,3 +60,7 @@ export const getRule = createServerFn({ method: 'GET' })
 export const getReplyPosts = createServerFn({ method: 'GET' })
   .validator(listReplyPostsInput)
   .handler(async ({ data }) => listReplyPosts({ userId: (await requireVerifiedUser()).id }, data))
+
+export const getActivity = createServerFn({ method: 'GET' })
+  .validator(listReplyActivityInput)
+  .handler(async ({ data }) => listReplyActivity({ userId: (await requireVerifiedUser()).id }, data))

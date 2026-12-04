@@ -11,7 +11,7 @@ import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
-import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
+import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
 import { landingCopy, siteConfig } from '../src/lib/site.ts'
 
@@ -26,6 +26,7 @@ if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
 }
 if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLISH_ENABLED=true in .dev.vars, as in .dev.vars.example')
 if (devVars.COMMENT_AUTO_REPLY_ENABLED !== 'true') throw new Error('Set COMMENT_AUTO_REPLY_ENABLED=true in .dev.vars, as in .dev.vars.example')
+if (!devVars.META_WEBHOOK_VERIFY_TOKEN) throw new Error('Set META_WEBHOOK_VERIFY_TOKEN in .dev.vars, as in .dev.vars.example')
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
@@ -49,7 +50,8 @@ if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
   throw new Error('Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server, as in .dev.vars.example')
 }
 const fakeTiktok = await startFakeTiktok()
-const fakeMeta = await startFakeMeta()
+// Delivers signed Instagram webhooks to this app, as Meta would.
+const fakeMeta = await startFakeMeta(FAKE_META_PORT, { appOrigin: BASE, appSecret: devVars.META_APP_SECRET ?? '' })
 const fakeApify = await startFakeApify()
 const fakeAi = await startFakeAi()
 const STYLE_MARKER = `Verify style ${Date.now()}: one short line per slide.`
@@ -1548,6 +1550,54 @@ async function main() {
       JSON.stringify(replyRules().map((r) => [r.target, r.trigger, r.keywords, r.status])),
       JSON.stringify([['all_posts', 'any_comment', '[]', 'active']]),
     )
+
+    console.log('\nAuto replies: the webhook and public replies (fake Meta signs and delivers)')
+    const hook = `${BASE}/api/webhooks/instagram`
+    const challenge = await fetch(`${hook}?${new URLSearchParams({ 'hub.mode': 'subscribe', 'hub.verify_token': devVars.META_WEBHOOK_VERIFY_TOKEN!, 'hub.challenge': '4242' })}`)
+    expectEqual("the webhook answers Meta's verification with our verify token", `${challenge.status} ${await challenge.text()}`, '200 4242')
+    expectEqual(
+      'and refuses another verify token',
+      (await fetch(`${hook}?${new URLSearchParams({ 'hub.mode': 'subscribe', 'hub.verify_token': 'nope', 'hub.challenge': '1' })}`)).status,
+      403,
+    )
+    expectEqual('an unsigned delivery is refused', (await fetch(hook, { method: 'POST', body: '{"object":"instagram","entry":[]}' })).status, 401)
+    const fakeIg = (path: string, params: Record<string, string>) =>
+      fetch(`http://localhost:${FAKE_META_PORT}${path}?${new URLSearchParams(params)}`, { method: 'POST' }).then((r) => r.json())
+    const studioId = FAKE_INSTAGRAM_ACCOUNTS.studio.id
+    const studioPost = fakeInstagramMedia('studio')[0].id
+    const igComment = (text: string, extra: Record<string, string> = {}) =>
+      fakeIg('/__fake/instagram/comment', { account: studioId, media: studioPost, from: '17841499999990001', username: 'maya_k', text, ...extra }) as Promise<{ commentId: string; status: number }>
+    const fakeSends = async () => (await (await fetch(`http://localhost:${FAKE_META_PORT}/__fake/instagram/sends`)).json()) as FakeSend[]
+    const reply_events = () =>
+      d1Rows(
+        `select e.comment_id as comment, e.commenter_username as who, e.reply_state as state, e.reply_comment_id as replyId from reply_event e
+         join brand b on b.id = e.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by e.created_at`,
+      )
+    const loved = await igComment('Love this!')
+    expectEqual('a signed comment webhook is accepted', loved.status, 200)
+    const replied = await until('the public reply under the comment', async () => (await fakeSends()).find((x) => x.commentId === loved.commentId) ?? null, 30_000)
+    expectEqual(
+      'the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent',
+      JSON.stringify(await until('the event to read sent', () => { const e = reply_events(); return e[0]?.state === 'sent' ? e : null })),
+      JSON.stringify([{ comment: loved.commentId, who: 'maya_k', state: 'sent', replyId: replied.id }]),
+    )
+    expectEqual('the reply is one of the rule’s three', ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].includes(replied.message), true)
+    await fakeIg('/__fake/instagram/redeliver', { comment: loved.commentId })
+    await igComment('Love this again', {})
+    await igComment('my own comment', { from: studioId })
+    await igComment('a reply', { parent: loved.commentId, from: '17841499999990002' })
+    await new Promise((r) => setTimeout(r, 2_000))
+    expectEqual(
+      "a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing",
+      `${reply_events().length} ${(await fakeSends()).length}`,
+      '1 1',
+    )
+    await page.goto(`${BASE}/replies/activity`)
+    const activityRow = page.getByRole('listitem', { name: 'Comment by maya_k' })
+    await activityRow.getByText('“Love this!”').waitFor()
+    await activityRow.getByText('Replied').waitFor()
+    await shots(page, 'replies-activity')
+    ok('Activity lists the comment and that it was replied to')
 
     await page.goto(`${BASE}/posts`)
     // Log out next: a click on server-rendered markup before hydration is lost.

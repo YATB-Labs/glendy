@@ -107,12 +107,14 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private; platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). |
 | `ACCOUNT_SYNC` | Binding | Workflow `glendy-account-sync`: imports an account's profile, posts and metrics after it connects |
 | `PUBLISH` | Binding | Workflow `glendy-publish`: posts one `publish_job` to its platform and records each status |
+| `REPLY` | Binding | Workflow `glendy-reply`: what one matched Instagram comment gets (a public reply, later a private message), each send at most once. See [docs/design/auto-replies.md](docs/design/auto-replies.md). |
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions and tokens. `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public origin, such as `https://glendy.example.com` |
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |
 | `TURNSTILE_SITE_KEY` | Yes | Turnstile widget site key (public) |
 | `TURNSTILE_SECRET_KEY` | Yes | Turnstile secret key |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client. An empty value hides the Google button. They must stay in `secrets.required`: Wrangler only passes declared names from `.dev.vars` to the Worker. |
+| `META_WEBHOOK_VERIFY_TOKEN` | Yes | The verify token typed into the Meta app's Instagram webhook (callback `https://glendy.ai/api/webhooks/instagram`). `GET /api/webhooks/instagram` echoes Meta's challenge only when it matches. Deliveries are verified with `META_APP_SECRET` (`x-hub-signature-256`). Add it to Infisical dev and prod and push it **before** this is deployed: a required secret the Worker lacks fails the deploy. Any value locally. |
 | `META_APP_ID`, `META_APP_SECRET` | Yes | The Glendy Meta app. Instagram accounts and Facebook Pages connect through its Facebook Login for Business (Instagram API with Unified Login). Locally they can be any value: the fake server accepts them. |
 | `TOKEN_ENCRYPTION_KEY` | Yes | Seals social-account OAuth tokens in D1 (AES-256-GCM). `openssl rand -base64 32`. Changing it without rotation makes every stored token unreadable. |
 | `TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The old key, so tokens sealed with it still open. Every refresh re-seals with the current key. Remove it once no token uses the old key. Not in `secrets.required`: add it to Infisical `prod` for the rotation and push it. |

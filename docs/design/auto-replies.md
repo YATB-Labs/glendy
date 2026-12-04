@@ -89,3 +89,56 @@ from `src/lib/replies.ts`; the editor maps them to copy.
 `/replies/new` and `/replies/$ruleId`: the account, the posts (All posts or One post with the post grid), the trigger
 with its keywords, a "Try a comment" field that runs the same `matchComment` the server uses, and the replies. A preview
 on the right shows a comment and the reply under it, and "No reply" when the test comment doesn't match.
+
+## Webhook
+
+`/api/webhooks/instagram` (`src/routes/api/webhooks/instagram.ts`, adapter `src/server/replies/webhook-route.ts`):
+
+- **GET** answers Meta's subscription check: it echoes `hub.challenge` only when `hub.mode=subscribe` and
+  `hub.verify_token` equals the secret `META_WEBHOOK_VERIFY_TOKEN` (compared in constant time). Otherwise 403.
+- **POST** reads the raw body once, at most 1 MiB (413 beyond, whatever `content-length` says), and checks
+  `x-hub-signature-256` (HMAC-SHA256 with `META_APP_SECRET`, `crypto.subtle.verify`) before parsing: 401 when it is
+  missing or wrong, 400 when the body isn't a delivery. While `COMMENT_AUTO_REPLY_ENABLED` is off it answers 200 and
+  ignores the delivery.
+- Unified Login puts the Instagram professional account's id in `entry.id`, which is
+  `social_account.platform_account_id`.
+- Loops are dropped before matching: the account's own comments (`from.id == entry.id`), every reply (`parent_id`,
+  which includes our public replies), and any comment id we created (`reply_comment_id`). Plain messages and every
+  other field are ignored and never stored.
+- The match reads the account's active rules on its connections that can answer comments (active, both reply
+  permissions), and picks the rule with `selectReplyRule`. Until the one-brand rule arrives with the limits, the
+  oldest such connection answers.
+- A match inserts a `reply_event` (unique on the connection and comment, and on the connection, post and commenter), so
+  a replayed delivery or a second comment by the same person on the same post inserts nothing. Then it starts the
+  `REPLY` Workflow with the event id as the instance id. It answers 500 only when D1 fails, so Meta delivers again.
+- Comment text (at most 300 characters) and usernames are stored for the activity list, never logged, and pruned at
+  30 days.
+
+## Sending
+
+`ReplyWorkflow` (`src/server/replies/workflow.ts`, binding `REPLY`) runs `sendPublicReply` in a step that is never
+retried, and records what it returned in a second step that is (`recordPublicReply`, idempotent: it only writes on the
+event it claimed). So a D1 error after Instagram answered can't turn a reply that posted into `uncertain`; a row left in
+`calling` is settled by the recovery sweep.
+
+1. The event must still be answerable: the flag on, the rule active, the connection able to answer comments, the
+   comment under 30 days old. Otherwise it ends `failed` with `access_ended`.
+2. A conditional update moves `reply_state` from `none` to `calling`; a second run finds nothing to claim.
+3. `POST /{comment-id}/replies` with one of the rule's replies, picked from SHA-256 of the comment id (the same one on
+   every try), with the connection's own token.
+4. Success is `sent` with the reply's comment id. An answer from Instagram is `failed`: `reconnect` for 190, or 10 (the
+   grant lost a permission), which also marks the connection for reconnecting, pinned to the token it used; then
+   `rate_limited`, or `failed` (200 included: it can be a restriction on one comment with a working grant). No answer,
+   or one it couldn't read, is `uncertain`: it may have posted, so it is never sent again.
+
+## Activity
+
+`/replies/activity` lists the brand's matched comments of the last 30 days, newest first, with what each one got
+(`listReplyActivity` in `src/server/replies/activity.ts`, filters by account and outcome):
+
+| State | Shows |
+| --- | --- |
+| `sent` | Replied |
+| `none`, `calling` | Sending… |
+| `failed` | Not sent, and why: Instagram access ended, too many replies for now, the rule or account stopped first, or Instagram refused it |
+| `uncertain` | Not confirmed: check the comment on Instagram |

@@ -11,6 +11,7 @@ export { PhotoEditWorkflow } from '#/server/carousel/photo-edit-workflow'
 export { ConversionWorkflow } from '#/server/carousel/workflow'
 export { PostWorkflow } from '#/server/posts/workflow'
 export { PublishWorkflow } from '#/server/publish/workflow'
+export { ReplyWorkflow } from '#/server/replies/workflow'
 export { AccountSyncWorkflow } from '#/server/sync/account-sync'
 
 export default {

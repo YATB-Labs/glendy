@@ -1,9 +1,12 @@
 // A stand-in for Facebook Login for Business and the Graph API (Instagram accounts and Facebook Pages), for local
 // development and verify:flow. Meta only redirects to registered https URLs, so the real one can't be used from
 // localhost. Point META_AUTH_ORIGIN and META_GRAPH_ORIGIN in .dev.vars at it. Usage: npm run fake:meta
+import { createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
+import { parseEnv } from 'node:util'
 import { FAKE_COVER } from './fake-tiktok.ts'
 
 export const FAKE_META_PORT = 3102
@@ -115,12 +118,61 @@ async function fetchMedia(url: string) {
 
 const bareIds = (json: string) => json.replace(/"id":"(\d{16,})"/g, '"id":$1')
 
-export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
+/** What a fake Instagram comment needs. `parentId` makes it a reply. */
+export type FakeComment = { accountId: string; mediaId: string; fromId: string; username?: string; text: string; parentId?: string }
+/** Everything the fake sent on an account's behalf, for verify:flow and the click-through page. */
+export type FakeSend = { kind: 'public'; accountId: string; commentId: string; message: string; id: string }
+type Failure = 'auth' | 'permission' | 'rate' | 'failed' | 'lost'
+const GRAPH_FAILURES: Record<Exclude<Failure, 'lost'>, { code: number; message: string; error_subcode?: number }> = {
+  auth: { code: 190, message: 'Error validating access token: Session has expired' },
+  permission: { code: 10, message: 'Application does not have permission for this action' },
+  rate: { code: 613, message: 'Calls to this API have exceeded the rate limit.' },
+  failed: { code: 100, message: 'This request was refused' },
+}
+
+/** `webhook`: where and with which app secret the fake delivers signed Instagram webhooks (comments, and later taps). */
+export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: string; appSecret: string }): Promise<Server> {
   const codes = new Map<string, { assets: Asset[]; permissions: string[] }>()
   const tokens = new Map<string, Asset[]>()
   // What each token was granted, and the app it was issued to, for debug_token and /me/permissions.
   const grants = new Map<string, { permissions: string[]; appId: string }>()
   let debugTokenDown = false
+  // Comments on the accounts' posts, every send, and a switch that makes the next send of a kind fail.
+  const comments = new Map<string, FakeComment>()
+  const deliveries = new Map<string, string>()
+  const sends: FakeSend[] = []
+  const nextFailure: Partial<Record<FakeSend['kind'], Failure>> = {}
+  let lastComment = 0
+  const newCommentId = () => `18000000000000${String(++lastComment).padStart(4, '0')}`
+  /** Posts a signed delivery to the app's webhook, as Meta does. Returns the app's status. */
+  async function deliver(body: string, secret = webhook?.appSecret ?? '') {
+    if (!webhook) throw new Error('startFakeMeta was started without a webhook target')
+    const signature = 'sha256=' + createHmac('sha256', secret).update(body).digest('hex')
+    const response = await fetch(new URL('/api/webhooks/instagram', webhook.appOrigin), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-hub-signature-256': signature },
+      body,
+    })
+    return response.status
+  }
+  function commentDelivery(id: string, c: FakeComment) {
+    const value = { id, text: c.text, from: { id: c.fromId, ...(c.username ? { username: c.username } : {}) }, media: { id: c.mediaId, media_product_type: 'FEED' }, ...(c.parentId ? { parent_id: c.parentId } : {}) }
+    return JSON.stringify({ object: 'instagram', entry: [{ id: c.accountId, time: Math.floor(Date.now() / 1000), changes: [{ field: 'comments', value }] }] })
+  }
+  async function postComment(c: FakeComment) {
+    const id = newCommentId()
+    comments.set(id, c)
+    const body = commentDelivery(id, c)
+    deliveries.set(id, body)
+    return { commentId: id, status: await deliver(body) }
+  }
+  /** The failure switched on for a send, consumed. */
+  function failureFor(kind: FakeSend['kind']) {
+    const failure = nextFailure[kind]
+    delete nextFailure[kind]
+    return failure
+  }
+
   // Comment auto-replies: each account's subscribed fields, and a switch that fails the next subscribe.
   const subscriptions = new Map<string, string>()
   let failNextSubscribe = false
@@ -237,6 +289,46 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
 
     if (req.method === 'GET' && path === '/__fake/revoked') return json(200, revoked)
 
+    // Instagram comment controls, by query parameter: post a comment (signed webhook), deliver one again, make the next
+    // send of a kind fail, read every send. GET /__fake/instagram is a page to do the same by hand.
+    if (req.method === 'POST' && path === '/__fake/instagram/comment') {
+      const c: FakeComment = {
+        accountId: q.get('account') ?? FAKE_INSTAGRAM_ACCOUNTS.studio.id,
+        mediaId: q.get('media') ?? '',
+        fromId: q.get('from') ?? '17841499999999991',
+        username: q.get('username') ?? undefined,
+        text: q.get('text') ?? '',
+        parentId: q.get('parent') ?? undefined,
+      }
+      const posted = await postComment(c)
+      if (q.get('back')) return { status: 303, location: q.get('back')! }
+      return json(200, posted)
+    }
+    if (req.method === 'POST' && path === '/__fake/instagram/redeliver') {
+      const body = deliveries.get(q.get('comment') ?? '')
+      if (!body) return json(404, {})
+      return json(200, { status: await deliver(body, q.get('secret') ?? undefined) })
+    }
+    if (req.method === 'POST' && path === '/__fake/instagram/fail') {
+      nextFailure[q.get('send') as FakeSend['kind']] = q.get('failure') as Failure
+      return json(200, nextFailure)
+    }
+    // Exact JSON: the log is read by tests, not by the app, so its ids stay strings.
+    if (req.method === 'GET' && path === '/__fake/instagram/sends') return { status: 200, type: 'application/json', body: JSON.stringify(sends) }
+    if (req.method === 'GET' && path === '/__fake/instagram') {
+      const media = fakeInstagramMedia('studio', port).slice(0, 6)
+      const rows = sends.map((x) => `<li>${x.kind}: ${escape(x.message)} (on ${x.commentId})</li>`).join('')
+      return {
+        status: 200,
+        type: 'text/html',
+        body: `<!doctype html><meta charset="utf-8"><title>Fake Instagram</title><style>body{font:15px/1.6 system-ui,sans-serif;margin:32px}li{margin:6px 0}</style><h1>Fake Instagram: @${FAKE_INSTAGRAM_ACCOUNTS.studio.username}</h1>
+<form method="post" action="/__fake/instagram/comment"><input type="hidden" name="back" value="/__fake/instagram">
+<label>Post <select name="media">${media.map((m) => `<option value="${m.id}">${escape(m.caption)}</option>`).join('')}</select></label>
+<label>From <input name="username" value="maya_k"></label> <label>Comment <input name="text" value="link please"></label>
+<button>Comment</button></form><h2>Sent by glendy</h2><ul>${rows}</ul>`,
+      }
+    }
+
     if (req.method === 'GET' && path.startsWith('/__fake/cover/')) {
       return { status: 200, type: 'image/png', body: FAKE_COVER }
     }
@@ -250,6 +342,26 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
       Object.entries(FAKE_INSTAGRAM_ACCOUNTS).find(([k, a]) => a.id === id && assets?.some((s) => s.kind === 'instagram' && s.key === k))
     const sharedPage = (id: string) =>
       Object.entries(FAKE_PAGES).find(([k, p]) => p.id === id && assets?.some((s) => s.kind === 'page' && s.key === k))
+
+    const commentReplies = /^\/(\d+)\/replies$/.exec(path)
+    if (req.method === 'POST' && commentReplies) {
+      const commented = comments.get(commentReplies[1])
+      if (!commented || !sharedInstagram(commented.accountId)) return graphError()
+      const granted = grants.get(q.get('access_token') ?? '')?.permissions ?? []
+      const failure = failureFor('public') ?? (granted.includes('instagram_manage_comments') ? undefined : 'permission')
+      if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
+      const message = q.get('message') ?? ''
+      if (!message) return json(400, { error: { code: 100, message: 'Missing message', type: 'OAuthException' } })
+      const id = newCommentId()
+      sends.push({ kind: 'public', accountId: commented.accountId, commentId: commentReplies[1], message, id })
+      // Like Instagram, the reply is a comment too, and its webhook arrives: from the account itself, under the comment.
+      const reply: FakeComment = { accountId: commented.accountId, mediaId: commented.mediaId, fromId: commented.accountId, text: message, parentId: commentReplies[1] }
+      comments.set(id, reply)
+      if (webhook) setTimeout(() => void deliver(commentDelivery(id, reply)).catch(() => undefined), 50)
+      // The send happened, but its answer is lost: the app can't tell it worked.
+      if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
+      return json(200, { id })
+    }
 
     const subscribe = /^\/(\d+)\/subscribed_apps$/.exec(path)
     if (req.method === 'POST' && subscribe) {
@@ -405,6 +517,8 @@ export function startFakeMeta(port = FAKE_META_PORT): Promise<Server> {
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await startFakeMeta()
+  // Delivers webhooks to the local app, signed with its META_APP_SECRET from .dev.vars.
+  const vars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
+  await startFakeMeta(FAKE_META_PORT, { appOrigin: vars.BETTER_AUTH_URL ?? 'http://localhost:3000', appSecret: vars.META_APP_SECRET ?? '' })
   console.log(`Fake Meta on http://localhost:${FAKE_META_PORT}`)
 }

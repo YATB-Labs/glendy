@@ -10,7 +10,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { connectionAccessToken, getAccessToken, storeTokens } = await import('./tokens')
+const { connectionAccessToken, connectionGrant, getAccessToken, markTokenDead, storeTokens } = await import('./tokens')
 
 Object.assign(env, { TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') })
 
@@ -64,6 +64,24 @@ describe('connectionAccessToken', () => {
   it('never hands out a TikTok token, which needs refreshing', async () => {
     await storeTokens(c1, tokens('act.tiktok', HOUR))
     expect(await connectionAccessToken(c1)).toBeNull()
+  })
+})
+
+describe('markTokenDead', () => {
+  const never = (token: string) => ({ ...tokens(token, null), refreshToken: null, refreshExpiresAt: null })
+
+  it('marks the connection only while it holds the token that was refused', async () => {
+    setUp('instagram')
+    await storeTokens(c1, never('suat.old'), new Date(1_000))
+    const refused = await connectionGrant(c1)
+    await storeTokens(c1, never('suat.new'), new Date(2_000))
+    await markTokenDead(c1, refused!.issuedAt)
+    expect(sql(`SELECT status, (SELECT count(*) FROM connection_token) AS tokens FROM social_connection`)).toEqual([{ status: 'active', tokens: 1 }])
+    await markTokenDead(c1, 2_000)
+    expect(sql(`SELECT status, (SELECT count(*) FROM connection_token) AS tokens FROM social_connection`)).toEqual([{ status: 'needs_reauth', tokens: 0 }])
+    // Already inactive, token gone: nothing more changes.
+    await markTokenDead(c1, 2_000)
+    expect(sql(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
   })
 })
 

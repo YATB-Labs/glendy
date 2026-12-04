@@ -1,7 +1,7 @@
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { parseConnectReturn } from '#/components/connect-card'
 import { GlendyMark } from '#/components/glendy-mark'
-import { NoticeLine, RepliesAccount, RepliesNotes, repliesNotice } from '#/components/replies'
+import { NoticeLine, RepliesAccount, RepliesNotes, repliesNotice, RepliesTabs } from '#/components/replies'
 import { AccountRules } from '#/components/reply-rules'
 import { buttonClass, CARD } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
@@ -32,6 +32,7 @@ function RepliesPage() {
       <p className="mt-1 text-sm text-zinc-600">
         {siteConfig.name} answers comments on your Instagram posts while you make the next one.
       </p>
+      <RepliesTabs current="rules" />
       {notice && <NoticeLine notice={notice} />}
       {accounts.length === 0 ? (
         <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">

@@ -77,7 +77,9 @@
 		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" },
 		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" },
 		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" },
-		{ "name": "glendy-export", "binding": "EXPORT", "class_name": "ExportWorkflow" }
+		{ "name": "glendy-export", "binding": "EXPORT", "class_name": "ExportWorkflow" },
+		// Comment auto-replies: one instance per matched comment (src/server/replies/workflow.ts).
+		{ "name": "glendy-reply", "binding": "REPLY", "class_name": "ReplyWorkflow" }
 	],
 	// Export screenshots each slide's render route in Browser Run (src/server/carousel/browser.ts). Local dev runs a
 	// Chrome on the machine, so it is not remote.
@@ -109,7 +111,10 @@
 			"META_APP_ID",
 			"META_APP_SECRET",
 			"APIFY_API_TOKEN",
-			"AI_GATEWAY_TOKEN"
+			"AI_GATEWAY_TOKEN",
+			// Answers Meta's webhook verification (GET /api/webhooks/instagram). Add it to Infisical dev and prod, and push
+			// it, before this deploys: a required secret the Worker lacks fails the deploy.
+			"META_WEBHOOK_VERIFY_TOKEN"
 		]
 	}
 }

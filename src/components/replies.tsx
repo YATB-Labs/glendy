@@ -3,6 +3,7 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { siteConfig } from '#/lib/site'
+import type { ReplyActivity } from '#/server/replies/activity'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { retrySubscription } from '#/server/replies/functions'
 import { connectNotice, TONE, type ConnectReturn, type Notice } from './connect-card'
@@ -144,5 +145,85 @@ export function NoticeLine({ notice }: { notice: Notice }) {
     <p role={notice.tone === 'bad' ? 'alert' : 'status'} className={`mt-6 rounded-2xl px-4 py-3 text-sm ${TONE[notice.tone]}`}>
       {notice.text}
     </p>
+  )
+}
+
+/** Rules and Activity, as two pages. */
+export function RepliesTabs({ current }: { current: 'rules' | 'activity' }) {
+  const tab = (active: boolean) =>
+    `rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${active ? 'bg-brand-50 text-brand-700' : 'text-zinc-600 hover:bg-zinc-50'}`
+  return (
+    <nav aria-label="Auto replies" className="mt-6 flex gap-1">
+      <Link to="/replies" className={tab(current === 'rules')} aria-current={current === 'rules' ? 'page' : undefined}>
+        Rules
+      </Link>
+      <Link to="/replies/activity" className={tab(current === 'activity')} aria-current={current === 'activity' ? 'page' : undefined}>
+        Activity
+      </Link>
+    </nav>
+  )
+}
+
+type ActivityEvent = ReplyActivity['events'][number]
+
+/** What a comment got, said plainly. */
+export function outcomeOf(e: Pick<ActivityEvent, 'replyState' | 'failureCode'>): { label: string; tone: 'good' | 'neutral' | 'bad'; detail?: string } {
+  switch (e.replyState) {
+    case 'sent':
+      return { label: 'Replied', tone: 'good' }
+    case 'none':
+    case 'calling':
+      return { label: 'Sending…', tone: 'neutral' }
+    case 'uncertain':
+      return { label: 'Not confirmed', tone: 'neutral', detail: "We couldn't confirm this reply. Check the comment on Instagram." }
+    case 'failed':
+      return {
+        label: 'Not sent',
+        tone: 'bad',
+        detail:
+          e.failureCode === 'reconnect'
+            ? 'Instagram access ended. Reconnect the account.'
+            : e.failureCode === 'rate_limited'
+              ? 'Instagram said too many replies for now.'
+              : e.failureCode === 'access_ended'
+                ? 'The rule or the account stopped before the reply went out.'
+                : 'Instagram refused this reply.',
+      }
+    default: {
+      const unknown: never = e.replyState
+      return unknown
+    }
+  }
+}
+
+const when = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+export function ActivityList({ events }: { events: ActivityEvent[] }) {
+  if (events.length === 0) {
+    return <p className="mt-8 rounded-3xl border-2 border-dashed border-zinc-200 p-8 text-center text-sm text-zinc-600">Nothing yet. Comments that match a rule show up here.</p>
+  }
+  return (
+    <ul aria-label="Activity" className="mt-6 divide-y divide-zinc-100">
+      {events.map((e) => {
+        const o = outcomeOf(e)
+        return (
+          <li key={e.id} aria-label={`Comment by ${e.commenterUsername ?? 'someone'}`} className="space-y-1 py-3 text-sm">
+            <p className="flex flex-wrap items-center gap-x-2 text-zinc-500">
+              <span suppressHydrationWarning>{when.format(e.receivedAt)}</span>
+              <span>
+                · {e.handle ? `@${e.handle}` : 'Instagram account'} · {e.target === 'all_posts' ? 'All posts' : 'One post'}
+              </span>
+            </p>
+            <p>
+              <span className="font-medium">{e.commenterUsername ?? 'Someone'}</span> <span className="text-zinc-700">“{e.commentText}”</span>
+            </p>
+            <p className="flex flex-wrap items-center gap-2">
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[o.tone]}`}>{o.label}</span>
+              {o.detail && <span className="text-zinc-600">{o.detail}</span>}
+            </p>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
-import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_TARGETS, REPLY_TRIGGERS } from '#/lib/replies'
+import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
@@ -132,6 +132,7 @@ export const replyTarget = lookupTable('reply_target', REPLY_TARGETS)
 export const replyTrigger = lookupTable('reply_trigger', REPLY_TRIGGERS)
 export const replyRuleStatus = lookupTable('reply_rule_status', REPLY_RULE_STATUSES)
 export const replyDmMode = lookupTable('reply_dm_mode', REPLY_DM_MODES)
+export const replySendState = lookupTable('reply_send_state', REPLY_SEND_STATES)
 
 // TikTok lists videos; Instagram adds images and carousels; Facebook Pages also post text and links.
 export const POST_MEDIA_TYPES = ['video', 'image', 'carousel', 'text', 'link'] as const
@@ -201,6 +202,7 @@ export const LOOKUP_TABLES = [
   [replyTrigger, REPLY_TRIGGERS],
   [replyRuleStatus, REPLY_RULE_STATUSES],
   [replyDmMode, REPLY_DM_MODES],
+  [replySendState, REPLY_SEND_STATES],
   [postMediaType, POST_MEDIA_TYPES],
   [postSurface, POST_SURFACES],
   [mediaKind, MEDIA_KINDS],
@@ -978,5 +980,46 @@ export const replyRule = sqliteTable(
     uniqueIndex('reply_rule_all_posts_unique').on(t.connectionId).where(sql`${t.target} = 'all_posts'`),
     uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post'`),
     index('reply_rule_brand_idx').on(t.brandId, t.createdAt),
+  ],
+)
+
+// One matched comment and what glendy sent for it. A comment that matches no rule stores nothing. The row is the claim:
+// its unique indexes make a replayed webhook, or a second comment by the same person on the same post, send nothing.
+// The REPLY Workflow instance id is the row id. Comment text and usernames are never logged and are pruned at 30 days.
+export const replyEvent = sqliteTable(
+  'reply_event',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    ruleId: text('rule_id')
+      .notNull()
+      .references(() => replyRule.id, { onDelete: 'cascade' }),
+    commentId: text('comment_id').notNull(),
+    mediaId: text('media_id').notNull(),
+    // The comment's from.id, an Instagram-scoped id. Used only for comment-side rules.
+    commenterId: text('commenter_id').notNull(),
+    commenterUsername: text('commenter_username'),
+    // At most 300 characters.
+    commentText: text('comment_text').notNull(),
+    receivedAt: ms('received_at').notNull(),
+    replyState: text('reply_state', { enum: REPLY_SEND_STATES })
+      .notNull()
+      .references(() => replySendState.code),
+    // Our public reply's comment id, so its own webhook is never answered.
+    replyCommentId: text('reply_comment_id'),
+    failureCode: text('failure_code').$type<ReplyFailure>(),
+    ...timestamps,
+  },
+  (t) => [
+    unique('reply_event_comment_unique').on(t.connectionId, t.commentId),
+    unique('reply_event_person_unique').on(t.connectionId, t.mediaId, t.commenterId),
+    index('reply_event_brand_time_idx').on(t.brandId, t.receivedAt),
+    index('reply_event_reply_state_idx').on(t.replyState, t.updatedAt),
+    index('reply_event_reply_comment_idx').on(t.connectionId, t.replyCommentId),
   ],
 )

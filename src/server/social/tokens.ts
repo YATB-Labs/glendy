@@ -1,7 +1,7 @@
 // The only reader and writer of connection_token (docs/design/creator-profile-onboarding.md 4.3, 4.4).
 // Tokens leave this module only as plaintext return values; never log them or return them from a Workflow step.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { connectionToken, socialConnection } from '#/server/db/schema'
 import { markNeedsReauth } from './connections'
@@ -169,13 +169,39 @@ async function waitForRefresh(
  *  whichever connection to the account is newest. Null unless the connection is active. Meta tokens never expire, so
  *  there is nothing to refresh. */
 export async function connectionAccessToken(connectionId: ConnectionId): Promise<string | null> {
+  return (await connectionGrant(connectionId))?.accessToken ?? null
+}
+
+/** connectionAccessToken with when that token was stored, so a later "this token is dead" can be pinned to it
+ *  (markTokenDead): a reconnect meanwhile stores a new one, which the old answer says nothing about. */
+export async function connectionGrant(connectionId: ConnectionId): Promise<{ accessToken: string; issuedAt: number } | null> {
   const row = await db
     .select({ token: connectionToken })
     .from(socialConnection)
     .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
     .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active'), ne(socialConnection.platform, 'tiktok')))
     .get()
-  return row ? (await openTokens(connectionId, row.token)).accessToken : null
+  return row ? { accessToken: (await openTokens(connectionId, row.token)).accessToken, issuedAt: row.token.issuedAt.getTime() } : null
+}
+
+/** The statement that marks a connection for reconnecting, only while it still holds the token issued at `issuedAt`.
+ *  A database trigger deletes its tokens. Put it in the same batch as what the platform's answer is recorded on. */
+export function markTokenDead(connectionId: ConnectionId, issuedAt: number) {
+  return db
+    .update(socialConnection)
+    .set({ status: 'needs_reauth', statusChangedAt: new Date() })
+    .where(
+      and(
+        eq(socialConnection.id, connectionId),
+        eq(socialConnection.status, 'active'),
+        exists(
+          db
+            .select({ id: connectionToken.connectionId })
+            .from(connectionToken)
+            .where(and(eq(connectionToken.connectionId, socialConnection.id), eq(connectionToken.issuedAt, new Date(issuedAt)))),
+        ),
+      ),
+    )
 }
 
 /**

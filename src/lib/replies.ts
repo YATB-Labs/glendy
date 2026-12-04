@@ -9,6 +9,15 @@ export const REPLY_RULE_STATUSES = ['active', 'paused'] as const
 /** How the private message goes out. `button` (Ask first) arrives with its phase. */
 export const REPLY_DM_MODES = ['text'] as const
 
+/** One send's state. `calling` is set just before the call that may post; a crash after it ends `uncertain`, never a
+ *  second send. */
+export const REPLY_SEND_STATES = ['none', 'calling', 'sent', 'failed', 'uncertain'] as const
+export type ReplySendState = (typeof REPLY_SEND_STATES)[number]
+/** Why a send didn't go out, for the activity list. Free text, not a lookup table, like other error codes. */
+export type ReplyFailure = 'access_ended' | 'reconnect' | 'rate_limited' | 'failed' | 'uncertain'
+/** Comment text and usernames are kept this long, then pruned. */
+export const REPLY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+
 export type ReplyTarget = (typeof REPLY_TARGETS)[number]
 export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number]
 export type ReplyRuleStatus = (typeof REPLY_RULE_STATUSES)[number]
