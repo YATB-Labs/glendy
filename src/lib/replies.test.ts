@@ -69,6 +69,34 @@ describe('the private message in a rule', () => {
     expect(validReplyLink('https://glendy.ai/\u0007')).toBe(false)
   })
 
+  it('Ask first needs the first message and its button, the link, and the link message with its button', () => {
+    const askFirst = {
+      dmMode: 'button',
+      dmText: 'Want the recipe?',
+      dmButtonLabel: 'Send it',
+      linkUrl: 'https://glendy.ai/recipe',
+      linkDmText: 'Here you go!',
+      linkButtonLabel: 'Open recipe',
+    }
+    expect(ok(askFirst)).toBe(true)
+    const paths = (change: Record<string, unknown>) =>
+      replyContentProblems({ ...base, ...askFirst, ...change } as Parameters<typeof replyContentProblems>[0]).map((p) => p.path)
+    expect(paths({ dmText: null, dmButtonLabel: null, linkUrl: null, linkDmText: null, linkButtonLabel: null })).toEqual([
+      'dmText',
+      'dmButtonLabel',
+      'linkUrl',
+      'linkDmText',
+      'linkButtonLabel',
+    ])
+    expect(paths({ dmButtonLabel: 'x'.repeat(21), linkUrl: 'http://glendy.ai', dmText: 'a'.repeat(641) })).toEqual(['dmText', 'dmButtonLabel', 'linkUrl'])
+    // The link message must also fit one private message with its link: it goes out that way if the button is refused.
+    expect(paths({ linkDmText: 'a'.repeat(600), linkUrl: 'https://glendy.ai/' + 'b'.repeat(300) })).toEqual(['linkDmText'])
+    const emoji = replyContentProblems({ ...base, ...askFirst, linkDmText: '😀'.repeat(300) } as Parameters<typeof replyContentProblems>[0])
+    expect(emoji.map((p) => p.message)).toEqual([expect.stringMatching(/bytes/)])
+    // Ask first's parts don't matter for a rule that sends the link right away.
+    expect(replyContentProblems({ ...base, dmText: 'Here', linkUrl: null, dmMode: 'text', dmButtonLabel: 'x'.repeat(40) })).toEqual([])
+  })
+
   it('counts bytes too: 300 emoji are under 900 characters but over 1,000 bytes', () => {
     expect(ok({ dmText: '😀'.repeat(300) })).toBe(false)
     expect(replyContentProblems({ ...base, dmText: '😀'.repeat(300), linkUrl: null })[0].message).toMatch(/bytes/)

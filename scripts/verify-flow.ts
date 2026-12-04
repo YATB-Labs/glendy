@@ -1565,9 +1565,13 @@ async function main() {
       fetch(`http://localhost:${FAKE_META_PORT}${path}?${new URLSearchParams(params)}`, { method: 'POST' }).then((r) => r.json())
     const studioId = FAKE_INSTAGRAM_ACCOUNTS.studio.id
     const studioPost = fakeInstagramMedia('studio')[0].id
+    // The hourly caps are per Instagram account, which every run shares: start each run with them empty.
+    d1Rows(`delete from reply_rate where key in ('public:${studioId}', 'private:${studioId}')`)
     const igComment = (text: string, extra: Record<string, string> = {}) =>
       fakeIg('/__fake/instagram/comment', { account: studioId, media: studioPost, from: '17841499999990001', username: 'maya_k', text, ...extra }) as Promise<{ commentId: string; status: number }>
     const fakeSends = async () => (await (await fetch(`http://localhost:${FAKE_META_PORT}/__fake/instagram/sends`)).json()) as FakeSend[]
+    // The fake's comment ids start over each run, so every lookup is scoped to this run's user.
+    const thisBrand = `select b.id from brand b join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
     const reply_events = () =>
       d1Rows(
         `select e.comment_id as comment, e.commenter_username as who, e.reply_state as state, e.reply_comment_id as replyId from reply_event e
@@ -1628,7 +1632,7 @@ async function main() {
       'D1 keeps the message id and the thread id Instagram gave the person',
       JSON.stringify(
         await until('the message to read sent', () => {
-          const [e] = d1Rows(`select dm_state as state, dm_message_id as id, dm_recipient_id as recipient from reply_event where comment_id = '${asked.commentId}'`)
+          const [e] = d1Rows(`select dm_state as state, dm_message_id as id, dm_recipient_id as recipient from reply_event where brand_id in (${thisBrand}) and comment_id = '${asked.commentId}'`)
           return e?.state === 'sent' ? e : null
         }),
       ),
@@ -1647,7 +1651,7 @@ async function main() {
     d1Rows(`insert into reply_rate (key, window_start, count) values ('public:${studioId}', ${hour}, 300), ('public:${studioId}', ${hour + 3_600_000}, 300) on conflict (key, window_start) do update set count = 300`)
     const capped = await igComment('Love it', { from: '17841499999990021', username: 'lee.w' })
     const waiting = await until('the reply to wait for the cap', () => {
-      const [e] = d1Rows(`select reply_state as state, failure_code as code, wait_until as at from reply_event where comment_id = '${capped.commentId}'`)
+      const [e] = d1Rows(`select reply_state as state, failure_code as code, wait_until as at from reply_event where brand_id in (${thisBrand}) and comment_id = '${capped.commentId}'`)
       return e?.code === 'waiting_limit' ? e : null
     })
     expectEqual(
@@ -1662,6 +1666,109 @@ async function main() {
     await shots(page, 'replies-activity-waiting')
     ok('Activity says the reply is waiting and when it goes out')
     d1Rows(`delete from reply_rate where key = 'public:${studioId}'`)
+
+    console.log('\nAuto replies: Ask first, then the link after the tap')
+    await page.goto(`${BASE}/replies`)
+    await openEditor(page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }).click())
+    await page.getByRole('radio', { name: 'Ask first' }).check()
+    await page.getByLabel('First message').fill('Want the recipe? Tap below.')
+    await page.getByLabel('Button', { exact: true }).fill('Send it')
+    await page.getByLabel('Message with the link').fill('Here you go!')
+    await page.getByLabel('Link button', { exact: true }).fill('Open recipe')
+    const preview = page.getByRole('complementary', { name: 'Preview' })
+    await preview.getByText('After they tap').waitFor()
+    await preview.getByText('Open recipe').waitFor()
+    await shots(page, 'replies-rule-ask-first')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.waitForURL(`${BASE}/replies`)
+    await page.getByRole('listitem', { name: 'Rule: All posts' }).getByText('· asks first, then sends a link').waitFor()
+    ok('the editor saves Ask first with both messages and buttons, and previews the conversation')
+    const ana = await igComment('Recipe!', { from: '17841499999990031', username: 'ana.p' })
+    const opening = await until(
+      'the button message',
+      async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === ana.commentId) ?? null,
+      30_000,
+    )
+    expectEqual(
+      'the private reply is the first message, with one button and no link yet',
+      JSON.stringify([opening.message, opening.button?.type, opening.button?.title]),
+      JSON.stringify(['Want the recipe? Tap below.', 'postback', 'Send it']),
+    )
+    const linkRow = () => d1Rows(`select link_state as state, postback_sender_id as sender from reply_event where brand_id in (${thisBrand}) and comment_id = '${ana.commentId}'`)[0]
+    await until('the link to wait for the tap', () => (linkRow()?.state === 'none' ? true : null))
+    await page.goto(`${BASE}/replies/activity`)
+    const anaRow = page.getByRole('listitem', { name: 'Comment by ana.p' })
+    await anaRow.getByText('Waiting for a tap').waitFor()
+    ok('Activity shows the message sent and the link waiting for a tap')
+    // The #44/#45 shape: a messaging_postbacks change whose mid is not the message's own, matched by sender and recipient.
+    await fakeIg('/__fake/instagram/tap', { comment: ana.commentId, format: 'changes', mid: 'other' })
+    const linkSend = await until(
+      'the link message',
+      async () => (await fakeSends()).find((x) => x.kind === 'link' && x.commentId === ana.commentId) ?? null,
+      30_000,
+    )
+    expectEqual(
+      'the tap, reported with another message id, brings the link message to whoever tapped, behind a link button',
+      JSON.stringify([linkSend.message, linkSend.recipientId, linkSend.button]),
+      JSON.stringify(['Here you go!', opening.recipientId, { type: 'web_url', title: 'Open recipe', url: 'https://glendy.ai/recipe' }]),
+    )
+    expectEqual(
+      'D1 records the link sent, to the tap’s sender',
+      JSON.stringify(await until('the link to read sent', () => (linkRow()?.state === 'sent' ? linkRow() : null))),
+      JSON.stringify({ state: 'sent', sender: opening.recipientId }),
+    )
+    await fakeIg('/__fake/instagram/tap', { comment: ana.commentId })
+    await new Promise((r) => setTimeout(r, 2_000))
+    expectEqual('tapping again sends nothing more', (await fakeSends()).filter((x) => x.kind === 'link' && x.commentId === ana.commentId).length, 1)
+    await page.reload()
+    await anaRow.getByText('Link sent').waitFor()
+    ok('Activity shows the link sent')
+
+    await fakeIg('/__fake/instagram/fail', { send: 'private', failure: 'template' })
+    const ben = await igComment('Recipe please', { from: '17841499999990041', username: 'ben.t' })
+    const asText = await until(
+      'the link as text',
+      async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === ben.commentId) ?? null,
+      30_000,
+    )
+    expectEqual(
+      'when Instagram refuses the button, the link goes out as text in the one private message',
+      JSON.stringify([asText.message, asText.button ?? null]),
+      JSON.stringify(['Here you go!\nhttps://glendy.ai/recipe', null]),
+    )
+    await until('the event to read sent as text', () => (d1Rows(`select link_failure_code as code from reply_event where brand_id in (${thisBrand}) and comment_id = '${ben.commentId}'`)[0]?.code === 'sent_as_text' ? true : null))
+    await page.goto(`${BASE}/replies/activity`)
+    // A change on server-rendered markup before hydration is lost.
+    await hydrated(page, 'main select')
+    await page.getByLabel('Outcome').selectOption({ label: 'Link sent as text' })
+    await page.waitForURL((url) => url.searchParams.get('outcome') === 'sent_as_text')
+    const filtered = page.getByRole('list', { name: 'Activity' }).getByRole('listitem')
+    await page.getByRole('listitem', { name: 'Comment by ana.p' }).waitFor({ state: 'detached' })
+    await page.getByRole('listitem', { name: 'Comment by ben.t' }).getByText('Link sent as text').waitFor()
+    expectEqual('the outcome filter keeps only the comment whose link went out as text', await filtered.count(), 1)
+    await shots(page, 'replies-activity-filtered')
+    ok('Activity filters by outcome')
+
+    console.log('\nAuto replies: Reply to comments from a published Instagram post')
+    await page.goto(`${BASE}/publish`)
+    await hydrated(page, 'main button')
+    await page.getByRole('region', { name: 'Recent posts' }).getByRole('link', { name: 'Reply to comments' }).first().click()
+    await page.waitForURL((url) => url.pathname === '/replies/new' && url.searchParams.has('media'))
+    // The router keeps a numeric-looking string quoted, as JSON, so it reads back as a string.
+    const publishedMedia = String(JSON.parse(new URL(page.url()).searchParams.get('media')!))
+    await hydrated(page, 'form textarea')
+    await page.getByText('A post is chosen.').waitFor()
+    await page.getByLabel('Keywords').fill('reel')
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await page.waitForURL(`${BASE}/replies`)
+    expectEqual(
+      'a published Instagram post opens a new rule for that post, and it saves before the post is even imported',
+      d1Rows(
+        `select count(*) as n from reply_rule r where r.brand_id in (${thisBrand}) and r.target = 'post' and r.media_id = '${publishedMedia}'
+         and exists (select 1 from publish_job j where j.brand_id = r.brand_id and j.platform_post_id = r.media_id and j.status = 'published')`,
+      )[0].n,
+      1,
+    )
 
     await page.goto(`${BASE}/posts`)
     // Log out next: a click on server-rendered markup before hydration is lost.

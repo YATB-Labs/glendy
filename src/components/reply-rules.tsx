@@ -4,6 +4,8 @@ import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type ReactNode } from 'react'
 import {
   matchComment,
+  MAX_BUTTON_LABEL_LENGTH,
+  MAX_BUTTON_TEXT_LENGTH,
   MAX_KEYWORD_LENGTH,
   MAX_KEYWORDS,
   MAX_PUBLIC_REPLIES,
@@ -12,6 +14,7 @@ import {
   MAX_PUBLIC_REPLY_LENGTH,
   privateReplyText,
   replyContentProblems,
+  type ReplyDmMode,
   type ReplyRuleError,
   type ReplyTrigger,
 } from '#/lib/replies'
@@ -19,7 +22,7 @@ import { siteConfig } from '#/lib/site'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { createRule, deleteRule, getReplyPosts, setRuleStatus, updateRule } from '#/server/replies/functions'
 import { GlendyMark } from './glendy-mark'
-import { Button, buttonClass, CARD, FormError, INPUT, SELECT, TEXTAREA } from './ui'
+import { Button, buttonClass, CARD, Field, FormError, INPUT, SELECT, TEXTAREA } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
 type Rule = Account['rules'][number]
@@ -83,7 +86,7 @@ function RuleRow({ rule }: { rule: Rule }) {
           <p className="truncate text-sm font-medium">{label}</p>
           <p className="truncate text-sm text-zinc-600">
             {triggerText(rule)}
-            {rule.dmText && ' · sends a message'}
+            {rule.dmText && (rule.dmMode === 'button' ? ' · asks first, then sends a link' : ' · sends a message')}
           </p>
         </div>
         <span
@@ -164,6 +167,16 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       {hint && <p className="-mt-2 text-sm text-zinc-500">{hint}</p>}
       {children}
     </fieldset>
+  )
+}
+
+/** A message as Instagram shows it, with its button when it has one. */
+function MessageBubble({ text, button }: { text: string; button?: string | null }) {
+  return (
+    <div className="overflow-hidden rounded-2xl bg-zinc-900 text-sm text-white">
+      <p className="p-3 wrap-anywhere whitespace-pre-line">{text}</p>
+      {button !== undefined && <p className="border-t border-white/15 px-3 py-2 text-center font-medium">{button || 'Button'}</p>}
+    </div>
   )
 }
 
@@ -272,6 +285,10 @@ export type RuleEditorProps = {
     publicReplies: string[]
     dmText: string | null
     linkUrl: string | null
+    dmMode?: ReplyDmMode
+    dmButtonLabel?: string | null
+    linkDmText?: string | null
+    linkButtonLabel?: string | null
   }
 }
 
@@ -290,6 +307,11 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
   const ids = useId()
   const [dmText, setDmText] = useState(initial.dmText ?? '')
   const [linkUrl, setLinkUrl] = useState(initial.linkUrl ?? '')
+  const [dmMode, setDmMode] = useState<ReplyDmMode>(initial.dmMode ?? 'text')
+  const [dmButtonLabel, setDmButtonLabel] = useState(initial.dmButtonLabel ?? 'Send me the link')
+  const [linkDmText, setLinkDmText] = useState(initial.linkDmText ?? 'Here you go!')
+  const [linkButtonLabel, setLinkButtonLabel] = useState(initial.linkButtonLabel ?? 'Open link')
+  const askFirst = dmMode === 'button'
   const [sample, setSample] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -305,7 +327,11 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
     keywords,
     publicReplies: replies.map((r) => r.trim()).filter(Boolean),
     dmText: dmText.trim() || null,
-    linkUrl: (dmText.trim() && linkUrl.trim()) || null,
+    linkUrl: ((askFirst || dmText.trim()) && linkUrl.trim()) || null,
+    dmMode,
+    dmButtonLabel: askFirst ? dmButtonLabel.trim() || null : null,
+    linkDmText: askFirst ? linkDmText.trim() || null : null,
+    linkButtonLabel: askFirst ? linkButtonLabel.trim() || null : null,
   }
   const missing =
     keywords.length > MAX_KEYWORDS
@@ -465,20 +491,34 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
           </Section>
 
           <Section title="Private message" hint="Instagram allows one private message for each comment, within 7 days of it. Leave it empty to only reply.">
+            <div className="flex flex-wrap gap-4">
+              <Choice name="dmMode" checked={!askFirst} onChange={() => setDmMode('text')}>
+                Send the link right away
+              </Choice>
+              <Choice name="dmMode" checked={askFirst} onChange={() => setDmMode('button')}>
+                Ask first
+              </Choice>
+            </div>
+            {askFirst && (
+              <p className="text-sm text-zinc-600">
+                {siteConfig.name} sends a message with a button. When they tap it, the link follows, within 24 hours.
+              </p>
+            )}
             <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-zinc-700">Message</span>
+              <span className="mb-1.5 block font-medium text-zinc-700">{askFirst ? 'First message' : 'Message'}</span>
               <textarea
                 className={TEXTAREA}
                 rows={3}
                 value={dmText}
-                maxLength={MAX_MESSAGE_LENGTH}
+                maxLength={askFirst ? MAX_BUTTON_TEXT_LENGTH : MAX_MESSAGE_LENGTH}
                 onChange={(e) => setDmText(e.target.value)}
-                placeholder="Here’s the recipe, enjoy!"
+                placeholder={askFirst ? 'Want the recipe? Tap below and I’ll send it.' : 'Here’s the recipe, enjoy!'}
               />
             </label>
+            {askFirst && <Field label="Button" value={dmButtonLabel} onChange={(e) => setDmButtonLabel(e.target.value)} maxLength={MAX_BUTTON_LABEL_LENGTH} />}
             <div className="text-sm">
               <label className="block">
-                <span className="mb-1.5 block font-medium text-zinc-700">Link (optional)</span>
+                <span className="mb-1.5 block font-medium text-zinc-700">{askFirst ? 'Link' : 'Link (optional)'}</span>
                 <input
                   className={INPUT}
                   type="url"
@@ -491,9 +531,24 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                 />
               </label>
               <span id={`${ids}-link`} className="mt-1.5 block text-zinc-500">
-                Added on its own line after the message.
+                {askFirst ? 'Sent after the tap, behind its own button.' : 'Added on its own line after the message.'}
               </span>
             </div>
+            {askFirst && (
+              <>
+                <label className="block text-sm">
+                  <span className="mb-1.5 block font-medium text-zinc-700">Message with the link</span>
+                  <textarea
+                    className={TEXTAREA}
+                    rows={2}
+                    value={linkDmText}
+                    maxLength={MAX_BUTTON_TEXT_LENGTH}
+                    onChange={(e) => setLinkDmText(e.target.value)}
+                  />
+                </label>
+                <Field label="Link button" value={linkButtonLabel} onChange={(e) => setLinkButtonLabel(e.target.value)} maxLength={MAX_BUTTON_LABEL_LENGTH} />
+              </>
+            )}
           </Section>
 
           <FormError message={error} />
@@ -526,7 +581,15 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                   <p className="text-xs text-zinc-500">
                     <span aria-hidden="true">✉ </span>Private message to maya_k
                   </p>
-                  <p className="rounded-2xl bg-zinc-900 p-3 text-sm wrap-anywhere whitespace-pre-line text-white">{privateReplyText(rule.dmText, rule.linkUrl)}</p>
+                  {askFirst ? (
+                    <>
+                      <MessageBubble text={rule.dmText} button={rule.dmButtonLabel} />
+                      <p className="pt-2 text-xs text-zinc-500">After they tap</p>
+                      <MessageBubble text={rule.linkDmText ?? ''} button={rule.linkButtonLabel} />
+                    </>
+                  ) : (
+                    <MessageBubble text={privateReplyText(rule.dmText, rule.linkUrl)} />
+                  )}
                 </div>
               )}
             </>

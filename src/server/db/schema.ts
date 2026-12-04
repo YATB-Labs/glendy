@@ -970,6 +970,11 @@ export const replyRule = sqliteTable(
       .notNull()
       .default('text')
       .references(() => replyDmMode.code),
+    // Ask first (dm_mode 'button'): the first message's button, then the message that brings link_url after the tap,
+    // with its own button. Null otherwise.
+    dmButtonLabel: text('dm_button_label'),
+    linkDmText: text('link_dm_text'),
+    linkButtonLabel: text('link_button_label'),
     status: text('status', { enum: REPLY_RULE_STATUSES })
       .notNull()
       .references(() => replyRuleStatus.code),
@@ -1025,6 +1030,14 @@ export const replyEvent = sqliteTable(
     dmFailureCode: text('dm_failure_code').$type<ReplyFailure>(),
     // While a send waits for an hourly cap or Instagram's rate limit: when it may go out.
     waitUntil: ms('wait_until'),
+    // Ask first: when the person tapped the button, and the id that tap came from, which the link goes to. link_state is
+    // `none` once the button message is sent, `skipped` when it went out as text instead (link_failure_code
+    // 'sent_as_text'), and null for a rule without Ask first.
+    tappedAt: ms('tapped_at'),
+    postbackSenderId: text('postback_sender_id'),
+    linkState: text('link_state', { enum: REPLY_SEND_STATES }).references(() => replySendState.code),
+    linkMessageId: text('link_message_id'),
+    linkFailureCode: text('link_failure_code').$type<ReplyFailure>(),
     ...timestamps,
   },
   (t) => [
@@ -1034,6 +1047,7 @@ export const replyEvent = sqliteTable(
     index('reply_event_reply_state_idx').on(t.replyState, t.updatedAt),
     index('reply_event_reply_comment_idx').on(t.connectionId, t.replyCommentId),
     index('reply_event_dm_state_idx').on(t.dmState, t.updatedAt),
+    index('reply_event_link_state_idx').on(t.linkState, t.updatedAt),
     index('reply_event_received_idx').on(t.receivedAt),
   ],
 )

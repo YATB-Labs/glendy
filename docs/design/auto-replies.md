@@ -23,8 +23,9 @@ approves `instagram_manage_comments` and `instagram_manage_messages`. While it i
 | Path | What |
 | --- | --- |
 | `/replies` | The brand's Instagram accounts with their replies state, each account's rules, and the Activity tab. |
-| `/replies/new` | The rule editor, with a live preview. `?connection=&media=` preselects an account and a post. |
+| `/replies/new` | The rule editor, with a live preview. `?connection=&media=` preselects an account and a post: "Reply to comments" on a published Instagram post in `/publish` links here. |
 | `/replies/$ruleId` | The same editor for a saved rule. |
+| `/replies/activity` | What each matched comment got. `?account=&outcome=&cursor=` filter it and page through it. |
 
 ## Headless-first
 
@@ -78,6 +79,8 @@ three public replies (one picked per comment, so they don't all look the same).
   connection that can answer comments (`replies_off` otherwise).
 - The post picker lists the connection's imported Instagram posts, and only through a connection with "View posts",
   like every read of an account's posts. Without it only "All posts" can be picked.
+- A post the brand published to the account through `/publish` can always get a rule, from "Reply to comments" on it,
+  even before it is imported and without "View posts": its media id comes from our own publish job.
 - Deleting a rule deletes its activity (it cascades). The confirm says so.
 
 Operations in `src/server/replies/rules.ts`: `createReplyRule`, `updateReplyRule` (content only: the account and post
@@ -152,6 +155,34 @@ with an optional `https:` link (`link_url`) on its own line after the text. A ru
 - Not proven live: glendy uses Unified Login, so the call goes to `graph.facebook.com/{ig-id}/messages` with the system
   user token. Socialqueue proved the same body on Instagram Login (`graph.instagram.com`).
 
+## Ask first
+
+A rule's private message can ask first (`dm_mode` `button`) instead of sending the link right away. Instagram allows one
+private reply before the person answers, so the link comes in a second message once they tap a button.
+
+- The rule holds the first message (`dm_text`, at most 640 characters) and its button (`dm_button_label`, at most 20),
+  the link (`link_url`), the message that brings it (`link_dm_text`, at most 640, and at most 900 with the link) and that
+  message's button (`link_button_label`). The editor previews both messages.
+- The private reply is Graph's button template with one `postback` button. Its payload is
+  `gl:reply:{event id}:{HMAC-SHA256}` (`src/server/replies/postback.ts`), signed with `BETTER_AUTH_SECRET` over the
+  event and the Instagram account, so a tap can only name an event of the account it reached. Once it is sent the
+  event's `link_state` is `none`: waiting for the tap.
+- If Instagram refuses the button (code 100 about the template), the one private reply is still unused, so the same step
+  sends the link message with the link as text instead: `link_state` `skipped`, `link_failure_code` `sent_as_text`.
+- The tap arrives on the webhook in `entry[].messaging[]` or as a `messaging_postbacks` change (`queueTaps` in
+  `webhook.ts`, both parsed). It claims the event once (`tapped_at`, `postback_sender_id`) when the payload verifies,
+  the event is under 30 days old and has no tap yet, the rule is still active and Ask first, the connection can answer,
+  and the tap is the sent message's: `link_state = 'none' AND dm_state = 'sent' AND dm_message_id IS NOT NULL AND
+  (dm_message_id = mid OR (recipient.id = entry.id AND dm_recipient_id = sender.id))`. The second branch is
+  socialqueue's #44/#45 fix: Instagram can report the tap with another message id. A tap older than 24 hours is ignored.
+- A tap that arrives while the button message is still being recorded (`dm_state` `calling`) answers 500, so Meta
+  delivers it again. Ids and payloads are never logged.
+- The claim starts `REPLY` with instance id `{event}-link`, which sends the link message to `postback_sender_id` with a
+  `web_url` button, at most once like every send, within 24 hours of the tap (`window_closed` after). It counts against
+  the hourly private cap.
+- Not proven live: the button template on a private reply, the postback's `mid` and `recipient` on Unified Login, and
+  the refusal's code and words. socialqueue proved the flow on Instagram Login only.
+
 ## Limits
 
 - glendy's own cap per Instagram account and hour: 300 public replies and 150 private messages
@@ -176,7 +207,8 @@ A Cron Trigger runs `recoverReplies` (`src/server/replies/recover.ts`) every fiv
    a Workflow waking on time gets there first), lost its Workflow start: the sweep starts it again under the next
    instance id (`{event}`, then `{event}-r1` to `-r3`), unless one is still running. After three restarts it ends
    `failed` with `recovery_exhausted`. 50 events per run, oldest first. An event whose other send is still `calling`
-   is left alone until step 2 settles it.
+   is left alone until step 2 settles it. Ask first's link restarts the same way once tapped, under `{event}-link`;
+   an untapped link is waiting for the person, not lost.
 
 A Workflow that waited out Instagram's rate limit after the sweep called its send `uncertain` still puts it back to
 waiting: Instagram refused, so nothing went out.
@@ -203,5 +235,10 @@ waiting: Instagram refused, so nothing went out.
 | `failed` | Not sent, and why: Instagram access ended, too many for now, the rule or account stopped first, the 7-day window passed, another app answered in private, the account doesn't allow access to messages, or Instagram refused it |
 | `uncertain` | Not confirmed: check on Instagram |
 | `skipped`, or no message | Nothing shown for that send |
+| Link `none`, not tapped | Waiting for a tap |
+| Link `skipped` with `sent_as_text` | Link sent as text, and why |
 
-Each row shows the public reply and the message separately.
+Each row shows the public reply, the message and Ask first's link separately. The filters are the account (with more
+than one) and the outcome: sent, sending or waiting, not sent, not confirmed, or link sent as text. An outcome matches
+when any of the sends reached it; a link waiting for its tap is not "sending or waiting". "Older" pages back 50 at a
+time.

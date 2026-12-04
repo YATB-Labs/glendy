@@ -1,13 +1,14 @@
 // Instagram webhook deliveries (docs/design/auto-replies.md, "Webhook"): parse, drop loops, match, record, and start a
 // send. The route (src/routes/api/webhooks/instagram.ts, webhook-route.ts) verifies the request first. Comment text and
 // usernames are stored, never logged.
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, exists, gte, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { platformId, selectReplyRule } from '#/lib/replies'
+import { platformId, POSTBACK_REPLY_WINDOW_MS, REPLY_RETENTION_MS, selectReplyRule } from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import { repliesGranted } from './eligible'
-import { startReplyJob } from './workflow'
+import { verifyReplyPostback } from './postback'
+import { startLinkJob, startReplyJob } from './workflow'
 
 const envelope = z.object({
   object: z.literal('instagram'),
@@ -31,8 +32,33 @@ const comment = z.object({
 
 export type InstagramComment = { accountId: string } & z.infer<typeof comment>
 
+// Ask first's button tap. recipient.id is the professional account when Meta sends it; its absence or an odd shape never
+// drops the tap.
+const postback = z.object({
+  sender: z.object({ id: platformId }),
+  recipient: z.object({ id: platformId }).optional().catch(undefined),
+  // A number, or a numeric string as some subscriptions send it; anything else (null included) means "now".
+  timestamp: z
+    .union([z.number(), z.string().regex(/^\d{1,16}$/).transform(Number)])
+    .pipe(z.number().int().positive())
+    .optional()
+    .catch(undefined),
+  postback: z.object({ mid: z.string().min(1).max(512), payload: z.string().max(256) }),
+})
+
+export type InstagramTap = { accountId: string; senderId: string; recipientId?: string; timestamp?: number; mid: string; payload: string }
+
+function parseTap(accountId: string, value: unknown): InstagramTap[] {
+  const parsed = postback.safeParse(value)
+  // The account's own echo is never a tap.
+  if (!parsed.success || parsed.data.sender.id === accountId) return []
+  const { sender, recipient, timestamp, postback: p } = parsed.data
+  return [{ accountId, senderId: sender.id, recipientId: recipient?.id, timestamp, mid: p.mid, payload: p.payload }]
+}
+
 /** The comments in a verified delivery, minus the ones never answered: the account's own, and every reply (which
- *  includes our public replies). Anything else in the delivery, such as plain messages, is ignored and never stored. */
+ *  includes our public replies), and Ask first's button taps. Anything else in the delivery, such as plain messages, is
+ *  ignored and never stored. */
 export function parseInstagramDelivery(body: unknown) {
   const { entry } = envelope.parse(body)
   const comments = entry.flatMap((e) =>
@@ -43,7 +69,12 @@ export function parseInstagramDelivery(body: unknown) {
       return [{ accountId: e.id, ...parsed.data }]
     }),
   )
-  return { comments }
+  // A tap arrives in `messaging[]`, or, on some subscriptions, as a `messaging_postbacks` change.
+  const taps = entry.flatMap((e) => [
+    ...(e.messaging ?? []).flatMap((m) => parseTap(e.id, m)),
+    ...(e.changes ?? []).flatMap((change) => (change.field === 'messaging_postbacks' ? parseTap(e.id, change.value) : [])),
+  ])
+  return { comments, taps }
 }
 
 /** The active rules that can answer the account's comments, on its first connection that has any. */
@@ -62,8 +93,8 @@ async function candidateRules(accountId: string) {
       ),
     )
     .orderBy(asc(socialConnection.createdAt), asc(socialConnection.id))
-  // shortcut: one brand answers an account's comments; the activation guard that makes it the only one comes with the
-  // limits. Until then the oldest connection with active rules wins, deterministically.
+  // One brand answers an account's comments (account_taken in rules.ts). Should two get active rules at the same moment,
+  // the oldest connection answers, so a person never gets two answers.
   const first = rows[0]?.rule.connectionId
   return rows.map((r) => r.rule).filter((r) => r.connectionId === first)
 }
@@ -113,7 +144,80 @@ export async function queueComments(comments: InstagramComment[], now = new Date
       .returning({ id: replyEvent.id })
     if (!inserted) continue
     queued++
-    await startReplyJob(id).catch((error: unknown) => console.error('Could not start a reply', String(error)))
+    // Never the error: it can carry the instance id. The sweep starts it again.
+    await startReplyJob(id).catch(() => console.error('Could not start a reply'))
+  }
+  return queued
+}
+
+/** Thrown when a tap names an event whose button message is still being recorded: the route answers 500, so Meta
+ *  delivers the tap again once it can be matched. */
+export class TapTooEarly extends Error {}
+
+/**
+ * Claims each tap on an Ask first button once and starts its link. The payload must be signed for the account the tap
+ * reached, and its event must have sent the button message, be within 30 days, with the rule still Ask first and the
+ * connection able to answer. The tap must be the sent message's, by id, or (when Instagram reports a different id) come
+ * from the person the message went to, to the account that sent it (socialqueue #44, #45). The link goes to the tap's
+ * sender within 24 hours of the tap. Returns how many were claimed.
+ */
+export async function queueTaps(taps: InstagramTap[], now = Date.now()) {
+  let queued = 0
+  for (const tap of taps) {
+    const eventId = await verifyReplyPostback(tap.accountId, tap.payload)
+    if (!eventId) continue
+    // Seconds or milliseconds; never later than now.
+    const at = tap.timestamp ?? now
+    const tappedAt = Math.min(now, at < 1e12 ? at * 1000 : at)
+    if (tappedAt + POSTBACK_REPLY_WINDOW_MS <= now) continue
+    const eligible = and(
+      eq(replyEvent.id, eventId),
+      isNull(replyEvent.tappedAt),
+      gte(replyEvent.receivedAt, new Date(now - REPLY_RETENTION_MS)),
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(replyRule)
+          .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
+          .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
+          .where(
+            and(
+              eq(replyRule.id, replyEvent.ruleId),
+              eq(replyRule.connectionId, replyEvent.connectionId),
+              eq(replyRule.status, 'active'),
+              eq(replyRule.dmMode, 'button'),
+              eq(socialAccount.platformAccountId, tap.accountId),
+              repliesGranted(),
+            ),
+          ),
+      ),
+    )
+    const confirmed = and(
+      eq(replyEvent.linkState, 'none'),
+      eq(replyEvent.dmState, 'sent'),
+      isNotNull(replyEvent.dmMessageId),
+      or(
+        eq(replyEvent.dmMessageId, tap.mid),
+        tap.recipientId === tap.accountId ? eq(replyEvent.dmRecipientId, tap.senderId) : undefined,
+      ),
+    )
+    const [claimed] = await db
+      .update(replyEvent)
+      .set({ tappedAt: new Date(tappedAt), postbackSenderId: tap.senderId })
+      .where(and(eligible, confirmed))
+      .returning({ id: replyEvent.id })
+    if (!claimed) {
+      // The tap can beat the record of the button message itself: ask Meta for it again rather than drop it.
+      const recording = await db
+        .select({ id: replyEvent.id })
+        .from(replyEvent)
+        .where(and(eligible, or(eq(replyEvent.dmState, 'calling'), confirmed)))
+        .get()
+      if (recording) throw new TapTooEarly()
+      continue
+    }
+    queued++
+    await startLinkJob(eventId).catch(() => console.error('Could not start a link'))
   }
   return queued
 }

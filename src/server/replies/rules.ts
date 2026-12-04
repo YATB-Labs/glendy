@@ -13,7 +13,7 @@ import {
 } from '#/lib/replies'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { post, replyRule, socialConnection } from '#/server/db/schema'
+import { post, publishJob, replyRule, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { hasFeature, viewGranted } from '#/server/social/features'
 import { commentAutoReplyEnabled } from './flag'
@@ -83,13 +83,21 @@ async function ownRule(actor: Actor, ruleId: string) {
 
 const isUnique = (error: unknown) => /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
 
-const content = (input: ReplyRuleContent) => ({
-  trigger: input.trigger,
-  keywords: savedKeywords(input.trigger, input.keywords),
-  publicReplies: input.publicReplies,
-  dmText: input.dmText,
-  linkUrl: input.dmText ? input.linkUrl : null,
-})
+const content = (input: ReplyRuleContent) => {
+  const askFirst = input.dmMode === 'button'
+  return {
+    trigger: input.trigger,
+    keywords: savedKeywords(input.trigger, input.keywords),
+    publicReplies: input.publicReplies,
+    dmText: input.dmText,
+    linkUrl: input.dmText ? input.linkUrl : null,
+    dmMode: input.dmMode,
+    // Ask first's parts only with Ask first.
+    dmButtonLabel: askFirst ? input.dmButtonLabel : null,
+    linkDmText: askFirst ? input.linkDmText : null,
+    linkButtonLabel: askFirst ? input.linkButtonLabel : null,
+  }
+}
 
 const target = z.discriminatedUnion('target', [
   z.object({ target: z.literal('all_posts') }),
@@ -114,15 +122,31 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
   if (await accountTaken(brandId, connection.accountId)) return fail('account_taken')
   const mediaId = rule.target === 'post' ? rule.mediaId : null
   if (mediaId) {
-    // Picking one post reads the account's posts, which needs "View posts" like every such read. And only a post of
-    // this account: a rule for another one could never match.
-    if (!hasFeature('instagram', 'view', connection.scopes.split(' '))) return fail('not_found')
-    const known = await db
-      .select({ id: post.id })
-      .from(post)
-      .where(and(eq(post.socialAccountId, connection.accountId), eq(post.platform, 'instagram'), eq(post.platformPostId, mediaId)))
+    // Only a post of this account: a rule for another one could never match. Either one the brand published there
+    // itself ("Reply to comments" on it), or an imported one, which reads the account's posts and so needs "View
+    // posts" like every such read.
+    const published = await db
+      .select({ id: publishJob.id })
+      .from(publishJob)
+      .where(
+        and(
+          eq(publishJob.brandId, brandId),
+          eq(publishJob.socialAccountId, connection.accountId),
+          eq(publishJob.platform, 'instagram'),
+          eq(publishJob.status, 'published'),
+          eq(publishJob.platformPostId, mediaId),
+        ),
+      )
       .get()
-    if (!known) return fail('not_found')
+    const imported =
+      !published && hasFeature('instagram', 'view', connection.scopes.split(' '))
+        ? await db
+            .select({ id: post.id })
+            .from(post)
+            .where(and(eq(post.socialAccountId, connection.accountId), eq(post.platform, 'instagram'), eq(post.platformPostId, mediaId)))
+            .get()
+        : undefined
+    if (!published && !imported) return fail('not_found')
     // A retried submit for the same post reports the rule it would duplicate, whatever the count.
     const taken = await db
       .select({ id: replyRule.id })
@@ -191,7 +215,11 @@ export async function getReplyRule(actor: Actor, input: z.input<typeof replyRule
   const row = await ownRule(actor, replyRuleIdInput.parse(input).ruleId)
   if (!row) return fail('not_found')
   const { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, status } = row.rule
-  return { ok: true as const, rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, status } }
+  const { dmMode, dmButtonLabel, linkDmText, linkButtonLabel } = row.rule
+  return {
+    ok: true as const,
+    rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, dmMode, dmButtonLabel, linkDmText, linkButtonLabel, status },
+  }
 }
 
 export const listReplyPostsInput = z.object({
@@ -251,6 +279,7 @@ export async function brandRules(brandId: string) {
       keywords: replyRule.keywords,
       publicReplies: replyRule.publicReplies,
       dmText: replyRule.dmText,
+      dmMode: replyRule.dmMode,
       status: replyRule.status,
       postId: post.id,
       caption: post.caption,

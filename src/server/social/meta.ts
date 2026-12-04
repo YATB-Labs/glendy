@@ -550,3 +550,34 @@ export async function metaPrivateReply(accessToken: string, igId: string, commen
   )
   return { messageId: r.message_id, recipientId: r.recipient_id }
 }
+
+/** One message with a button: Graph's button template, sent as the comment's one private reply, `buttons` as given. */
+const buttonMessage = (text: string, button: { type: 'postback'; title: string; payload: string } | { type: 'web_url'; title: string; url: string }) =>
+  JSON.stringify({ attachment: { type: 'template', payload: { template_type: 'button', text, buttons: [button] } } })
+
+/** Ask first's opening: the comment's one private reply, with a button whose tap comes back as a postback carrying
+ *  `payload`. */
+export async function metaPrivateButtonReply(accessToken: string, igId: string, commentId: string, text: string, title: string, payload: string) {
+  const r = await graph(
+    `/${igId}/messages`,
+    {
+      recipient: JSON.stringify({ comment_id: commentId }),
+      message: buttonMessage(text, { type: 'postback', title, payload }),
+      access_token: accessToken,
+    },
+    z.object({ recipient_id: z.string().min(1), message_id: z.string().min(1) }),
+    'POST',
+  )
+  return { messageId: r.message_id, recipientId: r.recipient_id }
+}
+
+/** Ask first's link, after the tap opened the conversation: a message to the person with a button that opens `url`. */
+export async function metaLinkMessage(accessToken: string, igId: string, recipientId: string, text: string, title: string, url: string) {
+  const r = await graph(
+    `/${igId}/messages`,
+    { recipient: JSON.stringify({ id: recipientId }), message: buttonMessage(text, { type: 'web_url', title, url }), access_token: accessToken },
+    z.object({ message_id: z.string().min(1) }),
+    'POST',
+  )
+  return r.message_id
+}

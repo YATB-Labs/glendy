@@ -1,17 +1,30 @@
 // ReplyWorkflow: what one matched comment gets (src/server/replies/send.ts). Its instance id is the reply_event id, so a
-// second start of the same event is a no-op.
+// second start of the same event is a no-op. Ask first's link runs as its own instance, `{event}-link`, started by the tap.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { RETRY, startOnce } from '#/server/workflows'
-import { recordPrivateReply, recordPublicReply, sendPrivateReply, sendPublicReply, type SendOutcome, type Waiting } from './send'
+import {
+  recordLinkMessage,
+  recordPrivateReply,
+  recordPublicReply,
+  sendLinkMessage,
+  sendPrivateReply,
+  sendPublicReply,
+  type SendOutcome,
+  type Waiting,
+} from './send'
 
-export type ReplyParams = { eventId: string }
+export type ReplyParams = { eventId: string; action?: 'link' }
 
 // The send moves to `calling` before the call that may post; a retry would send twice.
 const ONCE = { retries: { limit: 0, delay: '1 second' } } as const
 
 export class ReplyWorkflow extends WorkflowEntrypoint<Env, ReplyParams> {
   async run(event: WorkflowEvent<ReplyParams>, step: WorkflowStep) {
-    const { eventId } = event.payload
+    const { eventId, action } = event.payload
+    if (action === 'link') {
+      await sendUntilDone(step, 'link-message', (attempt) => sendLinkMessage(eventId, attempt), (o) => recordLinkMessage(eventId, o))
+      return
+    }
     await sendUntilDone(step, 'public-reply', (attempt) => sendPublicReply(eventId, attempt), (o) => recordPublicReply(eventId, o))
     await sendUntilDone(step, 'private-reply', (attempt) => sendPrivateReply(eventId, attempt), (o) => recordPrivateReply(eventId, o))
   }
@@ -47,3 +60,5 @@ async function quiet<T>(work: () => Promise<T>) {
 }
 
 export const startReplyJob = (eventId: string) => startOnce(env.REPLY, eventId, { eventId })
+export const linkInstanceId = (eventId: string) => `${eventId}-link`
+export const startLinkJob = (eventId: string) => startOnce(env.REPLY, linkInstanceId(eventId), { eventId, action: 'link' as const })

@@ -15,6 +15,8 @@ export const Route = createFileRoute('/_app/replies/new')({
     const accounts = page.accounts.filter((a) => a.replies === 'on' || a.replies === 'pending')
     if (accounts.length === 0) throw redirect({ to: '/replies' })
     const named = accounts.find((a) => a.connectionId === deps.connection)
+    // An account named that can't answer comments yet: /replies says why, with Allow replies.
+    if (deps.connection && !named) throw redirect({ to: '/replies' })
     // A post belongs to the account it came with; without that account, start from all posts.
     return { brandId: page.brand.id, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
   },

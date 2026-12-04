@@ -1,16 +1,24 @@
 // Sending what a matched comment gets (docs/design/auto-replies.md, "Sending"). Each send moves to `calling` with a
 // conditional update before the call that may post, and the Workflow never retries that step: a crash or an unknown
 // answer after the move ends `uncertain`, never a second send.
-import { and, eq, gte, inArray } from 'drizzle-orm'
-import { PRIVATE_REPLY_WINDOW_MS, privateReplyText, REPLY_RETENTION_MS, type ReplyFailure, type ReplySendState } from '#/lib/replies'
+import { and, eq, gte, inArray, isNotNull } from 'drizzle-orm'
+import {
+  POSTBACK_REPLY_WINDOW_MS,
+  PRIVATE_REPLY_WINDOW_MS,
+  privateReplyText,
+  REPLY_RETENTION_MS,
+  type ReplyFailure,
+  type ReplySendState,
+} from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
-import { metaPrivateReply, metaReplyToComment } from '#/server/social/meta'
+import { metaLinkMessage, metaPrivateButtonReply, metaPrivateReply, metaReplyToComment } from '#/server/social/meta'
 import { connectionGrant, markTokenDead } from '#/server/social/tokens'
 import { PlatformError, type ConnectionId } from '#/server/social/types'
 import { commentAutoReplyEnabled } from './flag'
 import { repliesGranted } from './eligible'
 import { providerRetryAt, takeReplySlot } from './limits'
+import { signReplyPostback } from './postback'
 
 /** One of the rule's replies, the same for a comment every time: the first four bytes of SHA-256(comment id), mod n. */
 export async function pickPublicReply(commentId: string, replies: readonly string[]) {
@@ -20,7 +28,8 @@ export async function pickPublicReply(commentId: string, replies: readonly strin
 
 /** What one send came to. Small and free of tokens and comment text: the Workflow records it in its own step. */
 export type SendOutcome =
-  | { state: 'sent'; messageId: string; recipientId?: string }
+  // `askFirst`: how an Ask first message went out, the button (the link waits for the tap) or the link as text.
+  | { state: 'sent'; messageId: string; recipientId?: string; askFirst?: 'button' | 'sent_as_text' }
   | { state: 'failed' | 'uncertain'; code: ReplyFailure; deadToken?: { connectionId: string; issuedAt: number } }
   | { state: 'skipped' }
 
@@ -70,11 +79,28 @@ export function messageFailure(error: unknown): { state: 'failed' | 'uncertain';
   return sendFailure(error)
 }
 
+/** Instagram refusing the button for a private reply, which leaves the comment's one private reply unused. Not proven
+ *  live: the words are socialqueue's fake's, after Meta's documentation of text-only private replies. */
+const buttonRefused = (error: unknown) =>
+  error instanceof PlatformError &&
+  error.detail.code === 100 &&
+  /template|only support text/i.test(error.detail.message ?? '')
+
 /** The event, while its rule is on, its connection can answer comments, the flag is on and it is recent. */
 async function runnable(eventId: string, now: Date) {
   if (!commentAutoReplyEnabled()) return undefined
   return db
-    .select({ event: replyEvent, publicReplies: replyRule.publicReplies, dmText: replyRule.dmText, linkUrl: replyRule.linkUrl, igId: socialAccount.platformAccountId })
+    .select({
+      event: replyEvent,
+      publicReplies: replyRule.publicReplies,
+      dmText: replyRule.dmText,
+      linkUrl: replyRule.linkUrl,
+      dmMode: replyRule.dmMode,
+      dmButtonLabel: replyRule.dmButtonLabel,
+      linkDmText: replyRule.linkDmText,
+      linkButtonLabel: replyRule.linkButtonLabel,
+      igId: socialAccount.platformAccountId,
+    })
     .from(replyEvent)
     .innerJoin(replyRule, eq(replyRule.id, replyEvent.ruleId))
     .innerJoin(socialConnection, eq(socialConnection.id, replyEvent.connectionId))
@@ -94,42 +120,81 @@ async function runnable(eventId: string, now: Date) {
  *  to `calling` and Instagram refused, so record() puts it back to `none`. */
 type Waiting = { state: 'waiting'; until: number; code: 'waiting_limit' | 'waiting_provider_limit'; claimed?: true }
 
-/** The two sends a matched comment can get, and the columns each one writes. */
+type Row = NonNullable<Awaited<ReturnType<typeof runnable>>>
+type Write = { state: ReplySendState; code: ReplyFailure | null; waitUntil?: Date | null }
+const waitColumn = (v: Write) => (v.waitUntil !== undefined ? { waitUntil: v.waitUntil } : {})
+
+/** The three sends a matched comment can get, the columns each one writes, its window and what it sends. */
 const CHANNELS = {
   reply: {
     kind: 'public',
     state: replyEvent.replyState,
-    failure: replyEvent.failureCode,
-    // Public replies stop with the 30-day retention; private ones with Instagram's 7-day window.
-    window: REPLY_RETENTION_MS,
+    current: (e: Row['event']) => ({ state: e.replyState, code: e.failureCode }),
+    // Public replies stop with the 30-day retention.
+    deadline: (row: Row) => row.event.receivedAt.getTime() + REPLY_RETENTION_MS,
     lateCode: 'rate_limited',
-    write: (v: { state: ReplySendState; code: ReplyFailure | null; waitUntil?: Date | null }) => ({
-      replyState: v.state,
-      failureCode: v.code,
-      ...(v.waitUntil !== undefined ? { waitUntil: v.waitUntil } : {}),
+    ready: (row: Row) => row.publicReplies.length > 0,
+    write: (v: Write) => ({ replyState: v.state, failureCode: v.code, ...waitColumn(v) }),
+    sent: (o: Sent) => ({ replyState: 'sent' as const, replyCommentId: o.messageId, failureCode: null, waitUntil: null }),
+    call: async (row: Row, token: string): Promise<Sent> => ({
+      state: 'sent',
+      messageId: await metaReplyToComment(token, row.event.commentId, await pickPublicReply(row.event.commentId, row.publicReplies)),
     }),
-    sent: (o: { messageId: string }) => ({ replyState: 'sent' as const, replyCommentId: o.messageId, failureCode: null, waitUntil: null }),
   },
   dm: {
     kind: 'private',
     state: replyEvent.dmState,
-    failure: replyEvent.dmFailureCode,
-    window: PRIVATE_REPLY_WINDOW_MS,
+    current: (e: Row['event']) => ({ state: e.dmState, code: e.dmFailureCode }),
+    // Instagram allows a private reply only within 7 days of the comment.
+    deadline: (row: Row) => row.event.receivedAt.getTime() + PRIVATE_REPLY_WINDOW_MS,
     lateCode: 'window_closed',
-    write: (v: { state: ReplySendState; code: ReplyFailure | null; waitUntil?: Date | null }) => ({
-      dmState: v.state,
-      dmFailureCode: v.code,
-      ...(v.waitUntil !== undefined ? { waitUntil: v.waitUntil } : {}),
-    }),
-    sent: (o: { messageId: string; recipientId?: string }) => ({
+    ready: (row: Row) => Boolean(row.dmText),
+    write: (v: Write) => ({ dmState: v.state, dmFailureCode: v.code, ...waitColumn(v) }),
+    sent: (o: Sent) => ({
       dmState: 'sent' as const,
       dmMessageId: o.messageId,
       dmRecipientId: o.recipientId ?? null,
       dmFailureCode: null,
       waitUntil: null,
+      // Ask first: the link now waits for the tap, or it already went out as text.
+      ...(o.askFirst === 'button' ? { linkState: 'none' as const } : {}),
+      ...(o.askFirst === 'sent_as_text' ? { linkState: 'skipped' as const, linkFailureCode: 'sent_as_text' as const } : {}),
+    }),
+    call: async (row: Row, token: string): Promise<Sent> => {
+      const { igId, event } = row
+      if (row.dmMode !== 'button') {
+        return { state: 'sent', ...(await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.dmText!, row.linkUrl))) }
+      }
+      try {
+        const payload = await signReplyPostback(igId, event.id)
+        const sent = await metaPrivateButtonReply(token, igId, event.commentId, row.dmText!, row.dmButtonLabel!, payload)
+        return { state: 'sent', ...sent, askFirst: 'button' }
+      } catch (error) {
+        if (!buttonRefused(error)) throw error
+        // A refusal left the one private reply unused: the link goes out in it, as text.
+        const sent = await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.linkDmText!, row.linkUrl))
+        return { state: 'sent', ...sent, askFirst: 'sent_as_text' }
+      }
+    },
+  },
+  link: {
+    // Counted with the private messages: it is one.
+    kind: 'private',
+    state: replyEvent.linkState,
+    current: (e: Row['event']) => ({ state: e.linkState, code: e.linkFailureCode }),
+    // Instagram's messaging window: 24 hours from the tap.
+    deadline: (row: Row) => (row.event.tappedAt?.getTime() ?? 0) + POSTBACK_REPLY_WINDOW_MS,
+    lateCode: 'window_closed',
+    ready: (row: Row) => row.dmMode === 'button' && Boolean(row.linkDmText && row.linkUrl && row.linkButtonLabel),
+    write: (v: Write) => ({ linkState: v.state, linkFailureCode: v.code, ...waitColumn(v) }),
+    sent: (o: Sent) => ({ linkState: 'sent' as const, linkMessageId: o.messageId, linkFailureCode: null, waitUntil: null }),
+    call: async (row: Row, token: string): Promise<Sent> => ({
+      state: 'sent',
+      messageId: await metaLinkMessage(token, row.igId, row.event.postbackSenderId!, row.linkDmText!, row.linkButtonLabel!, row.linkUrl!),
     }),
   },
 } as const
+type Sent = Extract<SendOutcome, { state: 'sent' }>
 type Channel = keyof typeof CHANNELS
 
 /**
@@ -140,16 +205,19 @@ type Channel = keyof typeof CHANNELS
  */
 async function send(channel: Channel, eventId: string, attempt: number, now: number): Promise<SendOutcome | Waiting> {
   const c = CHANNELS[channel]
-  const pending = and(eq(replyEvent.id, eventId), eq(c.state, 'none'))
+  // A link is only ever claimed or failed once tapped: before that it is waiting for the person, not for us.
+  const pending = and(eq(replyEvent.id, eventId), eq(c.state, 'none'), channel === 'link' ? isNotNull(replyEvent.tappedAt) : undefined)
   const fail = async (code: ReplyFailure) => {
     await db.update(replyEvent).set(c.write({ state: 'failed', code, waitUntil: null })).where(pending)
     return { state: 'skipped' } as const
   }
   const row = await runnable(eventId, new Date(now))
-  const content = channel === 'reply' ? Boolean(row?.publicReplies.length) : Boolean(row?.dmText)
-  if (!row || !content) return fail('access_ended')
-  if ((channel === 'reply' ? row.event.replyState : row.event.dmState) !== 'none') return { state: 'skipped' }
-  const deadline = row.event.receivedAt.getTime() + c.window
+  // The link waits for its tap; until then there is nothing to send, or to fail.
+  if (channel === 'link' && row && !(row.event.tappedAt && row.event.postbackSenderId)) return { state: 'skipped' }
+  if (!row || !c.ready(row)) return fail('access_ended')
+  const current = c.current(row.event)
+  if (current.state !== 'none') return { state: 'skipped' }
+  const deadline = c.deadline(row)
   // A wait that would end past the window fails now: the send could never go out.
   const waitFor = async (until: number, code: Waiting['code']): Promise<SendOutcome | Waiting> => {
     if (until >= deadline) return fail(c.lateCode)
@@ -159,8 +227,7 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
   if (now >= deadline) return fail(c.lateCode)
   const waitUntil = row.event.waitUntil?.getTime()
   if (waitUntil && waitUntil > now) {
-    const code = channel === 'reply' ? row.event.failureCode : row.event.dmFailureCode
-    return { state: 'waiting', until: waitUntil, code: code === 'waiting_provider_limit' ? code : 'waiting_limit' }
+    return { state: 'waiting', until: waitUntil, code: current.code === 'waiting_provider_limit' ? current.code : 'waiting_limit' }
   }
   const slot = await takeReplySlot(c.kind, row.igId, now)
   if (!slot.ok) return waitFor(slot.retryAt, 'waiting_limit')
@@ -173,18 +240,13 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
   const grant = await connectionGrant(row.event.connectionId as ConnectionId)
   if (!grant) return { state: 'failed', code: 'access_ended' }
   try {
-    if (channel === 'reply') {
-      const message = await pickPublicReply(row.event.commentId, row.publicReplies)
-      return { state: 'sent', messageId: await metaReplyToComment(grant.accessToken, row.event.commentId, message) }
-    }
-    const sent = await metaPrivateReply(grant.accessToken, row.igId, row.event.commentId, privateReplyText(row.dmText!, row.linkUrl))
-    return { state: 'sent', ...sent }
+    return await c.call(row, grant.accessToken)
   } catch (error) {
     console.error(
       `Instagram ${c.kind} reply failed`,
       error instanceof PlatformError ? { kind: error.kind, code: error.detail.code, subcode: error.detail.subcode } : 'unknown',
     )
-    const failure = channel === 'dm' ? messageFailure(error) : sendFailure(error)
+    const failure = channel === 'reply' ? sendFailure(error) : messageFailure(error)
     if (failure.code === 'rate_limited') {
       // Instagram refused for now, so nothing went out: back off and try again, within the window.
       const until = providerRetryAt(now, attempt)
@@ -227,8 +289,11 @@ async function record(channel: Channel, eventId: string, outcome: SendOutcome | 
 /** The public reply under the comment, and recording it. */
 export const sendPublicReply = (eventId: string, attempt = 0, now = Date.now()) => send('reply', eventId, attempt, now)
 export const recordPublicReply = (eventId: string, outcome: SendOutcome | Waiting) => record('reply', eventId, outcome)
-/** The private message to the comment's author, with the link on its own line, and recording it. Instagram allows one
- *  per comment, within 7 days of it. */
+/** The private message to the comment's author (with the link on its own line, or Ask first's button), and recording
+ *  it. Instagram allows one per comment, within 7 days of it. */
 export const sendPrivateReply = (eventId: string, attempt = 0, now = Date.now()) => send('dm', eventId, attempt, now)
 export const recordPrivateReply = (eventId: string, outcome: SendOutcome | Waiting) => record('dm', eventId, outcome)
+/** Ask first: the link, to the id the tap came from, within 24 hours of the tap, and recording it. */
+export const sendLinkMessage = (eventId: string, attempt = 0, now = Date.now()) => send('link', eventId, attempt, now)
+export const recordLinkMessage = (eventId: string, outcome: SendOutcome | Waiting) => record('link', eventId, outcome)
 export type { Waiting }

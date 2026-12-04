@@ -2,7 +2,7 @@
 // handshake and the signed POST. It verifies before parsing and hands the delivery to webhook.ts.
 import { env } from 'cloudflare:workers'
 import { commentAutoReplyEnabled } from './flag'
-import { parseInstagramDelivery, queueComments } from './webhook'
+import { parseInstagramDelivery, queueComments, queueTaps } from './webhook'
 
 const MAX_BYTES = 1024 * 1024
 const empty = (status: number) => new Response(null, { status })
@@ -83,7 +83,8 @@ export async function receiveInstagramWebhook(request: Request) {
     return empty(400)
   }
   try {
-    return Response.json({ received: await queueComments(delivery.comments) })
+    const received = await queueComments(delivery.comments)
+    return Response.json({ received, taps: await queueTaps(delivery.taps) })
   } catch {
     // Never log the error: a D1 error can carry the comment's text in its parameters.
     console.error('Instagram webhook could not be recorded')

@@ -67,6 +67,20 @@ describe('listReplyActivity', () => {
     expect(result.ok && result.events[0]).toMatchObject({ replyState: 'skipped', dmState: 'failed', dmFailureCode: 'messages_closed' })
   })
 
+  it("matches Ask first's link: sent as text, failed, and waiting only once tapped", async () => {
+    harness.current.sqlite.exec(`
+      UPDATE reply_event SET dm_state = 'sent', link_state = 'skipped', link_failure_code = 'sent_as_text' WHERE id = 'e1';
+      UPDATE reply_event SET reply_state = 'sent', dm_state = 'sent', link_state = 'none' WHERE id = 'e2';
+      UPDATE reply_event SET reply_state = 'sent', dm_state = 'sent', link_state = 'failed', link_failure_code = 'window_closed' WHERE id = 'e3';
+    `)
+    expect(await ids({ outcome: 'sent_as_text' })).toEqual(['e1'])
+    expect(await ids({ outcome: 'failed' })).toEqual(['e3'])
+    // Waiting for the person to tap isn't waiting to send.
+    expect(await ids({ outcome: 'waiting' })).toEqual([])
+    harness.current.sqlite.exec(`UPDATE reply_event SET tapped_at = ${Date.now()} WHERE id = 'e2'`)
+    expect(await ids({ outcome: 'waiting' })).toEqual(['e2'])
+  })
+
   it('is not found while the flag is off', async () => {
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
     expect(await ids()).toBe('not_found')

@@ -1,6 +1,6 @@
 // Publish jobs: the operations behind every publishing client, and the row writes the PUBLISH Workflow makes.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { requireBrand } from '#/server/brands'
@@ -9,6 +9,7 @@ import { brand, media, publishJob, socialAccount, socialConnection } from '#/ser
 import type { ConnectFeature } from '#/lib/connect'
 import { connectionFeatures } from '#/server/social/accounts'
 import type { Actor } from '#/server/social/connect'
+import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import { comboAvailable } from '#/server/social/features'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
 import { MEDIA_VIEW, type MediaView } from './media'
@@ -90,6 +91,8 @@ export type JobView = {
   status: PublishStatus
   permalink: string | null
   errorCode: PublishError | null
+  /** A published Instagram post's "Reply to comments": the brand's connection to the account and the post's media id. */
+  replyTo: { connectionId: string; mediaId: string } | null
   createdAt: Date
   updatedAt: Date
 }
@@ -107,6 +110,8 @@ const jobViews = () =>
       status: publishJob.status,
       permalink: publishJob.permalink,
       errorCode: publishJob.errorCode,
+      platformPostId: publishJob.platformPostId,
+      connectionId: socialConnection.id,
       createdAt: publishJob.createdAt,
       updatedAt: publishJob.updatedAt,
     })
@@ -114,12 +119,25 @@ const jobViews = () =>
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
     .innerJoin(media, eq(media.id, publishJob.mediaId))
     .innerJoin(brand, eq(brand.id, publishJob.brandId))
+    .leftJoin(
+      socialConnection,
+      and(
+        eq(socialConnection.brandId, publishJob.brandId),
+        eq(socialConnection.socialAccountId, publishJob.socialAccountId),
+        eq(socialConnection.platform, publishJob.platform),
+        ne(socialConnection.status, 'disconnected'),
+      ),
+    )
     .$dynamic()
 
-const toView = ({ handle, displayName, ...row }: Awaited<ReturnType<typeof jobViews>>[number]): JobView => ({
+const toView = ({ handle, displayName, platformPostId, connectionId, ...row }: Awaited<ReturnType<typeof jobViews>>[number]): JobView => ({
   ...row,
   accountId: row.accountId as SocialAccountId,
   accountName: handle ?? displayName,
+  replyTo:
+    commentAutoReplyEnabled() && row.platform === 'instagram' && row.status === 'published' && platformPostId && connectionId
+      ? { connectionId, mediaId: platformPostId }
+      : null,
 })
 
 export const getPublishJobInput = z.object({ jobId: z.string().min(1) })

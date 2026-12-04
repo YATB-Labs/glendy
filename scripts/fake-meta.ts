@@ -122,13 +122,16 @@ const bareIds = (json: string) => json.replace(/"(id|recipient_id)":"(\d{16,})"/
 export type FakeComment = { accountId: string; mediaId: string; fromId: string; username?: string; text: string; parentId?: string }
 /** Everything the fake sent on an account's behalf, for verify:flow and the click-through page. */
 export type FakeSend = {
-  kind: 'public' | 'private'
+  /** `link`: Ask first's second message, sent to the person who tapped. */
+  kind: 'public' | 'private' | 'link'
   accountId: string
   commentId: string
   message: string
   id: string
   /** A private reply's recipient in the message thread. */
   recipientId?: string
+  /** Ask first: the message's button, a postback (the first message) or a link. */
+  button?: { type: 'postback'; title: string; payload: string } | { type: 'web_url'; title: string; url: string }
 }
 type Failure =
   | 'auth'
@@ -141,6 +144,7 @@ type Failure =
   | 'already_replied'
   | 'already_replied_messenger'
   | 'messages_closed'
+  | 'template'
 const GRAPH_FAILURES: Record<Exclude<Failure, 'lost'>, { code: number; message: string; error_subcode?: number }> = {
   auth: { code: 190, message: 'Error validating access token: Session has expired' },
   permission: { code: 10, message: 'Application does not have permission for this action' },
@@ -152,6 +156,8 @@ const GRAPH_FAILURES: Record<Exclude<Failure, 'lost'>, { code: number; message: 
   already_replied: { code: 100, message: 'A private reply has already been sent for this comment.' },
   already_replied_messenger: { code: 10900, message: 'Activity already replied to' },
   messages_closed: { code: 10, message: 'This account does not allow access to messages.' },
+  // socialqueue's guess at a refused button: Meta documents private replies as text only. Not proven live.
+  template: { code: 100, message: 'This account cannot use a button template for private replies' },
 }
 
 /** `webhook`: where and with which app secret the fake delivers signed Instagram webhooks (comments, and later taps). */
@@ -166,6 +172,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   const deliveries = new Map<string, string>()
   const sends: FakeSend[] = []
   const nextFailure: Partial<Record<FakeSend['kind'], Failure>> = {}
+  // Ask first: who tapped which comment's button, so only they can get its link.
+  const tapped = new Map<string, string>()
   let lastComment = 0
   const newCommentId = () => `18000000000000${String(++lastComment).padStart(4, '0')}`
   /** Posts a signed delivery to the app's webhook, as Meta does. Returns the app's status. */
@@ -333,6 +341,26 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (!body) return json(404, {})
       return json(200, { status: await deliver(body, q.get('secret') ?? undefined) })
     }
+    // Taps the button of the Ask first message sent for `comment`, as its recipient. format=changes delivers it as a
+    // messaging_postbacks change instead of in messaging[]; mid=other reports another message id (as Instagram may);
+    // recipient=none leaves recipient out; sender= taps as someone else.
+    if (req.method === 'POST' && path === '/__fake/instagram/tap') {
+      const sent = sends.find((x) => x.kind === 'private' && x.commentId === q.get('comment') && x.button?.type === 'postback')
+      if (!sent?.button || sent.button.type !== 'postback' || !sent.recipientId) return json(404, {})
+      const sender = q.get('sender') ?? sent.recipientId
+      tapped.set(`${sent.accountId}:${sender}`, sent.commentId)
+      const value = {
+        sender: { id: sender },
+        ...(q.get('recipient') === 'none' ? {} : { recipient: { id: sent.accountId } }),
+        // Some subscriptions send the time as a string of seconds; messaging[] as milliseconds.
+        timestamp: q.get('format') === 'changes' ? String(Math.floor(Date.now() / 1000)) : Date.now(),
+        postback: { mid: q.get('mid') === 'other' ? `aWdfZAG1faWQtap${sends.length}` : sent.id, title: sent.button.title, payload: sent.button.payload },
+      }
+      const entry = { id: sent.accountId, time: Date.now(), ...(q.get('format') === 'changes' ? { changes: [{ field: 'messaging_postbacks', value }] } : { messaging: [value] }) }
+      const status = await deliver(JSON.stringify({ object: 'instagram', entry: [entry] }))
+      if (q.get('back')) return { status: 303, location: q.get('back')! }
+      return json(200, { status })
+    }
     if (req.method === 'POST' && path === '/__fake/instagram/fail') {
       nextFailure[q.get('send') as FakeSend['kind']] = q.get('failure') as Failure
       return json(200, nextFailure)
@@ -341,7 +369,18 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     if (req.method === 'GET' && path === '/__fake/instagram/sends') return { status: 200, type: 'application/json', body: JSON.stringify(sends) }
     if (req.method === 'GET' && path === '/__fake/instagram') {
       const media = fakeInstagramMedia('studio', port).slice(0, 6)
-      const rows = sends.map((x) => `<li>${x.kind === 'public' ? 'Reply' : 'Private message'}: ${escape(x.message)} (on ${x.commentId})</li>`).join('')
+      const KIND = { public: 'Reply', private: 'Private message', link: 'Link message' }
+      const rows = sends
+        .map((x) => {
+          const tap =
+            x.button?.type === 'postback'
+              ? ` <form method="post" action="/__fake/instagram/tap?comment=${x.commentId}&back=/__fake/instagram" style="display:inline"><button>Tap “${escape(x.button.title)}”</button></form>`
+              : x.button?.type === 'web_url'
+                ? ` [${escape(x.button.title)} → ${escape(x.button.url)}]`
+                : ''
+          return `<li>${KIND[x.kind]}: ${escape(x.message)} (on ${x.commentId})${tap}</li>`
+        })
+        .join('')
       return {
         status: 200,
         type: 'text/html',
@@ -399,6 +438,24 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       }
       const recipient = parse(q.get('recipient'))
       const message = parse(q.get('message'))
+      // A button template: { attachment: { type: 'template', payload: { template_type: 'button', text, buttons: [one] } } }.
+      const template = (message?.attachment as { type?: string; payload?: { template_type?: string; text?: string; buttons?: FakeSend['button'][] } } | undefined)
+        ?.payload
+      const button = template?.template_type === 'button' && template.buttons?.length === 1 ? template.buttons[0] : undefined
+      // Ask first's link: to the person who tapped, by their id, with a link button.
+      if (typeof recipient?.id === 'string') {
+        const commentId = tapped.get(`${messages[1]}:${recipient.id}`)
+        if (!sharedInstagram(messages[1]) || !commentId) return json(400, { error: { code: 100, message: 'No matching user found', type: 'OAuthException' } })
+        const failure = failureFor('link')
+        if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
+        if (button?.type !== 'web_url' || !template?.text || !/^https:\/\//.test(button.url)) {
+          return json(400, { error: { code: 100, message: 'Invalid link message', type: 'OAuthException' } })
+        }
+        const id = `aWdfZAG1faWQ${sends.length + 1}`
+        sends.push({ kind: 'link', accountId: messages[1], commentId, message: template.text, id, recipientId: recipient.id, button })
+        if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
+        return json(200, { recipient_id: recipient.id, message_id: id })
+      }
       const commentId = typeof recipient?.comment_id === 'string' ? recipient.comment_id : ''
       const commented = comments.get(commentId)
       if (!sharedInstagram(messages[1]) || !commented || commented.accountId !== messages[1]) {
@@ -406,14 +463,17 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       }
       const granted = grants.get(q.get('access_token') ?? '')?.permissions ?? []
       const already = sends.some((x) => x.kind === 'private' && x.commentId === commentId) ? 'already_replied' : undefined
-      const failure = failureFor('private') ?? (granted.includes('instagram_manage_messages') ? already : 'permission')
+      const switched = failureFor('private')
+      // The button refusal applies only to a message with a button; the text that follows goes through.
+      const failure = (switched === 'template' && !button ? undefined : switched) ?? (granted.includes('instagram_manage_messages') ? already : 'permission')
       if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
-      const text = typeof message?.text === 'string' ? message.text : ''
+      if (template && button?.type !== 'postback') return json(400, { error: { code: 100, message: 'Invalid button', type: 'OAuthException' } })
+      const text = typeof message?.text === 'string' ? message.text : (template?.text ?? '')
       if (!text) return json(400, { error: { code: 100, message: 'Missing message text', type: 'OAuthException' } })
       // Instagram's id for the person in the thread: deliberately not the comment's from.id.
       const recipientId = `9${commented.fromId.slice(1)}`
       const id = `aWdfZAG1faWQ${sends.length + 1}`
-      sends.push({ kind: 'private', accountId: commented.accountId, commentId, message: text, id, recipientId })
+      sends.push({ kind: 'private', accountId: commented.accountId, commentId, message: text, id, recipientId, ...(button ? { button } : {}) })
       if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
       return json(200, { recipient_id: recipientId, message_id: id })
     }

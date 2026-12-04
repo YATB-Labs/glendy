@@ -122,6 +122,55 @@ describe('a rule with a private message', () => {
   })
 })
 
+describe('Ask first', () => {
+  const askFirst = {
+    dmMode: 'button',
+    dmText: 'Want the recipe?',
+    dmButtonLabel: 'Send it',
+    linkUrl: 'https://glendy.ai/recipe',
+    linkDmText: 'Here you go!',
+    linkButtonLabel: 'Open recipe',
+  }
+  const saved = () =>
+    rows(`SELECT dm_mode AS mode, dm_text AS dm, dm_button_label AS button, link_url AS link, link_dm_text AS linkText, link_button_label AS linkButton FROM reply_rule`)
+
+  it('saves the whole conversation, reads it back for the editor, and drops its parts when the rule sends the link right away', async () => {
+    const created = await create({ target: 'all_posts', ...askFirst })
+    if (!created.ok) throw new Error(created.error)
+    expect(saved()).toEqual([
+      { mode: 'button', dm: 'Want the recipe?', button: 'Send it', link: 'https://glendy.ai/recipe', linkText: 'Here you go!', linkButton: 'Open recipe' },
+    ])
+    expect(await getReplyRule(dana, { ruleId: created.id })).toMatchObject({ ok: true, rule: { dmMode: 'button', dmButtonLabel: 'Send it', linkButtonLabel: 'Open recipe' } })
+    await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, ...askFirst, dmMode: 'text' } as never })
+    expect(saved()).toEqual([{ mode: 'text', dm: 'Want the recipe?', button: null, link: 'https://glendy.ai/recipe', linkText: null, linkButton: null }])
+  })
+})
+
+describe('a rule for a post the brand published', () => {
+  it('takes a post published there through glendy, without "View posts" and before it is imported', async () => {
+    harness.current.sqlite.exec(`
+      UPDATE social_connection SET scopes = 'instagram_basic instagram_content_publish instagram_manage_comments instagram_manage_messages' WHERE id = 'c1';
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES ('m1', 'b1', 'u1', 'image', 'ready', 'a.jpg', 'image/jpeg', 1);
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, media_id, created_by_user_id, caption, settings, status, platform_post_id) VALUES
+        ('j1', 'b1', 'a1', 'instagram', 'm1', 'u1', '', '{}', 'published', '17900000000000009'),
+        ('j2', 'b1', 'a1', 'instagram', 'm1', 'u1', '', '{}', 'failed', '17900000000000010');
+    `)
+    expect(await create({ target: 'post', mediaId: '17900000000000009' })).toMatchObject({ ok: true })
+    expect(await create({ target: 'post', mediaId: '17900000000000010' })).toEqual({ ok: false, error: 'not_found' })
+    // Only the brand's own job, to this account.
+    harness.current.sqlite.exec(`
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES ('m2', 'b2', 'u2', 'image', 'ready', 'a.jpg', 'image/jpeg', 1);
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, media_id, created_by_user_id, caption, settings, status, platform_post_id) VALUES
+        ('j3', 'b2', 'a1', 'instagram', 'm2', 'u2', '', '{}', 'published', '17900000000000011'),
+        ('j4', 'b1', 'a2', 'instagram', 'm1', 'u1', '', '{}', 'published', '17900000000000012');
+    `)
+    expect(await create({ target: 'post', mediaId: '17900000000000011' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await create({ target: 'post', mediaId: '17900000000000012' })).toEqual({ ok: false, error: 'not_found' })
+    // An imported post still needs "View posts".
+    expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
 describe('changing a rule', () => {
   it('edits, pauses, resumes and deletes, for the owner only', async () => {
     const created = await create({ target: 'all_posts' })

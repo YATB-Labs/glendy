@@ -181,23 +181,25 @@ const FAILURE_COPY: Record<ReplyFailure, string> = {
   waiting_limit: `${siteConfig.name}'s hourly cap for this account is full.`,
   waiting_provider_limit: 'Instagram said too many for now.',
   recovery_exhausted: `${siteConfig.name} couldn't get to it in time.`,
+  sent_as_text: 'Instagram didn’t allow the button, so the link went out as text in the first message.',
 }
 const at = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' })
 
 /** What one send came to, said plainly. Null when there was nothing to send. */
 export function sendOutcome(
-  kind: 'reply' | 'message',
+  kind: 'reply' | 'message' | 'link',
   state: ReplySendState | null,
   failure: ReplyFailure | null,
   waitUntil: Date | null = null,
 ): Outcome | null {
-  const noun = kind === 'reply' ? 'Reply' : 'Message'
+  const noun = kind === 'reply' ? 'Reply' : kind === 'message' ? 'Message' : 'Link'
   switch (state) {
     case null:
-    case 'skipped':
       return null
+    case 'skipped':
+      return failure === 'sent_as_text' ? { label: 'Link sent as text', tone: 'good', detail: FAILURE_COPY.sent_as_text } : null
     case 'sent':
-      return { label: kind === 'reply' ? 'Replied' : 'Message sent', tone: 'good' }
+      return { label: kind === 'reply' ? 'Replied' : `${noun} sent`, tone: 'good' }
     case 'none':
       if ((failure === 'waiting_limit' || failure === 'waiting_provider_limit') && waitUntil) {
         return { label: `${noun} waiting`, tone: 'neutral', detail: `${FAILURE_COPY[failure]} Sends at ${at.format(waitUntil)}.` }
@@ -208,7 +210,11 @@ export function sendOutcome(
     case 'uncertain':
       return { label: `${noun} not confirmed`, tone: 'neutral', detail: FAILURE_COPY.uncertain }
     case 'failed':
-      return { label: `${noun} not sent`, tone: 'bad', detail: FAILURE_COPY[failure ?? 'failed'] }
+      return {
+        label: `${noun} not sent`,
+        tone: 'bad',
+        detail: kind === 'link' && failure === 'window_closed' ? 'Instagram allows the link only within 24 hours of the tap.' : FAILURE_COPY[failure ?? 'failed'],
+      }
     default: {
       const unknown: never = state
       return unknown
@@ -218,9 +224,13 @@ export function sendOutcome(
 
 const when = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-export function ActivityList({ events }: { events: ActivityEvent[] }) {
+export function ActivityList({ events, filtered = false }: { events: ActivityEvent[]; filtered?: boolean }) {
   if (events.length === 0) {
-    return <p className="mt-8 rounded-3xl border-2 border-dashed border-zinc-200 p-8 text-center text-sm text-zinc-600">Nothing yet. Comments that match a rule show up here.</p>
+    return (
+      <p className="mt-8 rounded-3xl border-2 border-dashed border-zinc-200 p-8 text-center text-sm text-zinc-600">
+        {filtered ? 'Nothing matches these filters.' : 'Nothing yet. Comments that match a rule show up here.'}
+      </p>
+    )
   }
   return (
     <ul aria-label="Activity" className="mt-6 divide-y divide-zinc-100">
@@ -228,6 +238,10 @@ export function ActivityList({ events }: { events: ActivityEvent[] }) {
         const outcomes = [
           sendOutcome('reply', e.replyState, e.failureCode, e.waitUntil),
           sendOutcome('message', e.dmState, e.dmFailureCode, e.waitUntil),
+          // Ask first: the link waits for the person to tap the button first.
+          e.linkState === 'none' && !e.tappedAt
+            ? ({ label: 'Waiting for a tap', tone: 'neutral', detail: 'The link goes out when they tap the button.' } satisfies Outcome)
+            : sendOutcome('link', e.linkState, e.linkFailureCode, e.waitUntil),
         ].filter((o) => o !== null)
         return (
           <li key={e.id} aria-label={`Comment by ${e.commenterUsername ?? 'someone'}`} className="space-y-1 py-3 text-sm">

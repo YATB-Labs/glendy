@@ -6,8 +6,10 @@ import { z } from 'zod'
 export const REPLY_TARGETS = ['all_posts', 'post'] as const
 export const REPLY_TRIGGERS = ['keywords', 'any_comment'] as const
 export const REPLY_RULE_STATUSES = ['active', 'paused'] as const
-/** How the private message goes out. `button` (Ask first) arrives with its phase. */
-export const REPLY_DM_MODES = ['text'] as const
+/** How the private message goes out: `text` with the link, or `button` (Ask first): a message with a button, then the
+ *  link in a second message once the person taps it. */
+export const REPLY_DM_MODES = ['text', 'button'] as const
+export type ReplyDmMode = (typeof REPLY_DM_MODES)[number]
 
 /** One send's state. `calling` is set just before the call that may post; a crash after it ends `uncertain`, never a
  *  second send. `skipped`: the rule has no public reply (a message-only rule). */
@@ -30,10 +32,17 @@ export type ReplyFailure =
   | 'waiting_provider_limit'
   // The send never started, and the recovery sweep gave up restarting it.
   | 'recovery_exhausted'
+  // Ask first: Instagram refused the button, so the link went out as text in the one private message instead.
+  | 'sent_as_text'
+/** What an activity row came to, for its filter. `sent_as_text`: Ask first's link went out as text. */
+export const REPLY_OUTCOMES = ['sent', 'waiting', 'failed', 'uncertain', 'sent_as_text'] as const
+export type ReplyOutcome = (typeof REPLY_OUTCOMES)[number]
 /** Comment text and usernames are kept this long, then pruned. */
 export const REPLY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 /** Instagram allows a private reply only this long after the comment. */
 export const PRIVATE_REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+/** Ask first: the link goes out within this long of the tap, Instagram's messaging window. */
+export const POSTBACK_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Sends per Instagram account per hour, under Meta's 750 private replies an hour. */
 export const REPLY_HOURLY_LIMITS = { public: 300, private: 150 } as const
 
@@ -49,6 +58,9 @@ export const MAX_PUBLIC_REPLY_LENGTH = 300
 export const MAX_MESSAGE_LENGTH = 900
 const MAX_MESSAGE_BYTES = 1000
 export const MAX_LINK_LENGTH = 2000
+/** Ask first: a button message's text and its button's label, Instagram's limits. */
+export const MAX_BUTTON_TEXT_LENGTH = 640
+export const MAX_BUTTON_LABEL_LENGTH = 20
 /** Per Instagram account: one all-posts rule and up to this many single-post rules. */
 export const MAX_POST_RULES = 50
 
@@ -132,24 +144,55 @@ export function replyContentProblems(value: {
   publicReplies: readonly string[]
   dmText: string | null
   linkUrl: string | null
-}): { path: 'keywords' | 'publicReplies' | 'dmText' | 'linkUrl'; message: string }[] {
+  dmMode?: ReplyDmMode
+  dmButtonLabel?: string | null
+  linkDmText?: string | null
+  linkButtonLabel?: string | null
+}): { path: 'keywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
   const problems: ReturnType<typeof replyContentProblems> = []
-  if (value.trigger === 'keywords' && savedKeywords('keywords', value.keywords).length === 0) {
-    problems.push({ path: 'keywords', message: 'Add a keyword, or choose Any comment.' })
-  }
+  if (value.dmMode === 'button') return problems.concat(keywordProblems(value), askFirstProblems(value))
+  problems.push(...keywordProblems(value))
   if (value.publicReplies.length === 0 && !value.dmText) problems.push({ path: 'publicReplies', message: 'Add a reply or a private message.' })
   if (value.linkUrl && !value.dmText) problems.push({ path: 'dmText', message: 'Add a message to send with the link.' })
   if (value.linkUrl && !validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
   const sent = value.dmText ? privateReplyText(value.dmText, value.linkUrl) : ''
-  if (value.dmText && !fitsPrivateReply(sent)) {
-    problems.push({
-      path: 'dmText',
-      message:
-        sent.length > MAX_MESSAGE_LENGTH
-          ? `Keep the message and its link to ${MAX_MESSAGE_LENGTH} characters.`
-          : 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.',
-    })
+  if (value.dmText && !fitsPrivateReply(sent)) problems.push({ path: 'dmText', message: tooLong(sent, 'the message and its link') })
+  return problems
+}
+
+/** Why a private message doesn't fit: too many characters, or too many bytes for that many. */
+const tooLong = (sent: string, what: string) =>
+  sent.length > MAX_MESSAGE_LENGTH
+    ? `Keep ${what} to ${MAX_MESSAGE_LENGTH} characters.`
+    : 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.'
+
+function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[] }) {
+  return value.trigger === 'keywords' && savedKeywords('keywords', value.keywords).length === 0
+    ? [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
+    : []
+}
+
+/** Ask first needs the whole conversation: the first message and its button, then the link message, its link and button.
+ *  The link message, with the link, must also fit one private message: it goes out that way if Instagram refuses the
+ *  button. */
+function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): ReturnType<typeof replyContentProblems> {
+  const problems: ReturnType<typeof replyContentProblems> = []
+  const label = (path: 'dmButtonLabel' | 'linkButtonLabel', text: string | null | undefined) => {
+    if (!text) problems.push({ path, message: 'Add the button’s label.' })
+    else if (text.length > MAX_BUTTON_LABEL_LENGTH) problems.push({ path, message: `Keep the button to ${MAX_BUTTON_LABEL_LENGTH} characters.` })
   }
+  if (!value.dmText) problems.push({ path: 'dmText', message: 'Add the first message.' })
+  else if (value.dmText.length > MAX_BUTTON_TEXT_LENGTH) problems.push({ path: 'dmText', message: `Keep the first message to ${MAX_BUTTON_TEXT_LENGTH} characters.` })
+  label('dmButtonLabel', value.dmButtonLabel)
+  if (!value.linkUrl) problems.push({ path: 'linkUrl', message: 'Add the link to send after the tap.' })
+  else if (!validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
+  if (!value.linkDmText) problems.push({ path: 'linkDmText', message: 'Add the message that comes with the link.' })
+  else if (value.linkDmText.length > MAX_BUTTON_TEXT_LENGTH) {
+    problems.push({ path: 'linkDmText', message: `Keep the link message to ${MAX_BUTTON_TEXT_LENGTH} characters.` })
+  } else if (value.linkUrl && !fitsPrivateReply(privateReplyText(value.linkDmText, value.linkUrl))) {
+    problems.push({ path: 'linkDmText', message: tooLong(privateReplyText(value.linkDmText, value.linkUrl), 'the link message and its link') })
+  }
+  label('linkButtonLabel', value.linkButtonLabel)
   return problems
 }
 
@@ -162,6 +205,10 @@ export const replyRuleContent = z
     publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)).max(MAX_PUBLIC_REPLIES),
     dmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkUrl: z.string().trim().min(1).max(MAX_LINK_LENGTH).nullable().default(null),
+    dmMode: z.enum(REPLY_DM_MODES).default('text'),
+    dmButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
+    linkDmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
+    linkButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
   })
   .superRefine((value, ctx) => {
     for (const p of replyContentProblems(value)) ctx.addIssue({ code: 'custom', path: [p.path], message: p.message })

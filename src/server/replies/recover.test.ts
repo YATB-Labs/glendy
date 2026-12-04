@@ -97,6 +97,35 @@ describe('recoverReplies', () => {
     expect(harness.created).toEqual(['woken'])
   })
 
+  it("settles a link stuck mid-call, restarts a tapped link whose start was lost, and leaves an untapped one alone", async () => {
+    insert(event('stuck', 'sent', 'sent', { idle: 6 * MIN }), event('lost', 'sent', 'sent'), event('untapped', 'sent', 'sent'))
+    harness.current.sqlite.exec(`
+      UPDATE reply_event SET link_state = 'calling', tapped_at = ${NOW - HOUR} WHERE id = 'stuck';
+      UPDATE reply_event SET link_state = 'none', tapped_at = ${NOW - HOUR} WHERE id = 'lost';
+      UPDATE reply_event SET link_state = 'none' WHERE id = 'untapped';
+      UPDATE reply_event SET updated_at = ${NOW - 6 * MIN} WHERE id = 'stuck';
+      UPDATE reply_event SET updated_at = ${NOW - 10 * MIN} WHERE id <> 'stuck';
+    `)
+    harness.instances.set('lost-link', 'errored')
+    expect(await recoverReplies(NOW)).toEqual({ restarted: 1 })
+    expect(harness.created).toEqual(['lost-link-r1'])
+    expect(rows(`SELECT id, link_state AS link, link_failure_code AS code FROM reply_event ORDER BY id`)).toEqual([
+      { id: 'lost', link: 'none', code: null },
+      { id: 'stuck', link: 'uncertain', code: 'uncertain' },
+      { id: 'untapped', link: 'none', code: null },
+    ])
+  })
+
+  it('gives up on a tapped link whose every restart ended without sending', async () => {
+    insert(event('doomed', 'sent', 'sent'))
+    harness.current.sqlite.exec(`UPDATE reply_event SET link_state = 'none', tapped_at = ${NOW - HOUR}, updated_at = ${NOW - 10 * MIN}`)
+    for (const id of ['doomed-link', 'doomed-link-r1', 'doomed-link-r2', 'doomed-link-r3']) harness.instances.set(id, 'errored')
+    expect(await recoverReplies(NOW)).toEqual({ restarted: 0 })
+    expect(rows(`SELECT reply_state AS reply, dm_state AS dm, link_state AS link, link_failure_code AS code FROM reply_event`)).toEqual([
+      { reply: 'sent', dm: 'sent', link: 'failed', code: 'recovery_exhausted' },
+    ])
+  })
+
   it('deletes the activity of a disconnected account left after its cleanup', async () => {
     insert(event('straggler', 'failed', null))
     harness.current.sqlite.exec(`UPDATE social_connection SET status = 'disconnected'`)

@@ -1,16 +1,14 @@
 // What auto replies did (docs/design/auto-replies.md, "Activity"): the brand's matched comments of the last 30 days and
 // what each one got, newest first. functions.ts is the adapter.
-import { and, desc, eq, gte, inArray, lt, ne, or } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, lt, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { REPLY_RETENTION_MS } from '#/lib/replies'
+import { REPLY_OUTCOMES, REPLY_RETENTION_MS } from '#/lib/replies'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabled } from './flag'
 
-/** What an activity row came to, for the filter. */
-export const REPLY_OUTCOMES = ['sent', 'waiting', 'failed', 'uncertain'] as const
 
 export const listReplyActivityInput = z.object({
   /** Defaults to the actor's first brand. */
@@ -25,13 +23,20 @@ export const listReplyActivityInput = z.object({
 })
 const PAGE = 50
 
-/** An outcome matches when either send reached it. */
+/** An outcome matches when any send reached it. A link waiting for its tap is neither sent nor waiting to send. */
 const outcome = (o: (typeof REPLY_OUTCOMES)[number] | undefined) =>
   o === undefined
     ? undefined
-    : o === 'waiting'
-      ? or(inArray(replyEvent.replyState, ['none', 'calling']), inArray(replyEvent.dmState, ['none', 'calling']))
-      : or(eq(replyEvent.replyState, o), eq(replyEvent.dmState, o))
+    : o === 'sent_as_text'
+      ? eq(replyEvent.linkFailureCode, 'sent_as_text')
+      : o === 'waiting'
+        ? or(
+            inArray(replyEvent.replyState, ['none', 'calling']),
+            inArray(replyEvent.dmState, ['none', 'calling']),
+            eq(replyEvent.linkState, 'calling'),
+            and(eq(replyEvent.linkState, 'none'), isNotNull(replyEvent.tappedAt)),
+          )
+        : or(eq(replyEvent.replyState, o), eq(replyEvent.dmState, o), eq(replyEvent.linkState, o))
 
 export async function listReplyActivity(actor: Actor, input: z.input<typeof listReplyActivityInput>) {
   if (!commentAutoReplyEnabled()) return { ok: false as const, error: 'not_found' as const }
@@ -53,6 +58,10 @@ export async function listReplyActivity(actor: Actor, input: z.input<typeof list
       failureCode: replyEvent.failureCode,
       dmState: replyEvent.dmState,
       dmFailureCode: replyEvent.dmFailureCode,
+      dmMode: replyRule.dmMode,
+      tappedAt: replyEvent.tappedAt,
+      linkState: replyEvent.linkState,
+      linkFailureCode: replyEvent.linkFailureCode,
       waitUntil: replyEvent.waitUntil,
     })
     .from(replyEvent)
