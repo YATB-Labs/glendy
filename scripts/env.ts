@@ -49,8 +49,13 @@ function infisicalExport(env: InfisicalEnv) {
 
 function yatbProdVars(): Record<string, string> {
   const { vars } = infisicalExport('prod')
-  const { AI_GATEWAY_TOKEN_YATB, ...workerVars } = vars
-  return { ...workerVars, AI_GATEWAY_TOKEN: AI_GATEWAY_TOKEN_YATB ?? '' }
+  const { AI_GATEWAY_TOKEN_YATB, TURNSTILE_SITE_KEY_YATB, TURNSTILE_SECRET_KEY_YATB, ...workerVars } = vars
+  return {
+    ...workerVars,
+    AI_GATEWAY_TOKEN: AI_GATEWAY_TOKEN_YATB ?? '',
+    TURNSTILE_SITE_KEY: TURNSTILE_SITE_KEY_YATB ?? '',
+    TURNSTILE_SECRET_KEY: TURNSTILE_SECRET_KEY_YATB ?? '',
+  }
 }
 
 const emptyKeys = (vars: Record<string, string>) => Object.keys(vars).filter((k) => !vars[k].trim()).sort()
@@ -157,6 +162,9 @@ async function pushProd(args: string[]) {
     return
   }
   if (!vars.AI_GATEWAY_TOKEN.trim()) throw new Fail('Set AI_GATEWAY_TOKEN_YATB in Infisical prod before pushing to YATB.')
+  if (!vars.TURNSTILE_SITE_KEY.trim() || !vars.TURNSTILE_SECRET_KEY.trim()) {
+    throw new Fail('Set TURNSTILE_SITE_KEY_YATB and TURNSTILE_SECRET_KEY_YATB in Infisical prod before pushing to YATB.')
+  }
   if (!toPush.length) throw new Fail('Nothing to push.')
 
   if (yatb) wrangler(yatb, ['secret', 'list', '--format', 'json', '--name', WORKER])
