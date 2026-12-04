@@ -65,7 +65,7 @@ export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncPara
     // within `need`, which the token is guaranteed to hold.
     const views = target.grants.some((scopes) => hasFeature(target.platform, 'view', scopes))
     const need = views ? neededScopes(target.platform, ['view']) : [...BASE_SCOPES[target.platform]]
-    const token = () => getAccessToken(accountId, (_, tokens) => client.refresh(tokens), Date.now, need)
+    const token = () => getAccessToken(accountId, (_, tokens) => client.refresh(tokens), Date.now, need, views ? 'view' : undefined)
 
     await step.do('profile', RETRY, () =>
       platformCall(async () =>

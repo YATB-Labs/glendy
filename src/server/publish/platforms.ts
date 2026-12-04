@@ -90,8 +90,9 @@ const refresh = (platform: Platform, tokens: Parameters<typeof tiktokRefresh>[0]
   platform === 'tiktok' ? tiktokRefresh(tokens) : Promise.reject(new PlatformError('auth_invalid', { code: 'no_refresh' }))
 
 /** `scope`: what the call needs; only a connection whose grant holds it is used (see getAccessToken). */
-export const publishToken = (accountId: SocialAccountId, scope?: string) => getAccessToken(accountId, refresh, Date.now, scope ? [scope] : [])
+export const publishToken = (accountId: SocialAccountId, scope?: string) =>
+  getAccessToken(accountId, refresh, Date.now, scope ? [scope] : [], scope ? 'publish' : undefined)
 
 /** A token from a connection granted "View posts", for reading the account's posts and their files. */
 export const viewToken = (accountId: SocialAccountId, platform: Platform) =>
-  getAccessToken(accountId, refresh, Date.now, neededScopes(platform, ['view']))
+  getAccessToken(accountId, refresh, Date.now, neededScopes(platform, ['view']), 'view')

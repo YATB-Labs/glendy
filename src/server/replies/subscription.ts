@@ -3,7 +3,7 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { socialAccount, socialConnection } from '#/server/db/schema'
-import { hasFeature } from '#/server/social/features'
+import { grantedScopes, hasFeature } from '#/server/social/features'
 import { metaSubscribeReplies } from '#/server/social/meta'
 import { connectionAccessToken } from '#/server/social/tokens'
 import { PlatformError, type ConnectionId } from '#/server/social/types'
@@ -28,7 +28,8 @@ export async function confirmRepliesSubscription(connectionId: ConnectionId): Pr
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.platform, 'instagram')))
     .get()
-  if (!row || row.status !== 'active' || !hasFeature('instagram', 'replies', row.scopes.split(' '))) return false
+  if (!row || row.status !== 'active') return false
+  if (!hasFeature('instagram', 'replies', await grantedScopes({ connectionId, platform: 'instagram', scopes: row.scopes }))) return false
   if (!row.pending) return true
   const token = await connectionAccessToken(connectionId)
   if (!token) return false

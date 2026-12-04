@@ -6,9 +6,9 @@ import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { socialConnection } from '#/server/db/schema'
-import { connectionFeatures, startReconnect } from '#/server/social/accounts'
+import { startReconnect } from '#/server/social/accounts'
 import type { Actor } from '#/server/social/connect'
-import { comboAvailable, hasFeature, repliesAvailable } from '#/server/social/features'
+import { comboAvailable, connectionFeatures, grantedScopes, hasFeature, repliesAvailable } from '#/server/social/features'
 import type { ConnectionId } from '#/server/social/types'
 import { commentAutoReplyEnabled } from './flag'
 import { confirmRepliesSubscription } from './subscription'
@@ -60,7 +60,11 @@ export async function retryRepliesSubscription(
   const ids = repliesConnectionInput.parse(input)
   if (!commentAutoReplyEnabled()) return { ok: false, error: 'not_found' }
   const connection = await instagramConnection(actor, ids)
-  if (!connection || connection.status !== 'active' || !hasFeature('instagram', 'replies', connection.scopes.split(' '))) {
+  if (
+    !connection ||
+    connection.status !== 'active' ||
+    !hasFeature('instagram', 'replies', await grantedScopes({ connectionId: connection.id, platform: 'instagram', scopes: connection.scopes }))
+  ) {
     return { ok: false, error: 'not_found' }
   }
   return { ok: true, confirmed: await confirmRepliesSubscription(connection.id as ConnectionId) }

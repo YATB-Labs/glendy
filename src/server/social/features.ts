@@ -1,9 +1,10 @@
 // What a connect asks for (docs/design/connected-accounts.md, "Choosing what glendy may do"): the features the person
 // picks, the scopes each one needs on each platform, and which combinations can be asked for right now. The only place
 // that maps features to scopes.
-import { sql } from 'drizzle-orm'
-import type { ConnectFeature } from '#/lib/connect'
-import { socialConnection } from '#/server/db/schema'
+import { inArray, sql } from 'drizzle-orm'
+import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
+import { db } from '#/server/db/client'
+import { socialConnection, socialConnectionFeature } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import { INSTAGRAM_REPLY_SCOPES, metaConfigId } from './meta'
 import { tiktokPublishEnabled } from './tiktok'
@@ -108,12 +109,50 @@ export const repliesAvailable = () => availableFeatures('instagram').includes('r
 export const legacyFeatures = (platform: Platform, scopes: readonly string[]): ConnectFeature[] =>
   ordered(['view', ...(['publish', 'replies'] as const).filter((f) => hasFeature(platform, f, scopes))])
 
-/** SQL: the connection's grant covers viewing posts on its platform. A brand sees an account's posts, covers and
- *  metrics only through such a connection, even when another brand's grant imported them. */
+/**
+ * A connection's stored scopes keep every grant it ever had, so a reconnect never takes a scope away from the token
+ * picker. What a feature may use is narrower: the scopes that identify the account plus those of the features its
+ * user picked last. Dropping a feature in Change access turns it off here, whatever the stored scopes still say.
+ */
+export const effectiveScopes = (platform: Platform, scopes: readonly string[], features: readonly ConnectFeature[]) => {
+  const allowed = neededScopes(platform, features)
+  return scopes.filter((s) => allowed.includes(s))
+}
+
+/** Each connection's picked features. A connection made before they were recorded gets legacyFeatures(). */
+export async function connectionFeatures(rows: readonly { connectionId: string; platform: Platform; scopes: string }[]) {
+  const ids = rows.map((r) => r.connectionId)
+  const picked = ids.length
+    ? await db.select().from(socialConnectionFeature).where(inArray(socialConnectionFeature.connectionId, ids))
+    : []
+  return new Map(
+    rows.map((r) => {
+      const own = picked.filter((p) => p.connectionId === r.connectionId).map((p) => p.feature)
+      const features = own.length ? own : legacyFeatures(r.platform, r.scopes.split(' '))
+      return [r.connectionId, CONNECT_FEATURES.filter((f) => features.includes(f))] as const
+    }),
+  )
+}
+
+/** One connection's effectiveScopes: its stored scopes narrowed to the features its user picked. */
+export async function grantedScopes(row: { connectionId: string; platform: Platform; scopes: string }) {
+  const features = (await connectionFeatures([row])).get(row.connectionId) ?? []
+  return effectiveScopes(row.platform, row.scopes.split(' '), features)
+}
+
+/** SQL: the connection's user picked `feature` last time. A connection from before the picker has no picks; its scopes
+ *  alone decide, as legacyFeatures does. */
+export const featureChosen = (feature: ConnectFeature) => {
+  const picks = sql`SELECT 1 FROM ${socialConnectionFeature} WHERE ${socialConnectionFeature.connectionId} = ${socialConnection.id}`
+  return sql`(EXISTS (${picks} AND ${socialConnectionFeature.feature} = ${feature}) OR NOT EXISTS (${picks}))`
+}
+
+/** SQL: the connection's grant covers viewing posts on its platform, and its user picked it. A brand sees an account's
+ *  posts, covers and metrics only through such a connection, even when another brand's grant imported them. */
 export const viewGranted = () =>
   sql.join(
     [
-      sql`CASE ${socialConnection.platform}`,
+      sql`((CASE ${socialConnection.platform}`,
       ...(['tiktok', 'instagram', 'facebook'] as const).map(
         (p) =>
           sql`WHEN ${p} THEN (${sql.join(
@@ -121,7 +160,7 @@ export const viewGranted = () =>
             sql` AND `,
           )})`,
       ),
-      sql`ELSE 0 END`,
+      sql`ELSE 0 END) AND ${featureChosen('view')})`,
     ],
     sql` `,
   )

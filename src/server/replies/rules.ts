@@ -15,7 +15,7 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { post, publishJob, replyRule, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
-import { hasFeature, viewGranted } from '#/server/social/features'
+import { grantedScopes, hasFeature, viewGranted } from '#/server/social/features'
 import { commentAutoReplyEnabled } from './flag'
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError }
@@ -24,7 +24,7 @@ const fail = (error: ReplyRuleError) => ({ ok: false as const, error })
 /** The brand's live Instagram connection, if the actor owns the brand and the flag is on. */
 async function brandConnection(actor: Actor, brandId: string, connectionId: string) {
   if (!commentAutoReplyEnabled() || !(await requireBrand(actor.userId, brandId))) return undefined
-  return db
+  const row = await db
     .select({
       id: socialConnection.id,
       status: socialConnection.status,
@@ -41,7 +41,12 @@ async function brandConnection(actor: Actor, brandId: string, connectionId: stri
       ),
     )
     .get()
+  return row && { ...row, scopes: await pickedScopes(row.id, row.scopes) }
 }
+
+/** The connection's stored scopes narrowed to the features its user picked (effectiveScopes), as a scopes string. */
+const pickedScopes = async (connectionId: string, scopes: string) =>
+  (await grantedScopes({ connectionId, platform: 'instagram', scopes })).join(' ')
 
 /**
  * Whether another brand answers this account's comments: one of its live connections to the same account has an
@@ -78,7 +83,7 @@ async function ownRule(actor: Actor, ruleId: string) {
     .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
     .where(and(eq(replyRule.id, ruleId), ne(socialConnection.status, 'disconnected')))
     .get()
-  return row && (await requireBrand(actor.userId, row.rule.brandId)) ? row : undefined
+  return row && (await requireBrand(actor.userId, row.rule.brandId)) ? { ...row, scopes: await pickedScopes(row.rule.connectionId, row.scopes) } : undefined
 }
 
 const isUnique = (error: unknown) => /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))

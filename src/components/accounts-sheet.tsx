@@ -252,7 +252,7 @@ function AccountRow({
         )}
       </div>
       {(combos.length > 1 || !account.reconnectable) && (
-        // Changing what glendy may do reconnects with exactly the new selection; nothing from the old grant is kept.
+        // Changing what glendy may do reconnects asking for exactly the new selection, which then decides what is on.
         <ConnectPicker
           platform={account.platform}
           brandId={brandId}

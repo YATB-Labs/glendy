@@ -5,8 +5,8 @@ import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { socialAccount, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
-import { connectionFeatures, keptFeatures } from '#/server/social/accounts'
-import { comboAvailable } from '#/server/social/features'
+import { keptFeatures } from '#/server/social/accounts'
+import { comboAvailable, connectionFeatures, effectiveScopes } from '#/server/social/features'
 import type { ConnectionId } from '#/server/social/types'
 import { allowRepliesFeatures } from './access'
 import { commentAutoReplyEnabled } from './flag'
@@ -51,7 +51,7 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
         connectionId: a.connectionId as ConnectionId,
         handle: a.handle,
         avatarUrl: a.avatarUrl,
-        replies: repliesState({ status: a.status, scopes, repliesSubscriptionPending }),
+        replies: repliesState({ status: a.status, scopes: effectiveScopes('instagram', scopes.split(' '), features).join(' '), repliesSubscriptionPending }),
         /** Whether the person asked for replies: a grant without them reads "off" either way. */
         askedForReplies: features.includes('replies'),
         allowFeatures: allowRepliesFeatures(features),

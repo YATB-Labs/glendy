@@ -4,6 +4,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { accountMetricSnapshot, post, postMetricSnapshot, socialAccount, socialConnection } from '#/server/db/schema'
 import { profileColumns } from '#/server/social/connections'
+import { connectionFeatures, effectiveScopes } from '#/server/social/features'
 import type { Platform, PlatformPost, PlatformProfile, SocialAccountId } from '#/server/social/types'
 
 /** `complete`: read with "View posts". Without it, only what was read is saved, and no metrics snapshot. */
@@ -85,8 +86,8 @@ export async function markSynced(accountId: SocialAccountId, at = new Date()) {
   await db.update(socialAccount).set({ lastSyncedAt: at }).where(eq(socialAccount.id, accountId))
 }
 
-/** The account to sync, and each of its active connections' grants: what the sync may read, connection by
- *  connection. */
+/** The account to sync, and each of its active connections' grants as its features may use them (effectiveScopes): what
+ *  the sync may read, connection by connection. */
 export async function syncTarget(accountId: SocialAccountId) {
   const row = await db
     .select({ platform: socialAccount.platform, platformAccountId: socialAccount.platformAccountId })
@@ -94,9 +95,14 @@ export async function syncTarget(accountId: SocialAccountId) {
     .where(eq(socialAccount.id, accountId))
     .get()
   if (!row) throw new Error(`No social account ${accountId}`)
-  const grants = await db
-    .select({ scopes: socialConnection.scopes })
+  const connections = await db
+    .select({ connectionId: socialConnection.id, scopes: socialConnection.scopes })
     .from(socialConnection)
     .where(and(eq(socialConnection.socialAccountId, accountId), eq(socialConnection.status, 'active')))
-  return { ...row, grants: grants.map((g) => g.scopes.split(' ').filter(Boolean)) }
+  const rows = connections.map((c) => ({ ...c, platform: row.platform }))
+  const featuresOf = await connectionFeatures(rows)
+  return {
+    ...row,
+    grants: rows.map((c) => effectiveScopes(c.platform, c.scopes.split(' ').filter(Boolean), featuresOf.get(c.connectionId) ?? [])),
+  }
 }

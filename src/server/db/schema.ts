@@ -389,8 +389,9 @@ export const oauthStateFeature = sqliteTable(
   (t) => [primaryKey({ columns: [t.state, t.feature] })],
 )
 
-// The features the user picked for a connection, as of its latest connect. Health compares the granted scopes with
-// these, and a reconnect asks for them again. A connection made before migration 0023 has none (see accounts.ts).
+// The features the user picked for a connection, as of its latest connect. They decide what each feature may use
+// (effectiveScopes), health compares the stored scopes with them, and a reconnect asks for them again. A connection
+// made before migration 0023 has none (connectionFeatures in src/server/social/features.ts).
 export const socialConnectionFeature = sqliteTable(
   'social_connection_feature',
   {

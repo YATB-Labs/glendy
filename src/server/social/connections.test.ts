@@ -12,6 +12,11 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { finishConnect, markNeedsReauth } = await import('./connections')
+const { grantedScopes, viewGranted } = await import('./features')
+const { getAccessToken } = await import('./tokens')
+const { socialConnection } = await import('#/server/db/schema')
+const { repliesGranted } = await import('#/server/replies/eligible')
+const { syncTarget } = await import('#/server/sync/store')
 
 Object.assign(env, { TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64') })
 
@@ -54,13 +59,53 @@ describe('finishConnect', () => {
     expect(rows(`SELECT substr(access_token, 1, 3) AS prefix FROM connection_token`)).toEqual([{ prefix: 'v1.' }])
   })
 
-  it('reports an account the brand already has, and takes the new grant and features as they are', async () => {
+  it('reports an account the brand already has, keeps the union of its grants, and takes the new features as they are', async () => {
     await connect('dana', ['user.info.basic', 'video.publish'], ['view', 'publish'])
-    expect(await connect('dana', ['video.list'])).toBe('already_connected')
+    expect(await connect('dana', ['user.info.basic', 'video.list'])).toBe('already_connected')
     expect(rows(`SELECT count(*) AS n FROM social_connection`)).toEqual([{ n: 1 }])
-    // The scopes describe the token stored with them, which is the new one.
-    expect(rows(`SELECT scopes FROM social_connection`)).toEqual([{ scopes: 'video.list' }])
+    // A reconnect never shrinks the stored scopes, so the token picker never loses one…
+    expect(rows(`SELECT scopes FROM social_connection`)).toEqual([{ scopes: 'user.info.basic video.publish video.list' }])
     expect(rows(`SELECT feature FROM social_connection_feature`)).toEqual([{ feature: 'view' }])
+    // …and the new selection decides what the features may use: posting is off.
+    const [{ id, scopes }] = rows(`SELECT id, scopes FROM social_connection`) as { id: string; scopes: string }[]
+    expect(await grantedScopes({ connectionId: id, platform: 'tiktok', scopes })).toEqual(['user.info.basic', 'video.list'])
+  })
+
+  it('gates viewing and the token picker on the picked features, not the stored scopes, and keeps legacy rows as they were', async () => {
+    const VIEW = ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list']
+    await connect('dana', VIEW, ['view'])
+    await connect('dana', ['user.info.basic', 'video.publish'], ['publish'])
+    const views = () => harness.current.db.select({ id: socialConnection.id }).from(socialConnection).where(viewGranted()).all()
+    expect(await views()).toEqual([])
+    const [{ accountId }] = rows(`SELECT social_account_id AS accountId FROM social_connection`) as { accountId: string }[]
+    const noRefresh = () => Promise.reject(new Error('no refresh'))
+    await expect(getAccessToken(accountId as never, noRefresh, () => 0, VIEW, 'view')).rejects.toMatchObject({ kind: 'auth_invalid' })
+    expect(await getAccessToken(accountId as never, noRefresh, () => 0, ['video.publish'], 'publish')).toBe('act')
+    // A connection from before the picker has no picks: its scopes alone decide, as they did.
+    harness.current.sqlite.exec(`DELETE FROM social_connection_feature`)
+    expect(await views()).toHaveLength(1)
+  })
+
+  it('never carries comment replies over a reconnect: only the latest grant turns them on', async () => {
+    const IG = ['instagram_basic', 'instagram_manage_insights']
+    const REPLIES = ['instagram_manage_comments', 'instagram_manage_messages']
+    const instagram = (scopes: string[], features: ConnectFeature[]) =>
+      finishConnect({ userId: 'u1', brandId: 'b1', platform: 'instagram', profile: profile('ig'), grant: grant(scopes), features })
+    await instagram([...IG, ...REPLIES], ['view', 'replies'])
+    await instagram([...IG, 'instagram_manage_comments'], ['view', 'replies'])
+    expect(rows(`SELECT scopes FROM social_connection`)).toEqual([{ scopes: 'instagram_basic instagram_manage_insights instagram_manage_comments' }])
+    const replying = () => harness.current.db.select({ id: socialConnection.id }).from(socialConnection).where(repliesGranted())
+    expect(await replying()).toEqual([])
+    // Granted again, but dropped from the picks: still off.
+    await instagram([...IG, ...REPLIES], ['view'])
+    expect(await replying()).toEqual([])
+  })
+
+  it("gives the sync each connection's grant as its picks allow", async () => {
+    const VIEW = ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list']
+    await connect('dana', [...VIEW, 'video.publish'], ['publish'])
+    const [{ accountId }] = rows(`SELECT social_account_id AS accountId FROM social_connection`) as { accountId: string }[]
+    expect((await syncTarget(accountId as never)).grants).toEqual([['user.info.basic', 'video.publish']])
   })
 
   it("doesn't erase the shared profile when a connect could only read who the account is", async () => {

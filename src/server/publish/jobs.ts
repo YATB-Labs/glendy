@@ -7,10 +7,9 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
-import { connectionFeatures } from '#/server/social/accounts'
+import { comboAvailable, connectionFeatures, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
-import { comboAvailable } from '#/server/social/features'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
 import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
@@ -63,7 +62,7 @@ export async function listPublishTargets(
     const blocked =
       status !== 'active'
         ? 'needs_reauth'
-        : scopes.split(' ').includes(publisher.scope)
+        : effectiveScopes(row.platform, scopes.split(' '), featuresOf.get(row.connectionId) ?? []).includes(publisher.scope)
           ? null
           : publisher.scopeRequested?.() === false
             ? 'unsupported'
@@ -192,7 +191,7 @@ export async function createPublishJob(
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
 
   const connection = await db
-    .select({ platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
+    .select({ connectionId: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
     .from(socialConnection)
     .where(
       and(
@@ -205,7 +204,7 @@ export async function createPublishJob(
   if (!connection) return { ok: false, error: 'not_found' }
   const publisher = PUBLISHERS[connection.platform]
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
-  if (!connection.scopes.split(' ').includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
+  if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
 
   const file = await db
     .select()

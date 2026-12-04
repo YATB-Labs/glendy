@@ -3,8 +3,10 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, exists, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
+import type { ConnectFeature } from '#/lib/connect'
 import { connectionToken, socialConnection } from '#/server/db/schema'
 import { markNeedsReauth } from './connections'
+import { featureChosen } from './features'
 import { importKeyring, open, seal, type Keyring } from './seal'
 import { PlatformError, type ConnectionId, type Platform, type SocialAccountId, type TokenSet } from './types'
 
@@ -76,8 +78,9 @@ export type Refresh = (platform: Platform, tokens: TokenSet) => Promise<TokenSet
 
 /**
  * A working access token for an account, from whichever of its active connections whose grant holds every scope in
- * `need` expires last (connections carry different features, so another one's token may lack them). None holding them
- * is auth_invalid, as with no connection at all.
+ * `need` (and whose user picked `feature`, since stored scopes keep every past grant) expires last: connections carry
+ * different features, so another one's token may lack them. None holding them is auth_invalid, as with no connection
+ * at all.
  * Refreshes under a lease, because TikTok rotates refresh tokens and two concurrent refreshes would
  * leave one connection holding a dead token.
  */
@@ -86,6 +89,7 @@ export async function getAccessToken(
   refresh: Refresh,
   clock: () => number = Date.now,
   need: readonly string[] = [],
+  feature?: ConnectFeature,
 ): Promise<string> {
   const candidate = await db
     .select({ connectionId: socialConnection.id, platform: socialConnection.platform, token: connectionToken })
@@ -97,6 +101,7 @@ export async function getAccessToken(
         eq(socialConnection.status, 'active'),
         // instr, not LIKE: every Meta scope has an underscore, which LIKE reads as a wildcard.
         ...need.map((s) => sql`instr(' ' || ${socialConnection.scopes} || ' ', ${` ${s} `}) > 0`),
+        feature ? featureChosen(feature) : undefined,
       ),
     )
     // Ties (Meta tokens never expire) go to the newest grant.
@@ -123,7 +128,7 @@ export async function getAccessToken(
       ),
     )
     .returning({ connectionId: connectionToken.connectionId })
-  if (lease.length === 0) return waitForRefresh(accountId, connectionId, token, refresh, clock, need)
+  if (lease.length === 0) return waitForRefresh(accountId, connectionId, token, refresh, clock, need, feature)
 
   let refreshed: TokenSet
   try {
@@ -131,7 +136,7 @@ export async function getAccessToken(
   } catch (error) {
     if (error instanceof PlatformError && error.kind === 'auth_invalid') {
       await markNeedsReauth(connectionId)
-      return getAccessToken(accountId, refresh, clock, need)
+      return getAccessToken(accountId, refresh, clock, need, feature)
     }
     await db
       .update(connectionToken)
@@ -150,18 +155,19 @@ async function waitForRefresh(
   refresh: Refresh,
   clock: () => number,
   need: readonly string[],
+  feature: ConnectFeature | undefined,
 ): Promise<string> {
   const deadline = clock() + LEASE_WAIT_MS
   while (clock() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, LEASE_POLL_MS))
     const current = await readToken(connectionId)
-    if (!current) return getAccessToken(accountId, refresh, clock, need)
+    if (!current) return getAccessToken(accountId, refresh, clock, need, feature)
     if (current.issuedAt.getTime() !== stale.issuedAt.getTime()) {
       return (await openTokens(connectionId, current)).accessToken
     }
   }
   const latest = await readToken(connectionId)
-  if (!latest) return getAccessToken(accountId, refresh, clock, need)
+  if (!latest) return getAccessToken(accountId, refresh, clock, need, feature)
   return (await openTokens(connectionId, latest)).accessToken
 }
 

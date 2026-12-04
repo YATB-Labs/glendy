@@ -50,13 +50,22 @@ selection of:
 - The selection is stored with the OAuth state (`oauth_state_feature`, single use) and checked again at the callback: a
   feature turned off since the start is dropped, so a grant only ever narrows.
 - glendy records only what it asked for and the platform granted. For Meta it reads the token's real permissions
-  (`debug_token`, falling back to `/me/permissions`). The stored scopes describe the stored token, so a new connect
-  replaces them rather than merging. The selection is saved per connection (`social_connection_feature`).
+  (`debug_token`, falling back to `/me/permissions`); when both list nothing (unproven for system user tokens), it assumes
+  the configuration's permissions, as before the lookup existed, except comment replies, which need Meta's word.
+- A connection's stored scopes are the union of every grant it has had, as before the picker: a reconnect never takes a
+  scope away from the token picker that sync and publishing use. The selection, saved per connection
+  (`social_connection_feature`), decides what each feature may use: `effectiveScopes` and `grantedScopes` narrow the
+  stored scopes to it, and the SQL gates (`viewGranted`, `repliesGranted`, the token picker) add `featureChosen`. A
+  connection from before the picker has no selection; its scopes alone decide, as they did. Comment replies are the
+  exception: their scopes are never carried over, so only the latest grant can turn them on.
+- The trade-off: a permission the person declines on a reconnect's consent screen stays in the stored scopes, so glendy
+  treats it as granted until the platform refuses a call (a first connect that declines one shows "Posting is off").
+  Telling the two apart again would need the latest grant stored beside the union (a nullable column).
 - Without "View posts" a brand sees the account but not its posts, covers or metrics, and the sync imports no posts
   unless another connection to the account holds the grant (`viewGranted`, `syncTarget`).
 - **Change access** on each TikTok or Instagram row in the Accounts sheet opens the same picker for that connection. It
-  reconnects with exactly the new selection: adding or removing a feature re-asks the platform, and nothing from the old
-  grant is kept. When a connection's own selection can't be asked for any more (its configuration was removed, or a flag
+  reconnects asking for exactly the new selection: adding or removing a feature re-asks the platform. Removing one turns
+  it off through the selection; the stored scopes keep the old grant's. When a connection's own selection can't be asked for any more (its configuration was removed, or a flag
   turned part of it off), Reconnect is replaced by "Reconnect: choose access".
 - A feature used later without its grant asks for a reconnect with that feature added: `/publish` links to a reconnect
   with the connection's features plus posting, or to Posts (its Accounts sheet) when that selection has no configuration.

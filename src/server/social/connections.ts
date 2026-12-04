@@ -11,7 +11,7 @@ import {
   socialConnectionFeature,
   type OAUTH_RETURN_TOS,
 } from '#/server/db/schema'
-import { hasFeature } from './features'
+import { FEATURE_SCOPES, hasFeature } from './features'
 import { tokenUpsert } from './tokens'
 import type { ConnectionId, Grant, Platform, PlatformProfile, SocialAccountId } from './types'
 
@@ -71,7 +71,8 @@ export function profileColumns(p: PlatformProfile, complete = true) {
 /**
  * Saves a successful connect: the hub account (created or refreshed), the brand's connection to it, its sealed
  * tokens and the features the user picked, in one atomic batch. Connecting an account the brand already has live
- * reuses that row. The scopes become exactly the new grant's, because they describe the token stored with them.
+ * reuses that row. Its scopes become the union of the old ones and the new grant's, so a reconnect never takes a scope
+ * away from the token picker; the features the user picked now decide what each feature may use (effectiveScopes).
  * Returns the hub account's id so the caller can start its sync.
  */
 export async function finishConnect(input: {
@@ -104,12 +105,16 @@ export async function finishConnect(input: {
         .get()
     : undefined
   const connectionId = (live?.id ?? crypto.randomUUID()) as ConnectionId
-  const scopes = [...new Set(grant.scopes)].join(' ')
+  // Comment replies are never carried over: only Meta's latest grant can turn them on (they also use only the
+  // connection's own latest token, never the token picker).
+  const carried = (live?.scopes.split(' ') ?? []).filter((s) => !(FEATURE_SCOPES.instagram.replies as readonly string[]).includes(s))
+  const scopes = [...new Set([...carried, ...grant.scopes])].filter(Boolean).join(' ')
   const accountFields = profileColumns(profile)
   const complete = hasFeature(platform, 'view', grant.scopes)
   // Set with the grant, in the same batch, so no crash can leave a replies grant that looks subscribed: only Meta's
   // confirmation clears it (src/server/replies/subscription.ts). A grant without replies has nothing to confirm.
-  const repliesSubscriptionPending = platform === 'instagram' && hasFeature('instagram', 'replies', grant.scopes) ? now : null
+  const repliesSubscriptionPending =
+    platform === 'instagram' && features.includes('replies') && hasFeature('instagram', 'replies', grant.scopes) ? now : null
 
   const { statement: saveTokens } = await tokenUpsert(connectionId, grant.tokens, now)
   await db.batch([

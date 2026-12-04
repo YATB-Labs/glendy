@@ -1,34 +1,19 @@
 // Managing a brand's connected accounts (docs/design/connected-accounts.md): list them with their health,
 // reconnect one, disconnect one. functions.ts and the /api/auth/{platform}?connection= route are the adapters.
-import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, eq, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownedBrand, requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
-import { OAUTH_RETURN_TOS, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
+import { OAUTH_RETURN_TOS, socialAccount, socialConnection } from '#/server/db/schema'
 import { connectOptions, startConnect, type Actor } from './connect'
-import { availableFeatures, comboAvailable, legacyFeatures, neededScopes } from './features'
+import { availableFeatures, comboAvailable, connectionFeatures, neededScopes } from './features'
 import { markDisconnected } from './connections'
 import { metaRevoke } from './meta'
 import { forgetConnectionReplies } from '#/server/replies/forget'
 import { tiktokRevoke } from './tiktok'
 import { revocableToken } from './tokens'
 import type { ConnectionId, Platform } from './types'
-
-/** Each connection's picked features. A connection made before they were recorded gets legacyFeatures(). */
-export async function connectionFeatures(rows: readonly { connectionId: string; platform: Platform; scopes: string }[]) {
-  const ids = rows.map((r) => r.connectionId)
-  const picked = ids.length
-    ? await db.select().from(socialConnectionFeature).where(inArray(socialConnectionFeature.connectionId, ids))
-    : []
-  return new Map(
-    rows.map((r) => {
-      const own = picked.filter((p) => p.connectionId === r.connectionId).map((p) => p.feature)
-      const features = own.length ? own : legacyFeatures(r.platform, r.scopes.split(' '))
-      return [r.connectionId, CONNECT_FEATURES.filter((f) => features.includes(f))] as const
-    }),
-  )
-}
 
 /** A connection's features that the platform still offers. */
 export const keptFeatures = (platform: Platform, features: readonly ConnectFeature[]) =>
