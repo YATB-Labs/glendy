@@ -639,10 +639,11 @@ async function main() {
     await pickerTab.close()
 
     console.log('\nPublishing: uploading media')
-    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Publish' }).click()
+    // Publish left the sidebar in #62; the page is still at /publish.
+    await page.goto(`${BASE}/publish`)
     await page.waitForURL(`${BASE}/publish`)
     await page.getByText('@dana.kim').waitFor()
-    ok('Publish in the sidebar opens /publish and lists the connected accounts')
+    ok('/publish lists the connected accounts')
     await hydrated(page, 'input[type=file]')
     await shot(page, 'publish-empty')
     const png = await samplePng(page)
@@ -1271,7 +1272,7 @@ async function main() {
     await other.goto(`${BASE}/posts`)
     await openSheet(other)
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
-    await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your analytics/i).waitFor()
+    await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your Posts page/i).waitFor()
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
     await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
     ok('disconnecting a TikTok account asks first, then confirms in the sheet')
@@ -1312,7 +1313,7 @@ async function main() {
          where u.email = '${user.email}' and a.handle = 'dana.studio' and c.status = 'active')`,
     )
     await page.reload()
-    await page.getByText('1 needs you').waitFor()
+    await page.getByRole('button', { name: /^Accounts\s*1$/ }).waitFor()
     await openSheet(page)
     await row(page, '@dana.studio').getByText('Glendy lost access. Reconnect to keep syncing.').waitFor()
     await shots(page, 'accounts-lost-access')
@@ -1778,6 +1779,8 @@ async function main() {
     await logOut(page)
     expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
 
+    // A click on server-rendered markup before hydration is lost, and the form never switches to the code.
+    await hydrated(page, 'button')
     await page.getByRole('button', { name: 'Email me a login code instead' }).click()
     await page.getByLabel('Email').fill(user.email)
     since = serverLog.length
