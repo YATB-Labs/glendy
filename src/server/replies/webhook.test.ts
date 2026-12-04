@@ -15,6 +15,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { receiveInstagramWebhook, verifyInstagramWebhook } = await import('./webhook-route')
+const { parseInstagramDelivery } = await import('./webhook')
 const { pickPublicReply, recordLinkMessage, recordPrivateReply, recordPublicReply, sendLinkMessage, sendPrivateReply, sendPublicReply } =
   await import('./send')
 const { signReplyPostback } = await import('./postback')
@@ -137,6 +138,44 @@ describe('the webhook', () => {
     await comment('link again')
     expect(events()).toHaveLength(1)
     expect(harness.started).toHaveLength(1)
+  })
+
+  it("queues Unified Login's comment_id shape once and answers it once", async () => {
+    const first = await comment('link please', { field: 'comment_id' })
+    expect(first.status).toBe(200)
+    expect(events()).toEqual([{ comment: first.commentId, who: 'maya_k', text: 'link please', state: 'none' }])
+    expect(await control('/__fake/instagram/redeliver', { comment: first.commentId })).toEqual({ status: 200 })
+    expect(harness.started).toHaveLength(1)
+    const [{ id }] = rows(`SELECT id FROM reply_event`) as { id: string }[]
+    await send(id)
+    await send(id)
+    expect((await sends()).filter((x) => x.commentId === first.commentId).map((x) => x.kind)).toEqual(['public'])
+    // Our reply's own webhook comes back as a comment under it, and is never answered.
+    await new Promise((r) => setTimeout(r, 200))
+    expect(events()).toEqual([{ comment: first.commentId, who: 'maya_k', text: 'link please', state: 'sent' }])
+    // Even shaped like a top-level comment from someone else, a comment id we created is never answered.
+    const [{ ours }] = rows(`SELECT reply_comment_id AS ours FROM reply_event`) as { ours: string }[]
+    await receiveInstagramWebhook(
+      signed({ object: 'instagram', entry: [{ id: STUDIO, changes: [{ field: 'comments', value: { comment_id: ours, text: 'link', from: { id: '17841499999999993' }, media: { id: MEDIA } } }] }] }),
+    )
+    expect(events()).toHaveLength(1)
+  })
+
+  it('takes the comment id from id or comment_id, id first, and drops a comment with neither', () => {
+    const delivery = (value: Record<string, unknown>) => ({
+      object: 'instagram',
+      entry: [{ id: STUDIO, changes: [{ field: 'comments', value: { text: 'link', from: { id: FAN }, media: { id: MEDIA }, ...value } }] }],
+    })
+    const ids = (value: Record<string, unknown>) => parseInstagramDelivery(delivery(value)).comments.map((c) => c.id)
+    expect(ids({ id: '17900000000000001' })).toEqual(['17900000000000001'])
+    expect(ids({ comment_id: '17900000000000002' })).toEqual(['17900000000000002'])
+    expect(ids({ id: '17900000000000001', comment_id: '17900000000000002' })).toEqual(['17900000000000001'])
+    expect(ids({ id: null, comment_id: '17900000000000002' })).toEqual(['17900000000000002'])
+    expect(ids({})).toEqual([])
+    expect(ids({ id: null, comment_id: null })).toEqual([])
+    expect(ids({ comment_id: 'not-a-number' })).toEqual([])
+    // `id` comes first, so an invalid one isn't rescued by a valid comment_id.
+    expect(ids({ id: 'not-a-number', comment_id: '17900000000000002' })).toEqual([])
   })
 
   it('accepts null where Meta may send it', async () => {

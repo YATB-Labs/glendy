@@ -106,6 +106,10 @@ on the right shows a comment and the reply under it, and "No reply" when the tes
   ignores the delivery.
 - Unified Login puts the Instagram professional account's id in `entry.id`, which is
   `social_account.platform_account_id`.
+- The comment's own id comes as `value.id` (Instagram Login) or `value.comment_id` (Meta's Unified Login examples).
+  The parser takes either, `id` first when both come, and everything after it (deduplication, the loop check, the
+  private reply's `recipient.comment_id`) uses that one id. Which one Unified Login really sends is still to confirm
+  with a live delivery from the dev tunnel.
 - Loops are dropped before matching: the account's own comments (`from.id == entry.id`), every reply (`parent_id`,
   which includes our public replies), and any comment id we created (`reply_comment_id`). Plain messages and every
   other field are ignored and never stored.

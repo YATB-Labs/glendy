@@ -21,16 +21,28 @@ const envelope = z.object({
     }),
   ),
 })
-const comment = z.object({
-  id: platformId,
-  text: z.string().max(5000),
-  // Meta may send null for either.
-  parent_id: platformId.nullish(),
-  from: z.object({ id: platformId, username: z.string().max(100).nullish() }),
-  media: z.object({ id: platformId }),
-})
+const comment = z
+  .object({
+    // Instagram Login names the comment `id`; Unified Login (Facebook Login for Business) names it `comment_id`.
+    id: platformId.nullish(),
+    comment_id: platformId.nullish(),
+    text: z.string().max(5000),
+    // Meta may send null for either.
+    parent_id: platformId.nullish(),
+    from: z.object({ id: platformId, username: z.string().max(100).nullish() }),
+    media: z.object({ id: platformId }),
+  })
+  // One comment id from here on, `id` first when both come.
+  .transform(({ id, comment_id, ...rest }, ctx) => {
+    const commentId = id ?? comment_id
+    if (!commentId) {
+      ctx.addIssue({ code: 'custom', message: 'A comment needs an id' })
+      return z.NEVER
+    }
+    return { ...rest, id: commentId }
+  })
 
-type InstagramComment = { accountId: string } & z.infer<typeof comment>
+type InstagramComment = { accountId: string } & z.output<typeof comment>
 
 // Ask first's button tap. recipient.id is the professional account when Meta sends it; its absence or an odd shape never
 // drops the tap.

@@ -118,8 +118,9 @@ async function fetchMedia(url: string) {
 
 const bareIds = (json: string) => json.replace(/"(id|recipient_id)":"(\d{16,})"/g, '"$1":$2')
 
-/** What a fake Instagram comment needs. `parentId` makes it a reply. */
-export type FakeComment = { accountId: string; mediaId: string; fromId: string; username?: string; text: string; parentId?: string }
+/** What a fake Instagram comment needs. `parentId` makes it a reply. `idField`: Instagram Login delivers the comment's
+ *  id as `id`, Unified Login's examples as `comment_id`. */
+export type FakeComment = { accountId: string; mediaId: string; fromId: string; username?: string; text: string; parentId?: string; idField?: 'id' | 'comment_id' }
 /** Everything the fake sent on an account's behalf, for verify:flow and the click-through page. */
 export type FakeSend = {
   /** `link`: Ask first's second message, sent to the person who tapped. */
@@ -188,7 +189,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     return response.status
   }
   function commentDelivery(id: string, c: FakeComment) {
-    const value = { id, text: c.text, from: { id: c.fromId, ...(c.username ? { username: c.username } : {}) }, media: { id: c.mediaId, media_product_type: 'FEED' }, ...(c.parentId ? { parent_id: c.parentId } : {}) }
+    const value = { [c.idField ?? 'id']: id, text: c.text, from: { id: c.fromId, ...(c.username ? { username: c.username } : {}) }, media: { id: c.mediaId, media_product_type: 'FEED' }, ...(c.parentId ? { parent_id: c.parentId } : {}) }
     return JSON.stringify({ object: 'instagram', entry: [{ id: c.accountId, time: Math.floor(Date.now() / 1000), changes: [{ field: 'comments', value }] }] })
   }
   async function postComment(c: FakeComment) {
@@ -331,6 +332,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
         username: q.get('username') ?? undefined,
         text: q.get('text') ?? '',
         parentId: q.get('parent') ?? undefined,
+        idField: q.get('field') === 'comment_id' ? 'comment_id' : 'id',
       }
       const posted = await postComment(c)
       if (q.get('back')) return { status: 303, location: q.get('back')! }
@@ -418,7 +420,14 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const id = newCommentId()
       sends.push({ kind: 'public', accountId: commented.accountId, commentId: commentReplies[1], message, id })
       // Like Instagram, the reply is a comment too, and its webhook arrives: from the account itself, under the comment.
-      const reply: FakeComment = { accountId: commented.accountId, mediaId: commented.mediaId, fromId: commented.accountId, text: message, parentId: commentReplies[1] }
+      const reply: FakeComment = {
+        accountId: commented.accountId,
+        mediaId: commented.mediaId,
+        fromId: commented.accountId,
+        text: message,
+        parentId: commentReplies[1],
+        idField: commented.idField,
+      }
       comments.set(id, reply)
       if (webhook) setTimeout(() => void deliver(commentDelivery(id, reply)).catch(() => undefined), 50)
       // The send happened, but its answer is lost: the app can't tell it worked.

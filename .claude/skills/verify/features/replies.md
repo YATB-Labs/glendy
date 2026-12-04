@@ -38,7 +38,7 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 
 | Control | Does |
 | --- | --- |
-| `/__fake/instagram/comment?account=&media=&from=&username=&text=&parent=` | Posts a comment and delivers its signed webhook |
+| `/__fake/instagram/comment?account=&media=&from=&username=&text=&parent=&field=comment_id` | Posts a comment and delivers its signed webhook; `field=comment_id` names the id as Unified Login does |
 | `/__fake/instagram/redeliver?comment=` | Delivers that comment's webhook again |
 | `/__fake/instagram/tap?comment=&format=changes&mid=other&recipient=none&sender=` | Taps the Ask first button sent for the comment, in `messaging[]` or as a `messaging_postbacks` change, optionally with another message id, no recipient, or another sender |
 | `/__fake/instagram/fail?send=public\|private\|link&failure=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template` |
