@@ -99,6 +99,18 @@ Slides come first because dropping screenshots is the easiest way to start. Inst
 
 Deleting returns to `/styles`. The mascot shows `mood="error"` on desktop only.
 
+A starter style's confirmation drops the slide count and says the delete can be undone:
+
+> **Delete "Editorial Spotlight"?** Carousels you already made with it keep their look. It's one of Glendy's starters, so you can add it back anytime from Starter styles.
+
+### 5a. Starter styles
+
+![Starter styles offered on an empty library](styles/starters-empty.png)
+
+A new brand starts with Glendy's five starter styles (Split-Screen Podcast, Editorial Photo Guide, Editorial Spotlight, Scrapbook Editorial, Clean White Breakdown): `saveBrand` adds them when onboarding creates the brand. They are ordinary styles the creator can rename, edit, reorder and delete. Untouched, a card reads "7 slides · glendy starter".
+
+When the brand lacks a starter, because the creator deleted it or the brand predates starters, the library ends with a **Starter styles** shelf: "Ready-made looks from Glendy. Add one, then make it yours." Each missing starter is a card with its three-slide fan, title, slide count and an **Add** pill; the whole card is the button. **Add all N** appears when two or more are missing. Adding lands the style first in the library; a single add outlines it, scrolls it into view and reads "Just added · make it yours". The shelf disappears once nothing is missing.
+
 ### 6. Picking a style during carousel creation
 
 On `/carousels/new`, the selection panel has a **Style** picker right above **Convert to carousel** (`ConvertWithStyle` in `src/components/style-picker.tsx`). A post card's **Convert to carousel** on `/analytics` opens this page with the account filter and the post selected (`?account=…&post=…`), so both entry points pick a style the same way.
@@ -201,9 +213,10 @@ The tables are named `carousel_style` and `carousel_style_image`, because a bare
 | `created_by_user_id` | text fk `user` | |
 | `title` | text | 1 to 60 characters after trimming (CHECK). "Untitled style" when created without one. Not unique |
 | `instructions` | text | Free-form, up to 4,000 characters (CHECK). Empty string when none or only whitespace |
+| `starter_slug` | text, null | The starter it was added from (`STARTER_STYLES` in `src/server/styles/starters.ts`). Unique per brand |
 | `created_at`, `updated_at` | ms | `updated_at` moves on any change, including images, and orders the library |
 
-- Index `(brand_id, updated_at)`. At most 50 styles a brand, checked by `createStyle`.
+- Index `(brand_id, updated_at)`. Unique index `(brand_id, starter_slug)`, so adding a starter twice is one row. At most 50 styles a brand, checked by `createStyle`.
 - No status column. "Empty" (no instructions and no images) is computed, not stored.
 
 ### `carousel_style_image`
@@ -232,7 +245,9 @@ A reference slide. A row exists only once its bytes are in R2, like `post_asset`
 brands/{brandId}/styles/{styleId}/{imageId}
 ```
 
-Under the brand prefix, so deleting a style is one prefix delete. Bytes reach the browser only through `GET /api/styles/$styleId/images/$imageId`, which checks ownership through `styleImageKey` and answers with `cache-control: private`.
+Under the brand prefix, so deleting a style is one prefix delete.
+
+A starter's slides are static files in `public/starter-styles/{slug}/slide-NN.jpg`, shared by every brand. Their image rows hold `asset:/starter-styles/{slug}/slide-NN.jpg#{imageId}` (the suffix keeps `r2_key` unique), the image route redirects to the static file, and removing one never touches R2. The draft model reads one shared R2 copy at `starter-styles/{slug}/slide-NN.jpg`, put there by `npm run starters:r2` (`--remote` for production). Bytes reach the browser only through `GET /api/styles/$styleId/images/$imageId`, which checks ownership through `styleImageKey` and answers with `cache-control: private`.
 
 ## Operations (headless)
 
@@ -240,7 +255,8 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 
 | Operation | Input | Result | Errors |
 | --- | --- | --- | --- |
-| `listStyles` | `brandId?` | `StyleListItem[]` (title, instructions start, `imageCount`, first 3 image ids, `isEmpty`), most recently edited first | `not_found` |
+| `listStyles` | `brandId?` | `StyleListItem[]` (title, instructions start, `imageCount`, first 3 image ids, `isEmpty`, `starter`), most recently edited first, and `starters`: the starters the brand lacks (`slug`, `title`, `slideCount`, `covers`) | `not_found` |
+| `restoreStarters` | `brandId?`, `slugs?` (all missing when omitted) | `styleIds` of the styles added; a starter the brand has is skipped | `not_found`, `too_many_styles` |
 | `getStyle` | `styleId` | `StyleView` | `not_found` |
 | `createStyle` | `brandId?`, `id` (client-made), `title?`, `instructions?` | `StyleView`, `created: boolean` | `not_found`, `too_many_styles`, `too_long` |
 | `updateStyle` | `styleId`, `title?`, `instructions?` | `StyleView` | `not_found`, `too_long` |
@@ -255,7 +271,7 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 - **Uploads** go through `POST /api/styles/$styleId/images/$imageId` with the file as the body and `content-type` and `x-file-name` headers. The route refuses a `content-length` over 10 MB before reading the body. `addStyleImage` checks the type, size and header, puts the bytes in R2, then inserts the row at the end. Error codes map to 4xx JSON `{ error }`.
 - **Deleting** removes the R2 prefix and then the row (images cascade).
 
-`StyleView` is `{ id, title, instructions, images: { id, width, height, ordinal }[], isEmpty, createdAt, updatedAt }`.
+`StyleView` is `{ id, title, instructions, starter, images: { id, width, height, ordinal }[], isEmpty, createdAt, updatedAt }`.
 
 ## Handing off to generation
 

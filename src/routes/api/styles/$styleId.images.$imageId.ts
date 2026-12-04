@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { MAX_IMAGE_BYTES, type StyleError } from '#/lib/styles'
 import { streamObject } from '#/server/r2-response'
 import { verifiedUser } from '#/server/session'
+import { isStarterAssetKey, starterAssetPath } from '#/server/styles/starters'
 import { addStyleImage, addStyleImageInput, styleImageKey } from '#/server/styles/styles'
 
 const STATUS: Record<StyleError, number> = {
@@ -29,9 +30,12 @@ function fileName(header: string | null) {
 export const Route = createFileRoute('/api/styles/$styleId/images/$imageId')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ request, params }) => {
         const user = await verifiedUser()
         const image = user ? await styleImageKey({ userId: user.id }, params) : null
+        if (image?.ok && isStarterAssetKey(image.key)) {
+          return Response.redirect(new URL(starterAssetPath(image.key), request.url), 302)
+        }
         return streamObject(image, { 'cache-control': 'private, max-age=31536000, immutable' })
       },
       POST: async ({ request, params }) => {
