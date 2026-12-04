@@ -96,6 +96,21 @@ describe('createReplyRule', () => {
   })
 })
 
+describe('one brand per account', () => {
+  it("refuses a second brand's active rule on the same account, until the first pauses or disconnects", async () => {
+    harness.current.sqlite.exec(`UPDATE social_connection SET scopes = '${REPLIES}' WHERE id = 'c2'`)
+    expect((await create({ target: 'all_posts' })).ok).toBe(true)
+    expect(await create({ target: 'all_posts' }, eve, 'c2', 'b2')).toEqual({ ok: false, error: 'account_taken' })
+    harness.current.sqlite.exec(`UPDATE reply_rule SET status = 'paused'`)
+    const second = await create({ target: 'all_posts' }, eve, 'c2', 'b2')
+    expect(second.ok).toBe(true)
+    const [{ id }] = rows(`SELECT id FROM reply_rule WHERE brand_id = 'b1'`) as { id: string }[]
+    expect(await setReplyRuleStatus(dana, { ruleId: id, status: 'active' })).toEqual({ ok: false, error: 'account_taken' })
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'disconnected' WHERE id = 'c2'`)
+    expect(await setReplyRuleStatus(dana, { ruleId: id, status: 'active' })).toEqual({ ok: true })
+  })
+})
+
 describe('a rule with a private message', () => {
   it('saves a message-only rule, and drops a link once its message is gone', async () => {
     const created = await create({ target: 'all_posts', publicReplies: [], dmText: 'Here you go', linkUrl: 'https://glendy.ai/r' })

@@ -11,6 +11,8 @@
 	"workers_dev": false,
 	"preview_urls": false,
 	"observability": { "enabled": true },
+	// Every five minutes: comment auto-replies' recovery sweep and 30-day prune (src/server/replies/recover.ts).
+	"triggers": { "crons": ["*/5 * * * *"] },
 	"upload_source_maps": true,
 	"d1_databases": [
 		{

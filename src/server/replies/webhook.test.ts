@@ -16,6 +16,7 @@ vi.mock('#/server/db/client', () => ({
 
 const { receiveInstagramWebhook, verifyInstagramWebhook } = await import('./webhook-route')
 const { pickPublicReply, recordPrivateReply, recordPublicReply, sendPrivateReply, sendPublicReply } = await import('./send')
+const { providerRetryAt, takeReplySlot } = await import('./limits')
 /** What the Workflow does: the send, then recording what it came to. */
 const send = async (eventId: string) => recordPublicReply(eventId, await sendPublicReply(eventId))
 const { storeTokens } = await import('#/server/social/tokens')
@@ -260,12 +261,31 @@ describe('the public reply', () => {
     expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'sent', code: null }])
   })
 
-  it('records a rate-limit refusal without touching the connection', async () => {
+  it("waits out Instagram's rate limit instead of failing, without touching the connection, and then sends", async () => {
+    const { commentId } = await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'rate' })
+    const now = Date.now()
+    const outcome = await sendPublicReply(eventId(), 0, now)
+    expect(outcome).toEqual({ state: 'waiting', until: now + 2 * 60_000, code: 'waiting_provider_limit', claimed: true })
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state, failure_code AS code, wait_until AS until FROM reply_event`)).toEqual([
+      { state: 'none', code: 'waiting_provider_limit', until: now + 2 * 60_000 },
+    ])
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
+    // Woken early, it keeps waiting; at the time, it sends.
+    expect(await sendPublicReply(eventId(), 1, now + 60_000)).toMatchObject({ state: 'waiting', code: 'waiting_provider_limit' })
+    await recordPublicReply(eventId(), await sendPublicReply(eventId(), 1, now + 2 * 60_000))
+    expect(rows(`SELECT reply_state AS state, wait_until AS until FROM reply_event`)).toEqual([{ state: 'sent', until: null }])
+    expect((await sends()).filter((x) => x.commentId === commentId)).toHaveLength(1)
+  })
+
+  it("puts a refused send back to waiting even when the sweep already called it uncertain", async () => {
     await comment('link')
     await control('/__fake/instagram/fail', { send: 'public', failure: 'rate' })
-    await send(eventId())
-    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'rate_limited' }])
-    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
+    const outcome = await sendPublicReply(eventId())
+    harness.current.sqlite.exec(`UPDATE reply_event SET reply_state = 'uncertain', failure_code = 'uncertain'`)
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'none', code: 'waiting_provider_limit' }])
   })
 
   it("keeps a reply that posted as sent when recording it first failed: the outcome is recorded again, not re-sent", async () => {
@@ -349,5 +369,91 @@ describe('the private message', () => {
     await run(eventId())
     expect(dm()).toEqual([{ reply: 'sent', dm: 'failed', code: 'reconnect' }])
     expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
+  })
+})
+
+describe('limits and windows', () => {
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+  const HOUR = 3_600_000
+
+  it("waits for the next hour when the account's hourly cap is full, and sends nothing meanwhile", async () => {
+    const now = Date.now()
+    const windowStart = Math.floor(now / HOUR) * HOUR
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${windowStart}, 300)`)
+    const { commentId } = await comment('link')
+    const outcome = await sendPublicReply(eventId(), 0, now)
+    expect(outcome).toEqual({ state: 'waiting', until: windowStart + HOUR, code: 'waiting_limit' })
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'none', code: 'waiting_limit' }])
+    expect((await sends()).filter((x) => x.commentId === commentId)).toEqual([])
+  })
+
+  it('counts sends up to the cap and no further, per account, kind and hour', async () => {
+    const now = Date.now()
+    const windowStart = Math.floor(now / HOUR) * HOUR
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${windowStart}, 298)`)
+    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: true })
+    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: true })
+    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: false, retryAt: windowStart + HOUR })
+    expect(await takeReplySlot('private', STUDIO, now)).toEqual({ ok: true })
+    expect(await takeReplySlot('public', STUDIO, windowStart + HOUR)).toEqual({ ok: true })
+    expect(rows(`SELECT key, count FROM reply_rate ORDER BY key, window_start`)).toEqual([
+      { key: `private:${STUDIO}`, count: 1 },
+      { key: `public:${STUDIO}`, count: 300 },
+      { key: `public:${STUDIO}`, count: 1 },
+    ])
+  })
+
+  it("backs off Instagram's rate limit 2, 4, 8, then 15 minutes", () => {
+    expect([0, 1, 2, 3, 4, 9].map((attempt) => providerRetryAt(0, attempt) / 60_000)).toEqual([2, 4, 8, 15, 15, 15])
+  })
+
+  it('fails a public reply whose wait would end past 30 days instead of waiting', async () => {
+    const { commentId } = await comment('link')
+    const late = Date.now() + 30 * 24 * HOUR - 60_000
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${Math.floor(late / HOUR) * HOUR}, 300)`)
+    expect(await sendPublicReply(eventId(), 0, late)).toEqual({ state: 'skipped' })
+    expect(rows(`SELECT reply_state AS state, failure_code AS code, wait_until AS until FROM reply_event`)).toEqual([
+      { state: 'failed', code: 'rate_limited', until: null },
+    ])
+    expect((await sends()).filter((x) => x.commentId === commentId)).toEqual([])
+  })
+
+  it('fails a private reply that Instagram rate-limits too close to its 7-day window', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here'`)
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure: 'rate' })
+    const outcome = await sendPrivateReply(eventId(), 0, Date.now() + 7 * 24 * HOUR - 60_000)
+    expect(outcome).toEqual({ state: 'failed', code: 'window_closed' })
+    await recordPrivateReply(eventId(), outcome)
+    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
+  })
+
+  it('never sends a private reply more than 7 days after the comment, nor waits past it', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here'`)
+    const { commentId } = await comment('link')
+    const late = Date.now() + 7 * 24 * HOUR
+    await recordPrivateReply(eventId(), await sendPrivateReply(eventId(), 0, late))
+    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
+    harness.current.sqlite.exec(`DELETE FROM reply_event`)
+    await comment('link', { from: '17841499999999990' })
+    // 10 minutes before the next hour, with the window closing 5 minutes later: the cap's wait would end past it.
+    const windowStart = Math.floor(Date.now() / HOUR) * HOUR + 7 * 24 * HOUR
+    const almost = windowStart + 50 * 60_000
+    harness.current.sqlite.exec(`UPDATE reply_event SET received_at = ${almost + 5 * 60_000 - 7 * 24 * HOUR}`)
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('private:${STUDIO}', ${windowStart}, 150)`)
+    await sendPrivateReply(eventId(), 0, almost)
+    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
+    expect((await sends()).filter((x) => x.commentId === commentId && x.kind === 'private')).toEqual([])
+  })
+
+  it('stops answering while the account needs reconnecting, and resumes after a reconnect without touching the rule', async () => {
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'needs_reauth'`)
+    await comment('link')
+    expect(rows(`SELECT count(*) AS n FROM reply_event`)).toEqual([{ n: 0 }])
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'active'`)
+    await storeTokens('c1' as never, { accessToken: await fakeToken(REPLIES.split(' ')), accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null })
+    await comment('link', { from: '17841499999999989' })
+    expect(rows(`SELECT count(*) AS n FROM reply_event`)).toEqual([{ n: 1 }])
+    expect(rows(`SELECT status FROM reply_rule`)).toEqual([{ status: 'active' }])
   })
 })

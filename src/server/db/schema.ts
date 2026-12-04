@@ -1023,6 +1023,8 @@ export const replyEvent = sqliteTable(
     // The id Instagram gave the person in the message thread: not necessarily the comment's from.id.
     dmRecipientId: text('dm_recipient_id'),
     dmFailureCode: text('dm_failure_code').$type<ReplyFailure>(),
+    // While a send waits for an hourly cap or Instagram's rate limit: when it may go out.
+    waitUntil: ms('wait_until'),
     ...timestamps,
   },
   (t) => [
@@ -1031,5 +1033,19 @@ export const replyEvent = sqliteTable(
     index('reply_event_brand_time_idx').on(t.brandId, t.receivedAt),
     index('reply_event_reply_state_idx').on(t.replyState, t.updatedAt),
     index('reply_event_reply_comment_idx').on(t.connectionId, t.replyCommentId),
+    index('reply_event_dm_state_idx').on(t.dmState, t.updatedAt),
+    index('reply_event_received_idx').on(t.receivedAt),
   ],
+)
+
+// Sends per Instagram account per hour, counted before each send (src/server/replies/limits.ts). Old windows are pruned.
+export const replyRate = sqliteTable(
+  'reply_rate',
+  {
+    // "public:{ig-id}" or "private:{ig-id}".
+    key: text('key').notNull(),
+    windowStart: ms('window_start').notNull(),
+    count: integer('count').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 )

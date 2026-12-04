@@ -178,10 +178,19 @@ const FAILURE_COPY: Record<ReplyFailure, string> = {
   window_closed: 'Instagram allows a private reply only within 7 days of the comment.',
   already_replied: 'Another app already answered this comment in private.',
   messages_closed: 'The account doesn’t allow access to messages. Turn it on in the Instagram app.',
+  waiting_limit: `${siteConfig.name}'s hourly cap for this account is full.`,
+  waiting_provider_limit: 'Instagram said too many for now.',
+  recovery_exhausted: `${siteConfig.name} couldn't get to it in time.`,
 }
+const at = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' })
 
 /** What one send came to, said plainly. Null when there was nothing to send. */
-export function sendOutcome(kind: 'reply' | 'message', state: ReplySendState | null, failure: ReplyFailure | null): Outcome | null {
+export function sendOutcome(
+  kind: 'reply' | 'message',
+  state: ReplySendState | null,
+  failure: ReplyFailure | null,
+  waitUntil: Date | null = null,
+): Outcome | null {
   const noun = kind === 'reply' ? 'Reply' : 'Message'
   switch (state) {
     case null:
@@ -190,6 +199,10 @@ export function sendOutcome(kind: 'reply' | 'message', state: ReplySendState | n
     case 'sent':
       return { label: kind === 'reply' ? 'Replied' : 'Message sent', tone: 'good' }
     case 'none':
+      if ((failure === 'waiting_limit' || failure === 'waiting_provider_limit') && waitUntil) {
+        return { label: `${noun} waiting`, tone: 'neutral', detail: `${FAILURE_COPY[failure]} Sends at ${at.format(waitUntil)}.` }
+      }
+      return { label: `${noun} sending…`, tone: 'neutral' }
     case 'calling':
       return { label: `${noun} sending…`, tone: 'neutral' }
     case 'uncertain':
@@ -212,7 +225,10 @@ export function ActivityList({ events }: { events: ActivityEvent[] }) {
   return (
     <ul aria-label="Activity" className="mt-6 divide-y divide-zinc-100">
       {events.map((e) => {
-        const outcomes = [sendOutcome('reply', e.replyState, e.failureCode), sendOutcome('message', e.dmState, e.dmFailureCode)].filter((o) => o !== null)
+        const outcomes = [
+          sendOutcome('reply', e.replyState, e.failureCode, e.waitUntil),
+          sendOutcome('message', e.dmState, e.dmFailureCode, e.waitUntil),
+        ].filter((o) => o !== null)
         return (
           <li key={e.id} aria-label={`Comment by ${e.commenterUsername ?? 'someone'}`} className="space-y-1 py-3 text-sm">
             <p className="flex flex-wrap items-center gap-x-2 text-zinc-500">
@@ -227,7 +243,11 @@ export function ActivityList({ events }: { events: ActivityEvent[] }) {
             {outcomes.map((o) => (
               <p key={o.label} className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[o.tone]}`}>{o.label}</span>
-                {o.detail && <span className="text-zinc-600">{o.detail}</span>}
+                {o.detail && (
+                  <span suppressHydrationWarning className="text-zinc-600">
+                    {o.detail}
+                  </span>
+                )}
               </p>
             ))}
           </li>

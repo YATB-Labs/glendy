@@ -1,6 +1,7 @@
 // Worker entry. TanStack Start serves every request; the cron handler and Workflow classes
 // (docs/design/creator-profile-onboarding.md 5.6) are added here as named exports.
 import handler from '@tanstack/react-start/server-entry'
+import { recoverReplies } from '#/server/replies/recover'
 
 // The containers package routes a container's outbound requests (MediaProcessor's r2.internal) through this export.
 export { ContainerProxy } from '@cloudflare/containers'
@@ -16,4 +17,6 @@ export { AccountSyncWorkflow } from '#/server/sync/account-sync'
 
 export default {
   fetch: (request) => handler.fetch(request),
+  // Every five minutes (triggers.crons in wrangler.jsonc).
+  scheduled: (_controller, _env, ctx) => ctx.waitUntil(recoverReplies().then(() => undefined)),
 } satisfies ExportedHandler<Env>

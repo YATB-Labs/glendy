@@ -107,7 +107,8 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private; platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). |
 | `ACCOUNT_SYNC` | Binding | Workflow `glendy-account-sync`: imports an account's profile, posts and metrics after it connects |
 | `PUBLISH` | Binding | Workflow `glendy-publish`: posts one `publish_job` to its platform and records each status |
-| `REPLY` | Binding | Workflow `glendy-reply`: what one matched Instagram comment gets (a public reply, later a private message), each send at most once. See [docs/design/auto-replies.md](docs/design/auto-replies.md). |
+| `REPLY` | Binding | Workflow `glendy-reply`: what one matched Instagram comment gets (a public reply, a private message), each send at most once. See [docs/design/auto-replies.md](docs/design/auto-replies.md). |
+| Cron `*/5 * * * *` | Trigger | `scheduled` in `src/server.ts`: `recoverReplies` prunes reply activity past 30 days, settles sends lost mid-call and restarts lost Workflow starts. |
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions and tokens. `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public origin, such as `https://glendy.example.com` |
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |

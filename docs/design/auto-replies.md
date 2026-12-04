@@ -106,8 +106,9 @@ on the right shows a comment and the reply under it, and "No reply" when the tes
   which includes our public replies), and any comment id we created (`reply_comment_id`). Plain messages and every
   other field are ignored and never stored.
 - The match reads the account's active rules on its connections that can answer comments (active, both reply
-  permissions), and picks the rule with `selectReplyRule`. Until the one-brand rule arrives with the limits, the
-  oldest such connection answers.
+  permissions), and picks the rule with `selectReplyRule`. One brand answers an account: a second brand that connects
+  the same account can't turn a rule on while another brand has an active one (`account_taken`). Should two get through
+  at the same moment, the oldest connection answers, so a person never gets two answers.
 - A match inserts a `reply_event` (unique on the connection and comment, and on the connection, post and commenter), so
   a replayed delivery or a second comment by the same person on the same post inserts nothing. Then it starts the
   `REPLY` Workflow with the event id as the instance id. It answers 500 only when D1 fails, so Meta delivers again.
@@ -128,8 +129,9 @@ event it claimed). So a D1 error after Instagram answered can't turn a reply tha
    every try), with the connection's own token.
 4. Success is `sent` with the reply's comment id. An answer from Instagram is `failed`: `reconnect` for 190, or 10 (the
    grant lost a permission), which also marks the connection for reconnecting, pinned to the token it used; then
-   `rate_limited`, or `failed` (200 included: it can be a restriction on one comment with a working grant). No answer,
-   or one it couldn't read, is `uncertain`: it may have posted, so it is never sent again.
+   `failed` (200 included: it can be a restriction on one comment with a working grant). No answer, or one it couldn't
+   read, is `uncertain`: it may have posted, so it is never sent again. Instagram's rate limit is a wait, not a failure
+   (Limits).
 
 ## Private message
 
@@ -150,6 +152,44 @@ with an optional `https:` link (`link_url`) on its own line after the text. A ru
 - Not proven live: glendy uses Unified Login, so the call goes to `graph.facebook.com/{ig-id}/messages` with the system
   user token. Socialqueue proved the same body on Instagram Login (`graph.instagram.com`).
 
+## Limits
+
+- glendy's own cap per Instagram account and hour: 300 public replies and 150 private messages
+  (`REPLY_HOURLY_LIMITS`), under Meta's 750 private replies an hour. `takeReplySlot` (`src/server/replies/limits.ts`)
+  counts in `reply_rate` with one conditional upsert, so concurrent sends can't pass the cap. A send that then fails
+  still counts.
+- Over the cap, the send stays `none` with `failure_code` `waiting_limit` and `wait_until` at the next hour. The
+  Workflow sleeps until then (`step.sleepUntil`) and tries again.
+- Instagram's own rate limit (4, 17, 32, 613) is a refusal, so nothing went out: the send waits 2, 4, 8, then at most
+  15 minutes (`waiting_provider_limit`) and tries again.
+- A wait that would end past the send's window fails it instead: 30 days for a public reply (`rate_limited`), 7 days
+  for a private message (`window_closed`).
+
+## Recovery
+
+A Cron Trigger runs `recoverReplies` (`src/server/replies/recover.ts`) every five minutes:
+
+1. Retention first, whatever the flag says (below).
+2. A send still `calling` after five minutes lost its Workflow mid-call: it may have posted, so it becomes `uncertain`.
+   A late answer from that same Workflow still settles it.
+3. A send still `none` two minutes after its last change, with no wait pending (or one that ended two minutes ago, so
+   a Workflow waking on time gets there first), lost its Workflow start: the sweep starts it again under the next
+   instance id (`{event}`, then `{event}-r1` to `-r3`), unless one is still running. After three restarts it ends
+   `failed` with `recovery_exhausted`. 50 events per run, oldest first. An event whose other send is still `calling`
+   is left alone until step 2 settles it.
+
+A Workflow that waited out Instagram's rate limit after the sweep called its send `uncertain` still puts it back to
+waiting: Instagram refused, so nothing went out.
+
+## Retention
+
+- `reply_event` rows, with the comment text and username, are deleted 30 days after the comment, by the sweep.
+- Disconnecting an account deletes its activity and pauses its rules (`forgetConnectionReplies`, also on a retried
+  disconnect). A paused rule frees the account for another brand. A comment queued during the disconnect is deleted by
+  the next sweep.
+- Deleting a rule deletes its activity.
+- `reply_rate` windows go two hours after they start.
+
 ## Activity
 
 `/replies/activity` lists the brand's matched comments of the last 30 days, newest first, with what each one got
@@ -159,6 +199,7 @@ with an optional `https:` link (`link_url`) on its own line after the text. A ru
 | --- | --- |
 | `sent` | Replied, or Message sent |
 | `none`, `calling` | Reply sending…, or Message sending… |
+| `none` with a wait | Reply waiting, or Message waiting: the cap or Instagram's limit, and when it goes out |
 | `failed` | Not sent, and why: Instagram access ended, too many for now, the rule or account stopped first, the 7-day window passed, another app answered in private, the account doesn't allow access to messages, or Instagram refused it |
 | `uncertain` | Not confirmed: check on Instagram |
 | `skipped`, or no message | Nothing shown for that send |

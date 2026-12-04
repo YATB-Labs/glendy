@@ -2,7 +2,7 @@
 // conditional update before the call that may post, and the Workflow never retries that step: a crash or an unknown
 // answer after the move ends `uncertain`, never a second send.
 import { and, eq, gte, inArray } from 'drizzle-orm'
-import { privateReplyText, REPLY_RETENTION_MS, type ReplyFailure } from '#/lib/replies'
+import { PRIVATE_REPLY_WINDOW_MS, privateReplyText, REPLY_RETENTION_MS, type ReplyFailure, type ReplySendState } from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import { metaPrivateReply, metaReplyToComment } from '#/server/social/meta'
@@ -10,6 +10,7 @@ import { connectionGrant, markTokenDead } from '#/server/social/tokens'
 import { PlatformError, type ConnectionId } from '#/server/social/types'
 import { commentAutoReplyEnabled } from './flag'
 import { repliesGranted } from './eligible'
+import { providerRetryAt, takeReplySlot } from './limits'
 
 /** One of the rule's replies, the same for a comment every time: the first four bytes of SHA-256(comment id), mod n. */
 export async function pickPublicReply(commentId: string, replies: readonly string[]) {
@@ -89,104 +90,145 @@ async function runnable(eventId: string, now: Date) {
     .get()
 }
 
-/**
- * The public reply under the comment, at most once: claims the event (`none` to `calling`) and makes the one call. It
- * returns what happened rather than writing it, so a D1 error after Instagram answered can't turn a reply that posted
- * into `uncertain`: recordPublicReply writes it, in a step the Workflow retries.
- */
-export async function sendPublicReply(eventId: string, now = new Date()): Promise<SendOutcome> {
-  const pending = and(eq(replyEvent.id, eventId), eq(replyEvent.replyState, 'none'))
-  const row = await runnable(eventId, now)
-  if (!row || row.publicReplies.length === 0) {
-    await db.update(replyEvent).set({ replyState: 'failed', failureCode: 'access_ended' }).where(pending)
-    return { state: 'skipped' }
-  }
-  const claimed = await db.update(replyEvent).set({ replyState: 'calling' }).where(pending).returning({ id: replyEvent.id })
-  if (!claimed.length) return { state: 'skipped' }
-  const grant = await connectionGrant(row.event.connectionId as ConnectionId)
-  if (!grant) return { state: 'failed', code: 'access_ended' }
-  const message = await pickPublicReply(row.event.commentId, row.publicReplies)
-  try {
-    return { state: 'sent', messageId: await metaReplyToComment(grant.accessToken, row.event.commentId, message) }
-  } catch (error) {
-    console.error('Instagram public reply failed', error instanceof PlatformError ? { kind: error.kind, code: error.detail.code, subcode: error.detail.subcode } : 'unknown')
-    const failure = sendFailure(error)
-    // A refusal that means this grant is gone: mark it, and only it, for reconnecting when recording.
-    return failure.code === 'reconnect' ? { ...failure, deadToken: { connectionId: row.event.connectionId, issuedAt: grant.issuedAt } } : failure
-  }
-}
+/** A send that waits, rather than fails: glendy's hourly cap, or Instagram's rate limit. `claimed`: the send had moved
+ *  to `calling` and Instagram refused, so record() puts it back to `none`. */
+type Waiting = { state: 'waiting'; until: number; code: 'waiting_limit' | 'waiting_provider_limit'; claimed?: true }
+
+/** The two sends a matched comment can get, and the columns each one writes. */
+const CHANNELS = {
+  reply: {
+    kind: 'public',
+    state: replyEvent.replyState,
+    failure: replyEvent.failureCode,
+    // Public replies stop with the 30-day retention; private ones with Instagram's 7-day window.
+    window: REPLY_RETENTION_MS,
+    lateCode: 'rate_limited',
+    write: (v: { state: ReplySendState; code: ReplyFailure | null; waitUntil?: Date | null }) => ({
+      replyState: v.state,
+      failureCode: v.code,
+      ...(v.waitUntil !== undefined ? { waitUntil: v.waitUntil } : {}),
+    }),
+    sent: (o: { messageId: string }) => ({ replyState: 'sent' as const, replyCommentId: o.messageId, failureCode: null, waitUntil: null }),
+  },
+  dm: {
+    kind: 'private',
+    state: replyEvent.dmState,
+    failure: replyEvent.dmFailureCode,
+    window: PRIVATE_REPLY_WINDOW_MS,
+    lateCode: 'window_closed',
+    write: (v: { state: ReplySendState; code: ReplyFailure | null; waitUntil?: Date | null }) => ({
+      dmState: v.state,
+      dmFailureCode: v.code,
+      ...(v.waitUntil !== undefined ? { waitUntil: v.waitUntil } : {}),
+    }),
+    sent: (o: { messageId: string; recipientId?: string }) => ({
+      dmState: 'sent' as const,
+      dmMessageId: o.messageId,
+      dmRecipientId: o.recipientId ?? null,
+      dmFailureCode: null,
+      waitUntil: null,
+    }),
+  },
+} as const
+type Channel = keyof typeof CHANNELS
 
 /**
- * Writes what sendPublicReply returned on the event it claimed, idempotently, so the Workflow can retry it. A sure answer
- * also settles a row the recovery sweep already called `uncertain`: only this send could have claimed it. A refusal
- * that means the grant is gone (190, 10) marks the connection for reconnecting in the same batch, and only while it
- * still holds that token, so a reconnect meanwhile is left alone.
+ * One send, at most once: it checks the rule, the connection and the window, takes a slot from the hourly cap (or
+ * says how long to wait), claims the send (`none` to `calling`) and makes the one call. It returns what happened rather
+ * than writing it, so a D1 error after Instagram answered can't turn a send that went out into `uncertain`: record()
+ * writes it, in a step the Workflow retries. `attempt` counts Instagram's rate limits, for the backoff.
  */
-export async function recordPublicReply(eventId: string, outcome: SendOutcome) {
-  if (outcome.state === 'skipped') return
-  const claimed = and(
-    eq(replyEvent.id, eventId),
-    outcome.state === 'uncertain' ? eq(replyEvent.replyState, 'calling') : inArray(replyEvent.replyState, ['calling', 'uncertain']),
-  )
-  const write = db
+async function send(channel: Channel, eventId: string, attempt: number, now: number): Promise<SendOutcome | Waiting> {
+  const c = CHANNELS[channel]
+  const pending = and(eq(replyEvent.id, eventId), eq(c.state, 'none'))
+  const fail = async (code: ReplyFailure) => {
+    await db.update(replyEvent).set(c.write({ state: 'failed', code, waitUntil: null })).where(pending)
+    return { state: 'skipped' } as const
+  }
+  const row = await runnable(eventId, new Date(now))
+  const content = channel === 'reply' ? Boolean(row?.publicReplies.length) : Boolean(row?.dmText)
+  if (!row || !content) return fail('access_ended')
+  if ((channel === 'reply' ? row.event.replyState : row.event.dmState) !== 'none') return { state: 'skipped' }
+  const deadline = row.event.receivedAt.getTime() + c.window
+  // A wait that would end past the window fails now: the send could never go out.
+  const waitFor = async (until: number, code: Waiting['code']): Promise<SendOutcome | Waiting> => {
+    if (until >= deadline) return fail(c.lateCode)
+    await db.update(replyEvent).set(c.write({ state: 'none', code, waitUntil: new Date(until) })).where(pending)
+    return { state: 'waiting', until, code }
+  }
+  if (now >= deadline) return fail(c.lateCode)
+  const waitUntil = row.event.waitUntil?.getTime()
+  if (waitUntil && waitUntil > now) {
+    const code = channel === 'reply' ? row.event.failureCode : row.event.dmFailureCode
+    return { state: 'waiting', until: waitUntil, code: code === 'waiting_provider_limit' ? code : 'waiting_limit' }
+  }
+  const slot = await takeReplySlot(c.kind, row.igId, now)
+  if (!slot.ok) return waitFor(slot.retryAt, 'waiting_limit')
+  const claimed = await db
     .update(replyEvent)
-    .set(
-      outcome.state === 'sent'
-        ? { replyState: 'sent', replyCommentId: outcome.messageId, failureCode: null }
-        : { replyState: outcome.state, failureCode: outcome.code },
-    )
-    .where(claimed)
-  if (outcome.state !== 'sent' && outcome.deadToken) {
-    await db.batch([write, markTokenDead(outcome.deadToken.connectionId as ConnectionId, outcome.deadToken.issuedAt)])
-  } else {
-    await write
-  }
-}
-
-/**
- * The private message to the comment's author, at most once, after the public reply: claims `dm_state` (`none` to
- * `calling`) and makes the one call, with the rule's current text and the link on its own line. Instagram allows one
- * private reply per comment. Returns what happened; recordPrivateReply writes it.
- */
-export async function sendPrivateReply(eventId: string, now = new Date()): Promise<SendOutcome> {
-  const pending = and(eq(replyEvent.id, eventId), eq(replyEvent.dmState, 'none'))
-  const row = await runnable(eventId, now)
-  if (!row?.dmText) {
-    await db.update(replyEvent).set({ dmState: 'failed', dmFailureCode: 'access_ended' }).where(pending)
-    return { state: 'skipped' }
-  }
-  const claimed = await db.update(replyEvent).set({ dmState: 'calling' }).where(pending).returning({ id: replyEvent.id })
+    .set(c.write({ state: 'calling', code: null, waitUntil: null }))
+    .where(pending)
+    .returning({ id: replyEvent.id })
   if (!claimed.length) return { state: 'skipped' }
   const grant = await connectionGrant(row.event.connectionId as ConnectionId)
   if (!grant) return { state: 'failed', code: 'access_ended' }
   try {
-    const sent = await metaPrivateReply(grant.accessToken, row.igId, row.event.commentId, privateReplyText(row.dmText, row.linkUrl))
+    if (channel === 'reply') {
+      const message = await pickPublicReply(row.event.commentId, row.publicReplies)
+      return { state: 'sent', messageId: await metaReplyToComment(grant.accessToken, row.event.commentId, message) }
+    }
+    const sent = await metaPrivateReply(grant.accessToken, row.igId, row.event.commentId, privateReplyText(row.dmText!, row.linkUrl))
     return { state: 'sent', ...sent }
   } catch (error) {
-    console.error('Instagram private reply failed', error instanceof PlatformError ? { kind: error.kind, code: error.detail.code, subcode: error.detail.subcode } : 'unknown')
-    const failure = messageFailure(error)
+    console.error(
+      `Instagram ${c.kind} reply failed`,
+      error instanceof PlatformError ? { kind: error.kind, code: error.detail.code, subcode: error.detail.subcode } : 'unknown',
+    )
+    const failure = channel === 'dm' ? messageFailure(error) : sendFailure(error)
+    if (failure.code === 'rate_limited') {
+      // Instagram refused for now, so nothing went out: back off and try again, within the window.
+      const until = providerRetryAt(now, attempt)
+      return until >= deadline ? { state: 'failed', code: c.lateCode } : { state: 'waiting', until, code: 'waiting_provider_limit', claimed: true }
+    }
     return failure.code === 'reconnect' ? { ...failure, deadToken: { connectionId: row.event.connectionId, issuedAt: grant.issuedAt } } : failure
   }
 }
 
-/** Writes what sendPrivateReply returned, as recordPublicReply does for the public one. */
-export async function recordPrivateReply(eventId: string, outcome: SendOutcome) {
+/**
+ * Writes what send() returned on the event it claimed, idempotently, so the Workflow can retry it. A sure answer also
+ * settles a row the recovery sweep already called `uncertain`: only this send could have claimed it. A wait puts the
+ * send back to `none` until then. A refusal that means the grant is gone (190, 10) marks the connection for
+ * reconnecting in the same batch, and only while it still holds that token, so a reconnect meanwhile is left alone.
+ */
+async function record(channel: Channel, eventId: string, outcome: SendOutcome | Waiting) {
   if (outcome.state === 'skipped') return
-  const claimed = and(
-    eq(replyEvent.id, eventId),
-    outcome.state === 'uncertain' ? eq(replyEvent.dmState, 'calling') : inArray(replyEvent.dmState, ['calling', 'uncertain']),
-  )
+  const c = CHANNELS[channel]
+  // A refusal is a sure answer, so it settles a row the sweep called `uncertain`. A wait without a claim only ever
+  // writes a send still `none`, never another's `uncertain`.
+  const states: ReplySendState[] =
+    outcome.state === 'uncertain' ? ['calling'] : outcome.state === 'waiting' && !outcome.claimed ? ['none'] : ['calling', 'uncertain']
   const write = db
     .update(replyEvent)
     .set(
       outcome.state === 'sent'
-        ? { dmState: 'sent', dmMessageId: outcome.messageId, dmRecipientId: outcome.recipientId ?? null, dmFailureCode: null }
-        : { dmState: outcome.state, dmFailureCode: outcome.code },
+        ? c.sent(outcome)
+        : outcome.state === 'waiting'
+          ? c.write({ state: 'none', code: outcome.code, waitUntil: new Date(outcome.until) })
+          : c.write({ state: outcome.state, code: outcome.code, waitUntil: null }),
     )
-    .where(claimed)
-  if (outcome.state !== 'sent' && outcome.deadToken) {
+    .where(and(eq(replyEvent.id, eventId), inArray(c.state, states)))
+  if ((outcome.state === 'failed' || outcome.state === 'uncertain') && outcome.deadToken) {
     await db.batch([write, markTokenDead(outcome.deadToken.connectionId as ConnectionId, outcome.deadToken.issuedAt)])
   } else {
     await write
   }
 }
+
+/** The public reply under the comment, and recording it. */
+export const sendPublicReply = (eventId: string, attempt = 0, now = Date.now()) => send('reply', eventId, attempt, now)
+export const recordPublicReply = (eventId: string, outcome: SendOutcome | Waiting) => record('reply', eventId, outcome)
+/** The private message to the comment's author, with the link on its own line, and recording it. Instagram allows one
+ *  per comment, within 7 days of it. */
+export const sendPrivateReply = (eventId: string, attempt = 0, now = Date.now()) => send('dm', eventId, attempt, now)
+export const recordPrivateReply = (eventId: string, outcome: SendOutcome | Waiting) => record('dm', eventId, outcome)
+export type { Waiting }

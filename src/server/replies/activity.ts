@@ -53,6 +53,7 @@ export async function listReplyActivity(actor: Actor, input: z.input<typeof list
       failureCode: replyEvent.failureCode,
       dmState: replyEvent.dmState,
       dmFailureCode: replyEvent.dmFailureCode,
+      waitUntil: replyEvent.waitUntil,
     })
     .from(replyEvent)
     .innerJoin(replyRule, eq(replyRule.id, replyEvent.ruleId))

@@ -30,6 +30,7 @@ export const RULE_ERROR: Record<ReplyRuleError, string> = {
   all_posts_taken: 'This account already has a rule for all posts. Edit that one.',
   post_taken: 'This post already has a rule. Edit that one.',
   too_many_post_rules: 'This account already has 50 post rules. Delete one first.',
+  account_taken: `Another ${siteConfig.name} brand already answers this account's comments. Pause its rules there first.`,
 }
 
 const keywordList = (text: string) =>

@@ -2,7 +2,7 @@
 // second start of the same event is a no-op.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { RETRY, startOnce } from '#/server/workflows'
-import { recordPrivateReply, recordPublicReply, sendPrivateReply, sendPublicReply } from './send'
+import { recordPrivateReply, recordPublicReply, sendPrivateReply, sendPublicReply, type SendOutcome, type Waiting } from './send'
 
 export type ReplyParams = { eventId: string }
 
@@ -12,11 +12,28 @@ const ONCE = { retries: { limit: 0, delay: '1 second' } } as const
 export class ReplyWorkflow extends WorkflowEntrypoint<Env, ReplyParams> {
   async run(event: WorkflowEvent<ReplyParams>, step: WorkflowStep) {
     const { eventId } = event.payload
-    // The call that may post runs once; writing its outcome is idempotent and retried.
-    const outcome = await step.do('public-reply', ONCE, () => quiet(() => sendPublicReply(eventId)))
-    await step.do('record-public-reply', RETRY, () => quiet(() => recordPublicReply(eventId, outcome)))
-    const message = await step.do('private-reply', ONCE, () => quiet(() => sendPrivateReply(eventId)))
-    await step.do('record-private-reply', RETRY, () => quiet(() => recordPrivateReply(eventId, message)))
+    await sendUntilDone(step, 'public-reply', (attempt) => sendPublicReply(eventId, attempt), (o) => recordPublicReply(eventId, o))
+    await sendUntilDone(step, 'private-reply', (attempt) => sendPrivateReply(eventId, attempt), (o) => recordPrivateReply(eventId, o))
+  }
+}
+
+/**
+ * One send: the call that may post runs once per step and its outcome is recorded in a retried step. A wait (an hourly
+ * cap, Instagram's rate limit) sleeps the instance until then and tries again under the next step names; the send
+ * checks the rule, the connection and its window again each time. The first step keeps its plain name.
+ */
+async function sendUntilDone(
+  step: WorkflowStep,
+  name: string,
+  sendOnce: (attempt: number) => Promise<SendOutcome | Waiting>,
+  recordOnce: (outcome: SendOutcome | Waiting) => Promise<void>,
+) {
+  for (let attempt = 0; ; attempt++) {
+    const label = attempt === 0 ? name : `${name}-${attempt}`
+    const outcome = await step.do(label, ONCE, () => quiet(() => sendOnce(attempt)))
+    await step.do(`record-${label}`, RETRY, () => quiet(() => recordOnce(outcome)))
+    if (outcome.state !== 'waiting') return
+    await step.sleepUntil(`${label}-wait`, new Date(outcome.until))
   }
 }
 

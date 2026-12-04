@@ -216,6 +216,19 @@ describe('disconnectAccount', () => {
     expect(harness.revoked).toEqual(['replies-login'])
   })
 
+  it('deletes the account’s reply activity and pauses its rules, also on a retried disconnect', async () => {
+    await connect('dana.kim')
+    const studio = await connect('dana.studio', { platform: 'instagram' })
+    sql(`INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, status, created_by_user_id) VALUES ('r1', 'b1', '${studio}', 'all_posts', 'any_comment', 'active', 'u1')`)
+    sql(`INSERT INTO reply_event (id, brand_id, connection_id, rule_id, comment_id, media_id, commenter_id, comment_text, received_at, reply_state)
+         VALUES ('e1', 'b1', '${studio}', 'r1', 'c', 'm', 'p', 'a comment', 0, 'sent')`)
+    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: studio })).toMatchObject({ ok: true })
+    expect(sql(`SELECT (SELECT count(*) FROM reply_event) AS events, (SELECT status FROM reply_rule) AS rule`)).toEqual([{ events: 0, rule: 'paused' }])
+    sql(`UPDATE reply_rule SET status = 'active'`)
+    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: studio })).toEqual({ ok: true, revoked: false })
+    expect(sql(`SELECT status FROM reply_rule`)).toEqual([{ status: 'paused' }])
+  })
+
   it("refuses a connection of another brand or another user's brand", async () => {
     await connect('dana.kim')
     const other = await connect('dana.cooks', { brandId: 'b2' })

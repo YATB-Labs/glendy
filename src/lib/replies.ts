@@ -25,8 +25,17 @@ export type ReplyFailure =
   | 'window_closed'
   | 'already_replied'
   | 'messages_closed'
+  // Waiting, not failed: glendy's own hourly cap, or Instagram's rate limit. wait_until says when it goes out.
+  | 'waiting_limit'
+  | 'waiting_provider_limit'
+  // The send never started, and the recovery sweep gave up restarting it.
+  | 'recovery_exhausted'
 /** Comment text and usernames are kept this long, then pruned. */
 export const REPLY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+/** Instagram allows a private reply only this long after the comment. */
+export const PRIVATE_REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+/** Sends per Instagram account per hour, under Meta's 750 private replies an hour. */
+export const REPLY_HOURLY_LIMITS = { public: 300, private: 150 } as const
 
 export type ReplyTarget = (typeof REPLY_TARGETS)[number]
 export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number]
@@ -44,7 +53,7 @@ export const MAX_LINK_LENGTH = 2000
 export const MAX_POST_RULES = 50
 
 /** What a rule operation can refuse with. The editor maps each to copy. */
-export const REPLY_RULE_ERRORS = ['not_found', 'replies_off', 'all_posts_taken', 'post_taken', 'too_many_post_rules'] as const
+export const REPLY_RULE_ERRORS = ['not_found', 'replies_off', 'all_posts_taken', 'post_taken', 'too_many_post_rules', 'account_taken'] as const
 export type ReplyRuleError = (typeof REPLY_RULE_ERRORS)[number]
 
 /** An Instagram media id, as a comment webhook names it. */

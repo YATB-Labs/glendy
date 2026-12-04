@@ -1641,6 +1641,28 @@ async function main() {
     await shots(page, 'replies-activity-message')
     ok('Activity shows the reply and the message')
 
+    console.log('\nAuto replies: the hourly cap')
+    // Fill this hour's and the next hour's public window, so the test can't straddle an hour boundary.
+    const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000
+    d1Rows(`insert into reply_rate (key, window_start, count) values ('public:${studioId}', ${hour}, 300), ('public:${studioId}', ${hour + 3_600_000}, 300) on conflict (key, window_start) do update set count = 300`)
+    const capped = await igComment('Love it', { from: '17841499999990021', username: 'lee.w' })
+    const waiting = await until('the reply to wait for the cap', () => {
+      const [e] = d1Rows(`select reply_state as state, failure_code as code, wait_until as at from reply_event where comment_id = '${capped.commentId}'`)
+      return e?.code === 'waiting_limit' ? e : null
+    })
+    expectEqual(
+      'a comment over the account’s hourly cap waits for the next window instead of sending',
+      `${String(waiting.state)} ${Number(waiting.at) > Date.now()} ${(await fakeSends()).some((x) => x.commentId === capped.commentId)}`,
+      'none true false',
+    )
+    await page.goto(`${BASE}/replies/activity`)
+    const lee = page.getByRole('listitem', { name: 'Comment by lee.w' })
+    await lee.getByText('Reply waiting').waitFor()
+    await lee.getByText(/Sends at/).waitFor()
+    await shots(page, 'replies-activity-waiting')
+    ok('Activity says the reply is waiting and when it goes out')
+    d1Rows(`delete from reply_rate where key = 'public:${studioId}'`)
+
     await page.goto(`${BASE}/posts`)
     // Log out next: a click on server-rendered markup before hydration is lost.
     await hydrated(page, 'main button')

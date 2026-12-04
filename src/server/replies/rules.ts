@@ -43,6 +43,29 @@ async function brandConnection(actor: Actor, brandId: string, connectionId: stri
     .get()
 }
 
+/**
+ * Whether another brand answers this account's comments: one of its live connections to the same account has an
+ * active rule. One brand per account, so a comment never gets two answers. A paused rule or a disconnect releases it.
+ * shortcut: checked before the write, so two brands activating at the same moment could both pass; the webhook still
+ * answers through one of them (the oldest connection), so a person never gets two answers.
+ */
+async function accountTaken(brandId: string, accountId: string) {
+  const other = await db
+    .select({ id: replyRule.id })
+    .from(replyRule)
+    .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
+    .where(
+      and(
+        eq(socialConnection.socialAccountId, accountId),
+        ne(socialConnection.brandId, brandId),
+        ne(socialConnection.status, 'disconnected'),
+        eq(replyRule.status, 'active'),
+      ),
+    )
+    .get()
+  return Boolean(other)
+}
+
 /** Whether a connection can answer comments now: active, with both reply permissions. */
 const canReply = (c: { status: string; scopes: string }) => c.status === 'active' && hasFeature('instagram', 'replies', c.scopes.split(' '))
 
@@ -50,7 +73,7 @@ const canReply = (c: { status: string; scopes: string }) => c.status === 'active
 async function ownRule(actor: Actor, ruleId: string) {
   if (!commentAutoReplyEnabled()) return undefined
   const row = await db
-    .select({ rule: replyRule, status: socialConnection.status, scopes: socialConnection.scopes })
+    .select({ rule: replyRule, status: socialConnection.status, scopes: socialConnection.scopes, accountId: socialConnection.socialAccountId })
     .from(replyRule)
     .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
     .where(and(eq(replyRule.id, ruleId), ne(socialConnection.status, 'disconnected')))
@@ -88,6 +111,7 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
   const connection = await brandConnection(actor, brandId, connectionId)
   if (!connection) return fail('not_found')
   if (!canReply(connection)) return fail('replies_off')
+  if (await accountTaken(brandId, connection.accountId)) return fail('account_taken')
   const mediaId = rule.target === 'post' ? rule.mediaId : null
   if (mediaId) {
     // Picking one post reads the account's posts, which needs "View posts" like every such read. And only a post of
@@ -147,6 +171,7 @@ export async function setReplyRuleStatus(actor: Actor, input: z.input<typeof set
   const row = await ownRule(actor, ruleId)
   if (!row) return fail('not_found')
   if (status === 'active' && !canReply(row)) return fail('replies_off')
+  if (status === 'active' && (await accountTaken(row.rule.brandId, row.accountId))) return fail('account_taken')
   await db.update(replyRule).set({ status }).where(eq(replyRule.id, ruleId))
   return { ok: true }
 }

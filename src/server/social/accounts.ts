@@ -10,6 +10,7 @@ import { connectOptions, startConnect, type Actor } from './connect'
 import { availableFeatures, comboAvailable, legacyFeatures, neededScopes } from './features'
 import { markDisconnected } from './connections'
 import { metaRevoke } from './meta'
+import { forgetConnectionReplies } from '#/server/replies/forget'
 import { tiktokRevoke } from './tiktok'
 import { revocableToken } from './tokens'
 import type { ConnectionId, Platform } from './types'
@@ -144,15 +145,23 @@ export async function disconnectAccount(
   const ids = disconnectAccountInput.parse(input)
   const connection = await brandConnection(actor, ids)
   if (!connection) return { ok: false, error: 'not_found' }
-  if (connection.status === 'disconnected') return { ok: true, revoked: false }
+  if (connection.status === 'disconnected') {
+    // A retried disconnect finishes what the first one may not have.
+    await forgetConnectionReplies(connection.id)
+    return { ok: true, revoked: false }
+  }
   const connectionId = connection.id as ConnectionId
   // Read before the status change: the trigger deletes the tokens with it.
   const token = await revocableToken(connectionId)
   if (!(await markDisconnected(ids.brandId, connectionId))) {
     const now = await brandConnection(actor, ids)
     if (!now) return { ok: false, error: 'not_found' }
-    return now.status === 'disconnected' ? { ok: true, revoked: false } : { ok: false, error: 'last_tiktok' }
+    if (now.status !== 'disconnected') return { ok: false, error: 'last_tiktok' }
+    await forgetConnectionReplies(connectionId)
+    return { ok: true, revoked: false }
   }
+  // Comment text and usernames go with the account.
+  await forgetConnectionReplies(connectionId)
   if (!token) return { ok: true, revoked: false }
   try {
     await REVOKE[token.platform](token.accessToken)
