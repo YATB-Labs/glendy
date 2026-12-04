@@ -1,20 +1,19 @@
 # Cloudflare migration CLI
 
-Use a fresh checkout with no local glendy data. Run `npm ci` first. These commands use local D1 fixtures and do not need Cloudflare login.
+Use a fresh checkout with no local glendy database. Run `npm ci` first.
+
+## Rehearse a D1 delta locally
+
+Run the fixture through Wrangler’s local D1. The script creates an isolated database, moves a child row to a new parent, and applies an insert, update, and delete on the waitlist. It checks the read-back, verifies foreign keys, and confirms the second comparison emits no patch.
 
 ```sh
-npm run -s cf:migrate -- config preview glendy-migration-fixture 214404d0-519d-40a2-aa25-e3a54187a87b glendy-migration-fixture
-npx wrangler d1 migrations apply DB --local --config scripts/wrangler.yk-labs-data.json
-npx wrangler d1 execute DB --local --config scripts/wrangler.yk-labs-data.json \
-  --command "CREATE TABLE migration_fixture (value TEXT); INSERT INTO migration_fixture VALUES ('fixture-only');"
-npm run -s cf:migrate -- d1-export --local
-npm run -s cf:migrate -- d1-import "$SNAPSHOT" --local
-npx wrangler d1 execute DB --local --config .wrangler-yatb.jsonc --json \
-  --command 'SELECT value FROM migration_fixture; SELECT count(*) FROM d1_migrations; PRAGMA foreign_key_check;'
+bash .claude/skills/verify/scripts/cloudflare-migration-fixture.sh
 ```
 
-Set `SNAPSHOT` to the printed fixture SQL path. Verify that the target has the fixture row, the migration ledger and no foreign-key violations. Run the import again and expect rejection because the database has tables.
+`npm run cf:migrate -- d1-import "$SNAPSHOT" --local` takes its target from the generated YATB config and requires an empty local D1. Check the fixture rows and migration ledger, then repeat the import and expect rejection. The migration runbook has the config command.
 
-Build the default config with `npm run build`. Then build with `CLOUDFLARE_VITE_WRANGLER_CONFIG_PATH=.wrangler-yatb.jsonc npm run build`. Inspect each generated Worker config for the expected account ID, routing and resource bindings. To verify cutover routing, move the generated source config aside, regenerate it with `config cutover` and repeat the selected build.
+## Verify the remote staging rehearsal
 
-The R2 command requires bucket-scoped S3 credentials and YATB resources for a remote rehearsal. Locally, exercise `rclone copy --metadata` and `rclone check --download` against fixture directories. Verify that dry-run leaves the destination empty, copy mirrors the fixture bytes and check rejects an extra destination key. Do not run the app with live credentials for this check.
+`npm run cf:migrate -- dry-run` and `npm run cf:migrate -- verify` only read remote state. During an approved YATB staging rehearsal, run `apply` between them. Save counts and checksums only. Check all D1 tables match and that the R2 manifests match, including all starter-style images. Verify the existing YATB `glendy` D1 remains separate. Use `d1-sync --verify` or `r2-copy --verify` to isolate failures.
+
+Build with the generated staging config. Check the emitted config pins the YATB account and new D1 and disables routes, workers.dev, and preview URLs. After an approved staging deployment, read the Worker's settings, workflows, Durable Object and container inventory, and compare Worker secret names to `secrets.required`. Keep `glendy.ai` on its source Worker throughout the rehearsal.
