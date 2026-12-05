@@ -12,8 +12,9 @@ const DROP_TABLE = /DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?[`"]?(\w+)[`"]?/gi
 // Rebuilds accepted on purpose. 0013 made post the hub before launch (2026-11-24): no production data to lose. 0025
 // replaced conversions with boards (2026-12-05): Thomas approved wiping carousel and conversion data, and it deletes
 // those rows before it rebuilds or drops their tables. 0026 replaced each carousel's conversations with the board chat
-// (2026-12-05): under the same approval, it deletes every board before it drops the conversation tables.
-const ALLOWED = new Set(['0013_post_hub.sql', '0025_boards_and_sources.sql', '0026_board_chat.sql'])
+// (2026-12-05): under the same approval, it deletes every board before it drops the conversation tables. 0027 rebuilds
+// glendy_turn without carousel_id (2026-12-05) while no table references it: glendy_task, the first, is created after.
+const ALLOWED = new Set(['0013_post_hub.sql', '0025_boards_and_sources.sql', '0026_board_chat.sql', '0027_glendy_tasks.sql'])
 
 export function unsafeDrops(migrations: readonly Migration[]): string[] {
   const referenced = new Set(migrations.flatMap((m) => [...m.sql.matchAll(REFERENCES)].map((r) => r[1])))

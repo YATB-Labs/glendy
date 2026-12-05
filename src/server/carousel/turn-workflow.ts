@@ -1,17 +1,40 @@
-// TurnWorkflow (docs/design/carousel-boards.md, "Sources"): Glendy's answer to one message. Its first step is the
-// server's, not the model's: it has each of the board's sources processed (PostWorkflow downloads, transcribes and
+// TurnWorkflow (docs/design/carousel-boards.md, "Glendy on a board"): Glendy's answer to one message. Its first step is
+// the server's, not the model's: it has each of the board's sources processed (PostWorkflow downloads, transcribes and
 // draws the storyboard, once for every board) and shows each as a call in the chat until it is ready or failed. A
-// failed or unsupported source fails the turn. Then the turn hands its carousel to the CAROUSEL Workflow, which drafts
-// it and ends the turn.
+// failed or unsupported source fails the turn. Then Glendy answers, one model turn per step, and each create_carousel
+// call saves a task. The turn starts its tasks' drafts, at most MAX_RUNNING_TASKS at a time, and ends once they all
+// have ended.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+import { CREATE_CAROUSEL } from '#/lib/carousel'
 import { postProgress, processPost, type PostProgress } from '#/server/posts/process'
-import { RETRY } from '#/server/workflows'
-import type { TurnParams } from './chat'
-import { beginSources, endSources, failTurn, startDraft, turnForRun, type SourceOutcome } from './turns'
+import { brandStyles } from '#/server/styles/styles'
+import { outcome, RETRY } from '#/server/workflows'
+import { AiFailure, askDraftModel } from './ai'
+import { boardRequest, CreateCarousel, MAX_BOARD_TURNS } from './board-agent'
+import { appendTurnMessage, forModel, nextSeq, setTurnLive, toolCalls, turnMessages, type StoredMessage, type StoredModelMessage, type TurnParams } from './chat'
+import { stylesText } from './draft-agent'
+import {
+  addCreateTasks,
+  beginSources,
+  claimTasks,
+  endSources,
+  endTurn,
+  failTurn,
+  startAnswer,
+  startTasks,
+  turnForRun,
+  turnRunningRow,
+  type NewCreateTask,
+  type SourceOutcome,
+} from './turns'
 
 const POLL_INTERVAL = '10 seconds'
 /** Long enough for a 30-minute video's 30 transcription chunks and 113 storyboard sheets. */
 const POLLS = 360
+
+const TASK_POLL_INTERVAL = '5 seconds'
+/** About three hours of drafts, six at a time. */
+const TASK_POLLS = 2000
 
 const settled = (p: PostProgress | null) => p?.status === 'ready' || p?.status === 'failed'
 
@@ -23,39 +46,107 @@ function outcomeOf(sourceId: string, p: PostProgress | null): SourceOutcome {
   return { sourceId, error: null }
 }
 
+type Run = TurnParams & { boardId: string; brandId: string; userId: string }
+
+/**
+ * One model turn of Glendy's answer: asks the model unless this turn's answer is already saved, saves a task per
+ * create_carousel call, and appends the calls' results. Safe to rerun: the answer is reused and the tasks' ids are
+ * derived from the calls. `done` once Glendy answers without a call.
+ */
+async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
+  const running = turnRunningRow(run.turnId, run.attempt)
+  const history = forModel(await turnMessages(run.turnId))
+  if (history.length === 0) return { done: true }
+  let answer: StoredMessage = history.at(-1)!
+  if (answer.role !== 'assistant') {
+    // The turn is the board chat's only writer while it runs.
+    const seq = await nextSeq(run.boardId)
+    await setTurnLive(run.turnId, running, { seq, thinking: true, parts: [], status: {} })
+    const reply = await askDraftModel(boardRequest(run.turnId, stylesText(await brandStyles(run.brandId)), history))
+    console.log('Board turn', { turnId: run.turnId, attempt: run.attempt, turn: n, finish: reply.finishReason, usage: reply.usage })
+    if (reply.finishReason === 'content_filter' || reply.finishReason === 'length') throw new AiFailure('script_failed', `the model stopped: ${reply.finishReason}`)
+    answer = { seq, role: 'assistant', content: reply.messages }
+    if (!(await appendTurnMessage(run, running, answer))) return { done: true }
+  }
+  const calls = toolCalls(answer)
+  if (calls.length === 0) return { done: true }
+  const tasks: NewCreateTask[] = []
+  const results: StoredModelMessage[] = calls.map((call) => {
+    const input = call.name === CREATE_CAROUSEL ? CreateCarousel.safeParse(call.input) : null
+    const failed = (text: string): StoredModelMessage => ({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
+    if (!input) return failed(`There is no tool ${call.name}.`)
+    if (!input.success || !input.data.brief) return failed('The input needs a brief, a style title or null, and an aspect or null.')
+    tasks.push({ key: call.id, ...input.data })
+    return { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: 'Started. The carousel shows on the board once its designer starts.' }] }
+  })
+  await addCreateTasks(run, tasks)
+  const appended = await appendTurnMessage(run, running, { seq: answer.seq + 1, role: 'user', content: results })
+  return { done: !appended || n >= MAX_BOARD_TURNS }
+}
+
 export class TurnWorkflow extends WorkflowEntrypoint<Env, TurnParams> {
   async run(event: WorkflowEvent<TurnParams>, step: WorkflowStep) {
     const { turnId, attempt } = event.payload
     try {
-      const run = await step.do('load', RETRY, () => turnForRun(turnId, attempt))
-      if (!run) return { status: 'skipped' }
-      if (run.sources.length === 0) {
+      const loaded = await step.do('load', RETRY, () => turnForRun(turnId, attempt))
+      if (!loaded) return { status: 'skipped' }
+      if (loaded.sources.length === 0) {
         await step.do('failed:no-source', RETRY, () => failTurn(turnId, attempt, 'unknown', 'the board has no source'))
         return { status: 'failed', errorCode: 'unknown' }
       }
 
       // Processing a post starts once, whichever board asks first, so another board's wait joins it.
       await step.do('sources', RETRY, async () => {
-        await beginSources(turnId, attempt, run)
-        for (const s of run.sources) await processPost(s.postId)
+        await beginSources(turnId, attempt, loaded)
+        for (const s of loaded.sources) await processPost(s.postId)
       })
-      const progress = () => Promise.all(run.sources.map((s) => postProgress(s.postId)))
+      const progress = () => Promise.all(loaded.sources.map((s) => postProgress(s.postId)))
       let posts = await step.do('sources:0', progress)
       for (let n = 1; n <= POLLS && !posts.every(settled); n++) {
         await step.sleep(`sources:${n}:wait`, POLL_INTERVAL)
         posts = await step.do(`sources:${n}`, progress)
       }
-      const outcomes = run.sources.map((s, i) => outcomeOf(s.id, posts[i]))
-      await step.do('sources:done', RETRY, () => endSources(turnId, attempt, run.boardId, outcomes))
+      const outcomes = loaded.sources.map((s, i) => outcomeOf(s.id, posts[i]))
+      await step.do('sources:done', RETRY, () => endSources(turnId, attempt, loaded.boardId, outcomes))
       const failed = outcomes.find((o) => o.error)?.error
       if (failed) {
         await step.do('failed:source', RETRY, () => failTurn(turnId, attempt, failed.code, failed.detail))
         return { status: 'failed', errorCode: failed.code }
       }
 
-      const started = await step.do('draft', RETRY, () => startDraft(turnId, attempt))
-      if (!started) await step.do('failed:draft', RETRY, () => failTurn(turnId, attempt, 'cancelled', 'the carousel is not waiting for a draft'))
-      return { status: started ? 'drafting' : 'failed' }
+      // Glendy answers, starting the tasks as it saves them, so the first carousels draft while it writes the rest.
+      await step.do('answer', RETRY, () => startAnswer(turnId, attempt))
+      const run: Run = { turnId, attempt, boardId: loaded.boardId, brandId: loaded.brandId, userId: loaded.userId }
+      const advance = async (name: string) => {
+        const claimed = await step.do(name, RETRY, () => claimTasks(turnId, attempt))
+        // A draft that didn't start is started again by the next poll; once the turn stops waiting, it fails.
+        if (claimed.start.length)
+          await step.do(`${name}:start`, RETRY, () => startTasks(claimed.start)).catch((error: unknown) => console.error('Task start failed', { turnId, attempt, error: String(error) }))
+        return claimed.settled
+      }
+      for (let n = 1; n <= MAX_BOARD_TURNS; n++) {
+        const taken = await step.do(`answer:${n}`, RETRY, () => outcome(() => takeBoardTurn(run, n), AiFailure))
+        if (!taken.ok) {
+          console.error('Board turn failed', { turnId, attempt, turn: n, detail: taken.detail })
+          // The tasks Glendy started still run, and the turn waits for them; with none under way, it ends here.
+          if (await advance(`answer:${n}:tasks`)) {
+            await step.do('failed:answer', RETRY, () => failTurn(turnId, attempt, 'script_failed', taken.detail))
+            return { status: 'failed', errorCode: 'script_failed' }
+          }
+          // Glendy stopped answering; the board stops showing it thinking.
+          await step.do(`answer:${n}:stopped`, RETRY, () => setTurnLive(turnId, turnRunningRow(turnId, attempt), null))
+          break
+        }
+        await advance(`answer:${n}:tasks`)
+        if (taken.value.done) break
+      }
+
+      for (let n = 0; n <= TASK_POLLS; n++) {
+        if (n) await step.sleep(`tasks:${n}:wait`, TASK_POLL_INTERVAL)
+        if (await advance(`tasks:${n}`)) break
+      }
+      await step.do('done', RETRY, () => endTurn(turnId, attempt))
+      return { status: 'done' }
     } catch (error) {
       await step.do('failed:error', RETRY, () => failTurn(turnId, attempt, 'unknown', String(error).slice(0, 500)))
       return { status: 'failed', errorCode: 'unknown' }

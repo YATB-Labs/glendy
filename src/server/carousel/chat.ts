@@ -1,12 +1,14 @@
 // A board's chat with Glendy (docs/design/carousel-boards.md, "Glendy on a board"): every message, the creator's and
 // Glendy's, saved in order in TanStack AI's provider-neutral message shape. Each creator message starts a turn; the
-// turn's messages are its source processing, written by the server, and the draft it writes. While Glendy answers, the
-// turn also holds its live reply. Reads turn both into what a client shows, in order: the creator's words, Glendy's
+// turn's messages are its source processing, written by the server, and Glendy's answer, whose create_carousel calls
+// start tasks. A task keeps its own chat with its model in the same shape (./tasks.ts). While Glendy answers, the turn or
+// task also holds its live reply. Reads turn both into what a client shows, in order: the creator's words, Glendy's
 // words, and each tool call as a step with its status.
 import { env } from 'cloudflare:workers'
 import { orderedAssistantBlocks, type ModelMessage, type TextPart } from '@tanstack/ai'
 import { and, asc, eq, exists, notExists, sql } from 'drizzle-orm'
 import {
+  CREATE_CAROUSEL,
   DRAFT_TOOLS,
   PROCESS_SOURCE,
   type ChatTool,
@@ -15,11 +17,11 @@ import {
   type SourceError,
   type SourceStatus,
   type StepStatus,
+  type TaskStatus,
 } from '#/lib/carousel'
 import { clock, plural } from '#/lib/format'
-import type { Aspect } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { ACTIVE_TURN_STATUSES, carousel, chatMessage, glendyTurn, type MESSAGE_ROLES, type TURN_STATUSES } from '#/server/db/schema'
+import { ACTIVE_TURN_STATUSES, chatMessage, glendyTaskMessage, glendyTurn, type MESSAGE_ROLES, type TURN_STATUSES } from '#/server/db/schema'
 import { instanceId, startOnce } from '#/server/workflows'
 
 /** An image the model saw, kept in R2 instead of the row. A request reads it back from there. */
@@ -36,7 +38,18 @@ export type StoredMessage = { seq: number; role: (typeof MESSAGE_ROLES)[number];
 export type ChatRefs = { carouselIds: string[]; slideIds: string[]; sourceIds: string[] }
 
 /** What a call's step needs from its input: read from the whole input, or from the part of it streamed so far. */
-export type CallFacts = { index?: number; note?: string; slides?: number; ms?: number; from?: number; to?: number; summary?: string; sourceId?: string; account?: string }
+export type CallFacts = {
+  index?: number
+  note?: string
+  slides?: number
+  ms?: number
+  from?: number
+  to?: number
+  summary?: string
+  sourceId?: string
+  account?: string
+  style?: string
+}
 
 /**
  * The reply Glendy is writing or running, saved on its turn until the next message is: message `seq` while it streams
@@ -67,6 +80,14 @@ export const turnMessages = (turnId: string): Promise<(StoredMessage & { created
     .from(chatMessage)
     .where(eq(chatMessage.turnId, turnId))
     .orderBy(asc(chatMessage.seq))
+
+/** A task's messages in order, from its brief, each with when it was saved. */
+export const taskMessages = (taskId: string): Promise<(StoredMessage & { createdAt: Date })[]> =>
+  db
+    .select({ seq: glendyTaskMessage.seq, role: glendyTaskMessage.role, content: glendyTaskMessage.content, createdAt: glendyTaskMessage.createdAt })
+    .from(glendyTaskMessage)
+    .where(eq(glendyTaskMessage.taskId, taskId))
+    .orderBy(asc(glendyTaskMessage.seq))
 
 /** The seq after the board's last message. A board has one turn at a time, so its turn is the only writer. */
 export async function nextSeq(boardId: string) {
@@ -101,16 +122,14 @@ export async function setTurnLive(turnId: string, running: Parameters<typeof exi
 }
 
 /**
- * The writes that save a creator's message and the turn it starts, with the carousel that turn drafts, for one batch.
- * The message goes after the board's last one. The message's id, the client's, fails a repeated batch; the board's
- * one active turn fails a batch while another turn runs.
+ * The writes that save a creator's message and the turn it starts, for one batch. The message goes after the board's
+ * last one. The message's id, the client's, fails a repeated batch; the board's one active turn fails a batch while
+ * another turn runs.
  */
-export function newTurnWrites(m: { boardId: string; brandId: string; userId: string; messageId: string; text: string; aspect?: Aspect }) {
+export function newTurnWrites(m: { boardId: string; messageId: string; text: string }) {
   const turnId = crypto.randomUUID()
-  const carouselId = crypto.randomUUID()
   return {
     turnId,
-    carouselId,
     writes: [
       db.insert(chatMessage).values({
         id: m.messageId,
@@ -120,8 +139,7 @@ export function newTurnWrites(m: { boardId: string; brandId: string; userId: str
         content: [{ role: 'user', content: [{ type: 'text', content: m.text }] }],
         turnId,
       }),
-      db.insert(carousel).values({ id: carouselId, boardId: m.boardId, brandId: m.brandId, createdByUserId: m.userId, status: 'generating', aspect: m.aspect }),
-      db.insert(glendyTurn).values({ id: turnId, boardId: m.boardId, triggerMessageId: m.messageId, carouselId, status: 'queued' }),
+      db.insert(glendyTurn).values({ id: turnId, boardId: m.boardId, triggerMessageId: m.messageId, status: 'queued' }),
     ] as const,
   }
 }
@@ -155,7 +173,7 @@ export const toolCalls = (row: StoredMessage): ToolCall[] =>
 const texts = (content: StoredModelMessage['content']) =>
   typeof content === 'string' ? [content] : (content ?? []).flatMap((p) => (p.type === 'text' ? [p.content] : []))
 
-const isChatTool = (name: string): name is ChatTool => name === PROCESS_SOURCE || (DRAFT_TOOLS as readonly string[]).includes(name)
+const isChatTool = (name: string): name is ChatTool => name === PROCESS_SOURCE || name === CREATE_CAROUSEL || (DRAFT_TOOLS as readonly string[]).includes(name)
 
 /** The facts a call's step shows, from its input or the part of it streamed so far. */
 export const factsOf = (input: unknown): CallFacts => {
@@ -170,6 +188,7 @@ export const factsOf = (input: unknown): CallFacts => {
     summary: str(i.summary)?.trim(),
     sourceId: str(i.sourceId),
     account: str(i.account)?.trim(),
+    style: str(i.style)?.trim(),
   }
   return Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && v !== undefined && v !== '')) as CallFacts
 }
@@ -184,6 +203,8 @@ function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boole
   switch (tool) {
     case PROCESS_SOURCE:
       return forms(['Processing', 'Processed', 'process'], f.account ? `${f.account}'s video` : 'your video')
+    case CREATE_CAROUSEL:
+      return forms(['Drafting', 'Drafted', 'draft'], f.style ? `a carousel in ${f.style}` : 'a carousel')
     case 'list_styles':
       return forms(LOOK, 'your styles')
     case 'get_style':
@@ -210,6 +231,10 @@ function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boole
 /** Where a source a step processes is, for its stage while it runs and its reason once it failed. */
 type SourceState = { id: string; status: SourceStatus; errorCode: SourceError | null }
 
+/** A task a create_carousel step started, by `${turnId}/${key}`: the step shows the task's status and its carousel. */
+export type TaskState = { status: TaskStatus; carouselId: string | null }
+export const taskStateKey = (turnId: string, key: string) => `${turnId}/${key}`
+
 /**
  * The messages as a client shows them, in order, with the live reply last: the creator's words, Glendy's words, and
  * each tool call as a step (finish as its summary). A call is done or failed once its result is saved, else as the
@@ -217,29 +242,35 @@ type SourceState = { id: string; status: SourceStatus; errorCode: SourceError | 
  * steps. The live reply shows as message `live.seq`: once that message is saved, the saved one with the live statuses.
  * A step that processes a source carries the source's stage and error, from `sources`. Each turn is its own run, so a
  * turn's first outline is written, not revised. Given the turns under way, a call of a turn that ended with no result
- * shows failed: the turn stopped before it ran.
+ * shows failed: the turn stopped before it ran. A create_carousel step shows its task's status, from `tasks`.
  */
 export function messageViews(
   rows: (StoredMessage & { createdAt: Date; turnId?: string | null })[],
   live: LiveReply | null = null,
   sources: SourceState[] = [],
   activeTurns?: ReadonlySet<string>,
+  tasks: ReadonlyMap<string, TaskState> = new Map(),
 ): ConversationMessageView[] {
-  const results = new Map(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[m.toolCallId, m] as const] : []))))
+  // By turn and call: a call id can repeat across turns.
+  const results = new Map(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[taskStateKey(r.turnId ?? '', m.toolCallId), m] as const] : []))))
   const sourceOf = new Map(sources.map((s) => [s.id, s]))
   let outlined = false
   let turnId: string | null | undefined
   const step = (id: string, name: string, facts: CallFacts): ConversationPart[] => {
     if (!isChatTool(name)) return []
     if (name === 'finish') return facts.summary ? [{ type: 'text', text: facts.summary }] : []
-    const result = results.get(id)
+    const result = results.get(taskStateKey(turnId ?? '', id))
     const ended = activeTurns !== undefined && !!turnId && !activeTurns.has(turnId)
-    const status: StepStatus = result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? (ended ? 'failed' : 'queued'))
+    const task = name === CREATE_CAROUSEL && turnId ? tasks.get(taskStateKey(turnId, id)) : undefined
+    const status: StepStatus =
+      result?.error === undefined && task ? task.status : result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? (ended ? 'failed' : 'queued'))
     const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle))
     if (name === 'set_outline' && status !== 'failed') outlined = true
     const label = status === 'done' ? did : status === 'failed' ? failed : doing
     const source = name === PROCESS_SOURCE ? processing(sourceOf.get(facts.sourceId ?? ''), status, result?.metadata?.errorCode) : undefined
-    return [{ type: 'step', id, tool: name, label, status, detail: name === 'write_slide' ? (facts.note ?? null) : null, ...(source && { source }) }]
+    return [
+      { type: 'step', id, tool: name, label, status, detail: name === 'write_slide' ? (facts.note ?? null) : null, ...(source && { source }), ...(task?.carouselId && { carouselId: task.carouselId }) },
+    ]
   }
   const text = (t: string): ConversationPart[] => (t.trim() ? [{ type: 'text', text: t.trim() }] : [])
   const views: ConversationMessageView[] = []

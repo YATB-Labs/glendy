@@ -4,7 +4,7 @@ import { use, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { ASPECT_RATIO, aspectOps, defaultTextLayer, fullBleedImage, newId, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
-import type { ConversationMessageView, TurnView } from '#/lib/carousel'
+import type { ConversationMessageView, TaskView } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { Prep } from '#/server/carousel/editor'
 import type { PostSummary } from '#/server/carousel/boards'
@@ -48,8 +48,8 @@ export type CarouselEditorProps = {
   doc: CarouselDoc | null
   /** The board's chat with Glendy, which wrote the draft. */
   messages: ConversationMessageView[]
-  /** The turn that drafts the carousel. */
-  turn: TurnView | null
+  /** The task that drafted the carousel, whose steps the panel shows. */
+  task: TaskView | null
   source: EditorSource
   /** The video's post, whose cover shows while Glendy watches it. */
   post: PostSummary

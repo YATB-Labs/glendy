@@ -197,7 +197,7 @@ const picture = (id: string, key: string): StoredModelMessage => ({
 
 /** A run's history: outline, slide 0, two renders of it, five frames, a fix of slide 0 that failed, then a pending call. */
 const history: StoredMessage[] = [
-  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] },
+  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest([]) }] }] },
   answer(1, [toolCall('a', 'set_outline', outline)]),
   { seq: 2, role: 'user', content: [text('a', 'Saved.')] },
   answer(3, [toolCall('b', 'write_slide', { index: 0, note: null, layers: [layer('Background', '<div></div>')] }), toolCall('c', 'render_slide', { index: 0 })]),

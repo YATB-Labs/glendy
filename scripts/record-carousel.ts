@@ -157,6 +157,8 @@ async function main() {
       d1Rows(`update post set process_status = null where id = '${post}'`)
       await click(page, page.getByRole('combobox', { name: /^Style/ }))
       await click(page, page.getByRole('option', { name: /^None/ }))
+      // The Styles list stays open for more picks.
+      await page.keyboard.press('Escape')
       await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
       // Convert lands on the board, which shows Glendy processing the video, then the carousel it drafts.
       const card = page.getByRole('region', { name: 'Carousels' }).getByRole('link').first()

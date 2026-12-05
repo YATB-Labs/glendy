@@ -159,7 +159,7 @@ function scripted(request: string, parts: (string | Step)[]): ReplayMessages {
 }
 
 /** The made-up draft's conversation, in the shape the editor saves one. */
-export const DEMO_MESSAGES = scripted(carouselRequest('Clean serif'), [
+export const DEMO_MESSAGES = scripted(carouselRequest(['Clean serif']), [
   ['list_styles', 'Looking at your styles', 'Looked at your styles'],
   ['get_style', 'Reading your style', 'Read your style: Clean serif'],
   'I’ll use your “Clean serif” style: white canvas, serif headlines with blue italic highlights. Six slides, one per mistake.',

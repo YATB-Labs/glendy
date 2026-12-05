@@ -62,6 +62,7 @@ const pickerIcon = (icon: ReactNode) => (
 /**
  * A select in the house style: options can carry an icon and a detail line, and an optional action ends the list (such
  * as "New style…"). A select-only combobox per the WAI-ARIA APG: focus stays on the button, arrows move, Enter picks.
+ * Given a list of values, it picks several: the list stays open, and `onChange` gets the option toggled.
  */
 export function Picker({
   label,
@@ -73,7 +74,7 @@ export function Picker({
   disabled,
 }: {
   label: string
-  value: string
+  value: string | readonly string[]
   options: PickerOption[]
   onChange: (value: string) => void
   placeholder?: string
@@ -87,12 +88,14 @@ export function Picker({
   const [active, setActive] = useState(0)
   // The action is the row after the options.
   const rows = options.length + (action ? 1 : 0)
-  const enabled = (i: number) => i === options.length || !options[i]?.disabled
+  const enabled = (i: number) => i >= 0 && i < rows && (i === options.length || !options[i].disabled)
   const step = (from: number, dir: 1 | -1) => {
     for (let i = from + dir; i >= 0 && i < rows; i += dir) if (enabled(i)) return i
     return from
   }
-  const selected = options.find((o) => o.value === value)
+  const multiple = typeof value !== 'string'
+  const picked = (v: string) => (multiple ? value.includes(v) : v === value)
+  const selected = options.filter((o) => picked(o.value))
 
   useEffect(() => {
     if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
@@ -102,21 +105,22 @@ export function Picker({
     const box = button.current?.getBoundingClientRect()
     // Open upward when the list would run off the bottom and there's more room above.
     if (box) setUp(window.innerHeight - box.bottom < 320 && box.top > window.innerHeight - box.bottom)
-    const current = options.findIndex((o) => o.value === value)
+    const current = options.findIndex((o) => picked(o.value))
     setActive(current >= 0 ? current : step(-1, 1))
     setOpen(true)
   }
 
   function choose(i: number) {
     if (!enabled(i)) return
-    setOpen(false)
+    if (!multiple || i === options.length) setOpen(false)
     if (i === options.length) action?.onSelect()
     else onChange(options[i].value)
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (!open) {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      // Space too: its keyup click is held back below.
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== ' ') return
       e.preventDefault()
       return show()
     }
@@ -158,8 +162,10 @@ export function Picker({
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
         className={`${CONTROL} flex h-12 cursor-pointer items-center gap-3 rounded-full pr-3 pl-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60`}
       >
-        {selected?.icon && pickerIcon(selected.icon)}
-        <span className={`min-w-0 flex-1 truncate ${selected ? 'font-medium text-zinc-900' : 'pl-1 text-zinc-400'}`}>{selected?.label ?? placeholder}</span>
+        {selected[0]?.icon && pickerIcon(selected[0].icon)}
+        <span className={`min-w-0 flex-1 truncate ${selected.length ? 'font-medium text-zinc-900' : 'pl-1 text-zinc-400'}`}>
+          {selected.length ? selected.map((o) => o.label).join(', ') : placeholder}
+        </span>
         <svg aria-hidden viewBox="0 0 16 16" className={`size-4 flex-none fill-none stroke-zinc-500 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] motion-safe:transition-transform ${open ? 'rotate-180' : ''}`}>
           <path d="m4 6 4 4 4-4" />
         </svg>
@@ -171,6 +177,7 @@ export function Picker({
             id={`${id}-list`}
             role="listbox"
             aria-labelledby={`${id}-label`}
+            aria-multiselectable={multiple || undefined}
             className={`absolute inset-x-0 z-40 max-h-80 overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:scale-95 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top'} ${CARD}`}
           >
             {options.map((o, i) => (
@@ -178,7 +185,7 @@ export function Picker({
                 key={o.value}
                 id={`${id}-${i}`}
                 role="option"
-                aria-selected={o.value === value}
+                aria-selected={picked(o.value)}
                 aria-disabled={o.disabled || undefined}
                 onClick={() => choose(i)}
                 onMouseMove={() => enabled(i) && setActive(i)}
@@ -191,7 +198,7 @@ export function Picker({
                   <span className="block truncate font-medium text-zinc-900">{o.label}</span>
                   {o.detail && <span className="block truncate text-xs text-zinc-500">{o.detail}</span>}
                 </span>
-                {o.value === value && (
+                {picked(o.value) && (
                   <svg aria-hidden viewBox="0 0 16 16" className="size-4 flex-none fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
                     <path d="m3.5 8.5 3 3 6-7" />
                   </svg>

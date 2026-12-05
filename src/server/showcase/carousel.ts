@@ -5,10 +5,10 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
 import { CarouselDoc, layerPhotos } from '#/lib/carousel-doc'
-import { forModel, messageViews, toolCalls, turnMessages } from '#/server/carousel/chat'
+import { forModel, messageViews, taskMessages, toolCalls } from '#/server/carousel/chat'
 import { assemble, slideRowsOf } from '#/server/carousel/slides'
 import { db } from '#/server/db/client'
-import { PLATFORMS, boardSource, carousel, glendyTurn, post, socialAccount } from '#/server/db/schema'
+import { PLATFORMS, boardSource, carousel, glendyTask, post, socialAccount } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
 
 export type ShowcaseCarousel = {
@@ -52,9 +52,9 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   // shortcut: a slide photo needs its own public route; add one if the showcase should ever have photos.
   if (doc.data.slides.some((s) => layerPhotos(s.layers).length)) return { ok: false, error: 'has_photos' }
 
-  const turn = await db.select({ id: glendyTurn.id }).from(glendyTurn).where(eq(glendyTurn.carouselId, id)).orderBy(desc(glendyTurn.createdAt)).get()
-  // The creator's message and the draft, without the source's processing.
-  const rows = turn ? forModel(await turnMessages(turn.id)) : []
+  const task = await db.select({ id: glendyTask.id }).from(glendyTask).where(eq(glendyTask.carouselId, id)).orderBy(desc(glendyTask.createdAt)).get()
+  // Glendy's brief and the draft.
+  const rows = task ? forModel(await taskMessages(task.id)) : []
   // Without the calls' results, and with every call under way, the same messages read as the steps being taken.
   const calls = rows.flatMap(toolCalls)
   const pending = rows.map((r) => ({ ...r, content: r.content.filter((m) => m.role !== 'tool') }))

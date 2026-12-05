@@ -1,7 +1,7 @@
-// The Convert button for one video, with the Carousel Style its draft follows picked right above it. The pick only
-// words the creator's message to Glendy, which finds the style by its name. Every Convert makes a new board; a video
-// converted before is not processed again. "New style…" opens the full style editor in a dialog, and the new style is
-// picked once it's used.
+// The Convert button for one video, with the Carousel Styles its drafts follow picked right above it: one carousel per
+// style, drafted at once, or one with no style. The pick only words the creator's message to Glendy, who starts a
+// carousel per style named, each finding its style by name. Every Convert makes a new board; a video converted before is
+// not processed again. "New style…" opens the full style editor in a dialog, and the new style is picked once it's used.
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
@@ -42,17 +42,23 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
   const start = useServerFn(startBoard)
   const [styles, setStyles] = useState<StyleListItem[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
-  // A style id, NONE for no style, or '' until the creator picks one. Their first usable style is picked for them.
-  const [chosen, setChosen] = useState('')
+  // Style ids, or NONE alone for no style; empty until the creator picks. Their first usable style is picked for them.
+  const [chosen, setChosen] = useState<string[]>([])
   // The style the New style dialog is editing, while it's open.
   const [newStyle, setNewStyle] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  /** The picks still usable in the brand's styles as just read: one deleted or emptied elsewhere drops out. */
+  const prune = (list: StyleListItem[]) => setChosen((c) => c.filter((v) => v === NONE || list.some((s) => s.id === v && !s.isEmpty)))
+
   const load = () =>
     readStyles(brandId).then((list) => {
       setLoadFailed(!list)
-      if (list) setStyles(list)
+      if (list) {
+        setStyles(list)
+        prune(list)
+      }
       return list
     })
 
@@ -63,7 +69,8 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
       setLoadFailed(!list)
       if (!list) return
       setStyles(list)
-      setChosen((c) => c || usable(list))
+      prune(list)
+      setChosen((c) => (c.length ? c : [usable(list)].filter(Boolean)))
     })
     return () => {
       live = false
@@ -78,13 +85,17 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
     if (!use || !made) return
     if (made.isEmpty) return setError(`“${made.title}” is empty. Add a slide or instructions to use it.`)
     setError(null)
-    setChosen(made.id)
+    setChosen((c) => [...c.filter((v) => v !== NONE && v !== made.id), made.id])
   }
+
+  /** None stands alone; a style joins the others, or leaves them when picked again. */
+  const toggle = (value: string) =>
+    setChosen((c) => (value === NONE ? [NONE] : c.includes(value) ? c.filter((v) => v !== value) : [...c.filter((v) => v !== NONE), value]))
 
   async function convert() {
     setPending(true)
     setError(null)
-    const message = carouselRequest(styles.find((s) => s.id === chosen)?.title ?? null)
+    const message = carouselRequest(picked.map((s) => s.title))
     // One id per click, so a submit the network repeats makes one board.
     const result = await start({ data: { boardId: crypto.randomUUID(), brandId, postId, message } }).catch(() => null)
     if (!result?.ok) {
@@ -95,14 +106,16 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
     await navigate({ to: '/carousels/$boardId', params: { boardId: result.board.id } })
   }
 
-  const picked = styles.find((s) => s.id === chosen)
+  const picked = styles.filter((s) => chosen.includes(s.id) && !s.isEmpty)
+  // None, or at least one style: what Convert asks for.
+  const ready = chosen.includes(NONE) || picked.length > 0
   return (
     <div className="space-y-3">
       <Picker
-        label="Style"
+        label="Styles"
         value={chosen}
-        onChange={setChosen}
-        placeholder="Pick a style"
+        onChange={toggle}
+        placeholder="Pick styles"
         disabled={pending}
         options={[
           { value: NONE, label: 'None', detail: `${name} picks a look that fits the video`, icon: <Tile /> },
@@ -117,14 +130,18 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
         action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
       />
       {loadFailed && <p className="text-xs text-zinc-600">{name} couldn't load your styles. Pick None, or try again in a moment.</p>}
-      {chosen && (
+      {ready && (
         <p className="hidden text-xs text-zinc-500 lg:block">
-          {picked ? `${name} writes the draft in your “${picked.title}” style.` : `No style. ${name} picks a look that fits the video.`}
+          {picked.length > 1
+            ? `${name} drafts ${picked.length} carousels at once, one in each style.`
+            : picked.length
+              ? `${name} writes the draft in your “${picked[0].title}” style.`
+              : `No style. ${name} picks a look that fits the video.`}
         </p>
       )}
       <FormError message={error} />
-      <Button type="button" onClick={() => void convert()} disabled={pending || !chosen}>
-        {pending ? 'Starting…' : 'Convert to carousel'}
+      <Button type="button" onClick={() => void convert()} disabled={pending || !ready}>
+        {pending ? 'Starting…' : picked.length > 1 ? `Convert to ${picked.length} carousels` : 'Convert to carousel'}
       </Button>
       {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
     </div>

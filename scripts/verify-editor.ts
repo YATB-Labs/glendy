@@ -9,13 +9,10 @@ import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
 import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
 
 /** Glendy's replies in its panel, in order: each note as its text, each step as its tone and text, a fix's note after a colon. */
-const transcript = async (panel: Locator) =>
+export const transcript = async (panel: Locator) =>
   (await panel.getByRole('list', { name: 'Your conversation with Glendy' }).locator(':scope > li > p, :scope > li [data-step]').evaluateAll((els) =>
     els.map((el) => `${el.getAttribute('data-step') ?? 'text'} ${(el as HTMLElement).innerText.replace(/\n/g, ': ')}`),
   ))
-
-/** The lines of the board's newest turn, from its processing step on. */
-const lastTurn = (lines: string[]) => lines.slice(lines.map((l) => l.startsWith('done Processed')).lastIndexOf(true))
 
 export async function verifyEditor({ page, base, boardId }: { page: Page; base: string; boardId: string }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
@@ -47,16 +44,14 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     'Background+Headline+Person(person) | Background+Headline+Badge | Background+Headline+Person(person)',
   )
   const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
-  // The messages of the turn that drafted the carousel, in the board's chat; the server's processing step apart.
-  const turnRows = d1Rows(
-    `select m.seq, m.role, m.content from chat_message m join glendy_turn t on t.id = m.turn_id where t.carousel_id = '${carouselId}' order by m.seq`,
+  // The messages of the task that drafted the carousel, its own chat apart from the board's.
+  const messages = d1Rows(
+    `select m.seq, m.role, m.content from glendy_task_message m join glendy_task k on k.id = m.task_id where k.carousel_id = '${carouselId}' order by m.seq`,
   )
-  const isServer = (m: Record<string, unknown>) => String(m.content).includes('"server":true')
-  const messages = turnRows.filter((m) => !isServer(m))
   expectEqual(
-    "the run is saved as its turn's messages in the board's chat: the request, the processing step the server wrote, then nine turns of answers and tool results",
-    `${turnRows.filter(isServer).map((m) => String(m.role)[0]).join('')} ${messages.map((m) => String(m.role)[0]).join('')}`,
-    `au ${Array.from({ length: 19 }, (_, i) => (i % 2 ? 'a' : 'u')).join('')}`,
+    "the run is saved as its task's messages: Glendy's brief naming the style, then nine turns of answers and tool results",
+    `${String(messages[0]?.content).includes('Use my style \\"Verify voice\\".')} ${messages.map((m) => String(m.role)[0]).join('')}`,
+    `true ${Array.from({ length: 19 }, (_, i) => (i % 2 ? 'a' : 'u')).join('')}`,
   )
   expectEqual(
     'Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key',
@@ -76,7 +71,7 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     `${renders.length} ${render?.size} ${sheet?.size} ${String(messages[10]?.content).includes(String(render?.key))} ${String(messages[16]?.content).includes(String(sheet?.key))}`,
     '2 1080x1350 996x459 true true',
   )
-  const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : [])).slice(-9)
+  const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' && r.agent === 'draft' ? [r] : [])).slice(-9)
   expectEqual(
     "each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
     turns.map((t) => `${t.turn}:${t.strict}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
@@ -91,9 +86,9 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place with the creator's message, the slides with a person placeholder, and no app nav",
+    "Glendy's panel takes the nav's place with its brief for this carousel, the slides with a person placeholder, and no app nav",
     [
-      await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
+      await glendy.getByText('Use my style "Verify voice".').count(),
       await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
       await glendy.getByText('Slides 1 and 3 have a person placeholder for your photo.').count(),
       await page.getByRole('navigation', { name: 'App' }).isVisible(),
@@ -101,10 +96,9 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     '1 1 1 false',
   )
   expectEqual(
-    "and the board's chat, in order: the video processed, then Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary",
-    (await transcript(glendy)).join(' | ').replace(/^done Processed @[\w.]+'s video \| /, 'done Processed the video | '),
+    "and this carousel's work alone, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary",
+    (await transcript(glendy)).join(' | '),
     [
-      'done Processed the video',
       'text Looking for your style, Verify voice.',
       'done Looked at your styles',
       'done Read your style: Verify voice',
@@ -266,19 +260,22 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     'Rewritten in the panel 1',
   )
 
-  // A second carousel whose draft failed, and the board's turn that drafted it: the state a CAROUSEL run leaves when the
-  // model call fails. The UI has no way to send a second message yet, so it goes straight into D1, newer than the first.
+  // A second carousel whose task failed, from a second turn on the board: the state a CAROUSEL run leaves when the model
+  // call fails. The UI has no way to send a second message yet, so it goes straight into D1, newer than the first.
   const versionId = crypto.randomUUID()
   const versionTurn = crypto.randomUUID()
+  const ask = '[{"role":"user","content":[{"type":"text","content":"Turn this video into an Instagram carousel."}]}]'
   d1Rows(
     `insert into carousel (id, board_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, created_at, updated_at) select '${versionId}', board_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
   )
   d1Rows(
-    `insert into chat_message (id, board_id, seq, role, content, turn_id) select '${versionTurn}-ask', '${boardId}', max(seq) + 1, 'user', '[{"role":"user","content":[{"type":"text","content":"Turn this video into an Instagram carousel."}]}]', '${versionTurn}' from chat_message where board_id = '${boardId}'`,
+    `insert into chat_message (id, board_id, seq, role, content, turn_id) select '${versionTurn}-ask', '${boardId}', max(seq) + 1, 'user', '${ask}', '${versionTurn}' from chat_message where board_id = '${boardId}'`,
   )
+  d1Rows(`insert into glendy_turn (id, board_id, trigger_message_id, status) values ('${versionTurn}', '${boardId}', '${versionTurn}-ask', 'done')`)
   d1Rows(
-    `insert into glendy_turn (id, board_id, trigger_message_id, carousel_id, status, error_code) values ('${versionTurn}', '${boardId}', '${versionTurn}-ask', '${versionId}', 'failed', 'script_failed')`,
+    `insert into glendy_task (id, turn_id, board_id, kind, key, carousel_id, input, status, error_code) values ('${versionTurn}-task', '${versionTurn}', '${boardId}', 'create', 'call_1', '${versionId}', '{"brief":"Turn this video into an Instagram carousel.","style":null,"aspect":null}', 'failed', 'script_failed')`,
   )
+  d1Rows(`insert into glendy_task_message (id, task_id, seq, role, content) values ('${versionTurn}-brief', '${versionTurn}-task', 0, 'user', '${ask}')`)
   await page.goto(`${base}/carousels/${boardId}/${versionId}`)
   await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
   expectEqual(
@@ -323,15 +320,14 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     "Glendy's newest step to be slide 2, under way",
     async () => {
       const lines = await transcript(panel)
-      return lines.at(-1) === 'active Writing slide 2…' ? lastTurn(lines) : null
+      return lines.at(-1) === 'active Writing slide 2…' ? lines : null
     },
     5_000,
   )
   expectEqual(
-    "and Glendy's panel is a live chat of that work, after the board's first turn: the video processed again, its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way",
-    midBuild.join(' | ').replace(/^done Processed @[\w.]+'s video/, 'done Processed the video'),
+    "and Glendy's panel is a live chat of that work, the task's failed run gone: its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way",
+    midBuild.join(' | '),
     [
-      'done Processed the video',
       'text Big Anton type on dark slides, one idea per slide.',
       'done Wrote the outline: 3 slides',
       'done Wrote slide 1',
@@ -356,7 +352,7 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   expectEqual(
     "once that turn is saved, Glendy's panel shows slide 1's fix done in this turn, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits",
     [
-      lastTurn(await transcript(panel)).filter((l) => l.startsWith('done Fixed slide 1')).length,
+      (await transcript(panel)).filter((l) => l.startsWith('done Fixed slide 1')).length,
       await slot(1).locator('[data-layer-box]').count(),
       await slot(1).locator('[data-old-version]').count(),
       await slot(2).locator('[data-layer-box]').count(),
@@ -371,9 +367,12 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })
   await canvas.waitFor({ timeout: 90_000 })
   expectEqual(
-    'Try again writes the draft again under a new attempt, and the editor opens on it',
-    JSON.stringify(d1Rows(`select status, attempt, revision from carousel where id = '${versionId}'`)[0]),
-    JSON.stringify({ status: 'draft', attempt: 2, revision: 1 }),
+    'Try again runs the failed task again under a new attempt, which writes the draft, and the editor opens on it',
+    JSON.stringify([
+      d1Rows(`select status, attempt, revision from carousel where id = '${versionId}'`)[0],
+      d1Rows(`select status, attempt, error_code as error from glendy_task where id = '${versionTurn}-task'`)[0],
+    ]),
+    JSON.stringify([{ status: 'draft', attempt: 2, revision: 1 }, { status: 'done', attempt: 2, error: null }]),
   )
 
   const size = page.viewportSize()

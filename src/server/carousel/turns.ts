@@ -1,15 +1,16 @@
 // Glendy's turns (docs/design/carousel-boards.md, "One chat, one turn per message"): each creator message starts a turn
 // that the TURN Workflow runs. It has the board's sources processed first, a step the server writes in the chat, then
-// drafts the turn's carousel with the CAROUSEL Workflow, whose end ends the turn. A board runs one turn at a time.
-import { and, asc, desc, eq, exists, inArray, ne, notExists, sql } from 'drizzle-orm'
+// Glendy answers, and each create_carousel call starts a task that drafts a carousel (./tasks.ts). The turn runs at
+// most MAX_RUNNING_TASKS tasks at once and ends once they all have. A board runs one turn at a time.
+import { and, asc, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CarouselError, type SourceError, type TurnError, type TurnView } from '#/lib/carousel'
-import { Aspect } from '#/lib/carousel-doc'
+import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CreateTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
 import { db } from '#/server/db/client'
-import { ACTIVE_TURN_STATUSES, boardSource, carousel, chatMessage, glendyTurn, post, socialAccount } from '#/server/db/schema'
+import { ACTIVE_TASK_STATUSES, ACTIVE_TURN_STATUSES, board, boardSource, carousel, chatMessage, glendyTask, glendyTaskMessage, glendyTurn, post, socialAccount } from '#/server/db/schema'
+import { taskBrief } from './board-agent'
 import { getBoard, ownedBoard } from './boards'
-import { startCarouselWorkflow } from './carousels'
-import { isActiveTurn, messageViews, newTurnWrites, nextSeqSql, serverMessage, setTurnLive, startTurnWorkflow, type StoredModelMessage } from './chat'
+import { isActiveTurn, messageViews, newTurnWrites, nextSeqSql, serverMessage, setTurnLive, startTurnWorkflow, taskStateKey, type StoredModelMessage } from './chat'
+import { derivedId, MAX_RUNNING_TASKS, startTaskWorkflow, TASK_VIEW, type TaskParams } from './tasks'
 
 type Actor = { userId: string }
 
@@ -17,7 +18,6 @@ const TURN_VIEW = {
   id: glendyTurn.id,
   status: glendyTurn.status,
   attempt: glendyTurn.attempt,
-  carouselId: glendyTurn.carouselId,
   errorCode: glendyTurn.errorCode,
   createdAt: glendyTurn.createdAt,
   finishedAt: glendyTurn.finishedAt,
@@ -36,16 +36,17 @@ export const getBoardChatInput = z.object({ boardId: z.string().min(1) })
 
 /**
  * The board's chat as a client shows it: every message in order, text and each tool call as a step, ending with the
- * live reply of the turn under way; and the board's turns, newest first, with where each is and the carousel it drafts.
+ * live reply of the turn under way; the board's turns, newest first, with where each is; and the tasks they started,
+ * oldest first, each with the carousel it works on. A create_carousel step shows its task's status and carousel.
  */
 export async function getBoardChat(
   actor: Actor,
   input: z.infer<typeof getBoardChatInput>,
-): Promise<{ ok: true; messages: ReturnType<typeof messageViews>; turns: TurnView[] } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; messages: ReturnType<typeof messageViews>; turns: TurnView[]; tasks: TaskView[] } | { ok: false; error: 'not_found' }> {
   const found = await getBoard(actor, input)
   if (!found.ok) return found
   const { id: boardId, sources } = found.board
-  const [rows, turns] = await Promise.all([
+  const [rows, turns, tasks] = await Promise.all([
     db
       .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content, createdAt: chatMessage.createdAt, turnId: chatMessage.turnId })
       .from(chatMessage)
@@ -56,10 +57,21 @@ export async function getBoardChat(
       .from(glendyTurn)
       .where(eq(glendyTurn.boardId, boardId))
       .orderBy(desc(glendyTurn.createdAt), desc(glendyTurn.id)),
+    db
+      .select({ ...TASK_VIEW, key: glendyTask.key })
+      .from(glendyTask)
+      .where(eq(glendyTask.boardId, boardId))
+      .orderBy(asc(glendyTask.createdAt), taskOrder),
   ])
   const active = turns.filter((t) => isActiveTurn(t.status))
   const live = active.find((t) => t.live)?.live ?? null
-  return { ok: true, messages: messageViews(rows, live, sources, new Set(active.map((t) => t.id))), turns: turns.map(({ live: _live, ...turn }) => turn) }
+  const states = new Map(tasks.map((t) => [taskStateKey(t.turnId, t.key), t]))
+  return {
+    ok: true,
+    messages: messageViews(rows, live, sources, new Set(active.map((t) => t.id)), states),
+    turns: turns.map(({ live: _live, ...turn }) => turn),
+    tasks: tasks.map(({ key: _key, ...task }) => task),
+  }
 }
 
 export const sendMessageInput = z.object({
@@ -71,29 +83,20 @@ export const sendMessageInput = z.object({
    * finds a style it names with its tools. Absent is the default request.
    */
   text: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
-  /** The shape of the carousel the turn drafts. */
-  aspect: Aspect.optional(),
 })
 
 type TurnResult = { ok: true; turn: TurnView } | { ok: false; error: 'not_found' | 'busy' }
 
 /**
- * Saves the creator's message to the board's chat and starts Glendy's turn on it, which drafts a new carousel; poll
- * getBoardChat for the turn, or getCarousel for its carousel. `busy` while another turn on the board is under way.
+ * Saves the creator's message to the board's chat and starts Glendy's turn on it; poll getBoardChat for the turn, the
+ * tasks it starts and their carousels. `busy` while another turn on the board is under way.
  * Idempotent by `messageId`: a repeated send returns the turn the first one started, and starts it again if a crash
  * stopped it before it started.
  */
 export async function sendMessage(actor: Actor, input: z.infer<typeof sendMessageInput>): Promise<TurnResult> {
   const owned = await ownedBoard(actor, input.boardId)
   if (!owned) return { ok: false, error: 'not_found' }
-  const { writes } = newTurnWrites({
-    boardId: owned.id,
-    brandId: owned.brandId,
-    userId: actor.userId,
-    messageId: input.messageId,
-    text: input.text ?? carouselRequest(null),
-    aspect: input.aspect,
-  })
+  const { writes } = newTurnWrites({ boardId: owned.id, messageId: input.messageId, text: input.text ?? carouselRequest([]) })
   try {
     await db.batch(writes)
   } catch (error) {
@@ -115,8 +118,8 @@ export const retryTurnInput = z.object({ boardId: z.string().min(1), turnId: z.s
 
 /**
  * Runs a failed turn again under a new attempt: its messages after the creator's go, its sources are processed again
- * if they failed, and its carousel is drafted again. `busy` while another turn on the board is under way. A turn
- * already under way or done is returned as it is. A turn whose carousel was deleted can't run again.
+ * if they failed, and Glendy answers again. `busy` while another turn on the board is under way. A turn already under
+ * way or done is returned as it is. A turn fails only before it starts a task, so running it again never doubles one.
  */
 export async function retryTurn(actor: Actor, input: z.infer<typeof retryTurnInput>): Promise<TurnResult> {
   const owned = await ownedBoard(actor, input.boardId)
@@ -126,20 +129,14 @@ export async function retryTurn(actor: Actor, input: z.infer<typeof retryTurnInp
     .from(glendyTurn)
     .where(and(eq(glendyTurn.id, input.turnId), eq(glendyTurn.boardId, owned.id)))
     .get()
-  if (!turn?.carouselId) return { ok: false, error: 'not_found' }
+  if (!turn) return { ok: false, error: 'not_found' }
   if (turn.status === 'failed') {
-    // Each write matches only while this attempt of the turn is still failed with its carousel, so of two concurrent
-    // retries one does the work, and a turn whose draft was saved keeps its messages.
+    // Each write matches only while this attempt of the turn is still failed with no task, so of two concurrent
+    // retries one does the work.
     const failed = db
       .select({ id: glendyTurn.id })
       .from(glendyTurn)
-      .innerJoin(carousel, eq(carousel.id, glendyTurn.carouselId))
-      .where(and(eq(glendyTurn.id, turn.id), eq(glendyTurn.attempt, turn.attempt), eq(glendyTurn.status, 'failed'), eq(carousel.status, 'failed')))
-    // The carousel follows the turn: it goes back to generating only once this retry moved the turn to its next attempt.
-    const retried = db
-      .select({ id: glendyTurn.id })
-      .from(glendyTurn)
-      .where(and(eq(glendyTurn.id, turn.id), eq(glendyTurn.attempt, turn.attempt + 1), eq(glendyTurn.status, 'queued')))
+      .where(and(eq(glendyTurn.id, turn.id), eq(glendyTurn.attempt, turn.attempt), eq(glendyTurn.status, 'failed'), notExists(tasksOf(turn.id))))
     try {
       await db.batch([
         db.delete(chatMessage).where(and(eq(chatMessage.turnId, turn.id), ne(chatMessage.id, turn.triggerMessageId), exists(failed))),
@@ -147,10 +144,6 @@ export async function retryTurn(actor: Actor, input: z.infer<typeof retryTurnInp
           .update(glendyTurn)
           .set({ status: 'queued', attempt: sql`${glendyTurn.attempt} + 1`, errorCode: null, errorDetail: null, live: null, finishedAt: null })
           .where(and(eq(glendyTurn.id, turn.id), exists(failed))),
-        db
-          .update(carousel)
-          .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null, progress: null })
-          .where(and(eq(carousel.id, turn.carouselId), eq(carousel.status, 'failed'), exists(retried))),
       ])
     } catch (error) {
       if (await activeTurn(owned.id)) return { ok: false, error: 'busy' }
@@ -164,20 +157,30 @@ export async function retryTurn(actor: Actor, input: z.infer<typeof retryTurnInp
   return { ok: true, turn: now }
 }
 
-// Row reads and writes for the TURN and CAROUSEL Workflows.
+// Row reads and writes for the TURN Workflow.
 
 /** Matches the turn while its attempt `attempt` is under way, and nothing once that attempt is stale or finished. */
 const turnRunning = (turnId: string, attempt: number) => and(eq(glendyTurn.id, turnId), eq(glendyTurn.attempt, attempt), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES))
-const turnRunningRow = (turnId: string, attempt: number) => db.select({ id: glendyTurn.id }).from(glendyTurn).where(turnRunning(turnId, attempt))
+export const turnRunningRow = (turnId: string, attempt: number) => db.select({ id: glendyTurn.id }).from(glendyTurn).where(turnRunning(turnId, attempt))
+/** A turn's tasks in the order Glendy called for them: saved in one batch, they share a created_at, and rowid keeps the order. */
+const taskOrder = sql`${glendyTask}.rowid`
+const tasksOf = (turnId: string) => db.select({ id: glendyTask.id }).from(glendyTask).where(eq(glendyTask.turnId, turnId))
 
 /** A source the turn has processed: its post, and the account's handle for the chat's step. */
 export type TurnSource = { id: string; postId: string; account: string | null }
 
-/** The turn as the TURN Workflow needs it, with the board's sources oldest first, or null when this attempt is stale or finished. */
+/**
+ * The turn as the TURN Workflow needs it, with its board's brand and maker, who own the carousels its tasks make, and
+ * the board's sources oldest first; null when this attempt is stale or finished.
+ */
 export async function turnForRun(turnId: string, attempt: number) {
-  const turn = await db.select({ boardId: glendyTurn.boardId, carouselId: glendyTurn.carouselId }).from(glendyTurn).where(turnRunning(turnId, attempt)).get()
-  // A turn whose carousel was deleted has nothing to draft.
-  if (!turn?.carouselId) return null
+  const turn = await db
+    .select({ boardId: glendyTurn.boardId, brandId: board.brandId, userId: board.createdByUserId })
+    .from(glendyTurn)
+    .innerJoin(board, eq(board.id, glendyTurn.boardId))
+    .where(turnRunning(turnId, attempt))
+    .get()
+  if (!turn) return null
   const rows = await db
     .select({ id: boardSource.id, postId: boardSource.postId, handle: socialAccount.handle })
     .from(boardSource)
@@ -233,48 +236,143 @@ export async function endSources(turnId: string, attempt: number, boardId: strin
   await setTurnLive(turnId, turnRunningRow(turnId, attempt), null)
 }
 
-/** Ends this attempt of the turn as failed, with its carousel's draft, when that is still waiting. Never touches a newer attempt. */
-export async function failTurn(turnId: string, attempt: number, errorCode: TurnError, errorDetail: string | null) {
-  const running = turnRunningRow(turnId, attempt)
-  const carouselOf = db.select({ id: glendyTurn.carouselId }).from(glendyTurn).where(eq(glendyTurn.id, turnId))
-  await db.batch([
+/** A task of the turn whose draft hasn't begun: no live reply, and nothing after its brief. */
+const unbegun = () =>
+  and(
+    isNull(glendyTask.live),
+    notExists(db.select({ id: glendyTaskMessage.id }).from(glendyTaskMessage).where(and(eq(glendyTaskMessage.taskId, glendyTask.id), gt(glendyTaskMessage.seq, 0)))),
+  )
+
+/**
+ * Fails the turn's tasks that never got to draft, and their carousels, as this attempt of the turn ends: the queued
+ * ones, and the ones it claimed whose drafts never began. Each stays retryable on its own.
+ */
+function failUnstarted(turnId: string, attempt: number, errorCode: TurnError, errorDetail: string | null, finishedAt: Date) {
+  const unstarted = db
+    .select({ id: glendyTask.carouselId })
+    .from(glendyTask)
+    .where(and(eq(glendyTask.turnId, turnId), or(eq(glendyTask.status, 'queued'), and(eq(glendyTask.status, 'running'), unbegun()))))
+  return [
     db
       .update(carousel)
-      .set({ status: 'failed', errorCode: errorCode as CarouselError, errorDetail, progress: null })
-      .where(and(inArray(carousel.id, carouselOf), eq(carousel.status, 'generating'), exists(running))),
-    db.update(glendyTurn).set({ status: 'failed', errorCode, errorDetail, live: null, finishedAt: new Date() }).where(turnRunning(turnId, attempt)),
+      .set({ status: 'failed', errorCode: errorCode === 'cancelled' ? 'unknown' : errorCode, errorDetail, progress: null })
+      .where(and(inArray(carousel.id, unstarted), eq(carousel.status, 'generating'), exists(turnRunningRow(turnId, attempt)))),
+    db
+      .update(glendyTask)
+      .set({ status: 'failed', errorCode, errorDetail, finishedAt })
+      .where(
+        and(
+          eq(glendyTask.turnId, turnId),
+          or(eq(glendyTask.status, 'queued'), and(eq(glendyTask.status, 'running'), unbegun())),
+          exists(turnRunningRow(turnId, attempt)),
+        ),
+      ),
+  ] as const
+}
+
+/**
+ * Ends this attempt of the turn as failed, when it started no task. A turn that started tasks ends done instead, as
+ * they keep running, and the ones that never got to draft fail with it. Never touches a newer attempt.
+ */
+export async function failTurn(turnId: string, attempt: number, errorCode: TurnError, errorDetail: string | null) {
+  const finishedAt = new Date()
+  await db.batch([
+    ...failUnstarted(turnId, attempt, errorCode, errorDetail, finishedAt),
+    db
+      .update(glendyTurn)
+      .set({ status: 'failed', errorCode, errorDetail, live: null, finishedAt })
+      .where(and(turnRunning(turnId, attempt), notExists(tasksOf(turnId)))),
+    db.update(glendyTurn).set({ status: 'done', live: null, finishedAt }).where(and(turnRunning(turnId, attempt), exists(tasksOf(turnId)))),
   ])
 }
 
-/**
- * Hands the turn to its carousel's draft: the turn runs until the CAROUSEL Workflow ends it. False when this attempt
- * is stale, or its carousel is gone or not waiting for a draft.
- */
-export async function startDraft(turnId: string, attempt: number) {
+/** Glendy starts answering: the turn runs until its tasks have all ended. */
+export async function startAnswer(turnId: string, attempt: number) {
   await db.update(glendyTurn).set({ status: 'running' }).where(turnRunning(turnId, attempt))
-  const row = await db
-    .select({ carouselId: carousel.id, attempt: carousel.attempt })
-    .from(glendyTurn)
-    .innerJoin(carousel, eq(carousel.id, glendyTurn.carouselId))
-    .where(and(turnRunning(turnId, attempt), eq(carousel.status, 'generating')))
-    .get()
-  if (!row) return false
-  await startCarouselWorkflow({ carouselId: row.carouselId, attempt: row.attempt, turnId })
-  return true
+}
+
+/** A create_carousel call Glendy made: the call's id, and the task's input. */
+export type NewCreateTask = { key: string } & CreateTaskInput
+
+/**
+ * Saves a queued create task per call, with the carousel it drafts and its brief as its chat's first message, while
+ * this attempt of the turn runs. The ids derive from the turn, its attempt and the call, so a step that runs again writes nothing
+ * new. The carousel belongs to the board's brand and maker.
+ */
+export async function addCreateTasks(turn: { turnId: string; attempt: number; boardId: string; brandId: string; userId: string }, calls: NewCreateTask[]) {
+  if (calls.length === 0) return
+  const running = turnRunningRow(turn.turnId, turn.attempt)
+  const writes = await Promise.all(
+    calls.map(async ({ key, ...input }) => {
+      const ids = [turn.turnId, String(turn.attempt), key]
+      const [taskId, carouselId] = await Promise.all([derivedId('task', ...ids), derivedId('carousel', ...ids)])
+      return [
+        db
+          .insert(carousel)
+          .values({ id: carouselId, boardId: turn.boardId, brandId: turn.brandId, createdByUserId: turn.userId, status: 'generating', ...(input.aspect && { aspect: input.aspect }) })
+          .onConflictDoNothing(),
+        db.insert(glendyTask).values({ id: taskId, turnId: turn.turnId, boardId: turn.boardId, kind: 'create', key, carouselId, input, status: 'queued' }).onConflictDoNothing(),
+        db
+          .insert(glendyTaskMessage)
+          .values({ id: taskId, taskId, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: taskBrief(input) }] }] })
+          .onConflictDoNothing(),
+        // A stale attempt keeps none of it, and a carousel no task drafts goes: one a rerun made again after its delete.
+        db.delete(glendyTask).where(and(eq(glendyTask.id, taskId), eq(glendyTask.status, 'queued'), notExists(running))),
+        db
+          .delete(carousel)
+          .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), notExists(db.select({ id: glendyTask.id }).from(glendyTask).where(eq(glendyTask.carouselId, carouselId))))),
+      ] as const
+    }),
+  )
+  const [first, ...rest] = writes.flat()
+  await db.batch([first, ...rest])
 }
 
 /**
- * The write that ends the turn this draft attempt runs for: done once the draft is saved, or failed with the draft's
- * error once the carousel failed. It goes in the batch that saves or fails the carousel, after that write. A stale
- * draft, of an attempt the turn has moved past, changes nothing.
+ * Starts the turn's queued tasks, oldest first, while fewer than MAX_RUNNING_TASKS run, and returns the drafts to
+ * start: every task under way whose draft hasn't begun (no live reply, nothing after its brief), so a rerun of this
+ * step still starts the ones it claimed before. Starting a draft twice is a no-op. `settled` once none is queued or
+ * running. The TURN Workflow is the only writer of a queued task, so the count holds until the update.
  */
-export function endDraftTurn(turnId: string, carouselId: string, carouselAttempt: number, outcome: { errorCode: CarouselError; errorDetail: string | null } | null) {
-  const current = db
-    .select({ id: carousel.id })
-    .from(carousel)
-    .where(and(eq(carousel.id, carouselId), eq(carousel.attempt, carouselAttempt), eq(carousel.status, outcome ? 'failed' : 'draft')))
-  return db
-    .update(glendyTurn)
-    .set({ status: outcome ? 'failed' : 'done', errorCode: outcome?.errorCode ?? null, errorDetail: outcome?.errorDetail ?? null, live: null, finishedAt: new Date() })
-    .where(and(eq(glendyTurn.id, turnId), eq(glendyTurn.carouselId, carouselId), eq(glendyTurn.status, 'running'), exists(current)))
+export async function claimTasks(turnId: string, attempt: number): Promise<{ start: TaskParams[]; settled: boolean }> {
+  const tasks = await db
+    .select({ id: glendyTask.id, status: glendyTask.status })
+    .from(glendyTask)
+    .where(and(eq(glendyTask.turnId, turnId), inArray(glendyTask.status, ACTIVE_TASK_STATUSES)))
+    .orderBy(asc(glendyTask.createdAt), taskOrder)
+  // A stale or ended attempt has nothing to wait for.
+  if (tasks.length === 0 || !(await turnRunningRow(turnId, attempt).get())) return { start: [], settled: true }
+  const running = tasks.filter((t) => t.status === 'running').length
+  const next = tasks
+    .filter((t) => t.status === 'queued')
+    .slice(0, Math.max(0, MAX_RUNNING_TASKS - running))
+    .map((t) => t.id)
+  if (next.length) {
+    await db
+      .update(glendyTask)
+      .set({ status: 'running' })
+      .where(and(inArray(glendyTask.id, next), eq(glendyTask.status, 'queued'), exists(turnRunningRow(turnId, attempt))))
+  }
+  const start = await db
+    .select({ taskId: glendyTask.id, carouselId: carousel.id, attempt: carousel.attempt })
+    .from(glendyTask)
+    .innerJoin(carousel, eq(carousel.id, glendyTask.carouselId))
+    .where(and(eq(glendyTask.turnId, turnId), eq(glendyTask.status, 'running'), unbegun(), exists(turnRunningRow(turnId, attempt))))
+    .orderBy(asc(glendyTask.createdAt), taskOrder)
+  return { start, settled: false }
+}
+
+/** Starts the drafts of the tasks claimTasks started. */
+export const startTasks = (drafts: TaskParams[]) => Promise.all(drafts.map(startTaskWorkflow))
+
+/**
+ * Ends this attempt of the turn as done, once its tasks have ended. A task that never got to draft, when the turn stops
+ * waiting, fails with its carousel.
+ */
+export async function endTurn(turnId: string, attempt: number) {
+  const finishedAt = new Date()
+  await db.batch([
+    ...failUnstarted(turnId, attempt, 'unknown', 'its turn stopped waiting', finishedAt),
+    db.update(glendyTurn).set({ status: 'done', live: null, finishedAt }).where(turnRunning(turnId, attempt)),
+  ])
 }

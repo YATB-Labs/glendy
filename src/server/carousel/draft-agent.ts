@@ -143,7 +143,7 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
 
 // Structured outputs take no numeric bounds, and the JSON Schema version is implied.
 const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
-const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
+export const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
 export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
@@ -529,13 +529,19 @@ const BREAKPOINT = { metadata: { cache_control: { type: 'ephemeral' } } }
 const MISSING_IMAGE = '[This reference image is no longer available.]'
 
 /**
- * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
- * message, then the trimmed history with each image read back as `image(key)` gives it, or a line of text when it is
- * gone. Two cache breakpoints: after
- * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix. They are
- * Anthropic's `cache_control`, in the part metadata that other providers' adapters ignore.
+ * The request for the next turn: the system prompt and tools (the draft's, or `agent`'s), the context and the
+ * creator's request as the first message, then the trimmed history with each image read back as `image(key)` gives it,
+ * or a line of text when it is gone. Two cache breakpoints: after the first message, which never changes, and at the
+ * end, so the next turn reads this one's whole prefix. They are Anthropic's `cache_control`, in the part metadata that
+ * other providers' adapters ignore.
  */
-export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string | undefined): DraftRequest {
+export function draftRequest(
+  threadId: string,
+  context: ContentPart[],
+  history: StoredMessage[],
+  image: (key: string) => string | undefined,
+  agent: Pick<DraftRequest, 'systemPrompts' | 'tools'> = { systemPrompts: [SYSTEM_PROMPT], tools: TOOLS },
+): DraftRequest {
   const [request, ...rest] = trimHistory(history).flatMap((r) => r.content)
   const parts = (content: StoredModelMessage['content']): ModelMessage['content'] =>
     Array.isArray(content)
@@ -551,5 +557,5 @@ export function draftRequest(threadId: string, context: ContentPart[], history: 
   }
   mark(messages[0])
   if (messages.length > 1) mark(messages[messages.length - 1])
-  return { threadId, systemPrompts: [SYSTEM_PROMPT], tools: TOOLS, messages }
+  return { threadId, ...agent, messages }
 }

@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_app/carousels/$boardId_/$carouselId')({
 })
 
 function CarouselPage() {
-  const { carousel, doc, source, post, videoLine, messages, turn, prep, photos } = Route.useLoaderData()
+  const { carousel, doc, source, post, videoLine, messages, task, prep, photos } = Route.useLoaderData()
   return (
     <CarouselEditor
       // A fresh editor per carousel and per status, so a draft that just finished opens on its own document.
@@ -25,7 +25,7 @@ function CarouselPage() {
       carousel={carousel}
       doc={doc}
       messages={messages}
-      turn={turn}
+      task={task}
       source={source}
       post={post}
       prep={prep}

@@ -1,6 +1,7 @@
-// Glendy's panel (docs/design/carousel-boards.md, "Glendy on a board"): the board's chat, in order: each creator
-// message, then Glendy's replies, its words and each tool call as a step line with its status, starting with the
-// sources it had processed. Live while a turn runs, with the reply in flight last, and kept in the editor afterwards.
+// Glendy's panel (docs/design/carousel-boards.md, "Glendy on a board"): a chat, in order: each creator message, then
+// Glendy's replies, its words and each tool call as a step line with its status. On the board it is the board's chat,
+// starting with the sources processed, with each carousel Glendy started as a step; in the editor, the steps Glendy took
+// on that carousel. Live while Glendy works, with the reply in flight last, and kept afterwards.
 import { useEffect, useRef } from 'react'
 import { ERROR_COPY, STEPS, STEP_OF } from '#/components/carousel'
 import type { ConversationMessageView, ConversationPart, StepStatus } from '#/lib/carousel'
