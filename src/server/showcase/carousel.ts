@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
-import { CarouselDoc, photoRefs } from '#/lib/carousel-doc'
+import { CarouselDoc, layerPhotos } from '#/lib/carousel-doc'
 import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
 import { db } from '#/server/db/client'
 import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
@@ -44,7 +44,7 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   const doc = row?.doc ? CarouselDoc.safeParse(row.doc) : null
   if (!row || !doc?.success) return { ok: false, error: 'not_found' }
   // shortcut: a slide photo needs its own public route; add one if the showcase should ever have photos.
-  if (doc.data.slides.some((s) => s.photo || s.layers.some((l) => l.type === 'html' && photoRefs(l.html).length))) return { ok: false, error: 'has_photos' }
+  if (doc.data.slides.some((s) => layerPhotos(s.layers).length)) return { ok: false, error: 'has_photos' }
 
   const rows = await conversationMessages(draftConversationId(id))
   // Without the calls' results, and with every call under way, the same messages read as the steps being taken.

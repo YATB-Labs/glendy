@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fullBleedImage } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -534,7 +535,7 @@ describe('listConversions and deleteConversion', () => {
     if (!result.ok) throw new Error('expected ok')
     const id = result.conversion.id
     expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 1, cover: null }] })
-    const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, photo: { photoId, timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] })
+    const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, layers: [fullBleedImage(photoId, '1:1', 'ly_photo0001')] })
     const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
     harness.current.sqlite.exec(`
       INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc, created_at, updated_at) VALUES
@@ -542,7 +543,7 @@ describe('listConversions and deleteConversion', () => {
         ('k2', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('1:1', 'ph_newer001')}', 2000, 2000),
         ('k3', '${id}', 'b1', 'u1', 'generating', '', 0, NULL, 3000, 3000);`)
     expect(await listConversions(dana, {})).toMatchObject({
-      conversions: [{ carouselCount: 4, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
+      conversions: [{ carouselCount: 4, cover: { aspect: '1:1', slide: { id: 'sl_newer001', layers: [{ photoId: 'ph_newer001' }] } } }],
     })
   })
 

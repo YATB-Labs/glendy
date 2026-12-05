@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { duration } from '#/components/carousel'
 import { coverBox } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
-import type { CarouselDoc, Crop, Slide } from '#/lib/carousel-doc'
-import { clamp, segmentAt, useSize, useSource } from './shared'
+import { slidePhoto, type CarouselDoc, type Crop, type Slide } from '#/lib/carousel-doc'
+import { clamp, segmentAt, useMoment, useSize, useSource } from './shared'
 
 /** Longer videos show a window of this much around the handle, so each line is wide enough to read. */
 const WINDOW_MS = 30_000
@@ -111,7 +111,8 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
   const { durationMs, transcript } = useSource()
   const [track, { width }] = useSize<HTMLDivElement>()
   const [dragging, setDragging] = useState(false)
-  const timeMs = previewMs ?? slide.photo?.timeMs ?? 0
+  const moment = useMoment(slidePhoto(slide)?.photoId)
+  const timeMs = previewMs ?? moment ?? 0
   const windowed = durationMs > WINDOW_MS
   const around = (ms: number) => (windowed ? clamp(ms - WINDOW_MS / 2, 0, durationMs - WINDOW_MS) : 0)
   const [from, setFrom] = useState(() => around(timeMs))

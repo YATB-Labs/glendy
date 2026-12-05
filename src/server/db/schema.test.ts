@@ -254,11 +254,31 @@ describe('migration 0019', () => {
         ('vc1', 'b1', 'p1', 'u1', 'ready', 's1'), ('vc2', 'b1', 'p2', 'u1', 'ready', NULL);
       INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, style) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', '{"title":"Cozy"}');
     `)
-    applyMigrations(db, pending)
+    // 0023 wipes every carousel, so this stops before it.
+    applyMigrations(db, pending.filter((f) => f < '0023'))
     expect(db.prepare(`SELECT * FROM video_conversion ORDER BY id`).all().map((r) => [r.id, r.message, 'style_id' in r])).toEqual([
       ['vc1', 'Turn this video into an Instagram carousel in my style, Cozy.', false],
       ['vc2', null, false],
     ])
     expect(db.prepare(`SELECT * FROM carousel`).all().map((r) => [r.id, 'style' in r])).toEqual([['c1', false]])
+  })
+})
+
+describe('migration 0023', () => {
+  it('wipes every carousel and what hangs off it, and keeps the conversions and their photos', () => {
+    const { db, pending } = migratedDb({ before: '0023' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES ('ph1', 'vc1', 'b1', 'frame', 3000, 'k', 1080, 1920);
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse) VALUES ('c1', 1, 'b', 'web', 'u1', '[]', '[]');
+    `)
+    applyMigrations(db, pending)
+    const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
+    expect([count('carousel'), count('carousel_revision'), count('video_conversion'), count('carousel_photo')]).toEqual([0, 0, 1, 1])
   })
 })

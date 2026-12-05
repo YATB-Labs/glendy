@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { defaultTextLayer, fullBleedImage, type CarouselDoc } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -63,7 +63,6 @@ function runWorkflow(exportId: string) {
   return new ExportWorkflow({} as never, {} as never).run({ payload: { exportId } } as never, step as never)
 }
 
-const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
 const draft: CarouselDoc = {
   v: 1,
   title: 'Week in the Bay: São Paulo!',
@@ -71,13 +70,13 @@ const draft: CarouselDoc = {
   slides: [
     {
       id: 'sl_slide0001',
-      photo: { photoId: 'ph_frame0001', timeMs: 1000, crop },
       layers: [
+        fullBleedImage('ph_frame0001', '4:5', 'ly_photo0001'),
         defaultTextLayer({ id: 'ly_text0001', text: 'Hook' }),
         { id: 'ly_html0001', type: 'html', x: 0.1, y: 0.1, w: 0.4, h: 0.4, rotation: 0, opacity: 1, name: 'Card', html: '<img src="photo:ph_frame0002" />' },
       ],
     },
-    { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
+    { id: 'sl_slide0002', layers: [fullBleedImage('ph_frame0002', '4:5', 'ly_photo0002')] },
   ],
 }
 
@@ -182,7 +181,7 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     await runWorkflow(started.id)
     const [first] = fake.sessions[0].urls
     const rendered = await renderSlide({ carouselId: 'c1', ...queryOf(first) })
-    expect(rendered).toMatchObject({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', layers: [{ text: 'Hook' }, { name: 'Card' }] } })
+    expect(rendered).toMatchObject({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', layers: [{ type: 'image' }, { text: 'Hook' }, { name: 'Card' }] } })
     if (!rendered.ok) throw new Error(rendered.error)
     const { revision, token } = queryOf(first)
     const query = new URLSearchParams({ revision, token })

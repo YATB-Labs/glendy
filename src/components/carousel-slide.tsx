@@ -131,8 +131,24 @@ function HtmlContent({ layer, width, photoSrc }: { layer: HtmlLayer; width: numb
   )
 }
 
-/** A layer's content inside its box. */
-export function LayerContent({ layer, width, photoSrc }: { layer: Layer; width: number; photoSrc: (photoId: string) => string }) {
+type LayerContentProps = {
+  layer: Layer
+  width: number
+  photoSrc: (photoId: string) => string
+  /** Called once an image layer's photo has loaded and is in place. */
+  onPhotoLoad?: () => void
+  /** Drawn in an image layer's box instead of its photo, such as a video previewing another moment. */
+  photo?: ReactNode
+}
+
+/** A layer's content inside its box. An image layer's photo covers the box, zoomed on its crop, and is cut off at its edges. */
+export function LayerContent({ layer, width, photoSrc, onPhotoLoad, photo }: LayerContentProps) {
+  if (layer.type === 'image')
+    return (
+      <div className="relative size-full overflow-hidden">
+        {photo ?? <SlidePhoto src={photoSrc(layer.photoId)} crop={layer.crop} width={layer.w * width} height={layer.h * width} onLoad={onPhotoLoad} />}
+      </div>
+    )
   if (layer.type === 'html') return <HtmlContent layer={layer} width={width} photoSrc={photoSrc} />
   if (layer.type === 'shape') return <div className="size-full" style={{ background: layer.fill, borderRadius: layer.shape === 'ellipse' ? '50%' : width * 0.03 }} />
   const { block, span } = textStyles(layer, width)
@@ -147,24 +163,29 @@ type CarouselSlideProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those html layers show. */
+  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: those image layers and html layers show. */
   photoSrc: (photoId: string) => string
-  /** Called once the photo has loaded and is in place. A slide with no photo never calls it. */
+  /** Called once every image layer's photo has loaded and is in place. A slide with no image layer never calls it. */
   onPhotoLoad?: () => void
-  /** Drawn between the photo and the layers, such as a video previewing another moment. */
+  /** Drawn under the layers, such as an earlier version of the slide. */
   under?: ReactNode
 }
 
-/** A document slide at any width: the photo covering it, if it has one, then the layers back to front. */
+/** A document slide at any width: its layers back to front, photos among them as image layers. */
 export function CarouselSlide({ slide, aspect, width, photoSrc, onPhotoLoad, under }: CarouselSlideProps) {
   const height = width / ASPECT_RATIO[aspect]
+  // By layer and photo, so a layer whose photo changed waits for the new one.
+  const loaded = useRef(new Set<string>())
+  const photoLoaded = (key: string) => {
+    loaded.current.add(key)
+    if (slide.layers.every((l) => l.type !== 'image' || loaded.current.has(`${l.id}:${l.photoId}`))) onPhotoLoad?.()
+  }
   return (
     <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
-      {slide.photo && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={slide.photo.crop} width={width} height={height} onLoad={onPhotoLoad} />}
       {under}
       {slide.layers.map((l) => (
         <div key={l.id} data-layer-box style={layerBox(l, width, height)}>
-          <LayerContent layer={l} width={width} photoSrc={photoSrc} />
+          <LayerContent layer={l} width={width} photoSrc={photoSrc} onPhotoLoad={() => l.type === 'image' && photoLoaded(`${l.id}:${l.photoId}`)} />
         </div>
       ))}
     </div>
