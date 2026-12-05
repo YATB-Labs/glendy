@@ -1,0 +1,261 @@
+  ✓ landing renders
+  ✓ landing has the waitlist form
+  ✓ anonymous /posts redirects to /login
+  ✓ anonymous /onboarding redirects to /login
+  ✓ direct password sign-up endpoint is disabled
+  ✓ unused code-sending endpoint /send-verification-email is disabled
+  ✓ unused code-sending endpoint /email-otp/verify-email is disabled
+  ✓ unused code-sending endpoint /email-otp/request-password-reset is disabled
+  ✓ unused code-sending endpoint /forget-password/email-otp is disabled
+  ✓ sending a code without a Turnstile token is rejected
+  ✓ cross-site server function call is blocked by CSRF middleware
+  ✓ Google button hidden to match .dev.vars
+  ✓ landing head has icon, manifest, theme, OG and Twitter tags
+  ✓ landing shows the Glendy mascot
+  ✓ /favicon.ico serves image/x-icon
+  ✓ /favicon-32.png serves image/png
+  ✓ /apple-touch-icon.png serves image/png
+  ✓ /android-chrome-512x512.png serves image/png
+  ✓ /site.webmanifest serves application/manifest+json
+  ✓ /og-image.png serves image/png
+  ✓ /brand/glendy-1024.png serves image/png
+✓ joining the waitlist shows the joined message
+✓ the waitlist keeps one row, lowercased, from the hero form
+✓ joining again sends no second confirmation email
+✓ sign-up code sent through EMAIL binding (code 271744)
+✓ no account exists until the email is proven
+✓ new user lands on /onboarding/you after entering the code
+✓ unfinished user is sent from /posts to step 1
+✓ unfinished user is sent from /login to step 1
+✓ step 1 user cannot skip ahead to connect
+✓ About you saves and moves to the brand step
+✓ a reload resumes on the brand step
+✓ brand step user cannot skip ahead to connect
+✓ a manager starts with an empty brand name
+✓ Back shows the saved brand name
+✓ renaming on the way back keeps one brand and shows the new name
+✓ Continue is disabled until an account is connected
+✓ the server refuses to finish onboarding without a connected account
+✓ cancelling on TikTok shows the neutral message
+✓ unticking a required permission is refused with the missing-scope message
+✓ connecting @dana.kim lists it with its follower count
+✓ D1 holds an active connection keyed on union_id, with sealed tokens
+✓ the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each
+✓ the cover is stored in the local R2 bucket under the post's key
+✓ connecting the same account again keeps one connection
+✓ unticking video.publish still connects, because posting is optional
+✓ a second TikTok account becomes a second connection
+✓ replaying a used callback URL is refused as expired
+✓ D1 still has exactly two live TikTok connections
+✓ cancelling on Meta shows the neutral message
+✓ a login that shares no Instagram account says so
+✓ one Meta login connects both shared Instagram accounts
+✓ D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token
+✓ sharing the same Instagram account again keeps one connection
+✓ connecting a Facebook Page lists it with its follower count
+✓ connecting imports all 30 @dana.studio posts with covers and insight snapshots
+✓ the second shared Instagram account is imported too
+✓ connecting a Page imports its posts with their media types, and covers where the post has a picture
+✓ finishing onboarding lands on /posts for the brand
+✓ the analytics page lists every connected account with its newest posts, 24 at most
+✓ every post cover on the page is served from R2 to its owner
+✓ a cover is not served without a session
+✓ a video post card on /posts offers Convert to carousel
+✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
+✓ a post card's Convert on /posts opens the picker with that video and its style picker
+✓ /publish lists the connected accounts
+✓ a picked PNG is converted to JPEG in the browser before upload
+✓ an uploaded video is saved ready in D1 with its size, dimensions and duration
+✓ the video bytes are in the local R2 bucket under the brand
+✓ a TikTok account connected without video.publish is listed but blocked
+✓ choosing a TikTok account queries creator_info and shows the creator nickname
+✓ privacy has no default, and lists exactly the levels creator_info returned
+✓ Post stays disabled until a privacy level is chosen
+✓ Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so
+✓ the content disclosure switch starts off
+✓ with disclosure on and nothing chosen, Post is disabled
+✓ Branded content is disabled while only the creator can view
+✓ with Branded content on, 'Only me' can't be chosen
+✓ Your brand alone shows the Promotional content label and only the Music Usage Confirmation
+✓ posting shows that TikTok may take a few minutes
+✓ the job ends published with the post link, after polling the publish status
+✓ TikTok received the chosen settings and the whole video by FILE_UPLOAD
+✓ Instagram fetched the video from its signed Glendy URL and published it as a Reel
+✓ the Reel job ends published with its Instagram permalink, after the container finished processing
+✓ a photo with a TikTok account says TikTok posts videos only, and Post stays disabled
+✓ an Instagram photo is posted to the feed as the JPEG the browser made
+✓ a photo posts to the Facebook Page, and the job links to the Page post
+✓ a video posts to the Page and the job waits for Facebook to process it
+✓ Recent posts keeps each job live until all five show as posted, each with its link
+✓ a media URL without a valid signature is a 404
+✓ an upload part from another site, or without a session, is refused
+✓ Carousels in the sidebar opens /carousels, which starts empty with the mascot
+✓ the picker filters by every connected account, and Convert waits for a pick
+✓ selecting a carousel keeps it selectable but disables Convert, with the reason linked by aria-describedby
+✓ the picker shows 24 posts at a time
+✓ Show older videos adds the next page of @dana.kim posts
+✓ with no styles yet, the Styles picker asks for some and Convert waits
+✓ the Styles picker opens from the keyboard, and End reaches New style…
+✓ Enter picks None and enables Convert, with the list still open for more picks
+✓ the pick lives in ?post=, so a reload keeps it
+✓ None clears the other picks
+✓ New style opens the full style editor in a dialog, with nothing to use until something is added
+✓ Use this style closes the dialog with the new style picked
+✓ the dialog saved the style before handing it back
+✓ Convert lands on the board: Glendy's panel holds the request, the board shows the video's cover with its prep step, and no carousel until Glendy drafts one
+✓ the turn's first step is the server's: the panel shows the video being processed, with its prep stage under it
+✓ once the video is processed, the step is done and the carousel Glendy drafts appears on the board as a card
+✓ after the processing step, Glendy's answer: a step for the carousel it started in the style asked for, then one short line
+✓ the card opens the carousel's editor, which follows the draft live and opens on it
+✓ the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image
+✓ D1 holds one carousel, a draft at revision 1 by Haiku, its progress cleared
+✓ the draft is three slides with no photo (no image layer), each drawn in html layers, slides 1 and 3 with a person placeholder
+✓ the run is saved as its task's messages: Glendy's brief naming the style, then nine turns of answers and tool results
+✓ Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key
+✓ the sanitizer took the image, the class and the url() out of the first write of slide 1, and told the model
+✓ render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the turn's messages
+✓ each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix
+✓ the editor opens on the draft: its title, and every slide drawn from its layers with no photo
+✓ Glendy's panel takes the nav's place with its brief for this carousel, the slides with a person placeholder, and no app nav
+✓ and this carousel's work alone, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary
+✓ Back swaps the app's nav into the panel's place, and Back to Glendy swaps it back
+✓ a slide with no photo still has the frame timeline: arrow keys preview a moment from the source video inside the slide, and save nothing
+✓ one gesture, one revision (2)
+✓ Use this moment cuts that frame into a photo row and adds it to the slide as one layer.add of a full-bleed image layer at the back
+✓ the preview gives way to the new photo once it has loaded
+✓ the slide photo is a JPEG frame in the local R2 bucket under the board
+✓ the photo route serves the JPEG with a long private cache
+✓ a request without a session gets 404 for a photo
+✓ one gesture, one revision (3)
+✓ Text adds a text layer to the current slide as one layer.add
+✓ one gesture, one revision (4)
+✓ typing in place and pressing Esc saves the words as one layer.update
+✓ one gesture, one revision (5)
+✓ dragging the text moves it up as one layer.update on release
+✓ one gesture, one revision (6)
+✓ picking a swatch in the layer panel sets the text color
+✓ one gesture, one revision (7)
+✓ Add slide puts a slide after the current one, on its photo, with "Your words here"
+✓ one gesture, one revision (8)
+✓ Duplicate puts a copy with new ids after it
+✓ one gesture, one revision (9)
+✓ ⌥← moves the slide left
+✓ the move rewrites one carousel_slot row, its position between its new neighbors
+✓ one gesture, one revision (10)
+✓ Delete removes it
+✓ one gesture, one revision (11)
+✓ the slide shape control sets the aspect and refits both full-bleed photo layers to the new shape, in one batch
+✓ one click on slide 1's text opens its words in the layer panel
+✓ one gesture, one revision (12)
+✓ the layer panel's Text field writes its text layer
+✓ after a reload the editor shows every change: the shape, the words, the moved yellow text
+✓ one gesture, one revision (13)
+✓ Undo asks the server: a new revision that undoes the text edit, and the page shows the old words
+✓ one gesture, one revision (14)
+✓ Redo undoes the undo: the words come back
+✓ a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls
+✓ mid-build, slide 2 shows the layers written so far, fewer than its 3, with Glendy's cursor on the newest or drawing the next; the Layers panel lists what arrived; slide 1's fix shows over its old version
+✓ and Glendy's panel is a live chat of that work, the task's failed run gone: its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way
+✓ then the cursor draws slide 2's last layer
+✓ once that turn's calls ran, Glendy thinks about the next one under its steps, now done
+✓ once that turn is saved, Glendy's panel shows slide 1's fix done in this turn, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits
+✓ Try again runs the failed task again under a new attempt, which writes the draft, and the editor opens on it
+✓ at 390px the bottom tool bar opens the Frame sheet with the timeline
+✓ and the Edit sheet with the inspector
+✓ Export opens a sheet with every slide in order and the size for the shape
+✓ the zip downloads, named after the carousel, and the sheet celebrates the brand's first export
+✓ D1 holds one ready carousel_export of the saved revision, 
+✓ one carousel_export_image per slide, in order, each a JPEG in R2 at the export size
+✓ the downloaded zip is the one in R2
+✓ the zip holds 01.jpg to 04.jpg, each 1080 wide at the 1:1 shape and the same bytes as R2
+✓ exported slide 1 matches the editor's slide 1 (mean difference 7.4 of 255 at 54 px wide, under 12)
+✓ the yellow text is drawn where its layer sits (14560 yellow pixels in its box)
+✓ a second Export with no edits returns the same export: one row, the same zip
+✓ after an edit, Export flushes it first and renders the new revision, as a plain "Your carousel is ready"
+✓ Keep editing closes the sheet
+✓ the slide panel shows the photo's moment and the Captions in the photo? card with Remove captions
+✓ a model failure shows the clear copy and Try again; D1 has the edit failed with edit_failed and the photo unchanged
+✓ while it works the slide shimmers with "Removing captions…" and the panel says About 20 seconds with Cancel
+✓ after a reload the slide panel picks the working edit back up from getPhotoVersions
+✓ when it finishes the slide shows the No captions photo without a reload: the edit is ready and applied as one layer.update of the photo layer, its photo an edit of the frame in R2 from the fake model
+✓ one pick, one revision (17)
+✓ Undo on the toast puts the original back as one layer.update
+✓ the panel lists the Original and No captions versions, Original on the slide, and a quiet Remove captions from the other slides that has not run
+✓ picking a version only compares it on the slide and saves nothing
+✓ Back to current shows the slide photo again and saves nothing
+✓ one pick, one revision (18)
+✓ Use this version puts No captions on the slide as one layer.update
+✓ one pick, one revision (19)
+✓ comparing Original and using it switches back as one layer.update
+✓ one pick, one revision (20)
+✓ Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept
+✓ one pick, one revision (21)
+✓ after Use this moment the slide shows the new frame and the panel offers Remove captions again, with nothing run
+✓ D1 holds the board with the picked post as its source, the post processed once, and a video asset under the post the size of the downloaded file
+✓ the video is in the local R2 bucket
+✓ Original post plays the video from the asset route
+✓ the asset route answers a Range request with 206 and just those bytes
+✓ the transcript row holds the whole video as one SRT file, cues numbered from 1
+✓ Whisper transcribed the fixture: English speech with its words
+✓ a 17 s video gets 2 4x4 sheets of 16, 1 frames
+✓ each sheet is a JPEG in the local R2 bucket
+✓ the storyboard route serves every sheet at 4 × 4 tiles
+✓ the last sheet has its frames first and black empty cells after them
+✓ the list shows the board with its source's status and error
+✓ the list opens the board, which shows the video's failure with Try again and Pick another video in place of its carousels
+✓ Try again runs the failed turn again, and the board goes back to processing the video
+✓ the carousel Glendy starts shows on the board, and the turn ends once its draft is written
+✓ Try again processes the post again under a new attempt, reusing its video, and Glendy drafts a carousel
+✓ Try again is the same turn's next attempt: its request stays, and its processing step is written again after it
+✓ the list shows the board ready
+✓ its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels
+✓ a converted post is marked in the picker, lists its carousels, and can still make another
+✓ a carousel in that list opens in the editor
+✓ a style picked in the list and each new style join the picks, and Convert says how many carousels it starts
+✓ Glendy starts a carousel per style, and all three show on the board drafting at once
+✓ the board's chat shows a step per carousel, in the order Glendy started them, each done once its draft is written, then Glendy's line
+✓ the three drafts were written by three tasks of one turn, each with its own style
+✓ while Glendy answers, the creator can type in the box but not send, the box says why, and the board keeps its carousels with no prep card
+✓ Enter sends the creator's message, which shows in the chat, and Glendy answers a message that asks for no carousel with a line
+✓ Send starts Glendy on the creator's words: it drafts one more carousel in the style named, which shows on the board, and empties the box
+✓ Glendy reads the board's chat so far, the three messages, with the board's carousels as they are
+✓ a carousel's editor shows only its own task's work: one brief, in one of the three styles
+✓ Convert on a converted post makes a second board on the same post, and its drafts are written without processing the post again
+✓ an empty board whose source failed shows the failure with Try again, and Delete
+✓ Delete on the failed board removes it and its photos, and leaves the first board and the post's files
+✓ another signed-in user, and a request without a session, get 404 for the board's source video
+✓ before Delete the board holds its photos and its carousels' files in R2 (exports, zip, doc)
+✓ deleting each carousel from its editor goes back to the board, and the last leaves it with Make slides and Delete
+✓ Make slides stays on the board, where the new carousel shows once Glendy drafts it
+✓ Make slides writes a new draft on the board from the default request
+✓ Delete asks first, removes the board, and returns to the empty list
+✓ Delete also removes the slide photos from R2
+✓ Delete also removes every file under the board's prefix from R2: carousel exports, zips and docs
+✓ the accounts sheet lists every connected account by platform with its state
+✓ disconnecting a TikTok account asks first, then confirms in the sheet
+✓ D1 marks the connection disconnected and its sealed tokens are deleted
+✓ the TikTok token is revoked at TikTok
+✓ the server refuses to disconnect the last TikTok account
+✓ the last TikTok account's Disconnect explains why it stays, next to the link to add another
+✓ an Instagram account's Meta login token is revoked once no other connection holds it
+✓ a disconnected account's covers are no longer served to the brand
+✓ an account that lost access says so and offers Reconnect
+✓ reconnecting returns to /posts with the sheet open on the result
+✓ reconnecting brings the same connection back to active with a new token
+✓ a Facebook Page's login token is revoked at Meta when nothing else uses it
+✓ the analytics page now shows only the accounts still connected
+✓ D1 profile and brand rows persisted with the completion flag
+✓ finished user is sent from /onboarding to /posts
+✓ finished user is sent from /signup to /posts
+✓ the sidebar marks Posts active and links to Carousels and Styles
+✓ the sidebar shows the signed-in account
+✓ on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways
+✓ after log out, /posts redirects to /login
+✓ sign-in code sent through EMAIL binding (code 345974)
+✓ email-code login sends a finished user straight to /posts
+✓ password login sends a finished user straight to /posts
+✓ existing user who signs up again is just signed in (lands on /posts)
+✓ the second sign-up password was not attached (login rejected)
+✓ the original password still works
+✓ OTP send endpoint returns 429 within 8 rapid calls (got 400 400 429 429 429 429 429 429)
+PASS: 260 checks
