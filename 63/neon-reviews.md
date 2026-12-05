@@ -474,3 +474,27 @@ VERDICT: blockers or majors found
    - **Suggested fix:** Add assertions covering `on` (and `outcome`) after reconnecting both a legacy connection with no `social_connection_feature` rows and a `needs_reauth` connection.
 
 VERDICT: no blockers or majors
+
+
+## Dev tunnel host, and View posts always on with the Meta app configurations
+
+#### Round 1 (both commits)
+
+### Findings
+
+1. **nit** — [docs/app-review/meta.md:264](docs/app-review/meta.md#L264) & [docs/design/auto-replies.md:44](docs/design/auto-replies.md#L44)
+   - **What is wrong:** Both lines still say "the four comment configurations" / "the four comment login configurations" even though the two non-view comment configurations were removed (leaving two).
+   - **Failure scenario:** During Meta dashboard troubleshooting or onboarding, someone looks for four comment configurations instead of the two that exist (`IG View Comments` and `IG View Publish Comments`).
+   - **Suggested fix:** Change "four" to "two" in both places.
+
+2. **nit** — [docs/design/connected-accounts.md:112-115](docs/design/connected-accounts.md#L112-L115)
+   - **What is wrong:** The headless operations summary omits `required` from `listAccounts`'s `access` item fields (lists only `state`, `allow`, and `removable`) and omits `'required'` from `setFeature`'s error union (`not_found | last_feature | unavailable | rate_limited`).
+   - **Failure scenario:** A headless/MCP client author implementing against the design doc misses the `required` boolean and fails to handle the `'required'` error code returned by `setFeature`.
+   - **Suggested fix:** Update line 112 to `state`, `allow`, `required` and `removable`, and line 115 to `not_found | required | last_feature | unavailable | rate_limited`.
+
+3. **nit** — [.claude/skills/verify/features/meta.md:9](.claude/skills/verify/features/meta.md#L9)
+   - **What is wrong:** The sub-feature summary still describes the picker as "any non-empty selection", whereas line 17 was updated to note that Instagram always includes View posts.
+   - **Failure scenario:** Someone reading the feature map assumes Instagram allows selecting `publish` or `replies` without `view`.
+   - **Suggested fix:** Clarify line 9 to note that Instagram selections always include `view` (matching [src/lib/connect.ts:15](src/lib/connect.ts#L15)).
+
+VERDICT: no blockers or majors
