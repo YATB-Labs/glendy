@@ -142,6 +142,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     ])
     expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toMatchObject({
       ok: true,
+      photoId: resultId,
       original: { photoId: 'ph_frame0001', timeMs: 1000 },
       noCaptions: { photoId: resultId, timeMs: 1000 },
       edit: { id: edit.id, status: 'ready' },
@@ -201,6 +202,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     // The new moment shows as it is, and the panel offers Remove captions again.
     expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({
       ok: true,
+      photoId: 'ph_frame0002',
       original: { photoId: 'ph_frame0002', timeMs: 2000 },
       noCaptions: null,
       edit: null,

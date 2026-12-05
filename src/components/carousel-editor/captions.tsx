@@ -34,10 +34,13 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     const slide = sync.getState().doc.slides.find((s) => s.id === slideId)
     return slide && slidePhoto(slide)?.photoId
   }
-  function readVersions(slideId: string) {
+  // The server reads its saved document, so queued edits go first, such as a new slide or a photo layer moved back.
+  async function readVersions(slideId: string) {
+    await sync.whenSaved()
     const photoId = photoOf(slideId)
     return fetchPhotoVersions({ data: { carouselId, slideId } }).then((result) => {
-      if (!photoId || !result.ok) return
+      // A read is for the photo the server saw on the slide, which an edit made since may have changed.
+      if (!photoId || !result.ok || result.photoId !== photoId) return
       remember([result.original, ...(result.noCaptions ? [result.noCaptions] : [])])
       setVersions((all) => ({ ...all, [versionsKey(slideId, photoId)]: { original: result.original, noCaptions: result.noCaptions } }))
       // An edit started here on this photo is at least as new as the read, and a read for a photo the slide left is stale.

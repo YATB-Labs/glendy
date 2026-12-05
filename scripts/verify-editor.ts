@@ -212,9 +212,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.getByRole('combobox', { name: 'Slide shape' }).selectOption('1:1')
   edit = await landed(++revision)
   expectEqual(
-    'the slide shape control sets the aspect, and refits the full-bleed photo layer to the new shape',
+    'the slide shape control sets the aspect and refits both full-bleed photo layers to the new shape, in one batch',
     `${edit.ops} ${edit.doc.aspect} ${JSON.stringify(edit.doc.slides[0].layers[0], ['type', 'x', 'y', 'w', 'h'])}`,
-    `doc.setAspect 1:1 ${JSON.stringify({ type: 'image', x: 0, y: 0, w: 1, h: 1 })}`,
+    `doc.setAspect,layer.update,layer.update 1:1 ${JSON.stringify({ type: 'image', x: 0, y: 0, w: 1, h: 1 })}`,
   )
 
   // Slide 1 is off screen to the left by now; Page Up makes it current and pans it into view.

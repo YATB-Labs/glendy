@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   apply,
   applyAll,
+  aspectOps,
   CarouselDoc,
   defaultTextLayer,
   EXPORT_SIZE,
@@ -58,7 +59,6 @@ describe('apply', () => {
     ['layer.remove', { op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_text0001' }, (d) => d.slides[0].layers, [box]],
     ['layer.move', { op: 'layer.move', slideId: 'sl_slide0001', layerId: 'ly_text0001', toIndex: 1 }, (d) => d.slides[0].layers, [box, text]],
     ['doc.setAspect', { op: 'doc.setAspect', aspect: '9:16' }, (d) => d.aspect, '9:16'],
-    ['doc.setAspect keeps a background covering the slide', { op: 'doc.setAspect', aspect: '9:16' }, (d) => d.slides[1].layers[0].type === 'image' && d.slides[1].layers[0].h, 1.7778],
     ['doc.setTitle', { op: 'doc.setTitle', title: 'Bay week' }, (d) => d.title, 'Bay week'],
   ]
 
@@ -87,6 +87,26 @@ describe('apply', () => {
     ['invalid_value for a text field on a shape', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_shape001', patch: { text: 'Hi' } }, 'invalid_value'],
   ])('rejects with %s', (_name, d, op, error) => {
     expect(apply(d, Op.parse(op))).toEqual({ error })
+  })
+})
+
+describe('aspectOps', () => {
+  // On 4:5 a square photo at the top covers only part of the slide; on 1:1 it covers all of it.
+  const square = { ...fullBleedImage('ph_photo0003', '1:1', 'ly_square01'), h: 1 }
+  const tilted = { ...background, id: 'ly_tilted01', rotation: 5 }
+  const shaped = { ...doc, slides: [...doc.slides.slice(0, 2), slide(3, [square, tilted])] }
+
+  it('refits the unrotated photos that cover the slide, and undoes to the exact document', () => {
+    const ops = aspectOps(shaped, '1:1')
+    expect(ops).toEqual([
+      { op: 'doc.setAspect', aspect: '1:1' },
+      { op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_photo0002', patch: { h: 1 } },
+    ])
+    const forward = applyAll(shaped, ops)
+    if ('error' in forward) throw new Error(forward.error)
+    // The square photo now covers the 1:1 slide too, and undo leaves it as it was.
+    expect(aspectOps(forward.doc, '4:5')).toHaveLength(3)
+    expect(applyAll(forward.doc, forward.inverse)).toMatchObject({ doc: shaped })
   })
 })
 

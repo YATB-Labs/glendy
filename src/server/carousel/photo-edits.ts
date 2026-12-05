@@ -135,13 +135,13 @@ type PhotoRef = { photoId: string; timeMs: number | null }
 const NEWEST_ROW = sql`rowid desc`
 
 /**
- * What the slide panel shows for a slide: its original frame, the newest No captions version of that frame, and the
+ * What the slide panel shows for a slide: the photo it read on the slide (a client checks the read is still current), its original frame, the newest No captions version of that frame, and the
  * newest edit asked for on it, so a reload resumes "Removing captions…" or shows the failure.
  */
 export async function getPhotoVersions(
   actor: Actor,
   input: z.infer<typeof getPhotoVersionsInput>,
-): Promise<{ ok: true; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
+): Promise<{ ok: true; photoId: string; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
   const row = await owned(actor, input.carouselId)
   const slide = row?.doc?.slides.find((s) => s.id === input.slideId)
   if (!row || !slide) return { ok: false, error: 'not_found' }
@@ -161,7 +161,7 @@ export async function getPhotoVersions(
     .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [photo.photoId, originalId])))
     .orderBy(desc(photoEdit.createdAt), NEWEST_ROW)
     .get()
-  return { ok: true, original: { photoId: originalId, timeMs: shown?.timeMs ?? null }, noCaptions: noCaptions ?? null, edit: edit ?? null }
+  return { ok: true, photoId: photo.photoId, original: { photoId: originalId, timeMs: shown?.timeMs ?? null }, noCaptions: noCaptions ?? null, edit: edit ?? null }
 }
 
 // Row reads and writes for the PHOTO_EDIT Workflow.

@@ -139,13 +139,8 @@ const spliced = <T>(list: readonly T[], at: number, remove: number, ...items: T[
 /** Applies one op and returns the op that reverts it. Never mutates `doc`. */
 export function apply(doc: CarouselDoc, op: Op): Applied {
   switch (op.op) {
-    case 'doc.setAspect': {
-      // An image layer that covered the slide keeps covering it in the new shape, as a background should.
-      const covering = round(1 / ASPECT_RATIO[doc.aspect])
-      const refit = (l: Layer): Layer => (l.type === 'image' && l.x === 0 && l.y === 0 && l.w === 1 && l.h === covering ? { ...l, h: round(1 / ASPECT_RATIO[op.aspect]) } : l)
-      const slides = doc.slides.map((s) => ({ ...s, layers: s.layers.map(refit) }))
-      return { doc: { ...doc, aspect: op.aspect, slides }, inverse: { op: 'doc.setAspect', aspect: doc.aspect } }
-    }
+    case 'doc.setAspect':
+      return { doc: { ...doc, aspect: op.aspect }, inverse: { op: 'doc.setAspect', aspect: doc.aspect } }
     case 'doc.setTitle':
       return { doc: { ...doc, title: op.title }, inverse: { op: 'doc.setTitle', title: doc.title } }
     case 'slide.add': {
@@ -245,6 +240,23 @@ export const fullBleedImage = (photoId: string, aspect: Aspect, id = newId('ly')
   photoId,
   crop: DEFAULT_CROP,
 })
+
+/**
+ * The ops that change the slide shape: `doc.setAspect`, then a `layer.update` for each unrotated image layer that
+ * covers the slide, so a background keeps covering it in the new shape. Each op undoes exactly, as one batch.
+ */
+export function aspectOps(doc: CarouselDoc, aspect: Aspect): Op[] {
+  const covering = round(1 / ASPECT_RATIO[doc.aspect])
+  const h = round(1 / ASPECT_RATIO[aspect])
+  return [
+    { op: 'doc.setAspect', aspect },
+    ...doc.slides.flatMap((s) =>
+      s.layers
+        .filter((l) => l.type === 'image' && l.x === 0 && l.y === 0 && l.w === 1 && l.h === covering && l.rotation === 0)
+        .map((l): Op => ({ op: 'layer.update', slideId: s.id, layerId: l.id, patch: { h } })),
+    ),
+  ]
+}
 
 /** A fresh id such as `sl_3f9a0c1b2d4e`: `sl` slides, `ly` layers, `ph` photos. */
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`

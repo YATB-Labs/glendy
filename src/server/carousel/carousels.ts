@@ -205,10 +205,8 @@ async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<I
     return ids.map((photoId) => ({ index, photoId }))
   })
   if (refs.length === 0) return null
-  const rows = await db
-    .select({ id: carouselPhoto.id })
-    .from(carouselPhoto)
-    .where(and(eq(carouselPhoto.conversionId, conversionId), inArray(carouselPhoto.id, [...new Set(refs.map((r) => r.photoId))])))
+  // Every photo of the conversion, in one bind: a batch can name more photos than D1 binds in one query (100).
+  const rows = await db.select({ id: carouselPhoto.id }).from(carouselPhoto).where(eq(carouselPhoto.conversionId, conversionId))
   const known = new Set(rows.map((r) => r.id))
   const missing = refs.find((r) => !known.has(r.photoId))
   return missing ? { ok: false, error: 'invalid_op', index: missing.index, reason: 'photo_not_found' } : null

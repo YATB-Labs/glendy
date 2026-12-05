@@ -174,17 +174,18 @@ type CarouselSlideProps = {
 /** A document slide at any width: its layers back to front, photos among them as image layers. */
 export function CarouselSlide({ slide, aspect, width, photoSrc, onPhotoLoad, under }: CarouselSlideProps) {
   const height = width / ASPECT_RATIO[aspect]
+  // By layer and photo, so a layer whose photo changed waits for the new one.
   const loaded = useRef(new Set<string>())
-  const photoLoaded = (layerId: string) => {
-    loaded.current.add(layerId)
-    if (slide.layers.every((l) => l.type !== 'image' || loaded.current.has(l.id))) onPhotoLoad?.()
+  const photoLoaded = (key: string) => {
+    loaded.current.add(key)
+    if (slide.layers.every((l) => l.type !== 'image' || loaded.current.has(`${l.id}:${l.photoId}`))) onPhotoLoad?.()
   }
   return (
     <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
       {under}
       {slide.layers.map((l) => (
         <div key={l.id} data-layer-box style={layerBox(l, width, height)}>
-          <LayerContent layer={l} width={width} photoSrc={photoSrc} onPhotoLoad={() => photoLoaded(l.id)} />
+          <LayerContent layer={l} width={width} photoSrc={photoSrc} onPhotoLoad={() => l.type === 'image' && photoLoaded(`${l.id}:${l.photoId}`)} />
         </div>
       ))}
     </div>

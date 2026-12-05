@@ -2,7 +2,7 @@
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
 import { use, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, aspectOps, defaultTextLayer, fullBleedImage, newId, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -89,12 +89,18 @@ function useIsDesktop() {
 }
 
 function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
+  const { remember } = use(MomentsContext)
   const [sync] = useState(() =>
     createCarouselSync({ doc, revision }, {
       edit: (batch) => editCarousel({ data: { carouselId, ...batch } }),
       undo: () => undoCarouselEdit({ data: { carouselId } }),
       redo: () => redoCarouselEdit({ data: { carouselId } }),
-      capture: (moment) => captureMoment({ data: { carouselId, ...moment } }),
+      // The new photo's moment is known before the slide shows it, so the slide never reads as "Your own photo".
+      capture: async (moment) => {
+        const result = await captureMoment({ data: { carouselId, ...moment } })
+        if (result.ok) remember([result])
+        return result
+      },
     }),
   )
   const state = useSyncExternalStore(sync.subscribe, sync.getState, sync.getState)
@@ -129,7 +135,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
   const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
-  const [selection, setSelection] = useState<Selection>(NONE)
+  const [picked, setSelection] = useState<Selection>(NONE)
   // A moment the creator is previewing on the timeline. Nothing is cut from the video until Use this moment.
   const [previewMs, setPreviewMs] = useState<number | null>(null)
   const [capturing, setCapturing] = useState(false)
@@ -144,11 +150,12 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   // With no slide focused, the slide-level handlers below fall back to slide 1, but nothing on screen reaches them.
   const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
   const slideIndex = doc.slides.indexOf(slide)
-  const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
   // The image layer the photo tools act on, and the video moment it shows.
   const photo = slidePhoto(slide)
   const moment = useMoment(photo?.photoId)
-  const { remember } = use(MomentsContext)
+  // Crop mode ends when its photo leaves the slide, such as on an undo of Use this moment.
+  const selection = picked.kind === 'crop' && !photo ? NONE : picked
+  const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
   const adjusting = selection.kind === 'crop'
   const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
   const notice = problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null
@@ -167,8 +174,8 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   }
 
   function addSlide() {
-    // The new slide keeps this one's photo, back at its default crop, under a fresh text layer.
-    const fresh: Slide = { id: newId('sl'), layers: [...(photo ? [{ ...photo, id: newId('ly'), crop: DEFAULT_CROP }] : []), defaultTextLayer()] }
+    // The new slide keeps this one's photo, full bleed at its default crop, under a fresh text layer.
+    const fresh: Slide = { id: newId('sl'), layers: [...(photo ? [fullBleedImage(photo.photoId, doc.aspect)] : []), defaultTextLayer()] }
     if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
   }
   function duplicateSlide(target: Slide) {
@@ -202,10 +209,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
     if (previewMs === null || capturing) return
     setCapturing(true)
     const captured = await sync.capture(slide.id, previewMs)
-    if (captured) {
-      remember([captured])
-      await preloadPhoto(photoUrl(conversionId, captured.photoId))
-    }
+    if (captured) await preloadPhoto(photoUrl(conversionId, captured.photoId))
     setCapturing(false)
     if (captured) setPreviewMs(null)
   }
@@ -314,7 +318,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
           save={save}
           busy={busy}
           aspect={doc.aspect}
-          onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
+          onAspect={(aspect) => aspect !== doc.aspect && dispatch(...aspectOps(doc, aspect))}
           onUndo={undo}
           onRedo={redo}
           onExport={() => setExporting(true)}
