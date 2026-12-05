@@ -33,7 +33,7 @@ type WorkspaceProps = {
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
 export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent }: WorkspaceProps) {
-  const { conversionId } = useSource()
+  const { boardId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
   const index = doc.slides.findIndex((s) => s.id === current)
@@ -186,7 +186,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                     onClick={() => onPick(s.id)}
                     className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
                   >
-                    <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(conversionId, id)} />
+                    <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(boardId, id)} />
                   </button>
                 )}
                 {overlay(s)}
@@ -285,8 +285,8 @@ function SlideMoment({ slide }: { slide: Slide }) {
 
 /** The editable slide: select, drag with snapping guides, resize, type in place, and pan the slide's photo in crop mode. */
 export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, onPatch, onCrop }: CanvasProps) {
-  const { conversionId, videoUrl } = useSource()
-  const photoSrc = (id: string) => photoUrl(conversionId, id)
+  const { boardId, videoUrl } = useSource()
+  const photoSrc = (id: string) => photoUrl(boardId, id)
   const selected = selection.kind === 'layer' ? selection.id : null
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
   const adjusting = selection.kind === 'crop'

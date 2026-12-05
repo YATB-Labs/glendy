@@ -2,7 +2,7 @@
 // the post's cover in the given classes; by default it is the stored cover, and the landing page's demo draws its own.
 import type { ReactNode } from 'react'
 import { Cover, accountLabel, day, duration, kindLabel } from '#/components/carousel'
-import type { ConvertiblePost } from '#/server/carousel/conversions'
+import type { ConvertiblePost } from '#/server/carousel/boards'
 
 type DrawCover = (className: string) => ReactNode
 
@@ -23,7 +23,7 @@ export function PostCard({ post, selected, onSelect, cover }: { post: Convertibl
         <span className="absolute top-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">
           {kindLabel(post)}
         </span>
-        {post.conversionId && (
+        {post.boardId && (
           <span className="absolute bottom-1.5 left-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Converted</span>
         )}
       </div>

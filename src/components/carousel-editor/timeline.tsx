@@ -59,7 +59,7 @@ export function PreviewBar({ ms, saving, onCancel, onSave, oneLine }: PreviewBar
 
 /** Storyboard cells behind the track, one per second of the window, each tile covering its cell. */
 function Filmstrip({ from, to, width }: { from: number; to: number; width: number }) {
-  const { conversionId, sheets } = useSource()
+  const { boardId, sourceId, sheets } = useSource()
   const first = sheets[0]
   if (!first || width === 0) return null
   const interval = first.intervalMs
@@ -86,7 +86,7 @@ function Filmstrip({ from, to, width }: { from: number; to: number; width: numbe
             style={{
               left: ((ms - from) / span) * width,
               width: cellW,
-              backgroundImage: `url(/api/conversions/${conversionId}/storyboards/${sheet.sheet})`,
+              backgroundImage: `url(/api/boards/${boardId}/sources/${sourceId}/storyboards/${sheet.sheet})`,
               backgroundSize: `${sheet.columns * tw}px ${sheet.rows * th}px`,
               backgroundPosition: `${-col * tw + (cellW - tw) / 2}px ${-row * th + (cellH - th) / 2}px`,
             }}

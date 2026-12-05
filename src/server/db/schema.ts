@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
+import type { CarouselError, CarouselProgress, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import { ASPECTS, type Op, type Slide } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
@@ -150,9 +150,9 @@ export const assetRole = lookupTable('asset_role', ASSET_ROLES)
 export const POST_PROCESS_STATUSES = ['queued', 'scraping', 'downloading', 'transcribing', 'storyboarding', 'ready', 'failed'] as const
 export const postProcessStatus = lookupTable('post_process_status', POST_PROCESS_STATUSES)
 
-// A conversion waits (queued) while its post is processed, then ends ready or failed. Clients see the post's stage.
-export const CONVERSION_STATUSES = ['queued', 'ready', 'failed'] as const
-export const conversionStatus = lookupTable('conversion_status', CONVERSION_STATUSES)
+// What a board source is (docs/design/carousel-boards.md). `post` is a video the creator posted; uploads come later.
+export const SOURCE_KINDS = ['post'] as const
+export const sourceKind = lookupTable('source_kind', SOURCE_KINDS)
 
 // generating → draft, or failed → generating again under a new attempt (docs/design/carousel-editor.md).
 export const CAROUSEL_STATUSES = ['generating', 'draft', 'failed'] as const
@@ -192,7 +192,7 @@ export const LOOKUP_TABLES = [
   [publishStatus, PUBLISH_STATUSES],
   [assetRole, ASSET_ROLES],
   [postProcessStatus, POST_PROCESS_STATUSES],
-  [conversionStatus, CONVERSION_STATUSES],
+  [sourceKind, SOURCE_KINDS],
   [carouselStatus, CAROUSEL_STATUSES],
   [actorVia, ACTOR_VIAS],
   [photoOrigin, PHOTO_ORIGINS],
@@ -391,7 +391,7 @@ export const post = sqliteTable(
     processStatus: text('process_status', { enum: POST_PROCESS_STATUSES }).references(() => postProcessStatus.code),
     // Bumped by each run. The Workflow instance id is `${id}-${attempt}`, so an old instance can't write.
     processAttempt: integer('process_attempt').notNull().default(0),
-    // A PostError from src/lib/carousel.ts. Free text, like video_conversion.error_code.
+    // A PostError from src/lib/carousel.ts. Free text, like publish_job.error_code.
     processErrorCode: text('process_error_code').$type<PostError>(),
     // The provider's message, for support. Never shown as copy.
     processErrorDetail: text('process_error_detail'),
@@ -547,39 +547,46 @@ export const postAsset = sqliteTable(
   (t) => [unique('post_asset_post_role_ordinal_unique').on(t.postId, t.role, t.ordinal)],
 )
 
-// A brand's request to turn one post into a carousel. A spoke of post: the CONVERT Workflow waits for the post's
-// processing, then checks the post is a video and writes the first carousel.
-export const videoConversion = sqliteTable(
-  'video_conversion',
+// A brand's workspace (docs/design/carousel-boards.md): its sources, photos and carousels. Deleting it deletes them.
+export const board = sqliteTable(
+  'board',
   {
+    // The client may supply a uuid, so a retried create is idempotent.
     id: text('id').primaryKey(),
     brandId: text('brand_id')
       .notNull()
       .references(() => brand.id, { onDelete: 'cascade' }),
-    postId: text('post_id')
-      .notNull()
-      .references(() => post.id, { onDelete: 'cascade' }),
     createdByUserId: text('created_by_user_id')
       .notNull()
       .references(() => user.id),
-    status: text('status', { enum: CONVERSION_STATUSES })
-      .notNull()
-      .references(() => conversionStatus.code),
-    // Bumped by each retry. The Workflow instance id is `${id}-${attempt}`, so an old instance can't write.
-    attempt: integer('attempt').notNull().default(1),
-    // A ConversionError from src/lib/carousel.ts. Free text, like publish_job.error_code.
-    errorCode: text('error_code').$type<ConversionError>(),
-    // The provider's message, for support. Never shown as copy.
-    errorDetail: text('error_detail'),
-    // The creator's message that starts the first draft, such as "Turn this video into an Instagram carousel in my
-    // style, Cozy.". Null is the default request. Glendy finds a style it names with its tools, so no style is linked.
-    message: text('message'),
-    finishedAt: ms('finished_at'),
+    title: text('title').notNull().default(''),
     ...timestamps,
   },
+  (t) => [index('board_brand_idx').on(t.brandId, t.updatedAt)],
+)
+
+// Material Glendy reads on a board: a hub post for now. It has no status: readiness is the post's processing, which is
+// shared, so a post another board uses is never processed again.
+export const boardSource = sqliteTable(
+  'board_source',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => board.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: SOURCE_KINDS })
+      .notNull()
+      .references(() => sourceKind.code),
+    // Set when kind is `post`.
+    postId: text('post_id').references(() => post.id, { onDelete: 'cascade' }),
+    addedByUserId: text('added_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamps.createdAt,
+  },
   (t) => [
-    unique('video_conversion_brand_post_unique').on(t.brandId, t.postId),
-    index('video_conversion_brand_idx').on(t.brandId, t.createdAt),
+    uniqueIndex('board_source_post_unique').on(t.boardId, t.postId).where(sql`${t.postId} IS NOT NULL`),
+    index('board_source_post_idx').on(t.postId),
   ],
 )
 
@@ -629,16 +636,16 @@ export const storyboardSheet = sqliteTable(
   (t) => [primaryKey({ columns: [t.assetId, t.sheet] })],
 )
 
-// A carousel made from a conversion, edited by op batches (docs/design/carousel-editor.md, "Data model"). Its slides are
+// A carousel on a board, edited by op batches (docs/design/carousel-editor.md, "Data model"). Its slides are
 // rows (carousel_slot, carousel_slide); readers assemble them into one CarouselDoc (docs/design/carousel-boards.md).
 export const carousel = sqliteTable(
   'carousel',
   {
     id: text('id').primaryKey(),
-    conversionId: text('conversion_id')
+    boardId: text('board_id')
       .notNull()
-      .references(() => videoConversion.id, { onDelete: 'cascade' }),
-    // Copied from the conversion so lists and ownership checks need no join.
+      .references(() => board.id, { onDelete: 'cascade' }),
+    // Copied from the board so lists and ownership checks need no join.
     brandId: text('brand_id')
       .notNull()
       .references(() => brand.id, { onDelete: 'cascade' }),
@@ -648,7 +655,7 @@ export const carousel = sqliteTable(
     status: text('status', { enum: CAROUSEL_STATUSES })
       .notNull()
       .references(() => carouselStatus.code),
-    // The CAROUSEL Workflow instance id is `${id}-${attempt}`, as for conversions.
+    // The CAROUSEL Workflow instance id is `${id}-${attempt}`, so an old instance can't write.
     attempt: integer('attempt').notNull().default(1),
     errorCode: text('error_code').$type<CarouselError>(),
     errorDetail: text('error_detail'),
@@ -663,7 +670,7 @@ export const carousel = sqliteTable(
     progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
     ...timestamps,
   },
-  (t) => [index('carousel_conversion_idx').on(t.conversionId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],
+  (t) => [index('carousel_board_idx').on(t.boardId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],
 )
 
 // A place in a carousel's order. Its position is fractional, so a move rewrites one row.
@@ -767,21 +774,24 @@ export const carouselMessage = sqliteTable(
   (t) => [unique('carousel_message_seq_unique').on(t.conversationId, t.seq)],
 )
 
-// A slide photo: a frame cut from the video or an edit of another photo. Belongs to the conversion, so every
-// carousel of it, duplicates and undos included, shares one image per moment.
-export const carouselPhoto = sqliteTable(
-  'carousel_photo',
+// A photo on a board: a frame cut from a source video, or an edit of a photo (docs/design/carousel-boards.md). Boards
+// never share photos.
+export const photo = sqliteTable(
+  'photo',
   {
     id: text('id').primaryKey(),
-    conversionId: text('conversion_id')
+    boardId: text('board_id')
       .notNull()
-      .references(() => videoConversion.id, { onDelete: 'cascade' }),
+      .references(() => board.id, { onDelete: 'cascade' }),
     brandId: text('brand_id')
       .notNull()
       .references(() => brand.id, { onDelete: 'cascade' }),
     origin: text('origin', { enum: PHOTO_ORIGINS })
       .notNull()
       .references(() => photoOrigin.code),
+    // The source and video a frame was cut from. An edit copies its source's.
+    sourceId: text('source_id').references(() => boardSource.id, { onDelete: 'set null' }),
+    assetId: text('asset_id').references(() => postAsset.id, { onDelete: 'set null' }),
     // The video moment. An edit copies its source's.
     timeMs: integer('time_ms'),
     fromPhotoId: text('from_photo_id'),
@@ -791,8 +801,8 @@ export const carouselPhoto = sqliteTable(
     height: integer('height').notNull(),
     createdAt: timestamps.createdAt,
   },
-  // A moment is cut once.
-  (t) => [uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`)],
+  // A moment is cut once per board.
+  (t) => [uniqueIndex('photo_frame_unique').on(t.boardId, t.assetId, t.timeMs).where(sql`${t.origin} = 'frame'`)],
 )
 
 // A background edit of one slide's photo, such as Remove captions. The PHOTO_EDIT Workflow instance id is `${id}-${attempt}`.
@@ -806,12 +816,12 @@ export const photoEdit = sqliteTable(
     slideId: text('slide_id').notNull(),
     sourcePhotoId: text('source_photo_id')
       .notNull()
-      .references(() => carouselPhoto.id, { onDelete: 'cascade' }),
+      .references(() => photo.id, { onDelete: 'cascade' }),
     edit: text('edit', { enum: PHOTO_EDITS }).notNull(),
     status: text('status', { enum: PHOTO_EDIT_STATUSES })
       .notNull()
       .references(() => photoEditStatus.code),
-    resultPhotoId: text('result_photo_id').references(() => carouselPhoto.id, { onDelete: 'cascade' }),
+    resultPhotoId: text('result_photo_id').references(() => photo.id, { onDelete: 'cascade' }),
     // Whether the result was put on the slide. False when the slide moved on to another photo meanwhile.
     applied: integer('applied', { mode: 'boolean' }).notNull().default(false),
     errorCode: text('error_code').$type<PhotoEditError>(),
@@ -820,8 +830,12 @@ export const photoEdit = sqliteTable(
     createdAt: timestamps.createdAt,
     finishedAt: ms('finished_at'),
   },
-  // One working edit per slide at a time.
-  (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.slideId).where(sql`${t.status} = 'working'`)],
+  (t) => [
+    // The edit goes with its slide.
+    foreignKey({ columns: [t.carouselId, t.slideId], foreignColumns: [carouselSlide.carouselId, carouselSlide.id] }).onDelete('cascade'),
+    // One working edit per slide at a time.
+    uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.slideId).where(sql`${t.status} = 'working'`),
+  ],
 )
 
 // One export per revision: the rendered JPEGs and the zip that downloads them.

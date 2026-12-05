@@ -23,11 +23,15 @@ export function migratedDb({ before }: { before?: string } = {}) {
 
 type Method = 'run' | 'all' | 'values' | 'get'
 
+const D1_MAX_BOUND = 100
+
 /**
  * `inBatch`: return rows the way D1 returns a batch's, as objects keyed by column name that Drizzle turns back into
  * arrays. Two columns with one name collapse into one there, so a test catches a batched read that selects both.
  */
 function execute(db: DatabaseSync, sql: string, params: unknown[], method: Method, inBatch = false) {
+  // D1 binds at most 100 values to a statement; node:sqlite allows far more, which would hide a query D1 refuses.
+  if (params.length > D1_MAX_BOUND) throw new Error(`too many SQL variables: ${params.length} (D1 binds at most ${D1_MAX_BOUND})`)
   const statement: StatementSync = db.prepare(sql)
   if (method === 'run') {
     statement.run(...(params as never[]))
@@ -79,3 +83,12 @@ export const docRowsSql = (carouselId: string, doc: { title: string; aspect: str
          INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES (${quote(s.id)}, ${quote(carouselId)}, 'st_${i}', ${quote(JSON.stringify(s.layers))});`,
     ),
   ].join('\n')
+
+/**
+ * The SQL that seeds a board with one post as its source, `${boardId}-s`, the way createBoard makes one, with the
+ * post's processing at `status` (ready by default; null for a post never processed).
+ */
+export const boardSql = (boardId: string, brandId: string, postId: string, userId: string, status: string | null = 'ready') => `
+  UPDATE post SET process_status = ${status === null ? 'NULL' : `'${status}'`} WHERE id = '${postId}';
+  INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('${boardId}', '${brandId}', '${userId}');
+  INSERT INTO board_source (id, board_id, kind, post_id, added_by_user_id) VALUES ('${boardId}-s', '${boardId}', 'post', '${postId}', '${userId}');`

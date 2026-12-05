@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CarouselProgress, ConversationPart } from '#/lib/carousel'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -76,7 +76,7 @@ const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
 const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
 const { renderSheet, renderSlide } = await import('./render')
-const { conversionPhotoKey, framePhotos } = await import('./photos')
+const { boardPhotoKey, framePhotos } = await import('./photos')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -84,7 +84,10 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const round = (n: number) => Math.round(n * 1e4) / 1e4
 
 const runs: string[] = []
+const processed: string[] = []
 const terminated: string[] = []
+/** What the post's processing does while the run waits for it, called at each of the run's sleeps. */
+let whileWaiting = () => {}
 const bucket = new Map<string, Uint8Array>()
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
@@ -95,6 +98,12 @@ Object.assign(env, {
       runs.push(id)
     },
     get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
+  },
+  PROCESS: {
+    create: async ({ id }: { id: string }) => {
+      if (processed.includes(id)) throw new Error('instance.already_exists')
+      processed.push(id)
+    },
   },
   MEDIA: {
     put: async (key: string, body: Uint8Array) => void bucket.set(key, body),
@@ -117,12 +126,13 @@ function runWorkflow(carouselId: string, attempt = 1, beforeRetry = () => {}) {
         return fn()
       }
     },
+    sleep: async () => whileWaiting(),
   }
   return new CarouselWorkflow({} as never, {} as never).run({ payload: { carouselId, attempt } } as never, step as never)
 }
 
-async function generated() {
-  const result = await generateCarousel(dana, { conversionId: 'vc1' })
+async function generated(message?: string) {
+  const result = await generateCarousel(dana, { boardId: 'bd1', ...(message && { message }) })
   if (!result.ok) throw new Error(result.error)
   return result.carousel.id
 }
@@ -176,7 +186,9 @@ beforeEach(() => {
   Object.assign(fake, { script: story, requests: [], renders: [], cuts: [], failCut: false, failAt: null, onStream: null })
   vi.useRealTimers()
   runs.length = 0
+  processed.length = 0
   terminated.length = 0
+  whileWaiting = () => {}
   bucket.clear()
   bucket.set('accounts/a1/posts/p1/derived/v1/storyboard/0.jpg', new Uint8Array([1, 2, 3]))
   harness.current = migratedDrizzle()
@@ -193,8 +205,8 @@ beforeEach(() => {
       ('v1', 'whisper', 1, 'Hi, I am Dana.', '[{"startMs":0,"endMs":1200,"text":"Hi, I am Dana.","words":[]}]');
     INSERT INTO storyboard_sheet (asset_id, sheet, r2_key, start_ms, interval_ms, columns, rows, frame_count, tile_width, tile_height) VALUES
       ('v1', 0, 'accounts/a1/posts/p1/derived/v1/storyboard/0.jpg', 0, 1000, 4, 4, 10, 270, 480);
-    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES
-      ('vc1', 'b1', 'p1', 'u1', 'ready'), ('vc2', 'b1', 'p2', 'u1', 'queued');
+    ${boardSql('bd1', 'b1', 'p1', 'u1')}
+    ${boardSql('bd2', 'b1', 'p2', 'u1', null)}
   `)
 })
 
@@ -236,14 +248,14 @@ describe('the CAROUSEL Workflow', () => {
     // render_carousel loaded every written slide through a sheet URL, once each was done.
     expect(sheet.progress).toMatchObject({ slides: [{ id: doc.slides[0].id }, { id: doc.slides[1].id }], slideStatus: ['done', 'done'] })
     expect([...new URL(sheet.url).searchParams.keys()].sort()).toEqual(['attempt', 'sheet', 'token'])
-    expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([`brands/b1/carousels/${id}/drafts/1/toolu_3x0abcdef.jpg`, `brands/b1/carousels/${id}/drafts/1/toolu_5x0abcdef.jpg`])
+    expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([`brands/b1/boards/bd1/carousels/${id}/drafts/1/toolu_3x0abcdef.jpg`, `brands/b1/boards/bd1/carousels/${id}/drafts/1/toolu_5x0abcdef.jpg`])
 
     // The next turn saw the render and the frame as images, read back from R2.
     const shown = JSON.stringify(requests()[3].messages.slice(-2))
     expect(shown).toContain(Buffer.from([0xff, 0xd8, 1]).toString('base64'))
     expect(shown).toContain(Buffer.from([0xff, 0xd8, 7000 % 256]).toString('base64'))
     expect(fake.cuts).toEqual([[7000]])
-    expect(rows(`SELECT origin, time_ms FROM carousel_photo`)).toEqual([{ origin: 'frame', time_ms: 7000 }])
+    expect(rows(`SELECT origin, time_ms FROM photo`)).toEqual([{ origin: 'frame', time_ms: 7000 }])
 
     // The run is the carousel's first conversation.
     expect(seqs()).toBe(FULL_RUN)
@@ -473,7 +485,6 @@ describe('the CAROUSEL Workflow', () => {
         ('s1', 'b1', 'u1', 'Cozy explainer', 'Short sentences.'), ('s2', 'b2', 'u2', 'Eve style', 'Not yours.');
       INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
         VALUES ('i1', 's1', 0, 'brands/b1/styles/s1/i1', 'a.png', 'image/png', 3, 1080, 1350);
-      UPDATE video_conversion SET message = 'Turn this video into an Instagram carousel in my style, Cozy explainer.' WHERE id = 'vc1';
     `)
     bucket.set('brands/b1/styles/s1/i1', new Uint8Array([7, 8, 9]))
     fake.script = (turn) => {
@@ -483,7 +494,7 @@ describe('the CAROUSEL Workflow', () => {
       if (turn === 3) bucket.delete('brands/b1/styles/s1/i1')
       return story(turn - 2)
     }
-    const id = await generated()
+    const id = await generated('Turn this video into an Instagram carousel in my style, Cozy explainer.')
     expect(await runWorkflow(id)).toEqual({ status: 'draft' })
 
     const opening = JSON.stringify(requests()[0].messages[0])
@@ -521,7 +532,7 @@ describe('the CAROUSEL Workflow', () => {
   })
 
   it("starts the conversation with the creator's message, verbatim", async () => {
-    const result = await generateCarousel(dana, { conversionId: 'vc1', message: 'Make it punchy, in my style Bold.' })
+    const result = await generateCarousel(dana, { boardId: 'bd1', message: 'Make it punchy, in my style Bold.' })
     if (!result.ok) throw new Error(result.error)
     expect(rows(`SELECT seq, content FROM carousel_message`)).toEqual([{ seq: 0, content: JSON.stringify([{ role: 'user', content: [{ type: 'text', content: 'Make it punchy, in my style Bold.' }] }]) }])
   })
@@ -538,20 +549,18 @@ describe('the CAROUSEL Workflow', () => {
     expect(seqs()).toBe(FULL_RUN)
   })
 
-  it('makes one carousel and starts one run for a retried request, and keeps a request id from reaching another conversion', async () => {
+  it('makes one carousel and starts one run for a retried request, and keeps a request id from reaching another board', async () => {
     const requestId = crypto.randomUUID()
-    const [a, b] = await Promise.all([generateCarousel(dana, { conversionId: 'vc1', requestId }), generateCarousel(dana, { conversionId: 'vc1', requestId })])
+    const [a, b] = await Promise.all([generateCarousel(dana, { boardId: 'bd1', requestId }), generateCarousel(dana, { boardId: 'bd1', requestId })])
     expect(a).toMatchObject({ ok: true, carousel: { id: requestId, status: 'generating' } })
     expect(b).toMatchObject({ ok: true, carousel: { id: requestId } })
     expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
     expect(runs).toEqual([`${requestId}-1`])
-    harness.current.sqlite.exec(`UPDATE video_conversion SET status = 'ready' WHERE id = 'vc2'`)
-    expect(await generateCarousel(dana, { conversionId: 'vc2', requestId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await generateCarousel(dana, { boardId: 'bd2', requestId })).toEqual({ ok: false, error: 'not_found' })
   })
 
-  it('refuses a conversion that is not prepped or not the actor’s', async () => {
-    expect(await generateCarousel(dana, { conversionId: 'vc2' })).toEqual({ ok: false, error: 'not_ready' })
-    expect(await generateCarousel(eve, { conversionId: 'vc1' })).toEqual({ ok: false, error: 'not_found' })
+  it('refuses a board that is not the actor’s', async () => {
+    expect(await generateCarousel(eve, { boardId: 'bd1' })).toEqual({ ok: false, error: 'not_found' })
     expect(runs).toEqual([])
   })
 
@@ -590,12 +599,12 @@ describe('captureFrame', () => {
     if (!again.ok) throw new Error(again.error)
     expect(again.doc.slides[1].layers.filter((l) => l.type === 'image')).toEqual([expect.objectContaining({ photoId: again.photoId })])
     expect(again.photoId).not.toBe(result.photoId)
-    expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: result.photoId })).toEqual({
+    expect(await boardPhotoKey(dana, { boardId: 'bd1', photoId: result.photoId })).toEqual({
       ok: true,
-      key: `brands/b1/conversions/vc1/photos/${result.photoId}.jpg`,
+      key: `brands/b1/boards/bd1/photos/${result.photoId}.jpg`,
       contentType: 'image/jpeg',
     })
-    expect(await conversionPhotoKey(eve, { conversionId: 'vc1', photoId: result.photoId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await boardPhotoKey(eve, { boardId: 'bd1', photoId: result.photoId })).toEqual({ ok: false, error: 'not_found' })
   })
 
   it('refuses a moment outside the video, a missing slide, a carousel still generating and someone else’s', async () => {
@@ -616,21 +625,70 @@ describe('captureFrame', () => {
   })
 })
 
+describe("the CAROUSEL Workflow's wait for its source", () => {
+  // Board bd2's post, p2, was never processed.
+  const generatedOn2 = async () => {
+    const result = await generateCarousel(dana, { boardId: 'bd2' })
+    if (!result.ok) throw new Error(result.error)
+    return result.carousel.id
+  }
+  const processedAs = (status: string, mediaType = 'video', errorCode: string | null = null) => () => {
+    harness.current.sqlite.exec(`
+      UPDATE post SET process_status = '${status}', media_type = '${mediaType}', process_error_code = ${errorCode ? `'${errorCode}'` : 'NULL'} WHERE id = 'p2';
+      INSERT OR IGNORE INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, duration_ms, fps, source) VALUES
+        ('v2', 'p2', 'video', 0, 'accounts/a1/posts/p2/source/video-0.mp4', 'video/mp4', 2048, 10000, 30, 'apify');`)
+  }
+
+  it('has the post processed, checks on it every 10 seconds, and writes the draft once it is ready', async () => {
+    const id = await generatedOn2()
+    whileWaiting = processedAs('ready')
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    expect(processed).toEqual(['p2-1'])
+    expect(rows(`SELECT board_id, time_ms FROM photo`)).toEqual([{ board_id: 'bd2', time_ms: 7000 }])
+  })
+
+  it("fails the draft with the post's error, and Try again processes the post again", async () => {
+    const id = await generatedOn2()
+    whileWaiting = processedAs('failed', 'video', 'post_unavailable')
+    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'post_unavailable' })
+    expect(rows(`SELECT status, error_code FROM carousel WHERE id = '${id}'`)).toEqual([{ status: 'failed', error_code: 'post_unavailable' }])
+    expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { status: 'generating', attempt: 2 } })
+    whileWaiting = processedAs('ready')
+    expect(await runWorkflow(id, 2)).toEqual({ status: 'draft' })
+    expect(processed).toEqual(['p2-1', 'p2-2'])
+  })
+
+  it('fails not_a_video when the post turns out to be a slideshow', async () => {
+    const id = await generatedOn2()
+    whileWaiting = processedAs('ready', 'carousel')
+    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'not_a_video' })
+  })
+
+  it('writes at once for a post another board already had processed', async () => {
+    const id = await generated()
+    whileWaiting = () => {
+      throw new Error('a ready post needs no wait')
+    }
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    expect(processed).toEqual([])
+  })
+})
+
 describe('framePhotos', () => {
   const photoKeys = () => [...bucket.keys()].filter((k) => k.includes('/photos/'))
 
   it('converges on one row and one file when two callers cut the same moment at once', async () => {
-    const conversion = { conversionId: 'vc1', brandId: 'b1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }
-    const [a, b] = await Promise.all([framePhotos(conversion, [5000]), framePhotos(conversion, [5000])])
+    const source = { boardId: 'bd1', brandId: 'b1', sourceId: 'bd1-s', assetId: 'v1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }
+    const [a, b] = await Promise.all([framePhotos(source, [5000]), framePhotos(source, [5000])])
     expect(fake.cuts).toEqual([[5000], [5000]])
     expect(a.get(5000)).toBe(b.get(5000))
-    expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 1 }])
-    expect(photoKeys()).toEqual([`brands/b1/conversions/vc1/photos/${a.get(5000)}.jpg`])
+    expect(rows(`SELECT count(*) AS n FROM photo`)).toEqual([{ n: 1 }])
+    expect(photoKeys()).toEqual([`brands/b1/boards/bd1/photos/${a.get(5000)}.jpg`])
   })
 
-  it('leaves no file behind when the conversion is deleted while the frame is cut', async () => {
-    harness.current.sqlite.exec(`DELETE FROM video_conversion`)
-    await expect(framePhotos({ conversionId: 'vc1', brandId: 'b1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }, [5000])).rejects.toThrow()
+  it('leaves no file behind when the board is deleted while the frame is cut', async () => {
+    harness.current.sqlite.exec(`DELETE FROM board`)
+    await expect(framePhotos({ boardId: 'bd1', brandId: 'b1', sourceId: 'bd1-s', assetId: 'v1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }, [5000])).rejects.toThrow()
     expect(photoKeys()).toEqual([])
   })
 })

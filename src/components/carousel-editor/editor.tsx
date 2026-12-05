@@ -4,9 +4,10 @@ import { use, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { ASPECT_RATIO, aspectOps, defaultTextLayer, fullBleedImage, newId, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
-import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
+import type { ConversationMessageView } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
-import type { PostSummary } from '#/server/carousel/conversions'
+import type { Prep } from '#/server/carousel/editor'
+import type { PostSummary } from '#/server/carousel/boards'
 import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
@@ -50,11 +51,11 @@ export type CarouselEditorProps = {
   source: EditorSource
   /** The video's post, whose cover shows while Glendy watches it. */
   post: PostSummary
-  /** The video's prep, which a first carousel waits on. */
-  conversion: { status: ConversionStatus; errorCode: ConversionError | null }
+  /** The source video's prep, which a draft waits on. */
+  prep: Prep
   /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
   videoLine: string
-  /** The conversion's photos with the video moment each shows. */
+  /** The board's photos with the video moment each shows. */
   photos: { id: string; timeMs: number | null }[]
 }
 
@@ -131,7 +132,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
 })
 
 function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
-  const { conversionId } = useSource()
+  const { boardId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
   const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
@@ -209,7 +210,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
     if (previewMs === null || capturing) return
     setCapturing(true)
     const captured = await sync.capture(slide.id, previewMs)
-    if (captured) await preloadPhoto(photoUrl(conversionId, captured.photoId))
+    if (captured) await preloadPhoto(photoUrl(boardId, captured.photoId))
     setCapturing(false)
     if (captured) setPreviewMs(null)
   }

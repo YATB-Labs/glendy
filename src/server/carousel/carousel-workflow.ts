@@ -1,10 +1,13 @@
-// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"): Glendy writes the draft as a tool loop,
+// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"). It first has the board's source
+// processed (PostWorkflow downloads, transcribes and draws the storyboard, once for every board) and waits for that,
+// then checks the source is a video (docs/design/carousel-boards.md, "Sources"). Glendy writes the draft as a tool loop,
 // one model turn per step, so a crash or a retry resumes at the turn it was on. The conversation rows are the loop's
 // only memory: each step reads them, rebuilds the draft from the tool calls they answered, asks the model once, runs
 // its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
 // a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
+import { postProgress, processPost } from '#/server/posts/process'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
@@ -28,11 +31,15 @@ import {
 import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
-import { framePhotos } from './photos'
+import { framePhotos, sourceVideo } from './photos'
 import { draftRenderUrl } from './render'
 
-type Run = NonNullable<Awaited<ReturnType<typeof carouselForRun>>>
+type Run = { boardId: string; brandId: string; sourceId: string; assetId: string; sourceKey: string; durationMs: number; fps: number | null }
 type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect }
+
+const POLL_INTERVAL = '10 seconds'
+/** Long enough for a 30-minute video's 30 transcription chunks and 113 storyboard sheets. */
+const POLLS = 360
 
 /** A moment of the video, kept inside it and snapped to the start of a frame. */
 const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
@@ -126,7 +133,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
     /** Screenshots `url` once and keeps the JPEG in R2 under this call, for the conversation to show. */
     const shoot = async (url: string, size: { width: number; height: number }): Promise<StoredImage> => {
       const [jpeg] = await screenshotPages([url], size)
-      const key = draftRenderKey(run.brandId, carouselId, attempt, call.id)
+      const key = draftRenderKey({ ...run, carouselId }, attempt, call.id)
       await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
       return { type: 'image', source: { type: 'r2', key, mimeType: 'image/jpeg' } }
     }
@@ -181,7 +188,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
         const photoId = (await framePhotos(run, [moment])).get(moment)
         if (!photoId) throw new Error(`no frame at ${moment} ms`)
         usage.frames++
-        result(`The video at ${moment} ms:`, { type: 'image', source: { type: 'r2', key: photoKey(run.brandId, run.conversionId, photoId), mimeType: 'image/jpeg' } })
+        result(`The video at ${moment} ms:`, { type: 'image', source: { type: 'r2', key: photoKey(run, photoId), mimeType: 'image/jpeg' } })
         break
       }
       case 'finish':
@@ -218,9 +225,32 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
     const { carouselId, attempt, aspect = '4:5' } = event.payload
     // What a step that ran out of retries means.
     const stage: { error: CarouselError } = { error: 'unknown' }
+    const fail = async (errorCode: CarouselError, errorDetail: string | null) => {
+      await step.do('finished', async () => {
+        await setLiveReply(carouselId, attempt, null)
+        await failCarousel(carouselId, attempt, errorCode, errorDetail)
+      })
+      return { status: 'failed', errorCode }
+    }
     try {
-      const run = await step.do('load', RETRY, () => carouselForRun(carouselId, attempt))
-      if (!run) return { status: 'skipped' }
+      const loaded = await step.do('load', RETRY, () => carouselForRun(carouselId, attempt))
+      if (!loaded) return { status: 'skipped' }
+      const { postId } = loaded
+      if (!postId) return fail('unknown', 'the board has no source')
+
+      // The source's prep: processing it starts once whichever board asks first, so another board's wait joins it.
+      await step.do('process', RETRY, () => processPost(postId))
+      let post = await step.do('post:0', () => postProgress(postId))
+      for (let n = 1; n <= POLLS && post && post.status !== 'ready' && post.status !== 'failed'; n++) {
+        await step.sleep(`post:${n}:wait`, POLL_INTERVAL)
+        post = await step.do(`post:${n}`, () => postProgress(postId))
+      }
+      if (post?.status === 'failed') return fail(post.errorCode ?? 'unknown', post.errorDetail)
+      if (post?.status !== 'ready') return fail('unknown', `post still ${post?.status ?? 'missing'}`)
+      const video = await step.do('find-video', RETRY, () => sourceVideo(loaded.boardId).then((v) => v ?? null))
+      if (post.mediaType !== 'video' || !video) return fail('not_a_video', `the post is a ${post.mediaType}`)
+      if (!video.durationMs) return fail('unknown', 'the video has no probed length')
+      const run: Run = { boardId: loaded.boardId, brandId: loaded.brandId, sourceId: video.sourceId, assetId: video.assetId, sourceKey: video.key, durationMs: video.durationMs, fps: video.fps }
 
       await step.do('reading', RETRY, async () => {
         await startDraftConversation(carouselId, attempt)
@@ -240,12 +270,7 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       const saved = await step.do('save', RETRY, () => saveDraft(turn))
       return saved ? { status: 'draft' } : { status: 'failed', errorCode: 'script_failed' }
     } catch (error) {
-      const detail = error instanceof AiFailure ? error.detail : String(error).slice(0, 500)
-      await step.do('finished', async () => {
-        await setLiveReply(carouselId, attempt, null)
-        await failCarousel(carouselId, attempt, stage.error, detail)
-      })
-      return { status: 'failed', errorCode: stage.error }
+      return fail(stage.error, error instanceof AiFailure ? error.detail : String(error).slice(0, 500))
     }
   }
 }

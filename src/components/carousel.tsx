@@ -1,15 +1,14 @@
 // Shared pieces of the video-to-carousel pages: the copy for every status, block reason and error code, and the
 // cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Button, CARD, FormError, buttonClass } from '#/components/ui'
-import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
+import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
-import type { PostSummary } from '#/server/carousel/conversions'
-import { startCarousel, startConversion } from '#/server/carousel/functions'
+import type { PostSummary } from '#/server/carousel/boards'
+import { startCarousel } from '#/server/carousel/functions'
 import { clock } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
@@ -28,7 +27,7 @@ export const BLOCK_SHORT: Record<BlockReason, string> = {
   too_long: `Over ${MAX_VIDEO_MINUTES} minutes`,
 }
 
-export const ERROR_COPY: Record<ConversionError, string> = {
+export const ERROR_COPY: Record<SourceError, string> = {
   post_unavailable: 'The post looks private or deleted, so the download failed. Make it public, then try again.',
   not_a_video: 'This post turned out to be a slideshow, not a video.',
   too_long: BLOCK_COPY.too_long,
@@ -40,7 +39,7 @@ export const ERROR_COPY: Record<ConversionError, string> = {
   unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
-/** Why startConversion refused a post. */
+/** Why startBoard refused a post. */
 export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
   ...BLOCK_COPY,
   not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
@@ -48,13 +47,12 @@ export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
 
 /** The video's prep steps, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
 export const STEPS = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second', 'Writing your slides', 'Ready to edit'] as const
-export const STEP_OF: Record<ConversionStatus, number> = { queued: 0, downloading: 0, transcribing: 1, storyboarding: 2, ready: 3, failed: 3 }
+export const STEP_OF: Record<SourceStatus, number> = { queued: 0, downloading: 0, transcribing: 1, storyboarding: 2, ready: 3, failed: 3 }
 
 export const CAROUSEL_ERROR_COPY: Record<CarouselError, string> = {
+  ...ERROR_COPY,
   script_failed: `${siteConfig.name} couldn't write a script for this video. Your video is still prepped, so trying again takes about a minute.`,
   frames_failed: `${siteConfig.name} couldn't cut the photos from your video. Try again.`,
-  not_ready: `This video isn't prepped yet. ${siteConfig.name} writes slides as soon as it is.`,
-  unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
 const PILL: Record<'busy' | 'ready' | 'failed', [label: string, tone: string]> = {
@@ -63,7 +61,7 @@ const PILL: Record<'busy' | 'ready' | 'failed', [label: string, tone: string]> =
   failed: ["Couldn't convert", 'bg-red-50 text-red-800'],
 }
 
-export function StatusPill({ status }: { status: ConversionStatus }) {
+export function StatusPill({ status }: { status: SourceStatus }) {
   const [label, tone] = PILL[status === 'ready' || status === 'failed' ? status : 'busy']
   return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${tone}`}>{label}</span>
 }
@@ -133,7 +131,7 @@ export function useRefreshWhile(active: boolean, ms: number) {
 }
 
 /**
- * Starts a carousel draft: a new one for a conversion, which then opens in the editor, or a retry of a failed one,
+ * Starts a carousel draft: a new one on a board, which then opens in the editor, or a retry of a failed one,
  * which reloads the page it was asked from. `saved` waits for the editor's queued edits, so leaving loses none.
  */
 export function useStartCarousel() {
@@ -142,16 +140,16 @@ export function useStartCarousel() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function start(input: { conversionId: string } | { carouselId: string }, saved?: () => Promise<void>) {
+  async function start(input: { boardId: string } | { carouselId: string }, saved?: () => Promise<void>) {
     setPending(true)
     setError(null)
     await saved?.()
     // One id per click, so a submit the network repeats writes one carousel.
-    const data = 'conversionId' in input ? { ...input, requestId: crypto.randomUUID() } : input
+    const data = 'boardId' in input ? { ...input, requestId: crypto.randomUUID() } : input
     const result = await startCarousel({ data }).catch(() => null)
-    if (!result?.ok) setError(CAROUSEL_ERROR_COPY[result?.error === 'not_ready' ? 'not_ready' : 'unknown'])
+    if (!result?.ok) setError(CAROUSEL_ERROR_COPY.unknown)
     else if ('carouselId' in input) await router.invalidate()
-    else await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
+    else await navigate({ to: '/carousels/$boardId/$carouselId', params: { boardId: result.carousel.boardId, carouselId: result.carousel.id } })
     setPending(false)
   }
   return { start, pending, error }
@@ -180,24 +178,21 @@ export function CarouselFailedCard({ carousel, className = '' }: { carousel: Car
 }
 
 /**
- * A conversion that failed, with Try again, which retries it under a new attempt. Its first carousel stays, and is
- * written once the video is ready.
+ * A source video that failed to prep, with Try again: in the editor it retries the draft, whose run preps the video
+ * again first; on a board with no carousel it starts a new draft the same way.
  */
-export function ConversionFailedCard({ brandId, post, errorCode, className = '' }: { brandId: string; post: PostSummary; errorCode: ConversionError | null; className?: string }) {
-  const router = useRouter()
-  const start = useServerFn(startConversion)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function retry() {
-    setPending(true)
-    setError(null)
-    const result = await start({ data: { brandId, postId: post.id } }).catch(() => null)
-    if (result?.ok) await router.invalidate()
-    else setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
-    setPending(false)
-  }
-
+export function SourceFailedCard({
+  retry,
+  post,
+  errorCode,
+  className = '',
+}: {
+  retry: { carouselId: string } | { boardId: string }
+  post: PostSummary
+  errorCode: SourceError | null
+  className?: string
+}) {
+  const { start, pending, error } = useStartCarousel()
   return (
     <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
       <Cover post={post} className="hidden w-36 rounded-2xl grayscale sm:block" />
@@ -213,7 +208,7 @@ export function ConversionFailedCard({ brandId, post, errorCode, className = '' 
           {ERROR_COPY[errorCode ?? 'unknown']}
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Button type="button" onClick={retry} disabled={pending} className="w-auto!">
+          <Button type="button" onClick={() => void start(retry)} disabled={pending} className="w-auto!">
             {pending ? 'Starting…' : 'Try again'}
           </Button>
           <Link to="/carousels/new" className={buttonClass('secondary')}>

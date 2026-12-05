@@ -8,7 +8,7 @@ import { CarouselDoc, layerPhotos } from '#/lib/carousel-doc'
 import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
 import { assemble, slideRowsOf } from '#/server/carousel/slides'
 import { db } from '#/server/db/client'
-import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
+import { PLATFORMS, boardSource, carousel, post, socialAccount } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
 
 export type ShowcaseCarousel = {
@@ -39,8 +39,8 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
     db
       .select({ id: carousel.id, title: carousel.title, aspect: carousel.aspect, postId: sql<string>`${post.id}`.as('post_id'), platform: post.platform, handle: socialAccount.handle, caption: post.caption, postTitle: sql<string | null>`${post.title}`.as('post_title'), durationMs: post.durationMs })
       .from(carousel)
-      .innerJoin(videoConversion, eq(videoConversion.id, carousel.conversionId))
-      .innerJoin(post, eq(post.id, videoConversion.postId))
+      .innerJoin(boardSource, eq(boardSource.boardId, carousel.boardId))
+      .innerJoin(post, eq(post.id, boardSource.postId))
       .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
       .where(and(eq(carousel.id, id), eq(carousel.status, 'draft'), showcaseOnly(account)))
       .limit(1),

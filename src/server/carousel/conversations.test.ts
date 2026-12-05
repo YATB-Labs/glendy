@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StreamChunk } from '@tanstack/ai'
 import type { ConversationMessageView } from '#/lib/carousel'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 import type { LiveReply, StoredMessage, StoredModelMessage } from './conversations'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -108,8 +108,8 @@ beforeEach(() => {
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 3000);
-    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
-    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', 2);
+    ${boardSql('bd1', 'b1', 'p1', 'u1')}
+    INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, attempt) VALUES ('c1', 'bd1', 'b1', 'u1', 'generating', 2);
   `)
 })
 

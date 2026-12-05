@@ -2,7 +2,7 @@
 // from one of them in a serif style, and the script of glendy writing it. No real account, post or person.
 import type { CarouselDoc, Layer, Slide } from '#/lib/carousel-doc'
 import { carouselRequest, turnTo, type CarouselProgress, type ConversationMessageView, type ConversationPart, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
-import type { ConvertiblePost } from '#/server/carousel/conversions'
+import type { ConvertiblePost } from '#/server/carousel/boards'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
 const HANDLE = 'dana.cooks'
@@ -31,7 +31,7 @@ export const DEMO_POSTS: (ConvertiblePost & { look: { gradient: string; words: s
   postedAt: day(date as number),
   hasCover: false,
   blocked: null,
-  conversionId: null,
+  boardId: null,
   look: { gradient: gradient as string, words: words as string, at: at as 'left' | 'center' | 'right' },
 }))
 

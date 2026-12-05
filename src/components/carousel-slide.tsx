@@ -163,7 +163,7 @@ type CarouselSlideProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: those image layers and html layers show. */
+  /** A photo's URL, such as /api/boards/{boardId}/photos/{photoId}: those image layers and html layers show. */
   photoSrc: (photoId: string) => string
   /** Called once every image layer's photo has loaded and is in place. A slide with no image layer never calls it. */
   onPhotoLoad?: () => void
@@ -192,5 +192,5 @@ export function CarouselSlide({ slide, aspect, width, photoSrc, onPhotoLoad, und
   )
 }
 
-/** The URL of a conversion's stored photo. */
-export const photoUrl = (conversionId: string, photoId: string) => `/api/conversions/${conversionId}/photos/${photoId}`
+/** The URL of a board's stored photo. */
+export const photoUrl = (boardId: string, photoId: string) => `/api/boards/${boardId}/photos/${photoId}`

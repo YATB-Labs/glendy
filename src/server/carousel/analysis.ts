@@ -1,5 +1,5 @@
 // The transcript and storyboard rows the CONVERT Workflow writes for a video asset. Every write is an insert that
-// ignores a row already there, so a retried step or a second conversion of the same post changes nothing.
+// ignores a row already there, so a retried step or a second board on the same post changes nothing.
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'

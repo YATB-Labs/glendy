@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEMO_CAROUSEL } from '#/lib/landing-demo'
 import { fullBleedImage } from '#/lib/carousel-doc'
-import { docRowsSql, migratedDrizzle } from '#/server/db/test-db'
+import { boardSql, docRowsSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -36,9 +36,10 @@ beforeEach(() => {
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at, cover_key) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://t/1', 'video', '3 AI agents', 153000, 1000, 'cover-p1'),
       ('x1', 'tiktok', 'a2', 'w1', 'https://t/x', 'video', 'Someone else', 20000, 2000, 'cover-x1');
-    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('v1', 'b1', 'p1', 'u1', 'ready'), ('vx', 'b2', 'x1', 'u2', 'ready');
-    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES
-      ('k1', 'v1', 'b1', 'u1', 'draft'), ('k2', 'v1', 'b1', 'u1', 'generating'), ('k3', 'v1', 'b1', 'u1', 'draft'), ('kx', 'vx', 'b2', 'u2', 'draft');
+    ${boardSql('bd1', 'b1', 'p1', 'u1')}
+    ${boardSql('bdx', 'b2', 'x1', 'u2')}
+    INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES
+      ('k1', 'bd1', 'b1', 'u1', 'draft'), ('k2', 'bd1', 'b1', 'u1', 'generating'), ('k3', 'bd1', 'b1', 'u1', 'draft'), ('kx', 'bdx', 'b2', 'u2', 'draft');
     ${docRowsSql('k1', { ...DEMO_CAROUSEL, title: '3 AI agents I use' })}
     ${docRowsSql('k3', photo)}
     ${docRowsSql('kx', { ...DEMO_CAROUSEL, title: 'Not ours', slides: [{ id: 'sl_notours01', layers: [] }] })}

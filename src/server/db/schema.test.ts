@@ -36,7 +36,7 @@ describe('profile', () => {
     db.exec(`INSERT INTO user (id, name, email) VALUES ('u1', 'A', 'a@x.co'), ('u2', 'B', 'b@x.co'), ('u3', 'C', 'c@x.co')`)
     db.exec(`INSERT INTO profile (user_id, display_name, use_case, product_updates, onboarding_completed_at)
              VALUES ('u1', 'A', 'personal', 1, 5), ('u2', 'B', 'work', 0, 6), ('u3', 'C', 'exploring', 0, NULL)`)
-    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
     expect(db.prepare(`SELECT user_id, use_case, product_updates, onboarding_completed_at, referral_source FROM profile ORDER BY user_id`).all()).toEqual([
       { user_id: 'u1', use_case: 'creator', product_updates: 1, onboarding_completed_at: 5, referral_source: null },
       { user_id: 'u2', use_case: 'manager', product_updates: 0, onboarding_completed_at: 6, referral_source: null },
@@ -71,7 +71,7 @@ describe('migration 0002', () => {
     const { db, pending } = migratedDb({ before: '0002' })
     db.exec(`INSERT INTO user (id, name, email) VALUES ('u1', 'A', 'a@x.co')`)
     db.exec(`INSERT INTO profile (user_id, display_name, use_case) VALUES ('u1', 'A', 'work')`)
-    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
     expect(db.prepare(`SELECT use_case FROM profile`).all()).toEqual([{ use_case: 'manager' }])
     expect(db.prepare(`SELECT code FROM use_case WHERE code IN ('personal', 'work')`).all()).toEqual([])
   })
@@ -277,7 +277,7 @@ describe('migration 0023', () => {
       INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft');
       INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse) VALUES ('c1', 1, 'b', 'web', 'u1', '[]', '[]');
     `)
-    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
     const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
     expect([count('carousel'), count('carousel_revision'), count('video_conversion'), count('carousel_photo')]).toEqual([0, 0, 1, 1])
   })
@@ -294,7 +294,7 @@ describe('migration 0024', () => {
       INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
       INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, doc) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft', '{}');
     `)
-    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
     const columns = (db.prepare(`SELECT name FROM pragma_table_info('carousel')`).all() as { name: string }[]).map((c) => c.name)
     expect([db.prepare(`SELECT count(*) AS n FROM carousel`).get(), columns.includes('doc'), columns.includes('aspect')]).toEqual([{ n: 0 }, false, true])
     db.exec(`
@@ -306,5 +306,54 @@ describe('migration 0024', () => {
     expect(() => db.exec(`INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES ('sl_2', 'c1', 'st_1', '[]')`)).toThrow(/UNIQUE/)
     db.exec(`DELETE FROM carousel_slot`)
     expect(db.prepare(`SELECT count(*) AS n FROM carousel_slide`).get()).toEqual({ n: 0 })
+  })
+})
+
+describe('migration 0025', () => {
+  it('wipes the carousels and conversions with everything under them, and adds boards, sources and photos', () => {
+    const { db, pending } = migratedDb({ before: '0025' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, source) VALUES ('v1', 'p1', 'video', 0, 'k/v1', 'video/mp4', 1, 'apify');
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES ('ph1', 'vc1', 'b1', 'frame', 3000, 'k/ph1', 1080, 1920);
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_slot (carousel_id, id, position) VALUES ('c1', 'st_1', 1);
+      INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES ('sl_1', 'c1', 'st_1', '[]');
+      INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e1', 'c1', 'sl_1', 'ph1', 'remove_captions', 'working');
+    `)
+    applyMigrations(db, pending.slice(0, 1))
+    const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((t) => t.name)
+    expect(['video_conversion', 'carousel_photo', 'conversion_status'].filter((t) => tables.includes(t))).toEqual([])
+    const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
+    expect(['carousel', 'carousel_slot', 'carousel_slide', 'photo_edit', 'board', 'photo'].map(count)).toEqual([0, 0, 0, 0, 0, 0])
+    // The post and its files stay.
+    expect([count('post'), count('post_asset')]).toEqual([1, 1])
+    expect(db.prepare(`SELECT code FROM source_kind`).all()).toEqual([{ code: 'post' }])
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+
+    db.exec(`
+      INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd1', 'b1', 'u1');
+      INSERT INTO board_source (id, board_id, kind, post_id, added_by_user_id) VALUES ('s1', 'bd1', 'post', 'p1', 'u1');
+      INSERT INTO photo (id, board_id, brand_id, origin, source_id, asset_id, time_ms, r2_key, width, height) VALUES ('ph1', 'bd1', 'b1', 'frame', 's1', 'v1', 3000, 'k/ph1', 1080, 1920);
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_slot (carousel_id, id, position) VALUES ('c1', 'st_1', 1);
+      INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES ('sl_1', 'c1', 'st_1', '[]');
+      INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e1', 'c1', 'sl_1', 'ph1', 'remove_captions', 'working');
+    `)
+    // A post is a board's source once, a moment of a video is one frame per board, and an edit names a slide of its carousel.
+    expect(() => db.exec(`INSERT INTO board_source (id, board_id, kind, post_id, added_by_user_id) VALUES ('s2', 'bd1', 'post', 'p1', 'u1')`)).toThrow(/UNIQUE/)
+    expect(() =>
+      db.exec(`INSERT INTO photo (id, board_id, brand_id, origin, source_id, asset_id, time_ms, r2_key, width, height) VALUES ('ph2', 'bd1', 'b1', 'frame', 's1', 'v1', 3000, 'k/ph2', 1, 1)`),
+    ).toThrow(/UNIQUE/)
+    expect(() => db.exec(`INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e2', 'c1', 'sl_x', 'ph1', 'remove_captions', 'failed')`)).toThrow(
+      /FOREIGN KEY/,
+    )
+    // Deleting the board deletes its sources, photos, carousels and their edits; the post stays.
+    db.exec(`DELETE FROM board`)
+    expect(['board_source', 'photo', 'carousel', 'carousel_slide', 'photo_edit', 'post'].map(count)).toEqual([0, 0, 0, 0, 0, 1])
   })
 })
