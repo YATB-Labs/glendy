@@ -314,7 +314,7 @@ One PR at a time, each merged and deployed before the next starts. Each PR has a
 | 4 | Board chat and Glendy turns: `chat_message` and `glendy_turn` replace per-carousel conversations. The `TURN` Workflow (`glendy-turn`) writes processing as a `process_source` call the creator sees and the model doesn't, then hands the turn's carousel to the `CAROUSEL` Workflow. A failed source fails the turn; Retry is the turn's next attempt, and Pick another video starts a new board. Remove and continue first shows in PR 11, once another source can remain. Convert and Make slides land on the board page: its chat beside its carousels as cards, each appearing once Glendy starts drafting it and opening to its live editor, whose back arrow returns to the board. `sendMessage` is an operation with no message box until PR 5b. | The flow on the board: the processing step in Glendy's panel, the card that appears once Glendy drafts, a failed turn retried as attempt 2 |
 | 5 | Parallel tasks and multi-style Convert: `glendy_task`, `glendy_task_message`, `create_carousel`. The turn runs Glendy, whose `create_carousel` calls each save a task; `glendy_turn.carousel_id` goes. The Styles picker picks many, with no cap: past 6, tasks queue. A carousel shows on the board once its task starts. | Pick 3 styles and get 3 carousels drafting at once |
 | 5b | The composer: the board's message box, on `sendMessage`, with `busy` while a turn runs. Glendy reads the board's chat before the message, and the board's carousels as they are. Split from PR 5 to keep it reviewable. | Send a message on a board and watch Glendy answer |
-| 6 | Freeform canvas: `board_x` and `board_y`; every carousel on the board's infinite canvas (`src/components/carousel-editor/workspace.tsx` is today's canvas), drag, open in the focused editor. | |
+| 6 | Freeform canvas: `board_x` and `board_y`; every carousel on the board's infinite canvas (`src/components/carousel-editor/workspace.tsx` is today's canvas), drag, open in the focused editor. | Drag a carousel, reload, and it stays; a click opens it |
 | 7 | Tag and edit many: @carousel, @slide and @all refs, `edit_carousel` tasks, undo of agent edits. | |
 | 8 | Slide variants: alternates per slot, `slide.select`, `vary_slide`, alternates stacked under their slot, click to select. | |
 | 9 | Stitching: copy a slide into a slot as an alternate, or make a new carousel from picked slides. | |
@@ -323,6 +323,8 @@ One PR at a time, each merged and deployed before the next starts. Each PR has a
 | 12 | Photo uploads: the `upload` photo origin; upload a photo and place it as an image layer. | |
 
 A PR too large to prove cleanly splits into two sequential PRs.
+
+The canvas as built in PR 6: the board page reads `getBoardCanvas` (every carousel, oldest first, with its spot and the slides the creator sees) and draws it in `src/components/board-canvas.tsx`, with the layout in `src/lib/board-canvas.ts`. A carousel with no spot sits in a column at the row of its creation index, so moving one never moves another. A drag saves through `moveCarousel`, which writes no revision, since a spot is not document content. Moving a carousel does bump its `updated_at`.
 
 ## Out of scope
 

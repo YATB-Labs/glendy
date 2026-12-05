@@ -1,10 +1,10 @@
 // Slides as rows (docs/design/carousel-boards.md, "Editing"): a carousel's document is each slot's selected slide, in
 // slot position order. Readers get that assembled CarouselDoc. A write applies ops to it and writes back only the rows
 // that changed, in the same D1 batch as the revision.
-import { and, asc, eq, inArray, sql, type SQLWrapper } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { newId, type Aspect, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { carouselSlide, carouselSlot } from '#/server/db/schema'
+import { carousel, carouselSlide, carouselSlot } from '#/server/db/schema'
 
 /** Where each slide of a stored document sits: its slot and that slot's position. */
 export type Placement = ReadonlyMap<string, { slotId: string; position: number }>
@@ -24,14 +24,10 @@ export function assemble(carousel: { title: string; aspect: Aspect }, rows: read
   }
 }
 
-/**
- * The query for a carousel's selected slides. Run it in one `db.batch` with the read of the carousel row, so the title
- * and shape come from the same moment as the slides, then `assemble` the two. In a D1 batch, Drizzle maps each row by
- * column name, so the two `id` columns need their own names.
- */
-export const slideRowsOf = (carouselId: string) =>
+const selectedSlideRows = (where: SQL) =>
   db
     .select({
+      carouselId: carouselSlot.carouselId,
       slotId: sql<string>`${carouselSlot.id}`.as('slot_id'),
       position: carouselSlot.position,
       slideId: sql<string>`${carouselSlide.id}`.as('slide_id'),
@@ -39,8 +35,19 @@ export const slideRowsOf = (carouselId: string) =>
     })
     .from(carouselSlot)
     .innerJoin(carouselSlide, and(eq(carouselSlide.carouselId, carouselSlot.carouselId), eq(carouselSlide.slotId, carouselSlot.id), eq(carouselSlide.selected, true)))
-    .where(eq(carouselSlot.carouselId, carouselId))
+    .where(where)
     .orderBy(asc(carouselSlot.position))
+
+/**
+ * The query for a carousel's selected slides. Run it in one `db.batch` with the read of the carousel row, so the title
+ * and shape come from the same moment as the slides, then `assemble` the two. In a D1 batch, Drizzle maps each row by
+ * column name, so the two `id` columns need their own names.
+ */
+export const slideRowsOf = (carouselId: string) => selectedSlideRows(eq(carouselSlot.carouselId, carouselId))
+
+/** The selected slides of every carousel on a board, each row with its carousel, to group and `assemble`. */
+export const boardSlideRowsOf = (boardId: string) =>
+  selectedSlideRows(inArray(carouselSlot.carouselId, db.select({ id: carousel.id }).from(carousel).where(eq(carousel.boardId, boardId))))
 
 /** The rows that turn the stored document into `after`. */
 export type SlideChanges = {

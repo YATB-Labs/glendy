@@ -2,25 +2,20 @@ import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tansta
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { BUSY_COPY, CAROUSEL_ERROR_COPY, Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import { BoardCanvas } from '#/components/board-canvas'
 import { Conversation } from '#/components/carousel-editor/conversation'
-import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, TEXTAREA, buttonClass } from '#/components/ui'
 import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TurnView } from '#/lib/carousel'
 import type { BoardView, SourceView } from '#/server/carousel/boards'
-import type { CarouselListItem } from '#/server/carousel/carousels'
-import { fetchBoard, fetchBoardChat, fetchCarousels, removeBoard, sendBoardMessage } from '#/server/carousel/functions'
+import { fetchBoard, fetchBoardCanvas, fetchBoardChat, removeBoard, sendBoardMessage } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/$boardId')({
   loader: async ({ params: { boardId } }) => {
-    const [result, chat, list] = await Promise.all([
-      fetchBoard({ data: { boardId } }),
-      fetchBoardChat({ data: { boardId } }),
-      fetchCarousels({ data: { boardId, limit: 100 } }),
-    ])
-    if (!result.ok || !chat.ok || !list.ok) throw notFound()
-    return { board: result.board, messages: chat.messages, turns: chat.turns, tasks: chat.tasks, carousels: list.carousels }
+    const [result, chat, canvas] = await Promise.all([fetchBoard({ data: { boardId } }), fetchBoardChat({ data: { boardId } }), fetchBoardCanvas({ data: { boardId } })])
+    if (!result.ok || !chat.ok || !canvas.ok) throw notFound()
+    return { board: result.board, messages: chat.messages, turns: chat.turns, tasks: chat.tasks, carousels: canvas.carousels }
   },
   gcTime: 0,
   head: () => ({ meta: [{ title: 'Video to carousel' }] }),
@@ -32,7 +27,7 @@ const LIVE_MS = 1000
 
 /**
  * The board: Glendy's chat on it, with each source processed as a step and each carousel Glendy started as one, and
- * its carousels as cards, each appearing once its task starts drafting it and opening to its editor. Under the chat, a
+ * its carousels on a canvas (BoardCanvas), each appearing once its task starts drafting it and opening to its editor. Under the chat, a
  * message box sends Glendy the creator's words once its last answer is done. A failed source shows its failure with Try
  * again and Pick another video. Polled while Glendy works.
  */
@@ -95,15 +90,7 @@ function BoardPage() {
             <div className="space-y-4">
               {starting && source && <Processing source={source} />}
               {turnFailed && <TurnFailedCard boardId={board.id} turn={turnFailed} />}
-              {shown.length > 0 && (
-                <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                  {shown.map((c) => (
-                    <li key={c.id}>
-                      <CarouselCard carousel={c} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {shown.length > 0 && <BoardCanvas key={board.id} boardId={board.id} carousels={shown} />}
               {!working && !turnFailed && !shown.length && <Empty board={board} />}
             </div>
           )}
@@ -219,34 +206,6 @@ function TurnFailedCard({ boardId, turn }: { boardId: string; turn: TurnView }) 
         {pending ? 'Starting…' : 'Try again'}
       </Button>
     </div>
-  )
-}
-
-const CARD_STATUS: Record<CarouselListItem['status'], string | null> = { generating: 'Drafting…', failed: "Couldn't write it", draft: null }
-
-/** A carousel on the board: its first slide, or Glendy at work on it, opening to its editor. */
-function CarouselCard({ carousel }: { carousel: CarouselListItem }) {
-  const status = CARD_STATUS[carousel.status]
-  return (
-    <Link
-      to="/carousels/$boardId/$carouselId"
-      params={{ boardId: carousel.boardId, carouselId: carousel.id }}
-      className={`block overflow-hidden p-3 transition hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
-    >
-      <div className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl bg-zinc-50">
-        {carousel.cover ? (
-          <div aria-hidden>
-            <CarouselSlide slide={carousel.cover.slide} aspect={carousel.cover.aspect} width={160} photoSrc={(id) => photoUrl(carousel.boardId, id)} />
-          </div>
-        ) : (
-          <GlendyMark size={48} mood={carousel.status === 'failed' ? 'error' : 'thinking'} />
-        )}
-      </div>
-      <p className="mt-2 truncate text-sm font-medium text-zinc-900">{carousel.title || 'Untitled carousel'}</p>
-      <p className={`truncate text-xs ${carousel.status === 'failed' ? 'text-red-700' : 'text-zinc-500'}`}>
-        {status ?? `${carousel.slideCount ?? 0} slides`}
-      </p>
-    </Link>
   )
 }
 

@@ -687,6 +687,9 @@ export const carousel = sqliteTable(
     model: text('model'),
     // While generating: what the draft has come to so far, for a client to show. Cleared when the draft is saved.
     progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
+    // Where the creator put it on the board's canvas, in world units. Null until moved: the canvas places it itself.
+    boardX: real('board_x'),
+    boardY: real('board_y'),
     ...timestamps,
   },
   (t) => [index('carousel_board_idx').on(t.boardId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],

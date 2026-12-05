@@ -442,3 +442,19 @@ describe('migration 0027', () => {
     expect(['glendy_task', 'glendy_task_message'].map(count)).toEqual([0, 0])
   })
 })
+
+describe('migration 0028', () => {
+  it("keeps every carousel, unplaced, and stores where the creator puts one on the board's canvas", () => {
+    const { db, pending } = migratedDb({ before: '0028' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd1', 'b1', 'u1');
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'draft');
+    `)
+    applyMigrations(db, pending.slice(0, 1))
+    expect(db.prepare(`SELECT id, board_x AS x, board_y AS y FROM carousel`).all()).toEqual([{ id: 'c1', x: null, y: null }])
+    db.exec(`UPDATE carousel SET board_x = -120.5, board_y = 40 WHERE id = 'c1'`)
+    expect(db.prepare(`SELECT board_x AS x, board_y AS y FROM carousel`).get()).toEqual({ x: -120.5, y: 40 })
+  })
+})
