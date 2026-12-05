@@ -10,8 +10,9 @@ import { postProgress, processPost, type PostProgress } from '#/server/posts/pro
 import { brandStyles } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel } from './ai'
-import { boardRequest, CreateCarousel, MAX_BOARD_TURNS } from './board-agent'
-import { appendTurnMessage, forModel, nextSeq, setTurnLive, toolCalls, turnMessages, type StoredMessage, type StoredModelMessage, type TurnParams } from './chat'
+import { boardRequest, carouselsText, CreateCarousel, MAX_BOARD_TURNS } from './board-agent'
+import { listCarousels } from './carousels'
+import { appendTurnMessage, chatBefore, forModel, nextSeq, setTurnLive, toolCalls, turnMessages, type StoredMessage, type StoredModelMessage, type TurnParams } from './chat'
 import { stylesText } from './draft-agent'
 import {
   addCreateTasks,
@@ -55,14 +56,20 @@ type Run = TurnParams & { boardId: string; brandId: string; userId: string }
  */
 async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
   const running = turnRunningRow(run.turnId, run.attempt)
-  const history = forModel(await turnMessages(run.turnId))
-  if (history.length === 0) return { done: true }
-  let answer: StoredMessage = history.at(-1)!
+  const own = forModel(await turnMessages(run.turnId))
+  if (own.length === 0) return { done: true }
+  let answer: StoredMessage = own.at(-1)!
   if (answer.role !== 'assistant') {
     // The turn is the board chat's only writer while it runs.
     const seq = await nextSeq(run.boardId)
     await setTurnLive(run.turnId, running, { seq, thinking: true, parts: [], status: {} })
-    const reply = await askDraftModel(boardRequest(run.turnId, stylesText(await brandStyles(run.brandId)), history))
+    const [earlier, styles, listed] = await Promise.all([
+      chatBefore(run.boardId, own[0].seq),
+      brandStyles(run.brandId),
+      listCarousels({ userId: run.userId }, { boardId: run.boardId, limit: 100 }),
+    ])
+    const context = [stylesText(styles), carouselsText(listed.ok ? listed.carousels : [])]
+    const reply = await askDraftModel(boardRequest(run.turnId, context, [...earlier, ...own]))
     console.log('Board turn', { turnId: run.turnId, attempt: run.attempt, turn: n, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter' || reply.finishReason === 'length') throw new AiFailure('script_failed', `the model stopped: ${reply.finishReason}`)
     answer = { seq, role: 'assistant', content: reply.messages }

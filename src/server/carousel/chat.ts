@@ -6,7 +6,7 @@
 // words, and each tool call as a step with its status.
 import { env } from 'cloudflare:workers'
 import { orderedAssistantBlocks, type ModelMessage, type TextPart } from '@tanstack/ai'
-import { and, asc, eq, exists, notExists, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, lt, notExists, sql } from 'drizzle-orm'
 import {
   CREATE_CAROUSEL,
   DRAFT_TOOLS,
@@ -80,6 +80,31 @@ export const turnMessages = (turnId: string): Promise<(StoredMessage & { created
     .from(chatMessage)
     .where(eq(chatMessage.turnId, turnId))
     .orderBy(asc(chatMessage.seq))
+
+/**
+ * The board's chat before message `seq`, as the model reads it on a later turn: without the server's rows, and without
+ * a call whose result a crash kept from being saved, which the model's API refuses.
+ */
+export async function chatBefore(boardId: string, seq: number): Promise<StoredMessage[]> {
+  const rows = forModel(
+    await db
+      .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content })
+      .from(chatMessage)
+      .where(and(eq(chatMessage.boardId, boardId), lt(chatMessage.seq, seq)))
+      .orderBy(asc(chatMessage.seq)),
+  )
+  const answered = new Set(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [m.toolCallId] : []))))
+  return rows.flatMap((row) => {
+    const content = row.content.flatMap((m): StoredModelMessage[] => {
+      if (m.role !== 'assistant' || !m.toolCalls?.some((c) => !answered.has(c.id))) return [m]
+      const toolCalls = m.toolCalls.filter((c) => answered.has(c.id))
+      if (toolCalls.length) return [{ ...m, toolCalls }]
+      const { toolCalls: _calls, ...said } = m
+      return texts(m.content).some((t) => t.trim()) ? [said] : []
+    })
+    return content.length ? [{ ...row, content }] : []
+  })
+}
 
 /** A task's messages in order, from its brief, each with when it was saved. */
 export const taskMessages = (taskId: string): Promise<(StoredMessage & { createdAt: Date })[]> =>

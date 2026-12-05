@@ -37,7 +37,9 @@ vi.mock('./ai', async (original) => {
     askDraftModel: async (request: DraftRequest, watch?: (chunk: StreamChunk) => void): Promise<DraftAnswer> => {
       const board = request.tools.some((t) => t.name === 'create_carousel')
       ;(board ? fake.boardRequests : fake.requests).push(request)
-      const turn = request.messages.filter((m) => m.role === 'assistant').length + 1
+      // On a board, the model turns since the creator's newest message; the chat before it is earlier turns'.
+      const since = board ? request.messages.slice(request.messages.map((m) => m.role).lastIndexOf('user')) : request.messages
+      const turn = since.filter((m) => m.role === 'assistant').length + 1
       if (turn === (board ? fake.boardFailAt : fake.failAt)) throw new ai.AiFailure('script_failed', 'the model answered with a 400')
       const { say, calls = [], finish = calls.length ? 'tool_calls' : 'stop' } = (board ? fake.board : fake.script)(turn)
       if (finish === 'length') return { messages: [], finishReason: 'length' }
@@ -699,6 +701,30 @@ describe("Glendy's answer on a board", () => {
     const steps_ = after.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'step' && p.tool === 'create_carousel' ? [p] : [])))
     expect(steps_.map((p) => `${p.label} [${p.status}]`)).toEqual(['Drafted a carousel in Bold [done]', 'Drafted a carousel in Cozy [done]', 'Drafted a carousel in Clean [done]'])
     expect(steps_.map((p) => p.carouselId)).toEqual(after.tasks.map((t) => t.carouselId))
+  })
+
+  it("answers a later message with the board's chat so far and its carousels as they are, leaving out a call a crash left unanswered", async () => {
+    fake.board = styled(['Bold'])
+    expect(await runTurn(await sent(carouselRequest(['Bold'])))).toEqual({ status: 'done' })
+    // A call whose result a crash kept from being saved, which the model's API would refuse, next to words that stay.
+    const unanswered = { id: 'toolu_lost', type: 'function', function: { name: 'create_carousel', arguments: '{}' } }
+    harness.current.sqlite
+      .prepare(`INSERT INTO chat_message (id, board_id, seq, role, content, created_at) VALUES ('m-lost', 'bd1', 50, 'assistant', ?, 0)`)
+      .run(JSON.stringify([{ role: 'assistant', content: 'One moment.', toolCalls: [unanswered] }]))
+    fake.board = () => ({ say: 'Glad you like them!' })
+    fake.boardRequests = []
+    expect(await runTurn(await sent('These look great.'))).toEqual({ status: 'done' })
+
+    const [request] = fake.boardRequests as DraftRequest[]
+    expect(request.messages.map((m) => `${m.role}${m.toolCalls ? ' calls' : ''}`)).toEqual(['user', 'assistant calls', 'tool', 'assistant', 'assistant', 'user'])
+    expect(request.messages.at(-2)).toEqual({ role: 'assistant', content: 'One moment.' })
+    const context = (request.messages[0].content as { type: string; content?: string }[]).flatMap((p) => (p.type === 'text' && p.content ? [p.content] : []))
+    expect(context.find((t) => t.startsWith('The carousels on the board now'))).toContain('"state":"drafted"')
+    expect(context.at(-1)).toBe(carouselRequest(['Bold']))
+    expect(request.messages.at(-1)?.content).toMatchObject([{ type: 'text', content: 'These look great.' }])
+    // Only what the newest message asked for: nothing more.
+    expect(rows(`SELECT count(*) AS n FROM glendy_task`)).toEqual([{ n: 1 }])
+    expect((await boardChat()).messages.at(-1)?.parts).toEqual([{ type: 'text', text: 'Glad you like them!' }])
   })
 
   it(`runs at most six tasks at once and starts the rest as others end`, async () => {
