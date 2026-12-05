@@ -10,6 +10,8 @@ import { and, asc, eq, exists, lt, notExists, sql } from 'drizzle-orm'
 import {
   CREATE_CAROUSEL,
   DRAFT_TOOLS,
+  EDIT_CAROUSEL,
+  EDIT_TOOLS,
   PROCESS_SOURCE,
   type ChatTool,
   type ConversationMessageView,
@@ -34,7 +36,7 @@ export type StoredModelMessage = Omit<ModelMessage, 'content'> & { content: stri
  */
 export type StoredMessage = { seq: number; role: (typeof MESSAGE_ROLES)[number]; content: StoredModelMessage[] }
 
-/** What the creator tagged in a message, resolved to ids. Tags come with editing many carousels. */
+/** What the creator tagged in a message, resolved to ids when it was sent (./refs.ts). */
 export type ChatRefs = { carouselIds: string[]; slideIds: string[]; sourceIds: string[] }
 
 /** What a call's step needs from its input: read from the whole input, or from the part of it streamed so far. */
@@ -73,10 +75,10 @@ const isServer = (m: StoredModelMessage) => m.metadata?.server === true
 /** The rows the model reads: the turn's rows without the ones the server wrote. The creator's message comes first. */
 export const forModel = <T extends StoredMessage>(rows: T[]): T[] => rows.filter((r) => !r.content.every(isServer))
 
-/** A turn's messages in order, from the creator's message that started it, each with when it was saved. */
-export const turnMessages = (turnId: string): Promise<(StoredMessage & { createdAt: Date })[]> =>
+/** A turn's messages in order, from the creator's message that started it, each with when it was saved and its tags. */
+export const turnMessages = (turnId: string): Promise<(StoredMessage & { createdAt: Date; refs: ChatRefs | null })[]> =>
   db
-    .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content, createdAt: chatMessage.createdAt })
+    .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content, createdAt: chatMessage.createdAt, refs: chatMessage.refs })
     .from(chatMessage)
     .where(eq(chatMessage.turnId, turnId))
     .orderBy(asc(chatMessage.seq))
@@ -85,10 +87,10 @@ export const turnMessages = (turnId: string): Promise<(StoredMessage & { created
  * The board's chat before message `seq`, as the model reads it on a later turn: without the server's rows, and without
  * a call whose result a crash kept from being saved, which the model's API refuses.
  */
-export async function chatBefore(boardId: string, seq: number): Promise<StoredMessage[]> {
+export async function chatBefore(boardId: string, seq: number): Promise<(StoredMessage & { refs: ChatRefs | null })[]> {
   const rows = forModel(
     await db
-      .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content })
+      .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content, refs: chatMessage.refs })
       .from(chatMessage)
       .where(and(eq(chatMessage.boardId, boardId), lt(chatMessage.seq, seq)))
       .orderBy(asc(chatMessage.seq)),
@@ -153,7 +155,7 @@ export async function setTurnLive(turnId: string, running: Parameters<typeof exi
  * last one. The message's id, the client's, fails a repeated batch; the board's one active turn fails a batch while
  * another turn runs.
  */
-export function newTurnWrites(m: { boardId: string; messageId: string; text: string }) {
+export function newTurnWrites(m: { boardId: string; messageId: string; text: string; refs?: ChatRefs }) {
   const turnId = crypto.randomUUID()
   return {
     turnId,
@@ -164,6 +166,7 @@ export function newTurnWrites(m: { boardId: string; messageId: string; text: str
         seq: nextSeqSql(m.boardId),
         role: 'user',
         content: [{ role: 'user', content: [{ type: 'text', content: m.text }] }],
+        refs: m.refs ?? null,
         turnId,
       }),
       db.insert(glendyTurn).values({ id: turnId, boardId: m.boardId, triggerMessageId: m.messageId, status: 'queued' }),
@@ -200,7 +203,8 @@ export const toolCalls = (row: StoredMessage): ToolCall[] =>
 const texts = (content: StoredModelMessage['content']) =>
   typeof content === 'string' ? [content] : (content ?? []).flatMap((p) => (p.type === 'text' ? [p.content] : []))
 
-const isChatTool = (name: string): name is ChatTool => name === PROCESS_SOURCE || name === CREATE_CAROUSEL || (DRAFT_TOOLS as readonly string[]).includes(name)
+const isChatTool = (name: string): name is ChatTool =>
+  name === PROCESS_SOURCE || name === CREATE_CAROUSEL || name === EDIT_CAROUSEL || (DRAFT_TOOLS as readonly string[]).includes(name) || (EDIT_TOOLS as readonly string[]).includes(name)
 
 /** The facts a call's step shows, from its input or the part of it streamed so far. */
 export const factsOf = (input: unknown): CallFacts => {
@@ -226,12 +230,16 @@ const forms = ([doing, did, base]: readonly [string, string, string], what: stri
 const LOOK = ['Looking at', 'Looked at', 'look at'] as const
 const WRITE = ['Writing', 'Wrote', 'write'] as const
 
-function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boolean, styleTitle: string | null): readonly [string, string, string] {
+function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boolean, styleTitle: string | null, carouselTitle: string | null): readonly [string, string, string] {
   switch (tool) {
     case PROCESS_SOURCE:
       return forms(['Processing', 'Processed', 'process'], f.account ? `${f.account}'s video` : 'your video')
     case CREATE_CAROUSEL:
       return forms(['Drafting', 'Drafted', 'draft'], f.style ? `a carousel in ${f.style}` : 'a carousel')
+    case EDIT_CAROUSEL:
+      return forms(['Editing', 'Edited', 'edit'], carouselTitle ? `"${carouselTitle}"` : 'a carousel')
+    case 'apply_ops':
+      return forms(['Changing', 'Changed', 'change'], 'the carousel')
     case 'list_styles':
       return forms(LOOK, 'your styles')
     case 'get_style':
@@ -258,8 +266,11 @@ function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boole
 /** Where a source a step processes is, for its stage while it runs and its reason once it failed. */
 type SourceState = { id: string; status: SourceStatus; errorCode: SourceError | null }
 
-/** A task a create_carousel step started, by `${turnId}/${key}`: the step shows the task's status and its carousel. */
-export type TaskState = { status: TaskStatus; carouselId: string | null }
+/**
+ * A task a create_carousel or edit_carousel step started, by `${turnId}/${key}`: the step shows the task's status and
+ * its carousel, which an edit step names by its title.
+ */
+export type TaskState = { status: TaskStatus; carouselId: string | null; title?: string | null }
 export const taskStateKey = (turnId: string, key: string) => `${turnId}/${key}`
 
 /**
@@ -269,10 +280,11 @@ export const taskStateKey = (turnId: string, key: string) => `${turnId}/${key}`
  * steps. The live reply shows as message `live.seq`: once that message is saved, the saved one with the live statuses.
  * A step that processes a source carries the source's stage and error, from `sources`. Each turn is its own run, so a
  * turn's first outline is written, not revised. Given the turns under way, a call of a turn that ended with no result
- * shows failed: the turn stopped before it ran. A create_carousel step shows its task's status, from `tasks`.
+ * shows failed: the turn stopped before it ran. A create_carousel or edit_carousel step shows its task's status, from
+ * `tasks`. A creator's message shows its `tags`.
  */
 export function messageViews(
-  rows: (StoredMessage & { createdAt: Date; turnId?: string | null })[],
+  rows: (StoredMessage & { createdAt: Date; turnId?: string | null; tags?: string[] })[],
   live: LiveReply | null = null,
   sources: SourceState[] = [],
   activeTurns?: ReadonlySet<string>,
@@ -288,10 +300,10 @@ export function messageViews(
     if (name === 'finish') return facts.summary ? [{ type: 'text', text: facts.summary }] : []
     const result = results.get(taskStateKey(turnId ?? '', id))
     const ended = activeTurns !== undefined && !!turnId && !activeTurns.has(turnId)
-    const task = name === CREATE_CAROUSEL && turnId ? tasks.get(taskStateKey(turnId, id)) : undefined
+    const task = (name === CREATE_CAROUSEL || name === EDIT_CAROUSEL) && turnId ? tasks.get(taskStateKey(turnId, id)) : undefined
     const status: StepStatus =
       result?.error === undefined && task ? task.status : result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? (ended ? 'failed' : 'queued'))
-    const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle))
+    const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle), task?.title || null)
     if (name === 'set_outline' && status !== 'failed') outlined = true
     const label = status === 'done' ? did : status === 'failed' ? failed : doing
     const source = name === PROCESS_SOURCE ? processing(sourceOf.get(facts.sourceId ?? ''), status, result?.metadata?.errorCode) : undefined
@@ -301,9 +313,9 @@ export function messageViews(
   }
   const text = (t: string): ConversationPart[] => (t.trim() ? [{ type: 'text', text: t.trim() }] : [])
   const views: ConversationMessageView[] = []
-  const show = (seq: number, role: ConversationMessageView['role'], createdAt: Date, parts: ConversationPart[]) => {
+  const show = (seq: number, role: ConversationMessageView['role'], createdAt: Date, parts: ConversationPart[], tags?: string[]) => {
     const thinking = live?.seq === seq ? live.thinking : undefined
-    if (parts.length || thinking) views.push({ seq, role, createdAt, parts, ...(thinking !== undefined && { thinking }) })
+    if (parts.length || thinking) views.push({ seq, role, createdAt, parts, ...(thinking !== undefined && { thinking }), ...(tags?.length && { tags }) })
   }
   for (const row of rows) {
     if (row.turnId !== turnId) [turnId, outlined] = [row.turnId, false]
@@ -318,7 +330,7 @@ export function messageViews(
         b.type === 'text' ? text(b.text) : b.type === 'tool-call' ? step(b.toolCall.id, b.toolCall.function.name, factsOf(parsed(b.toolCall.function.arguments))) : [],
       )
     })
-    show(row.seq, row.role, row.createdAt, parts)
+    show(row.seq, row.role, row.createdAt, parts, row.tags)
   }
   if (live && !rows.some((r) => r.seq === live.seq))
     show(live.seq, 'assistant', new Date(), live.parts.flatMap((p) => (p.type === 'text' ? text(p.text) : step(p.id, p.name, p.facts))))

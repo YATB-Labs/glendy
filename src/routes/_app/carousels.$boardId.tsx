@@ -1,6 +1,6 @@
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { BUSY_COPY, CAROUSEL_ERROR_COPY, Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
 import { BoardCanvas } from '#/components/board-canvas'
 import { Conversation } from '#/components/carousel-editor/conversation'
@@ -42,7 +42,8 @@ function BoardPage() {
   const working = Boolean(active) || tasks.some(isTaskActive)
   useRefreshWhile(working || (source !== undefined && !isFinal(source.status)), LIVE_MS)
   // A carousel shows once its task starts drafting it, so the ones past the cap wait in the chat.
-  const queued = new Set(tasks.filter((t) => t.status === 'queued').map((t) => t.carouselId))
+  // An edit task's carousel is on the board already, and stays while its edit waits.
+  const queued = new Set(tasks.filter((t) => t.kind === 'create' && t.status === 'queued').map((t) => t.carouselId))
   const shown = carousels.filter((c) => !queued.has(c.id))
   // The board shows the video being processed and read while it is, and on an empty board until Glendy starts drafting.
   const starting =
@@ -81,7 +82,12 @@ function BoardPage() {
               <p className="text-sm text-zinc-500">Nothing said here yet.</p>
             )}
           </div>
-          <Composer key={board.id} boardId={board.id} busy={Boolean(active)} />
+          <Composer
+            key={board.id}
+            boardId={board.id}
+            busy={Boolean(active)}
+            carousels={carousels.flatMap((c) => (c.status === 'draft' ? [{ id: c.id, title: c.title || 'Untitled', slideIds: c.slides.map((s) => s.id) }] : []))}
+          />
         </aside>
         <section aria-label="Carousels" className="min-w-0">
           {failed && source ? (
@@ -100,36 +106,98 @@ function BoardPage() {
   )
 }
 
+/** A drafted carousel the creator can tag, with its slides in order. */
+type Taggable = { id: string; title: string; slideIds: string[] }
+/** Something tagged in the message box: every drafted carousel, one carousel, or one slide. */
+type Tag = { key: string; label: string } & ({ kind: 'all' } | { kind: 'carousel' | 'slide'; id: string })
+
+/** Everything the creator can tag: all carousels, then each carousel, then each slide. Nothing on an empty board. */
+const tagsOf = (carousels: Taggable[]): Tag[] => [
+  ...(carousels.length ? [{ key: 'all', label: 'All carousels', kind: 'all' } as const] : []),
+  ...carousels.map((c): Tag => ({ key: c.id, label: c.title, kind: 'carousel', id: c.id })),
+  ...carousels.flatMap((c) => c.slideIds.map((id, i): Tag => ({ key: id, label: `${c.title} › Slide ${i + 1}`, kind: 'slide', id }))),
+]
+
+/** The `@query` the creator is typing just before the caret, if any: where its @ is, and the words after it. */
+function typedTag(text: string, caret: number) {
+  const match = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret))
+  return match ? { start: caret - match[2].length - 1, query: match[2].toLowerCase() } : null
+}
+
 /**
  * The message box under Glendy's chat. Enter sends and Shift+Enter starts a new line. The creator can type while Glendy
- * answers, and sends once it is done: the board takes one message at a time. A send that fails keeps the words and
- * their id, so sending again can't post them twice.
+ * answers, and sends once it is done: the board takes one message at a time. Typing @ lists what the creator can tag
+ * (all carousels, a carousel, or a slide) filtered by what follows the @; a pick shows as a chip above the box and goes
+ * with the message, and Glendy edits what it tags. A send that fails keeps the words, the tags and their id, so sending
+ * again can't post them twice.
  */
-function Composer({ boardId, busy }: { boardId: string; busy: boolean }) {
+function Composer({ boardId, busy, carousels }: { boardId: string; busy: boolean; carousels: Taggable[] }) {
   const send = useServerFn(sendBoardMessage)
   const router = useRouter()
+  const listId = useId()
   const [text, setText] = useState('')
+  const [caret, setCaret] = useState(0)
+  const [tags, setTags] = useState<Tag[]>([])
+  const [active, setActive] = useState(0)
+  const [dismissed, setDismissed] = useState(false)
   const [messageId, setMessageId] = useState(() => crypto.randomUUID())
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const words = text.trim()
   const ready = words.length > 0 && !busy && !pending
+  const typed = dismissed ? null : typedTag(text, caret)
+  const options = typed ? tagsOf(carousels).filter((t) => !tags.some((p) => p.key === t.key) && t.label.toLowerCase().includes(typed.query)) : []
+  const open = options.length > 0
+  const at = Math.min(active, options.length - 1)
+
+  /** New words or tags are a new message. */
+  function changed() {
+    if (error) setMessageId(crypto.randomUUID())
+    setError(null)
+  }
+
+  function pick(tag: Tag) {
+    if (!typed) return
+    setTags((list) => [...list, tag])
+    setText(text.slice(0, typed.start) + text.slice(caret))
+    setCaret(typed.start)
+    changed()
+  }
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
     if (!ready) return
     setPending(true)
     setError(null)
-    const result = await send({ data: { boardId, messageId, text: words } }).catch(() => null)
+    const ids = (kind: 'carousel' | 'slide') => tags.flatMap((t) => (t.kind === kind ? [t.id] : []))
+    const refs = tags.length ? { all: tags.some((t) => t.kind === 'all'), carouselIds: ids('carousel'), slideIds: ids('slide') } : undefined
+    const result = await send({ data: { boardId, messageId, text: words, refs } }).catch(() => null)
     if (result?.ok) {
       setText('')
+      setTags([])
       setMessageId(crypto.randomUUID())
       await router.invalidate().catch(() => {})
-    } else setError(result?.error === 'busy' ? BUSY_COPY : `${siteConfig.name} didn't get that. Try sending it again.`)
+    } else if (result?.error === 'busy') setError(BUSY_COPY)
+    else if (result?.error === 'not_found' && tags.length) setError('One of those tags is no longer on the board. Remove it and send again.')
+    else setError(`${siteConfig.name} didn't get that. Try sending it again.`)
     setPending(false)
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (open && !event.nativeEvent.isComposing) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        return setActive((at + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length)
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        return pick(options[at])
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        return setDismissed(true)
+      }
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
     void submit()
@@ -140,7 +208,48 @@ function Composer({ boardId, busy }: { boardId: string; busy: boolean }) {
       <label htmlFor="board-message" className="sr-only">
         Message {siteConfig.name}
       </label>
-      <div className="flex items-end gap-2">
+      {tags.length > 0 && (
+        <ul aria-label="Tagged" className="mb-2 flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <li key={tag.key} className="flex max-w-full items-center gap-1 rounded-full bg-brand-50 py-0.5 pr-0.5 pl-2.5 text-xs font-medium text-brand-700">
+              <span className="truncate">{tag.label}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${tag.label}`}
+                onClick={() => {
+                  setTags((list) => list.filter((t) => t.key !== tag.key))
+                  changed()
+                }}
+                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+              >
+                <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+                  <path d="m4.5 4.5 7 7m0-7-7 7" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="relative flex items-end gap-2">
+        {open && (
+          <ul id={listId} role="listbox" aria-label="Tag a carousel or slide" className={`absolute inset-x-0 bottom-full z-40 mb-2 max-h-64 overflow-y-auto p-1.5 ${CARD}`}>
+            {options.map((tag, i) => (
+              <li
+                key={tag.key}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === at}
+                onClick={() => pick(tag)}
+                onMouseMove={() => setActive(i)}
+                // Keeps focus in the box.
+                onMouseDown={(e) => e.preventDefault()}
+                className={`flex min-h-10 cursor-pointer items-center rounded-2xl px-3 py-1.5 text-sm ${tag.kind === 'all' ? 'font-medium text-brand-700' : 'text-zinc-900'} ${i === at ? 'bg-zinc-100' : ''}`}
+              >
+                <span className="truncate">{tag.label}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea
           id="board-message"
           rows={2}
@@ -148,13 +257,18 @@ function Composer({ boardId, busy }: { boardId: string; busy: boolean }) {
           maxLength={MAX_REQUEST_CHARS}
           onChange={(e) => {
             setText(e.target.value)
-            // New words are a new message.
-            if (error) setMessageId(crypto.randomUUID())
-            setError(null)
+            setCaret(e.target.selectionStart)
+            setActive(0)
+            setDismissed(false)
+            changed()
           }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
-          placeholder={`Ask ${siteConfig.name} for another carousel…`}
+          onBlur={() => setDismissed(true)}
+          placeholder={carousels.length ? `Ask ${siteConfig.name} for something, or type @ to tag a carousel…` : `Ask ${siteConfig.name} for another carousel…`}
           aria-describedby={busy ? 'board-message-busy' : undefined}
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={open ? `${listId}-${at}` : undefined}
           className={`${TEXTAREA} resize-none py-2.5 text-sm`}
         />
         <button type="submit" disabled={!ready} className={`${buttonClass('primary', 'sm')} shrink-0`}>

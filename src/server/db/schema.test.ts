@@ -479,3 +479,31 @@ describe('migration 0028', () => {
     expect(db.prepare(`SELECT board_x AS x, board_y AS y FROM carousel`).get()).toEqual({ x: -120.5, y: 40 })
   })
 })
+
+describe('migration 0037', () => {
+  it('keeps every revision with no task, and an agent revision names its task until the task goes', () => {
+    const { db, pending } = migratedDb({ before: '0037' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd1', 'b1', 'u1');
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse) VALUES ('c1', 1, 'draft-1', 'system', 'u1', '[]', '[]');
+      INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '[]', 't1');
+      INSERT INTO glendy_turn (id, board_id, trigger_message_id, status) VALUES ('t1', 'bd1', 'm0', 'done');
+      INSERT INTO glendy_task (id, turn_id, board_id, kind, key, carousel_id, input, status) VALUES ('k1', 't1', 'bd1', 'edit', 'toolu_1', 'c1', '{}', 'running');
+    `)
+    const revision = (n: number, task: string) =>
+      `INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse, task_id) VALUES ('c1', ${n}, 'b${n}', 'agent', 'u1', '[]', '[]', '${task}')`
+    applyMigrations(db, pending.slice(0, 1))
+    expect(db.prepare(`SELECT revision, task_id FROM carousel_revision`).all()).toEqual([{ revision: 1, task_id: null }])
+    db.exec(revision(2, 'k1'))
+    expect(() => db.exec(revision(3, 'k9'))).toThrow(/FOREIGN KEY/)
+    // Deleting the turn takes its tasks; their revisions stay, in the log and the undo stack.
+    db.exec(`DELETE FROM glendy_turn`)
+    expect(db.prepare(`SELECT revision, actor_via AS via, task_id FROM carousel_revision ORDER BY revision`).all()).toEqual([
+      { revision: 1, via: 'system', task_id: null },
+      { revision: 2, via: 'agent', task_id: null },
+    ])
+  })
+})

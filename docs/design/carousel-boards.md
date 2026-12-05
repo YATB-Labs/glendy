@@ -315,7 +315,8 @@ One PR at a time, each merged and deployed before the next starts. Each PR has a
 | 5 | Parallel tasks and multi-style Convert: `glendy_task`, `glendy_task_message`, `create_carousel`. The turn runs Glendy, whose `create_carousel` calls each save a task; `glendy_turn.carousel_id` goes. The Styles picker picks many, with no cap: past 6, tasks queue. A carousel shows on the board once its task starts. | Pick 3 styles and get 3 carousels drafting at once |
 | 5b | The composer: the board's message box, on `sendMessage`, with `busy` while a turn runs. Glendy reads the board's chat before the message, and the board's carousels as they are. Split from PR 5 to keep it reviewable. | Send a message on a board and watch Glendy answer |
 | 6 | Freeform canvas: `board_x` and `board_y`; every carousel on the board's infinite canvas (`src/components/carousel-editor/workspace.tsx` is today's canvas), drag, open in the focused editor. | Drag a carousel, reload, and it stays; a click opens it |
-| 7 | Tag and edit many: @carousel, @slide and @all refs, `edit_carousel` tasks, undo of agent edits. | |
+| 7a | Tag and edit: @carousel, @slide and @all refs typed in the message box, `edit_carousel` tasks that edit in parallel with `apply_ops`, agent revisions (`actor_via = 'agent'`, `task_id`) in the creator's undo stack. | Tag All carousels, ask for punchier titles, and get an edit per carousel that Undo in the editor steps back |
+| 7b | Canvas selection: click and shift-click carousels and slides on the canvas to add them as tags. | |
 | 8 | Slide variants: alternates per slot, `slide.select`, `vary_slide`, alternates stacked under their slot, click to select. | |
 | 9 | Stitching: copy a slide into a slot as an alternate, or make a new carousel from picked slides. | |
 | 10 | Save as style: `source_carousel_id`; save as a new style or add to an existing one. | |

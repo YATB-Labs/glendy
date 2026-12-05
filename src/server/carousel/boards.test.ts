@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fullBleedImage } from '#/lib/carousel-doc'
+import type { CreateTaskInput } from '#/lib/carousel'
 import { docRowsSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -33,7 +34,10 @@ vi.mock('./media', async (original) => ({
 
 const { createBoard, deleteBoard, getBoard, getSource, listBoards, listConvertiblePosts, sourceAssetKey, sourceStoryboardKey } = await import('./boards')
 const { getCarouselEditor, getDraftLive } = await import('./editor')
-const { addCreateTasks, claimTasks, startAnswer } = await import('./turns')
+const { addTasks, claimTasks, startAnswer } = await import('./turns')
+/** Saves a create task per call, as Glendy's create_carousel calls do. */
+const addCreateTasks = (turn: Parameters<typeof addTasks>[0], calls: ({ key: string } & CreateTaskInput)[]) =>
+  addTasks(turn, calls.map(({ key, ...input }) => ({ key, kind: 'create' as const, input })))
 const { PostWorkflow } = await import('#/server/posts/workflow')
 const { processPost } = await import('#/server/posts/process')
 const { parseInstagram, parseTiktok } = await import('./scrape')

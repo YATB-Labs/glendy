@@ -1,15 +1,17 @@
 // Glendy's turns (docs/design/carousel-boards.md, "One chat, one turn per message"): each creator message starts a turn
 // that the TURN Workflow runs. It has the board's sources processed first, a step the server writes in the chat, then
-// Glendy answers, and each create_carousel call starts a task that drafts a carousel (./tasks.ts). The turn runs at
-// most MAX_RUNNING_TASKS tasks at once and ends once they all have. A board runs one turn at a time.
+// Glendy answers: each create_carousel call starts a task that drafts a carousel, and each edit_carousel call one that
+// edits a carousel the creator tagged (./tasks.ts). The turn runs at most MAX_RUNNING_TASKS tasks at once and ends once
+// they all have. A board runs one turn at a time.
 import { and, asc, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CreateTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
+import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CreateTaskInput, type EditTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { ACTIVE_TASK_STATUSES, ACTIVE_TURN_STATUSES, board, boardSource, carousel, chatMessage, glendyTask, glendyTaskMessage, glendyTurn, post, socialAccount } from '#/server/db/schema'
 import { taskBrief } from './board-agent'
 import { getBoard, ownedBoard } from './boards'
 import { isActiveTurn, messageViews, newTurnWrites, nextSeqSql, serverMessage, setTurnLive, startTurnWorkflow, taskStateKey, type StoredModelMessage } from './chat'
+import { boardTags, MessageRefs, resolveRefs, tagLabels } from './refs'
 import { derivedId, MAX_RUNNING_TASKS, startTaskWorkflow, TASK_VIEW, type TaskParams } from './tasks'
 
 type Actor = { userId: string }
@@ -48,7 +50,7 @@ export async function getBoardChat(
   const { id: boardId, sources } = found.board
   const [rows, turns, tasks] = await Promise.all([
     db
-      .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content, createdAt: chatMessage.createdAt, turnId: chatMessage.turnId })
+      .select({ seq: chatMessage.seq, role: chatMessage.role, content: chatMessage.content, createdAt: chatMessage.createdAt, turnId: chatMessage.turnId, refs: chatMessage.refs })
       .from(chatMessage)
       .where(eq(chatMessage.boardId, boardId))
       .orderBy(asc(chatMessage.seq)),
@@ -58,19 +60,23 @@ export async function getBoardChat(
       .where(eq(glendyTurn.boardId, boardId))
       .orderBy(desc(glendyTurn.createdAt), desc(glendyTurn.id)),
     db
-      .select({ ...TASK_VIEW, key: glendyTask.key })
+      .select({ ...TASK_VIEW, key: glendyTask.key, title: carousel.title })
       .from(glendyTask)
+      .leftJoin(carousel, eq(carousel.id, glendyTask.carouselId))
       .where(eq(glendyTask.boardId, boardId))
       .orderBy(asc(glendyTask.createdAt), taskOrder),
   ])
   const active = turns.filter((t) => isActiveTurn(t.status))
   const live = active.find((t) => t.live)?.live ?? null
   const states = new Map(tasks.map((t) => [taskStateKey(t.turnId, t.key), t]))
+  // Each tag as what it names now, so a renamed carousel's chip follows it.
+  const tags = rows.some((r) => r.refs) ? await boardTags(boardId) : null
+  const tagged = rows.map(({ refs, ...r }) => ({ ...r, ...(refs && tags && { tags: tagLabels(refs, tags) }) }))
   return {
     ok: true,
-    messages: messageViews(rows, live, sources, new Set(active.map((t) => t.id)), states),
+    messages: messageViews(tagged, live, sources, new Set(active.map((t) => t.id)), states),
     turns: turns.map(({ live: _live, ...turn }) => turn),
-    tasks: tasks.map(({ key: _key, ...task }) => task),
+    tasks: tasks.map(({ key: _key, title: _title, ...task }) => task),
   }
 }
 
@@ -83,6 +89,11 @@ export const sendMessageInput = z.object({
    * finds a style it names with its tools. Absent is the default request.
    */
   text: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
+  /**
+   * The carousels and slides the creator tagged, by id, or `all` for every drafted carousel on the board. Glendy edits
+   * the tagged carousels. An id that isn't on the board is `not_found`.
+   */
+  refs: MessageRefs.optional(),
 })
 
 type TurnResult = { ok: true; turn: TurnView } | { ok: false; error: 'not_found' | 'busy' }
@@ -96,7 +107,13 @@ type TurnResult = { ok: true; turn: TurnView } | { ok: false; error: 'not_found'
 export async function sendMessage(actor: Actor, input: z.infer<typeof sendMessageInput>): Promise<TurnResult> {
   const owned = await ownedBoard(actor, input.boardId)
   if (!owned) return { ok: false, error: 'not_found' }
-  const { writes } = newTurnWrites({ boardId: owned.id, messageId: input.messageId, text: input.text ?? carouselRequest([]) })
+  const refs = input.refs ? resolveRefs(await boardTags(owned.id), input.refs) : undefined
+  if (refs === null) {
+    // A repeated send finds its turn even when a carousel it tagged was deleted since.
+    const sent = await turnOn(owned.id, eq(glendyTurn.triggerMessageId, input.messageId))
+    return sent ? { ok: true, turn: sent } : { ok: false, error: 'not_found' }
+  }
+  const { writes } = newTurnWrites({ boardId: owned.id, messageId: input.messageId, text: input.text ?? carouselRequest([]), refs })
   try {
     await db.batch(writes)
   } catch (error) {
@@ -291,33 +308,43 @@ export async function startAnswer(turnId: string, attempt: number) {
   await db.update(glendyTurn).set({ status: 'running' }).where(turnRunning(turnId, attempt))
 }
 
-/** A create_carousel call Glendy made: the call's id, and the task's input. */
-export type NewCreateTask = { key: string } & CreateTaskInput
+/** A call Glendy made that starts a task: the call's id, and the task's kind and input. */
+export type NewTask = { key: string } & ({ kind: 'create'; input: CreateTaskInput } | { kind: 'edit'; input: EditTaskInput })
 
 /**
- * Saves a queued create task per call, with the carousel it drafts and its brief as its chat's first message, while
- * this attempt of the turn runs. The ids derive from the turn, its attempt and the call, so a step that runs again writes nothing
- * new. The carousel belongs to the board's brand and maker.
+ * Saves a queued task per call, with its brief as its chat's first message, while this attempt of the turn runs: a
+ * create task with the carousel it drafts, which belongs to the board's brand and maker, and an edit task on the
+ * carousel it edits. The ids derive from the turn, its attempt and the call, so a step that runs again writes nothing
+ * new.
  */
-export async function addCreateTasks(turn: { turnId: string; attempt: number; boardId: string; brandId: string; userId: string }, calls: NewCreateTask[]) {
+export async function addTasks(turn: { turnId: string; attempt: number; boardId: string; brandId: string; userId: string }, calls: NewTask[]) {
   if (calls.length === 0) return
   const running = turnRunningRow(turn.turnId, turn.attempt)
   const writes = await Promise.all(
-    calls.map(async ({ key, ...input }) => {
+    calls.map(async (call) => {
+      const { key } = call
       const ids = [turn.turnId, String(turn.attempt), key]
-      const [taskId, carouselId] = await Promise.all([derivedId('task', ...ids), derivedId('carousel', ...ids)])
+      const [taskId, newCarouselId] = await Promise.all([derivedId('task', ...ids), derivedId('carousel', ...ids)])
+      const carouselId = call.kind === 'edit' ? call.input.carouselId : newCarouselId
+      const brief = call.kind === 'edit' ? call.input.brief : taskBrief(call.input)
+      const task = [
+        db.insert(glendyTask).values({ id: taskId, turnId: turn.turnId, boardId: turn.boardId, kind: call.kind, key, carouselId, input: call.input, status: 'queued' }).onConflictDoNothing(),
+        db
+          .insert(glendyTaskMessage)
+          .values({ id: taskId, taskId, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: brief }] }] })
+          .onConflictDoNothing(),
+        // A stale attempt keeps none of it.
+        db.delete(glendyTask).where(and(eq(glendyTask.id, taskId), eq(glendyTask.status, 'queued'), notExists(running))),
+      ] as const
+      if (call.kind === 'edit') return task
+      const { aspect } = call.input
       return [
         db
           .insert(carousel)
-          .values({ id: carouselId, boardId: turn.boardId, brandId: turn.brandId, createdByUserId: turn.userId, status: 'generating', ...(input.aspect && { aspect: input.aspect }) })
+          .values({ id: carouselId, boardId: turn.boardId, brandId: turn.brandId, createdByUserId: turn.userId, status: 'generating', ...(aspect && { aspect }) })
           .onConflictDoNothing(),
-        db.insert(glendyTask).values({ id: taskId, turnId: turn.turnId, boardId: turn.boardId, kind: 'create', key, carouselId, input, status: 'queued' }).onConflictDoNothing(),
-        db
-          .insert(glendyTaskMessage)
-          .values({ id: taskId, taskId, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: taskBrief(input) }] }] })
-          .onConflictDoNothing(),
-        // A stale attempt keeps none of it, and a carousel no task drafts goes: one a rerun made again after its delete.
-        db.delete(glendyTask).where(and(eq(glendyTask.id, taskId), eq(glendyTask.status, 'queued'), notExists(running))),
+        ...task,
+        // A carousel no task drafts goes: one a rerun made again after its delete.
         db
           .delete(carousel)
           .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), notExists(db.select({ id: glendyTask.id }).from(glendyTask).where(eq(glendyTask.carouselId, carouselId))))),
@@ -329,8 +356,8 @@ export async function addCreateTasks(turn: { turnId: string; attempt: number; bo
 }
 
 /**
- * Starts the turn's queued tasks, oldest first, while fewer than MAX_RUNNING_TASKS run, and returns the drafts to
- * start: every task under way whose draft hasn't begun (no live reply, nothing after its brief), so a rerun of this
+ * Starts the turn's queued tasks, oldest first, while fewer than MAX_RUNNING_TASKS run, and returns the runs to
+ * start: every task under way whose run hasn't begun (no live reply, nothing after its brief), so a rerun of this
  * step still starts the ones it claimed before. Starting a draft twice is a no-op. `settled` once none is queued or
  * running. The TURN Workflow is the only writer of a queued task, so the count holds until the update.
  */
@@ -353,16 +380,19 @@ export async function claimTasks(turnId: string, attempt: number): Promise<{ sta
       .set({ status: 'running' })
       .where(and(inArray(glendyTask.id, next), eq(glendyTask.status, 'queued'), exists(turnRunningRow(turnId, attempt))))
   }
-  const start = await db
-    .select({ taskId: glendyTask.id, carouselId: carousel.id, attempt: carousel.attempt })
+  const rows = await db
+    .select({ taskId: glendyTask.id, kind: glendyTask.kind, taskAttempt: glendyTask.attempt, carouselId: carousel.id, attempt: carousel.attempt })
     .from(glendyTask)
     .innerJoin(carousel, eq(carousel.id, glendyTask.carouselId))
     .where(and(eq(glendyTask.turnId, turnId), eq(glendyTask.status, 'running'), unbegun(), exists(turnRunningRow(turnId, attempt))))
     .orderBy(asc(glendyTask.createdAt), taskOrder)
+  const start = rows.map(({ taskId, kind, taskAttempt, carouselId, attempt }): TaskParams =>
+    kind === 'edit' ? { taskId, carouselId, attempt: taskAttempt, kind } : { taskId, carouselId, attempt },
+  )
   return { start, settled: false }
 }
 
-/** Starts the drafts of the tasks claimTasks started. */
+/** Starts the runs of the tasks claimTasks started. */
 export const startTasks = (drafts: TaskParams[]) => Promise.all(drafts.map(startTaskWorkflow))
 
 /**

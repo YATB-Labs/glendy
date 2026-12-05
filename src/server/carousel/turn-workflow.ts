@@ -2,20 +2,21 @@
 // the server's, not the model's: it has each of the board's sources processed (PostWorkflow downloads, transcribes and
 // draws the storyboard, once for every board) and shows each as a call in the chat until it is ready or failed. A
 // failed or unsupported source fails the turn. Then Glendy answers, one model turn per step, and each create_carousel
-// call saves a task. The turn starts its tasks' drafts, at most MAX_RUNNING_TASKS at a time, and ends once they all
-// have ended.
+// and edit_carousel call saves a task. The turn starts its tasks' runs, at most MAX_RUNNING_TASKS at a time, and ends
+// once they all have ended.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
-import { CREATE_CAROUSEL } from '#/lib/carousel'
+import { CREATE_CAROUSEL, EDIT_CAROUSEL } from '#/lib/carousel'
 import { postProgress, processPost, type PostProgress } from '#/server/posts/process'
 import { brandStyles } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel } from './ai'
-import { boardRequest, carouselsText, CreateCarousel, MAX_BOARD_TURNS } from './board-agent'
+import { boardRequest, carouselsText, CreateCarousel, EditCarousel, MAX_BOARD_TURNS } from './board-agent'
 import { listCarousels } from './carousels'
 import { appendTurnMessage, chatBefore, forModel, nextSeq, setTurnLive, toolCalls, turnMessages, type StoredMessage, type StoredModelMessage, type TurnParams } from './chat'
 import { stylesText } from './draft-agent'
+import { boardTags, withTags } from './refs'
 import {
-  addCreateTasks,
+  addTasks,
   beginSources,
   claimTasks,
   endSources,
@@ -25,7 +26,7 @@ import {
   startTasks,
   turnForRun,
   turnRunningRow,
-  type NewCreateTask,
+  type NewTask,
   type SourceOutcome,
 } from './turns'
 
@@ -51,25 +52,23 @@ type Run = TurnParams & { boardId: string; brandId: string; userId: string }
 
 /**
  * One model turn of Glendy's answer: asks the model unless this turn's answer is already saved, saves a task per
- * create_carousel call, and appends the calls' results. Safe to rerun: the answer is reused and the tasks' ids are
- * derived from the calls. `done` once Glendy answers without a call.
+ * create_carousel and edit_carousel call, and appends the calls' results. Glendy reads each creator message with what
+ * it tags. Safe to rerun: the answer is reused and the tasks' ids are derived from the calls. `done` once Glendy answers
+ * without a call.
  */
 async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
   const running = turnRunningRow(run.turnId, run.attempt)
   const own = forModel(await turnMessages(run.turnId))
   if (own.length === 0) return { done: true }
   let answer: StoredMessage = own.at(-1)!
+  const listing = () => listCarousels({ userId: run.userId }, { boardId: run.boardId, limit: 100 }).then((l) => (l.ok ? l.carousels : []))
   if (answer.role !== 'assistant') {
     // The turn is the board chat's only writer while it runs.
     const seq = await nextSeq(run.boardId)
     await setTurnLive(run.turnId, running, { seq, thinking: true, parts: [], status: {} })
-    const [earlier, styles, listed] = await Promise.all([
-      chatBefore(run.boardId, own[0].seq),
-      brandStyles(run.brandId),
-      listCarousels({ userId: run.userId }, { boardId: run.boardId, limit: 100 }),
-    ])
-    const context = [stylesText(styles), carouselsText(listed.ok ? listed.carousels : [])]
-    const reply = await askDraftModel(boardRequest(run.turnId, context, [...earlier, ...own]))
+    const [earlier, styles, carousels, tags] = await Promise.all([chatBefore(run.boardId, own[0].seq), brandStyles(run.brandId), listing(), boardTags(run.boardId)])
+    const context = [stylesText(styles), carouselsText(carousels)]
+    const reply = await askDraftModel(boardRequest(run.turnId, context, withTags([...earlier, ...own], tags)))
     console.log('Board turn', { turnId: run.turnId, attempt: run.attempt, turn: n, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter' || reply.finishReason === 'length') throw new AiFailure('script_failed', `the model stopped: ${reply.finishReason}`)
     answer = { seq, role: 'assistant', content: reply.messages }
@@ -77,16 +76,27 @@ async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
   }
   const calls = toolCalls(answer)
   if (calls.length === 0) return { done: true }
-  const tasks: NewCreateTask[] = []
+  // Only a drafted carousel on this board can be edited.
+  const drafted = calls.some((c) => c.name === EDIT_CAROUSEL) ? new Set((await listing()).flatMap((c) => (c.status === 'draft' ? [c.id] : []))) : new Set()
+  const tasks: NewTask[] = []
   const results: StoredModelMessage[] = calls.map((call) => {
-    const input = call.name === CREATE_CAROUSEL ? CreateCarousel.safeParse(call.input) : null
     const failed = (text: string): StoredModelMessage => ({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
-    if (!input) return failed(`There is no tool ${call.name}.`)
-    if (!input.success || !input.data.brief) return failed('The input needs a brief, a style title or null, and an aspect or null.')
-    tasks.push({ key: call.id, ...input.data })
-    return { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: 'Started. The carousel shows on the board once its designer starts.' }] }
+    if (call.name === CREATE_CAROUSEL) {
+      const input = CreateCarousel.safeParse(call.input)
+      if (!input.success || !input.data.brief) return failed('The input needs a brief, a style title or null, and an aspect or null.')
+      tasks.push({ key: call.id, kind: 'create', input: input.data })
+      return { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: 'Started. The carousel shows on the board once its designer starts.' }] }
+    }
+    if (call.name === EDIT_CAROUSEL) {
+      const input = EditCarousel.safeParse(call.input)
+      if (!input.success || !input.data.brief) return failed('The input needs a carousel id and a brief.')
+      if (!drafted.has(input.data.carouselId)) return failed(`There is no drafted carousel with the id ${input.data.carouselId} on this board.`)
+      tasks.push({ key: call.id, kind: 'edit', input: input.data })
+      return { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: 'Started. The carousel changes on the board as its editor works.' }] }
+    }
+    return failed(`There is no tool ${call.name}.`)
   })
-  await addCreateTasks(run, tasks)
+  await addTasks(run, tasks)
   const appended = await appendTurnMessage(run, running, { seq: answer.seq + 1, role: 'user', content: results })
   return { done: !appended || n >= MAX_BOARD_TURNS }
 }

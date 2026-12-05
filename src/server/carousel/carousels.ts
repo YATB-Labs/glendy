@@ -9,7 +9,7 @@ import { type BuildingSlide, type CarouselError, type CarouselProgress, type Car
 import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { board, brand, carousel, carouselExport, carouselRevision, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
+import { board, brand, carousel, carouselExport, carouselRevision, glendyTask, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, stopIfRunning } from '#/server/workflows'
 import { cancelTasks } from './tasks'
 import { cursor, cursorOf, decode } from './cursor'
@@ -196,7 +196,8 @@ export async function moveCarousel(actor: Actor, input: z.infer<typeof moveCarou
 }
 
 type Edited = { ok: true; revision: number; doc: CarouselDoc }
-type Write = { batchId: string; ops: Op[]; inverse: Op[]; undoes: number | null; doc: CarouselDoc }
+/** A revision to write. `taskId`: the Glendy task that wrote it, for an `agent` revision. */
+type Write = { batchId: string; ops: Op[]; inverse: Op[]; undoes: number | null; doc: CarouselDoc; taskId?: string }
 
 /**
  * Writes revision `row.revision + 1`, with the slide rows the new document changes. False when another write got there
@@ -204,13 +205,13 @@ type Write = { batchId: string; ops: Op[]; inverse: Op[]; undoes: number | null;
  */
 async function commit(row: Draft, userId: string, via: ActorVia, write: Write) {
   const revision = row.revision + 1
-  const { batchId, ops, inverse, undoes, doc } = write
+  const { batchId, ops, inverse, undoes, doc, taskId } = write
   const changes = slideChanges(row.stored, doc)
   try {
     await db.batch([
       // Fails on the primary key when another write took this revision, or on the batch id when this batch landed, and
       // the batch with it.
-      db.insert(carouselRevision).values({ carouselId: row.id, revision, batchId, actorVia: via, actorUserId: userId, ops, inverse, undoes }),
+      db.insert(carouselRevision).values({ carouselId: row.id, revision, batchId, actorVia: via, actorUserId: userId, ops, inverse, undoes, taskId }),
       db
         .update(carousel)
         .set({ title: doc.title, aspect: doc.aspect, revision })
@@ -284,14 +285,28 @@ export const applyCarouselOpsInput = z.object({
   ops: z.array(Op).min(1).max(200),
 })
 
+type Applied = Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp
+
 /** Applies a batch of ops as one revision, on top of whatever the latest document is. */
-export async function applyCarouselOps(
-  actor: Actor,
-  input: z.input<typeof applyCarouselOpsInput>,
-): Promise<Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp> {
-  const parsed = applyCarouselOpsInput.parse(input)
-  const { carouselId, batchId } = parsed
-  const ops = parsed.ops.map(sanitizeOp)
+export async function applyCarouselOps(actor: Actor, input: z.input<typeof applyCarouselOpsInput>): Promise<Applied> {
+  const { carouselId, batchId, ops } = applyCarouselOpsInput.parse(input)
+  return applyOps(actor, carouselId, { batchId, ops }, 'web')
+}
+
+/**
+ * Applies a Glendy task's ops as one revision by the carousel's brand owner, made by the agent, so it sits in the
+ * creator's undo stack like their own edits. It goes on top of the latest document, retrying when the creator's edit
+ * lands first, and `batchId` makes a retry apply once.
+ */
+export async function applyAgentOps(input: { carouselId: string; taskId: string; batchId: string; ops: Op[] }): Promise<Applied> {
+  const owner = await db.select({ userId: brand.ownerUserId }).from(carousel).innerJoin(brand, eq(brand.id, carousel.brandId)).where(eq(carousel.id, input.carouselId)).get()
+  if (!owner) return { ok: false, error: 'not_found' }
+  return applyOps(owner, input.carouselId, input, 'agent')
+}
+
+function applyOps(actor: Actor, carouselId: string, input: { batchId: string; ops: Op[]; taskId?: string }, via: ActorVia): Promise<Applied> {
+  const { batchId, taskId } = input
+  const ops = input.ops.map(sanitizeOp)
   return edit<InvalidOp>(actor, carouselId, async (row) => {
     // Already applied: the latest document includes it.
     if (await landed(row.id, batchId)) return { done: true }
@@ -304,8 +319,8 @@ export async function applyCarouselOps(
     const taken = await takenSlideIds(addedSlideIds(row.stored, applied.doc))
     const index = ops.findIndex((op) => op.op === 'slide.add' && taken.has(op.slide.id))
     if (index >= 0) return { ok: false, error: 'invalid_op', index, reason: 'id_taken' }
-    return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
-  })
+    return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc, taskId }
+  }, via)
 }
 
 const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...layer, html: sanitizeHtml(layer.html) } : layer)
@@ -320,7 +335,8 @@ type History = { revision: number; actorUserId: string; via: ActorVia; undoes: n
  * The actor's undo and redo stacks, replayed from the log. An edit pushes onto undo and clears redo. A revision that
  * undoes something on the redo stack is a redo and goes back onto undo; any other is an undo and goes onto redo. A
  * revision with no ops is never a target: the draft, a duplicate's start, and the marker a conflicting undo leaves.
- * Glendy's own writes (`system`, such as a finished Remove captions) are on no one's stacks; they undo by revision.
+ * A Glendy task's edits (`agent`) are written as the creator's, so they are on the creator's stacks. Glendy's own
+ * writes (`system`, such as a finished Remove captions) are on no one's stacks; they undo by revision.
  */
 function stacks(history: History, userId: string) {
   const undone = new Set(history.flatMap((r) => (r.undoes === null ? [] : [r.undoes])))
@@ -515,20 +531,26 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
 const RUN_CHUNK = 90
 
 /**
- * Stops the draft, Remove captions and export runs of carousels about to be deleted, and ends their tasks as
+ * Stops the draft, Glendy edit, Remove captions and export runs of carousels about to be deleted, and ends their tasks as
  * cancelled, so their turns can end. A run that slips past this fails on the deleted rows' foreign keys, and a photo
  * it stored goes with the failed insert (framePhotos, saveEditedPhoto).
  */
 export async function stopRuns(carouselIds: string[]) {
   for (let i = 0; i < carouselIds.length; i += RUN_CHUNK) {
     const ids = carouselIds.slice(i, i + RUN_CHUNK)
-    const [drafts, edits, exports] = await Promise.all([
+    const [drafts, glendyEdits, edits, exports] = await Promise.all([
       db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, ids), eq(carousel.status, 'generating'))),
+      db
+        .select({ id: glendyTask.id, attempt: glendyTask.attempt })
+        .from(glendyTask)
+        .where(and(inArray(glendyTask.carouselId, ids), eq(glendyTask.kind, 'edit'), eq(glendyTask.status, 'running'))),
       db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, ids), eq(photoEdit.status, 'working'))),
       db.select({ id: carouselExport.id }).from(carouselExport).where(and(inArray(carouselExport.carouselId, ids), eq(carouselExport.status, 'rendering'))),
     ])
     await Promise.all([
       ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
+      // Glendy's edits run on the same Workflow under the task's id.
+      ...glendyEdits.map((t) => stopIfRunning(env.CAROUSEL, instanceId(t.id, t.attempt))),
       ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
       // An export's instance id is the export's id (startExport).
       ...exports.map((e) => stopIfRunning(env.EXPORT, e.id)),

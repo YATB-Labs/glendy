@@ -1,7 +1,9 @@
 // A stand-in for Cloudflare AI Gateway and the two models behind it, for local development and verify:flow, so no
 // model call spends money. Anthropic Messages plays Glendy on a board, told apart by its create_carousel tool: one call
 // per style the creator's message names ("in my style, X." or "one in each of my styles: "X", "Y".", or one with no
-// style), then a line saying so. It plays each carousel's draft loop as a fixed script of tool calls, one per turn,
+// style), then a line saying so; when the message tags carousels or slides (its "Tagged:" line), an edit_carousel call
+// per carousel instead. It plays an edit task, told apart by its apply_ops tool, as one apply_ops that adds " (edited)"
+// to the carousel's title, then finish. It plays each carousel's draft loop as a fixed script of tool calls, one per turn,
 // told apart by how many answers the conversation already holds: when the brief names a style (`Use my style "X".`),
 // list_styles and then get_style for the listed style titled X; then the outline, slide 0 with markup the sanitizer
 // trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, a render of the whole carousel, then finish. It answers with the transcript's lines, and
@@ -29,8 +31,8 @@ export type FakeAiRequest =
   | {
       provider: 'anthropic'
       model: string
-      /** Glendy on the board, or a carousel's draft. */
-      agent: 'board' | 'draft'
+      /** Glendy on the board, a carousel's draft, or an edit task. */
+      agent: 'board' | 'draft' | 'edit'
       /** 1 for the first turn of a conversation. */
       turn: number
       /** The tools the fake called in its answer. */
@@ -158,20 +160,37 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
  * Glendy's answer on a board to the creator's newest message: a carousel per style it names (in Convert's words, or in
  * quotes), then a line once they started. A message that asks for no carousel gets a line back.
  */
-function boardTurn(turn: number, request: string): { say: string | null; calls: Call[] } {
+function boardTurn(turn: number, request: string, tagged: string | null): { say: string | null; calls: Call[] } {
   if (turn > 1) return { say: 'On it. Each carousel shows on the board as it starts.', calls: [] }
+  if (tagged) {
+    const ids = [...new Set([...tagged.matchAll(/(?:\(id |carousel id )([^,)]+)/g)].map((m) => m[1]))]
+    return { say: null, calls: ids.map((carouselId) => ({ name: 'edit_carousel', input: { carouselId, brief: request } })) }
+  }
   if (!/carousel/i.test(request)) return { say: 'Happy to help! Ask me for a carousel and I will start one on the board.', calls: [] }
   const many = request.match(/each of my styles: (.+)\.$/)?.[1]
   const titles = many ? [...many.matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [request.match(/in my style, (.+)\.$/)?.[1] ?? request.match(/"([^"]+)"/)?.[1] ?? null]
   return { say: null, calls: titles.map((style) => ({ name: 'create_carousel', input: { brief: 'Turn this video into an Instagram carousel.', style, aspect: null } })) }
 }
 
-/** The creator's newest message on a board, the last user message with words, and how many model turns Glendy took since. */
-function newestAsk(messages: Message[]): { request: string; turn: number } {
+/**
+ * The creator's newest message on a board, the last user message with words, with its Tagged line if it has one, and
+ * how many model turns Glendy took since.
+ */
+function newestAsk(messages: Message[]): { request: string; tagged: string | null; turn: number } {
   const at = messages.map((m) => m.role === 'user' && (typeof m.content === 'string' || m.content.some((b) => b.type === 'text'))).lastIndexOf(true)
   const content = messages[at]?.content ?? ''
-  const request = typeof content === 'string' ? content : (content.filter((b) => b.type === 'text').at(-1)?.text ?? '')
-  return { request, turn: messages.slice(at + 1).filter((m) => m.role === 'assistant').length + 1 }
+  const texts = typeof content === 'string' ? [content] : content.flatMap((b) => (b.type === 'text' && b.text ? [b.text] : []))
+  return { request: texts.at(-1) ?? '', tagged: texts.find((t) => t.startsWith('Tagged: ')) ?? null, turn: messages.slice(at + 1).filter((m) => m.role === 'assistant').length + 1 }
+}
+
+/** An edit task's turn: one apply_ops that marks the carousel's title as edited, then finish. */
+function editTurn(turn: number, messages: Message[]): { say: string | null; calls: Call[] } {
+  if (turn > 1) return { say: null, calls: [{ name: 'finish', input: { summary: 'Marked the title as edited.' } }] }
+  const shown = messages
+    .flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.flatMap((b) => (b.text ? [b.text] : []))))
+    .find((t) => t.startsWith('The carousel is '))
+  const { title } = JSON.parse(shown?.slice(shown.indexOf('\n') + 1) ?? '{}') as { title?: string }
+  return { say: 'Punching up the title.', calls: [{ name: 'apply_ops', input: { ops: [{ op: 'doc.setTitle', title: `${title ?? 'Carousel'} (edited)`.slice(0, 120) }] } }] }
 }
 
 /** The script with the style steps first when the request names a style: list_styles, then get_style for the listed style of that title. */
@@ -258,7 +277,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
         const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; tools?: { name?: string; strict?: boolean }[]; system?: unknown; messages: Message[] }
-        const agent = body.tools?.some((t) => t.name === 'create_carousel') ? 'board' : 'draft'
+        const agent = body.tools?.some((t) => t.name === 'create_carousel') ? 'board' : body.tools?.some((t) => t.name === 'apply_ops') ? 'edit' : 'draft'
         const first = body.messages[0]?.content
         const context: Block[] = typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])
         const info = context.find((b) => b.type === 'text' && b.text?.startsWith('The video is '))?.text ?? ''
@@ -295,7 +314,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
         const asked = newestAsk(body.messages)
-        const { say, calls } = agent === 'board' ? boardTurn(asked.turn, asked.request) : scriptedTurn(turn, lines, height, styleTitle, listed)
+        const { say, calls } =
+          agent === 'board' ? boardTurn(asked.turn, asked.request, asked.tagged) : agent === 'edit' ? editTurn(turn, body.messages) : scriptedTurn(turn, lines, height, styleTitle, listed)
         requests.push({
           provider: 'anthropic',
           model: body.model,

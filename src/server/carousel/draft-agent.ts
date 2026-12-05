@@ -141,9 +141,11 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
   finish: 'Ends your work on the draft. Call it once every slide is written and checked.',
 }
 
-// Structured outputs take no numeric bounds, and the JSON Schema version is implied.
-const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
-export const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
+// Structured outputs take no numeric, length or pattern bounds, no defaults, and anyOf for oneOf; the JSON Schema version
+// is implied. The server checks the input against the zod schema anyway.
+const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'maxItems', 'pattern', 'default'])
+export const jsonSchema = (schema: z.ZodType) =>
+  JSON.parse(JSON.stringify(z.toJSONSchema(schema)).replaceAll('"oneOf":', '"anyOf":'), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
 export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))

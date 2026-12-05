@@ -114,7 +114,7 @@ beforeEach(() => {
 })
 
 describe("a turn's messages", () => {
-  const stored = async () => (await turnMessages('t1')).map(({ createdAt: _createdAt, ...m }) => m)
+  const stored = async () => (await turnMessages('t1')).map(({ createdAt: _createdAt, refs: _refs, ...m }) => m)
   it('start with the creator\'s message and append each message once, only while the draft attempt runs', async () => {
     open('Turn this video into a carousel.')
     for (const message of turns.slice(0, 2)) await append(2, message)
