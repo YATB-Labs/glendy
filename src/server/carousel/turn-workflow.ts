@@ -2,8 +2,8 @@
 // the server's, not the model's: it has each of the board's sources processed (PostWorkflow downloads, transcribes and
 // draws the storyboard, once for every board) and shows each as a call in the chat until it is ready or failed. A
 // failed or unsupported source fails the turn. Then Glendy answers, one model turn per step, and each create_carousel
-// and edit_carousel call saves a task. The turn starts its tasks' drafts, at most MAX_RUNNING_TASKS at a time, and ends once they all
-// have ended.
+// and edit_carousel call saves a task. The turn starts its tasks' runs, at most MAX_RUNNING_TASKS at a time, and ends
+// once they all have ended.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { CREATE_CAROUSEL, EDIT_CAROUSEL } from '#/lib/carousel'
 import { postProgress, processPost, type PostProgress } from '#/server/posts/process'
@@ -62,13 +62,11 @@ async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
   if (own.length === 0) return { done: true }
   let answer: StoredMessage = own.at(-1)!
   const listing = () => listCarousels({ userId: run.userId }, { boardId: run.boardId, limit: 100 }).then((l) => (l.ok ? l.carousels : []))
-  let listed: Awaited<ReturnType<typeof listing>> | undefined
   if (answer.role !== 'assistant') {
     // The turn is the board chat's only writer while it runs.
     const seq = await nextSeq(run.boardId)
     await setTurnLive(run.turnId, running, { seq, thinking: true, parts: [], status: {} })
     const [earlier, styles, carousels, tags] = await Promise.all([chatBefore(run.boardId, own[0].seq), brandStyles(run.brandId), listing(), boardTags(run.boardId)])
-    listed = carousels
     const context = [stylesText(styles), carouselsText(carousels)]
     const reply = await askDraftModel(boardRequest(run.turnId, context, withTags([...earlier, ...own], tags)))
     console.log('Board turn', { turnId: run.turnId, attempt: run.attempt, turn: n, finish: reply.finishReason, usage: reply.usage })
@@ -79,7 +77,7 @@ async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
   const calls = toolCalls(answer)
   if (calls.length === 0) return { done: true }
   // Only a drafted carousel on this board can be edited.
-  const drafted = calls.some((c) => c.name === EDIT_CAROUSEL) ? new Set((listed ?? (await listing())).flatMap((c) => (c.status === 'draft' ? [c.id] : []))) : new Set()
+  const drafted = calls.some((c) => c.name === EDIT_CAROUSEL) ? new Set((await listing()).flatMap((c) => (c.status === 'draft' ? [c.id] : []))) : new Set()
   const tasks: NewTask[] = []
   const results: StoredModelMessage[] = calls.map((call) => {
     const failed = (text: string): StoredModelMessage => ({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })

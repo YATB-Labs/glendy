@@ -48,7 +48,7 @@ export type CarouselEditorProps = {
   doc: CarouselDoc | null
   /** The board's chat with Glendy, which wrote the draft. */
   messages: ConversationMessageView[]
-  /** The task that drafted the carousel, whose steps the panel shows. */
+  /** The newest task on the carousel, which drafted or edited it, whose steps the panel shows. */
   task: TaskView | null
   source: EditorSource
   /** The video's post, whose cover shows while Glendy watches it. */

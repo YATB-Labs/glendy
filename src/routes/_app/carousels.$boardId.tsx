@@ -42,7 +42,8 @@ function BoardPage() {
   const working = Boolean(active) || tasks.some(isTaskActive)
   useRefreshWhile(working || (source !== undefined && !isFinal(source.status)), LIVE_MS)
   // A carousel shows once its task starts drafting it, so the ones past the cap wait in the chat.
-  const queued = new Set(tasks.filter((t) => t.status === 'queued').map((t) => t.carouselId))
+  // An edit task's carousel is on the board already, and stays while its edit waits.
+  const queued = new Set(tasks.filter((t) => t.kind === 'create' && t.status === 'queued').map((t) => t.carouselId))
   const shown = carousels.filter((c) => !queued.has(c.id))
   // The board shows the video being processed and read while it is, and on an empty board until Glendy starts drafting.
   const starting =
