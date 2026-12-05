@@ -1,17 +1,21 @@
-// Where video to carousel keeps its files in R2. Each owner's files share one prefix, so a cleanup is one deleteAll.
+// Where video to carousel keeps its files in R2. Each owner's files share one prefix, so a cleanup is one deleteAll, and
+// everything a board owns is under its prefix (docs/design/carousel-boards.md, "R2").
 import { env } from 'cloudflare:workers'
 
-type Export = { id: string; brandId: string; carouselId: string }
+type Board = { brandId: string; boardId: string }
+type Carousel = Board & { carouselId: string }
+type Export = Carousel & { id: string }
 
-/** A conversion's slide photos: frames cut from its video, and their edits. */
-export const photosPrefix = (brandId: string, conversionId: string) => `brands/${brandId}/conversions/${conversionId}/photos/`
-export const photoKey = (brandId: string, conversionId: string, photoId: string) => `${photosPrefix(brandId, conversionId)}${photoId}.jpg`
+export const boardPrefix = (b: Board) => `brands/${b.brandId}/boards/${b.boardId}/`
+
+/** A board's photos: frames cut from its sources, and their edits. */
+export const photoKey = (b: Board, photoId: string) => `${boardPrefix(b)}photos/${photoId}.jpg`
 
 /** Everything a carousel owns: its exports, and the renders Glendy checked its draft with. */
-export const carouselPrefix = (brandId: string, carouselId: string) => `brands/${brandId}/carousels/${carouselId}/`
+export const carouselPrefix = (c: Carousel) => `${boardPrefix(c)}carousels/${c.carouselId}/`
 
 /** One export: the document it renders, a JPEG per slide, and the zip of them. */
-export const exportPrefix = (e: Export) => `${carouselPrefix(e.brandId, e.carouselId)}exports/${e.id}/`
+export const exportPrefix = (e: Export) => `${carouselPrefix(e)}exports/${e.id}/`
 export const exportDocKey = (e: Export) => `${exportPrefix(e)}doc.json`
 export const exportImageKey = (e: Export, ordinal: number) => `${exportPrefix(e)}${String(ordinal + 1).padStart(2, '0')}.jpg`
 export const exportZipKey = (e: Export) => `${exportPrefix(e)}carousel.zip`
@@ -27,4 +31,4 @@ export async function deleteAll(prefix: string) {
 }
 
 /** A picture of a draft's slide that Glendy rendered to check it, kept with the conversation that shows it. */
-export const draftRenderKey = (brandId: string, carouselId: string, attempt: number, callId: string) => `${carouselPrefix(brandId, carouselId)}drafts/${attempt}/${callId}.jpg`
+export const draftRenderKey = (c: Carousel, attempt: number, callId: string) => `${carouselPrefix(c)}drafts/${attempt}/${callId}.jpg`

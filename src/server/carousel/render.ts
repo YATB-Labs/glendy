@@ -6,11 +6,11 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contactSheet } from '#/lib/carousel'
-import { CarouselDoc, EXPORT_SIZE, photoRefs, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { CarouselDoc, EXPORT_SIZE, layerPhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { carousel, carouselPhoto } from '#/server/db/schema'
+import { carousel, photo } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
-import { attemptRunning } from './conversations'
+import { attemptRunning } from './carousels'
 import { exportAt } from './exports'
 import { exportDocKey } from './keys'
 
@@ -115,8 +115,7 @@ export async function renderSlide(
   if (!row || !slide) return { ok: false, error: 'not_found' }
   const [width, height] = EXPORT_SIZE[row.aspect]
   const query = new URLSearchParams({ revision: String(revision), token })
-  const ids = [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
-  const photos = Object.fromEntries(ids.map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  const photos = Object.fromEntries(layerPhotos(slide.layers).map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
 
@@ -127,17 +126,17 @@ export const renderPhotoInput = z.object({
   token: z.string().min(1),
 })
 
-/** Where a photo of the carousel's conversion lives in R2, for the render route's photo URL. */
+/** Where a photo of the carousel's board lives in R2, for the render route's photo URL. */
 export async function renderPhotoKey(input: z.input<typeof renderPhotoInput>) {
   const parsed = renderPhotoInput.safeParse(input)
   const valid = parsed.success && (await verifyRenderToken(parsed.data.token, parsed.data.carouselId, parsed.data.revision))
-  const photo =
+  const found =
     valid &&
     (await db
-      .select({ key: carouselPhoto.r2Key })
-      .from(carouselPhoto)
-      .innerJoin(carousel, eq(carousel.conversionId, carouselPhoto.conversionId))
-      .where(and(eq(carousel.id, parsed.data.carouselId), eq(carouselPhoto.id, parsed.data.photoId)))
+      .select({ key: photo.r2Key })
+      .from(photo)
+      .innerJoin(carousel, eq(carousel.boardId, photo.boardId))
+      .where(and(eq(carousel.id, parsed.data.carouselId), eq(photo.id, parsed.data.photoId)))
       .get())
-  return photo ? ({ ok: true, key: photo.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
+  return found ? ({ ok: true, key: found.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }

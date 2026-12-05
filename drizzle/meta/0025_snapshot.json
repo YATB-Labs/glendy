@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "01f78b9b-3745-41ab-b578-899b048438a6",
-  "prevId": "524a77cc-a349-4555-ab86-b6472c62fa6a",
+  "id": "fd7320ff-dc96-4d08-8136-e433d8097612",
+  "prevId": "b1f00e47-0400-419d-8bb4-cf89821880d0",
   "tables": {
     "account": {
       "name": "account",
@@ -237,6 +237,220 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "board": {
+      "name": "board",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "brand_id": {
+          "name": "brand_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "board_brand_idx": {
+          "name": "board_brand_idx",
+          "columns": [
+            "brand_id",
+            "updated_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "board_brand_id_brand_id_fk": {
+          "name": "board_brand_id_brand_id_fk",
+          "tableFrom": "board",
+          "tableTo": "brand",
+          "columnsFrom": [
+            "brand_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "board_created_by_user_id_user_id_fk": {
+          "name": "board_created_by_user_id_user_id_fk",
+          "tableFrom": "board",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "board_source": {
+      "name": "board_source",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "board_id": {
+          "name": "board_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "added_by_user_id": {
+          "name": "added_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "board_source_post_unique": {
+          "name": "board_source_post_unique",
+          "columns": [
+            "board_id",
+            "post_id"
+          ],
+          "isUnique": true,
+          "where": "\"board_source\".\"post_id\" IS NOT NULL"
+        },
+        "board_source_post_idx": {
+          "name": "board_source_post_idx",
+          "columns": [
+            "post_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "board_source_board_id_board_id_fk": {
+          "name": "board_source_board_id_board_id_fk",
+          "tableFrom": "board_source",
+          "tableTo": "board",
+          "columnsFrom": [
+            "board_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "board_source_kind_source_kind_code_fk": {
+          "name": "board_source_kind_source_kind_code_fk",
+          "tableFrom": "board_source",
+          "tableTo": "source_kind",
+          "columnsFrom": [
+            "kind"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "board_source_post_id_post_id_fk": {
+          "name": "board_source_post_id_post_id_fk",
+          "tableFrom": "board_source",
+          "tableTo": "post",
+          "columnsFrom": [
+            "post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "board_source_added_by_user_id_user_id_fk": {
+          "name": "board_source_added_by_user_id_user_id_fk",
+          "tableFrom": "board_source",
+          "tableTo": "user",
+          "columnsFrom": [
+            "added_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "brand": {
       "name": "brand",
       "columns": {
@@ -322,8 +536,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "conversion_id": {
-          "name": "conversion_id",
+        "board_id": {
+          "name": "board_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -380,6 +594,14 @@
           "autoincrement": false,
           "default": "''"
         },
+        "aspect": {
+          "name": "aspect",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'4:5'"
+        },
         "revision": {
           "name": "revision",
           "type": "integer",
@@ -387,13 +609,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
-        },
-        "doc": {
-          "name": "doc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "model": {
           "name": "model",
@@ -427,10 +642,10 @@
         }
       },
       "indexes": {
-        "carousel_conversion_idx": {
-          "name": "carousel_conversion_idx",
+        "carousel_board_idx": {
+          "name": "carousel_board_idx",
           "columns": [
-            "conversion_id",
+            "board_id",
             "created_at"
           ],
           "isUnique": false
@@ -445,12 +660,12 @@
         }
       },
       "foreignKeys": {
-        "carousel_conversion_id_video_conversion_id_fk": {
-          "name": "carousel_conversion_id_video_conversion_id_fk",
+        "carousel_board_id_board_id_fk": {
+          "name": "carousel_board_id_board_id_fk",
           "tableFrom": "carousel",
-          "tableTo": "video_conversion",
+          "tableTo": "board",
           "columnsFrom": [
-            "conversion_id"
+            "board_id"
           ],
           "columnsTo": [
             "id"
@@ -882,151 +1097,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "carousel_photo": {
-      "name": "carousel_photo",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "conversion_id": {
-          "name": "conversion_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "brand_id": {
-          "name": "brand_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "time_ms": {
-          "name": "time_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "from_photo_id": {
-          "name": "from_photo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "edit": {
-          "name": "edit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "r2_key": {
-          "name": "r2_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "width": {
-          "name": "width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "height": {
-          "name": "height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        }
-      },
-      "indexes": {
-        "carousel_photo_r2_key_unique": {
-          "name": "carousel_photo_r2_key_unique",
-          "columns": [
-            "r2_key"
-          ],
-          "isUnique": true
-        },
-        "carousel_photo_frame_unique": {
-          "name": "carousel_photo_frame_unique",
-          "columns": [
-            "conversion_id",
-            "time_ms"
-          ],
-          "isUnique": true,
-          "where": "\"carousel_photo\".\"origin\" = 'frame'"
-        }
-      },
-      "foreignKeys": {
-        "carousel_photo_conversion_id_video_conversion_id_fk": {
-          "name": "carousel_photo_conversion_id_video_conversion_id_fk",
-          "tableFrom": "carousel_photo",
-          "tableTo": "video_conversion",
-          "columnsFrom": [
-            "conversion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "carousel_photo_brand_id_brand_id_fk": {
-          "name": "carousel_photo_brand_id_brand_id_fk",
-          "tableFrom": "carousel_photo",
-          "tableTo": "brand",
-          "columnsFrom": [
-            "brand_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "carousel_photo_origin_photo_origin_code_fk": {
-          "name": "carousel_photo_origin_photo_origin_code_fk",
-          "tableFrom": "carousel_photo",
-          "tableTo": "photo_origin",
-          "columnsFrom": [
-            "origin"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "carousel_revision": {
       "name": "carousel_revision",
       "columns": {
@@ -1160,6 +1230,176 @@
             "revision"
           ],
           "name": "carousel_revision_carousel_id_revision_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "carousel_slide": {
+      "name": "carousel_slide",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "carousel_id": {
+          "name": "carousel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slot_id": {
+          "name": "slot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "selected": {
+          "name": "selected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "carousel_slide_selected_unique": {
+          "name": "carousel_slide_selected_unique",
+          "columns": [
+            "carousel_id",
+            "slot_id"
+          ],
+          "isUnique": true,
+          "where": "\"carousel_slide\".\"selected\" = 1"
+        },
+        "carousel_slide_carousel_id_unique": {
+          "name": "carousel_slide_carousel_id_unique",
+          "columns": [
+            "carousel_id",
+            "id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "carousel_slide_carousel_id_carousel_id_fk": {
+          "name": "carousel_slide_carousel_id_carousel_id_fk",
+          "tableFrom": "carousel_slide",
+          "tableTo": "carousel",
+          "columnsFrom": [
+            "carousel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "carousel_slide_carousel_id_slot_id_carousel_slot_carousel_id_id_fk": {
+          "name": "carousel_slide_carousel_id_slot_id_carousel_slot_carousel_id_id_fk",
+          "tableFrom": "carousel_slide",
+          "tableTo": "carousel_slot",
+          "columnsFrom": [
+            "carousel_id",
+            "slot_id"
+          ],
+          "columnsTo": [
+            "carousel_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "carousel_slot": {
+      "name": "carousel_slot",
+      "columns": {
+        "carousel_id": {
+          "name": "carousel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "carousel_slot_carousel_id_carousel_id_fk": {
+          "name": "carousel_slot_carousel_id_carousel_id_fk",
+          "tableFrom": "carousel_slot",
+          "tableTo": "carousel",
+          "columnsFrom": [
+            "carousel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "carousel_slot_carousel_id_id_pk": {
+          "columns": [
+            "carousel_id",
+            "id"
+          ],
+          "name": "carousel_slot_carousel_id_id_pk"
         }
       },
       "uniqueConstraints": {},
@@ -1511,23 +1751,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "connect_feature": {
-      "name": "connect_feature",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "connection_status": {
       "name": "connection_status",
       "columns": {
@@ -1638,23 +1861,6 @@
           "value": "(\"connection_token\".\"refresh_token\" IS NULL) = (\"connection_token\".\"refresh_expires_at\" IS NULL)"
         }
       }
-    },
-    "conversion_status": {
-      "name": "conversion_status",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     },
     "media": {
       "name": "media",
@@ -2001,62 +2207,189 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "oauth_state_feature": {
-      "name": "oauth_state_feature",
+    "photo": {
+      "name": "photo",
       "columns": {
-        "state": {
-          "name": "state",
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "board_id": {
+          "name": "board_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "feature": {
-          "name": "feature",
+        "brand_id": {
+          "name": "brand_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "asset_id": {
+          "name": "asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "time_ms": {
+          "name": "time_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "from_photo_id": {
+          "name": "from_photo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "edit": {
+          "name": "edit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "r2_key": {
+          "name": "r2_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "photo_r2_key_unique": {
+          "name": "photo_r2_key_unique",
+          "columns": [
+            "r2_key"
+          ],
+          "isUnique": true
+        },
+        "photo_frame_unique": {
+          "name": "photo_frame_unique",
+          "columns": [
+            "board_id",
+            "asset_id",
+            "time_ms"
+          ],
+          "isUnique": true,
+          "where": "\"photo\".\"origin\" = 'frame'"
+        }
+      },
       "foreignKeys": {
-        "oauth_state_feature_state_oauth_state_state_fk": {
-          "name": "oauth_state_feature_state_oauth_state_state_fk",
-          "tableFrom": "oauth_state_feature",
-          "tableTo": "oauth_state",
+        "photo_board_id_board_id_fk": {
+          "name": "photo_board_id_board_id_fk",
+          "tableFrom": "photo",
+          "tableTo": "board",
           "columnsFrom": [
-            "state"
+            "board_id"
           ],
           "columnsTo": [
-            "state"
+            "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "oauth_state_feature_feature_connect_feature_code_fk": {
-          "name": "oauth_state_feature_feature_connect_feature_code_fk",
-          "tableFrom": "oauth_state_feature",
-          "tableTo": "connect_feature",
+        "photo_brand_id_brand_id_fk": {
+          "name": "photo_brand_id_brand_id_fk",
+          "tableFrom": "photo",
+          "tableTo": "brand",
           "columnsFrom": [
-            "feature"
+            "brand_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "photo_origin_photo_origin_code_fk": {
+          "name": "photo_origin_photo_origin_code_fk",
+          "tableFrom": "photo",
+          "tableTo": "photo_origin",
+          "columnsFrom": [
+            "origin"
           ],
           "columnsTo": [
             "code"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "oauth_state_feature_state_feature_pk": {
-          "columns": [
-            "state",
-            "feature"
+        },
+        "photo_source_id_board_source_id_fk": {
+          "name": "photo_source_id_board_source_id_fk",
+          "tableFrom": "photo",
+          "tableTo": "board_source",
+          "columnsFrom": [
+            "source_id"
           ],
-          "name": "oauth_state_feature_state_feature_pk"
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "photo_asset_id_post_asset_id_fk": {
+          "name": "photo_asset_id_post_asset_id_fk",
+          "tableFrom": "photo",
+          "tableTo": "post_asset",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -2183,10 +2516,10 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "photo_edit_source_photo_id_carousel_photo_id_fk": {
-          "name": "photo_edit_source_photo_id_carousel_photo_id_fk",
+        "photo_edit_source_photo_id_photo_id_fk": {
+          "name": "photo_edit_source_photo_id_photo_id_fk",
           "tableFrom": "photo_edit",
-          "tableTo": "carousel_photo",
+          "tableTo": "photo",
           "columnsFrom": [
             "source_photo_id"
           ],
@@ -2209,14 +2542,29 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "photo_edit_result_photo_id_carousel_photo_id_fk": {
-          "name": "photo_edit_result_photo_id_carousel_photo_id_fk",
+        "photo_edit_result_photo_id_photo_id_fk": {
+          "name": "photo_edit_result_photo_id_photo_id_fk",
           "tableFrom": "photo_edit",
-          "tableTo": "carousel_photo",
+          "tableTo": "photo",
           "columnsFrom": [
             "result_photo_id"
           ],
           "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "photo_edit_carousel_id_slide_id_carousel_slide_carousel_id_id_fk": {
+          "name": "photo_edit_carousel_id_slide_id_carousel_slide_carousel_id_id_fk",
+          "tableFrom": "photo_edit",
+          "tableTo": "carousel_slide",
+          "columnsFrom": [
+            "carousel_id",
+            "slide_id"
+          ],
+          "columnsTo": [
+            "carousel_id",
             "id"
           ],
           "onDelete": "cascade",
@@ -3213,303 +3561,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "reply_dm_mode": {
-      "name": "reply_dm_mode",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "reply_rule": {
-      "name": "reply_rule",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "brand_id": {
-          "name": "brand_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "connection_id": {
-          "name": "connection_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "target": {
-          "name": "target",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "media_id": {
-          "name": "media_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "trigger": {
-          "name": "trigger",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "keywords": {
-          "name": "keywords",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
-        },
-        "public_replies": {
-          "name": "public_replies",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
-        },
-        "dm_mode": {
-          "name": "dm_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'text'"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        }
-      },
-      "indexes": {
-        "reply_rule_all_posts_unique": {
-          "name": "reply_rule_all_posts_unique",
-          "columns": [
-            "connection_id"
-          ],
-          "isUnique": true,
-          "where": "\"reply_rule\".\"target\" = 'all_posts'"
-        },
-        "reply_rule_post_unique": {
-          "name": "reply_rule_post_unique",
-          "columns": [
-            "connection_id",
-            "media_id"
-          ],
-          "isUnique": true,
-          "where": "\"reply_rule\".\"target\" = 'post'"
-        },
-        "reply_rule_brand_idx": {
-          "name": "reply_rule_brand_idx",
-          "columns": [
-            "brand_id",
-            "created_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "reply_rule_brand_id_brand_id_fk": {
-          "name": "reply_rule_brand_id_brand_id_fk",
-          "tableFrom": "reply_rule",
-          "tableTo": "brand",
-          "columnsFrom": [
-            "brand_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "reply_rule_connection_id_social_connection_id_fk": {
-          "name": "reply_rule_connection_id_social_connection_id_fk",
-          "tableFrom": "reply_rule",
-          "tableTo": "social_connection",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "reply_rule_target_reply_target_code_fk": {
-          "name": "reply_rule_target_reply_target_code_fk",
-          "tableFrom": "reply_rule",
-          "tableTo": "reply_target",
-          "columnsFrom": [
-            "target"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "reply_rule_trigger_reply_trigger_code_fk": {
-          "name": "reply_rule_trigger_reply_trigger_code_fk",
-          "tableFrom": "reply_rule",
-          "tableTo": "reply_trigger",
-          "columnsFrom": [
-            "trigger"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "reply_rule_dm_mode_reply_dm_mode_code_fk": {
-          "name": "reply_rule_dm_mode_reply_dm_mode_code_fk",
-          "tableFrom": "reply_rule",
-          "tableTo": "reply_dm_mode",
-          "columnsFrom": [
-            "dm_mode"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "reply_rule_status_reply_rule_status_code_fk": {
-          "name": "reply_rule_status_reply_rule_status_code_fk",
-          "tableFrom": "reply_rule",
-          "tableTo": "reply_rule_status",
-          "columnsFrom": [
-            "status"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "reply_rule_created_by_user_id_user_id_fk": {
-          "name": "reply_rule_created_by_user_id_user_id_fk",
-          "tableFrom": "reply_rule",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "reply_rule_target_media": {
-          "name": "reply_rule_target_media",
-          "value": "(\"reply_rule\".\"target\" = 'post') = (\"reply_rule\".\"media_id\" IS NOT NULL)"
-        }
-      }
-    },
-    "reply_rule_status": {
-      "name": "reply_rule_status",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "reply_target": {
-      "name": "reply_target",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "reply_trigger": {
-      "name": "reply_trigger",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "session": {
       "name": "session",
       "columns": {
@@ -3837,13 +3888,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "replies_subscription_pending": {
-          "name": "replies_subscription_pending",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -3940,62 +3984,20 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "social_connection_feature": {
-      "name": "social_connection_feature",
+    "source_kind": {
+      "name": "source_kind",
       "columns": {
-        "connection_id": {
-          "name": "connection_id",
+        "code": {
+          "name": "code",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "feature": {
-          "name": "feature",
-          "type": "text",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true,
           "autoincrement": false
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "social_connection_feature_connection_id_social_connection_id_fk": {
-          "name": "social_connection_feature_connection_id_social_connection_id_fk",
-          "tableFrom": "social_connection_feature",
-          "tableTo": "social_connection",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "social_connection_feature_feature_connect_feature_code_fk": {
-          "name": "social_connection_feature_feature_connect_feature_code_fk",
-          "tableFrom": "social_connection_feature",
-          "tableTo": "connect_feature",
-          "columnsFrom": [
-            "feature"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "social_connection_feature_connection_id_feature_pk": {
-          "columns": [
-            "connection_id",
-            "feature"
-          ],
-          "name": "social_connection_feature_connection_id_feature_pk"
-        }
-      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -4262,173 +4264,6 @@
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "video_conversion": {
-      "name": "video_conversion",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "brand_id": {
-          "name": "brand_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "post_id": {
-          "name": "post_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "attempt": {
-          "name": "attempt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "error_detail": {
-          "name": "error_detail",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "message": {
-          "name": "message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        }
-      },
-      "indexes": {
-        "video_conversion_brand_idx": {
-          "name": "video_conversion_brand_idx",
-          "columns": [
-            "brand_id",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "video_conversion_brand_post_unique": {
-          "name": "video_conversion_brand_post_unique",
-          "columns": [
-            "brand_id",
-            "post_id"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "video_conversion_brand_id_brand_id_fk": {
-          "name": "video_conversion_brand_id_brand_id_fk",
-          "tableFrom": "video_conversion",
-          "tableTo": "brand",
-          "columnsFrom": [
-            "brand_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "video_conversion_post_id_post_id_fk": {
-          "name": "video_conversion_post_id_post_id_fk",
-          "tableFrom": "video_conversion",
-          "tableTo": "post",
-          "columnsFrom": [
-            "post_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "video_conversion_created_by_user_id_user_id_fk": {
-          "name": "video_conversion_created_by_user_id_user_id_fk",
-          "tableFrom": "video_conversion",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "video_conversion_status_conversion_status_code_fk": {
-          "name": "video_conversion_status_conversion_status_code_fk",
-          "tableFrom": "video_conversion",
-          "tableTo": "conversion_status",
-          "columnsFrom": [
-            "status"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

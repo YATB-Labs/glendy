@@ -166,57 +166,99 @@
     {
       "idx": 23,
       "version": "6",
-      "when": 1796364600850,
-      "tag": "0023_connect_features",
+      "when": 1796482506083,
+      "tag": "0023_image_layers",
       "breakpoints": true
     },
     {
       "idx": 24,
       "version": "6",
-      "when": 1796364665909,
-      "tag": "0024_replies_subscription",
+      "when": 1796485622914,
+      "tag": "0024_slides_as_rows",
       "breakpoints": true
     },
     {
       "idx": 25,
       "version": "6",
-      "when": 1796364712460,
-      "tag": "0025_reply_rules",
+      "when": 1796488430308,
+      "tag": "0025_boards_and_sources",
       "breakpoints": true
     },
     {
       "idx": 26,
       "version": "6",
-      "when": 1796364729492,
-      "tag": "0026_reply_events",
+      "when": 1796492150641,
+      "tag": "0026_board_chat",
       "breakpoints": true
     },
     {
       "idx": 27,
       "version": "6",
-      "when": 1796364752109,
-      "tag": "0027_reply_messages",
+      "when": 1796500156457,
+      "tag": "0027_glendy_tasks",
       "breakpoints": true
     },
     {
       "idx": 28,
       "version": "6",
-      "when": 1796364757626,
-      "tag": "0028_reply_limits",
+      "when": 1796506926294,
+      "tag": "0028_board_canvas",
       "breakpoints": true
     },
     {
       "idx": 29,
       "version": "6",
-      "when": 1796364763212,
-      "tag": "0029_reply_ask_first",
+      "when": 1796506927294,
+      "tag": "0029_connect_features",
       "breakpoints": true
     },
     {
       "idx": 30,
       "version": "6",
-      "when": 1796416341338,
-      "tag": "0030_return_to_publish",
+      "when": 1796506928294,
+      "tag": "0030_replies_subscription",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796506929294,
+      "tag": "0031_reply_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1796506930294,
+      "tag": "0032_reply_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796506931294,
+      "tag": "0033_reply_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796506932294,
+      "tag": "0034_reply_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796506933294,
+      "tag": "0035_reply_ask_first",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796506934294,
+      "tag": "0036_return_to_publish",
       "breakpoints": true
     }
   ]

@@ -8,7 +8,7 @@ import { PLATFORM_LABEL } from '#/components/publish'
 import { ConvertWithStyle } from '#/components/style-picker'
 import { Button, buttonClass } from '#/components/ui'
 import type { CarouselListItem } from '#/server/carousel/carousels'
-import type { ConvertiblePost } from '#/server/carousel/conversions'
+import type { ConvertiblePost } from '#/server/carousel/boards'
 import { fetchCarousels, fetchConvertiblePosts } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
@@ -146,7 +146,7 @@ function Picker({
 
 /** The selected post with its Convert button: a phone preview beside the grid, a bottom sheet on phones. */
 function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost | null }) {
-  const carousels = useCarousels(post?.conversionId ?? null)
+  const carousels = useCarousels(post?.boardId ?? null)
   const meta = post && [kindLabel(post), post.postedAt && day.format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
   return (
     <aside
@@ -170,42 +170,42 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
           {BLOCK_COPY[post.blocked]}
         </p>
       )}
-      {post?.conversionId && carousels.length > 0 && <FromThisVideo conversionId={post.conversionId} carousels={carousels} />}
+      {post?.boardId && carousels.length > 0 && <FromThisVideo boardId={post.boardId} carousels={carousels} />}
       {post && !post.blocked ? (
-        <ConvertWithStyle brandId={brandId} postId={post.id} conversionId={post.conversionId} />
+        <ConvertWithStyle brandId={brandId} postId={post.id} />
       ) : (
         <Button type="button" disabled aria-describedby={post?.blocked ? 'convert-reason' : undefined}>
           Convert to carousel
         </Button>
       )}
-      {post && !post.blocked && !post.conversionId && (
+      {post && !post.blocked && !post.boardId && (
         <p className="hidden text-center text-xs text-zinc-500 lg:block">{siteConfig.name} downloads the video and gets it ready for slides. About a minute.</p>
       )}
     </aside>
   )
 }
 
-/** The carousels already made from a converted post, newest first; none for a post never converted. */
-function useCarousels(conversionId: string | null) {
+/** The carousels on the newest board made from a post, newest first; none for a post never converted. */
+function useCarousels(boardId: string | null) {
   const read = useServerFn(fetchCarousels)
   const [carousels, setCarousels] = useState<CarouselListItem[]>([])
   useEffect(() => {
-    if (!conversionId) return
+    if (!boardId) return
     let live = true
-    void read({ data: { conversionId, limit: 20 } })
+    void read({ data: { boardId, limit: 20 } })
       .then((r) => live && r.ok && setCarousels(r.carousels))
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [conversionId, read])
+  }, [boardId, read])
   return carousels
 }
 
 const STATE: Record<CarouselListItem['status'], string> = { draft: 'Draft', generating: 'Writing…', failed: 'Failed' }
 
 /** A converted post's carousels, each opening in the editor. New ones come from Convert below. */
-function FromThisVideo({ conversionId, carousels }: { conversionId: string; carousels: CarouselListItem[] }) {
+function FromThisVideo({ boardId, carousels }: { boardId: string; carousels: CarouselListItem[] }) {
   return (
     <section aria-labelledby="from-this-video" className="space-y-1">
       <div className="flex items-baseline justify-between px-1 pb-1">
@@ -218,13 +218,13 @@ function FromThisVideo({ conversionId, carousels }: { conversionId: string; caro
         {carousels.map((c) => (
           <li key={c.id}>
             <Link
-              to="/carousels/$conversionId/$carouselId"
-              params={{ conversionId, carouselId: c.id }}
+              to="/carousels/$boardId/$carouselId"
+              params={{ boardId, carouselId: c.id }}
               className="flex items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
               <div className="w-10 shrink-0 overflow-hidden rounded-md bg-zinc-100" aria-hidden>
                 {c.cover ? (
-                  <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={40} photoSrc={(id) => photoUrl(conversionId, id)} />
+                  <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={40} photoSrc={(id) => photoUrl(boardId, id)} />
                 ) : (
                   <div className={`aspect-[4/5] ${c.status === 'generating' ? 'motion-safe:animate-pulse' : ''}`} />
                 )}

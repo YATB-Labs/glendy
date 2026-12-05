@@ -1,8 +1,8 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "glendy",
-	// YK Labs account. See README "Cloudflare account".
-	"account_id": "32967fffa44c1d38bc86ab6e4e419edb",
+	// YATB account. Merge only during the approved production cutover.
+	"account_id": "2a59d9e0842dc0b3d920f591fe82702c",
 	"compatibility_date": "2026-11-10",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/server.ts",
@@ -18,7 +18,7 @@
 		{
 			"binding": "DB",
 			"database_name": "glendy-return",
-			"database_id": "827d9b0d-b2e8-4fb8-a336-babef9f20384",
+			"database_id": "f65cee70-0557-4b4a-88dd-b637e6779b09",
 			"migrations_dir": "drizzle"
 		}
 	],
@@ -65,7 +65,7 @@
 	// media container (containers/media/), run by the MediaProcessor Durable Object. Local dev builds the image with Docker.
 	"ai": { "binding": "AI", "remote": true },
 	"containers": [
-		{ "class_name": "MediaProcessor", "image": "./containers/media/Dockerfile", "instance_type": "standard-1", "max_instances": 10 }
+		{ "name": "glendy-mediaprocessor-return", "class_name": "MediaProcessor", "image": "./containers/media/Dockerfile", "instance_type": "standard-1", "max_instances": 10 }
 	],
 	"durable_objects": { "bindings": [{ "name": "MEDIA_PROCESSOR", "class_name": "MediaProcessor" }] },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["MediaProcessor"] }],
@@ -74,7 +74,7 @@
 		{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" },
 		{ "name": "glendy-publish", "binding": "PUBLISH", "class_name": "PublishWorkflow" },
 		{ "name": "glendy-process", "binding": "PROCESS", "class_name": "PostWorkflow" },
-		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" },
+		{ "name": "glendy-turn", "binding": "TURN", "class_name": "TurnWorkflow" },
 		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" },
 		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" },
 		{ "name": "glendy-export", "binding": "EXPORT", "class_name": "ExportWorkflow" },

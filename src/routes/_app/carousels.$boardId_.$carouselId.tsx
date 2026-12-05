@@ -5,7 +5,7 @@ import { slideFontLinks } from '#/lib/fonts'
 import { fetchCarouselEditor } from '#/server/carousel/functions'
 
 // The carousel editor (docs/design/carousel-editor.md, "The editor"), and its shell while the draft is written.
-export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId')({
+export const Route = createFileRoute('/_app/carousels/$boardId_/$carouselId')({
   loader: async ({ params }) => {
     const result = await fetchCarouselEditor({ data: params })
     if (!result.ok) throw notFound()
@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 })
 
 function CarouselPage() {
-  const { carousel, doc, source, post, videoLine, messages, conversion } = Route.useLoaderData()
+  const { carousel, doc, source, post, videoLine, messages, task, prep, photos } = Route.useLoaderData()
   return (
     <CarouselEditor
       // A fresh editor per carousel and per status, so a draft that just finished opens on its own document.
@@ -25,10 +25,12 @@ function CarouselPage() {
       carousel={carousel}
       doc={doc}
       messages={messages}
+      task={task}
       source={source}
       post={post}
-      conversion={conversion}
+      prep={prep}
       videoLine={videoLine}
+      photos={photos}
     />
   )
 }

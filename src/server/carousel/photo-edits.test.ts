@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { defaultTextLayer, fullBleedImage, slidePhoto as photoOf, type CarouselDoc } from '#/lib/carousel-doc'
+import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -78,9 +78,9 @@ const draft: CarouselDoc = {
   title: 'Week in the Bay',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
-    { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
-    { id: 'sl_slide0003', photo: null, layers: [] },
+    { id: 'sl_slide0001', layers: [fullBleedImage('ph_frame0001', '4:5', 'ly_photo0001'), defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
+    { id: 'sl_slide0002', layers: [fullBleedImage('ph_frame0002', '4:5', 'ly_photo0002')] },
+    { id: 'sl_slide0003', layers: [] },
   ],
 }
 const ORIGINAL = new Uint8Array([0xff, 0xd8, 1])
@@ -93,8 +93,8 @@ async function started(slideId = 'sl_slide0001') {
 
 const slidePhoto = async (slide = 0) => {
   const result = await getCarousel(dana, { carouselId: 'c1' })
-  if (!result.ok) throw new Error(result.error)
-  return result.doc?.slides[slide].photo
+  if (!result.ok || !result.doc) throw new Error('no doc')
+  return photoOf(result.doc.slides[slide])
 }
 
 beforeEach(async () => {
@@ -102,8 +102,8 @@ beforeEach(async () => {
   runs.length = 0
   terminated.length = 0
   bucket.clear()
-  bucket.set('brands/b1/conversions/vc1/photos/ph_frame0001.jpg', ORIGINAL)
-  bucket.set('brands/b1/conversions/vc1/photos/ph_frame0002.jpg', ORIGINAL)
+  bucket.set('brands/b1/boards/bd1/photos/ph_frame0001.jpg', ORIGINAL)
+  bucket.set('brands/b1/boards/bd1/photos/ph_frame0002.jpg', ORIGINAL)
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -111,11 +111,11 @@ beforeEach(async () => {
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 3000);
-    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
-    INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
-      ('ph_frame0001', 'vc1', 'b1', 'frame', 1000, 'brands/b1/conversions/vc1/photos/ph_frame0001.jpg', 1080, 1920),
-      ('ph_frame0002', 'vc1', 'b1', 'frame', 2000, 'brands/b1/conversions/vc1/photos/ph_frame0002.jpg', 1080, 1920);
-    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
+    ${boardSql('bd1', 'b1', 'p1', 'u1')}
+    INSERT INTO photo (id, board_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
+      ('ph_frame0001', 'bd1', 'b1', 'frame', 1000, 'brands/b1/boards/bd1/photos/ph_frame0001.jpg', 1080, 1920),
+      ('ph_frame0002', 'bd1', 'b1', 'frame', 2000, 'brands/b1/boards/bd1/photos/ph_frame0002.jpg', 1080, 1920);
+    INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'generating');
   `)
   await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })
 })
@@ -131,17 +131,18 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     const done = await getPhotoEdit(dana, { editId: edit.id })
     expect(done).toMatchObject({ ok: true, edit: { status: 'ready', applied: true, errorCode: null } })
     const resultId = done.ok ? done.edit.resultPhotoId : null
-    expect(await slidePhoto()).toEqual({ photoId: resultId, timeMs: 1000, crop })
-    expect(rows(`SELECT origin, time_ms, from_photo_id, edit, width, height, r2_key FROM carousel_photo WHERE id = '${resultId}'`)).toEqual([
-      { origin: 'edit', time_ms: 1000, from_photo_id: 'ph_frame0001', edit: 'remove_captions', width: 1024, height: 1536, r2_key: `brands/b1/conversions/vc1/photos/${resultId}.jpg` },
+    expect(await slidePhoto()).toMatchObject({ id: 'ly_photo0001', photoId: resultId, crop })
+    expect(rows(`SELECT origin, time_ms, from_photo_id, edit, width, height, r2_key FROM photo WHERE id = '${resultId}'`)).toEqual([
+      { origin: 'edit', time_ms: 1000, from_photo_id: 'ph_frame0001', edit: 'remove_captions', width: 1024, height: 1536, r2_key: `brands/b1/boards/bd1/photos/${resultId}.jpg` },
     ])
-    expect(bucket.get(`brands/b1/conversions/vc1/photos/${resultId}.jpg`)).toEqual(jpegOf(1024, 1536))
+    expect(bucket.get(`brands/b1/boards/bd1/photos/${resultId}.jpg`)).toEqual(jpegOf(1024, 1536))
     expect(rows(`SELECT revision, actor_via, actor_user_id FROM carousel_revision ORDER BY revision`)).toEqual([
       { revision: 1, actor_via: 'system', actor_user_id: 'u1' },
       { revision: 2, actor_via: 'system', actor_user_id: 'u1' },
     ])
     expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toMatchObject({
       ok: true,
+      photoId: resultId,
       original: { photoId: 'ph_frame0001', timeMs: 1000 },
       noCaptions: { photoId: resultId, timeMs: 1000 },
       edit: { id: edit.id, status: 'ready' },
@@ -164,18 +165,18 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
   })
 
   it('asks the model once when saving its answer fails and the step retries', async () => {
-    harness.current.sqlite.exec(`CREATE TRIGGER d1_down BEFORE INSERT ON carousel_photo BEGIN SELECT RAISE(ABORT, 'D1 is down'); END`)
+    harness.current.sqlite.exec(`CREATE TRIGGER d1_down BEFORE INSERT ON photo BEGIN SELECT RAISE(ABORT, 'D1 is down'); END`)
     const edit = await started()
     expect(await runWorkflow(edit.id, () => harness.current.sqlite.exec(`DROP TRIGGER IF EXISTS d1_down`))).toEqual({ status: 'ready' })
     expect(fake.inputs).toEqual([ORIGINAL])
     const done = await getPhotoEdit(dana, { editId: edit.id })
     expect(done).toMatchObject({ ok: true, edit: { status: 'ready', applied: true } })
-    expect(bucket.get(`brands/b1/conversions/vc1/photos/${done.ok ? done.edit.resultPhotoId : ''}.jpg`)).toEqual(jpegOf(1024, 1536))
+    expect(bucket.get(`brands/b1/boards/bd1/photos/${done.ok ? done.edit.resultPhotoId : ''}.jpg`)).toEqual(jpegOf(1024, 1536))
   })
 
-  it('leaves no file behind when the conversion is deleted while the model works', async () => {
+  it('leaves no file behind when the board is deleted while the model works', async () => {
     const edit = await started()
-    fake.during = async () => void harness.current.sqlite.exec(`DELETE FROM video_conversion`)
+    fake.during = async () => void harness.current.sqlite.exec(`DELETE FROM board`)
     expect(await runWorkflow(edit.id)).toEqual({ status: 'failed', errorCode: 'edit_failed' })
     expect([...bucket.keys()].filter((k) => k.includes(edit.id.replaceAll('-', '')))).toEqual([])
   })
@@ -187,13 +188,13 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect(again.sourcePhotoId).not.toBe('ph_frame0001')
     await runWorkflow(again.id)
     expect(fake.inputs).toEqual([ORIGINAL, ORIGINAL])
-    expect(rows(`SELECT from_photo_id FROM carousel_photo WHERE origin = 'edit'`)).toEqual([{ from_photo_id: 'ph_frame0001' }, { from_photo_id: 'ph_frame0001' }])
+    expect(rows(`SELECT from_photo_id FROM photo WHERE origin = 'edit'`)).toEqual([{ from_photo_id: 'ph_frame0001' }, { from_photo_id: 'ph_frame0001' }])
     expect(await getPhotoEdit(dana, { editId: again.id })).toMatchObject({ ok: true, edit: { status: 'ready', applied: true } })
   })
 
   it('keeps the clean photo off the slide when the slide moved to another moment meanwhile', async () => {
     const edit = await started()
-    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'slide.setPhoto', slideId: 'sl_slide0001', photoId: 'ph_frame0002', timeMs: 2000 }] })
+    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_photo0001', patch: { photoId: 'ph_frame0002' } }] })
     expect(await runWorkflow(edit.id)).toEqual({ status: 'ready' })
     expect(await getPhotoEdit(dana, { editId: edit.id })).toMatchObject({ ok: true, edit: { status: 'ready', applied: false } })
     expect((await slidePhoto())?.photoId).toBe('ph_frame0002')
@@ -201,6 +202,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     // The new moment shows as it is, and the panel offers Remove captions again.
     expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({
       ok: true,
+      photoId: 'ph_frame0002',
       original: { photoId: 'ph_frame0002', timeMs: 2000 },
       noCaptions: null,
       edit: null,
@@ -219,7 +221,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     const retry = await started()
     expect(retry.id).not.toBe(edit.id)
     expect(await runWorkflow(retry.id)).toEqual({ status: 'failed', errorCode: 'edit_failed' })
-    expect(rows(`SELECT count(*) AS n FROM carousel_photo WHERE origin = 'edit'`)).toEqual([{ n: 0 }])
+    expect(rows(`SELECT count(*) AS n FROM photo WHERE origin = 'edit'`)).toEqual([{ n: 0 }])
     expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toMatchObject({ noCaptions: null, edit: { id: retry.id, status: 'failed' } })
   })
 
@@ -238,7 +240,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     fake.during = async () => void (await cancelPhotoEdit(dana, { editId: late.id }))
     expect(await runWorkflow(late.id)).toEqual({ status: 'cancelled' })
     expect((await slidePhoto())?.photoId).toBe('ph_frame0001')
-    expect(rows(`SELECT from_photo_id FROM carousel_photo WHERE origin = 'edit'`)).toEqual([{ from_photo_id: 'ph_frame0002' }])
+    expect(rows(`SELECT from_photo_id FROM photo WHERE origin = 'edit'`)).toEqual([{ from_photo_id: 'ph_frame0002' }])
     expect([...bucket.keys()].filter((k) => k.includes(late.id.replaceAll('-', '')))).toEqual([])
   })
 
@@ -259,7 +261,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect(await getPhotoEdit(eve, { editId: edit.id })).toEqual({ ok: false, error: 'not_found' })
     expect(await cancelPhotoEdit(eve, { editId: edit.id })).toEqual({ ok: false, error: 'not_found' })
     expect(await getPhotoVersions(eve, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_found' })
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating')`)
     expect(await removeCaptions(dana, { carouselId: 'c2', slideId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_draft' })
     expect(await getPhotoEdit(dana, { editId: edit.id })).toMatchObject({ ok: true, edit: { status: 'working' } })
   })

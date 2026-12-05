@@ -33,21 +33,9 @@ KV is not used. Sessions live in D1 because KV is eventually consistent, so a si
 
 ## Cloudflare account
 
-Every Glendy resource belongs in the **YK Labs** account, ID `32967fffa44c1d38bc86ab6e4e419edb`. `wrangler.jsonc` pins this with `account_id`, so Wrangler never prompts for an account or falls back to a different one. Never use the personal account "Thomas@yklabs.io's Account" (`4b0de17a66c8e2cf1ff11fba44d1d829`).
+The Wrangler config targets **YATB** (`2a59d9e0842dc0b3d920f591fe82702c`) and the new `glendy-return` database (`f65cee70-0557-4b4a-88dd-b637e6779b09`). Until the approved cutover, the live site still serves from **YK Labs** (`32967fffa44c1d38bc86ab6e4e419edb`). The [Cloudflare migration runbook](docs/infra/cloudflare-account-migration.md) records the source IDs, verification commands, and cutover sequence.
 
-See the [YATB migration runbook](docs/infra/cloudflare-account-migration.md) for the opt-in migration config and cutover instructions.
-
-Before any remote command, run `npx wrangler whoami` and confirm the list includes YK Labs. If it doesn't, stop and get access first.
-
-These are the YK Labs production resources.
-
-| Resource | Identifier | Notes |
-| --- | --- | --- |
-| D1 database `glendy-return` | `827d9b0d-b2e8-4fb8-a336-babef9f20384` | Region ENAM. The imported database includes the migration ledger. |
-| Zone `glendy.ai` | `c82b69bb414640158dc8d3be9c1658c1` | Free plan. Already on Cloudflare DNS (registered at Namecheap). `www` points to Vercel and root MX is Namecheap forwarding; both untouched. |
-| Email Sending on `glendy.ai` | Return-path `cf-bounce.glendy.ai` | MX, SPF and DKIM on `cf-bounce`. `_dmarc` is `p=none` (monitor only) so other mail sent as @glendy.ai is not rejected. Tighten to `p=quarantine` or `p=reject` once only Glendy sends as this domain. |
-| Turnstile widget "Glendy" | Managed | YK Labs widget for `glendy.ai`. Both values are in Infisical `prod`. |
-| Workers plan | Workers Paid | Already active on the account, so Email Service can send to any recipient. |
+Before any remote command, run `npx wrangler whoami` and confirm access to the intended account.
 
 Google OAuth lives in Google Cloud project `glendy` (`glendy-514522`), owned by `thomas@yorby.ai`:
 
@@ -129,7 +117,7 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 
 ## Deployments
 
-Live at **https://glendy.ai** (Worker `glendy` in YK Labs). The domain is a Workers custom domain declared in `wrangler.jsonc` `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` is a separate site on Vercel.
+Live at **https://glendy.ai** (Worker `glendy`). The domain is a Workers custom domain declared in `wrangler.jsonc` `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` redirects to the apex.
 
 Every merge to `main` deploys automatically through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), Cloudflare's Git integration for Workers. The Worker is connected to `YK-Labs-Inc/glendy` with these settings:
 
@@ -149,7 +137,7 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 - `BETTER_AUTH_URL=https://glendy.ai`
 - `EMAIL_FROM=no-reply@glendy.ai`
-- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are the paired YK Labs widget values.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` must be the paired widget values for the active account.
 - The Google client ID and secret.
 - Its own `BETTER_AUTH_SECRET`, separate from the local one.
 - Its own `TOKEN_ENCRYPTION_KEY`, separate from the local one. Set it before the first deploy that requires it.

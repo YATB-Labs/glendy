@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { duration } from '#/components/carousel'
 import { coverBox } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
-import type { CarouselDoc, Crop, Slide } from '#/lib/carousel-doc'
-import { clamp, segmentAt, useSize, useSource } from './shared'
+import { slidePhoto, type CarouselDoc, type Crop, type Slide } from '#/lib/carousel-doc'
+import { clamp, segmentAt, useMoment, useSize, useSource } from './shared'
 
 /** Longer videos show a window of this much around the handle, so each line is wide enough to read. */
 const WINDOW_MS = 30_000
@@ -59,7 +59,7 @@ export function PreviewBar({ ms, saving, onCancel, onSave, oneLine }: PreviewBar
 
 /** Storyboard cells behind the track, one per second of the window, each tile covering its cell. */
 function Filmstrip({ from, to, width }: { from: number; to: number; width: number }) {
-  const { conversionId, sheets } = useSource()
+  const { boardId, sourceId, sheets } = useSource()
   const first = sheets[0]
   if (!first || width === 0) return null
   const interval = first.intervalMs
@@ -86,7 +86,7 @@ function Filmstrip({ from, to, width }: { from: number; to: number; width: numbe
             style={{
               left: ((ms - from) / span) * width,
               width: cellW,
-              backgroundImage: `url(/api/conversions/${conversionId}/storyboards/${sheet.sheet})`,
+              backgroundImage: `url(/api/boards/${boardId}/sources/${sourceId}/storyboards/${sheet.sheet})`,
               backgroundSize: `${sheet.columns * tw}px ${sheet.rows * th}px`,
               backgroundPosition: `${-col * tw + (cellW - tw) / 2}px ${-row * th + (cellH - th) / 2}px`,
             }}
@@ -111,7 +111,8 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
   const { durationMs, transcript } = useSource()
   const [track, { width }] = useSize<HTMLDivElement>()
   const [dragging, setDragging] = useState(false)
-  const timeMs = previewMs ?? slide.photo?.timeMs ?? 0
+  const moment = useMoment(slidePhoto(slide)?.photoId)
+  const timeMs = previewMs ?? moment ?? 0
   const windowed = durationMs > WINDOW_MS
   const around = (ms: number) => (windowed ? clamp(ms - WINDOW_MS / 2, 0, durationMs - WINDOW_MS) : 0)
   const [from, setFrom] = useState(() => around(timeMs))

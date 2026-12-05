@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "524a77cc-a349-4555-ab86-b6472c62fa6a",
-  "prevId": "47a5ec24-ada8-4b4d-a584-d008ef77df11",
+  "id": "b1f00e47-0400-419d-8bb4-cf89821880d0",
+  "prevId": "c01b27c0-a3b6-48fb-a873-99c01c2aa5db",
   "tables": {
     "account": {
       "name": "account",
@@ -380,6 +380,14 @@
           "autoincrement": false,
           "default": "''"
         },
+        "aspect": {
+          "name": "aspect",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'4:5'"
+        },
         "revision": {
           "name": "revision",
           "type": "integer",
@@ -387,13 +395,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
-        },
-        "doc": {
-          "name": "doc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "model": {
           "name": "model",
@@ -1165,6 +1166,176 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "carousel_slide": {
+      "name": "carousel_slide",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "carousel_id": {
+          "name": "carousel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slot_id": {
+          "name": "slot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "selected": {
+          "name": "selected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "carousel_slide_selected_unique": {
+          "name": "carousel_slide_selected_unique",
+          "columns": [
+            "carousel_id",
+            "slot_id"
+          ],
+          "isUnique": true,
+          "where": "\"carousel_slide\".\"selected\" = 1"
+        },
+        "carousel_slide_carousel_id_unique": {
+          "name": "carousel_slide_carousel_id_unique",
+          "columns": [
+            "carousel_id",
+            "id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "carousel_slide_carousel_id_carousel_id_fk": {
+          "name": "carousel_slide_carousel_id_carousel_id_fk",
+          "tableFrom": "carousel_slide",
+          "tableTo": "carousel",
+          "columnsFrom": [
+            "carousel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "carousel_slide_carousel_id_slot_id_carousel_slot_carousel_id_id_fk": {
+          "name": "carousel_slide_carousel_id_slot_id_carousel_slot_carousel_id_id_fk",
+          "tableFrom": "carousel_slide",
+          "tableTo": "carousel_slot",
+          "columnsFrom": [
+            "carousel_id",
+            "slot_id"
+          ],
+          "columnsTo": [
+            "carousel_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "carousel_slot": {
+      "name": "carousel_slot",
+      "columns": {
+        "carousel_id": {
+          "name": "carousel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "carousel_slot_carousel_id_carousel_id_fk": {
+          "name": "carousel_slot_carousel_id_carousel_id_fk",
+          "tableFrom": "carousel_slot",
+          "tableTo": "carousel",
+          "columnsFrom": [
+            "carousel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "carousel_slot_carousel_id_id_pk": {
+          "columns": [
+            "carousel_id",
+            "id"
+          ],
+          "name": "carousel_slot_carousel_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "carousel_status": {
       "name": "carousel_status",
       "columns": {
@@ -1508,23 +1679,6 @@
           "name": "carousel_style_post_style_id_post_id_pk"
         }
       },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "connect_feature": {
-      "name": "connect_feature",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -1998,65 +2152,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "oauth_state_feature": {
-      "name": "oauth_state_feature",
-      "columns": {
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "feature": {
-          "name": "feature",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "oauth_state_feature_state_oauth_state_state_fk": {
-          "name": "oauth_state_feature_state_oauth_state_state_fk",
-          "tableFrom": "oauth_state_feature",
-          "tableTo": "oauth_state",
-          "columnsFrom": [
-            "state"
-          ],
-          "columnsTo": [
-            "state"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "oauth_state_feature_feature_connect_feature_code_fk": {
-          "name": "oauth_state_feature_feature_connect_feature_code_fk",
-          "tableFrom": "oauth_state_feature",
-          "tableTo": "connect_feature",
-          "columnsFrom": [
-            "feature"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "oauth_state_feature_state_feature_pk": {
-          "columns": [
-            "state",
-            "feature"
-          ],
-          "name": "oauth_state_feature_state_feature_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -3540,13 +3635,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "replies_subscription_pending": {
-          "name": "replies_subscription_pending",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -3640,65 +3728,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "social_connection_feature": {
-      "name": "social_connection_feature",
-      "columns": {
-        "connection_id": {
-          "name": "connection_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "feature": {
-          "name": "feature",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "social_connection_feature_connection_id_social_connection_id_fk": {
-          "name": "social_connection_feature_connection_id_social_connection_id_fk",
-          "tableFrom": "social_connection_feature",
-          "tableTo": "social_connection",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "social_connection_feature_feature_connect_feature_code_fk": {
-          "name": "social_connection_feature_feature_connect_feature_code_fk",
-          "tableFrom": "social_connection_feature",
-          "tableTo": "connect_feature",
-          "columnsFrom": [
-            "feature"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "social_connection_feature_connection_id_feature_pk": {
-          "columns": [
-            "connection_id",
-            "feature"
-          ],
-          "name": "social_connection_feature_connection_id_feature_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

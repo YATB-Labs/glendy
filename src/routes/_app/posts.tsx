@@ -270,14 +270,10 @@ function PostCard({ post, account }: { post: Post; account: Account }) {
 /** Converting happens on the /carousels/new picker, where the creator also picks a style; this opens it on the post. */
 function ConvertAction({ accountId, post }: { accountId: string; post: Post }) {
 
-  if (post.conversionId) {
+  if (post.boardId) {
     return (
-      <Link
-        to="/carousels/$conversionId"
-        params={{ conversionId: post.conversionId }}
-        className={`w-full ${buttonClass('secondary', 'sm')}`}
-      >
-        Open conversion
+      <Link to="/carousels/$boardId" params={{ boardId: post.boardId }} className={`w-full ${buttonClass('secondary', 'sm')}`}>
+        Open board
       </Link>
     )
   }

@@ -9,7 +9,7 @@ import { clock, plural } from '#/lib/format'
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
-import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
+import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './chat'
 import { sanitizeHtml } from './html'
 import { throttledSaves } from './throttle'
 
@@ -143,7 +143,7 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
 
 // Structured outputs take no numeric bounds, and the JSON Schema version is implied.
 const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
-const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
+export const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
 export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
@@ -340,7 +340,7 @@ function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: As
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   const dropped = new Set<string>()
   const built = layers.slice(0, MAX_LAYERS).flatMap((l, i) => buildLayer(l, i, callId, height, dropped) ?? [])
-  return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
+  return { slide: { id, layers: built }, dropped: [...dropped] }
 }
 
 /** How much of a streaming write_slide call is built: the raw layers read, the valid ones among them, and their layers. */
@@ -363,7 +363,7 @@ export function previewSlide(callId: string, input: unknown, ended: boolean, asp
     const layer = buildLayer(parsed.data, built.valid++, callId, height)
     if (layer) built.layers.push(layer)
   }
-  return { index, slide: { id: idFrom('sl', callId), photo: null, layers: [...built.layers] } }
+  return { index, slide: { id: idFrom('sl', callId), layers: [...built.layers] } }
 }
 
 type StreamedCall = { type: 'call'; id: string; name: string; args: string; ended: boolean; input: unknown; parsedAt: number; built: Built }
@@ -529,13 +529,19 @@ const BREAKPOINT = { metadata: { cache_control: { type: 'ephemeral' } } }
 const MISSING_IMAGE = '[This reference image is no longer available.]'
 
 /**
- * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
- * message, then the trimmed history with each image read back as `image(key)` gives it, or a line of text when it is
- * gone. Two cache breakpoints: after
- * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix. They are
- * Anthropic's `cache_control`, in the part metadata that other providers' adapters ignore.
+ * The request for the next turn: the system prompt and tools (the draft's, or `agent`'s), the context and the
+ * creator's request as the first message, then the trimmed history with each image read back as `image(key)` gives it,
+ * or a line of text when it is gone. Two cache breakpoints: after the first message, which never changes, and at the
+ * end, so the next turn reads this one's whole prefix. They are Anthropic's `cache_control`, in the part metadata that
+ * other providers' adapters ignore.
  */
-export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string | undefined): DraftRequest {
+export function draftRequest(
+  threadId: string,
+  context: ContentPart[],
+  history: StoredMessage[],
+  image: (key: string) => string | undefined,
+  agent: Pick<DraftRequest, 'systemPrompts' | 'tools'> = { systemPrompts: [SYSTEM_PROMPT], tools: TOOLS },
+): DraftRequest {
   const [request, ...rest] = trimHistory(history).flatMap((r) => r.content)
   const parts = (content: StoredModelMessage['content']): ModelMessage['content'] =>
     Array.isArray(content)
@@ -551,5 +557,5 @@ export function draftRequest(threadId: string, context: ContentPart[], history: 
   }
   mark(messages[0])
   if (messages.length > 1) mark(messages[messages.length - 1])
-  return { threadId, systemPrompts: [SYSTEM_PROMPT], tools: TOOLS, messages }
+  return { threadId, ...agent, messages }
 }

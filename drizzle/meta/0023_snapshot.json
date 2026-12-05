@@ -1,8 +1,8 @@
 {
+  "id": "c01b27c0-a3b6-48fb-a873-99c01c2aa5db",
+  "prevId": "515fc553-e953-4406-80e9-22e3343482df",
   "version": "6",
   "dialect": "sqlite",
-  "id": "47a5ec24-ada8-4b4d-a584-d008ef77df11",
-  "prevId": "515fc553-e953-4406-80e9-22e3343482df",
   "tables": {
     "account": {
       "name": "account",
@@ -114,15 +114,15 @@
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -180,15 +180,15 @@
         "account_metric_snapshot_social_account_id_social_account_id_fk": {
           "name": "account_metric_snapshot_social_account_id_social_account_id_fk",
           "tableFrom": "account_metric_snapshot",
-          "tableTo": "social_account",
           "columnsFrom": [
             "social_account_id"
           ],
+          "tableTo": "social_account",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -292,15 +292,15 @@
         "brand_owner_user_id_user_id_fk": {
           "name": "brand_owner_user_id_user_id_fk",
           "tableFrom": "brand",
-          "tableTo": "user",
           "columnsFrom": [
             "owner_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -448,54 +448,54 @@
         "carousel_conversion_id_video_conversion_id_fk": {
           "name": "carousel_conversion_id_video_conversion_id_fk",
           "tableFrom": "carousel",
-          "tableTo": "video_conversion",
           "columnsFrom": [
             "conversion_id"
           ],
+          "tableTo": "video_conversion",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_brand_id_brand_id_fk": {
           "name": "carousel_brand_id_brand_id_fk",
           "tableFrom": "carousel",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_created_by_user_id_user_id_fk": {
           "name": "carousel_created_by_user_id_user_id_fk",
           "tableFrom": "carousel",
-          "tableTo": "user",
           "columnsFrom": [
             "created_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "carousel_status_carousel_status_code_fk": {
           "name": "carousel_status_carousel_status_code_fk",
           "tableFrom": "carousel",
-          "tableTo": "carousel_status",
           "columnsFrom": [
             "status"
           ],
+          "tableTo": "carousel_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -571,28 +571,28 @@
         "carousel_conversation_carousel_id_carousel_id_fk": {
           "name": "carousel_conversation_carousel_id_carousel_id_fk",
           "tableFrom": "carousel_conversation",
-          "tableTo": "carousel",
           "columnsFrom": [
             "carousel_id"
           ],
+          "tableTo": "carousel",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_conversation_created_by_user_id_user_id_fk": {
           "name": "carousel_conversation_created_by_user_id_user_id_fk",
           "tableFrom": "carousel_conversation",
-          "tableTo": "user",
           "columnsFrom": [
             "created_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -681,28 +681,28 @@
         "carousel_export_carousel_id_carousel_id_fk": {
           "name": "carousel_export_carousel_id_carousel_id_fk",
           "tableFrom": "carousel_export",
-          "tableTo": "carousel",
           "columnsFrom": [
             "carousel_id"
           ],
+          "tableTo": "carousel",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_export_status_carousel_export_status_code_fk": {
           "name": "carousel_export_status_carousel_export_status_code_fk",
           "tableFrom": "carousel_export",
-          "tableTo": "carousel_export_status",
           "columnsFrom": [
             "status"
           ],
+          "tableTo": "carousel_export_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -753,15 +753,15 @@
         "carousel_export_image_export_id_carousel_export_id_fk": {
           "name": "carousel_export_image_export_id_carousel_export_id_fk",
           "tableFrom": "carousel_export_image",
-          "tableTo": "carousel_export",
           "columnsFrom": [
             "export_id"
           ],
+          "tableTo": "carousel_export",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -854,28 +854,28 @@
         "carousel_message_conversation_id_carousel_conversation_id_fk": {
           "name": "carousel_message_conversation_id_carousel_conversation_id_fk",
           "tableFrom": "carousel_message",
-          "tableTo": "carousel_conversation",
           "columnsFrom": [
             "conversation_id"
           ],
+          "tableTo": "carousel_conversation",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_message_role_message_role_code_fk": {
           "name": "carousel_message_role_message_role_code_fk",
           "tableFrom": "carousel_message",
-          "tableTo": "message_role",
           "columnsFrom": [
             "role"
           ],
+          "tableTo": "message_role",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -978,49 +978,49 @@
             "conversion_id",
             "time_ms"
           ],
-          "isUnique": true,
-          "where": "\"carousel_photo\".\"origin\" = 'frame'"
+          "where": "\"carousel_photo\".\"origin\" = 'frame'",
+          "isUnique": true
         }
       },
       "foreignKeys": {
         "carousel_photo_conversion_id_video_conversion_id_fk": {
           "name": "carousel_photo_conversion_id_video_conversion_id_fk",
           "tableFrom": "carousel_photo",
-          "tableTo": "video_conversion",
           "columnsFrom": [
             "conversion_id"
           ],
+          "tableTo": "video_conversion",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_photo_brand_id_brand_id_fk": {
           "name": "carousel_photo_brand_id_brand_id_fk",
           "tableFrom": "carousel_photo",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_photo_origin_photo_origin_code_fk": {
           "name": "carousel_photo_origin_photo_origin_code_fk",
           "tableFrom": "carousel_photo",
-          "tableTo": "photo_origin",
           "columnsFrom": [
             "origin"
           ],
+          "tableTo": "photo_origin",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1116,41 +1116,41 @@
         "carousel_revision_carousel_id_carousel_id_fk": {
           "name": "carousel_revision_carousel_id_carousel_id_fk",
           "tableFrom": "carousel_revision",
-          "tableTo": "carousel",
           "columnsFrom": [
             "carousel_id"
           ],
+          "tableTo": "carousel",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_revision_actor_via_actor_via_code_fk": {
           "name": "carousel_revision_actor_via_actor_via_code_fk",
           "tableFrom": "carousel_revision",
-          "tableTo": "actor_via",
           "columnsFrom": [
             "actor_via"
           ],
+          "tableTo": "actor_via",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "carousel_revision_actor_user_id_user_id_fk": {
           "name": "carousel_revision_actor_user_id_user_id_fk",
           "tableFrom": "carousel_revision",
-          "tableTo": "user",
           "columnsFrom": [
             "actor_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1267,28 +1267,28 @@
         "carousel_style_brand_id_brand_id_fk": {
           "name": "carousel_style_brand_id_brand_id_fk",
           "tableFrom": "carousel_style",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_style_created_by_user_id_user_id_fk": {
           "name": "carousel_style_created_by_user_id_user_id_fk",
           "tableFrom": "carousel_style",
-          "tableTo": "user",
           "columnsFrom": [
             "created_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1400,15 +1400,15 @@
         "carousel_style_image_style_id_carousel_style_id_fk": {
           "name": "carousel_style_image_style_id_carousel_style_id_fk",
           "tableFrom": "carousel_style_image",
-          "tableTo": "carousel_style",
           "columnsFrom": [
             "style_id"
           ],
+          "tableTo": "carousel_style",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1462,41 +1462,41 @@
         "carousel_style_post_style_id_carousel_style_id_fk": {
           "name": "carousel_style_post_style_id_carousel_style_id_fk",
           "tableFrom": "carousel_style_post",
-          "tableTo": "carousel_style",
           "columnsFrom": [
             "style_id"
           ],
+          "tableTo": "carousel_style",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_style_post_post_id_post_id_fk": {
           "name": "carousel_style_post_post_id_post_id_fk",
           "tableFrom": "carousel_style_post",
-          "tableTo": "post",
           "columnsFrom": [
             "post_id"
           ],
+          "tableTo": "post",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "carousel_style_post_added_by_user_id_user_id_fk": {
           "name": "carousel_style_post_added_by_user_id_user_id_fk",
           "tableFrom": "carousel_style_post",
-          "tableTo": "user",
           "columnsFrom": [
             "added_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1508,23 +1508,6 @@
           "name": "carousel_style_post_style_id_post_id_pk"
         }
       },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "connect_feature": {
-      "name": "connect_feature",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -1619,15 +1602,15 @@
         "connection_token_connection_id_social_connection_id_fk": {
           "name": "connection_token_connection_id_social_connection_id_fk",
           "tableFrom": "connection_token",
-          "tableTo": "social_connection",
           "columnsFrom": [
             "connection_id"
           ],
+          "tableTo": "social_connection",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1774,54 +1757,54 @@
         "media_brand_id_brand_id_fk": {
           "name": "media_brand_id_brand_id_fk",
           "tableFrom": "media",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "media_uploaded_by_user_id_user_id_fk": {
           "name": "media_uploaded_by_user_id_user_id_fk",
           "tableFrom": "media",
-          "tableTo": "user",
           "columnsFrom": [
             "uploaded_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "media_kind_media_kind_code_fk": {
           "name": "media_kind_media_kind_code_fk",
           "tableFrom": "media",
-          "tableTo": "media_kind",
           "columnsFrom": [
             "kind"
           ],
+          "tableTo": "media_kind",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "media_status_media_status_code_fk": {
           "name": "media_status_media_status_code_fk",
           "tableFrom": "media",
-          "tableTo": "media_status",
           "columnsFrom": [
             "status"
           ],
+          "tableTo": "media_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1947,116 +1930,57 @@
         "oauth_state_user_id_user_id_fk": {
           "name": "oauth_state_user_id_user_id_fk",
           "tableFrom": "oauth_state",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "oauth_state_brand_id_brand_id_fk": {
           "name": "oauth_state_brand_id_brand_id_fk",
           "tableFrom": "oauth_state",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "oauth_state_platform_platform_code_fk": {
           "name": "oauth_state_platform_platform_code_fk",
           "tableFrom": "oauth_state",
-          "tableTo": "platform",
           "columnsFrom": [
             "platform"
           ],
+          "tableTo": "platform",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "oauth_state_return_to_oauth_return_to_code_fk": {
           "name": "oauth_state_return_to_oauth_return_to_code_fk",
           "tableFrom": "oauth_state",
-          "tableTo": "oauth_return_to",
           "columnsFrom": [
             "return_to"
           ],
+          "tableTo": "oauth_return_to",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "oauth_state_feature": {
-      "name": "oauth_state_feature",
-      "columns": {
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "feature": {
-          "name": "feature",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "oauth_state_feature_state_oauth_state_state_fk": {
-          "name": "oauth_state_feature_state_oauth_state_state_fk",
-          "tableFrom": "oauth_state_feature",
-          "tableTo": "oauth_state",
-          "columnsFrom": [
-            "state"
-          ],
-          "columnsTo": [
-            "state"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "oauth_state_feature_feature_connect_feature_code_fk": {
-          "name": "oauth_state_feature_feature_connect_feature_code_fk",
-          "tableFrom": "oauth_state_feature",
-          "tableTo": "connect_feature",
-          "columnsFrom": [
-            "feature"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "oauth_state_feature_state_feature_pk": {
-          "columns": [
-            "state",
-            "feature"
-          ],
-          "name": "oauth_state_feature_state_feature_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -2165,62 +2089,62 @@
             "carousel_id",
             "slide_id"
           ],
-          "isUnique": true,
-          "where": "\"photo_edit\".\"status\" = 'working'"
+          "where": "\"photo_edit\".\"status\" = 'working'",
+          "isUnique": true
         }
       },
       "foreignKeys": {
         "photo_edit_carousel_id_carousel_id_fk": {
           "name": "photo_edit_carousel_id_carousel_id_fk",
           "tableFrom": "photo_edit",
-          "tableTo": "carousel",
           "columnsFrom": [
             "carousel_id"
           ],
+          "tableTo": "carousel",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "photo_edit_source_photo_id_carousel_photo_id_fk": {
           "name": "photo_edit_source_photo_id_carousel_photo_id_fk",
           "tableFrom": "photo_edit",
-          "tableTo": "carousel_photo",
           "columnsFrom": [
             "source_photo_id"
           ],
+          "tableTo": "carousel_photo",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "photo_edit_status_photo_edit_status_code_fk": {
           "name": "photo_edit_status_photo_edit_status_code_fk",
           "tableFrom": "photo_edit",
-          "tableTo": "photo_edit_status",
           "columnsFrom": [
             "status"
           ],
+          "tableTo": "photo_edit_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "photo_edit_result_photo_id_carousel_photo_id_fk": {
           "name": "photo_edit_result_photo_id_carousel_photo_id_fk",
           "tableFrom": "photo_edit",
-          "tableTo": "carousel_photo",
           "columnsFrom": [
             "result_photo_id"
           ],
+          "tableTo": "carousel_photo",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2503,69 +2427,69 @@
         "post_platform_platform_code_fk": {
           "name": "post_platform_platform_code_fk",
           "tableFrom": "post",
-          "tableTo": "platform",
           "columnsFrom": [
             "platform"
           ],
+          "tableTo": "platform",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "post_media_type_post_media_type_code_fk": {
           "name": "post_media_type_post_media_type_code_fk",
           "tableFrom": "post",
-          "tableTo": "post_media_type",
           "columnsFrom": [
             "media_type"
           ],
+          "tableTo": "post_media_type",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "post_surface_post_surface_code_fk": {
           "name": "post_surface_post_surface_code_fk",
           "tableFrom": "post",
-          "tableTo": "post_surface",
           "columnsFrom": [
             "surface"
           ],
+          "tableTo": "post_surface",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "post_process_status_post_process_status_code_fk": {
           "name": "post_process_status_post_process_status_code_fk",
           "tableFrom": "post",
-          "tableTo": "post_process_status",
           "columnsFrom": [
             "process_status"
           ],
+          "tableTo": "post_process_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "post_social_account_id_platform_social_account_id_platform_fk": {
           "name": "post_social_account_id_platform_social_account_id_platform_fk",
           "tableFrom": "post",
-          "tableTo": "social_account",
           "columnsFrom": [
             "social_account_id",
             "platform"
           ],
+          "tableTo": "social_account",
           "columnsTo": [
             "id",
             "platform"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2695,28 +2619,28 @@
         "post_asset_post_id_post_id_fk": {
           "name": "post_asset_post_id_post_id_fk",
           "tableFrom": "post_asset",
-          "tableTo": "post",
           "columnsFrom": [
             "post_id"
           ],
+          "tableTo": "post",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "post_asset_role_asset_role_code_fk": {
           "name": "post_asset_role_asset_role_code_fk",
           "tableFrom": "post_asset",
-          "tableTo": "asset_role",
           "columnsFrom": [
             "role"
           ],
+          "tableTo": "asset_role",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2805,15 +2729,15 @@
         "post_metric_snapshot_post_id_post_id_fk": {
           "name": "post_metric_snapshot_post_id_post_id_fk",
           "tableFrom": "post_metric_snapshot",
-          "tableTo": "post",
           "columnsFrom": [
             "post_id"
           ],
+          "tableTo": "post",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2937,41 +2861,41 @@
         "profile_user_id_user_id_fk": {
           "name": "profile_user_id_user_id_fk",
           "tableFrom": "profile",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "profile_use_case_use_case_code_fk": {
           "name": "profile_use_case_use_case_code_fk",
           "tableFrom": "profile",
-          "tableTo": "use_case",
           "columnsFrom": [
             "use_case"
           ],
+          "tableTo": "use_case",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "profile_referral_source_referral_source_code_fk": {
           "name": "profile_referral_source_referral_source_code_fk",
           "tableFrom": "profile",
-          "tableTo": "referral_source",
           "columnsFrom": [
             "referral_source"
           ],
+          "tableTo": "referral_source",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3110,69 +3034,69 @@
         "publish_job_brand_id_brand_id_fk": {
           "name": "publish_job_brand_id_brand_id_fk",
           "tableFrom": "publish_job",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "publish_job_media_id_media_id_fk": {
           "name": "publish_job_media_id_media_id_fk",
           "tableFrom": "publish_job",
-          "tableTo": "media",
           "columnsFrom": [
             "media_id"
           ],
+          "tableTo": "media",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "publish_job_created_by_user_id_user_id_fk": {
           "name": "publish_job_created_by_user_id_user_id_fk",
           "tableFrom": "publish_job",
-          "tableTo": "user",
           "columnsFrom": [
             "created_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "publish_job_status_publish_status_code_fk": {
           "name": "publish_job_status_publish_status_code_fk",
           "tableFrom": "publish_job",
-          "tableTo": "publish_status",
           "columnsFrom": [
             "status"
           ],
+          "tableTo": "publish_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "publish_job_social_account_id_platform_social_account_id_platform_fk": {
           "name": "publish_job_social_account_id_platform_social_account_id_platform_fk",
           "tableFrom": "publish_job",
-          "tableTo": "social_account",
           "columnsFrom": [
             "social_account_id",
             "platform"
           ],
+          "tableTo": "social_account",
           "columnsTo": [
             "id",
             "platform"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3295,15 +3219,15 @@
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3442,8 +3366,8 @@
             "platform",
             "app_user_id"
           ],
-          "isUnique": true,
-          "where": "\"social_account\".\"app_user_id\" IS NOT NULL"
+          "where": "\"social_account\".\"app_user_id\" IS NOT NULL",
+          "isUnique": true
         },
         "social_account_platform_account_unique": {
           "name": "social_account_platform_account_unique",
@@ -3466,15 +3390,15 @@
         "social_account_platform_platform_code_fk": {
           "name": "social_account_platform_platform_code_fk",
           "tableFrom": "social_account",
-          "tableTo": "platform",
           "columnsFrom": [
             "platform"
           ],
+          "tableTo": "platform",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3564,8 +3488,8 @@
             "brand_id",
             "social_account_id"
           ],
-          "isUnique": true,
-          "where": "\"social_connection\".\"status\" <> 'disconnected'"
+          "where": "\"social_connection\".\"status\" <> 'disconnected'",
+          "isUnique": true
         },
         "social_connection_account_idx": {
           "name": "social_connection_account_idx",
@@ -3580,118 +3504,59 @@
         "social_connection_brand_id_brand_id_fk": {
           "name": "social_connection_brand_id_brand_id_fk",
           "tableFrom": "social_connection",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "social_connection_status_connection_status_code_fk": {
           "name": "social_connection_status_connection_status_code_fk",
           "tableFrom": "social_connection",
-          "tableTo": "connection_status",
           "columnsFrom": [
             "status"
           ],
+          "tableTo": "connection_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "social_connection_connected_by_user_id_user_id_fk": {
           "name": "social_connection_connected_by_user_id_user_id_fk",
           "tableFrom": "social_connection",
-          "tableTo": "user",
           "columnsFrom": [
             "connected_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "social_connection_social_account_id_platform_social_account_id_platform_fk": {
           "name": "social_connection_social_account_id_platform_social_account_id_platform_fk",
           "tableFrom": "social_connection",
-          "tableTo": "social_account",
           "columnsFrom": [
             "social_account_id",
             "platform"
           ],
+          "tableTo": "social_account",
           "columnsTo": [
             "id",
             "platform"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "social_connection_feature": {
-      "name": "social_connection_feature",
-      "columns": {
-        "connection_id": {
-          "name": "connection_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "feature": {
-          "name": "feature",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "social_connection_feature_connection_id_social_connection_id_fk": {
-          "name": "social_connection_feature_connection_id_social_connection_id_fk",
-          "tableFrom": "social_connection_feature",
-          "tableTo": "social_connection",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "social_connection_feature_feature_connect_feature_code_fk": {
-          "name": "social_connection_feature_feature_connect_feature_code_fk",
-          "tableFrom": "social_connection_feature",
-          "tableTo": "connect_feature",
-          "columnsFrom": [
-            "feature"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "social_connection_feature_connection_id_feature_pk": {
-          "columns": [
-            "connection_id",
-            "feature"
-          ],
-          "name": "social_connection_feature_connection_id_feature_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -3790,15 +3655,15 @@
         "storyboard_sheet_asset_id_post_asset_id_fk": {
           "name": "storyboard_sheet_asset_id_post_asset_id_fk",
           "tableFrom": "storyboard_sheet",
-          "tableTo": "post_asset",
           "columnsFrom": [
             "asset_id"
           ],
+          "tableTo": "post_asset",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -4075,54 +3940,54 @@
         "video_conversion_brand_id_brand_id_fk": {
           "name": "video_conversion_brand_id_brand_id_fk",
           "tableFrom": "video_conversion",
-          "tableTo": "brand",
           "columnsFrom": [
             "brand_id"
           ],
+          "tableTo": "brand",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "video_conversion_post_id_post_id_fk": {
           "name": "video_conversion_post_id_post_id_fk",
           "tableFrom": "video_conversion",
-          "tableTo": "post",
           "columnsFrom": [
             "post_id"
           ],
+          "tableTo": "post",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "video_conversion_created_by_user_id_user_id_fk": {
           "name": "video_conversion_created_by_user_id_user_id_fk",
           "tableFrom": "video_conversion",
-          "tableTo": "user",
           "columnsFrom": [
             "created_by_user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "video_conversion_status_conversion_status_code_fk": {
           "name": "video_conversion_status_conversion_status_code_fk",
           "tableFrom": "video_conversion",
-          "tableTo": "conversion_status",
           "columnsFrom": [
             "status"
           ],
+          "tableTo": "conversion_status",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4196,15 +4061,15 @@
         "video_transcript_asset_id_post_asset_id_fk": {
           "name": "video_transcript_asset_id_post_asset_id_fk",
           "tableFrom": "video_transcript",
-          "tableTo": "post_asset",
           "columnsFrom": [
             "asset_id"
           ],
+          "tableTo": "post_asset",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4262,9 +4127,9 @@
   "views": {},
   "enums": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
+    "tables": {}
   },
   "internal": {
     "indexes": {

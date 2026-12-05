@@ -5,7 +5,8 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { PhotoEditError, PhotoEditStatus } from '#/lib/carousel'
-import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
+import { slidePhoto } from '#/lib/carousel-doc'
+import { brand, carousel, photo, photoEdit } from '#/server/db/schema'
 import { db } from '#/server/db/client'
 import { jpegSize } from '#/lib/jpeg'
 import { AiFailure, IMAGE_MODEL, removeCaptions as askToRemoveCaptions } from './ai'
@@ -76,7 +77,8 @@ export async function removeCaptions(
   const { row } = draft
   const slide = row.doc.slides.find((s) => s.id === input.slideId)
   if (!slide) return { ok: false, error: 'not_found' }
-  if (!slide.photo) return { ok: false, error: 'no_photo' }
+  const layer = slidePhoto(slide)
+  if (!layer) return { ok: false, error: 'no_photo' }
   // The unique working index makes a concurrent second request insert nothing and find the first.
   await db
     .insert(photoEdit)
@@ -84,7 +86,7 @@ export async function removeCaptions(
       id: crypto.randomUUID(),
       carouselId: row.id,
       slideId: slide.id,
-      sourcePhotoId: slide.photo.photoId,
+      sourcePhotoId: layer.photoId,
       edit: 'remove_captions',
       status: 'working',
       model: IMAGE_MODEL,
@@ -133,33 +135,33 @@ type PhotoRef = { photoId: string; timeMs: number | null }
 const NEWEST_ROW = sql`rowid desc`
 
 /**
- * What the slide panel shows for a slide: its original frame, the newest No captions version of that frame, and the
+ * What the slide panel shows for a slide: the photo it read on the slide (a client checks the read is still current), its original frame, the newest No captions version of that frame, and the
  * newest edit asked for on it, so a reload resumes "Removing captions…" or shows the failure.
  */
 export async function getPhotoVersions(
   actor: Actor,
   input: z.infer<typeof getPhotoVersionsInput>,
-): Promise<{ ok: true; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
+): Promise<{ ok: true; photoId: string; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
   const row = await owned(actor, input.carouselId)
   const slide = row?.doc?.slides.find((s) => s.id === input.slideId)
   if (!row || !slide) return { ok: false, error: 'not_found' }
-  const { photo } = slide
-  if (!photo) return { ok: false, error: 'no_photo' }
-  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId }).from(carouselPhoto).where(eq(carouselPhoto.id, photo.photoId)).get()
-  const originalId = shown?.fromPhotoId ?? photo.photoId
+  const layer = slidePhoto(slide)
+  if (!layer) return { ok: false, error: 'no_photo' }
+  const shown = await db.select({ fromPhotoId: photo.fromPhotoId, timeMs: photo.timeMs }).from(photo).where(eq(photo.id, layer.photoId)).get()
+  const originalId = shown?.fromPhotoId ?? layer.photoId
   const noCaptions = await db
-    .select({ photoId: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
-    .from(carouselPhoto)
-    .where(and(eq(carouselPhoto.fromPhotoId, originalId), eq(carouselPhoto.edit, 'remove_captions')))
-    .orderBy(desc(carouselPhoto.createdAt), NEWEST_ROW)
+    .select({ photoId: photo.id, timeMs: photo.timeMs })
+    .from(photo)
+    .where(and(eq(photo.fromPhotoId, originalId), eq(photo.edit, 'remove_captions')))
+    .orderBy(desc(photo.createdAt), NEWEST_ROW)
     .get()
   const edit = await db
     .select(VIEW)
     .from(photoEdit)
-    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [photo.photoId, originalId])))
+    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [layer.photoId, originalId])))
     .orderBy(desc(photoEdit.createdAt), NEWEST_ROW)
     .get()
-  return { ok: true, original: { photoId: originalId, timeMs: photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ?? null }
+  return { ok: true, photoId: layer.photoId, original: { photoId: originalId, timeMs: shown?.timeMs ?? null }, noCaptions: noCaptions ?? null, edit: edit ?? null }
 }
 
 // Row reads and writes for the PHOTO_EDIT Workflow.
@@ -178,22 +180,23 @@ export async function photoEditForRun(editId: string, attempt: number) {
     .get()
   if (!row || row.status !== 'working' || row.attempt !== attempt) return null
   const source = await db
-    .select({ id: carouselPhoto.id, fromPhotoId: carouselPhoto.fromPhotoId, conversionId: carouselPhoto.conversionId, brandId: carouselPhoto.brandId, timeMs: carouselPhoto.timeMs })
-    .from(carouselPhoto)
-    .where(eq(carouselPhoto.id, row.sourcePhotoId))
+    .select({ id: photo.id, fromPhotoId: photo.fromPhotoId, boardId: photo.boardId, brandId: photo.brandId, sourceId: photo.sourceId, assetId: photo.assetId, timeMs: photo.timeMs })
+    .from(photo)
+    .where(eq(photo.id, row.sourcePhotoId))
     .get()
   if (!source) return null
   const originalId = source.fromPhotoId ?? source.id
-  const original = await db.select({ key: carouselPhoto.r2Key }).from(carouselPhoto).where(eq(carouselPhoto.id, originalId)).get()
+  const original = await db.select({ key: photo.r2Key }).from(photo).where(eq(photo.id, originalId)).get()
   if (!original) return null
-  return { ...row, originalId, originalKey: original.key, conversionId: source.conversionId, brandId: source.brandId, timeMs: source.timeMs }
+  const { boardId, brandId, sourceId, assetId, timeMs } = source
+  return { ...row, originalId, originalKey: original.key, boardId, brandId, sourceId, assetId, timeMs }
 }
 
 type Run = NonNullable<Awaited<ReturnType<typeof photoEditForRun>>>
 
 /** The result photo's id, fixed per edit so a retried step overwrites one file and one row. */
 const resultId = (editId: string) => `ph_${editId.replaceAll('-', '')}`
-const resultKey = (editId: string, run: Run) => photoKey(run.brandId, run.conversionId, resultId(editId))
+const resultKey = (editId: string, run: Run) => photoKey(run, resultId(editId))
 
 /**
  * Has the image model remove the captions from the original frame and stores the JPEG at the edit's fixed key, then
@@ -212,15 +215,15 @@ export async function editPhoto(editId: string, run: Run) {
   return size
 }
 
-/** Records the stored JPEG as a carousel_photo from the original frame, with its moment. */
+/** Records the stored JPEG as a photo from the original frame, with its source and moment. */
 export async function saveEditedPhoto(editId: string, run: Run, size: { width: number; height: number }) {
   const id = resultId(editId)
   const key = resultKey(editId, run)
   await db
-    .insert(carouselPhoto)
-    .values({ id, conversionId: run.conversionId, brandId: run.brandId, origin: 'edit', timeMs: run.timeMs, fromPhotoId: run.originalId, edit: 'remove_captions', r2Key: key, ...size })
+    .insert(photo)
+    .values({ id, boardId: run.boardId, brandId: run.brandId, origin: 'edit', sourceId: run.sourceId, assetId: run.assetId, timeMs: run.timeMs, fromPhotoId: run.originalId, edit: 'remove_captions', r2Key: key, ...size })
     .onConflictDoNothing()
-    .catch(orphaned(key, run.conversionId))
+    .catch(orphaned(key, run.boardId))
   return id
 }
 
@@ -235,11 +238,11 @@ export async function finishPhotoEdit(editId: string, run: Run, photoId: string)
     .where(and(eq(photoEdit.id, editId), eq(photoEdit.status, 'working')))
   const now = await db.select({ status: photoEdit.status }).from(photoEdit).where(eq(photoEdit.id, editId)).get()
   if (now?.status !== 'ready') {
-    await db.delete(carouselPhoto).where(eq(carouselPhoto.id, photoId))
-    await env.MEDIA.delete(photoKey(run.brandId, run.conversionId, photoId))
+    await db.delete(photo).where(eq(photo.id, photoId))
+    await env.MEDIA.delete(photoKey(run, photoId))
     return 'cancelled'
   }
-  const applied = await setPhotoIfShowing({ carouselId: run.carouselId, slideId: run.slideId, fromPhotoId: run.sourcePhotoId, photoId, timeMs: run.timeMs, batchId: `edit-${editId}` })
+  const applied = await setPhotoIfShowing({ carouselId: run.carouselId, slideId: run.slideId, fromPhotoId: run.sourcePhotoId, photoId, batchId: `edit-${editId}` })
   await db.update(photoEdit).set({ applied }).where(eq(photoEdit.id, editId))
   return 'ready'
 }

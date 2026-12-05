@@ -35,6 +35,7 @@ const ROW = {
   id: carouselExport.id,
   carouselId: carouselExport.carouselId,
   brandId: carousel.brandId,
+  boardId: carousel.boardId,
   revision: carouselExport.revision,
   aspect: carouselExport.aspect,
   status: carouselExport.status,
@@ -119,7 +120,7 @@ export async function exportCarousel(
   }
   if (!found) {
     // The document as of this revision, so a slide the creator edits during the export still renders as exported.
-    const mine = { id: crypto.randomUUID(), carouselId: row.id, brandId: row.brandId }
+    const mine = { id: crypto.randomUUID(), carouselId: row.id, brandId: row.brandId, boardId: row.boardId }
     await env.MEDIA.put(exportDocKey(mine), JSON.stringify(row.doc), { httpMetadata: { contentType: 'application/json' } })
     await db.insert(carouselExport).values({ id: mine.id, carouselId: row.id, revision: row.revision, aspect: row.doc.aspect, status: 'rendering' }).onConflictDoNothing()
     found = await exportAt(row.id, row.revision)
@@ -174,7 +175,7 @@ export async function exportForRun(exportId: string) {
   const stored = await env.MEDIA.get(exportDocKey(row))
   if (!stored) throw new Error(`export ${exportId} has no document`)
   const doc = CarouselDoc.parse(await stored.json())
-  return { id: row.id, carouselId: row.carouselId, brandId: row.brandId, revision: row.revision, aspect: row.aspect, slideCount: doc.slides.length }
+  return { id: row.id, carouselId: row.carouselId, brandId: row.brandId, boardId: row.boardId, revision: row.revision, aspect: row.aspect, slideCount: doc.slides.length }
 }
 
 export type ExportRun = NonNullable<Awaited<ReturnType<typeof exportForRun>>>

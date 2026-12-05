@@ -2,7 +2,7 @@
 // from one of them in a serif style, and the script of glendy writing it. No real account, post or person.
 import type { CarouselDoc, Layer, Slide } from '#/lib/carousel-doc'
 import { carouselRequest, turnTo, type CarouselProgress, type ConversationMessageView, type ConversationPart, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
-import type { ConvertiblePost } from '#/server/carousel/conversions'
+import type { ConvertiblePost } from '#/server/carousel/boards'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
 const HANDLE = 'dana.cooks'
@@ -31,7 +31,7 @@ export const DEMO_POSTS: (ConvertiblePost & { look: { gradient: string; words: s
   postedAt: day(date as number),
   hasCover: false,
   blocked: null,
-  conversionId: null,
+  boardId: null,
   look: { gradient: gradient as string, words: words as string, at: at as 'left' | 'center' | 'right' },
 }))
 
@@ -51,7 +51,6 @@ function slide(n: number, layers: [name: string, at: At, html: string][]): Slide
   const id = `demoSlide${String(n).padStart(2, '0')}`
   return {
     id: `sl_${id}`,
-    photo: null,
     layers: [['Background', [0, 0, 1, 1.25], `<div style="${BOX};background:#ffffff"></div>`] as const, ...layers].map(
       ([name, [x, y, w, h], html], i): Layer => ({ type: 'html', id: `ly_${id}${String(i).padStart(2, '0')}`, x, y, w, h, rotation: 0, opacity: 1, name, html }),
     ),
@@ -160,7 +159,7 @@ function scripted(request: string, parts: (string | Step)[]): ReplayMessages {
 }
 
 /** The made-up draft's conversation, in the shape the editor saves one. */
-export const DEMO_MESSAGES = scripted(carouselRequest('Clean serif'), [
+export const DEMO_MESSAGES = scripted(carouselRequest(['Clean serif']), [
   ['list_styles', 'Looking at your styles', 'Looked at your styles'],
   ['get_style', 'Reading your style', 'Read your style: Clean serif'],
   'I’ll use your “Clean serif” style: white canvas, serif headlines with blue italic highlights. Six slides, one per mistake.',

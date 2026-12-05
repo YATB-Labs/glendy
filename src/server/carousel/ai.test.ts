@@ -3,7 +3,7 @@ import type { AddressInfo, Server } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
 import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
-import type { StoredMessage } from './conversations'
+import type { StoredMessage } from './chat'
 import { carouselRequest } from '#/lib/carousel'
 import { contextParts, draftRequest, SYSTEM_PROMPT } from './draft-agent'
 
@@ -26,7 +26,7 @@ const video = { segments, sheets: [sheet], durationMs: 8000 }
 
 const context = contextParts(video, '4:5')
 const request = (history: StoredMessage[]) => draftRequest('draft-c1', context, history, () => '')
-const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] }
+const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest([]) }] }] }
 
 type Body = { model: string; max_tokens: number; stream: boolean; system: unknown; tools: { strict?: boolean; input_schema: object }[]; messages: { content: unknown }[] }
 

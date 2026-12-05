@@ -8,18 +8,18 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
-// Loading the conversion operation loads the Workflow classes, which reach the media container and publish tokens.
+// Loading the board operations loads the Workflow classes, which reach the media container and publish tokens.
 vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token', viewToken: async () => 'token' }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 
 const { brandOverview, postCover } = await import('./overview')
-const { convertPost } = await import('#/server/carousel/conversions')
+const { createBoard } = await import('#/server/carousel/boards')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const started: string[] = []
 Object.assign(env, {
-  CONVERT: {
+  TURN: {
     create: async ({ id }: { id: string }) => {
       if (started.includes(id)) throw new Error('instance.already_exists')
       started.push(id)
@@ -48,7 +48,7 @@ beforeEach(() => {
 const posts = async (actor: { userId: string }) => {
   const result = await brandOverview(actor, {})
   if (!result.ok) throw new Error(result.error)
-  return result.accounts[0].posts.map(({ id, blocked, conversionId }) => ({ id, blocked, conversionId }))
+  return result.accounts[0].posts.map(({ id, blocked, boardId }) => ({ id, blocked, boardId }))
 }
 
 describe('brandOverview convert state', () => {
@@ -62,23 +62,24 @@ describe('brandOverview convert state', () => {
 
   it('says why each post that is not a short video cannot become a carousel', async () => {
     expect(await posts(dana)).toEqual([
-      { id: 'p1', blocked: null, conversionId: null },
-      { id: 'p2', blocked: 'already_carousel', conversionId: null },
-      { id: 'p3', blocked: 'too_long', conversionId: null },
-      { id: 'p4', blocked: 'photo', conversionId: null },
+      { id: 'p1', blocked: null, boardId: null },
+      { id: 'p2', blocked: 'already_carousel', boardId: null },
+      { id: 'p3', blocked: 'too_long', boardId: null },
+      { id: 'p4', blocked: 'photo', boardId: null },
     ])
   })
 
-  it("shows the brand's own conversion of a post after convertPost, and not another brand's", async () => {
-    const started1 = await convertPost(dana, { postId: 'p1' })
-    if (!started1.ok) throw new Error(started1.error)
-    expect(await posts(dana)).toContainEqual({ id: 'p1', blocked: null, conversionId: started1.conversion.id })
-    expect(await posts(eve)).toContainEqual({ id: 'p1', blocked: null, conversionId: null })
+  it("links the brand's newest board on a post, and not another brand's", async () => {
+    const first = await createBoard(dana, { postId: 'p1' })
+    if (!first.ok) throw new Error(first.error)
+    expect(await posts(dana)).toContainEqual({ id: 'p1', blocked: null, boardId: first.board.id })
+    expect(await posts(eve)).toContainEqual({ id: 'p1', blocked: null, boardId: null })
 
-    // Converting again from the card finds the same conversion instead of starting a second one.
-    const again = await convertPost(dana, { postId: 'p1' })
-    expect(again).toMatchObject({ ok: true, created: false, conversion: { id: started1.conversion.id } })
-    expect(harness.current.sqlite.prepare(`SELECT count(*) AS n FROM video_conversion WHERE brand_id = 'b1'`).all()).toEqual([{ n: 1 }])
-    expect(started).toEqual([`${started1.conversion.id}-1`])
+    // Converting again makes a second board, which the card then opens.
+    harness.current.sqlite.exec(`UPDATE board SET created_at = 1000, updated_at = 1000`)
+    const second = await createBoard(dana, { postId: 'p1' })
+    if (!second.ok) throw new Error(second.error)
+    expect(await posts(dana)).toContainEqual({ id: 'p1', blocked: null, boardId: second.board.id })
+    expect(started).toEqual([`${first.turnId}-1`, `${second.turnId}-1`])
   })
 })

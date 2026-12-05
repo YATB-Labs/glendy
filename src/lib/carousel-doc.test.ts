@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   apply,
   applyAll,
+  aspectOps,
   CarouselDoc,
   defaultTextLayer,
   EXPORT_SIZE,
@@ -11,22 +12,26 @@ import {
   MAX_SLIDES,
   newId,
   Op,
+  fullBleedImage,
+  layerPhotos,
   photoRefs,
+  slidePhoto,
   type HtmlLayer,
   type ShapeLayer,
   type Slide,
 } from './carousel-doc'
 
-const photo = (n: number) => ({ photoId: `ph_photo000${n}`, timeMs: n * 1000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
 const text = defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })
 const box: ShapeLayer = { id: 'ly_shape001', type: 'shape', x: 0.1, y: 0.1, w: 0.3, h: 0.2, rotation: 0, opacity: 1, shape: 'rect', fill: '#548cff' }
-const slide = (n: number, layers: Slide['layers'] = []): Slide => ({ id: `sl_slide000${n}`, photo: photo(n), layers })
+// A full-bleed photo on a 4:5 slide.
+const background = fullBleedImage('ph_photo0002', '4:5', 'ly_photo0002')
+const slide = (n: number, layers: Slide['layers'] = []): Slide => ({ id: `sl_slide000${n}`, layers })
 
 const doc: CarouselDoc = CarouselDoc.parse({
   v: 1,
   title: 'Week in the Bay',
   aspect: '4:5',
-  slides: [slide(1, [text, box]), slide(2), slide(3), { id: 'sl_noPhoto01', photo: null, layers: [] }],
+  slides: [slide(1, [text, box]), slide(2, [background, { ...text, id: 'ly_text0002' }]), slide(3), { id: 'sl_noPhoto01', layers: [] }],
 })
 
 const applied = (d: CarouselDoc, op: Op) => {
@@ -43,10 +48,11 @@ describe('apply', () => {
     ['slide.remove the first', { op: 'slide.remove', slideId: 'sl_slide0001' }, (d) => d.slides.map((s) => s.id), ['sl_slide0002', 'sl_slide0003', 'sl_noPhoto01']],
     ['slide.move', { op: 'slide.move', slideId: 'sl_slide0001', toIndex: 2 }, (d) => d.slides.map((s) => s.id), ['sl_slide0002', 'sl_slide0003', 'sl_slide0001', 'sl_noPhoto01']],
     ['slide.move past the end', { op: 'slide.move', slideId: 'sl_slide0001', toIndex: 9 }, (d) => d.slides.at(-1)?.id, 'sl_slide0001'],
-    ['slide.setPhoto', { op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId: 'ph_photo0009', timeMs: 9000 }, (d) => d.slides[1].photo, { ...photo(2), photoId: 'ph_photo0009', timeMs: 9000 }],
-    ['slide.setCrop', { op: 'slide.setCrop', slideId: 'sl_slide0002', crop: { zoom: 2, cx: 0.2, cy: 0.8 } }, (d) => d.slides[1].photo?.crop, { zoom: 2, cx: 0.2, cy: 0.8 }],
-    ['slide.setPhoto on a slide with none, at the default crop', { op: 'slide.setPhoto', slideId: 'sl_noPhoto01', photoId: 'ph_photo0009', timeMs: null }, (d) => d.slides[3].photo, { photoId: 'ph_photo0009', timeMs: null, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }],
-    ['slide.setPhoto to null takes the photo off', { op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId: null, timeMs: null }, (d) => d.slides[1].photo, null],
+    ['layer.update of a photo', { op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_photo0002', patch: { photoId: 'ph_photo0009' } }, (d) => d.slides[1].layers[0], { ...background, photoId: 'ph_photo0009' }],
+    ['layer.update of a crop', { op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_photo0002', patch: { crop: { zoom: 2, cx: 0.2, cy: 0.8 } } }, (d) => slidePhoto(d.slides[1])?.crop, { zoom: 2, cx: 0.2, cy: 0.8 }],
+    ['layer.update moves and resizes a photo', { op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_photo0002', patch: { x: 0.5, y: 0.5, w: 0.4, h: 0.4 } }, (d) => d.slides[1].layers[0], { ...background, x: 0.5, y: 0.5, w: 0.4, h: 0.4 }],
+    ['layer.add of a photo at the back', { op: 'layer.add', slideId: 'sl_noPhoto01', layer: fullBleedImage('ph_photo0009', '4:5', 'ly_photo0009'), index: 0 }, (d) => slidePhoto(d.slides[3])?.photoId, 'ph_photo0009'],
+    ['layer.remove of a photo', { op: 'layer.remove', slideId: 'sl_slide0002', layerId: 'ly_photo0002' }, (d) => slidePhoto(d.slides[1]), null],
     ['layer.add on top', { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...box, id: 'ly_shape002' } }, (d) => d.slides[0].layers.map((l) => l.id), ['ly_text0001', 'ly_shape001', 'ly_shape002']],
     ['layer.add at an index', { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...box, id: 'ly_shape002' }, index: 0 }, (d) => d.slides[0].layers[0].id, 'ly_shape002'],
     ['layer.update', { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { text: 'New hook', x: 0.2, background: '#000000' } }, (d) => d.slides[0].layers[0], { ...text, text: 'New hook', x: 0.2, background: '#000000' }],
@@ -66,7 +72,7 @@ describe('apply', () => {
   })
 
   it.each<[string, CarouselDoc, Op, string]>([
-    ['slide_not_found', doc, { op: 'slide.setCrop', slideId: 'sl_missing01', crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, 'slide_not_found'],
+    ['slide_not_found', doc, { op: 'layer.update', slideId: 'sl_missing01', layerId: 'ly_photo0002', patch: { crop: { zoom: 1, cx: 0.5, cy: 0.5 } } }, 'slide_not_found'],
     ['slide_not_found for slide.add after', doc, { op: 'slide.add', after: 'sl_missing01', slide: slide(4) }, 'slide_not_found'],
     ['layer_not_found', doc, { op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_missing01' }, 'layer_not_found'],
     ['last_slide', { ...doc, slides: [slide(1)] }, { op: 'slide.remove', slideId: 'sl_slide0001' }, 'last_slide'],
@@ -76,11 +82,31 @@ describe('apply', () => {
     ['id_taken for a layer', doc, { op: 'layer.add', slideId: 'sl_slide0001', layer: box }, 'id_taken'],
     ['id_taken inside a new slide', doc, { op: 'slide.add', after: null, slide: slide(4, [box, box]) }, 'id_taken'],
     ['invalid_value for a shape field on text', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { h: 0.5 } }, 'invalid_value'],
-    ['invalid_value for a crop with no photo', doc, { op: 'slide.setCrop', slideId: 'sl_noPhoto01', crop: { zoom: 2, cx: 0.5, cy: 0.5 } }, 'invalid_value'],
-    ['invalid_value for taking off a photo that is not there', doc, { op: 'slide.setPhoto', slideId: 'sl_noPhoto01', photoId: null, timeMs: null }, 'invalid_value'],
+    ['invalid_value for a crop on text', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { crop: { zoom: 2, cx: 0.5, cy: 0.5 } } }, 'invalid_value'],
+    ['invalid_value for a photo on a shape', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_shape001', patch: { photoId: 'ph_photo0009' } }, 'invalid_value'],
     ['invalid_value for a text field on a shape', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_shape001', patch: { text: 'Hi' } }, 'invalid_value'],
   ])('rejects with %s', (_name, d, op, error) => {
     expect(apply(d, Op.parse(op))).toEqual({ error })
+  })
+})
+
+describe('aspectOps', () => {
+  // On 4:5 a square photo at the top covers only part of the slide; on 1:1 it covers all of it.
+  const square = { ...fullBleedImage('ph_photo0003', '1:1', 'ly_square01'), h: 1 }
+  const tilted = { ...background, id: 'ly_tilted01', rotation: 5 }
+  const shaped = { ...doc, slides: [...doc.slides.slice(0, 2), slide(3, [square, tilted])] }
+
+  it('refits the unrotated photos that cover the slide, and undoes to the exact document', () => {
+    const ops = aspectOps(shaped, '1:1')
+    expect(ops).toEqual([
+      { op: 'doc.setAspect', aspect: '1:1' },
+      { op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_photo0002', patch: { h: 1 } },
+    ])
+    const forward = applyAll(shaped, ops)
+    if ('error' in forward) throw new Error(forward.error)
+    // The square photo now covers the 1:1 slide too, and undo leaves it as it was.
+    expect(aspectOps(forward.doc, '4:5')).toHaveLength(3)
+    expect(applyAll(forward.doc, forward.inverse)).toMatchObject({ doc: shaped })
   })
 })
 
@@ -150,6 +176,15 @@ describe('schemas', () => {
 
   it('finds the photos an html layer shows, each once', () => {
     expect(photoRefs('<img src="photo:ph_abc12345"><img src="photo:ph_abc12345" /><p>photo:ph_notasrc1</p><img src="photo:ph_def67890">')).toEqual(['ph_abc12345', 'ph_def67890'])
+  })
+
+  it('finds the photos layers show, as image layers and in markup, and the backmost image layer as the slide photo', () => {
+    const card: HtmlLayer = { id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, name: 'Card', html: '<img src="photo:ph_photo0002"><img src="photo:ph_photo0003">' }
+    const front = fullBleedImage('ph_photo0004', '1:1', 'ly_photo0004')
+    expect(layerPhotos([text, background, card, front])).toEqual(['ph_photo0002', 'ph_photo0003', 'ph_photo0004'])
+    expect(slidePhoto(slide(1, [text, background, front]))?.id).toBe('ly_photo0002')
+    expect(slidePhoto(slide(1, [text]))).toBeNull()
+    expect(fullBleedImage('ph_photo0004', '9:16')).toMatchObject({ x: 0, y: 0, w: 1, h: 1.7778, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
   })
 
   it('exports 1080 pixels wide at every aspect', () => {

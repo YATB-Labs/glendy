@@ -1,7 +1,7 @@
 import { parsePartialJSON } from '@tanstack/ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { carouselRequest, type BuildingSlide } from '#/lib/carousel'
-import type { StoredMessage, StoredModelMessage, ToolCall } from './conversations'
+import type { StoredMessage, StoredModelMessage, ToolCall } from './chat'
 import {
   checkCall,
   contextParts,
@@ -119,7 +119,6 @@ describe('checkCall', () => {
       null,
       {
         id: 'sl_lu01AbCdEfGh',
-        photo: null,
         layers: [
           { id: 'ly_lu01AbCdEfGh00', type: 'html', name: 'Background', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, html: '<div style="width:100%;height:100%;color:#fff">hi</div>' },
           { id: 'ly_lu01AbCdEfGh01', type: 'html', name: 'Person', role: 'person', x: 0, y: Math.round((950 / 1350) * 1e4) / 1e4, w: 0.5, h: Math.round((400 / 1080) * 1e4) / 1e4, rotation: 0, opacity: 1, html: expect.stringContaining('<svg') },
@@ -198,7 +197,7 @@ const picture = (id: string, key: string): StoredModelMessage => ({
 
 /** A run's history: outline, slide 0, two renders of it, five frames, a fix of slide 0 that failed, then a pending call. */
 const history: StoredMessage[] = [
-  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] },
+  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest([]) }] }] },
   answer(1, [toolCall('a', 'set_outline', outline)]),
   { seq: 2, role: 'user', content: [text('a', 'Saved.')] },
   answer(3, [toolCall('b', 'write_slide', { index: 0, note: null, layers: [layer('Background', '<div></div>')] }), toolCall('c', 'render_slide', { index: 0 })]),

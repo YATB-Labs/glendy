@@ -8,7 +8,8 @@ import { blockReason } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { viewGranted } from '#/server/social/features'
-import { brand, post, postMetricSnapshot, socialAccount, socialConnection, videoConversion } from '#/server/db/schema'
+import { brand, post, postMetricSnapshot, socialAccount, socialConnection } from '#/server/db/schema'
+import { newestBoardOf } from '#/server/carousel/boards'
 
 type Actor = { userId: string }
 
@@ -71,7 +72,7 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
           shares: postMetricSnapshot.shareCount,
           saves: postMetricSnapshot.saveCount,
           reach: postMetricSnapshot.reach,
-          conversionId: videoConversion.id,
+          boardId: newestBoardOf(owned.id),
         })
         .from(post)
         .leftJoin(latest, eq(latest.postId, post.id))
@@ -79,8 +80,6 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
           postMetricSnapshot,
           and(eq(postMetricSnapshot.postId, post.id), eq(postMetricSnapshot.capturedAt, latest.capturedAt)),
         )
-        // At most one per post: a brand converts a post once (video_conversion_brand_post_unique).
-        .leftJoin(videoConversion, and(eq(videoConversion.postId, post.id), eq(videoConversion.brandId, owned.id)))
         .where(eq(post.socialAccountId, account.id))
         .orderBy(desc(post.postedAt), desc(post.id))
         .limit(postsPerAccount)
