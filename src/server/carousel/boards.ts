@@ -1,14 +1,16 @@
 // Boards and their sources (docs/design/carousel-boards.md): the operations behind every client. A board is a brand's
 // workspace; a source is a hub post Glendy reads. A source has no status of its own: it shows its post's processing,
 // which a turn of Glendy's starts and waits for (./turns.ts). functions.ts and the media routes are thin adapters.
+import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { blockReason, carouselRequest, MAX_REQUEST_CHARS, type BlockReason, type PostProcessStatus, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { board, boardSource, brand, carousel, glendyTurn, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
+import { ACTIVE_TURN_STATUSES, board, boardSource, brand, carousel, glendyTurn, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
+import { instanceId, stopIfRunning } from '#/server/workflows'
 import { CoverSlide, stopRuns } from './carousels'
 import { isActiveTurn, newTurnWrites, startTurnWorkflow } from './chat'
 import { cursor, cursorOf, decode } from './cursor'
@@ -327,8 +329,8 @@ export const createBoardInput = z.object({
 })
 
 type CreateBoardResult =
-  /** `carouselId` is the carousel the first turn drafts, whose editor shows the video's prep and then its draft. */
-  | { ok: true; board: BoardView; created: boolean; turnId: string; carouselId: string | null }
+  /** `turnId` is the board's first turn: getBoardChat follows it and the carousels its tasks draft. */
+  | { ok: true; board: BoardView; created: boolean; turnId: string }
   | { ok: false; error: 'not_found' | BlockReason }
 
 /**
@@ -352,7 +354,7 @@ export async function createBoard(actor: Actor, input: z.infer<typeof createBoar
   const boardId = input.boardId ?? crypto.randomUUID()
   let created = true
   try {
-    const first = newTurnWrites({ boardId, brandId: owned.id, userId: actor.userId, messageId: crypto.randomUUID(), text: input.message ?? carouselRequest(null) })
+    const first = newTurnWrites({ boardId, messageId: crypto.randomUUID(), text: input.message ?? carouselRequest([]) })
     // One batch, so a board always has its source and first turn. The board's primary key fails a retry's batch.
     await db.batch([
       db.insert(board).values({ id: boardId, brandId: owned.id, createdByUserId: actor.userId }),
@@ -367,7 +369,7 @@ export async function createBoard(actor: Actor, input: z.infer<typeof createBoar
   // A retry names the board it made: one of another brand of the actor's is not it.
   if (!made.ok || made.board.brandId !== owned.id) return { ok: false, error: 'not_found' }
   const first = await db
-    .select({ id: glendyTurn.id, status: glendyTurn.status, attempt: glendyTurn.attempt, carouselId: glendyTurn.carouselId })
+    .select({ id: glendyTurn.id, status: glendyTurn.status, attempt: glendyTurn.attempt })
     .from(glendyTurn)
     .where(eq(glendyTurn.boardId, boardId))
     .orderBy(asc(glendyTurn.createdAt), asc(glendyTurn.id))
@@ -375,7 +377,7 @@ export async function createBoard(actor: Actor, input: z.infer<typeof createBoar
   if (!first) return { ok: false, error: 'not_found' }
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   if (isActiveTurn(first.status)) await startTurnWorkflow({ turnId: first.id, attempt: first.attempt })
-  return { ok: true, board: made.board, created, turnId: first.id, carouselId: first.carouselId }
+  return { ok: true, board: made.board, created, turnId: first.id }
 }
 
 export const deleteBoardInput = z.object({ boardId: z.string().min(1) })
@@ -388,8 +390,15 @@ export const deleteBoardInput = z.object({ boardId: z.string().min(1) })
 export async function deleteBoard(actor: Actor, input: z.infer<typeof deleteBoardInput>): Promise<{ ok: true }> {
   const row = await ownedBoard(actor, input.boardId)
   if (!row) return { ok: true }
-  // Its carousels' runs stop first, and its files go before the rows, so a failure leaves what a retry needs.
-  const carousels = await db.select({ id: carousel.id }).from(carousel).where(eq(carousel.boardId, row.id))
+  // Its turns' and carousels' runs stop first, and its files go before the rows, so a failure leaves what a retry needs.
+  const [carousels, turns] = await Promise.all([
+    db.select({ id: carousel.id }).from(carousel).where(eq(carousel.boardId, row.id)),
+    db
+      .select({ id: glendyTurn.id, attempt: glendyTurn.attempt })
+      .from(glendyTurn)
+      .where(and(eq(glendyTurn.boardId, row.id), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES))),
+  ])
+  await Promise.all(turns.map((t) => stopIfRunning(env.TURN, instanceId(t.id, t.attempt))))
   await stopRuns(carousels.map((c) => c.id))
   const prefix = boardPrefix({ brandId: row.brandId, boardId: row.id })
   await deleteAll(prefix)

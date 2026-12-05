@@ -9,8 +9,9 @@ import { type BuildingSlide, type CarouselError, type CarouselProgress, type Car
 import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { ACTIVE_TURN_STATUSES, board, brand, carousel, carouselExport, carouselRevision, glendyTurn, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
-import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { board, brand, carousel, carouselExport, carouselRevision, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
+import { instanceId, stopIfRunning } from '#/server/workflows'
+import { cancelTasks } from './tasks'
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
@@ -460,8 +461,8 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
   await stopRuns([row.id])
   // Files first: a failure leaves the row, so a retry finds what is left.
   await deleteAll(carouselPrefix({ brandId: row.brandId, boardId: row.boardId, carouselId: row.id }))
-  // A Try again that started its turn meanwhile ends with the row.
-  await db.batch([cancelTurns([row.id]), db.delete(carousel).where(eq(carousel.id, row.id))])
+  // A Try again that started its task meanwhile ends with the row.
+  await db.batch([cancelTasks([row.id]), db.delete(carousel).where(eq(carousel.id, row.id))])
   return { ok: true }
 }
 
@@ -469,53 +470,37 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
 const RUN_CHUNK = 90
 
 /**
- * Stops the turn, draft, Remove captions and export runs of carousels about to be deleted, and ends their turns as
- * cancelled, so the board can take its next message. A run that slips past this fails on the deleted rows' foreign
- * keys, and a photo it stored goes with the failed insert (framePhotos, saveEditedPhoto).
+ * Stops the draft, Remove captions and export runs of carousels about to be deleted, and ends their tasks as
+ * cancelled, so their turns can end. A run that slips past this fails on the deleted rows' foreign keys, and a photo
+ * it stored goes with the failed insert (framePhotos, saveEditedPhoto).
  */
 export async function stopRuns(carouselIds: string[]) {
   for (let i = 0; i < carouselIds.length; i += RUN_CHUNK) {
     const ids = carouselIds.slice(i, i + RUN_CHUNK)
-    const active = and(inArray(glendyTurn.carouselId, ids), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES))
-    const [turns, drafts, edits, exports] = await Promise.all([
-      db.select({ id: glendyTurn.id, attempt: glendyTurn.attempt }).from(glendyTurn).where(active),
+    const [drafts, edits, exports] = await Promise.all([
       db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, ids), eq(carousel.status, 'generating'))),
       db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, ids), eq(photoEdit.status, 'working'))),
       db.select({ id: carouselExport.id }).from(carouselExport).where(and(inArray(carouselExport.carouselId, ids), eq(carouselExport.status, 'rendering'))),
     ])
     await Promise.all([
-      ...turns.map((t) => stopIfRunning(env.TURN, instanceId(t.id, t.attempt))),
       ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
       ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
       // An export's instance id is the export's id (startExport).
       ...exports.map((e) => stopIfRunning(env.EXPORT, e.id)),
     ])
-    // The drafts fail with their turns, so a delete that stops short leaves no draft waiting on a run that was stopped.
+    // The drafts fail with their tasks, so a delete that stops short leaves no draft waiting on a run that was stopped.
     await db.batch([
       db
         .update(carousel)
         .set({ status: 'failed', errorCode: 'unknown', errorDetail: 'its draft was stopped', progress: null })
         .where(and(inArray(carousel.id, ids), eq(carousel.status, 'generating'))),
-      cancelTurns(ids),
+      cancelTasks(ids),
     ])
   }
 }
 
-/** Ends the turns under way for these carousels as cancelled, so the board can take its next message. */
-const cancelTurns = (ids: string[]) =>
-  db
-    .update(glendyTurn)
-    .set({ status: 'failed', errorCode: 'cancelled', errorDetail: 'its carousel was deleted', live: null, finishedAt: new Date() })
-    .where(and(inArray(glendyTurn.carouselId, ids), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES)))
-
 /** Matches the carousel while its draft attempt `attempt` runs, and nothing once that attempt is stale or finished. */
 export const attemptRunning = (carouselId: string, attempt: number) => and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))
-
-/** A draft attempt of a carousel, run for the turn that made it. */
-export type CarouselParams = { carouselId: string; attempt: number; turnId: string }
-
-/** Starts this attempt's draft, or finds it running. */
-export const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
 
 export const captureFrameInput = z.object({
   carouselId: z.string().min(1),

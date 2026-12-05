@@ -7,7 +7,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
-import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
+import { heldInR2, transcript as chatLines, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
@@ -124,7 +124,7 @@ async function sampleVideo(page: Page) {
 /** get_style's answer in the fake AI's latest draft turn: whether it holds the marker in its instruction tags, and its reference image count. */
 async function lastDraftStyle() {
   const requests = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
-  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic').at(-1)
+  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.agent === 'draft').at(-1)
   const guidance = draft?.style?.includes(`<style_instructions>\n${STYLE_MARKER}\n</style_instructions>`) ? 'guidance' : 'no guidance'
   return `${guidance} + ${draft?.styleImages} image`
 }
@@ -826,14 +826,14 @@ async function main() {
     await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
     const stylePick = page.getByRole('complementary', { name: 'Selected video' }).getByRole('combobox', { name: /^Style/ })
     const pickedLabel = async () => (await stylePick.innerText()).trim()
-    const styleList = page.getByRole('listbox', { name: 'Style' })
+    const styleList = page.getByRole('listbox', { name: 'Styles' })
     await stylePick.waitFor()
-    expectEqual('with no styles yet, the Style picker asks for one and Convert waits', `${await pickedLabel()} | ${await convert.isDisabled()}`, 'Pick a style | true')
+    expectEqual('with no styles yet, the Styles picker asks for some and Convert waits', `${await pickedLabel()} | ${await convert.isDisabled()}`, 'Pick styles | true')
     await stylePick.focus()
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('End')
     expectEqual(
-      'the Style picker opens from the keyboard, and End reaches New style…',
+      'the Styles picker opens from the keyboard, and End reaches New style…',
       (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.endsWith('New style…'),
       true,
     )
@@ -841,7 +841,8 @@ async function main() {
     await styleList.waitFor({ state: 'detached' })
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
-    expectEqual('Enter picks None and enables Convert', `${await pickedLabel()} | ${await convert.isEnabled()}`, 'None | true')
+    expectEqual('Enter picks None and enables Convert, with the list still open for more picks', `${await pickedLabel()} | ${await convert.isEnabled()} | ${await styleList.isVisible()}`, 'None | true | true')
+    await page.keyboard.press('Escape')
     await page.reload()
     await hydrated(page, 'main [role=group] button')
     await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
@@ -854,7 +855,10 @@ async function main() {
     d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
     d1Rows(`update post set process_status = null, process_attempt = 0 where id = '${pickedPost}'`)
     if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
+    // None stands alone, so picking it clears the style picked for the creator; the new style then joins nothing.
     await stylePick.click()
+    await styleList.getByRole('option', { name: /^None/ }).click()
+    expectEqual('None clears the other picks', await pickedLabel(), 'None')
     await styleList.getByRole('option', { name: 'New style…' }).click()
     const newStyle = page.getByRole('dialog', { name: 'New style' })
     expectEqual(
@@ -914,6 +918,20 @@ async function main() {
       'once the video is processed, the step is done and the carousel Glendy drafts appears on the board as a card',
       `${await processStep.getAttribute('data-step')} ${await processStep.innerText().then((t) => t.split('\n')[0])} ${await cards.count()}`,
       `done Processed ${picked.handle}'s video 1`,
+    )
+    // A draft's step is under way until its carousel is written, then done.
+    const drafting = (line: string) => line.replace(/^(active Drafting|done Drafted) (.+?)…?$/, 'draft step: $2')
+    expectEqual(
+      "after the processing step, Glendy's answer: a step for the carousel it started in the style asked for, then one short line",
+      await until(
+        "Glendy's answer",
+        async () => {
+          const lines = (await chatLines(glendyPanel)).slice(1).map(drafting)
+          return lines.at(-1)?.startsWith('text') ? lines.join(' | ') : null
+        },
+        30_000,
+      ),
+      'draft step: a carousel in Verify voice | text On it. Each carousel shows on the board as it starts.',
     )
     await shots(page, 'board-drafting')
     await cards.first().click()
@@ -1038,20 +1056,15 @@ async function main() {
     }
 
 
-    // A post whose processing fails fails the turn that waited on it, and the turn's draft, with the post's error. Put
-    // the board back in that state: its post failed, and its newest carousel a draft whose turn failed on it, which the
-    // board opens on.
+    // A post whose processing fails fails the turn that waited on it with the post's error, before Glendy starts any
+    // carousel. Put the board back in that state: its post failed, and its newest turn failed on it.
     d1Rows(`update post set process_status = 'failed', process_error_code = 'post_unavailable' where id = '${pickedPost}'`)
-    const waitingId = crypto.randomUUID()
     const failedTurn = crypto.randomUUID()
-    d1Rows(
-      `insert into carousel (id, board_id, brand_id, created_by_user_id, status, error_code, created_at, updated_at) select '${waitingId}', board_id, brand_id, created_by_user_id, 'failed', 'post_unavailable', created_at + 10, updated_at from carousel where id = '${carouselId}'`,
-    )
     d1Rows(
       `insert into chat_message (id, board_id, seq, role, content, turn_id) select '${failedTurn}-ask', '${boardId}', max(seq) + 1, 'user', '[{"role":"user","content":[{"type":"text","content":"Turn this video into an Instagram carousel."}]}]', '${failedTurn}' from chat_message where board_id = '${boardId}'`,
     )
     d1Rows(
-      `insert into glendy_turn (id, board_id, trigger_message_id, carousel_id, status, error_code) values ('${failedTurn}', '${boardId}', '${failedTurn}-ask', '${waitingId}', 'failed', 'post_unavailable')`,
+      `insert into glendy_turn (id, board_id, trigger_message_id, status, error_code) values ('${failedTurn}', '${boardId}', '${failedTurn}-ask', 'failed', 'post_unavailable')`,
     )
     const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
     await page.goto(`${BASE}/carousels`)
@@ -1075,22 +1088,23 @@ async function main() {
     await carouselsArea.getByRole('button', { name: 'Try again' }).click()
     await carouselsArea.getByRole('status').waitFor()
     ok('Try again runs the failed turn again, and the board goes back to processing the video')
-    await carouselsArea.locator(`a[href$="/${waitingId}"]`).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    await until('the retried draft', () => (d1Rows(`select status from carousel where id = '${waitingId}'`)[0]?.status === 'draft' ? true : null), 180_000)
-    ok('its carousel shows on the board once Glendy drafts it again')
+    const retriedId = await until('the retried turn to start a carousel', () => (d1Rows(`select carousel_id as id from glendy_task where turn_id = '${failedTurn}'`)[0]?.id as string | undefined) ?? null, LIVE_APIFY_URL ? 900_000 : 180_000)
+    await carouselsArea.locator(`a[href$="/${retriedId}"]`).waitFor({ timeout: 60_000 })
+    await until('the retried draft', () => (d1Rows(`select status from glendy_turn where id = '${failedTurn}'`)[0]?.status === 'done' ? true : null), 180_000)
+    ok('the carousel Glendy starts shows on the board, and the turn ends once its draft is written')
     expectEqual(
-      "Try again processes the post again under a new attempt, reusing its video, and writes the carousel's draft",
+      "Try again processes the post again under a new attempt, reusing its video, and Glendy drafts a carousel",
       JSON.stringify([
         ...d1Rows(`select process_status as status, process_attempt as attempt, process_error_code as error from post where id = '${pickedPost}'`),
         ...d1Rows(`select count(*) as n from post_asset where post_id = '${pickedPost}' and role = 'video'`),
         ...d1Rows(`select count(*) as n from carousel where board_id = '${boardId}'`),
-        ...d1Rows(`select status, attempt from carousel where id = '${waitingId}'`),
+        ...d1Rows(`select status, attempt from carousel where id = '${retriedId}'`),
         ...d1Rows(`select status, attempt, error_code as error from glendy_turn where id = '${failedTurn}'`),
       ]),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 1 }, { n: 3 }, { status: 'draft', attempt: 2 }, { status: 'done', attempt: 2, error: null }]),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 1 }, { n: 3 }, { status: 'draft', attempt: 1 }, { status: 'done', attempt: 2, error: null }]),
     )
     expectEqual(
-      "Try again is the same turn's next attempt: its request stays, and its processing step and draft are written again after it",
+      "Try again is the same turn's next attempt: its request stays, and its processing step is written again after it",
       JSON.stringify(
         d1Rows(`select role, content like '%"server":true%' as server from chat_message where turn_id = '${failedTurn}' order by seq limit 3`).map((m) => `${m.role}${Number(m.server) ? ' server' : ''}`),
       ),
@@ -1119,20 +1133,75 @@ async function main() {
     await page.waitForURL(editorUrl)
     ok('a carousel in that list opens in the editor')
 
-    // Convert again on the converted post: a second board, whose draft finds the post processed and doesn't process it again.
+    // Convert again on the converted post, in three styles: a second board, where Glendy starts a carousel per style and
+    // all three draft at once, finding the post processed and not processing it again.
     const processedBefore = JSON.stringify([
       ...d1Rows(`select process_status as status, process_attempt as attempt from post where id = '${pickedPost}'`),
       ...d1Rows(`select id from post_asset where post_id = '${pickedPost}' order by id`),
     ])
     await page.goBack()
-    await page.getByRole('button', { name: 'Convert to carousel' }).click()
+    await stylePick.waitFor()
+    await until('the styles', async () => ((await pickedLabel()) !== 'Pick styles' ? true : null), 5_000)
+    await stylePick.click()
+    await styleList.getByRole('option', { name: /^None/ }).click()
+    await styleList.getByRole('option', { name: /^Verify voice/ }).click()
+    for (const title of ['Verify bold', 'Verify soft']) {
+      if (!(await styleList.isVisible())) await stylePick.click()
+      await styleList.getByRole('option', { name: 'New style…' }).click()
+      await newStyle.getByLabel('Style name').fill(title)
+      await newStyle.getByRole('textbox', { name: 'Instructions' }).fill(`${title}: one short line per slide.`)
+      await newStyle.getByRole('button', { name: 'Use this style' }).click()
+      await newStyle.waitFor({ state: 'detached' })
+    }
+    const convertMany = page.getByRole('button', { name: 'Convert to 3 carousels' })
+    // The picks read in the list's order, which is the order the request names them in.
+    const three = await until('three picks', async () => ((await pickedLabel()).split(', ').length === 3 ? (await pickedLabel()).split(', ') : null), 5_000)
+    expectEqual(
+      'a style picked in the list and each new style join the picks, and Convert says how many carousels it starts',
+      `${[...three].sort().join(', ')} | ${await convertMany.isEnabled()} | ${await page.getByText('Glendy drafts 3 carousels at once, one in each style.').isVisible()}`,
+      'Verify bold, Verify soft, Verify voice | true | true',
+    )
+    await shots(page, 'convert-three-styles')
+    await convertMany.click()
     await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname) && url.pathname !== `/carousels/${boardId}`)
     const secondBoard = new URL(page.url()).pathname.split('/').at(-1)!
-    await cards.first().waitFor({ timeout: 60_000 })
+    await until('three cards on the board', async () => ((await cards.count()) === 3 ? true : null), 60_000)
+    expectEqual(
+      'Glendy starts a carousel per style, and all three show on the board drafting at once',
+      `${(await cards.allInnerTexts()).map((t) => t.split('\n').at(-1)).join(', ')} | ${d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}' and status = 'running'`)[0].n}`,
+      'Drafting…, Drafting…, Drafting… | 3',
+    )
+    await shots(page, 'board-three-drafting')
+    await until('the three drafts', () => (d1Rows(`select count(*) as n from carousel where board_id = '${secondBoard}' and status = 'draft'`)[0].n === 3 ? true : null), 180_000)
+    expectEqual(
+      "the board's chat shows a step per carousel, in the order Glendy started them, each done once its draft is written, then Glendy's line",
+      await until(
+        'the steps done',
+        async () => {
+          const lines = (await chatLines(glendyPanel)).slice(1)
+          return lines.filter((l) => l.startsWith('done Drafted')).length === 3 ? lines.join(' | ') : null
+        },
+        15_000,
+      ),
+      [...three.map((t) => `done Drafted a carousel in ${t}`), 'text On it. Each carousel shows on the board as it starts.'].join(' | '),
+    )
+    expectEqual(
+      'the three drafts were written by three tasks of one turn, each with its own style',
+      JSON.stringify(
+        d1Rows(`select json_extract(k.input, '$.style') as style, k.status, c.status as carousel from glendy_task k join carousel c on c.id = k.carousel_id where k.board_id = '${secondBoard}' order by k.rowid`),
+      ),
+      JSON.stringify(three.map((style) => ({ style, status: 'done', carousel: 'draft' }))),
+    )
+    await shots(page, 'board-three-drafted')
     await cards.first().click()
     await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
     expectEqual(
-      'Convert on a converted post makes a second board on the same post, and its draft is written without processing the post again',
+      "a carousel's editor shows only its own task's work: one brief, in one of the three styles",
+      (await Promise.all(['Verify voice', 'Verify bold', 'Verify soft'].map((t) => glendyPanel.getByText(`Use my style "${t}".`).count()))).reduce((a, b) => a + b, 0),
+      1,
+    )
+    expectEqual(
+      'Convert on a converted post makes a second board on the same post, and its drafts are written without processing the post again',
       JSON.stringify([
         d1Rows(`select count(*) as n from board_source where post_id = '${pickedPost}'`)[0].n,
         JSON.stringify([
@@ -1143,11 +1212,18 @@ async function main() {
       JSON.stringify([2, processedBefore]),
     )
     await shots(page, 'second-board')
-    // Deleting its only carousel leaves the empty board, with Make slides and Delete; Delete removes the board.
-    await page.getByRole('button', { name: 'Carousel menu' }).click()
-    await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
-    await page.getByRole('button', { name: 'Yes, delete' }).click()
-    await page.waitForURL(`${BASE}/carousels/${secondBoard}`)
+    // Deleting its carousels leaves the empty board, with Make slides and Delete; Delete removes the board.
+    for (let left = 3; left > 0; left--) {
+      if (left < 3) {
+        await until(`${left} cards on the board`, async () => ((await cards.count()) === left ? true : null), 10_000)
+        await cards.first().click()
+        await page.locator('[data-canvas]').waitFor()
+      }
+      await page.getByRole('button', { name: 'Carousel menu' }).click()
+      await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+      await page.getByRole('button', { name: 'Yes, delete' }).click()
+      await page.waitForURL(`${BASE}/carousels/${secondBoard}`)
+    }
     await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
     await shots(page, 'board-empty')
     const secondPrefix = `brands/${String(d1Rows(`select brand_id as b from board where id = '${secondBoard}'`)[0].b)}/boards/${secondBoard}/`
@@ -1220,7 +1296,7 @@ async function main() {
     await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
     expectEqual(
       'Make slides writes a new draft on the board from the default request',
-      JSON.stringify(d1Rows(`select m.content from chat_message m join glendy_turn t on t.trigger_message_id = m.id where t.carousel_id = '${madeId}'`)[0]?.content).includes(
+      JSON.stringify(d1Rows(`select m.content from glendy_task k join glendy_turn t on t.id = k.turn_id join chat_message m on m.id = t.trigger_message_id where k.carousel_id = '${madeId}'`)[0]?.content).includes(
         'Turn this video into an Instagram carousel.',
       ),
       true,
@@ -1418,6 +1494,8 @@ async function main() {
     await logOut(page)
     expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
 
+    // A click before hydration does nothing.
+    await hydrated(page, 'form')
     await page.getByRole('button', { name: 'Email me a login code instead' }).click()
     await page.getByLabel('Email').fill(user.email)
     since = serverLog.length

@@ -33,6 +33,7 @@ vi.mock('./media', async (original) => ({
 
 const { createBoard, deleteBoard, getBoard, getSource, listBoards, listConvertiblePosts, sourceAssetKey, sourceStoryboardKey } = await import('./boards')
 const { getCarouselEditor, getDraftLive } = await import('./editor')
+const { addCreateTasks, claimTasks, startAnswer } = await import('./turns')
 const { PostWorkflow } = await import('#/server/posts/workflow')
 const { processPost } = await import('#/server/posts/process')
 const { parseInstagram, parseTiktok } = await import('./scrape')
@@ -137,11 +138,15 @@ async function prep(postId = 'p1') {
   return outcomes.at(-1)
 }
 
-/** A board of Dana's with the post as its source. */
+/** A board of Dana's with the post as its source, and the carousel its first turn starts, drafting, as Glendy would. */
 async function made(postId = 'p1', message?: string) {
   const result = await createBoard(dana, { postId, ...(message && { message }) })
   if (!result.ok) throw new Error(result.error)
-  return result
+  const { turnId } = result
+  await startAnswer(turnId, 1)
+  await addCreateTasks({ turnId, attempt: 1, boardId: result.board.id, brandId: 'b1', userId: 'u1' }, [{ key: 'toolu_1', brief: 'A carousel.', style: null, aspect: null }])
+  const { start } = await claimTasks(turnId, 1)
+  return { ...result, carouselId: start[0].carouselId }
 }
 
 /** The board's one source as clients see it. */
@@ -206,11 +211,13 @@ describe('listConvertiblePosts', () => {
 })
 
 describe('createBoard', () => {
-  it("makes a board with the post as its source, the creator's message as its chat's first, and the turn on it, which drafts the first carousel", async () => {
-    const result = await made()
+  it("makes a board with the post as its source, the creator's message as its chat's first, and the turn on it", async () => {
+    const result = await createBoard(dana, { postId: 'p1' })
+    if (!result.ok) throw new Error(result.error)
     expect(result).toMatchObject({ ok: true, created: true, board: { brandId: 'b1', sources: [{ kind: 'post', status: 'queued', post: { id: 'p1' } }] } })
-    expect(rows(`SELECT id, board_id, status, progress FROM carousel`)).toEqual([{ id: result.carouselId, board_id: result.board.id, status: 'generating', progress: null }])
-    expect(rows(`SELECT id, status, attempt, carousel_id FROM glendy_turn`)).toEqual([{ id: result.turnId, status: 'queued', attempt: 1, carousel_id: result.carouselId }])
+    // Glendy makes the carousels once it answers.
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 0 }])
+    expect(rows(`SELECT id, status, attempt FROM glendy_turn`)).toEqual([{ id: result.turnId, status: 'queued', attempt: 1 }])
     expect(rows(`SELECT seq, role, turn_id FROM chat_message`)).toEqual([{ seq: 0, role: 'user', turn_id: result.turnId }])
     // The turn has the post processed first; making the board starts nothing else.
     expect(turnRuns).toEqual([`${result.turnId}-1`])
@@ -222,9 +229,8 @@ describe('createBoard', () => {
     const boardId = crypto.randomUUID()
     const [a, b] = await Promise.all([createBoard(dana, { boardId, postId: 'p1' }), createBoard(dana, { boardId, postId: 'p1' })])
     expect([a, b].map((r) => r.ok && r.created).sort()).toEqual([false, true])
-    expect(a.ok && a.carouselId).toBe(b.ok && b.carouselId)
+    expect(a.ok && a.turnId).toBe(b.ok && b.turnId)
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
-    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
     expect(rows(`SELECT count(*) AS n FROM glendy_turn`)).toEqual([{ n: 1 }])
     expect(turnRuns).toHaveLength(1)
   })
@@ -253,10 +259,9 @@ describe('createBoard', () => {
   })
 
   it("starts the chat with the creator's message, or the default request", async () => {
-    const request = (carouselId: string | null) =>
-      JSON.stringify(rows(`SELECT m.content FROM chat_message m JOIN glendy_turn t ON t.trigger_message_id = m.id WHERE t.carousel_id = '${carouselId}'`))
-    expect(request((await made('p1', 'Turn this video into an Instagram carousel in my style, Cozy.')).carouselId)).toContain('in my style, Cozy.')
-    expect(request((await made()).carouselId)).toContain('Turn this video into an Instagram carousel.')
+    const request = (turnId: string) => JSON.stringify(rows(`SELECT m.content FROM chat_message m JOIN glendy_turn t ON t.trigger_message_id = m.id WHERE t.id = '${turnId}'`))
+    expect(request((await made('p1', 'Turn this video into an Instagram carousel in my style, Cozy.')).turnId)).toContain('in my style, Cozy.')
+    expect(request((await made()).turnId)).toContain('Turn this video into an Instagram carousel.')
   })
 
   it('makes a second board on a processed post without processing it again', async () => {

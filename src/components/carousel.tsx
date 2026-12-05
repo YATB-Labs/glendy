@@ -8,7 +8,7 @@ import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/boards'
-import { retryBoardTurn, sendBoardMessage } from '#/server/carousel/functions'
+import { retryBoardTask, retryBoardTurn, sendBoardMessage } from '#/server/carousel/functions'
 import { clock } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
@@ -133,23 +133,29 @@ export function useRefreshWhile(active: boolean, ms: number) {
 /** What a client says when Glendy is already answering another message on the board. */
 export const BUSY_COPY = `${siteConfig.name} is still on your last message. Try again once it's done.`
 
-/** Where Glendy starts: a new message on a board, or a failed turn run again. */
-export type StartTarget = { boardId: string; turnId?: string }
+/** Where Glendy starts: a new message on a board, a failed turn run again, or a failed task run again. */
+export type StartTarget = { boardId: string; turnId?: string; taskId?: string }
 
 /**
- * Starts Glendy on a board: a new message, whose turn drafts a new carousel, or a retry of a failed turn. Either
- * reloads the page it was asked from, which then follows the turn.
+ * Starts Glendy on a board: a new message, whose turn drafts a new carousel, or a retry of a failed turn or task. Each
+ * reloads the page it was asked from, which then follows the work.
  */
 export function useStartCarousel() {
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function start({ boardId, turnId }: StartTarget) {
+  async function start({ boardId, turnId, taskId }: StartTarget) {
     setPending(true)
     setError(null)
     // One id per click, so a submit the network repeats sends one message.
-    const result = await (turnId ? retryBoardTurn({ data: { boardId, turnId } }) : sendBoardMessage({ data: { boardId, messageId: crypto.randomUUID() } })).catch(() => null)
+    const result = await (
+      taskId
+        ? retryBoardTask({ data: { boardId, taskId } })
+        : turnId
+          ? retryBoardTurn({ data: { boardId, turnId } })
+          : sendBoardMessage({ data: { boardId, messageId: crypto.randomUUID() } })
+    ).catch(() => null)
     if (!result?.ok) setError(result?.error === 'busy' ? BUSY_COPY : CAROUSEL_ERROR_COPY.unknown)
     else await router.invalidate()
     setPending(false)
@@ -157,8 +163,8 @@ export function useStartCarousel() {
   return { start, pending, error }
 }
 
-/** A first draft {siteConfig.name} couldn't write, with Try again, which runs its turn again. */
-export function CarouselFailedCard({ carousel, turnId, className = '' }: { carousel: CarouselView; turnId: string | undefined; className?: string }) {
+/** A first draft {siteConfig.name} couldn't write, with Try again, which runs its task again. */
+export function CarouselFailedCard({ carousel, taskId, className = '' }: { carousel: CarouselView; taskId: string | undefined; className?: string }) {
   const { start, pending, error } = useStartCarousel()
   return (
     <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
@@ -168,7 +174,7 @@ export function CarouselFailedCard({ carousel, turnId, className = '' }: { carou
           {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Button type="button" onClick={() => void start({ boardId: carousel.boardId, turnId })} disabled={pending} className="w-auto!">
+          <Button type="button" onClick={() => void start({ boardId: carousel.boardId, taskId })} disabled={pending} className="w-auto!">
             {pending ? 'Starting…' : 'Try again'}
           </Button>
         </div>

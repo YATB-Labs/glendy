@@ -15,10 +15,8 @@ vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('
 
 const {
   applyCarouselOps,
-  carouselForRun,
   deleteCarousel,
   duplicateCarousel,
-  failCarousel,
   getCarousel,
   listCarouselRevisions,
   listCarousels,
@@ -220,16 +218,17 @@ describe("a message's turn", () => {
     JSON.parse(String((rows(`SELECT content FROM chat_message m JOIN glendy_turn t ON t.trigger_message_id = m.id WHERE t.id = '${turnId}'`)[0] as { content: string }).content))[0].content[0].content
   const send = async (text?: string) => {
     const result = await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID(), ...(text && { text }) })
-    if (!result.ok || !result.turn.carouselId) throw new Error(result.ok ? 'no carousel' : result.error)
+    if (!result.ok) throw new Error(result.error)
     return result.turn
   }
   const finish = (turnId: string) => rows(`UPDATE glendy_turn SET status = 'done' WHERE id = '${turnId}'`)
 
-  it("starts with the creator's message, else the default request, and makes the carousel it drafts", async () => {
+  it("starts with the creator's message, else the default request, and makes no carousel before Glendy answers", async () => {
+    const before = rows(`SELECT count(*) AS n FROM carousel`)
     const asked = await send('Turn this video into an Instagram carousel in my style, Cozy explainer.')
     expect(request(asked.id)).toBe('Turn this video into an Instagram carousel in my style, Cozy explainer.')
     expect(started).toEqual([`${asked.id}-1`])
-    expect(await carouselForRun(asked.carouselId ?? '', 1)).toEqual({ boardId: 'bd1', brandId: 'b1', aspect: '4:5' })
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual(before)
     finish(asked.id)
     expect(request((await send()).id)).toBe('Turn this video into an Instagram carousel.')
     expect(rows(`SELECT seq FROM chat_message ORDER BY seq`)).toEqual([{ seq: 0 }, { seq: 1 }])
@@ -238,7 +237,6 @@ describe("a message's turn", () => {
   it('keeps the message through a retry', async () => {
     const turn = await send('Make it punchy.')
     rows(`UPDATE glendy_turn SET status = 'failed' WHERE id = '${turn.id}'`)
-    await failCarousel(turn.carouselId ?? '', 1, 'script_failed', null)
     expect(await retryTurn(dana, { boardId: 'bd1', turnId: turn.id })).toMatchObject({ ok: true, turn: { attempt: 2 } })
     expect(request(turn.id)).toBe('Make it punchy.')
     expect(rows(`SELECT count(*) AS n FROM chat_message`)).toEqual([{ n: 1 }])

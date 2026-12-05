@@ -168,7 +168,6 @@ One per user message.
 | `id` | |
 | `board_id` | FK `board`, cascade |
 | `trigger_message_id` | Unique, FK `chat_message`, cascade |
-| `carousel_id` | FK `carousel`, set null: the carousel the turn drafts. Until PR 5's tasks, one turn drafts one carousel. |
 | `status` | `queued`, `waiting_for_sources`, `running`, `done`, `failed` |
 | `attempt` | The Workflow instance id is `${id}-${attempt}`, started once, as today |
 | `live` | JSON: the reply in flight, or each source's processing while the turn waits |
@@ -183,16 +182,20 @@ One per parallel worker.
 
 | Column | Notes |
 | --- | --- |
-| `id` | Derived from `(turn_id, key)`, so a retried turn converges on the same rows. Tool call ids can repeat across turns, so `key` alone is not enough. |
+| `id` | Derived from `(turn_id, key)`, as is its carousel's, so a rerun step converges on the same rows. Tool call ids can repeat across turns, so `key` alone is not enough. |
 | `turn_id` | FK `glendy_turn`, cascade |
-| `board_id` | |
-| `kind` | `create`, `edit`, `vary` |
+| `board_id` | FK `board`, cascade |
+| `kind` | FK lookup `glendy_task_kind`: `create`, `edit`, `vary` |
 | `key` | The model's tool call id. Unique per turn, so a retried turn never doubles work. |
-| `carousel_id`, `slot_id`, `slide_id` | What the task works on |
-| `input` | JSON, a zod schema per kind: the brief and the snapshot of source ids |
+| `carousel_id` | FK `carousel`, set null: the carousel the task works on. A `create` task saves its carousel with the task, `generating`. PR 7 and PR 8 add `slot_id` and `slide_id` with the tasks that need them. |
+| `input` | JSON, a zod schema per kind. PR 5's `create`: `{ brief, style, aspect }` |
 | `status` | FK lookup `glendy_task_status`: `queued` (over the per-turn cap), `running`, `done`, `failed` |
-| `attempt`, `summary`, `error_code`, `error_detail` | |
-| `created_at`, `updated_at`, `finished_at` | |
+| `attempt` | The carousel's attempt; the `CAROUSEL` Workflow instance is `${carousel_id}-${attempt}`. A failed task runs again on its own under the next attempt. |
+| `live` | JSON: the task's reply in flight |
+| `error_code`, `error_detail` | |
+| `created_at`, `finished_at` | |
+
+A turn ends once its tasks have. A turn that fails before it starts a task fails; once it has started one, it ends `done` and fails only its queued tasks, so Retry never doubles work. Deleting a carousel stops its running tasks; deleting a board stops its turn.
 
 ### `glendy_task_message`
 
@@ -245,7 +248,8 @@ Everything a board owns lives under `brands/{brandId}/boards/{boardId}/`, so del
 | `edit_carousel({ carouselId, brief })` | Starts an `edit` task on that carousel |
 | `vary_slide({ carouselId, slideId, count, brief })` | Starts a `vary` task that adds `count` alternates to the slide's slot |
 
-- Each call inserts a `glendy_task` and starts its Workflow. Tasks run in parallel, at most 6 at once per turn; the rest queue.
+- Each call inserts a `glendy_task` and starts its Workflow. Tasks run in parallel, at most 6 at once per turn; the rest queue. The turn starts them after each model turn and polls them every 5 s, starting queued ones as others end.
+- `create_carousel` also takes `style` (an exact style title, or null) and `aspect`. The task's first message is the brief, plus `Use my style "{title}".`, so the draft finds the style with its own tools. The board chat shows each call as a step with its task's status; the editor's panel shows only its carousel's task chat.
 - A worker writes its own new slides and alternates directly.
 - Edits to existing slides go through revision ops with the optimistic lock, and retry on conflict. The creator can edit by hand during a run, and neither side's edits are lost.
 - Agent revisions record `actor_via = 'agent'` and the `task_id`, so the creator can undo them.
@@ -306,7 +310,8 @@ One PR at a time, each merged and deployed before the next starts. Each PR has a
 | 2 | Slides as rows: `carousel_slot` and `carousel_slide` replace `carousel.doc`; readers use the assembled document. Wipe and new tables. | Same flow |
 | 3 | Boards and sources: `board`, `board_source` and `photo` replace `video_conversion` and `carousel_photo`; new routes and `/api/boards`; the `CONVERT` Workflow is deleted and its wait moves to the start of Glendy's run. Still one video. Wipe and new tables. | Same flow under the new URLs; a second board on the same post does not reprocess it |
 | 4 | Board chat and Glendy turns: `chat_message` and `glendy_turn` replace per-carousel conversations. The `TURN` Workflow (`glendy-turn`) writes processing as a `process_source` call the creator sees and the model doesn't, then hands the turn's carousel to the `CAROUSEL` Workflow. A failed source fails the turn; Retry is the turn's next attempt, and Pick another video starts a new board. Remove and continue first shows in PR 11, once another source can remain. Convert and Make slides land on the board page: its chat beside its carousels as cards, each appearing once Glendy starts drafting it and opening to its live editor, whose back arrow returns to the board. `sendMessage` is an operation with no message box until PR 5. | The flow on the board: the processing step in Glendy's panel, the card that appears once Glendy drafts, a failed turn retried as attempt 2 |
-| 5 | Parallel tasks and multi-style Convert: `glendy_task`, `glendy_task_message`, `create_carousel`. | Pick 3 styles and get 3 carousels drafting at once |
+| 5 | Parallel tasks and multi-style Convert: `glendy_task`, `glendy_task_message`, `create_carousel`. The turn runs Glendy, whose `create_carousel` calls each save a task; `glendy_turn.carousel_id` goes. The Styles picker picks many, with no cap: past 6, tasks queue. A carousel shows on the board once its task starts. | Pick 3 styles and get 3 carousels drafting at once |
+| 5b | The composer: the board's message box, on `sendMessage`, with `busy` while a turn runs. Split from PR 5 to keep it reviewable. | Send a message on a board and watch Glendy answer |
 | 6 | Freeform canvas: `board_x` and `board_y`; every carousel on the board's infinite canvas (`src/components/carousel-editor/workspace.tsx` is today's canvas), drag, open in the focused editor. | |
 | 7 | Tag and edit many: @carousel, @slide and @all refs, `edit_carousel` tasks, undo of agent edits. | |
 | 8 | Slide variants: alternates per slot, `slide.select`, `vary_slide`, alternates stacked under their slot, click to select. | |

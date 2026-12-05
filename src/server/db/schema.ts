@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CarouselError, CarouselProgress, ExportError, PhotoEditError, PostError, TurnError } from '#/lib/carousel'
+import type { CarouselError, CarouselProgress, CreateTaskInput, ExportError, PhotoEditError, PostError, TurnError } from '#/lib/carousel'
 import { ASPECTS, type Op, type Slide } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
@@ -176,6 +176,16 @@ export const TURN_STATUSES = ['queued', 'waiting_for_sources', 'running', 'done'
 export const ACTIVE_TURN_STATUSES = ['queued', 'waiting_for_sources', 'running'] as const satisfies readonly (typeof TURN_STATUSES)[number][]
 export const turnStatus = lookupTable('glendy_turn_status', TURN_STATUSES)
 
+// A Glendy task (docs/design/carousel-boards.md, "glendy_task"): queued past its turn's cap of running tasks, then it
+// runs, and ends done or failed. A failed task can run again under a new attempt.
+export const TASK_STATUSES = ['queued', 'running', 'done', 'failed'] as const
+export const ACTIVE_TASK_STATUSES = ['queued', 'running'] as const satisfies readonly (typeof TASK_STATUSES)[number][]
+export const taskStatus = lookupTable('glendy_task_status', TASK_STATUSES)
+
+// What a task does: drafts a new carousel, edits one, or adds alternates to a slide. Only create runs for now.
+export const TASK_KINDS = ['create', 'edit', 'vary'] as const
+export const taskKind = lookupTable('glendy_task_kind', TASK_KINDS)
+
 export const PHOTO_EDIT_STATUSES = ['working', 'ready', 'failed', 'cancelled'] as const
 export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATUSES)
 
@@ -206,6 +216,8 @@ export const LOOKUP_TABLES = [
   [carouselExportStatus, CAROUSEL_EXPORT_STATUSES],
   [messageRole, MESSAGE_ROLES],
   [turnStatus, TURN_STATUSES],
+  [taskStatus, TASK_STATUSES],
+  [taskKind, TASK_KINDS],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -768,7 +780,8 @@ export const chatMessage = sqliteTable(
 )
 
 // Glendy's answer to one creator message, run by the TURN Workflow, instance `${id}-${attempt}`. It has the board's
-// sources processed, then drafts its carousel. One turn at a time per board.
+// sources processed, then Glendy answers and starts its tasks, and it ends once they all have. One turn at a time per
+// board.
 export const glendyTurn = sqliteTable(
   'glendy_turn',
   {
@@ -780,8 +793,6 @@ export const glendyTurn = sqliteTable(
       .notNull()
       .unique()
       .references(() => chatMessage.id, { onDelete: 'cascade' }),
-    // The carousel this turn drafts, made with the turn. Glendy's tasks take this over once a turn can make several.
-    carouselId: text('carousel_id').references(() => carousel.id, { onDelete: 'set null' }),
     status: text('status', { enum: TURN_STATUSES })
       .notNull()
       .references(() => turnStatus.code),
@@ -798,8 +809,64 @@ export const glendyTurn = sqliteTable(
       .on(t.boardId)
       .where(sql`${t.status} IN ('queued', 'waiting_for_sources', 'running')`),
     index('glendy_turn_board_idx').on(t.boardId, t.createdAt),
-    index('glendy_turn_carousel_idx').on(t.carouselId),
   ],
+)
+
+// One worker a turn started with a tool call, such as create_carousel, run by the CAROUSEL Workflow. Its id is derived
+// from (turn, key), the call's id, so a step that runs again converges on the same row. Its own chat with the model is
+// glendy_task_message; the board's chat shows it as the call's step.
+export const glendyTask = sqliteTable(
+  'glendy_task',
+  {
+    id: text('id').primaryKey(),
+    turnId: text('turn_id')
+      .notNull()
+      .references(() => glendyTurn.id, { onDelete: 'cascade' }),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => board.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: TASK_KINDS })
+      .notNull()
+      .references(() => taskKind.code),
+    // The id of the tool call that started it, unique per turn.
+    key: text('key').notNull(),
+    // The carousel it works on. A create task makes it with the task.
+    carouselId: text('carousel_id').references(() => carousel.id, { onDelete: 'set null' }),
+    input: text('input', { mode: 'json' }).$type<CreateTaskInput>().notNull(),
+    status: text('status', { enum: TASK_STATUSES })
+      .notNull()
+      .references(() => taskStatus.code),
+    attempt: integer('attempt').notNull().default(1),
+    // The reply the task's model is writing or running, until its results are saved; null between replies.
+    live: text('live', { mode: 'json' }).$type<LiveReply>(),
+    errorCode: text('error_code').$type<TurnError>(),
+    errorDetail: text('error_detail'),
+    createdAt: timestamps.createdAt,
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    unique('glendy_task_turn_key_unique').on(t.turnId, t.key),
+    index('glendy_task_board_idx').on(t.boardId, t.createdAt),
+    index('glendy_task_carousel_idx').on(t.carouselId),
+  ],
+)
+
+// A task's chat with its model, in order by seq, in the board chat's message shape. The first is the brief.
+export const glendyTaskMessage = sqliteTable(
+  'glendy_task_message',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => glendyTask.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    role: text('role', { enum: MESSAGE_ROLES })
+      .notNull()
+      .references(() => messageRole.code),
+    content: text('content', { mode: 'json' }).$type<StoredModelMessage[]>().notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [unique('glendy_task_message_seq_unique').on(t.taskId, t.seq)],
 )
 
 // A photo on a board: a frame cut from a source video, or an edit of a photo (docs/design/carousel-boards.md). Boards

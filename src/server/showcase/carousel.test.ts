@@ -44,10 +44,14 @@ beforeEach(() => {
     ${docRowsSql('k3', photo)}
     ${docRowsSql('kx', { ...DEMO_CAROUSEL, title: 'Not ours', slides: [{ id: 'sl_notours01', layers: [] }] })}
   `)
-  // The turn that drafted k1, with its messages in the board's chat.
-  const insert = harness.current.sqlite.prepare(`INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES (?, 'bd1', ?, ?, ?, 't1')`)
-  for (const [seq, role, content] of MESSAGES) insert.run(`m${seq}`, seq, role, JSON.stringify(content))
-  harness.current.sqlite.exec(`INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'k1', 'done')`)
+  // The task that drafted k1, with its messages, from the brief Glendy wrote.
+  harness.current.sqlite.exec(`
+    INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '[]', 't1');
+    INSERT INTO glendy_turn (id, board_id, trigger_message_id, status) VALUES ('t1', 'bd1', 'm0', 'done');
+    INSERT INTO glendy_task (id, turn_id, board_id, kind, key, carousel_id, input, status) VALUES ('tk1', 't1', 'bd1', 'create', 'c1', 'k1', '{}', 'done');
+  `)
+  const insert = harness.current.sqlite.prepare(`INSERT INTO glendy_task_message (id, task_id, seq, role, content) VALUES (?, 'tk1', ?, ?, ?)`)
+  for (const [seq, role, content] of MESSAGES) insert.run(`tm${seq}`, seq, role, JSON.stringify(content))
 })
 
 it('returns the showcase draft with its conversation done and under way, part for part', async () => {

@@ -21,11 +21,11 @@ const { carousel } = await import('#/server/db/schema')
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
-/** Turn t1's creator message, at seq 0, drafting carousel c1. */
+/** Turn t1's creator message, at seq 0. */
 const open = (request: string) =>
   harness.current.sqlite.exec(`
     INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '${JSON.stringify([{ role: 'user', content: [{ type: 'text', content: request }] }])}', 't1');
-    INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'c1', 'running');`)
+    INSERT INTO glendy_turn (id, board_id, trigger_message_id, status) VALUES ('t1', 'bd1', 'm0', 'running');`)
 /** The draft's writes to its turn, as draft attempt `attempt` of c1 makes them. */
 const running = (attempt: number) => harness.current.db.select({ id: carousel.id }).from(carousel).where(attemptRunning('c1', attempt))
 const append = (attempt: number, message: StoredMessage) => appendTurnMessage({ boardId: 'bd1', turnId: 't1' }, running(attempt), message)
@@ -138,10 +138,8 @@ describe("a turn's messages", () => {
     expect(forModel(await stored()).map((m) => m.seq)).toEqual([0, 3])
   })
 
-  it('go with the board, and a deleted carousel leaves its turn in the chat', async () => {
+  it('go with the board', async () => {
     open('Go.')
-    harness.current.sqlite.exec(`DELETE FROM carousel`)
-    expect(rows(`SELECT carousel_id FROM glendy_turn`)).toEqual([{ carousel_id: null }])
     expect(rows(`SELECT count(*) AS n FROM chat_message`)).toEqual([{ n: 1 }])
     harness.current.sqlite.exec(`DELETE FROM board`)
     expect(rows(`SELECT (SELECT count(*) FROM chat_message) + (SELECT count(*) FROM glendy_turn) AS n`)).toEqual([{ n: 0 }])
@@ -171,7 +169,8 @@ describe('reading the board chat', () => {
   it("shows the board's chat and turns to its owner only", async () => {
     expect(await getBoardChat(dana, { boardId: 'bd1' })).toMatchObject({
       ok: true,
-      turns: [{ id: 't1', status: 'running', attempt: 1, carouselId: 'c1', errorCode: null, createdAt: expect.any(Date), finishedAt: null }],
+      turns: [{ id: 't1', status: 'running', attempt: 1, errorCode: null, createdAt: expect.any(Date), finishedAt: null }],
+      tasks: [],
     })
     expect(await getBoardChat(eve, { boardId: 'bd1' })).toEqual({ ok: false, error: 'not_found' })
   })
@@ -335,5 +334,41 @@ describe("Glendy's live reply", () => {
       await setLive(2, null)
       expect(liveNow()).toMatchObject({ thinking: true })
     })
+  })
+})
+
+describe('a create_carousel step', () => {
+  const created = (id: string, style: string | null) => call(id, 'create_carousel', { brief: 'A carousel.', style, aspect: null })
+  const answer: StoredMessage & { createdAt: Date; turnId: string } = {
+    seq: 1,
+    role: 'assistant',
+    turnId: 't1',
+    createdAt: new Date(0),
+    content: [{ role: 'assistant', content: null, toolCalls: [created('toolu_a', 'Bold'), created('toolu_b', 'Cozy'), created('toolu_c', null), created('toolu_d', 'Clean')] }],
+  }
+  const results: StoredMessage & { createdAt: Date; turnId: string } = {
+    seq: 2,
+    role: 'user',
+    turnId: 't1',
+    createdAt: new Date(0),
+    content: [result('toolu_a', 'Started.'), result('toolu_b', 'Started.'), result('toolu_c', 'Started.'), result('toolu_d', 'The input needs a brief.', true)],
+  }
+
+  it("shows its task's status and carousel, by turn and call, and fails a call that started no task", () => {
+    const tasks = new Map([
+      ['t1/toolu_a', { status: 'running' as const, carouselId: 'c1' }],
+      ['t1/toolu_b', { status: 'queued' as const, carouselId: 'c2' }],
+      ['t1/toolu_c', { status: 'done' as const, carouselId: null }],
+      // Another turn's call with the same id is not this one.
+      ['t2/toolu_d', { status: 'done' as const, carouselId: 'c4' }],
+    ])
+    const [view] = messageViews([answer, results], null, [], new Set(['t1']), tasks)
+    expect(view.parts.map((p) => (p.type === 'step' ? [p.label, p.status, p.carouselId] : p.text))).toEqual([
+      ['Drafting a carousel in Bold', 'running', 'c1'],
+      ['Drafting a carousel in Cozy', 'queued', 'c2'],
+      // A carousel since deleted keeps its step.
+      ['Drafted a carousel', 'done', undefined],
+      ["Couldn't draft a carousel in Clean", 'failed', undefined],
+    ])
   })
 })

@@ -1,13 +1,13 @@
-// The editor while the video is prepped and the draft is written, or after either failed (docs/design/carousel-editor.md,
-// "States and failures"): the board's chat with Glendy live in its panel, the prep step while the video gets ready, the slides
+// The editor while the draft is written, or after it failed (docs/design/carousel-editor.md, "States and failures"): the
+// steps Glendy takes on this carousel live in its panel, the prep step while the video gets ready, the slides
 // built in front of the creator from carousel.progress, each layer drawn by Glendy's cursor as the model writes it,
 // and the layers of the slide Glendy is on.
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useNavSlot } from '#/components/app-nav'
-import { CarouselFailedCard, Cover, SourceFailedCard, STEPS, STEP_OF } from '#/components/carousel'
+import { CarouselFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
 import { CARD, buttonClass } from '#/components/ui'
-import { isFinal, type CarouselProgress, type ConversationMessageView, type TurnView } from '#/lib/carousel'
+import { isFinal, type CarouselProgress, type ConversationMessageView, type TaskView } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { Prep } from '#/server/carousel/editor'
 import type { PostSummary } from '#/server/carousel/boards'
@@ -18,10 +18,10 @@ import { LayerFeed, Slots, chipOf } from './live-slots'
 
 type PendingProps = {
   carousel: CarouselView
-  /** The board's chat so far. */
+  /** The steps Glendy took on the carousel so far: its task's chat. */
   messages: ConversationMessageView[]
-  /** The turn that drafts the carousel, which Try again runs again. */
-  turn: TurnView | null
+  /** The task that drafts the carousel, which Try again runs again. */
+  task: TaskView | null
   /** The video's post, whose cover shows while Glendy watches it. */
   post: PostSummary
   /** The source video's prep: the draft waits here until its video is ready. */
@@ -33,14 +33,14 @@ type PendingProps = {
 // Often enough for layers that arrive a second apart and for Glendy's reply as it writes it.
 const LIVE_MS = 800
 
-type Live = { progress: CarouselProgress | null; messages: ConversationMessageView[]; prep: Prep; turn: TurnView | null }
+type Live = { progress: CarouselProgress | null; messages: ConversationMessageView[]; prep: Prep; task: TaskView | null }
 
 /**
- * The draft's progress, the board's chat with Glendy's live reply, its turn, and the video's prep, read together every LIVE_MS
+ * The draft's progress, its task's chat with Glendy's live reply, the task, and the video's prep, read together every LIVE_MS
  * while the draft waits or is written; the page reloads once the video's prep ends or the draft is done or failed. An
  * unchanged read keeps the state it had, so the slides render only when something changed.
  */
-function useDraftLive({ carousel, messages, prep, turn }: Pick<PendingProps, 'carousel' | 'messages' | 'prep' | 'turn'>) {
+function useDraftLive({ carousel, messages, prep, task }: Pick<PendingProps, 'carousel' | 'messages' | 'prep' | 'task'>) {
   const router = useRouter()
   const [live, setLive] = useState<(Live & { key: string }) | null>(null)
   // A reload's data is newer than the last read, as after Try again on a failed video.
@@ -58,7 +58,7 @@ function useDraftLive({ carousel, messages, prep, turn }: Pick<PendingProps, 'ca
       const result = await fetchDraftLive({ data: { boardId: carousel.boardId, carouselId: carousel.id } }).catch(() => null)
       if (stopped) return
       if (result?.ok) {
-        const next = { progress: result.carousel.progress, messages: result.messages, prep: result.prep, turn: result.turn }
+        const next = { progress: result.carousel.progress, messages: result.messages, prep: result.prep, task: result.task }
         const key = JSON.stringify(next)
         setLive((now) => (now?.key === key ? now : { ...next, key }))
         if (result.carousel.status !== 'generating' || (prepping && isFinal(result.prep.status))) return void router.invalidate()
@@ -71,7 +71,7 @@ function useDraftLive({ carousel, messages, prep, turn }: Pick<PendingProps, 'ca
       clearTimeout(timer)
     }
   }, [carousel.id, carousel.boardId, carousel.status, prepping, router])
-  return live ?? { progress: carousel.progress, messages, prep, turn }
+  return live ?? { progress: carousel.progress, messages, prep, task }
 }
 
 /** Before the outline: the video's cover, once downloaded, with a scan line passing over it, while Glendy preps and watches it. */
@@ -89,12 +89,10 @@ function Reading({ progress, post, step }: { progress: CarouselProgress | null; 
   )
 }
 
-export function Pending({ carousel, messages, post, videoLine, prep: loaded, turn }: PendingProps) {
-  const live = useDraftLive({ carousel, messages, prep: loaded, turn })
+export function Pending({ carousel, messages, post, videoLine, prep: loaded, task }: PendingProps) {
+  const live = useDraftLive({ carousel, messages, prep: loaded, task })
   const { progress, prep } = live
-  const retry = { boardId: carousel.boardId, turnId: live.turn?.id }
-  const videoFailed = prep.status === 'failed'
-  const failed = videoFailed || carousel.status === 'failed'
+  const failed = carousel.status === 'failed'
   const step = isFinal(prep.status) ? null : STEPS[STEP_OF[prep.status]]
   const { navShown } = useNavSlot()
   const waiting = live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
@@ -117,11 +115,7 @@ export function Pending({ carousel, messages, post, videoLine, prep: loaded, tur
         <section aria-label="Slides" className="min-w-0 flex-1 overflow-y-auto bg-zinc-50 p-4 sm:p-8">
           {failed ? (
             <div className="flex min-h-full items-center justify-center">
-              {videoFailed ? (
-                <SourceFailedCard retry={retry} post={post} errorCode={prep.errorCode} className="max-w-xl" />
-              ) : (
-                <CarouselFailedCard carousel={carousel} turnId={retry.turnId} className="max-w-md" />
-              )}
+              <CarouselFailedCard carousel={carousel} taskId={live.task?.id} className="max-w-md" />
             </div>
           ) : (
             <>
