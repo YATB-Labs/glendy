@@ -34,6 +34,7 @@ const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 const runs: string[] = []
+const stopped: string[] = []
 const bucket = new Map<string, Uint8Array>()
 const bytes = (body: Uint8Array | string) => (typeof body === 'string' ? new TextEncoder().encode(body) : body)
 Object.assign(env, {
@@ -44,6 +45,7 @@ Object.assign(env, {
       if (runs.includes(id)) throw new Error('instance.already_exists')
       runs.push(id)
     },
+    get: async (id: string) => ({ terminate: async () => void stopped.push(id) }),
   },
   CAROUSEL: { get: async () => ({ terminate: async () => {} }) },
   MEDIA: {
@@ -95,6 +97,7 @@ const queryOf = (url: string) => Object.fromEntries(new URL(url).searchParams) a
 beforeEach(async () => {
   Object.assign(fake, { sessions: [], fail: false })
   runs.length = 0
+  stopped.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -228,6 +231,8 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     } }
     await new ExportWorkflow({} as never, {} as never).run({ payload: { exportId: started.id } } as never, step as never)
     expect([...bucket.keys()]).toEqual([])
+    // The delete also stops the export's run, which this inline run outlives.
+    expect(stopped).toEqual([started.id])
   })
 
   it('serves an export and its render only to its owner or a valid render token', async () => {

@@ -31,7 +31,8 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { createBoard, deleteBoard, getBoard, getSource, listBoards, listConvertiblePosts } = await import('./boards')
+const { createBoard, deleteBoard, getBoard, getSource, listBoards, listConvertiblePosts, sourceAssetKey, sourceStoryboardKey } = await import('./boards')
+const { getCarouselEditor, getDraftLive } = await import('./editor')
 const { PostWorkflow } = await import('#/server/posts/workflow')
 const { processPost } = await import('#/server/posts/process')
 const { parseInstagram, parseTiktok } = await import('./scrape')
@@ -66,6 +67,7 @@ Object.assign(env, {
     get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
   },
   PHOTO_EDIT: { get: async (id: string) => ({ terminate: async () => void terminated.push(id) }) },
+  EXPORT: { get: async (id: string) => ({ terminate: async () => void terminated.push(id) }) },
   MEDIA: {
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     put: async (key: string, body: ReadableStream | ArrayBuffer) => {
@@ -211,6 +213,20 @@ describe('createBoard', () => {
     expect(a.ok && a.carouselId).toBe(b.ok && b.carouselId)
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
     expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
+    expect(carouselRuns).toHaveLength(1)
+  })
+
+  it("returns not_found for a board id that names another user's board or another brand's, and starts nothing", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'u1', 'Dana two');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+        ('c2', 'b2', 'a1', 'tiktok', 'active', 'video.list', 'u2', 0), ('c3', 'b3', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0);`)
+    const boardId = crypto.randomUUID()
+    const mine = await createBoard(dana, { boardId, brandId: 'b1', postId: 'p1' })
+    expect(mine).toMatchObject({ ok: true, created: true })
+    expect(await createBoard(eve, { boardId, postId: 'p1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await createBoard(dana, { boardId, brandId: 'b3', postId: 'p1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
     expect(carouselRuns).toHaveLength(1)
   })
 
@@ -518,7 +534,8 @@ describe('listBoards and deleteBoard', () => {
       ${docRowsSql(first.id, { title: '', aspect: '4:5', slides: [{ id: 'sl_slide0001', layers: [] }] })}
       INSERT INTO photo (id, board_id, brand_id, origin, time_ms, r2_key, width, height)
         VALUES ('ph_frame0001', '${board.id}', 'b1', 'frame', 0, '${photoKey}', 1, 1);
-      INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e1', '${first.id}', 'sl_slide0001', 'ph_frame0001', 'remove_captions', 'working');`)
+      INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e1', '${first.id}', 'sl_slide0001', 'ph_frame0001', 'remove_captions', 'working');
+      INSERT INTO carousel_export (id, carousel_id, revision, aspect, status) VALUES ('x2', '${first.id}', 0, '4:5', 'rendering');`)
     const boardFiles = [photoKey, ...['01.jpg', 'doc.json', 'carousel.zip'].map((f) => `brands/b1/boards/${board.id}/carousels/${first.id}/exports/x1/${f}`)]
     for (const key of boardFiles) bucket.set(key, 1)
 
@@ -531,8 +548,80 @@ describe('listBoards and deleteBoard', () => {
     expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 2 }])
     expect([...bucket.keys()].every((k) => k.startsWith('posts/p1/'))).toBe(true)
     expect(bucket.size).toBe(5)
-    expect(terminated.sort()).toEqual([`${first.id}-${first.attempt}`, 'e1-1'].sort())
+    expect(terminated.sort()).toEqual([`${first.id}-${first.attempt}`, 'e1-1', 'x2'].sort())
     expect(await deleteBoard(dana, { boardId: board.id })).toEqual({ ok: true })
+  })
+})
+
+describe('deleting a board with many carousels', () => {
+  it('stops every generating carousel past the 100 values D1 binds to one statement', async () => {
+    const { board } = await made()
+    const ids = Array.from({ length: 120 }, (_, i) => `k${String(i).padStart(3, '0')}`)
+    harness.current.sqlite.exec(
+      `INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ${ids.map((id) => `('${id}', '${board.id}', 'b1', 'u1', 'generating')`).join(', ')}`,
+    )
+    expect(await deleteBoard(dana, { boardId: board.id })).toEqual({ ok: true })
+    expect(terminated).toHaveLength(121)
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 0 }])
+  })
+})
+
+describe("a source's files and the editor's reads", () => {
+  it("streams a source's video and storyboard sheets to the board's owner only", async () => {
+    stubNetwork()
+    const { board } = await made()
+    await prep()
+    const source = await sourceOf(board.id)
+    const [video] = rows(`SELECT id, r2_key FROM post_asset WHERE role = 'video'`) as { id: string; r2_key: string }[]
+    expect(await sourceAssetKey(dana, { boardId: board.id, sourceId: source.id, assetId: video.id })).toEqual({ ok: true, key: video.r2_key, contentType: 'video/mp4' })
+    expect(await sourceStoryboardKey(dana, { boardId: board.id, sourceId: source.id, sheet: '1' })).toMatchObject({ ok: true, key: expect.stringMatching(/storyboard\/1\.jpg$/) })
+    for (const [actor, boardId, sourceId] of [[eve, board.id, source.id], [dana, board.id, 'not-a-source'], [dana, 'not-a-board', source.id]] as const) {
+      expect(await sourceAssetKey(actor, { boardId, sourceId, assetId: video.id })).toEqual({ ok: false, error: 'not_found' })
+      expect(await sourceStoryboardKey(actor, { boardId, sourceId, sheet: 0 })).toEqual({ ok: false, error: 'not_found' })
+    }
+    expect(await sourceStoryboardKey(dana, { boardId: board.id, sourceId: source.id, sheet: -1 })).toEqual({ ok: false, error: 'not_found' })
+    expect(await sourceStoryboardKey(dana, { boardId: board.id, sourceId: source.id, sheet: 9 })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it("shows a draft its source's prep, a failed post as queued while the draft is retried, and the failure once the draft failed", async () => {
+    const { board, carouselId } = await made()
+    const live = async () => {
+      const result = await getDraftLive(dana, { boardId: board.id, carouselId: carouselId! })
+      if (!result.ok) throw new Error(result.error)
+      return result.prep
+    }
+    expect(await live()).toEqual({ status: 'queued', errorCode: null })
+    harness.current.sqlite.exec(`UPDATE post SET process_status = 'transcribing'`)
+    expect(await live()).toEqual({ status: 'transcribing', errorCode: null })
+    // A failed post is processed again by the draft's run before it fails the draft.
+    harness.current.sqlite.exec(`UPDATE post SET process_status = 'failed', process_error_code = 'post_unavailable'`)
+    expect(await live()).toEqual({ status: 'queued', errorCode: null })
+    harness.current.sqlite.exec(`UPDATE carousel SET status = 'failed', error_code = 'post_unavailable'`)
+    expect(await live()).toEqual({ status: 'failed', errorCode: 'post_unavailable' })
+    expect(await getCarouselEditor(dana, { boardId: board.id, carouselId: carouselId! })).toMatchObject({
+      ok: true,
+      prep: { status: 'failed', errorCode: 'post_unavailable' },
+      post: { id: 'p1' },
+      source: { boardId: board.id, videoUrl: null, durationMs: 48000 },
+    })
+  })
+
+  it("opens a ready source's video in the editor, and refuses another board's carousel or another user", async () => {
+    stubNetwork()
+    const { board, carouselId } = await made()
+    const other = await made()
+    await prep()
+    const source = await sourceOf(board.id)
+    const [video] = rows(`SELECT id FROM post_asset WHERE role = 'video'`) as { id: string }[]
+    expect(await getCarouselEditor(dana, { boardId: board.id, carouselId: carouselId! })).toMatchObject({
+      ok: true,
+      prep: { status: 'ready' },
+      source: { sourceId: source.id, videoUrl: `/api/boards/${board.id}/sources/${source.id}/assets/${video.id}`, sheets: [{ sheet: 0 }, { sheet: 1 }, { sheet: 2 }] },
+    })
+    expect(await getCarouselEditor(dana, { boardId: board.id, carouselId: other.carouselId! })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getDraftLive(dana, { boardId: other.board.id, carouselId: carouselId! })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getCarouselEditor(eve, { boardId: board.id, carouselId: carouselId! })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getDraftLive(eve, { boardId: board.id, carouselId: carouselId! })).toEqual({ ok: false, error: 'not_found' })
   })
 })
 

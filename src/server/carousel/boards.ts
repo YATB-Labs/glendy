@@ -361,7 +361,8 @@ export async function createBoard(actor: Actor, input: z.infer<typeof createBoar
     created = false
   }
   const made = await getBoard(actor, { boardId })
-  if (!made.ok) return made
+  // A retry names the board it made: one of another brand of the actor's is not it.
+  if (!made.ok || made.board.brandId !== owned.id) return { ok: false, error: 'not_found' }
   const first = await db
     .select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt })
     .from(carousel)
@@ -386,8 +387,11 @@ export async function deleteBoard(actor: Actor, input: z.infer<typeof deleteBoar
   // Its carousels' runs stop first, and its files go before the rows, so a failure leaves what a retry needs.
   const carousels = await db.select({ id: carousel.id }).from(carousel).where(eq(carousel.boardId, row.id))
   await stopRuns(carousels.map((c) => c.id))
-  await deleteAll(boardPrefix({ brandId: row.brandId, boardId: row.id }))
+  const prefix = boardPrefix({ brandId: row.brandId, boardId: row.id })
+  await deleteAll(prefix)
   await db.delete(board).where(eq(board.id, row.id))
+  // Again, for a file a request stored between the first sweep and the delete; it finds nothing in the common case.
+  await deleteAll(prefix)
   return { ok: true }
 }
 

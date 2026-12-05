@@ -8,7 +8,7 @@ import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselEr
 import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { board, boardSource, brand, carousel, carouselRevision, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
+import { board, boardSource, brand, carousel, carouselExport, carouselRevision, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { attemptRunning, openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
@@ -464,20 +464,28 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
   return { ok: true }
 }
 
+// D1 binds at most 100 values to a statement.
+const RUN_CHUNK = 90
+
 /**
- * Stops the draft and Remove captions runs of carousels about to be deleted. A run that slips past this fails on the
- * deleted rows' foreign keys, and a photo it stored goes with the failed insert (framePhotos, saveEditedPhoto).
+ * Stops the draft, Remove captions and export runs of carousels about to be deleted. A run that slips past this fails
+ * on the deleted rows' foreign keys, and a photo it stored goes with the failed insert (framePhotos, saveEditedPhoto).
  */
 export async function stopRuns(carouselIds: string[]) {
-  if (carouselIds.length === 0) return
-  const [drafts, edits] = await Promise.all([
-    db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, carouselIds), eq(carousel.status, 'generating'))),
-    db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, carouselIds), eq(photoEdit.status, 'working'))),
-  ])
-  await Promise.all([
-    ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
-    ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
-  ])
+  for (let i = 0; i < carouselIds.length; i += RUN_CHUNK) {
+    const ids = carouselIds.slice(i, i + RUN_CHUNK)
+    const [drafts, edits, exports] = await Promise.all([
+      db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, ids), eq(carousel.status, 'generating'))),
+      db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, ids), eq(photoEdit.status, 'working'))),
+      db.select({ id: carouselExport.id }).from(carouselExport).where(and(inArray(carouselExport.carouselId, ids), eq(carouselExport.status, 'rendering'))),
+    ])
+    await Promise.all([
+      ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
+      ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
+      // An export's instance id is the export's id (startExport).
+      ...exports.map((e) => stopIfRunning(env.EXPORT, e.id)),
+    ])
+  }
 }
 
 export const generateCarouselInput = z.union([

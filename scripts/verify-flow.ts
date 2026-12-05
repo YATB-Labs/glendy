@@ -1109,12 +1109,23 @@ async function main() {
     await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
     await shots(page, 'board-empty')
     const secondPrefix = `brands/${String(d1Rows(`select brand_id as b from board where id = '${secondBoard}'`)[0].b)}/boards/${secondBoard}/`
+    // The same board with its source failed shows the failure, with Try again and Delete. Restored after the delete.
+    d1Rows(`update post set process_status = 'failed', process_error_code = 'post_unavailable' where id = '${pickedPost}'`)
+    await page.reload()
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
     await hydrated(page, 'main button')
+    expectEqual(
+      'an empty board whose source failed shows the failure with Try again, and Delete',
+      `${await page.getByRole('button', { name: 'Try again' }).count()} ${await page.getByRole('button', { name: 'Delete', exact: true }).count()}`,
+      '1 1',
+    )
+    await shots(page, 'board-failed')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
     await page.waitForURL(`${BASE}/carousels`)
+    d1Rows(`update post set process_status = 'ready', process_error_code = null where id = '${pickedPost}'`)
     expectEqual(
-      "Delete on the empty board removes it and its photos, and leaves the first board and the post's files",
+      "Delete on the failed board removes it and its photos, and leaves the first board and the post's files",
       JSON.stringify([
         d1Rows(`select count(*) as n from board where id = '${secondBoard}'`)[0].n,
         d1Rows(`select count(*) as n from photo where board_id = '${secondBoard}'`)[0].n,

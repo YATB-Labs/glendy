@@ -23,11 +23,15 @@ export function migratedDb({ before }: { before?: string } = {}) {
 
 type Method = 'run' | 'all' | 'values' | 'get'
 
+const D1_MAX_BOUND = 100
+
 /**
  * `inBatch`: return rows the way D1 returns a batch's, as objects keyed by column name that Drizzle turns back into
  * arrays. Two columns with one name collapse into one there, so a test catches a batched read that selects both.
  */
 function execute(db: DatabaseSync, sql: string, params: unknown[], method: Method, inBatch = false) {
+  // D1 binds at most 100 values to a statement; node:sqlite allows far more, which would hide a query D1 refuses.
+  if (params.length > D1_MAX_BOUND) throw new Error(`too many SQL variables: ${params.length} (D1 binds at most ${D1_MAX_BOUND})`)
   const statement: StatementSync = db.prepare(sql)
   if (method === 'run') {
     statement.run(...(params as never[]))

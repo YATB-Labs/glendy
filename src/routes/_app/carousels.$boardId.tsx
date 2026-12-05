@@ -22,7 +22,7 @@ export const Route = createFileRoute('/_app/carousels/$boardId')({
   component: BoardPage,
 })
 
-/** A board with no carousel to open: its carousels were deleted. */
+/** A board with no carousel to open: its carousels were deleted. A failed source shows its failure, with Delete. */
 function BoardPage() {
   const { board } = Route.useLoaderData()
   // A board has one source for now.
@@ -33,7 +33,12 @@ function BoardPage() {
         ← Video to carousel
       </Link>
       {source?.status === 'failed' ? (
-        <SourceFailedCard retry={{ boardId: board.id }} post={source.post} errorCode={source.errorCode} className="mt-6" />
+        <>
+          <SourceFailedCard retry={{ boardId: board.id }} post={source.post} errorCode={source.errorCode} className="mt-6" />
+          <div className="mt-4 flex justify-end">
+            <DeleteBoard boardId={board.id} />
+          </div>
+        </>
       ) : (
         <Empty board={board} />
       )}
