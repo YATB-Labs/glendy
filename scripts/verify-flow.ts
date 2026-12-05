@@ -1242,8 +1242,38 @@ async function main() {
       '3 | 3',
     )
     await shots(page, 'board-composer')
+    // The canvas: dragging a carousel moves it and saves its spot without opening it; a click opens it.
+    const moving = cards.first()
+    const movingId = (await moving.getAttribute('href'))!.split('/').at(-1)!
+    const worldSpot = () => moving.evaluate((a: HTMLElement) => `${a.style.left} ${a.style.top}`)
+    const from = (await moving.boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from.x + from.width / 2 + 120, from.y + from.height / 2 + 60, { steps: 6 })
+    await page.mouse.up()
+    const saved = await until(
+      'the dropped spot in D1',
+      () => {
+        const row = d1Rows(`select board_x as x, board_y as y from carousel where id = '${movingId}'`)[0]
+        return row?.x != null ? `${row.x}px ${row.y}px` : null
+      },
+      10_000,
+    )
+    const to = (await moving.boundingBox())!
+    expectEqual(
+      'dragging a carousel on the canvas moves it with the pointer and saves its spot in D1, without opening it',
+      `${Math.abs(to.x - from.x - 120) <= 1 && Math.abs(to.y - from.y - 60) <= 1} | ${await worldSpot()} | ${new URL(page.url()).pathname}`,
+      `true | ${saved} | /carousels/${secondBoard}`,
+    )
+    await shots(page, 'board-canvas-moved')
+    await page.reload()
+    await moving.waitFor()
+    expectEqual('the carousel stays where it was dropped after a reload', await worldSpot(), saved)
+    await hydrated(page, 'section[aria-label=Carousels] a')
     await cards.first().click()
+    await page.waitForURL(`${BASE}/carousels/${secondBoard}/${movingId}`)
     await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
+    ok('a click on a carousel on the canvas opens its editor')
     expectEqual(
       "a carousel's editor shows only its own task's work: one brief, in one of the three styles",
       (await Promise.all(['Verify voice', 'Verify bold', 'Verify soft'].map((t) => glendyPanel.getByText(`Use my style "${t}".`).count()))).reduce((a, b) => a + b, 0),
