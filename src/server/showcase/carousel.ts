@@ -1,14 +1,14 @@
 // The showcase carousel: one finished draft, named by SHOWCASE_CAROUSEL, that the public landing page replays being
 // built and lets visitors swipe. Public with no actor, so it reaches only a draft made from a showcase post (a video
-// of the SHOWCASE_ACCOUNT account, still connected), and only its slides and its draft conversation.
+// of the SHOWCASE_ACCOUNT account, still connected), and only its slides and the messages of the turn that drafted it.
 import { env } from 'cloudflare:workers'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
 import { CarouselDoc, layerPhotos } from '#/lib/carousel-doc'
-import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
+import { forModel, messageViews, toolCalls, turnMessages } from '#/server/carousel/chat'
 import { assemble, slideRowsOf } from '#/server/carousel/slides'
 import { db } from '#/server/db/client'
-import { PLATFORMS, boardSource, carousel, post, socialAccount } from '#/server/db/schema'
+import { PLATFORMS, boardSource, carousel, glendyTurn, post, socialAccount } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
 
 export type ShowcaseCarousel = {
@@ -20,7 +20,7 @@ export type ShowcaseCarousel = {
   /** The style the draft used, as its get_style step named it. */
   styleTitle: string | null
   /**
-   * The draft conversation as the editor shows it once done, and the same with every step still under way, part for
+   * The draft's messages as the editor shows them once done, and the same with every step still under way, part for
    * part, so a replay can show each step's "Writing slide 2" before its "Wrote slide 2".
    */
   messages: { done: ConversationMessageView[]; doing: ConversationMessageView[] }
@@ -52,7 +52,9 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   // shortcut: a slide photo needs its own public route; add one if the showcase should ever have photos.
   if (doc.data.slides.some((s) => layerPhotos(s.layers).length)) return { ok: false, error: 'has_photos' }
 
-  const rows = await conversationMessages(draftConversationId(id))
+  const turn = await db.select({ id: glendyTurn.id }).from(glendyTurn).where(eq(glendyTurn.carouselId, id)).orderBy(desc(glendyTurn.createdAt)).get()
+  // The creator's message and the draft, without the source's processing.
+  const rows = turn ? forModel(await turnMessages(turn.id)) : []
   // Without the calls' results, and with every call under way, the same messages read as the steps being taken.
   const calls = rows.flatMap(toolCalls)
   const pending = rows.map((r) => ({ ...r, content: r.content.filter((m) => m.role !== 'tool') }))

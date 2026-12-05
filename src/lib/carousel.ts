@@ -1,12 +1,13 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md and docs/design/carousel-boards.md.
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
-import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES } from '#/server/db/schema'
+import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES, TURN_STATUSES } from '#/server/db/schema'
 
 /** A board source as clients see it: its post's processing stage, ready, or failed. */
 export type SourceStatus = 'queued' | 'downloading' | 'transcribing' | 'storyboarding' | 'ready' | 'failed'
 export type PostProcessStatus = (typeof POST_PROCESS_STATUSES)[number]
 export type CarouselStatus = (typeof CAROUSEL_STATUSES)[number]
+export type TurnStatus = (typeof TURN_STATUSES)[number]
 export type PhotoEditStatus = (typeof PHOTO_EDIT_STATUSES)[number]
 export type ExportStatus = (typeof CAROUSEL_EXPORT_STATUSES)[number]
 export type AssetRole = (typeof ASSET_ROLES)[number]
@@ -88,8 +89,13 @@ export const MAX_REQUEST_CHARS = 2000
 /** What a creator asks Glendy for, naming one of their styles or none. Glendy finds a named style with its tools. */
 export const carouselRequest = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
 
-/** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
-export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }
+/**
+ * The step a turn starts with, written by the server rather than the model (docs/design/carousel-boards.md, "Sources"):
+ * one call per source, which has it processed and waits for it.
+ */
+export const PROCESS_SOURCE = 'process_source'
+/** A step the board chat shows: one of the draft's tool calls, or a source being processed. */
+export type ChatTool = DraftTool | typeof PROCESS_SOURCE
 /**
  * Where one of Glendy's tool calls is: `writing` while the model streams its input, `queued` once written until the
  * Workflow runs it, `running`, then `done` or `failed`.
@@ -99,7 +105,18 @@ export type StepStatus = 'writing' | 'queued' | 'running' | 'done' | 'failed'
  * What a message shows: words, or one of Glendy's tool calls as a step, such as "Writing slide 3" or "Wrote the
  * outline: 6 slides", with its label for its status. `detail` is what a fix fixed.
  */
-export type ConversationPart = { type: 'text'; text: string } | { type: 'step'; id: string; tool: DraftTool; label: string; status: StepStatus; detail: string | null }
+export type ConversationPart =
+  | { type: 'text'; text: string }
+  | {
+      type: 'step'
+      id: string
+      tool: ChatTool
+      label: string
+      status: StepStatus
+      detail: string | null
+      /** For a step that processes a source: the source's stage while it runs, and why it failed. */
+      source?: { status: SourceStatus; errorCode: SourceError | null }
+    }
 /**
  * One message of a conversation as a client shows it. The reply Glendy is writing or running now is the last one and
  * has `thinking`, true while the model has said nothing since it started or last thought.
@@ -148,6 +165,19 @@ export type SourceError = (typeof SOURCE_ERRORS)[number]
  */
 export const CAROUSEL_ERRORS = [...SOURCE_ERRORS, 'script_failed', 'frames_failed'] as const
 export type CarouselError = (typeof CAROUSEL_ERRORS)[number]
+
+/** Why a turn failed: a source failed, its draft failed, or its carousel was deleted while it ran. */
+export const TURN_ERRORS = [...CAROUSEL_ERRORS, 'cancelled'] as const
+export type TurnError = (typeof TURN_ERRORS)[number]
+
+/** A turn as a client shows it: where Glendy's answer to one message is, and the carousel it drafts. */
+export type TurnView = { id: string; status: TurnStatus; attempt: number; carouselId: string | null; errorCode: TurnError | null; createdAt: Date; finishedAt: Date | null }
+
+/** Whether a turn has not reached its draft yet: it waits to start, or for its board's sources. */
+export const isTurnBeforeDraft = (turn: Pick<TurnView, 'status'>) => turn.status === 'queued' || turn.status === 'waiting_for_sources'
+
+/** Whether a turn is under way: before its draft, or drafting. */
+export const isTurnActive = (turn: Pick<TurnView, 'status'>) => isTurnBeforeDraft(turn) || turn.status === 'running'
 
 /** Why Remove captions failed: the image model didn't finish. */
 export const PHOTO_EDIT_ERRORS = ['edit_failed'] as const

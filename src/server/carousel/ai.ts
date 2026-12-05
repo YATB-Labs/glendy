@@ -4,7 +4,7 @@ import { chat, maxIterations, type ModelMessage, type StreamChunk, type TokenUsa
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import type { TranscriptSegment } from '#/server/db/schema'
-import type { StoredModelMessage } from './conversations'
+import type { StoredModelMessage } from './chat'
 
 // The model that writes the draft, one turn of its tool loop at a time. One constant, to compare against claude-sonnet-5-5.
 export const DRAFT_MODEL = 'claude-haiku-5-5'

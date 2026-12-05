@@ -46,6 +46,7 @@ const outcomes: unknown[] = []
 const processed: string[] = []
 const terminated: string[] = []
 const carouselRuns: string[] = []
+const turnRuns: string[] = []
 const bucket = new Map<string, number>()
 Object.assign(env, {
   APIFY_API_ORIGIN: 'https://apify.test',
@@ -63,6 +64,13 @@ Object.assign(env, {
     create: async ({ id }: { id: string }) => {
       if (carouselRuns.includes(id)) throw new Error('instance.already_exists')
       carouselRuns.push(id)
+    },
+    get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
+  },
+  TURN: {
+    create: async ({ id }: { id: string }) => {
+      if (turnRuns.includes(id)) throw new Error('instance.already_exists')
+      turnRuns.push(id)
     },
     get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
   },
@@ -151,6 +159,7 @@ beforeEach(() => {
   processed.length = 0
   terminated.length = 0
   carouselRuns.length = 0
+  turnRuns.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -197,12 +206,15 @@ describe('listConvertiblePosts', () => {
 })
 
 describe('createBoard', () => {
-  it("makes a board with the post as its source and a first carousel, and starts that carousel's draft", async () => {
+  it("makes a board with the post as its source, the creator's message as its chat's first, and the turn on it, which drafts the first carousel", async () => {
     const result = await made()
     expect(result).toMatchObject({ ok: true, created: true, board: { brandId: 'b1', sources: [{ kind: 'post', status: 'queued', post: { id: 'p1' } }] } })
     expect(rows(`SELECT id, board_id, status, progress FROM carousel`)).toEqual([{ id: result.carouselId, board_id: result.board.id, status: 'generating', progress: null }])
-    // The draft's run has the post processed first; making the board starts nothing else.
-    expect(carouselRuns).toEqual([`${result.carouselId}-1`])
+    expect(rows(`SELECT id, status, attempt, carousel_id FROM glendy_turn`)).toEqual([{ id: result.turnId, status: 'queued', attempt: 1, carousel_id: result.carouselId }])
+    expect(rows(`SELECT seq, role, turn_id FROM chat_message`)).toEqual([{ seq: 0, role: 'user', turn_id: result.turnId }])
+    // The turn has the post processed first; making the board starts nothing else.
+    expect(turnRuns).toEqual([`${result.turnId}-1`])
+    expect(carouselRuns).toEqual([])
     expect(processed).toEqual([])
   })
 
@@ -213,7 +225,8 @@ describe('createBoard', () => {
     expect(a.ok && a.carouselId).toBe(b.ok && b.carouselId)
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
     expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
-    expect(carouselRuns).toHaveLength(1)
+    expect(rows(`SELECT count(*) AS n FROM glendy_turn`)).toEqual([{ n: 1 }])
+    expect(turnRuns).toHaveLength(1)
   })
 
   it("returns not_found for a board id that names another user's board or another brand's, and starts nothing", async () => {
@@ -227,7 +240,7 @@ describe('createBoard', () => {
     expect(await createBoard(eve, { boardId, postId: 'p1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await createBoard(dana, { boardId, brandId: 'b3', postId: 'p1' })).toEqual({ ok: false, error: 'not_found' })
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
-    expect(carouselRuns).toHaveLength(1)
+    expect(turnRuns).toHaveLength(1)
   })
 
   it.each([
@@ -239,9 +252,9 @@ describe('createBoard', () => {
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 0 }])
   })
 
-  it("opens the first draft's conversation with the creator's message, or the default request", async () => {
+  it("starts the chat with the creator's message, or the default request", async () => {
     const request = (carouselId: string | null) =>
-      JSON.stringify(rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${carouselId}' AND seq = 0`))
+      JSON.stringify(rows(`SELECT m.content FROM chat_message m JOIN glendy_turn t ON t.trigger_message_id = m.id WHERE t.carousel_id = '${carouselId}'`))
     expect(request((await made('p1', 'Turn this video into an Instagram carousel in my style, Cozy.')).carouselId)).toContain('in my style, Cozy.')
     expect(request((await made()).carouselId)).toContain('Turn this video into an Instagram carousel.')
   })
@@ -522,7 +535,7 @@ describe('listBoards and deleteBoard', () => {
 
   it("deletes the board with its carousels and photos, keeps the post's files, and is idempotent", async () => {
     stubNetwork()
-    const { board, carouselId } = await made()
+    const { board, carouselId, turnId } = await made()
     await prep()
     expect(bucket.size).toBe(5)
     // The first carousel is still being written, Remove captions works on a slide, and the board has a photo and an
@@ -543,12 +556,13 @@ describe('listBoards and deleteBoard', () => {
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
 
     expect(await deleteBoard(dana, { boardId: board.id })).toEqual({ ok: true })
-    expect([`board`, `board_source`, `carousel`, `photo`, `photo_edit`].map((t) => rows(`SELECT count(*) AS n FROM ${t}`)[0])).toEqual(Array(5).fill({ n: 0 }))
+    expect([`board`, `board_source`, `carousel`, `photo`, `photo_edit`, `chat_message`, `glendy_turn`].map((t) => rows(`SELECT count(*) AS n FROM ${t}`)[0])).toEqual(Array(7).fill({ n: 0 }))
     // The post's video, cover and storyboard sheets stay with the post, for the next board that uses it.
     expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 2 }])
     expect([...bucket.keys()].every((k) => k.startsWith('posts/p1/'))).toBe(true)
     expect(bucket.size).toBe(5)
-    expect(terminated.sort()).toEqual([`${first.id}-${first.attempt}`, 'e1-1', 'x2'].sort())
+    // The turn waiting for its source stops with the draft, the edit and the export.
+    expect(terminated.sort()).toEqual([`${turnId}-1`, `${first.id}-${first.attempt}`, 'e1-1', 'x2'].sort())
     expect(await deleteBoard(dana, { boardId: board.id })).toEqual({ ok: true })
   })
 })
@@ -561,7 +575,8 @@ describe('deleting a board with many carousels', () => {
       `INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ${ids.map((id) => `('${id}', '${board.id}', 'b1', 'u1', 'generating')`).join(', ')}`,
     )
     expect(await deleteBoard(dana, { boardId: board.id })).toEqual({ ok: true })
-    expect(terminated).toHaveLength(121)
+    // The first carousel's turn, and 121 drafts.
+    expect(terminated).toHaveLength(122)
     expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 0 }])
   })
 })

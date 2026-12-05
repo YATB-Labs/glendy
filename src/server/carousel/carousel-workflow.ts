@@ -1,45 +1,61 @@
-// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"). It first has the board's source
-// processed (PostWorkflow downloads, transcribes and draws the storyboard, once for every board) and waits for that,
-// then checks the source is a video (docs/design/carousel-boards.md, "Sources"). Glendy writes the draft as a tool loop,
-// one model turn per step, so a crash or a retry resumes at the turn it was on. The conversation rows are the loop's
+// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"). A turn starts it once the board's
+// sources are processed (./turn-workflow.ts), and its end ends the turn. Glendy writes the draft as a tool loop, one
+// model turn per step, so a crash or a retry resumes at the turn it was on. The turn's chat messages are the loop's
 // only memory: each step reads them, rebuilds the draft from the tool calls they answered, asks the model once, runs
 // its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
 // a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
-import { postProgress, processPost } from '#/server/posts/process'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { db } from '#/server/db/client'
+import { and, eq } from 'drizzle-orm'
+import { carousel, glendyTurn } from '#/server/db/schema'
 import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
 import { draftInput, styleReferences } from './analysis'
 import { screenshotPages } from './browser'
-import { carouselForRun, failCarousel, patchProgress, saveProgress, writeDraft, type CarouselParams } from './carousels'
+import { attemptRunning, carouselForRun, failCarousel, patchProgress, saveProgress, writeDraft, type CarouselParams } from './carousels'
 import {
-  appendDraftMessage,
-  conversationMessages,
-  draftConversationId,
+  appendTurnMessage,
+  forModel,
+  nextSeq,
   note,
-  setLiveReply,
-  startDraftConversation,
+  setTurnLive,
   toolCalls,
+  turnMessages,
   type LiveReply,
   type StoredImage,
   type StoredMessage,
   type StoredModelMessage,
-} from './conversations'
+} from './chat'
 import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
 import { draftRenderUrl } from './render'
+import { endDraftTurn } from './turns'
 
 type Run = { boardId: string; brandId: string; sourceId: string; assetId: string; sourceKey: string; durationMs: number; fps: number | null }
-type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect }
+type Turn = { run: Run; carouselId: string; attempt: number; turnId: string; aspect: Aspect }
 
-const POLL_INTERVAL = '10 seconds'
-/** Long enough for a 30-minute video's 30 transcription chunks and 113 storyboard sheets. */
-const POLLS = 360
+/** Matches while this draft attempt runs for its turn, and nothing once either is stale, finished or cancelled. */
+const draftRunning = ({ carouselId, attempt, turnId }: Pick<Turn, 'carouselId' | 'attempt' | 'turnId'>) =>
+  db
+    .select({ id: carousel.id })
+    .from(carousel)
+    .innerJoin(glendyTurn, eq(glendyTurn.carouselId, carousel.id))
+    .where(and(attemptRunning(carouselId, attempt), eq(glendyTurn.id, turnId), eq(glendyTurn.status, 'running')))
+
+/** This draft attempt's writes to its turn's chat: each one lands only while the attempt still runs for its turn. */
+function chatOf(t: Pick<Turn, 'run' | 'carouselId' | 'attempt' | 'turnId'>) {
+  return {
+    /** The turn's messages the model reads, from the creator's message on. */
+    history: async () => forModel(await turnMessages(t.turnId)),
+    append: (message: StoredMessage) => appendTurnMessage({ boardId: t.run.boardId, turnId: t.turnId }, draftRunning(t), message),
+    live: (live: LiveReply | null) => setTurnLive(t.turnId, draftRunning(t), live),
+  }
+}
 
 /** A moment of the video, kept inside it and snapped to the start of a frame. */
 const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
@@ -67,9 +83,10 @@ const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEnt
  * from the conversation, and appends their results. Safe to rerun: the answer is reused, and the calls work the
  * same against the same draft. `done` when the loop should stop.
  */
-async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number): Promise<{ done: boolean }> {
-  let history: StoredMessage[] = await conversationMessages(draftConversationId(carouselId))
-  // A stale attempt never started its conversation over.
+async function takeTurn({ run, carouselId, attempt, turnId, aspect }: Turn, turn: number): Promise<{ done: boolean }> {
+  const chat = chatOf({ run, carouselId, attempt, turnId })
+  let history: StoredMessage[] = await chat.history()
+  // A turn whose creator's message is gone has nothing to answer.
   if (history.length === 0) return { done: true }
   let answer = history.at(-1)
   // The slides the progress shows Glendy writing in this answer, until each one's write replaces it.
@@ -78,18 +95,19 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   const shows = (what: string) => (error: unknown) => console.error(`Draft ${what} save failed`, { carouselId, error: String(error) })
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
-    const seq = history.length
+    // The turn is the board chat's only writer while it runs, so the next seq stays free until its answer is saved.
+    const seq = await nextSeq(run.boardId)
     const [, shown, input] = await Promise.all([
-      setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
+      chat.live({ seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
       images(trimHistory(history)),
       draftInput(run.assetId, run.durationMs),
     ])
     const context = contextParts(input, aspect)
     const watch = watchAnswer(seq, aspect, {
-      live: (live) => setLiveReply(carouselId, attempt, live).catch(shows('live reply')),
+      live: (live) => chat.live(live).catch(shows('live reply')),
       building: (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')),
     })
-    const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), watch.onChunk).finally(watch.done)
+    const reply = await askDraftModel(draftRequest(turnId, context, history, (key) => shown.get(key)), watch.onChunk).finally(watch.done)
     building = watch.building
     console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
@@ -97,10 +115,10 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
     if (reply.finishReason === 'length') {
       await patchProgress(carouselId, attempt, { building: [] })
       const cut = note('Your answer was cut off at the length limit, so none of it was kept. Write it again with less markup.')
-      return { done: !(await appendDraftMessage(carouselId, attempt, { seq: history.length, role: 'user', content: [cut] })) }
+      return { done: !(await chat.append({ seq, role: 'user', content: [cut] })) }
     }
-    answer = { seq: history.length, role: 'assistant', content: reply.messages }
-    if (!(await appendDraftMessage(carouselId, attempt, answer))) return { done: true }
+    answer = { seq, role: 'assistant', content: reply.messages }
+    if (!(await chat.append(answer))) return { done: true }
   }
 
   const calls = toolCalls(answer)
@@ -122,7 +140,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   const live: LiveReply = { seq: answer.seq, thinking: false, parts: [], status: {} }
   const mark = (id: string, status: LiveReply['status'][string]) => {
     live.status[id] = status
-    return setLiveReply(carouselId, attempt, live).catch(shows('live reply'))
+    return chat.live(live).catch(shows('live reply'))
   }
   let done = false
   for (const call of calls) {
@@ -202,62 +220,57 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   await patchProgress(carouselId, attempt, { building: [] })
   const left = MAX_TURNS - turn
   const wrapUp = !done && left <= WRAP_UP_TURNS ? [note(`${left} turns left. Finish the slides you have and call finish.`)] : []
-  const appended = await appendDraftMessage(carouselId, attempt, { seq: answer.seq + 1, role: 'user', content: [...results, ...wrapUp] })
+  const appended = await chat.append({ seq: answer.seq + 1, role: 'user', content: [...results, ...wrapUp] })
   return { done: done || !appended }
 }
 
-/** Saves what the conversation built as the draft. False, and the carousel failed, when it built no slide. */
-async function saveDraft({ run, carouselId, attempt, aspect }: Turn) {
-  await setLiveReply(carouselId, attempt, null)
-  const history = await conversationMessages(draftConversationId(carouselId))
-  const { state } = replay(history, aspect, run.durationMs)
+/** Ends this draft attempt as failed, and the turn it runs for with it, in one batch. */
+async function endFailed(t: Pick<Turn, 'carouselId' | 'attempt' | 'turnId'>, errorCode: CarouselError, errorDetail: string | null) {
+  await db.batch([failCarousel(t.carouselId, t.attempt, errorCode, errorDetail), endDraftTurn(t.turnId, t.carouselId, t.attempt, { errorCode, errorDetail })])
+}
+
+/** Saves what the turn's messages built as the draft, and ends the turn. False, and both failed, when it built no slide. */
+async function saveDraft(t: Turn) {
+  const chat = chatOf(t)
+  await chat.live(null)
+  const { state } = replay(await chat.history(), t.aspect, t.run.durationMs)
   const slides = state.slides.filter((s): s is Slide => s !== null)
   if (slides.length === 0) {
-    await failCarousel(carouselId, attempt, 'script_failed', 'Glendy wrote no slides')
+    await endFailed(t, 'script_failed', 'Glendy wrote no slides')
     return false
   }
-  await writeDraft(carouselId, attempt, { doc: { v: 1, title: state.plan?.title || 'Carousel', aspect, slides }, model: DRAFT_MODEL })
+  // The turn ends done in the batch that saves the draft.
+  await writeDraft(t.carouselId, t.attempt, { doc: { v: 1, title: state.plan?.title || 'Carousel', aspect: t.aspect, slides }, model: DRAFT_MODEL }, [
+    endDraftTurn(t.turnId, t.carouselId, t.attempt, null),
+  ])
   return true
 }
 
 export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
   async run(event: WorkflowEvent<CarouselParams>, step: WorkflowStep) {
-    const { carouselId, attempt, aspect = '4:5' } = event.payload
+    const { carouselId, attempt, turnId } = event.payload
     // What a step that ran out of retries means.
     const stage: { error: CarouselError } = { error: 'unknown' }
     const fail = async (errorCode: CarouselError, errorDetail: string | null) => {
-      await step.do('finished', async () => {
-        await setLiveReply(carouselId, attempt, null)
-        await failCarousel(carouselId, attempt, errorCode, errorDetail)
+      await step.do('finished', RETRY, async () => {
+        await setTurnLive(turnId, draftRunning({ carouselId, attempt, turnId }), null)
+        await endFailed({ carouselId, attempt, turnId }, errorCode, errorDetail)
       })
       return { status: 'failed', errorCode }
     }
     try {
       const loaded = await step.do('load', RETRY, () => carouselForRun(carouselId, attempt))
       if (!loaded) return { status: 'skipped' }
-      const { postId } = loaded
-      if (!postId) return fail('unknown', 'the board has no source')
-
-      // The source's prep: processing it starts once whichever board asks first, so another board's wait joins it.
-      await step.do('process', RETRY, () => processPost(postId))
-      let post = await step.do('post:0', () => postProgress(postId))
-      for (let n = 1; n <= POLLS && post && post.status !== 'ready' && post.status !== 'failed'; n++) {
-        await step.sleep(`post:${n}:wait`, POLL_INTERVAL)
-        post = await step.do(`post:${n}`, () => postProgress(postId))
-      }
-      if (post?.status === 'failed') return fail(post.errorCode ?? 'unknown', post.errorDetail)
-      if (post?.status !== 'ready') return fail('unknown', `post still ${post?.status ?? 'missing'}`)
+      // The turn had the source processed and checked it is a video.
       const video = await step.do('find-video', RETRY, () => sourceVideo(loaded.boardId).then((v) => v ?? null))
-      if (post.mediaType !== 'video' || !video) return fail('not_a_video', `the post is a ${post.mediaType}`)
+      if (!video) return fail('not_a_video', 'the board has no source video')
       if (!video.durationMs) return fail('unknown', 'the video has no probed length')
       const run: Run = { boardId: loaded.boardId, brandId: loaded.brandId, sourceId: video.sourceId, assetId: video.assetId, sourceKey: video.key, durationMs: video.durationMs, fps: video.fps }
+      const aspect = loaded.aspect
 
-      await step.do('reading', RETRY, async () => {
-        await startDraftConversation(carouselId, attempt)
-        await saveProgress(carouselId, attempt, { aspect, plan: null, slides: [], slideStatus: [] })
-      })
+      await step.do('reading', RETRY, () => saveProgress(carouselId, attempt, { aspect, plan: null, slides: [], slideStatus: [] }))
 
-      const turn: Turn = { run, carouselId, attempt, aspect }
+      const turn: Turn = { run, carouselId, attempt, turnId, aspect }
       stage.error = 'script_failed'
       for (let n = 1; n <= MAX_TURNS; n++) {
         const taken = await step.do(`turn-${n}`, RETRY, () => outcome(() => takeTurn(turn, n), AiFailure))

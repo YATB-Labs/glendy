@@ -1,6 +1,6 @@
 // Shared pieces of the video-to-carousel pages: the copy for every status, block reason and error code, and the
 // cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
@@ -8,7 +8,7 @@ import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/boards'
-import { startCarousel } from '#/server/carousel/functions'
+import { retryBoardTurn, sendBoardMessage } from '#/server/carousel/functions'
 import { clock } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
@@ -130,33 +130,35 @@ export function useRefreshWhile(active: boolean, ms: number) {
   }, [active, ms, router])
 }
 
+/** What a client says when Glendy is already answering another message on the board. */
+export const BUSY_COPY = `${siteConfig.name} is still on your last message. Try again once it's done.`
+
+/** Where Glendy starts: a new message on a board, or a failed turn run again. */
+export type StartTarget = { boardId: string; turnId?: string }
+
 /**
- * Starts a carousel draft: a new one on a board, which then opens in the editor, or a retry of a failed one,
- * which reloads the page it was asked from. `saved` waits for the editor's queued edits, so leaving loses none.
+ * Starts Glendy on a board: a new message, whose turn drafts a new carousel, or a retry of a failed turn. Either
+ * reloads the page it was asked from, which then follows the turn.
  */
 export function useStartCarousel() {
-  const navigate = useNavigate()
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function start(input: { boardId: string } | { carouselId: string }, saved?: () => Promise<void>) {
+  async function start({ boardId, turnId }: StartTarget) {
     setPending(true)
     setError(null)
-    await saved?.()
-    // One id per click, so a submit the network repeats writes one carousel.
-    const data = 'boardId' in input ? { ...input, requestId: crypto.randomUUID() } : input
-    const result = await startCarousel({ data }).catch(() => null)
-    if (!result?.ok) setError(CAROUSEL_ERROR_COPY.unknown)
-    else if ('carouselId' in input) await router.invalidate()
-    else await navigate({ to: '/carousels/$boardId/$carouselId', params: { boardId: result.carousel.boardId, carouselId: result.carousel.id } })
+    // One id per click, so a submit the network repeats sends one message.
+    const result = await (turnId ? retryBoardTurn({ data: { boardId, turnId } }) : sendBoardMessage({ data: { boardId, messageId: crypto.randomUUID() } })).catch(() => null)
+    if (!result?.ok) setError(result?.error === 'busy' ? BUSY_COPY : CAROUSEL_ERROR_COPY.unknown)
+    else await router.invalidate()
     setPending(false)
   }
   return { start, pending, error }
 }
 
-/** A first draft {siteConfig.name} couldn't write, with Try again. */
-export function CarouselFailedCard({ carousel, className = '' }: { carousel: CarouselView; className?: string }) {
+/** A first draft {siteConfig.name} couldn't write, with Try again, which runs its turn again. */
+export function CarouselFailedCard({ carousel, turnId, className = '' }: { carousel: CarouselView; turnId: string | undefined; className?: string }) {
   const { start, pending, error } = useStartCarousel()
   return (
     <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
@@ -166,7 +168,7 @@ export function CarouselFailedCard({ carousel, className = '' }: { carousel: Car
           {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Button type="button" onClick={() => void start({ carouselId: carousel.id })} disabled={pending} className="w-auto!">
+          <Button type="button" onClick={() => void start({ boardId: carousel.boardId, turnId })} disabled={pending} className="w-auto!">
             {pending ? 'Starting…' : 'Try again'}
           </Button>
         </div>
@@ -178,8 +180,8 @@ export function CarouselFailedCard({ carousel, className = '' }: { carousel: Car
 }
 
 /**
- * A source video that failed to prep, with Try again: in the editor it retries the draft, whose run preps the video
- * again first; on a board with no carousel it starts a new draft the same way.
+ * A source video that failed to prep, with Try again: in the editor it runs the failed turn again, which preps the
+ * video again first; on a board with no carousel it sends a new message, whose turn does the same.
  */
 export function SourceFailedCard({
   retry,
@@ -187,7 +189,7 @@ export function SourceFailedCard({
   errorCode,
   className = '',
 }: {
-  retry: { carouselId: string } | { boardId: string }
+  retry: StartTarget
   post: PostSummary
   errorCode: SourceError | null
   className?: string

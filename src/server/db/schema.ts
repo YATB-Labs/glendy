@@ -1,10 +1,10 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CarouselError, CarouselProgress, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
+import type { CarouselError, CarouselProgress, ExportError, PhotoEditError, PostError, TurnError } from '#/lib/carousel'
 import { ASPECTS, type Op, type Slide } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
-import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
+import type { ChatRefs, LiveReply, StoredModelMessage } from '#/server/carousel/chat'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -166,9 +166,15 @@ export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 export const PHOTO_ORIGINS = ['frame', 'edit'] as const
 export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
 
-// Who said a carousel conversation message: the creator, or Glendy (with its tool calls).
+// Who said a board chat message: the creator, or Glendy (with its tool calls).
 export const MESSAGE_ROLES = ['user', 'assistant'] as const
 export const messageRole = lookupTable('message_role', MESSAGE_ROLES)
+
+// Glendy's answer to one message (docs/design/carousel-boards.md, "glendy_turn"): queued, then it waits for the board's
+// sources to be processed, then it runs, and ends done or failed. A failed turn can run again under a new attempt.
+export const TURN_STATUSES = ['queued', 'waiting_for_sources', 'running', 'done', 'failed'] as const
+export const ACTIVE_TURN_STATUSES = ['queued', 'waiting_for_sources', 'running'] as const satisfies readonly (typeof TURN_STATUSES)[number][]
+export const turnStatus = lookupTable('glendy_turn_status', TURN_STATUSES)
 
 export const PHOTO_EDIT_STATUSES = ['working', 'ready', 'failed', 'cancelled'] as const
 export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATUSES)
@@ -199,6 +205,7 @@ export const LOOKUP_TABLES = [
   [photoEditStatus, PHOTO_EDIT_STATUSES],
   [carouselExportStatus, CAROUSEL_EXPORT_STATUSES],
   [messageRole, MESSAGE_ROLES],
+  [turnStatus, TURN_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -736,42 +743,63 @@ export const carouselRevision = sqliteTable(
   (t) => [primaryKey({ columns: [t.carouselId, t.revision] }), unique('carousel_revision_batch_unique').on(t.carouselId, t.batchId)],
 )
 
-// A conversation with Glendy about one carousel. The draft's run is the first, "Convert to carousel"; later ones start
-// fresh, with none of the earlier messages in their context.
-export const carouselConversation = sqliteTable(
-  'carousel_conversation',
+// A board's one chat with Glendy (docs/design/carousel-boards.md, "chat_message"), in order by seq: the model's
+// message shape, with images kept in R2 and named by key. A creator's message has the client's id, so a double send
+// inserts once, and starts a turn; Glendy's messages carry the turn that wrote them.
+export const chatMessage = sqliteTable(
+  'chat_message',
   {
     id: text('id').primaryKey(),
-    carouselId: text('carousel_id')
+    boardId: text('board_id')
       .notNull()
-      .references(() => carousel.id, { onDelete: 'cascade' }),
-    title: text('title').notNull(),
-    createdByUserId: text('created_by_user_id')
-      .notNull()
-      .references(() => user.id),
-    // The reply Glendy is writing or running, until its results are saved; null between replies.
-    live: text('live', { mode: 'json' }).$type<LiveReply>(),
-    ...timestamps,
-  },
-  (t) => [index('carousel_conversation_carousel_idx').on(t.carouselId, t.createdAt)],
-)
-
-// One message of a conversation, in order by seq: the model's message shape, with images kept in R2 and named by key.
-export const carouselMessage = sqliteTable(
-  'carousel_message',
-  {
-    id: text('id').primaryKey(),
-    conversationId: text('conversation_id')
-      .notNull()
-      .references(() => carouselConversation.id, { onDelete: 'cascade' }),
+      .references(() => board.id, { onDelete: 'cascade' }),
     seq: integer('seq').notNull(),
     role: text('role', { enum: MESSAGE_ROLES })
       .notNull()
       .references(() => messageRole.code),
     content: text('content', { mode: 'json' }).$type<StoredModelMessage[]>().notNull(),
+    // What the creator tagged in the message. Null for now: tags come with editing many carousels.
+    refs: text('refs', { mode: 'json' }).$type<ChatRefs>(),
+    // The turn the message started or belongs to. Not a foreign key: a turn names the message that started it.
+    turnId: text('turn_id'),
     createdAt: timestamps.createdAt,
   },
-  (t) => [unique('carousel_message_seq_unique').on(t.conversationId, t.seq)],
+  (t) => [unique('chat_message_seq_unique').on(t.boardId, t.seq), index('chat_message_turn_idx').on(t.turnId, t.seq)],
+)
+
+// Glendy's answer to one creator message, run by the TURN Workflow, instance `${id}-${attempt}`. It has the board's
+// sources processed, then drafts its carousel. One turn at a time per board.
+export const glendyTurn = sqliteTable(
+  'glendy_turn',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => board.id, { onDelete: 'cascade' }),
+    triggerMessageId: text('trigger_message_id')
+      .notNull()
+      .unique()
+      .references(() => chatMessage.id, { onDelete: 'cascade' }),
+    // The carousel this turn drafts, made with the turn. Glendy's tasks take this over once a turn can make several.
+    carouselId: text('carousel_id').references(() => carousel.id, { onDelete: 'set null' }),
+    status: text('status', { enum: TURN_STATUSES })
+      .notNull()
+      .references(() => turnStatus.code),
+    attempt: integer('attempt').notNull().default(1),
+    // The reply Glendy is writing or running, until its results are saved; null between replies.
+    live: text('live', { mode: 'json' }).$type<LiveReply>(),
+    errorCode: text('error_code').$type<TurnError>(),
+    errorDetail: text('error_detail'),
+    createdAt: timestamps.createdAt,
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    uniqueIndex('glendy_turn_active_unique')
+      .on(t.boardId)
+      .where(sql`${t.status} IN ('queued', 'waiting_for_sources', 'running')`),
+    index('glendy_turn_board_idx').on(t.boardId, t.createdAt),
+    index('glendy_turn_carousel_idx').on(t.carouselId),
+  ],
 )
 
 // A photo on a board: a frame cut from a source video, or an edit of a photo (docs/design/carousel-boards.md). Boards

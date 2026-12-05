@@ -14,6 +14,9 @@ const transcript = async (panel: Locator) =>
     els.map((el) => `${el.getAttribute('data-step') ?? 'text'} ${(el as HTMLElement).innerText.replace(/\n/g, ': ')}`),
   ))
 
+/** The lines of the board's newest turn, from its processing step on. */
+const lastTurn = (lines: string[]) => lines.slice(lines.map((l) => l.startsWith('done Processed')).lastIndexOf(true))
+
 export async function verifyEditor({ page, base, boardId }: { page: Page; base: string; boardId: string }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
   const row = () => d1Rows(`select revision, ${CAROUSEL_DOC} as doc from carousel where id = '${carouselId}'`)[0]
@@ -44,13 +47,16 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     'Background+Headline+Person(person) | Background+Headline+Badge | Background+Headline+Person(person)',
   )
   const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
-  const messages = d1Rows(
-    `select m.seq, m.role, m.content, c.title from carousel_message m join carousel_conversation c on c.id = m.conversation_id where c.carousel_id = '${carouselId}' order by m.seq`,
+  // The messages of the turn that drafted the carousel, in the board's chat; the server's processing step apart.
+  const turnRows = d1Rows(
+    `select m.seq, m.role, m.content from chat_message m join glendy_turn t on t.id = m.turn_id where t.carousel_id = '${carouselId}' order by m.seq`,
   )
+  const isServer = (m: Record<string, unknown>) => String(m.content).includes('"server":true')
+  const messages = turnRows.filter((m) => !isServer(m))
   expectEqual(
-    'the run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then nine turns of answers and tool results',
-    `${messages[0]?.title} ${messages.map((m) => `${m.seq}${String(m.role)[0]}`).join(' ')}`,
-    `Convert to carousel ${Array.from({ length: 19 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
+    "the run is saved as its turn's messages in the board's chat: the request, the processing step the server wrote, then nine turns of answers and tool results",
+    `${turnRows.filter(isServer).map((m) => String(m.role)[0]).join('')} ${messages.map((m) => String(m.role)[0]).join('')}`,
+    `au ${Array.from({ length: 19 }, (_, i) => (i % 2 ? 'a' : 'u')).join('')}`,
   )
   expectEqual(
     'Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key',
@@ -66,7 +72,7 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   const render = renders.find((r) => r.size === '1080x1350')
   const sheet = renders.find((r) => r.size !== '1080x1350')
   expectEqual(
-    'render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation',
+    'render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the turn\'s messages',
     `${renders.length} ${render?.size} ${sheet?.size} ${String(messages[10]?.content).includes(String(render?.key))} ${String(messages[16]?.content).includes(String(sheet?.key))}`,
     '2 1080x1350 996x459 true true',
   )
@@ -95,9 +101,10 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     '1 1 1 false',
   )
   expectEqual(
-    "and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary",
-    (await transcript(glendy)).join(' | '),
+    "and the board's chat, in order: the video processed, then Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary",
+    (await transcript(glendy)).join(' | ').replace(/^done Processed @[\w.]+'s video \| /, 'done Processed the video | '),
     [
+      'done Processed the video',
       'text Looking for your style, Verify voice.',
       'done Looked at your styles',
       'done Read your style: Verify voice',
@@ -259,11 +266,18 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     'Rewritten in the panel 1',
   )
 
-  // A second carousel whose draft failed: the state a CAROUSEL run leaves when the model call fails. The UI has no way to
-  // start a second carousel, so it goes straight into D1, newer than the first.
+  // A second carousel whose draft failed, and the board's turn that drafted it: the state a CAROUSEL run leaves when the
+  // model call fails. The UI has no way to send a second message yet, so it goes straight into D1, newer than the first.
   const versionId = crypto.randomUUID()
+  const versionTurn = crypto.randomUUID()
   d1Rows(
     `insert into carousel (id, board_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, created_at, updated_at) select '${versionId}', board_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
+  )
+  d1Rows(
+    `insert into chat_message (id, board_id, seq, role, content, turn_id) select '${versionTurn}-ask', '${boardId}', max(seq) + 1, 'user', '[{"role":"user","content":[{"type":"text","content":"Turn this video into an Instagram carousel."}]}]', '${versionTurn}' from chat_message where board_id = '${boardId}'`,
+  )
+  d1Rows(
+    `insert into glendy_turn (id, board_id, trigger_message_id, carousel_id, status, error_code) values ('${versionTurn}', '${boardId}', '${versionTurn}-ask', '${versionId}', 'failed', 'script_failed')`,
   )
   await page.goto(`${base}/carousels/${boardId}/${versionId}`)
   await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
@@ -309,14 +323,15 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     "Glendy's newest step to be slide 2, under way",
     async () => {
       const lines = await transcript(panel)
-      return lines.at(-1) === 'active Writing slide 2…' ? lines : null
+      return lines.at(-1) === 'active Writing slide 2…' ? lastTurn(lines) : null
     },
     5_000,
   )
   expectEqual(
-    "and Glendy's panel is a live chat of that work: its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way",
-    midBuild.join(' | '),
+    "and Glendy's panel is a live chat of that work, after the board's first turn: the video processed again, its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way",
+    midBuild.join(' | ').replace(/^done Processed @[\w.]+'s video/, 'done Processed the video'),
     [
+      'done Processed the video',
       'text Big Anton type on dark slides, one idea per slide.',
       'done Wrote the outline: 3 slides',
       'done Wrote slide 1',
@@ -339,9 +354,9 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   await shot(page, 'editor-thinking')
   await chip.filter({ hasText: 'Designing slide 3' }).waitFor({ timeout: 30_000 })
   expectEqual(
-    "once that turn is saved, Glendy's panel shows slide 1's fix done, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits",
+    "once that turn is saved, Glendy's panel shows slide 1's fix done in this turn, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits",
     [
-      await panel.locator('[data-step=done]', { hasText: 'Fixed slide 1' }).count(),
+      lastTurn(await transcript(panel)).filter((l) => l.startsWith('done Fixed slide 1')).length,
       await slot(1).locator('[data-layer-box]').count(),
       await slot(1).locator('[data-old-version]').count(),
       await slot(2).locator('[data-layer-box]').count(),

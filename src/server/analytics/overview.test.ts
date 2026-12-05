@@ -19,7 +19,7 @@ const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const started: string[] = []
 Object.assign(env, {
-  CAROUSEL: {
+  TURN: {
     create: async ({ id }: { id: string }) => {
       if (started.includes(id)) throw new Error('instance.already_exists')
       started.push(id)
@@ -72,6 +72,6 @@ describe('brandOverview convert state', () => {
     const second = await createBoard(dana, { postId: 'p1' })
     if (!second.ok) throw new Error(second.error)
     expect(await posts(dana)).toContainEqual({ id: 'p1', blocked: null, boardId: second.board.id })
-    expect(started).toEqual([`${first.carouselId}-1`, `${second.carouselId}-1`])
+    expect(started).toEqual([`${first.turnId}-1`, `${second.turnId}-1`])
   })
 })

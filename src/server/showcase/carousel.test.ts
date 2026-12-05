@@ -43,10 +43,11 @@ beforeEach(() => {
     ${docRowsSql('k1', { ...DEMO_CAROUSEL, title: '3 AI agents I use' })}
     ${docRowsSql('k3', photo)}
     ${docRowsSql('kx', { ...DEMO_CAROUSEL, title: 'Not ours', slides: [{ id: 'sl_notours01', layers: [] }] })}
-    INSERT INTO carousel_conversation (id, carousel_id, title, created_by_user_id) VALUES ('draft-k1', 'k1', 'Convert to carousel', 'u1');
   `)
-  const insert = harness.current.sqlite.prepare('INSERT INTO carousel_message (id, conversation_id, seq, role, content) VALUES (?, ?, ?, ?, ?)')
-  for (const [seq, role, content] of MESSAGES) insert.run(`m${seq}`, 'draft-k1', seq, role, JSON.stringify(content))
+  // The turn that drafted k1, with its messages in the board's chat.
+  const insert = harness.current.sqlite.prepare(`INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES (?, 'bd1', ?, ?, ?, 't1')`)
+  for (const [seq, role, content] of MESSAGES) insert.run(`m${seq}`, seq, role, JSON.stringify(content))
+  harness.current.sqlite.exec(`INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'k1', 'done')`)
 })
 
 it('returns the showcase draft with its conversation done and under way, part for part', async () => {

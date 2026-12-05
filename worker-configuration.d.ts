@@ -39,6 +39,7 @@ interface __BaseEnv_Env {
 	ACCOUNT_SYNC: Workflow<Parameters<import("./src/server").AccountSyncWorkflow['run']>[0]['payload']>;
 	PUBLISH: Workflow<Parameters<import("./src/server").PublishWorkflow['run']>[0]['payload']>;
 	PROCESS: Workflow<Parameters<import("./src/server").PostWorkflow['run']>[0]['payload']>;
+	TURN: Workflow<Parameters<import("./src/server").TurnWorkflow['run']>[0]['payload']>;
 	CAROUSEL: Workflow<Parameters<import("./src/server").CarouselWorkflow['run']>[0]['payload']>;
 	PHOTO_EDIT: Workflow<Parameters<import("./src/server").PhotoEditWorkflow['run']>[0]['payload']>;
 	EXPORT: Workflow<Parameters<import("./src/server").ExportWorkflow['run']>[0]['payload']>;

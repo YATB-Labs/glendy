@@ -10,7 +10,7 @@ import { CarouselDoc, EXPORT_SIZE, layerPhotos, type Aspect, type Slide } from '
 import { db } from '#/server/db/client'
 import { carousel, photo } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
-import { attemptRunning } from './conversations'
+import { attemptRunning } from './carousels'
 import { exportAt } from './exports'
 import { exportDocKey } from './keys'
 

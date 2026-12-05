@@ -1,7 +1,7 @@
 import { parsePartialJSON } from '@tanstack/ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { carouselRequest, type BuildingSlide } from '#/lib/carousel'
-import type { StoredMessage, StoredModelMessage, ToolCall } from './conversations'
+import type { StoredMessage, StoredModelMessage, ToolCall } from './chat'
 import {
   checkCall,
   contextParts,
