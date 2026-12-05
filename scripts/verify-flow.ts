@@ -1193,6 +1193,55 @@ async function main() {
       JSON.stringify(three.map((style) => ({ style, status: 'done', carousel: 'draft' }))),
     )
     await shots(page, 'board-three-drafted')
+    // The composer: the creator's own words on the board. Each message is a turn, and Glendy reads the board's chat and
+    // carousels with it. Glendy thinks for a few seconds here, so the box shows its busy state.
+    const composer = glendyPanel.getByRole('textbox', { name: 'Message Glendy' })
+    const send = glendyPanel.getByRole('button', { name: 'Send' })
+    const tasksOnBoard = () => d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}'`)[0].n
+    await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=6000`, { method: 'POST' })
+    await composer.fill('Thanks, these look great!')
+    await composer.press('Enter')
+    await glendyPanel.getByText("Glendy is on your last message. Send once it's done.").waitFor()
+    await composer.fill('One more?')
+    expectEqual(
+      "while Glendy answers, the creator can type in the box but not send, the box says why, and the board keeps its carousels with no prep card",
+      `${await composer.inputValue()} | ${await send.isDisabled()} | ${await cards.count()} | ${await carouselsArea.getByRole('status').count()}`,
+      'One more? | true | 3 | 0',
+    )
+    await shots(page, 'composer-busy')
+    await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })
+    const thanks = 'text Happy to help! Ask me for a carousel and I will start one on the board.'
+    await until('Send enabled again', async () => ((await chatLines(glendyPanel)).at(-1) === thanks && (await send.isEnabled()) ? true : null), 30_000)
+    expectEqual(
+      "Enter sends the creator's message, which shows in the chat, and Glendy answers a message that asks for no carousel with a line",
+      `${await glendyPanel.getByRole('listitem').filter({ hasText: /^Thanks, these look great!$/ }).count()} | ${(await chatLines(glendyPanel)).at(-1)} | ${tasksOnBoard()}`,
+      `1 | ${thanks} | 3`,
+    )
+    await composer.fill('One more carousel in "Verify bold", please.')
+    await send.click()
+    await until('a fourth card on the board', async () => ((await cards.count()) === 4 ? true : null), 60_000)
+    await until('the fourth draft', () => (d1Rows(`select count(*) as n from carousel where board_id = '${secondBoard}' and status = 'draft'`)[0].n === 4 ? true : null), 120_000)
+    expectEqual(
+      "Send starts Glendy on the creator's words: it drafts one more carousel in the style named, which shows on the board, and empties the box",
+      await until(
+        'the new step done',
+        async () => {
+          const lines = (await chatLines(glendyPanel)).slice(-2)
+          return lines[0]?.startsWith('done') ? `${lines.join(' | ')} | ${JSON.stringify(d1Rows(`select json_extract(input, '$.style') as style from glendy_task where board_id = '${secondBoard}' order by rowid desc limit 1`)[0].style)} | ${await composer.inputValue()}` : null
+        },
+        15_000,
+      ),
+      'done Drafted a carousel in Verify bold | text On it. Each carousel shows on the board as it starts. | "Verify bold" | ',
+    )
+    const asked = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[])
+      .flatMap((r) => (r.provider === 'anthropic' && r.agent === 'board' && r.turn === 1 ? [r] : []))
+      .at(-1)
+    expectEqual(
+      "Glendy reads the board's chat so far, the three messages, with the board's carousels as they are",
+      `${asked?.asks} | ${asked?.carousels?.match(/"state":"drafted"/g)?.length}`,
+      '3 | 3',
+    )
+    await shots(page, 'board-composer')
     await cards.first().click()
     await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
     expectEqual(
@@ -1213,8 +1262,8 @@ async function main() {
     )
     await shots(page, 'second-board')
     // Deleting its carousels leaves the empty board, with Make slides and Delete; Delete removes the board.
-    for (let left = 3; left > 0; left--) {
-      if (left < 3) {
+    for (let left = 4; left > 0; left--) {
+      if (left < 4) {
         await until(`${left} cards on the board`, async () => ((await cards.count()) === left ? true : null), 10_000)
         await cards.first().click()
         await page.locator('[data-canvas]').waitFor()
