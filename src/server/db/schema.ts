@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
 import type { CarouselError, CarouselProgress, CreateTaskInput, ExportError, PhotoEditError, PostError, TurnError } from '#/lib/carousel'
@@ -170,8 +170,9 @@ export const sourceKind = lookupTable('source_kind', SOURCE_KINDS)
 export const CAROUSEL_STATUSES = ['generating', 'draft', 'failed'] as const
 export const carouselStatus = lookupTable('carousel_status', CAROUSEL_STATUSES)
 
-// Who wrote a carousel revision. `system` writes the generated draft; `agent` and `mcp` come later.
-export const ACTOR_VIAS = ['web', 'system'] as const
+// Who wrote a carousel revision. `system` writes the generated draft, `agent` a Glendy task's edit (in the creator's undo
+// stack); `mcp` comes later.
+export const ACTOR_VIAS = ['web', 'system', 'agent'] as const
 export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 
 // Where a slide photo came from. `upload` and `generated` come later.
@@ -800,6 +801,8 @@ export const carouselRevision = sqliteTable(
       .references(() => user.id),
     // The agent run or MCP session, later.
     runId: text('run_id'),
+    // The Glendy task that wrote it, for an \`agent\` revision.
+    taskId: text('task_id').references((): AnySQLiteColumn => glendyTask.id, { onDelete: 'set null' }),
     ops: text('ops', { mode: 'json' }).$type<Op[]>().notNull(),
     inverse: text('inverse', { mode: 'json' }).$type<Op[]>().notNull(),
     // The revision this one undoes.
