@@ -707,7 +707,8 @@ describe("Glendy's answer on a board", () => {
     fake.board = styled(['Bold'])
     expect(await runTurn(await sent(carouselRequest(['Bold'])))).toEqual({ status: 'done' })
     // A call whose result a crash kept from being saved, which the model's API would refuse, next to words that stay.
-    const unanswered = { id: 'toolu_lost', type: 'function', function: { name: 'create_carousel', arguments: '{}' } }
+    // Its id repeats the first turn's call, which was answered.
+    const unanswered = { id: 'toolu_1x0abcdef', type: 'function', function: { name: 'create_carousel', arguments: '{}' } }
     harness.current.sqlite
       .prepare(`INSERT INTO chat_message (id, board_id, seq, role, content, created_at) VALUES ('m-lost', 'bd1', 50, 'assistant', ?, 0)`)
       .run(JSON.stringify([{ role: 'assistant', content: 'One moment.', toolCalls: [unanswered] }]))

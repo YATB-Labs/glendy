@@ -93,8 +93,10 @@ export async function chatBefore(boardId: string, seq: number): Promise<StoredMe
       .where(and(eq(chatMessage.boardId, boardId), lt(chatMessage.seq, seq)))
       .orderBy(asc(chatMessage.seq)),
   )
-  const answered = new Set(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [m.toolCallId] : []))))
-  return rows.flatMap((row) => {
+  // A call's result is in the row right after its answer; call ids can repeat across turns, so look only there.
+  const resultsIn = (row: StoredMessage | undefined) => new Set(row?.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [m.toolCallId] : [])) ?? [])
+  return rows.flatMap((row, i) => {
+    const answered = resultsIn(rows[i + 1])
     const content = row.content.flatMap((m): StoredModelMessage[] => {
       if (m.role !== 'assistant' || !m.toolCalls?.some((c) => !answered.has(c.id))) return [m]
       const toolCalls = m.toolCalls.filter((c) => answered.has(c.id))

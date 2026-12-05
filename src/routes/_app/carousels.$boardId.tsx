@@ -86,7 +86,7 @@ function BoardPage() {
               <p className="text-sm text-zinc-500">Nothing said here yet.</p>
             )}
           </div>
-          <Composer boardId={board.id} busy={Boolean(active)} />
+          <Composer key={board.id} boardId={board.id} busy={Boolean(active)} />
         </aside>
         <section aria-label="Carousels" className="min-w-0">
           {failed && source ? (
@@ -137,7 +137,7 @@ function Composer({ boardId, busy }: { boardId: string; busy: boolean }) {
     if (result?.ok) {
       setText('')
       setMessageId(crypto.randomUUID())
-      await router.invalidate()
+      await router.invalidate().catch(() => {})
     } else setError(result?.error === 'busy' ? BUSY_COPY : `${siteConfig.name} didn't get that. Try sending it again.`)
     setPending(false)
   }
