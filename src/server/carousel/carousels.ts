@@ -16,7 +16,7 @@ import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
-import { coverOf, loadDoc, slideChanges, slideCountOf, slideWrites, takenSlideIds, type Stored } from './slides'
+import { addedSlideIds, assemble, coverOf, slideChanges, slideCountOf, slideRowsOf, slideWrites, takenSlideIds, type Stored } from './slides'
 
 type Actor = { userId: string }
 type ActorVia = (typeof ACTOR_VIAS)[number]
@@ -54,15 +54,19 @@ const VIEW = {
 
 /** The actor's carousel with its document, null before its draft is saved, or undefined when it is missing or someone else's. */
 export async function owned(actor: Actor, carouselId: string) {
-  const row = await db
-    .select({ ...VIEW, aspect: carousel.aspect })
-    .from(carousel)
-    .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carousel.id, carouselId), eq(brand.ownerUserId, actor.userId)))
-    .get()
+  // One batch, so the carousel row and its slides come from the same revision.
+  const [[row], slides] = await db.batch([
+    db
+      .select({ ...VIEW, aspect: carousel.aspect })
+      .from(carousel)
+      .innerJoin(brand, eq(brand.id, carousel.brandId))
+      .where(and(eq(carousel.id, carouselId), eq(brand.ownerUserId, actor.userId)))
+      .limit(1),
+    slideRowsOf(carouselId),
+  ])
   if (!row) return undefined
   const { aspect, ...view } = row
-  const stored = await loadDoc({ id: row.id, title: row.title, aspect })
+  const stored = assemble({ title: row.title, aspect }, slides)
   return { ...view, doc: stored?.doc ?? null, stored }
 }
 
@@ -155,6 +159,7 @@ type Write = { batchId: string; ops: Op[]; inverse: Op[]; undoes: number | null;
 async function commit(row: Draft, userId: string, via: ActorVia, write: Write) {
   const revision = row.revision + 1
   const { batchId, ops, inverse, undoes, doc } = write
+  const changes = slideChanges(row.stored, doc)
   try {
     await db.batch([
       // Fails on the primary key when another write took this revision, or on the batch id when this batch landed, and
@@ -164,12 +169,14 @@ async function commit(row: Draft, userId: string, via: ActorVia, write: Write) {
         .update(carousel)
         .set({ title: doc.title, aspect: doc.aspect, revision })
         .where(and(eq(carousel.id, row.id), eq(carousel.revision, row.revision))),
-      ...slideWrites(row.id, slideChanges(row.stored, doc)),
+      ...slideWrites(row.id, changes),
     ])
     return true
   } catch (error) {
     const now = await db.select({ revision: carousel.revision }).from(carousel).where(eq(carousel.id, row.id)).get()
     if (now && now.revision !== row.revision) return false
+    // Another carousel took a new slide's id after `plan` checked it. Planning again reports it.
+    if ((await takenSlideIds(changes.add.map((a) => a.slideId))).size > 0) return false
     throw error
   }
 }
@@ -248,7 +255,7 @@ export async function applyCarouselOps(
     if ('error' in applied) return { ok: false, error: 'invalid_op', index: applied.index, reason: applied.error }
     if (photo) return photo
     // Slide ids are global, so a new slide may not take another carousel's.
-    const taken = await takenSlideIds(row.id, applied.doc.slides.flatMap((s) => (row.stored.placement.has(s.id) ? [] : [s.id])))
+    const taken = await takenSlideIds(addedSlideIds(row.stored, applied.doc))
     const index = ops.findIndex((op) => op.op === 'slide.add' && taken.has(op.slide.id))
     if (index >= 0) return { ok: false, error: 'invalid_op', index, reason: 'id_taken' }
     return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
@@ -322,7 +329,10 @@ async function revert(row: Draft, target: number): Promise<Write & { conflict: b
   const applied = applyAll(row.doc, stored?.inverse ?? [])
   // The batch id makes two concurrent reverts of one revision land once.
   const batchId = `undoes-${target}`
-  if ('error' in applied) return { batchId, ops: [], inverse: [], undoes: target, doc: row.doc, conflict: true }
+  // A slide it brings back conflicts too when another carousel has since taken its id.
+  if ('error' in applied || (await takenSlideIds(addedSlideIds(row.stored, applied.doc))).size > 0) {
+    return { batchId, ops: [], inverse: [], undoes: target, doc: row.doc, conflict: true }
+  }
   return { batchId, ops: stored?.inverse ?? [], inverse: applied.inverse, undoes: target, doc: applied.doc, conflict: false }
 }
 
@@ -704,20 +714,32 @@ const withNewSlideIds = (doc: CarouselDoc, renew: (id: string) => boolean = () =
  */
 export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }) {
   const parsed = CarouselDoc.parse(draft.doc)
-  // The run names slides after its tool calls, which are only unique within it.
-  const taken = await takenSlideIds(carouselId, parsed.slides.map((s) => s.id))
-  const doc = withNewSlideIds(parsed, (id) => taken.has(id))
+  // The run names slides after its tool calls, which are only unique within it: renew a taken or repeated id.
+  const taken = await takenSlideIds(parsed.slides.map((s) => s.id))
+  const seen = new Set<string>()
+  const doc = withNewSlideIds(parsed, (id) => {
+    const repeated = seen.has(id)
+    seen.add(id)
+    return repeated || taken.has(id)
+  })
   if (docBytes(doc) > MAX_DOC_BYTES) throw new Error(`carousel ${carouselId}: the draft is ${docBytes(doc)} bytes`)
   const row = await db.select({ userId: carousel.createdByUserId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
   if (!row) return false
-  // Revision 1 fails on its primary key when the draft is already saved, and the batch with it.
-  await db.batch([
-    db.insert(carouselRevision).values({ carouselId, revision: 1, batchId: `draft-${attempt}`, actorVia: 'system', actorUserId: row.userId, ops: [], inverse: [] }),
-    db
-      .update(carousel)
-      .set({ status: 'draft', title: doc.title, aspect: doc.aspect, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
-      .where(attemptRunning(carouselId, attempt)),
-    ...slideWrites(carouselId, slideChanges(null, doc)),
-  ])
+  // Revision 1 is null, and fails the insert and the batch with it, unless this attempt is still running when the batch
+  // runs. It fails on its primary key when the draft is already saved.
+  const stillRunning = sql<number>`(${db.select({ one: sql`1` }).from(carousel).where(attemptRunning(carouselId, attempt))})`
+  try {
+    await db.batch([
+      db.insert(carouselRevision).values({ carouselId, revision: stillRunning, batchId: `draft-${attempt}`, actorVia: 'system', actorUserId: row.userId, ops: [], inverse: [] }),
+      db
+        .update(carousel)
+        .set({ status: 'draft', title: doc.title, aspect: doc.aspect, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
+        .where(attemptRunning(carouselId, attempt)),
+      ...slideWrites(carouselId, slideChanges(null, doc)),
+    ])
+  } catch (error) {
+    if (!(await db.select({ id: carousel.id }).from(carousel).where(attemptRunning(carouselId, attempt)).get())) return false
+    throw error
+  }
   return true
 }

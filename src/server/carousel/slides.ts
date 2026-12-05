@@ -24,16 +24,23 @@ export function assemble(carousel: { title: string; aspect: Aspect }, rows: read
   }
 }
 
-/** Reads a carousel's stored document. */
-export async function loadDoc(carousel: { id: string; title: string; aspect: Aspect }) {
-  const rows = await db
-    .select({ slotId: carouselSlot.id, position: carouselSlot.position, slideId: carouselSlide.id, content: carouselSlide.content })
+/**
+ * The query for a carousel's selected slides. Run it in one `db.batch` with the read of the carousel row, so the title
+ * and shape come from the same moment as the slides, then `assemble` the two. In a D1 batch, Drizzle maps each row by
+ * column name, so the two `id` columns need their own names.
+ */
+export const slideRowsOf = (carouselId: string) =>
+  db
+    .select({
+      slotId: sql<string>`${carouselSlot.id}`.as('slot_id'),
+      position: carouselSlot.position,
+      slideId: sql<string>`${carouselSlide.id}`.as('slide_id'),
+      content: carouselSlide.content,
+    })
     .from(carouselSlot)
     .innerJoin(carouselSlide, and(eq(carouselSlide.carouselId, carouselSlot.carouselId), eq(carouselSlide.slotId, carouselSlot.id), eq(carouselSlide.selected, true)))
-    .where(eq(carouselSlot.carouselId, carousel.id))
+    .where(eq(carouselSlot.carouselId, carouselId))
     .orderBy(asc(carouselSlot.position))
-  return assemble(carousel, rows)
-}
 
 /** The rows that turn the stored document into `after`. */
 export type SlideChanges = {
@@ -118,12 +125,15 @@ export function slideWrites(carouselId: string, changes: SlideChanges) {
   ]
 }
 
-/** Slide ids from `ids` that another carousel already uses: slide ids are global. */
-export async function takenSlideIds(carouselId: string, ids: readonly string[]) {
+/** Slide ids from `ids` that a slide row already uses. Slide ids are global, so a new slide may not take one. */
+export async function takenSlideIds(ids: readonly string[]) {
   if (ids.length === 0) return new Set<string>()
-  const rows = await db.select({ id: carouselSlide.id, carouselId: carouselSlide.carouselId }).from(carouselSlide).where(inArray(carouselSlide.id, [...ids]))
-  return new Set(rows.filter((r) => r.carouselId !== carouselId).map((r) => r.id))
+  const rows = await db.select({ id: carouselSlide.id }).from(carouselSlide).where(inArray(carouselSlide.id, [...ids]))
+  return new Set(rows.map((r) => r.id))
 }
+
+/** The slides `after` adds to the stored document: the ones a write would insert. */
+export const addedSlideIds = (stored: Stored | null, after: CarouselDoc) => after.slides.flatMap((s) => (stored?.placement.has(s.id) ? [] : [s.id]))
 
 const selectedSlides = (carouselId: SQLWrapper) =>
   sql`from ${carouselSlot} t join ${carouselSlide} s on s.carousel_id = t.carousel_id and s.slot_id = t.id and s.selected = 1 where t.carousel_id = ${carouselId}`

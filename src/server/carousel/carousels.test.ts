@@ -137,6 +137,34 @@ describe('writeDraft', () => {
     expect(await writeDraft('c2', 1, { doc: draft, model: 'm' })).toBe(false)
     expect(rows(`SELECT status, revision FROM carousel WHERE id = 'c2'`)).toEqual([{ status: 'generating', revision: 0 }])
   })
+
+  it('writes nothing when the attempt fails while its batch is on the way', async () => {
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    slowBatches()
+    const saving = writeDraft('c2', 1, { doc: { ...draft, slides: [{ id: 'sl_fresh001', layers: [] }] }, model: 'm' })
+    await new Promise((resolve) => setTimeout(resolve, 1))
+    harness.current.sqlite.exec(`UPDATE carousel SET status = 'failed' WHERE id = 'c2'`)
+    expect(await saving).toBe(false)
+    expect(rows(`SELECT count(*) AS n FROM carousel_revision WHERE carousel_id = 'c2'`)).toEqual([{ n: 0 }])
+    expect(rows(`SELECT count(*) AS n FROM carousel_slot WHERE carousel_id = 'c2'`)).toEqual([{ n: 0 }])
+  })
+
+  it('saves once when the same attempt writes twice at the same time', async () => {
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    slowBatches()
+    const doc = { ...draft, slides: [{ id: 'sl_fresh001', layers: [] }] }
+    expect((await Promise.all([writeDraft('c2', 1, { doc, model: 'm' }), writeDraft('c2', 1, { doc, model: 'm' })])).sort()).toEqual([false, true])
+    expect(rows(`SELECT count(*) AS n FROM carousel_slide WHERE carousel_id = 'c2'`)).toEqual([{ n: 1 }])
+  })
+
+  it('renews a slide id the run repeated', async () => {
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    const twice = { id: 'sl_twice001', layers: [] }
+    expect(await writeDraft('c2', 1, { doc: { ...draft, slides: [twice, twice] }, model: 'm' })).toBe(true)
+    const ids = rows(`SELECT id FROM carousel_slide WHERE carousel_id = 'c2'`).map((r) => r.id)
+    expect(new Set(ids).size).toBe(2)
+    expect(ids).toContain('sl_twice001')
+  })
 })
 
 const plan: DraftPlan = {
@@ -321,6 +349,25 @@ describe('applyCarouselOps', () => {
     const id = theirs && theirs.ok ? theirs.doc?.slides[0].id : undefined
     if (!id) throw new Error('no copy')
     expect(await edit(dana, { op: 'doc.setTitle', title: 'x' }, { op: 'slide.add', after: null, slide: { id, layers: [] } })).toEqual({ ok: false, error: 'invalid_op', index: 1, reason: 'id_taken' })
+  })
+
+  it('refuses one of two carousels adding the same new slide id at once', async () => {
+    const copy = await duplicateCarousel(dana, { carouselId: 'c1' })
+    if (!copy.ok) throw new Error(copy.error)
+    slowBatches()
+    const add = (carouselId: string) =>
+      applyCarouselOps(dana, { carouselId, batchId: crypto.randomUUID(), ops: [{ op: 'slide.add', after: null, slide: { id: 'sl_shared01', layers: [] } }] })
+    const results = await Promise.all([add('c1'), add(copy.carousel.id)])
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: 'invalid_op', index: 0, reason: 'id_taken' }])
+  })
+
+  it("reports a conflict when undo would bring back a slide whose id another carousel has since taken", async () => {
+    await edit(dana, { op: 'slide.remove', slideId: 'sl_slide0002' })
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    expect(await writeDraft('c2', 1, { doc: { ...draft, slides: [{ id: 'sl_slide0002', layers: [] }] }, model: 'm' })).toBe(true)
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toEqual({ ok: false, error: 'conflict' })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toEqual({ ok: false, error: 'nothing_to_undo' })
   })
 
   it('refuses to edit a carousel that is still generating', async () => {

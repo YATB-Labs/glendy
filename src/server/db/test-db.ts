@@ -23,11 +23,20 @@ export function migratedDb({ before }: { before?: string } = {}) {
 
 type Method = 'run' | 'all' | 'values' | 'get'
 
-function execute(db: DatabaseSync, sql: string, params: unknown[], method: Method) {
+/**
+ * `inBatch`: return rows the way D1 returns a batch's, as objects keyed by column name that Drizzle turns back into
+ * arrays. Two columns with one name collapse into one there, so a test catches a batched read that selects both.
+ */
+function execute(db: DatabaseSync, sql: string, params: unknown[], method: Method, inBatch = false) {
   const statement: StatementSync = db.prepare(sql)
   if (method === 'run') {
     statement.run(...(params as never[]))
     return { rows: [] }
+  }
+  if (inBatch) {
+    const rows = (method === 'get' ? [statement.get(...(params as never[]))].filter(Boolean) : statement.all(...(params as never[]))) as Record<string, unknown>[]
+    const arrays = rows.map((row) => Object.keys(row).map((k) => row[k]))
+    return { rows: method === 'get' ? arrays[0] : arrays }
   }
   statement.setReturnArrays(true) // node:sqlite's types still describe rows as objects
   return method === 'get'
@@ -43,7 +52,7 @@ export function migratedDrizzle() {
     async (batch) => {
       sqlite.exec('BEGIN')
       try {
-        const results = batch.map((q) => execute(sqlite, q.sql, q.params, q.method))
+        const results = batch.map((q) => execute(sqlite, q.sql, q.params, q.method, true))
         sqlite.exec('COMMIT')
         return results
       } catch (error) {
