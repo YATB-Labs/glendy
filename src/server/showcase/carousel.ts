@@ -2,10 +2,11 @@
 // built and lets visitors swipe. Public with no actor, so it reaches only a draft made from a showcase post (a video
 // of the SHOWCASE_ACCOUNT account, still connected), and only its slides and its draft conversation.
 import { env } from 'cloudflare:workers'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
 import { CarouselDoc, layerPhotos } from '#/lib/carousel-doc'
 import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
+import { assemble, slideRowsOf } from '#/server/carousel/slides'
 import { db } from '#/server/db/client'
 import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
@@ -33,15 +34,20 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   const id = String(env.SHOWCASE_CAROUSEL ?? '')
   const account = showcaseAccount()
   if (!id || !account) return { ok: false, error: 'not_configured' }
-  const row = await db
-    .select({ title: carousel.title, doc: carousel.doc, postId: post.id, platform: post.platform, handle: socialAccount.handle, caption: post.caption, postTitle: post.title, durationMs: post.durationMs })
-    .from(carousel)
-    .innerJoin(videoConversion, eq(videoConversion.id, carousel.conversionId))
-    .innerJoin(post, eq(post.id, videoConversion.postId))
-    .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
-    .where(and(eq(carousel.id, id), eq(carousel.status, 'draft'), showcaseOnly(account)))
-    .get()
-  const doc = row?.doc ? CarouselDoc.safeParse(row.doc) : null
+  // One batch, so the carousel row and its slides come from the same revision.
+  const [[row], slides] = await db.batch([
+    db
+      .select({ id: carousel.id, title: carousel.title, aspect: carousel.aspect, postId: sql<string>`${post.id}`.as('post_id'), platform: post.platform, handle: socialAccount.handle, caption: post.caption, postTitle: sql<string | null>`${post.title}`.as('post_title'), durationMs: post.durationMs })
+      .from(carousel)
+      .innerJoin(videoConversion, eq(videoConversion.id, carousel.conversionId))
+      .innerJoin(post, eq(post.id, videoConversion.postId))
+      .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
+      .where(and(eq(carousel.id, id), eq(carousel.status, 'draft'), showcaseOnly(account)))
+      .limit(1),
+    slideRowsOf(id),
+  ])
+  const stored = row ? assemble(row, slides) : null
+  const doc = stored ? CarouselDoc.safeParse(stored.doc) : null
   if (!row || !doc?.success) return { ok: false, error: 'not_found' }
   // shortcut: a slide photo needs its own public route; add one if the showcase should ever have photos.
   if (doc.data.slides.some((s) => layerPhotos(s.layers).length)) return { ok: false, error: 'has_photos' }

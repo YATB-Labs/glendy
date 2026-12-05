@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright-core'
 import { slidePhoto, type CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
-import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
+import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
 
 /** Glendy's replies in its panel, in order: each note as its text, each step as its tone and text, a fix's note after a colon. */
 const transcript = async (panel: Locator) =>
@@ -16,7 +16,7 @@ const transcript = async (panel: Locator) =>
 
 export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
-  const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
+  const row = () => d1Rows(`select revision, ${CAROUSEL_DOC} as doc from carousel where id = '${carouselId}'`)[0]
   const doc = () => JSON.parse(String(row().doc)) as Doc
   const lastOps = () => JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' order by revision desc limit 1`)[0].ops)) as { op: string }[]
   // An edit is one revision: wait for it to land, then return the document and the ops it was sent as.
@@ -31,7 +31,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   let revision = Number(row().revision)
   const start = doc()
 
-  const [draftRow] = d1Rows(`select status, revision, attempt, model, progress, json_array_length(doc, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
+  const [draftRow] = d1Rows(`select status, revision, attempt, model, progress, json_array_length(${CAROUSEL_DOC}, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
   expectEqual(
     'D1 holds one carousel, a draft at revision 1 by Haiku, its progress cleared',
     JSON.stringify(draftRow),
@@ -201,9 +201,12 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   edit = await landed(++revision)
   const copy = edit.doc.slides[2]
   expectEqual('Duplicate puts a copy with new ids after it', `${edit.ops} ${edit.doc.slides.length} ${copy.id !== fresh.id} ${copy.layers.at(-1)?.text}`, `slide.add ${start.slides.length + 2} true Your words here`)
+  const slotRows = () => d1Rows(`select id, position from carousel_slot where carousel_id = '${carouselId}'`).map((r) => `${String(r.id)}@${Number(r.position)}`)
+  const before = slotRows()
   await page.keyboard.press('Alt+ArrowLeft')
   edit = await landed(++revision)
   expectEqual('⌥← moves the slide left', `${edit.ops} ${edit.doc.slides.slice(0, 3).map((s) => s.id).join()}`, `slide.move ${[a.id, copy.id, fresh.id].join()}`)
+  expectEqual('the move rewrites one carousel_slot row, its position between its new neighbors', slotRows().filter((s) => !before.includes(s)).length, 1)
   if (process.env.VERIFY_SHOTS) await inspector.screenshot({ path: `${process.env.VERIFY_SHOTS}/editor-inspector.png` })
   await inspector.getByRole('button', { name: 'Delete slide', exact: true }).click()
   edit = await landed(++revision)
@@ -260,7 +263,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   // start a second carousel, so it goes straight into D1, newer than the first.
   const versionId = crypto.randomUUID()
   d1Rows(
-    `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, doc, created_at, updated_at) select '${versionId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, null, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
+    `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, created_at, updated_at) select '${versionId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
   )
   await page.goto(`${base}/carousels/${conversionId}/${versionId}`)
   await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()

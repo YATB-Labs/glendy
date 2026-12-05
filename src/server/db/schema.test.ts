@@ -282,3 +282,29 @@ describe('migration 0023', () => {
     expect([count('carousel'), count('carousel_revision'), count('video_conversion'), count('carousel_photo')]).toEqual([0, 0, 1, 1])
   })
 })
+
+describe('migration 0024', () => {
+  it('wipes the carousels, drops carousel.doc, and stores slides as slot and slide rows', () => {
+    const { db, pending } = migratedDb({ before: '0024' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, doc) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft', '{}');
+    `)
+    applyMigrations(db, pending)
+    const columns = (db.prepare(`SELECT name FROM pragma_table_info('carousel')`).all() as { name: string }[]).map((c) => c.name)
+    expect([db.prepare(`SELECT count(*) AS n FROM carousel`).get(), columns.includes('doc'), columns.includes('aspect')]).toEqual([{ n: 0 }, false, true])
+    db.exec(`
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_slot (carousel_id, id, position) VALUES ('c1', 'st_1', 1);
+      INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES ('sl_1', 'c1', 'st_1', '[]');
+    `)
+    // One selected slide per slot, and deleting a slot deletes its slides.
+    expect(() => db.exec(`INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES ('sl_2', 'c1', 'st_1', '[]')`)).toThrow(/UNIQUE/)
+    db.exec(`DELETE FROM carousel_slot`)
+    expect(db.prepare(`SELECT count(*) AS n FROM carousel_slide`).get()).toEqual({ n: 0 })
+  })
+})

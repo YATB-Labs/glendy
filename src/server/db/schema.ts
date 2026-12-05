@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
-import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
+import { ASPECTS, type Op, type Slide } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
@@ -629,7 +629,8 @@ export const storyboardSheet = sqliteTable(
   (t) => [primaryKey({ columns: [t.assetId, t.sheet] })],
 )
 
-// A carousel made from a conversion: one JSON document, edited by op batches (docs/design/carousel-editor.md, "Data model").
+// A carousel made from a conversion, edited by op batches (docs/design/carousel-editor.md, "Data model"). Its slides are
+// rows (carousel_slot, carousel_slide); readers assemble them into one CarouselDoc (docs/design/carousel-boards.md).
 export const carousel = sqliteTable(
   'carousel',
   {
@@ -651,11 +652,11 @@ export const carousel = sqliteTable(
     attempt: integer('attempt').notNull().default(1),
     errorCode: text('error_code').$type<CarouselError>(),
     errorDetail: text('error_detail'),
-    // A copy of doc.title, written in the same statement, for lists.
+    // The document's title and slide shape.
     title: text('title').notNull().default(''),
+    aspect: text('aspect', { enum: ASPECTS }).notNull().default('4:5'),
     // 0 while generating. The optimistic lock: every write is `WHERE revision = ?` and adds carousel_revision row revision + 1.
     revision: integer('revision').notNull().default(0),
-    doc: text('doc', { mode: 'json' }).$type<CarouselDoc>(),
     // The model that wrote the draft.
     model: text('model'),
     // While generating: what the draft has come to so far, for a client to show. Cleared when the draft is saved.
@@ -663,6 +664,42 @@ export const carousel = sqliteTable(
     ...timestamps,
   },
   (t) => [index('carousel_conversion_idx').on(t.conversionId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],
+)
+
+// A place in a carousel's order. Its position is fractional, so a move rewrites one row.
+export const carouselSlot = sqliteTable(
+  'carousel_slot',
+  {
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    position: real('position').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.carouselId, t.id] })],
+)
+
+// A slide in a slot: its id is the document's slide id, and its content the slide's layers. The selected slide of each
+// slot, in slot order, is the carousel's document.
+export const carouselSlide = sqliteTable(
+  'carousel_slide',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    slotId: text('slot_id').notNull(),
+    content: text('content', { mode: 'json' }).$type<Slide['layers']>().notNull(),
+    selected: integer('selected', { mode: 'boolean' }).notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({ columns: [t.carouselId, t.slotId], foreignColumns: [carouselSlot.carouselId, carouselSlot.id] }).onDelete('cascade'),
+    // For foreign keys that name a slide of one carousel, such as a photo edit's.
+    unique('carousel_slide_carousel_id_unique').on(t.carouselId, t.id),
+    uniqueIndex('carousel_slide_selected_unique').on(t.carouselId, t.slotId).where(sql`${t.selected} = 1`),
+  ],
 )
 
 // The edit log: one row per applied batch. It explains how the document changed; it does not rebuild old documents.
