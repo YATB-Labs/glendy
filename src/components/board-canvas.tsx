@@ -40,6 +40,8 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
   const drag = useRef<Drag | null>(null)
   // A drag ends with a click on the carousel, which must not open it.
   const dragged = useRef(false)
+  // Each carousel's newest drag, so a failed save only takes back the drag the creator made last.
+  const latest = useRef(new Map<string, number>())
 
   const onWheel = useEffectEvent((e: WheelEvent) => {
     e.preventDefault()
@@ -80,6 +82,14 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
     setDropped((m) => new Map(m).set(d.id, spotOf(d, e)))
   }
 
+  /** A drag the system cancelled puts the carousel back. */
+  function cancelDrag(e: ReactPointerEvent) {
+    const d = drag.current
+    if (!d || d.pointer !== e.pointerId) return
+    drag.current = null
+    if (d.moved) setDropped((m) => new Map(m).set(d.id, d.from))
+  }
+
   function endDrag(e: ReactPointerEvent) {
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
@@ -87,12 +97,14 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
     if (!d.moved) return
     dragged.current = true
     const spot = spotOf(d, e)
+    const n = (latest.current.get(d.id) ?? 0) + 1
+    latest.current.set(d.id, n)
     setDropped((m) => new Map(m).set(d.id, spot))
     setError(null)
     void place({ data: { carouselId: d.id, ...spot } })
       .catch(() => null)
       .then((result) => {
-        if (result?.ok) return
+        if (result?.ok || latest.current.get(d.id) !== n) return
         // Back where it was, which for one the canvas placed is the same spot as no spot.
         setDropped((m) => new Map(m).set(d.id, d.from))
         setError("Couldn't move it there. Try again.")
@@ -118,8 +130,8 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
         p.moved = true
         setView({ ...p.view, cx: p.view.cx - dx / p.view.zoom, cy: p.view.cy - dy / p.view.zoom })
       }}
-      onPointerUp={() => (pan.current = null)}
-      onPointerCancel={() => (pan.current = null)}
+      onPointerUp={(e) => pan.current?.pointer === e.pointerId && (pan.current = null)}
+      onPointerCancel={(e) => pan.current?.pointer === e.pointerId && (pan.current = null)}
     >
       <div
         className={`absolute top-0 left-0 origin-top-left ${size.width ? '' : 'invisible'}`}
@@ -144,7 +156,7 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
               onPointerDown={(e) => startDrag(e, c.id, box)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
-              onPointerCancel={() => (drag.current = null)}
+              onPointerCancel={cancelDrag}
               className="group absolute flex cursor-grab flex-col-reverse rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 active:cursor-grabbing"
               style={{ left: box.x, top: box.y, width: box.width }}
             >

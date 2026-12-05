@@ -90,7 +90,7 @@ function BoardPage() {
             <div className="space-y-4">
               {starting && source && <Processing source={source} />}
               {turnFailed && <TurnFailedCard boardId={board.id} turn={turnFailed} />}
-              {shown.length > 0 && <BoardCanvas boardId={board.id} carousels={shown} />}
+              {shown.length > 0 && <BoardCanvas key={board.id} boardId={board.id} carousels={shown} />}
               {!working && !turnFailed && !shown.length && <Empty board={board} />}
             </div>
           )}
