@@ -48,10 +48,7 @@ beforeEach(async () => {
     META_GRAPH_ORIGIN: origin,
     META_INSTAGRAM_CONFIG_ID: 'fake-instagram-config',
     META_INSTAGRAM_VIEW_CONFIG_ID: 'fake-instagram-view-config',
-    META_INSTAGRAM_PUBLISH_CONFIG_ID: 'fake-instagram-publish-config',
-    META_INSTAGRAM_COMMENTS_CONFIG_ID: '',
     META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID: 'fake-instagram-view-comments-config',
-    META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID: 'fake-instagram-publish-comments-config',
     META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID: 'fake-instagram-view-publish-comments-config',
     COMMENT_AUTO_REPLY_ENABLED: 'true',
   })

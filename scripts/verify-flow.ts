@@ -492,19 +492,17 @@ async function main() {
       'fake-instagram-view-publish-comments-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
     )
     await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
-    await instagram.getByRole('checkbox', { name: /^View posts/ }).uncheck()
-    await instagram.getByRole('checkbox', { name: /^Publish posts/ }).uncheck()
-    await instagram.getByRole('checkbox', { name: /^Manage comments/ }).check()
-    await instagram.getByText("Instagram can't give glendy that mix yet. Add or drop one.").waitFor()
-    await shots(page, 'onboarding-connect-picker-unavailable')
     expectEqual(
-      'a selection without its own Meta configuration (comments only, unset in .dev.vars) turns Continue off instead of asking for more',
-      await instagram.getByRole('button', { name: 'Continue to Instagram' }).isDisabled(),
-      true,
+      'on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices',
+      await instagram.getByRole('group').getByRole('checkbox').evaluateAll((boxes) =>
+        boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.parentElement?.firstChild?.textContent}:${(b as HTMLInputElement).checked}:${(b as HTMLInputElement).disabled}`).join(', '),
+      ),
+      'View posts:true:true, Publish posts:true:false, Manage comments:false:false',
     )
+    await instagram.getByText('Always on').waitFor()
+    await instagram.getByRole('checkbox', { name: /^Manage comments/ }).check()
+    await shots(page, 'onboarding-connect-picker-instagram')
     await instagram.getByRole('checkbox', { name: /^Manage comments/ }).uncheck()
-    await instagram.getByRole('checkbox', { name: /^View posts/ }).check()
-    await instagram.getByRole('checkbox', { name: /^Publish posts/ }).check()
     await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
     await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
     await instagram.getByText(/No Instagram account was shared/).waitFor()
@@ -1368,6 +1366,11 @@ async function main() {
     await kimPosts.getByRole('listitem').first().waitFor()
     ok('Turn on View posts brings the posts back without leaving the page')
     await openSheet(page)
+    expectEqual(
+      "an Instagram account's View posts switch stays on, and says why",
+      [await row(page, '@dana.studio').getByRole('switch', { name: 'View posts' }).isDisabled(), await row(page, '@dana.studio').getByText('Always on: everything else needs it.').count()].join(),
+      'true,1',
+    )
     await row(page, '@dana.studio').getByRole('switch', { name: 'Manage comments' }).click()
     await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
     expectEqual(

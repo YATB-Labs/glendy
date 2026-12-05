@@ -34,7 +34,9 @@ The picker ships with comment auto-replies: while `COMMENT_AUTO_REPLY_ENABLED` i
 platform only its default selection (viewing and posting), so each card is a single "+ Add …" button, account rows
 have no access switches, and Reconnect asks for viewing and posting whatever the connection picked (`reconnectAsk`), as
 before. With the flag on, connecting TikTok or Instagram opens a picker before the platform's
-consent screen. The person picks any non-empty selection of:
+consent screen. The person picks any non-empty selection of the following, except that on Instagram View posts is
+always on (ticked, labelled "Always on", and its Accounts switch stays on): a reply rule picks one of the account's
+posts, and the Meta app has a configuration only for selections with it (`REQUIRED` in `features.ts`).
 
 | Choice | Platforms | Starts | Adds |
 | --- | --- | --- | --- |
@@ -47,7 +49,7 @@ consent screen. The person picks any non-empty selection of:
   the account shows what's off.
 - glendy asks for exactly the selection, never more. TikTok takes the scopes in its `scope` parameter. Meta ignores
   scopes, so each Instagram selection has its own login configuration (`metaConfigId` in `src/server/social/meta.ts`,
-  the seven in `docs/app-review/meta.md`). A selection whose configuration isn't set can't be asked for: the picker says
+  the four in `docs/app-review/meta.md`). A selection whose configuration isn't set can't be asked for: the picker says
   "Instagram can't give glendy that mix yet" and turns Continue off, and the start route answers `not_found`.
 - Facebook Pages have no picker yet: "+ Add a Facebook Page" is a link that asks for the one Pages configuration.
 - The selection is stored with the OAuth state (`oauth_state_feature`, single use) and checked again at the callback: a
@@ -107,10 +109,10 @@ A brand must keep at least one TikTok account. Disconnecting the brand's last li
 
 All in `src/server/social/accounts.ts`, taking `{ userId }` and an owned brand:
 
-- `listAccounts(actor, { brandId? })` → `{ brand, platforms, options, accounts[] }`; `options` lists each platform's available selections (`combos`) and its default. Each account has `connectionId`, `platform`, names, `status`, `features`, `access` (each feature's `state`, `allow` and `removable`, or null while the picker is off), `reconnectable`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `missingFeatures`, `lastSyncedAt`, and `disconnect` (`allowed | last_tiktok`).
+- `listAccounts(actor, { brandId? })` → `{ brand, platforms, options, accounts[] }`; `options` lists each platform's available selections (`combos`) and its default. Each account has `connectionId`, `platform`, names, `status`, `features`, `access` (each feature's `state`, `allow`, `required` and `removable`, or null while the picker is off), `reconnectable`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `missingFeatures`, `lastSyncedAt`, and `disconnect` (`allowed | last_tiktok`).
 - `startConnect(actor, { platform, brandId, returnTo, features? })` (in `connect.ts`) → `{ ok, authorizeUrl }` or `not_found | rate_limited`. A selection the platform can't ask for exactly now is `not_found`.
 - `startReconnect(actor, { brandId, connectionId, returnTo, features? })` → the same; without `features`, the connection's own.
-- `setFeature(actor, { brandId, connectionId, feature, on, returnTo? })` → `{ ok: true }`, `{ ok: true, authorizeUrl }` when the platform must be asked, or `not_found | last_feature | unavailable | rate_limited`. Only while the picker is on; idempotent.
+- `setFeature(actor, { brandId, connectionId, feature, on, returnTo? })` → `{ ok: true }`, `{ ok: true, authorizeUrl }` when the platform must be asked, or `not_found | required | last_feature | unavailable | rate_limited`. Only while the picker is on; idempotent.
 - `disconnectAccount(actor, { brandId, connectionId })` → `{ ok: true, revoked }` (idempotent: an already disconnected connection returns `ok`) or `not_found | last_tiktok`.
 
 Server functions in `src/server/social/functions.ts` and the `/api/auth/{platform}?connection=…` start route are the adapters.

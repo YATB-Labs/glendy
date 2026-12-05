@@ -11,11 +11,12 @@ import type { Platform } from '#/server/social/types'
 import { FEATURE_COPY, LABEL } from './connect-card'
 import { SWITCH, buttonClass } from './ui'
 
-export type Access = { feature: ConnectFeature; state: AccessState; allow: AccessAllow; removable: boolean }
+export type Access = { feature: ConnectFeature; state: AccessState; allow: AccessAllow; required: boolean; removable: boolean }
 
 const SWITCH_ERROR = {
   not_found: `${siteConfig.name} can't change this account right now. Reconnect it first.`,
   last_feature: 'Keep at least one on. To stop everything, disconnect the account.',
+  required: `${siteConfig.name} needs this for everything else. To stop everything, disconnect the account.`,
   unavailable: `The platform can't give ${siteConfig.name} that mix yet.`,
   rate_limited: 'Too many tries. Wait a minute, then try again.',
 } as const
@@ -59,6 +60,7 @@ export function useSwitchFeature(brandId: string, connectionId: string, returnTo
 function hint(platform: Platform, a: Access) {
   if (a.state === 'declined') return `${LABEL[platform]} didn't allow this, so it's off.`
   if (a.state === 'ask') return a.allow ? `Turning this on asks ${LABEL[platform]}.` : `${LABEL[platform]} can't give this with the rest yet.`
+  if (a.state === 'on' && a.required) return `${FEATURE_COPY[a.feature].detail} Always on: everything else needs it.`
   if (a.state === 'on' && !a.removable) return `${FEATURE_COPY[a.feature].detail} Keep at least one on.`
   return FEATURE_COPY[a.feature].detail
 }

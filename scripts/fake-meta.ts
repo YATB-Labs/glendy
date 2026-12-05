@@ -29,11 +29,8 @@ const PUBLISH = 'instagram_content_publish'
 const COMMENTS = ['instagram_manage_comments', 'instagram_manage_messages']
 export const FAKE_META_CONFIGS: Record<string, { pages: boolean; permissions: string[] }> = {
   'fake-instagram-view-config': { pages: false, permissions: [BASIC, INSIGHTS] },
-  'fake-instagram-publish-config': { pages: false, permissions: [BASIC, PUBLISH] },
   'fake-instagram-config': { pages: false, permissions: [BASIC, PUBLISH, INSIGHTS] },
-  'fake-instagram-comments-config': { pages: false, permissions: [BASIC, ...COMMENTS] },
   'fake-instagram-view-comments-config': { pages: false, permissions: [BASIC, INSIGHTS, ...COMMENTS] },
-  'fake-instagram-publish-comments-config': { pages: false, permissions: [BASIC, PUBLISH, ...COMMENTS] },
   'fake-instagram-view-publish-comments-config': { pages: false, permissions: [BASIC, PUBLISH, INSIGHTS, ...COMMENTS] },
   'fake-pages-config': { pages: true, permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'] },
 }

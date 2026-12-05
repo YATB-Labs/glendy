@@ -42,14 +42,10 @@ META_AUTH_ORIGIN=http://localhost:3102
 META_GRAPH_ORIGIN=http://localhost:3102
 META_INSTAGRAM_CONFIG_ID=fake-instagram-config
 META_PAGES_CONFIG_ID=fake-pages-config
-# One Instagram configuration per selection in the connect picker; wrangler.jsonc leaves the new ones empty until they
-# exist in the Meta app. These are the fake server's ids. Comments only is left empty on purpose, so dev and
-# verify:flow show a selection without a configuration: the picker turns it off instead of asking for more.
+# One Instagram configuration per selection in the connect picker, each with viewing, which every Instagram selection
+# includes. These are the fake server's ids.
 META_INSTAGRAM_VIEW_CONFIG_ID=fake-instagram-view-config
-META_INSTAGRAM_PUBLISH_CONFIG_ID=fake-instagram-publish-config
-META_INSTAGRAM_COMMENTS_CONFIG_ID=
 META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID=fake-instagram-view-comments-config
-META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID=fake-instagram-publish-comments-config
 META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID=fake-instagram-view-publish-comments-config
 # Comment auto-replies (the /replies page, the Instagram webhook and its sends). "false" in wrangler.jsonc until Meta
 # approves the comment and message permissions; "true" here so dev and verify:flow cover the feature.

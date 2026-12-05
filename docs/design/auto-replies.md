@@ -41,7 +41,7 @@ hands the parsed delivery to `webhook.ts`.
 
 ## Allow replies
 
-Replies need `instagram_manage_comments` and `instagram_manage_messages`. They exist only in the four comment login
+Replies need `instagram_manage_comments` and `instagram_manage_messages`. They exist only in the two comment login
 configurations (`META_INSTAGRAM_*COMMENTS_CONFIG_ID`, `docs/app-review/meta.md`), so the approved Instagram configuration
 never holds them.
 

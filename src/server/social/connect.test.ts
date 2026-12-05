@@ -45,11 +45,7 @@ beforeEach(() => {
     META_GRAPH_ORIGIN: origin,
     META_INSTAGRAM_CONFIG_ID: 'fake-instagram-config',
     META_INSTAGRAM_VIEW_CONFIG_ID: 'fake-instagram-view-config',
-    META_INSTAGRAM_PUBLISH_CONFIG_ID: 'fake-instagram-publish-config',
-    // Left unset, so "comments only" can't be asked for.
-    META_INSTAGRAM_COMMENTS_CONFIG_ID: '',
     META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID: 'fake-instagram-view-comments-config',
-    META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID: 'fake-instagram-publish-comments-config',
     META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID: 'fake-instagram-view-publish-comments-config',
     META_PAGES_CONFIG_ID: 'fake-pages-config',
     COMMENT_AUTO_REPLY_ENABLED: 'true',
@@ -95,10 +91,9 @@ describe('startConnect', () => {
 
   it("picks each selection's own Instagram configuration, and remembers the selection on the attempt", async () => {
     expect(param(await start({ platform: 'instagram', brandId: 'b1', features: ['view'] }), 'config_id')).toBe('fake-instagram-view-config')
-    expect(param(await start({ platform: 'instagram', brandId: 'b1', features: ['publish'] }), 'config_id')).toBe('fake-instagram-publish-config')
     expect(param(await start({ platform: 'instagram', brandId: 'b1' }), 'config_id')).toBe('fake-instagram-config')
-    expect(param(await start({ platform: 'instagram', brandId: 'b1', features: ['publish', 'replies'] }), 'config_id')).toBe(
-      'fake-instagram-publish-comments-config',
+    expect(param(await start({ platform: 'instagram', brandId: 'b1', features: ['view', 'publish', 'replies'] }), 'config_id')).toBe(
+      'fake-instagram-view-publish-comments-config',
     )
     const url = await start({ platform: 'instagram', brandId: 'b1', features: ['replies', 'view'] })
     expect(param(url, 'config_id')).toBe('fake-instagram-view-comments-config')
@@ -109,7 +104,10 @@ describe('startConnect', () => {
   })
 
   it('never asks for a broader configuration: a selection without its own is not found', async () => {
+    // Every Instagram selection includes viewing.
     expect(await startConnect(dana, { platform: 'instagram', brandId: 'b1', features: ['replies'] })).toEqual(notFound)
+    expect(await startConnect(dana, { platform: 'instagram', brandId: 'b1', features: ['publish'] })).toEqual(notFound)
+    expect(await startConnect(dana, { platform: 'instagram', brandId: 'b1', features: ['publish', 'replies'] })).toEqual(notFound)
     Object.assign(env, { META_INSTAGRAM_VIEW_CONFIG_ID: '' })
     expect(await startConnect(dana, { platform: 'instagram', brandId: 'b1', features: ['view'] })).toEqual(notFound)
   })
@@ -135,12 +133,6 @@ describe('completeConnect', () => {
     expect(features()).toEqual(['replies', 'view'])
   })
 
-  it('connects for posting only, without viewing', async () => {
-    await connectInstagram(['publish'])
-    expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_content_publish' }])
-    expect(features()).toEqual(['publish'])
-  })
-
   it('keeps a partial grant as it is', async () => {
     await connectInstagram(['view', 'publish', 'replies'], ['instagram_basic', 'instagram_manage_insights', 'instagram_manage_comments'])
     expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_manage_insights instagram_manage_comments' }])
@@ -152,13 +144,9 @@ describe('completeConnect', () => {
 
   it('a new selection stores its own grant (flag on) and turns off what was dropped', async () => {
     await connectInstagram(['view', 'publish'])
-    expect(await connectInstagram(['publish'])).toMatchObject({ ok: true, accounts: [{ outcome: 'already_connected' }] })
-    expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_content_publish' }])
-    expect(features()).toEqual(['publish'])
-    const viewing = rows(
-      `SELECT c.id FROM social_connection c WHERE EXISTS (SELECT 1 FROM social_connection_feature f WHERE f.connection_id = c.id AND f.feature = 'view')`,
-    )
-    expect(viewing).toEqual([])
+    expect(await connectInstagram(['view'])).toMatchObject({ ok: true, accounts: [{ outcome: 'already_connected' }] })
+    expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_manage_insights' }])
+    expect(features()).toEqual(['view'])
   })
 
   it('drops replies when the flag went off between the start and the callback', async () => {
@@ -192,7 +180,7 @@ describe('the picker', () => {
   it('ships with comment auto-replies: while the flag is off every platform offers only viewing and posting, so no picker shows', async () => {
     expect(await shown()).toEqual([
       ['tiktok', 3],
-      ['instagram', 6],
+      ['instagram', 4],
       ['facebook', 1],
     ])
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
@@ -325,12 +313,12 @@ describe('the access switches', () => {
     expect(asked.ok && asked.authorizeUrl && param(asked.authorizeUrl, 'config_id')).toBe('fake-instagram-view-publish-comments-config')
   })
 
-  it('switches a granted feature off and on again in glendy alone, and keeps one on', async () => {
+  it('switches a granted feature off and on again in glendy alone, and never switches viewing off on Instagram', async () => {
     await connectInstagram(['view', 'publish'])
     expect(await set('publish', false)).toEqual({ ok: true })
     expect(await access()).toEqual({ view: 'on:null', publish: 'off:local', replies: 'ask:platform' })
     expect(await set('publish', false)).toEqual({ ok: true })
-    expect(await set('view', false)).toEqual({ ok: false, error: 'last_feature' })
+    expect(await set('view', false)).toEqual({ ok: false, error: 'required' })
     expect(await set('publish', true)).toEqual({ ok: true })
     expect(await access()).toEqual({ view: 'on:null', publish: 'on:null', replies: 'ask:platform' })
   })
@@ -342,7 +330,8 @@ describe('the access switches', () => {
     Object.assign(env, { ACCOUNT_SYNC: { create: async (o: unknown) => created.push(o) } })
     await connectInstagram(['view', 'publish', 'replies'])
     created.length = 0
-    expect(await set('view', false)).toEqual({ ok: true })
+    // A connection from before viewing was required can have it granted but not picked.
+    harness.current.sqlite.exec(`DELETE FROM social_connection_feature WHERE feature = 'view'`)
     expect(await set('view', true)).toEqual({ ok: true })
     expect(created).toHaveLength(1)
     expect(await set('replies', false)).toEqual({ ok: true })
@@ -374,8 +363,10 @@ describe('the access switches', () => {
   })
 
   it('never leaves no pick, even when two switches go off at once', async () => {
-    await connectInstagram(['view', 'publish'])
-    const results = await Promise.all([set('view', false), set('publish', false)])
+    await connectInstagram(['view', 'publish', 'replies'])
+    // From before viewing was required: two picks, neither of them viewing.
+    harness.current.sqlite.exec(`DELETE FROM social_connection_feature WHERE feature = 'view'`)
+    const results = await Promise.all([set('publish', false), set('replies', false)])
     expect(results.filter((r) => r.ok)).toHaveLength(1)
     expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: 'last_feature' }])
     expect(picks()).toHaveLength(1)

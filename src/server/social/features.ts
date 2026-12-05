@@ -43,6 +43,9 @@ const PICKABLE: Record<Platform, readonly ConnectFeature[]> = {
   facebook: [],
 }
 const FIXED: Partial<Record<Platform, readonly ConnectFeature[]>> = { facebook: ['view', 'publish'] }
+/** A feature every selection on the platform includes. Instagram's is viewing: a reply rule picks one of the account's
+ *  posts, and Meta has a configuration only for selections with it. */
+const REQUIRED: Partial<Record<Platform, ConnectFeature>> = { instagram: 'view' }
 
 /** A selection in the one order every list uses. */
 const ordered = (features: readonly ConnectFeature[]) => (['view', 'publish', 'replies'] as const).filter((f) => features.includes(f))
@@ -67,8 +70,8 @@ export const hasFeature = (platform: Platform, feature: ConnectFeature, scopes: 
 
 /**
  * Whether glendy can ask for exactly this selection now. Never a broader one instead: TikTok takes any subset as scopes
- * (posting only while TIKTOK_PUBLISH_ENABLED is on); Instagram needs this combination's own login configuration, and
- * replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair.
+ * (posting only while TIKTOK_PUBLISH_ENABLED is on); Instagram needs viewing in every selection and the selection's own
+ * login configuration, and replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair.
  */
 export function comboAvailable(platform: Platform, features: readonly ConnectFeature[]) {
   const picked = ordered(features)
@@ -76,6 +79,8 @@ export function comboAvailable(platform: Platform, features: readonly ConnectFea
   const fixed = FIXED[platform]
   if (fixed) return picked.join() === ordered(fixed).join() && Boolean(metaConfigId('facebook', picked))
   if (picked.some((f) => !PICKABLE[platform].includes(f))) return false
+  const required = REQUIRED[platform]
+  if (required && !picked.includes(required)) return false
   if (platform === 'tiktok') return !picked.includes('publish') || tiktokPublishEnabled()
   if (picked.includes('replies') && !commentAutoReplyEnabled()) return false
   return Boolean(metaConfigId('instagram', picked))
@@ -135,8 +140,8 @@ export async function connectionFeatures(rows: readonly { connectionId: string; 
 }
 
 /** Each offered feature's state on a connection, from its picks and stored scopes, for the Accounts switches and the
- *  locked screens. `removable`: switching it off leaves at least one pick, since a connection with none reads as one
- *  from before the picker. */
+ *  locked screens. `required`: every selection on the platform includes it, so it never switches off. `removable`:
+ *  switching it off leaves at least one pick, since a connection with none reads as one from before the picker. */
 export function accessOf(platform: Platform, picked: readonly ConnectFeature[], scopes: readonly string[]) {
   // Pages take their fixed pair: nothing to switch.
   if (FIXED[platform]) return []
@@ -149,7 +154,8 @@ export function accessOf(platform: Platform, picked: readonly ConnectFeature[], 
     const state: AccessState = chosen ? (granted ? 'on' : 'declined') : granted ? 'off' : 'ask'
     const allow: AccessAllow =
       state === 'off' ? 'local' : state === 'on' || !comboAvailable(platform, [...new Set([...kept, feature])]) ? null : 'platform'
-    return { feature, state, allow, removable: chosen && kept.length > 1 }
+    const required = REQUIRED[platform] === feature
+    return { feature, state, allow, required, removable: chosen && !required && kept.length > 1 }
   })
 }
 

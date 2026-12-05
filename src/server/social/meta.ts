@@ -21,11 +21,8 @@ export const metaConfigured = () => Boolean(env.META_APP_ID && env.META_APP_SECR
  */
 const INSTAGRAM_CONFIGS: Record<string, () => string> = {
   view: () => env.META_INSTAGRAM_VIEW_CONFIG_ID,
-  publish: () => env.META_INSTAGRAM_PUBLISH_CONFIG_ID,
   'view,publish': () => env.META_INSTAGRAM_CONFIG_ID,
-  replies: () => env.META_INSTAGRAM_COMMENTS_CONFIG_ID,
   'view,replies': () => env.META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID,
-  'publish,replies': () => env.META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID,
   'view,publish,replies': () => env.META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID,
 }
 

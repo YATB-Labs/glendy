@@ -65,10 +65,12 @@ export function ConnectPicker({
 }) {
   const hidden: [string, string][] = [['brand', brandId], ['return', returnTo], ...(connectionId ? [['connection', connectionId] as [string, string]] : [])]
   const offered = ORDER.filter((f) => combos.some((c) => c.includes(f)))
+  // A feature in every selection (Instagram's viewing) is always on: shown ticked, never a choice.
+  const required = combos.length > 1 ? offered.filter((f) => combos.every((c) => c.includes(f))) : []
   // A feature no longer offered (a flag turned off) has no checkbox, so it can't stay picked.
   // A one-choice picker starts on that choice, never on a selection it can't ask for.
   const [picked, setPicked] = useState<readonly ConnectFeature[]>(() =>
-    combos.length === 1 ? combos[0] : (initial ?? combos[0] ?? []).filter((f) => offered.includes(f)),
+    combos.length === 1 ? combos[0] : ORDER.filter((f) => required.includes(f) || (initial ?? combos[0] ?? []).includes(f)).filter((f) => offered.includes(f)),
   )
   if (combos.length === 0) return null
   // Changing one connection's access always shows what will be asked for, even with one choice.
@@ -97,16 +99,25 @@ export function ConnectPicker({
           <legend className="mb-3 text-sm font-medium text-zinc-900">What can {siteConfig.name} do?</legend>
           {offered.map((feature) => (
             <label key={feature} className="flex items-start gap-3 text-sm">
-              <input
-                type="checkbox"
-                name="feature"
-                value={feature}
-                checked={picked.includes(feature)}
-                onChange={(e) => toggle(feature, e.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-brand-600"
-              />
+              {required.includes(feature) ? (
+                <>
+                  {/* A disabled checkbox isn't submitted, so the feature goes in a hidden field. */}
+                  <input type="hidden" name="feature" value={feature} />
+                  <input type="checkbox" checked disabled className="mt-0.5 size-4 shrink-0 accent-brand-600" />
+                </>
+              ) : (
+                <input
+                  type="checkbox"
+                  name="feature"
+                  value={feature}
+                  checked={picked.includes(feature)}
+                  onChange={(e) => toggle(feature, e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-brand-600"
+                />
+              )}
               <span>
                 <span className="font-medium text-zinc-900">{FEATURE_COPY[feature].label}</span>
+                {required.includes(feature) && <span className="text-zinc-500"> · Always on</span>}
                 <span className="block text-zinc-600">{FEATURE_COPY[feature].detail}</span>
               </span>
             </label>

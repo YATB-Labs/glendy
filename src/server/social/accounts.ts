@@ -149,7 +149,7 @@ export const setFeatureInput = connectionInput.extend({
 export async function setFeature(
   actor: Actor,
   input: z.input<typeof setFeatureInput>,
-): Promise<{ ok: true; authorizeUrl?: string } | { ok: false; error: 'not_found' | 'last_feature' | 'unavailable' | 'rate_limited' }> {
+): Promise<{ ok: true; authorizeUrl?: string } | { ok: false; error: 'not_found' | 'required' | 'last_feature' | 'unavailable' | 'rate_limited' }> {
   const { feature, on, returnTo, ...ids } = setFeatureInput.parse(input)
   if (!commentAutoReplyEnabled()) return { ok: false, error: 'not_found' }
   const connection = await brandConnection(actor, ids)
@@ -169,6 +169,7 @@ export async function setFeature(
     )
     .onConflictDoNothing()
   if (!on) {
+    if (row.required) return { ok: false, error: 'required' }
     if (!picked.includes(feature)) return { ok: true }
     const other = alias(socialConnectionFeature, 'other')
     const [, deleted] = await db.batch([

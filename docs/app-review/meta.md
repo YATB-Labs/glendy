@@ -13,23 +13,25 @@ Both cards use Facebook Login for Business (the Instagram API with Facebook Logi
 
 ### Login configurations
 
-The connect picker (`docs/design/connected-accounts.md`) lets the person pick any non-empty selection of view posts,
-publish posts and manage comments, and Meta ignores a scope parameter, so each Instagram selection has its own
-configuration (`metaConfigId` in `src/server/social/meta.ts`). `instagram_basic` is in every one, so glendy can tell
+The connect picker (`docs/design/connected-accounts.md`) lets the person add publish posts and manage comments to view
+posts, which every Instagram selection includes (a reply rule picks one of the account's posts). Meta ignores a scope
+parameter, so each of the four Instagram selections has its own configuration (`metaConfigId` in
+`src/server/social/meta.ts`), named in the dashboard after what it asks for. `instagram_basic` is in every one, so glendy can tell
 which account it is. A selection whose variable is empty can't be asked for: the picker turns it off, and glendy never
 asks for a broader configuration instead. glendy records only the permissions it asked for and the token really carries
 (`debug_token`, falling back to `/me/permissions`).
 
-| Selection | Variable | Permissions | Status |
-| --- | --- | --- | --- |
-| View | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | To create |
-| Publish | `META_INSTAGRAM_PUBLISH_CONFIG_ID` | `instagram_basic`, `instagram_content_publish` | To create |
-| View + Publish | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | Exists (`29104111085865103`). Never add comment or message permissions to it. |
-| Manage comments | `META_INSTAGRAM_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages` | To create; offered only while `COMMENT_AUTO_REPLY_ENABLED` is on |
-| View + Manage comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | To create; flag on only |
-| Publish + Manage comments | `META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages` | To create; flag on only |
-| View + Publish + Manage comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | To create; flag on only |
-| Facebook Pages | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | Exists (`2085548838749913`). No picker for Pages yet. |
+| Selection | Dashboard name | Variable | Permissions | ID |
+| --- | --- | --- | --- | --- |
+| View | IG View | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | `1470668941152140` |
+| View + Publish | IG View Publish | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | `29104111085865103`. Never add comment or message permissions to it. |
+| View + Manage comments | IG View Comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1005688428802412`; offered only while `COMMENT_AUTO_REPLY_ENABLED` is on |
+| View + Publish + Manage comments | IG View Publish Comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1158899919987184`; flag on only |
+| Facebook Pages | FB Pages View Publish | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | `2085548838749913`. No picker for Pages yet. |
+
+All of them: login variation General, a system-user access token that never expires, and (Instagram) the Instagram
+accounts asset. The comment and message permissions are "Ready for testing" in the Instagram use case, so until App
+Review approves them only people with a role on the app can grant them.
 
 Not yet proven live: that `debug_token` (with the app token) and `/me/permissions` both report a Business Integration
 System User token's permissions, and that a person can turn a permission off on a configuration's consent screen.
@@ -119,23 +121,11 @@ posts one of their replies under the comment, sends that person one private mess
 [docs/design/auto-replies.md](../design/auto-replies.md). It ships behind `COMMENT_AUTO_REPLY_ENABLED` (`"false"` in
 `wrangler.jsonc`), so nothing below is visible in production until it is flipped.
 
-Nothing in this section has been done in the Meta App Dashboard. Each step is for Thomas.
-
-### Configurations
-
-Create four Facebook Login for Business configurations (Instagram API with Unified Login), one per row of the comment
-selections in [Login configurations](#login-configurations), and put each `config_id` in its variable in
-`wrangler.jsonc` (they are `vars`, not secrets):
-
-| Variable | Permissions |
-| --- | --- |
-| `META_INSTAGRAM_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages` |
-| `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` |
-| `META_INSTAGRAM_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages` |
-| `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` |
-
-Token type: system user token that never expires, like the others. Never add a comment or message permission to the
-existing `META_INSTAGRAM_CONFIG_ID` (`29104111085865103`). An empty variable only makes its selection unavailable.
+Done in the Meta App Dashboard: `instagram_manage_comments` and `instagram_manage_messages` added to the Instagram use
+case ("Ready for testing"), and the two comment configurations created (IG View Comments, IG View Publish Comments in
+[Login configurations](#login-configurations)), with their ids in `wrangler.jsonc` (they are `vars`, not secrets).
+Never add a comment or message permission to `META_INSTAGRAM_CONFIG_ID` (`29104111085865103`). Nothing was submitted
+for App Review.
 
 ### Webhook
 
@@ -156,7 +146,7 @@ subscribed. Plain messages are ignored and never stored.
 | Name | Kind | Purpose |
 | --- | --- | --- |
 | `COMMENT_AUTO_REPLY_ENABLED` | var | `"true"` turns the feature on, re-checked on the server at every boundary |
-| `META_INSTAGRAM_COMMENTS_CONFIG_ID` and the three other comment configuration ids | var | The four configurations above |
+| `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID`, `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | var | The two comment configurations above |
 | `META_WEBHOOK_VERIFY_TOKEN` | secret, optional | The webhook's verify token. Not in `secrets.required`, so deploys never wait for it; while it is unset the webhook's verification answers 403. **Add it to Infisical `dev` and `prod` and run `npm run env:push:prod` before the webhook is pointed at production or `COMMENT_AUTO_REPLY_ENABLED` is turned on**. It never blocks a merge |
 | `META_APP_SECRET` | secret, existing | Verifies each delivery's signature |
 | `BETTER_AUTH_SECRET` | secret, existing | Signs Ask first's button payload (HMAC over the account and the event) |
@@ -271,7 +261,7 @@ Terms (`src/routes/terms.tsx`), **Connected accounts and posting**:
 - `POST /{ig-id}/subscribed_apps` and `POST /{comment-id}/replies` on `graph.facebook.com` with a Unified Login system
   user token from a comment configuration, which holds no Page permission. Meta's reference may also want
   `pages_show_list` or `pages_read_engagement` (as it does for publishing); if a call fails with code 10 or 200, add
-  them to the four comment configurations.
+  them to the two comment configurations.
 - Private replies and the button template on `graph.facebook.com/{ig-id}/messages` with a system user token. Socialqueue
   proved them on `graph.instagram.com` only.
 - The postback: its `mid` (socialqueue #44/#45: it can differ from the message id), `recipient.id`, its timestamp's
@@ -285,8 +275,8 @@ Terms (`src/routes/terms.tsx`), **Connected accounts and posting**:
 The Meta app has one Instagram webhook callback, and `COMMENT_AUTO_REPLY_ENABLED` is one global flag (there are no
 preview builds), so the order matters.
 
-- [ ] Create the four comment configurations and set their variables in `wrangler.jsonc`.
-- [ ] Add `META_WEBHOOK_VERIFY_TOKEN` to Infisical `dev` and `prod` (`npm run env:pull` brings `dev`'s into `.dev.vars`).
+- [x] Create the comment configurations and set their variables in `wrangler.jsonc`.
+- [ ] Add `META_WEBHOOK_VERIFY_TOKEN` to Infisical `dev` (done) and `prod` (`npm run env:pull` brings `dev`'s into `.dev.vars`).
 - [ ] **Dev tunnel first.** Point the Meta app's Instagram webhook at `https://dev.glendy.ai/api/webhooks/instagram`
       with Infisical `dev`'s verify token, and check that Meta's verification succeeds. With the flag on locally:
       connect with "Manage comments", comment from a tester, and check the public reply, the private reply and an Ask

@@ -12,7 +12,8 @@ export const CONNECT_ERRORS = [
 export type ConnectError = (typeof CONNECT_ERRORS)[number]
 
 /** What a connect lets glendy do, picked before the platform's consent screen: any non-empty selection the platform
- *  offers (src/server/social/features.ts). `replies` is Instagram only, behind COMMENT_AUTO_REPLY_ENABLED. */
+ *  offers (src/server/social/features.ts; on Instagram, always with `view`). `replies` is Instagram only, behind
+ *  COMMENT_AUTO_REPLY_ENABLED. */
 export const CONNECT_FEATURES = ['view', 'publish', 'replies'] as const
 export type ConnectFeature = (typeof CONNECT_FEATURES)[number]
 
