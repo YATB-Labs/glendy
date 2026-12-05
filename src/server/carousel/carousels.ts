@@ -9,7 +9,7 @@ import { type BuildingSlide, type CarouselError, type CarouselProgress, type Car
 import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { board, brand, carousel, carouselExport, carouselRevision, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
+import { board, brand, carousel, carouselExport, carouselRevision, glendyTask, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, stopIfRunning } from '#/server/workflows'
 import { cancelTasks } from './tasks'
 import { cursor, cursorOf, decode } from './cursor'
@@ -531,20 +531,26 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
 const RUN_CHUNK = 90
 
 /**
- * Stops the draft, Remove captions and export runs of carousels about to be deleted, and ends their tasks as
+ * Stops the draft, Glendy edit, Remove captions and export runs of carousels about to be deleted, and ends their tasks as
  * cancelled, so their turns can end. A run that slips past this fails on the deleted rows' foreign keys, and a photo
  * it stored goes with the failed insert (framePhotos, saveEditedPhoto).
  */
 export async function stopRuns(carouselIds: string[]) {
   for (let i = 0; i < carouselIds.length; i += RUN_CHUNK) {
     const ids = carouselIds.slice(i, i + RUN_CHUNK)
-    const [drafts, edits, exports] = await Promise.all([
+    const [drafts, glendyEdits, edits, exports] = await Promise.all([
       db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, ids), eq(carousel.status, 'generating'))),
+      db
+        .select({ id: glendyTask.id, attempt: glendyTask.attempt })
+        .from(glendyTask)
+        .where(and(inArray(glendyTask.carouselId, ids), eq(glendyTask.kind, 'edit'), eq(glendyTask.status, 'running'))),
       db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, ids), eq(photoEdit.status, 'working'))),
       db.select({ id: carouselExport.id }).from(carouselExport).where(and(inArray(carouselExport.carouselId, ids), eq(carouselExport.status, 'rendering'))),
     ])
     await Promise.all([
       ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
+      // Glendy's edits run on the same Workflow under the task's id.
+      ...glendyEdits.map((t) => stopIfRunning(env.CAROUSEL, instanceId(t.id, t.attempt))),
       ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
       // An export's instance id is the export's id (startExport).
       ...exports.map((e) => stopIfRunning(env.EXPORT, e.id)),

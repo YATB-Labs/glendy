@@ -61,6 +61,8 @@ async function showCarousel(edit: Edit, owner: { userId: string }) {
  */
 async function takeEditTurn(edit: Edit, turn: number): Promise<{ done: boolean }> {
   const running = editRunning(edit)
+  // A stale attempt neither asks the model nor saves: a rerun of its step would find the next attempt's messages.
+  if (!(await running.get())) return { done: true }
   const history: StoredMessage[] = forModel(await taskMessages(edit.taskId))
   if (history.length === 0) return { done: true }
   let answer = history.at(-1)!
@@ -75,7 +77,7 @@ async function takeEditTurn(edit: Edit, turn: number): Promise<{ done: boolean }
     if (!(await appendTaskMessage(edit.taskId, running, answer))) return { done: true }
   }
   const calls = toolCalls(answer)
-  if (calls.length === 0) return { done: true }
+  if (calls.length === 0 || !(await running.get())) return { done: true }
   let done = false
   const results: StoredModelMessage[] = []
   for (const call of calls) {

@@ -181,11 +181,13 @@ export async function retryTask(actor: Actor, input: z.infer<typeof retryTaskInp
 /** retryTask for an edit task: its carousel stays as it is, a draft the creator can edit meanwhile. */
 async function retryEdit(task: TaskView): Promise<{ ok: true; task: TaskView } | { ok: false; error: 'not_found' }> {
   if (task.status === 'failed') {
-    // Each write matches only while this attempt is still failed, so of two concurrent retries one does the work.
+    // Each write matches only while this attempt is still failed on a draft, so of two concurrent retries one does the
+    // work, and a carousel deleted meanwhile leaves the task failed.
     const failed = db
       .select({ id: glendyTask.id })
       .from(glendyTask)
-      .where(and(eq(glendyTask.id, task.id), eq(glendyTask.attempt, task.attempt), eq(glendyTask.status, 'failed')))
+      .innerJoin(carousel, eq(carousel.id, glendyTask.carouselId))
+      .where(and(eq(glendyTask.id, task.id), eq(glendyTask.attempt, task.attempt), eq(glendyTask.status, 'failed'), eq(carousel.status, 'draft')))
     await db.batch([
       db.delete(glendyTaskMessage).where(and(eq(glendyTaskMessage.taskId, task.id), gt(glendyTaskMessage.seq, 0), exists(failed))),
       db

@@ -111,9 +111,9 @@ type Taggable = { id: string; title: string; slideIds: string[] }
 /** Something tagged in the message box: every drafted carousel, one carousel, or one slide. */
 type Tag = { key: string; label: string } & ({ kind: 'all' } | { kind: 'carousel' | 'slide'; id: string })
 
-/** Everything the creator can tag: all carousels, then each carousel, then each slide. */
+/** Everything the creator can tag: all carousels, then each carousel, then each slide. Nothing on an empty board. */
 const tagsOf = (carousels: Taggable[]): Tag[] => [
-  { key: 'all', label: 'All carousels', kind: 'all' },
+  ...(carousels.length ? [{ key: 'all', label: 'All carousels', kind: 'all' } as const] : []),
   ...carousels.map((c): Tag => ({ key: c.id, label: c.title, kind: 'carousel', id: c.id })),
   ...carousels.flatMap((c) => c.slideIds.map((id, i): Tag => ({ key: id, label: `${c.title} › Slide ${i + 1}`, kind: 'slide', id }))),
 ]

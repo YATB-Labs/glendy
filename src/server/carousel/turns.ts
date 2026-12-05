@@ -108,7 +108,11 @@ export async function sendMessage(actor: Actor, input: z.infer<typeof sendMessag
   const owned = await ownedBoard(actor, input.boardId)
   if (!owned) return { ok: false, error: 'not_found' }
   const refs = input.refs ? resolveRefs(await boardTags(owned.id), input.refs) : undefined
-  if (refs === null) return { ok: false, error: 'not_found' }
+  if (refs === null) {
+    // A repeated send finds its turn even when a carousel it tagged was deleted since.
+    const sent = await turnOn(owned.id, eq(glendyTurn.triggerMessageId, input.messageId))
+    return sent ? { ok: true, turn: sent } : { ok: false, error: 'not_found' }
+  }
   const { writes } = newTurnWrites({ boardId: owned.id, messageId: input.messageId, text: input.text ?? carouselRequest([]), refs })
   try {
     await db.batch(writes)
