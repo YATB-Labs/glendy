@@ -10,6 +10,7 @@ export { ExportWorkflow } from '#/server/carousel/export-workflow'
 export { PhotoEditWorkflow } from '#/server/carousel/photo-edit-workflow'
 export { PostWorkflow } from '#/server/posts/workflow'
 export { PublishWorkflow } from '#/server/publish/workflow'
+export { TurnWorkflow } from '#/server/carousel/turn-workflow'
 export { AccountSyncWorkflow } from '#/server/sync/account-sync'
 
 export default {

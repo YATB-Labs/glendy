@@ -357,3 +357,48 @@ describe('migration 0025', () => {
     expect(['board_source', 'photo', 'carousel', 'carousel_slide', 'photo_edit', 'post'].map(count)).toEqual([0, 0, 0, 0, 0, 1])
   })
 })
+
+describe('migration 0026', () => {
+  it("wipes the boards and drops each carousel's conversations, and adds one chat per board with one turn under way at a time", () => {
+    const { db, pending } = migratedDb({ before: '0026' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd1', 'b1', 'u1');
+      INSERT INTO board_source (id, board_id, kind, post_id, added_by_user_id) VALUES ('s1', 'bd1', 'post', 'p1', 'u1');
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_conversation (id, carousel_id, title, created_by_user_id) VALUES ('draft-c1', 'c1', 'Convert to carousel', 'u1');
+      INSERT INTO carousel_message (id, conversation_id, seq, role, content) VALUES ('m1', 'draft-c1', 0, 'user', '[]');
+    `)
+    applyMigrations(db, pending.slice(0, 1))
+    const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((t) => t.name)
+    expect(['carousel_conversation', 'carousel_message'].filter((t) => tables.includes(t))).toEqual([])
+    const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
+    expect(['board', 'board_source', 'carousel'].map(count)).toEqual([0, 0, 0])
+    expect(count('post')).toBe(1)
+    expect(db.prepare(`SELECT code FROM glendy_turn_status ORDER BY code`).all()).toEqual(['done', 'failed', 'queued', 'running', 'waiting_for_sources'].map((code) => ({ code })))
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+
+    db.exec(`
+      INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd1', 'b1', 'u1');
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'generating'), ('c2', 'bd1', 'b1', 'u1', 'generating');
+      INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '[]', 't1'), ('m1', 'bd1', 1, 'user', '[]', 't2');
+      INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'c1', 'running');
+    `)
+    // One message per seq of a board, and one turn under way per board; a finished turn leaves room for the next.
+    expect(() => db.exec(`INSERT INTO chat_message (id, board_id, seq, role, content) VALUES ('mx', 'bd1', 1, 'user', '[]')`)).toThrow(/UNIQUE/)
+    expect(() => db.exec(`INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t2', 'bd1', 'm1', 'c2', 'queued')`)).toThrow(/UNIQUE/)
+    db.exec(`UPDATE glendy_turn SET status = 'done' WHERE id = 't1'`)
+    db.exec(`INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t2', 'bd1', 'm1', 'c2', 'queued')`)
+    // Deleting a carousel keeps its turn in the chat; deleting the board takes the chat and its turns.
+    db.exec(`DELETE FROM carousel WHERE id = 'c1'`)
+    expect(db.prepare(`SELECT id, carousel_id FROM glendy_turn ORDER BY id`).all()).toEqual([
+      { id: 't1', carousel_id: null },
+      { id: 't2', carousel_id: 'c2' },
+    ])
+    db.exec(`DELETE FROM board`)
+    expect(['chat_message', 'glendy_turn', 'carousel'].map(count)).toEqual([0, 0, 0])
+  })
+})

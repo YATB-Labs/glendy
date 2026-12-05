@@ -56,7 +56,7 @@ vi.mock('./ai', async (original) => {
 })
 vi.mock('./browser', () => ({
   screenshotPages: async (urls: string[]) => {
-    const row = harness.current.sqlite.prepare(`SELECT progress, live FROM carousel JOIN carousel_conversation ON carousel_id = carousel.id WHERE status = 'generating'`).get() as { progress: string; live: string }
+    const row = harness.current.sqlite.prepare(`SELECT progress, live FROM carousel JOIN glendy_turn ON carousel_id = carousel.id WHERE carousel.status = 'generating'`).get() as { progress: string; live: string }
     fake.renders.push({ url: urls[0], progress: JSON.parse(row.progress), live: JSON.parse(row.live) })
     return [new Uint8Array([0xff, 0xd8, fake.renders.length])]
   },
@@ -71,9 +71,10 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
+const { captureFrame, deleteCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
-const { getCarouselConversation } = await import('./conversations')
+const { TurnWorkflow } = await import('./turn-workflow')
+const { getBoardChat, retryTurn, sendMessage } = await import('./turns')
 const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
 const { renderSheet, renderSlide } = await import('./render')
 const { boardPhotoKey, framePhotos } = await import('./photos')
@@ -84,10 +85,11 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const round = (n: number) => Math.round(n * 1e4) / 1e4
 
 const runs: string[] = []
+const turnRuns: string[] = []
 const processed: string[] = []
 const terminated: string[] = []
 /** What the post's processing does while the run waits for it, called at each of the run's sleeps. */
-let whileWaiting = () => {}
+let whileWaiting: () => void | Promise<void> = () => {}
 const bucket = new Map<string, Uint8Array>()
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
@@ -96,6 +98,13 @@ Object.assign(env, {
     create: async ({ id }: { id: string }) => {
       if (runs.includes(id)) throw new Error('instance.already_exists')
       runs.push(id)
+    },
+    get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
+  },
+  TURN: {
+    create: async ({ id }: { id: string }) => {
+      if (turnRuns.includes(id)) throw new Error('instance.already_exists')
+      turnRuns.push(id)
     },
     get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
   },
@@ -114,27 +123,40 @@ Object.assign(env, {
   },
 })
 
-/** Runs the Workflow inline. A step that throws runs once more, after `beforeRetry`, as Workflows would retry it. */
+/** A Workflow step runner: a step that throws runs once more, after `beforeRetry`, as Workflows would retry it. */
+const steps = (beforeRetry = () => {}) => ({
+  do: async (_name: string, ...args: unknown[]) => {
+    const fn = args.at(-1) as () => Promise<unknown>
+    try {
+      return await fn()
+    } catch {
+      beforeRetry()
+      return fn()
+    }
+  },
+  sleep: async () => whileWaiting(),
+})
+
+/** The turn that drafts the carousel. */
+const turnOf = (carouselId: string) => String(rows(`SELECT id FROM glendy_turn WHERE carousel_id = '${carouselId}' ORDER BY created_at DESC`)[0]?.id)
+
+/** Runs the draft's Workflow inline, for the turn that drafts the carousel. */
 function runWorkflow(carouselId: string, attempt = 1, beforeRetry = () => {}) {
-  const step = {
-    do: async (_name: string, ...args: unknown[]) => {
-      const fn = args.at(-1) as () => Promise<unknown>
-      try {
-        return await fn()
-      } catch {
-        beforeRetry()
-        return fn()
-      }
-    },
-    sleep: async () => whileWaiting(),
-  }
-  return new CarouselWorkflow({} as never, {} as never).run({ payload: { carouselId, attempt } } as never, step as never)
+  return new CarouselWorkflow({} as never, {} as never).run({ payload: { carouselId, attempt, turnId: turnOf(carouselId) } } as never, steps(beforeRetry) as never)
 }
 
-async function generated(message?: string) {
-  const result = await generateCarousel(dana, { boardId: 'bd1', ...(message && { message }) })
-  if (!result.ok) throw new Error(result.error)
-  return result.carousel.id
+/** Runs a turn's Workflow inline: its sources' processing, then it hands the carousel to its draft. */
+function runTurn(turnId: string, attempt = 1) {
+  return new TurnWorkflow({} as never, {} as never).run({ payload: { turnId, attempt } } as never, steps() as never)
+}
+
+/** Sends a message on the board and runs its turn up to the draft; the carousel the turn drafts. */
+async function generated(message?: string, boardId = 'bd1') {
+  const result = await sendMessage(dana, { boardId, messageId: crypto.randomUUID(), ...(message && { text: message }) })
+  if (!result.ok || !result.turn.carouselId) throw new Error(result.ok ? 'no carousel' : result.error)
+  // The turn's processing writes two messages before the draft; the draft's tests read it from seq 1 on.
+  harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'running' WHERE id = '${result.turn.id}'`)
+  return result.turn.carouselId
 }
 
 async function drafted() {
@@ -186,6 +208,7 @@ beforeEach(() => {
   Object.assign(fake, { script: story, requests: [], renders: [], cuts: [], failCut: false, failAt: null, onStream: null })
   vi.useRealTimers()
   runs.length = 0
+  turnRuns.length = 0
   processed.length = 0
   terminated.length = 0
   whileWaiting = () => {}
@@ -213,12 +236,12 @@ beforeEach(() => {
 const requests = () => fake.requests as DraftRequest[]
 /** The ids of the calls in the answer saved at `seq`, in order. */
 const toolCallIds = (seq: number) => {
-  const [answer] = JSON.parse(String(rows(`SELECT content FROM carousel_message WHERE seq = ${seq}`)[0].content)) as { toolCalls: { id: string }[] }[]
+  const [answer] = JSON.parse(String(rows(`SELECT content FROM chat_message WHERE seq = ${seq}`)[0].content)) as { toolCalls: { id: string }[] }[]
   const ids = answer.toolCalls.map((c) => c.id)
   return [ids.slice(0, 3), ids[3]] as const
 }
 const askedTurns = () => requests().map((r) => r.messages.filter((m) => m.role === 'assistant').length + 1)
-const seqs = () => rows(`SELECT seq, role FROM carousel_message ORDER BY seq`).map((r) => `${r.seq}${String(r.role)[0]}`).join(' ')
+const seqs = () => rows(`SELECT seq, role FROM chat_message ORDER BY seq`).map((r) => `${r.seq}${String(r.role)[0]}`).join(' ')
 const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u'
 
 /** A part as one line. */
@@ -257,9 +280,9 @@ describe('the CAROUSEL Workflow', () => {
     expect(fake.cuts).toEqual([[7000]])
     expect(rows(`SELECT origin, time_ms FROM photo`)).toEqual([{ origin: 'frame', time_ms: 7000 }])
 
-    // The run is the carousel's first conversation.
+    // The run is the board chat's first turn.
     expect(seqs()).toBe(FULL_RUN)
-    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    const conversation = await getBoardChat(dana, { boardId: 'bd1' })
     if (!conversation.ok) throw new Error(conversation.error)
     expect(conversation.messages.flatMap((m) => m.parts.map(said))).toEqual([
       'Turn this video into an Instagram carousel.',
@@ -273,8 +296,8 @@ describe('the CAROUSEL Workflow', () => {
       'Two slides, hook first.',
     ])
     expect(conversation.messages.flatMap((m) => m.parts.map((p) => (p.type === 'step' ? p.status : 'text')))).not.toContain('queued')
-    // Once saved, nothing is live.
-    expect(rows(`SELECT live FROM carousel_conversation`)).toEqual([{ live: null }])
+    // Once saved, nothing is live, and the draft ended its turn.
+    expect(rows(`SELECT live, status, finished_at IS NOT NULL AS finished FROM glendy_turn`)).toEqual([{ live: null, status: 'done', finished: 1 }])
     // Deleting the carousel takes its renders with it.
     await deleteCarousel(dana, { carouselId: id })
     expect([...bucket.keys()].filter((k) => k.includes('/drafts/'))).toEqual([])
@@ -300,7 +323,7 @@ describe('the CAROUSEL Workflow', () => {
       { slideStatus: ['checking', 'done'] },
       { slideStatus: ['done', 'checking'] },
     ])
-    expect(JSON.stringify(rows(`SELECT content FROM carousel_message WHERE seq = 4`))).not.toContain('not written yet')
+    expect(JSON.stringify(rows(`SELECT content FROM chat_message WHERE seq = 4`))).not.toContain('not written yet')
     // While each render runs, the live reply has the calls before it done, it running, and the rest waiting.
     const [first, second] = toolCallIds(3)
     expect(fake.renders.map((r) => r.live)).toEqual([
@@ -313,7 +336,7 @@ describe('the CAROUSEL Workflow', () => {
     let live: unknown
     fake.script = (turn) => {
       if (turn === 2) return { calls: [{ name: 'render_slide', input: { index: 5 } }, { name: 'write_slide', input: hook }, { name: 'render_slide', input: { index: 0 } }] }
-      if (turn === 3) live = rows(`SELECT live FROM carousel_conversation`)[0].live
+      if (turn === 3) live = rows(`SELECT live FROM glendy_turn`)[0].live
       return turn === 1 ? { calls: [{ name: 'set_outline', input: outline }] } : { calls: [{ name: 'finish', input: { summary: 'One slide.' } }] }
     }
     const id = await generated()
@@ -321,7 +344,7 @@ describe('the CAROUSEL Workflow', () => {
     expect(fake.renders[0].live).toMatchObject({ status: { 'toolu_2x0abcdef': 'failed', 'toolu_2x1abcdef': 'done', 'toolu_2x2abcdef': 'running' } })
     // The next turn starts thinking.
     expect(JSON.parse(String(live))).toEqual({ seq: 5, thinking: true, parts: [], status: {} })
-    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    const conversation = await getBoardChat(dana, { boardId: 'bd1' })
     if (!conversation.ok) throw new Error(conversation.error)
     expect(conversation.messages[2].parts.map((p) => (p.type === 'step' ? `${p.label} ${p.status}` : p.text))).toEqual(["Couldn't check slide 6 failed", 'Wrote slide 1 done', 'Checked slide 1 done'])
   })
@@ -419,7 +442,7 @@ describe('the CAROUSEL Workflow', () => {
   it('replays a turn that failed after its answer was saved, without asking the model again', async () => {
     const id = await generated()
     // Turn 2's tool results fail to save once, after its answer is in.
-    harness.current.sqlite.exec(`CREATE TRIGGER d1_down BEFORE INSERT ON carousel_message WHEN NEW.seq = 4 BEGIN SELECT RAISE(ABORT, 'D1 is down'); END`)
+    harness.current.sqlite.exec(`CREATE TRIGGER d1_down BEFORE INSERT ON chat_message WHEN NEW.seq = 4 BEGIN SELECT RAISE(ABORT, 'D1 is down'); END`)
     const retried: string[] = []
     const retry = () => (retried.push('turn'), harness.current.sqlite.exec(`DROP TRIGGER IF EXISTS d1_down`))
     expect(await runWorkflow(id, 1, retry)).toEqual({ status: 'draft' })
@@ -452,7 +475,7 @@ describe('the CAROUSEL Workflow', () => {
     expect(askedTurns()).toEqual([1, 2, 2, 3, 4, 5, 6])
     expect(JSON.stringify(requests()[2].messages.at(-1))).toContain('cut off at the length limit')
     expect(seqs()).toBe('0u 1a 2u 3u 4a 5u 6a 7u 8a 9u 10a 11u 12a 13u')
-    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    const conversation = await getBoardChat(dana, { boardId: 'bd1' })
     if (!conversation.ok) throw new Error(conversation.error)
     expect(conversation.messages.map((m) => m.seq)).toEqual([0, 1, 4, 6, 8, 10, 12])
   })
@@ -461,7 +484,7 @@ describe('the CAROUSEL Workflow', () => {
     fake.script = () => ({ say: 'I cannot help with that.', finish: 'content_filter' })
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'script_failed' })
-    expect(rows(`SELECT seq FROM carousel_message`)).toEqual([{ seq: 0 }])
+    expect(rows(`SELECT seq FROM chat_message`)).toEqual([{ seq: 0 }])
   })
 
   it('keeps the slides written before the model failed for good', async () => {
@@ -520,7 +543,7 @@ describe('the CAROUSEL Workflow', () => {
     ])
     expect(JSON.stringify(requests()[3].messages)).toContain('[This reference image is no longer available.]')
 
-    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    const conversation = await getBoardChat(dana, { boardId: 'bd1' })
     if (!conversation.ok) throw new Error(conversation.error)
     expect(conversation.messages.slice(0, 3).flatMap((m) => m.parts.map(said))).toEqual([
       'Turn this video into an Instagram carousel in my style, Cozy explainer.',
@@ -531,44 +554,41 @@ describe('the CAROUSEL Workflow', () => {
     ])
   })
 
-  it("starts the conversation with the creator's message, verbatim", async () => {
-    const result = await generateCarousel(dana, { boardId: 'bd1', message: 'Make it punchy, in my style Bold.' })
+  it("starts the turn with the creator's message, verbatim, as the board chat's first", async () => {
+    const result = await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID(), text: 'Make it punchy, in my style Bold.' })
     if (!result.ok) throw new Error(result.error)
-    expect(rows(`SELECT seq, content FROM carousel_message`)).toEqual([{ seq: 0, content: JSON.stringify([{ role: 'user', content: [{ type: 'text', content: 'Make it punchy, in my style Bold.' }] }]) }])
+    expect(rows(`SELECT seq, content FROM chat_message`)).toEqual([{ seq: 0, content: JSON.stringify([{ role: 'user', content: [{ type: 'text', content: 'Make it punchy, in my style Bold.' }] }]) }])
   })
 
-  it('retries a failed draft under the next attempt with its conversation started over, and the old attempt is skipped', async () => {
+  it('fails the turn with the draft, and Try again runs the turn again under the next attempt with its messages started over, and the old attempt is skipped', async () => {
     fake.failAt = 1
     const id = await generated()
+    const turnId = turnOf(id)
     expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'script_failed' })
+    expect(rows(`SELECT status, error_code FROM glendy_turn`)).toEqual([{ status: 'failed', error_code: 'script_failed' }])
     fake.failAt = null
-    expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { id, status: 'generating', attempt: 2, errorCode: null } })
-    expect(runs).toEqual([`${id}-1`, `${id}-2`])
+    expect(await retryTurn(dana, { boardId: 'bd1', turnId })).toMatchObject({ ok: true, turn: { id: turnId, status: 'queued', attempt: 2, errorCode: null, carouselId: id } })
+    expect(rows(`SELECT status, attempt, error_code FROM carousel`)).toEqual([{ status: 'generating', attempt: 2, error_code: null }])
+    expect(turnRuns).toEqual([`${turnId}-1`, `${turnId}-2`])
+    expect(await runTurn(turnId, 1)).toEqual({ status: 'skipped' })
+    expect(await runTurn(turnId, 2)).toEqual({ status: 'drafting' })
+    expect(runs).toEqual([`${id}-2`])
     expect(await runWorkflow(id, 1)).toEqual({ status: 'skipped' })
     expect(await runWorkflow(id, 2)).toEqual({ status: 'draft' })
-    expect(seqs()).toBe(FULL_RUN)
+    // The second attempt's processing step, then its draft.
+    expect(seqs()).toBe('0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u 13a 14u')
+    expect(rows(`SELECT status FROM glendy_turn`)).toEqual([{ status: 'done' }])
   })
 
-  it('makes one carousel and starts one run for a retried request, and keeps a request id from reaching another board', async () => {
-    const requestId = crypto.randomUUID()
-    const [a, b] = await Promise.all([generateCarousel(dana, { boardId: 'bd1', requestId }), generateCarousel(dana, { boardId: 'bd1', requestId })])
-    expect(a).toMatchObject({ ok: true, carousel: { id: requestId, status: 'generating' } })
-    expect(b).toMatchObject({ ok: true, carousel: { id: requestId } })
-    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
-    expect(runs).toEqual([`${requestId}-1`])
-    expect(await generateCarousel(dana, { boardId: 'bd2', requestId })).toEqual({ ok: false, error: 'not_found' })
-  })
-
-  it('refuses a board that is not the actor’s', async () => {
-    expect(await generateCarousel(eve, { boardId: 'bd1' })).toEqual({ ok: false, error: 'not_found' })
-    expect(runs).toEqual([])
-  })
-
-  it('skips a carousel deleted while it was generating, and the delete stops its instance', async () => {
+  it('skips a carousel deleted while it was generating, and the delete stops its runs and ends its turn as cancelled', async () => {
     const id = await generated()
+    const turnId = turnOf(id)
     expect(await deleteCarousel(dana, { carouselId: id })).toEqual({ ok: true })
-    expect(terminated).toEqual([`${id}-1`])
+    expect(terminated.sort()).toEqual([`${id}-1`, `${turnId}-1`].sort())
     expect(await runWorkflow(id)).toEqual({ status: 'skipped' })
+    expect(rows(`SELECT status, error_code, carousel_id FROM glendy_turn`)).toEqual([{ status: 'failed', error_code: 'cancelled', carousel_id: null }])
+    // The board takes its next message.
+    expect(await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID() })).toMatchObject({ ok: true })
   })
 })
 
@@ -625,12 +645,12 @@ describe('captureFrame', () => {
   })
 })
 
-describe("the CAROUSEL Workflow's wait for its source", () => {
+describe("a turn's wait for its source", () => {
   // Board bd2's post, p2, was never processed.
-  const generatedOn2 = async () => {
-    const result = await generateCarousel(dana, { boardId: 'bd2' })
-    if (!result.ok) throw new Error(result.error)
-    return result.carousel.id
+  const sentOn2 = async () => {
+    const result = await sendMessage(dana, { boardId: 'bd2', messageId: crypto.randomUUID() })
+    if (!result.ok || !result.turn.carouselId) throw new Error('no turn')
+    return { turnId: result.turn.id, carouselId: result.turn.carouselId }
   }
   const processedAs = (status: string, mediaType = 'video', errorCode: string | null = null) => () => {
     harness.current.sqlite.exec(`
@@ -638,39 +658,78 @@ describe("the CAROUSEL Workflow's wait for its source", () => {
       INSERT OR IGNORE INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, duration_ms, fps, source) VALUES
         ('v2', 'p2', 'video', 0, 'accounts/a1/posts/p2/source/video-0.mp4', 'video/mp4', 2048, 10000, 30, 'apify');`)
   }
+  const chat = async () => {
+    const read = await getBoardChat(dana, { boardId: 'bd2' })
+    if (!read.ok) throw new Error(read.error)
+    return read.messages.flatMap((m) => m.parts.map((p) => (p.type === 'step' ? `${p.label} [${p.status}]${p.source ? ` ${p.source.status}${p.source.errorCode ? ` ${p.source.errorCode}` : ''}` : ''}` : p.text)))
+  }
 
-  it('has the post processed, checks on it every 10 seconds, and writes the draft once it is ready', async () => {
-    const id = await generatedOn2()
-    whileWaiting = processedAs('ready')
-    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+  it("has the post processed, shows it as Glendy's first step while it checks on it every 10 seconds, then drafts once it is ready", async () => {
+    const { turnId, carouselId } = await sentOn2()
+    const during: string[][] = []
+    whileWaiting = async () => {
+      harness.current.sqlite.exec(`UPDATE post SET process_status = 'transcribing' WHERE id = 'p2'`)
+      during.push(await chat())
+      whileWaiting = processedAs('ready')
+    }
+    expect(await runTurn(turnId)).toEqual({ status: 'drafting' })
     expect(processed).toEqual(['p2-1'])
+    expect(during).toEqual([["Turn this video into an Instagram carousel.", "Processing @dana.cooks's video [running] transcribing"]])
+    expect(await chat()).toEqual(['Turn this video into an Instagram carousel.', "Processed @dana.cooks's video [done] ready"])
+    expect(rows(`SELECT status, live FROM glendy_turn`)).toEqual([{ status: 'running', live: null }])
+    expect(runs).toEqual([`${carouselId}-1`])
+    expect(await runWorkflow(carouselId)).toEqual({ status: 'draft' })
     expect(rows(`SELECT board_id, time_ms FROM photo`)).toEqual([{ board_id: 'bd2', time_ms: 7000 }])
+    // The model reads the creator's message first, without the server's step.
+    expect(JSON.stringify(requests()[0].messages)).not.toContain('process_source')
   })
 
-  it("fails the draft with the post's error, and Try again processes the post again", async () => {
-    const id = await generatedOn2()
+  it("fails the turn and its draft with the post's error, shown on the step, and Try again processes the post again", async () => {
+    const { turnId, carouselId } = await sentOn2()
     whileWaiting = processedAs('failed', 'video', 'post_unavailable')
-    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'post_unavailable' })
-    expect(rows(`SELECT status, error_code FROM carousel WHERE id = '${id}'`)).toEqual([{ status: 'failed', error_code: 'post_unavailable' }])
-    expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { status: 'generating', attempt: 2 } })
+    expect(await runTurn(turnId)).toEqual({ status: 'failed', errorCode: 'post_unavailable' })
+    expect(rows(`SELECT status, error_code FROM carousel WHERE id = '${carouselId}'`)).toEqual([{ status: 'failed', error_code: 'post_unavailable' }])
+    expect(rows(`SELECT status, error_code FROM glendy_turn`)).toEqual([{ status: 'failed', error_code: 'post_unavailable' }])
+    expect(await chat()).toEqual(['Turn this video into an Instagram carousel.', "Couldn't process @dana.cooks's video [failed] failed post_unavailable"])
+    expect(runs).toEqual([])
+
+    expect(await retryTurn(dana, { boardId: 'bd2', turnId })).toMatchObject({ ok: true, turn: { status: 'queued', attempt: 2 } })
+    // The failed attempt's step goes; the new one shows the post's first stage again until it is processed.
+    expect(await chat()).toEqual(['Turn this video into an Instagram carousel.'])
     whileWaiting = processedAs('ready')
-    expect(await runWorkflow(id, 2)).toEqual({ status: 'draft' })
+    expect(await runTurn(turnId, 2)).toEqual({ status: 'drafting' })
     expect(processed).toEqual(['p2-1', 'p2-2'])
+    expect(await runWorkflow(carouselId, 2)).toEqual({ status: 'draft' })
   })
 
   it('fails not_a_video when the post turns out to be a slideshow', async () => {
-    const id = await generatedOn2()
+    const { turnId } = await sentOn2()
     whileWaiting = processedAs('ready', 'carousel')
-    expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'not_a_video' })
+    expect(await runTurn(turnId)).toEqual({ status: 'failed', errorCode: 'not_a_video' })
   })
 
-  it('writes at once for a post another board already had processed', async () => {
-    const id = await generated()
+  it('drafts at once for a post another board already had processed', async () => {
+    const result = await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID() })
+    if (!result.ok) throw new Error(result.error)
     whileWaiting = () => {
       throw new Error('a ready post needs no wait')
     }
-    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    expect(await runTurn(result.turn.id)).toEqual({ status: 'drafting' })
     expect(processed).toEqual([])
+  })
+
+  it('refuses a second message while a turn is under way, and starts one turn for a repeated send', async () => {
+    const messageId = crypto.randomUUID()
+    const [a, b] = await Promise.all([sendMessage(dana, { boardId: 'bd2', messageId }), sendMessage(dana, { boardId: 'bd2', messageId })])
+    expect(a).toMatchObject({ ok: true, turn: { status: 'queued' } })
+    expect(b).toEqual(a)
+    expect(turnRuns).toEqual([`${a.ok && a.turn.id}-1`])
+    expect(rows(`SELECT count(*) AS n FROM carousel WHERE board_id = 'bd2'`)).toEqual([{ n: 1 }])
+    expect(await sendMessage(dana, { boardId: 'bd2', messageId: crypto.randomUUID() })).toEqual({ ok: false, error: 'busy' })
+    // A message id of another board's never reaches its turn, and another user's board is not found.
+    expect(await sendMessage(dana, { boardId: 'bd1', messageId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await sendMessage(eve, { boardId: 'bd1', messageId: crypto.randomUUID() })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT count(*) AS n FROM chat_message`)).toEqual([{ n: 1 }])
   })
 })
 

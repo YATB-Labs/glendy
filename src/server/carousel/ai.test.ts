@@ -3,7 +3,7 @@ import type { AddressInfo, Server } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
 import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
-import type { StoredMessage } from './conversations'
+import type { StoredMessage } from './chat'
 import { carouselRequest } from '#/lib/carousel'
 import { contextParts, draftRequest, SYSTEM_PROMPT } from './draft-agent'
 

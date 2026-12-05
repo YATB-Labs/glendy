@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StreamChunk } from '@tanstack/ai'
 import type { ConversationMessageView } from '#/lib/carousel'
 import { boardSql, migratedDrizzle } from '#/server/db/test-db'
-import type { LiveReply, StoredMessage, StoredModelMessage } from './conversations'
+import type { LiveReply, StoredMessage, StoredModelMessage } from './chat'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -10,26 +10,26 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
+vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
-const {
-  appendDraftMessage,
-  conversationMessages,
-  draftConversationId,
-  getCarouselConversation,
-  listCarouselConversations,
-  messageViews,
-  note,
-  openDraftConversation,
-  setLiveReply,
-  startDraftConversation,
-} = await import('./conversations')
+const { appendTurnMessage, forModel, messageViews, nextSeq, note, serverMessage, setTurnLive, turnMessages } = await import('./chat')
+const { attemptRunning } = await import('./carousels')
+const { getBoardChat } = await import('./turns')
 const { watchAnswer } = await import('./draft-agent')
+const { carousel } = await import('#/server/db/schema')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
-const open = (request: string) => harness.current.db.batch([...openDraftConversation('c1', 'u1', request)])
-const conversationId = draftConversationId('c1')
+/** Turn t1's creator message, at seq 0, drafting carousel c1. */
+const open = (request: string) =>
+  harness.current.sqlite.exec(`
+    INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '${JSON.stringify([{ role: 'user', content: [{ type: 'text', content: request }] }])}', 't1');
+    INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'c1', 'running');`)
+/** The draft's writes to its turn, as draft attempt `attempt` of c1 makes them. */
+const running = (attempt: number) => harness.current.db.select({ id: carousel.id }).from(carousel).where(attemptRunning('c1', attempt))
+const append = (attempt: number, message: StoredMessage) => appendTurnMessage({ boardId: 'bd1', turnId: 't1' }, () => running(attempt).get(), message)
+const setLive = (attempt: number, live: LiveReply | null) => setTurnLive('t1', running(attempt), live)
 
 const call = (id: string, name: string, input: object) => ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(input) } })
 const result = (id: string, text: string, error = false): StoredModelMessage => ({ role: 'tool', toolCallId: id, content: [{ type: 'text', content: text }], ...(error && { error: text }) })
@@ -113,64 +113,57 @@ beforeEach(() => {
   `)
 })
 
-describe('the draft conversation', () => {
-  const stored = async () => (await conversationMessages(conversationId)).map(({ createdAt: _createdAt, ...m }) => m)
-  it('opens with the request, appends each message once, and starts over after the request on the next attempt', async () => {
-    await open('Turn this video into a carousel.')
-    // Opening it again changes nothing.
-    await open('Another request.')
-    await startDraftConversation('c1', 2)
-    for (const message of turns.slice(0, 2)) await appendDraftMessage('c1', 2, message)
+describe("a turn's messages", () => {
+  const stored = async () => (await turnMessages('t1')).map(({ createdAt: _createdAt, ...m }) => m)
+  it('start with the creator\'s message and append each message once, only while the draft attempt runs', async () => {
+    open('Turn this video into a carousel.')
+    for (const message of turns.slice(0, 2)) await append(2, message)
     // A retried step writes the same seq again; the first write stays.
-    await appendDraftMessage('c1', 2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
+    await append(2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
     expect(await stored()).toEqual([
       { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into a carousel.' }] }] },
       ...turns.slice(0, 2),
     ])
-    expect(rows(`SELECT title, created_by_user_id FROM carousel_conversation`)).toEqual([{ title: 'Convert to carousel', created_by_user_id: 'u1' }])
-
     // A stale attempt writes nothing.
-    await appendDraftMessage('c1', 1, turns[2])
-    await startDraftConversation('c1', 1)
-    expect(await conversationMessages(conversationId)).toHaveLength(3)
-
-    harness.current.sqlite.exec(`UPDATE carousel SET attempt = 3`)
-    await startDraftConversation('c1', 3)
-    expect((await conversationMessages(conversationId)).map((m) => [m.seq, JSON.stringify(m.content)])).toEqual([[0, expect.stringContaining('Turn this video into a carousel.')]])
-    expect(rows(`SELECT count(*) AS n FROM carousel_conversation`)).toEqual([{ n: 1 }])
+    expect(await append(1, turns[2])).toBe(false)
+    expect(await stored()).toHaveLength(3)
+    expect(await nextSeq('bd1')).toBe(3)
   })
 
-  it('opens with the default request when the carousel has no conversation yet', async () => {
-    await startDraftConversation('c1', 2)
-    expect(await stored()).toEqual([
-      { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into an Instagram carousel.' }] }] },
-    ])
+  it("keeps the server's steps from the model, which reads the creator's message first", async () => {
+    open('Go.')
+    await append(2, { seq: 1, role: 'assistant', content: [serverMessage({ role: 'assistant', content: null, toolCalls: [call('process-1', 'process_source', { sourceId: 'bd1-s' })] })] })
+    await append(2, { seq: 2, role: 'user', content: [serverMessage(result('process-1', 'Ready.'))] })
+    await append(2, { ...turns[0], seq: 3 })
+    expect(forModel(await stored()).map((m) => m.seq)).toEqual([0, 3])
   })
 
-  it('goes with its carousel', async () => {
-    await open('Go.')
+  it('go with the board, and a deleted carousel leaves its turn in the chat', async () => {
+    open('Go.')
     harness.current.sqlite.exec(`DELETE FROM carousel`)
-    expect(rows(`SELECT count(*) AS n FROM carousel_message`)).toEqual([{ n: 0 }])
+    expect(rows(`SELECT carousel_id FROM glendy_turn`)).toEqual([{ carousel_id: null }])
+    expect(rows(`SELECT count(*) AS n FROM chat_message`)).toEqual([{ n: 1 }])
+    harness.current.sqlite.exec(`DELETE FROM board`)
+    expect(rows(`SELECT (SELECT count(*) FROM chat_message) + (SELECT count(*) FROM glendy_turn) AS n`)).toEqual([{ n: 0 }])
   })
 })
 
-describe('reading conversations', () => {
+describe('reading the board chat', () => {
   beforeEach(async () => {
-    await open('Turn this video into a carousel in my style, Bold.')
-    for (const message of turns) await appendDraftMessage('c1', 2, message)
+    open('Turn this video into a carousel in my style, Bold.')
+    for (const message of turns) await append(2, message)
   })
 
-  it("lists the carousel's conversations for its owner only", async () => {
-    expect(await listCarouselConversations(dana, { carouselId: 'c1' })).toEqual({
+  it("shows the board's chat and turns to its owner only", async () => {
+    expect(await getBoardChat(dana, { boardId: 'bd1' })).toMatchObject({
       ok: true,
-      conversations: [{ id: conversationId, carouselId: 'c1', title: 'Convert to carousel', createdAt: expect.any(Date), updatedAt: expect.any(Date) }],
+      turns: [{ id: 't1', status: 'running', attempt: 1, carouselId: 'c1', errorCode: null, createdAt: expect.any(Date), finishedAt: null }],
     })
-    expect(await listCarouselConversations(eve, { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await getCarouselConversation(eve, { conversationId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getBoardChat(eve, { boardId: 'bd1' })).toEqual({ ok: false, error: 'not_found' })
   })
 
   it("shows the request, then Glendy's words and every tool call as a step in order, with the style it read and none of Glendy's notes to the model", async () => {
-    const result = await getCarouselConversation(dana, { conversationId })
+    const result = await getBoardChat(dana, { boardId: 'bd1' })
     if (!result.ok) throw new Error(result.error)
     const step = (id: string, tool: string, label: string, status = 'done', detail: string | null = null) => ({ type: 'step', id, tool, label, status, detail })
     expect(result.messages.map(({ seq, role, parts }) => ({ seq, role, parts }))).toEqual([
@@ -225,6 +218,19 @@ describe('reading conversations', () => {
     ])
     expect(views.flatMap((v) => v.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual(['Outline first.', 'Writing the outline', 'Now the hook.', 'Writing slide 1'])
   })
+
+  it("revises an outline only within its turn: the board's next turn writes its own", () => {
+    const at = new Date(0)
+    const outline = (seq: number, turnId: string, id: string) => ({
+      seq,
+      role: 'assistant' as const,
+      createdAt: at,
+      turnId,
+      content: [{ role: 'assistant', content: '', toolCalls: [call(id, 'set_outline', { slides: [{}] })] } as StoredModelMessage],
+    })
+    const views = messageViews([outline(1, 't1', 'a'), outline(2, 't1', 'b'), outline(3, 't2', 'c')])
+    expect(views.flatMap((v) => v.parts.map((p) => (p.type === 'text' ? p.text : p.label)))).toEqual(['Writing the outline', 'Revising the outline', 'Writing the outline'])
+  })
 })
 
 describe("Glendy's live reply", () => {
@@ -274,12 +280,12 @@ describe("Glendy's live reply", () => {
     expect(last.parts).toEqual([{ type: 'call', id: 'r', name: 'render_slide', facts: { index: 0 } }])
   })
 
-  describe('saved on the conversation', () => {
-    const liveNow = () => JSON.parse(String(rows(`SELECT live FROM carousel_conversation`)[0].live)) as LiveReply | null
+  describe('saved on the turn', () => {
+    const liveNow = () => JSON.parse(String(rows(`SELECT live FROM glendy_turn`)[0].live)) as LiveReply | null
     const lines = (messages: ConversationMessageView[]) =>
       messages.flatMap((m) => [...m.parts.map((p) => `${m.seq} ${p.type === 'text' ? p.text : `${p.label} [${p.status}]`}`), ...(m.thinking ? [`${m.seq} thinking`] : [])])
     const read = async () => {
-      const result = await getCarouselConversation(dana, { conversationId })
+      const result = await getBoardChat(dana, { boardId: 'bd1' })
       if (!result.ok) throw new Error(result.error)
       return lines(result.messages)
     }
@@ -288,34 +294,32 @@ describe("Glendy's live reply", () => {
     beforeEach(() => open('Make it.'))
 
     it('shows last while it streams, then as the saved answer with each call as the Workflow runs it, and goes when the results are saved', async () => {
-      await setLiveReply('c1', 2, { seq: 1, thinking: true, parts: [], status: {} })
+      await setLive(2, { seq: 1, thinking: true, parts: [], status: {} })
       expect(await read()).toEqual(['0 Make it.', '1 thinking'])
       const streaming: LiveReply = { seq: 1, thinking: false, parts: [{ type: 'text', text: 'On it.' }, { type: 'call', id: 'a', name: 'render_slide', facts: { index: 0 } }], status: { a: 'writing' } }
-      await setLiveReply('c1', 2, streaming)
+      await setLive(2, streaming)
       expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checking slide 1 [writing]'])
 
       // Saving the answer clears the live reply: its calls wait their turn, once each.
-      await appendDraftMessage('c1', 2, answer)
+      await append(2, answer)
       expect(liveNow()).toBeNull()
       expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checking slide 1 [queued]', '1 Looking at the whole carousel [queued]'])
       // The Workflow marks each call as it runs it; a stale live reply with parts never shows them again.
-      await setLiveReply('c1', 2, { ...streaming, status: { a: 'done', b: 'running' } })
+      await setLive(2, { ...streaming, status: { a: 'done', b: 'running' } })
       expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checked slide 1 [done]', '1 Looking at the whole carousel [running]'])
 
-      await appendDraftMessage('c1', 2, { seq: 2, role: 'user', content: [{ role: 'tool', toolCallId: 'a', content: 'Slide 0.' }, { role: 'tool', toolCallId: 'b', content: 'Failed.', error: 'Failed.' }] })
+      await append(2, { seq: 2, role: 'user', content: [{ role: 'tool', toolCallId: 'a', content: 'Slide 0.' }, { role: 'tool', toolCallId: 'b', content: 'Failed.', error: 'Failed.' }] })
       expect(liveNow()).toBeNull()
       expect(await read()).toEqual(['0 Make it.', '1 On it.', '1 Checked slide 1 [done]', "1 Couldn't look at the whole carousel [failed]"])
     })
 
-    it('is written only while its attempt runs, and a new attempt starts without it', async () => {
-      await setLiveReply('c1', 1, { seq: 1, thinking: true, parts: [], status: {} })
+    it('is written only while its draft attempt runs', async () => {
+      await setLive(1, { seq: 1, thinking: true, parts: [], status: {} })
       expect(liveNow()).toBeNull()
-      await setLiveReply('c1', 2, { seq: 1, thinking: true, parts: [], status: {} })
+      await setLive(2, { seq: 1, thinking: true, parts: [], status: {} })
       harness.current.sqlite.exec(`UPDATE carousel SET attempt = 3`)
-      await setLiveReply('c1', 2, null)
+      await setLive(2, null)
       expect(liveNow()).toMatchObject({ thinking: true })
-      await startDraftConversation('c1', 3)
-      expect(liveNow()).toBeNull()
     })
   })
 })

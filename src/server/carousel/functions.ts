@@ -9,8 +9,6 @@ import {
   captureFrameInput,
   deleteCarousel,
   deleteCarouselInput,
-  generateCarousel,
-  generateCarouselInput,
   getCarousel,
   getCarouselInput,
   listCarouselRevisions,
@@ -22,7 +20,6 @@ import {
   undoCarousel,
   undoCarouselInput,
 } from './carousels'
-import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
 import { renderSheet, renderSheetInput, renderSlide, renderSlideInput } from './render'
@@ -48,6 +45,7 @@ import {
   listConvertiblePosts,
   listConvertiblePostsInput,
 } from './boards'
+import { getBoardChat, getBoardChatInput, retryTurn, retryTurnInput, sendMessage, sendMessageInput } from './turns'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -91,13 +89,17 @@ export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
   .validator(listCarouselRevisionsInput)
   .handler(async ({ data }) => listCarouselRevisions(await actor(), data))
 
-export const fetchCarouselConversations = createServerFn({ method: 'GET' })
-  .validator(listCarouselConversationsInput)
-  .handler(async ({ data }) => listCarouselConversations(await actor(), data))
+export const fetchBoardChat = createServerFn({ method: 'GET' })
+  .validator(getBoardChatInput)
+  .handler(async ({ data }) => getBoardChat(await actor(), data))
 
-export const fetchCarouselConversation = createServerFn({ method: 'GET' })
-  .validator(getCarouselConversationInput)
-  .handler(async ({ data }) => getCarouselConversation(await actor(), data))
+export const sendBoardMessage = createServerFn({ method: 'POST' })
+  .validator(sendMessageInput)
+  .handler(async ({ data }) => sendMessage(await actor(), data))
+
+export const retryBoardTurn = createServerFn({ method: 'POST' })
+  .validator(retryTurnInput)
+  .handler(async ({ data }) => retryTurn(await actor(), data))
 
 export const editCarousel = createServerFn({ method: 'POST' })
   .validator(applyCarouselOpsInput)
@@ -114,10 +116,6 @@ export const redoCarouselEdit = createServerFn({ method: 'POST' })
 export const removeCarousel = createServerFn({ method: 'POST' })
   .validator(deleteCarouselInput)
   .handler(async ({ data }) => deleteCarousel(await actor(), data))
-
-export const startCarousel = createServerFn({ method: 'POST' })
-  .validator(generateCarouselInput)
-  .handler(async ({ data }) => generateCarousel(await actor(), data))
 
 export const useThisMoment = createServerFn({ method: 'POST' })
   .validator(captureFrameInput)

@@ -68,9 +68,10 @@ export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBar
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
       <Link
-        to="/carousels"
-        aria-label="Back to Video to carousel"
-        title="Back to Video to carousel"
+        to="/carousels/$boardId"
+        params={{ boardId: carousel.boardId }}
+        aria-label="Back to the board"
+        title="Back to the board"
         className="flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>

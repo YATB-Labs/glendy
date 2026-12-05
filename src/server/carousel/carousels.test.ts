@@ -19,7 +19,6 @@ const {
   deleteCarousel,
   duplicateCarousel,
   failCarousel,
-  generateCarousel,
   getCarousel,
   listCarouselRevisions,
   listCarousels,
@@ -30,6 +29,7 @@ const {
   writeDraft,
 } = await import('./carousels')
 const { styleReferences } = await import('./analysis')
+const { retryTurn, sendMessage } = await import('./turns')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -40,6 +40,10 @@ const sizes = new Map<string, number>()
 const started: string[] = []
 Object.assign(env, {
   CAROUSEL: {
+    get: async () => ({ terminate: async () => {} }),
+    create: async ({ id }: { id: string }) => void started.push(id),
+  },
+  TURN: {
     get: async () => ({ terminate: async () => {} }),
     create: async ({ id }: { id: string }) => void started.push(id),
   },
@@ -211,28 +215,33 @@ describe('progress', () => {
   })
 })
 
-describe("generateCarousel's message", () => {
-  const request = (id: string) => JSON.parse(String((rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 0`)[0] as { content: string }).content))[0].content[0].content
-  const generate = async (message?: string) => {
-    const result = await generateCarousel(dana, { boardId: 'bd1', ...(message && { message }) })
-    if (!result.ok) throw new Error(result.error)
-    return result.carousel.id
+describe("a message's turn", () => {
+  const request = (turnId: string) =>
+    JSON.parse(String((rows(`SELECT content FROM chat_message m JOIN glendy_turn t ON t.trigger_message_id = m.id WHERE t.id = '${turnId}'`)[0] as { content: string }).content))[0].content[0].content
+  const send = async (text?: string) => {
+    const result = await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID(), ...(text && { text }) })
+    if (!result.ok || !result.turn.carouselId) throw new Error(result.ok ? 'no carousel' : result.error)
+    return result.turn
   }
+  const finish = (turnId: string) => rows(`UPDATE glendy_turn SET status = 'done' WHERE id = '${turnId}'`)
 
-  it("opens the draft conversation with the creator's message, else the default request", async () => {
-    const asked = await generate('Turn this video into an Instagram carousel in my style, Cozy explainer.')
-    expect(request(asked)).toBe('Turn this video into an Instagram carousel in my style, Cozy explainer.')
-    expect(started).toEqual([`${asked}-1`])
-    expect(await carouselForRun(asked, 1)).toEqual(expect.objectContaining({ boardId: 'bd1', brandId: 'b1', postId: 'p1' }))
-    expect(request(await generate())).toBe('Turn this video into an Instagram carousel.')
+  it("starts with the creator's message, else the default request, and makes the carousel it drafts", async () => {
+    const asked = await send('Turn this video into an Instagram carousel in my style, Cozy explainer.')
+    expect(request(asked.id)).toBe('Turn this video into an Instagram carousel in my style, Cozy explainer.')
+    expect(started).toEqual([`${asked.id}-1`])
+    expect(await carouselForRun(asked.carouselId ?? '', 1)).toEqual({ boardId: 'bd1', brandId: 'b1', aspect: '4:5' })
+    finish(asked.id)
+    expect(request((await send()).id)).toBe('Turn this video into an Instagram carousel.')
+    expect(rows(`SELECT seq FROM chat_message ORDER BY seq`)).toEqual([{ seq: 0 }, { seq: 1 }])
   })
 
   it('keeps the message through a retry', async () => {
-    const id = await generate('Make it punchy.')
-    await failCarousel(id, 1, 'script_failed', null)
-    expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { attempt: 2 } })
-    expect(request(id)).toBe('Make it punchy.')
-    expect(rows(`SELECT count(*) AS n FROM carousel_conversation WHERE carousel_id = '${id}'`)).toEqual([{ n: 1 }])
+    const turn = await send('Make it punchy.')
+    rows(`UPDATE glendy_turn SET status = 'failed' WHERE id = '${turn.id}'`)
+    await failCarousel(turn.carouselId ?? '', 1, 'script_failed', null)
+    expect(await retryTurn(dana, { boardId: 'bd1', turnId: turn.id })).toMatchObject({ ok: true, turn: { attempt: 2 } })
+    expect(request(turn.id)).toBe('Make it punchy.')
+    expect(rows(`SELECT count(*) AS n FROM chat_message`)).toEqual([{ n: 1 }])
   })
 })
 

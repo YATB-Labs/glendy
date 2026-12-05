@@ -158,7 +158,12 @@ async function main() {
       await click(page, page.getByRole('combobox', { name: /^Style/ }))
       await click(page, page.getByRole('option', { name: /^None/ }))
       await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
-      await page.waitForURL(/\/carousels\/[^/]+\/[^/?]+$/, { timeout: 240_000 })
+      // Convert lands on the board, which shows Glendy processing the video, then the carousel it drafts.
+      const card = page.getByRole('region', { name: 'Carousels' }).getByRole('link').first()
+      await card.waitFor({ timeout: 240_000 })
+      await beat(page, 1500)
+      await click(page, card)
+      await page.waitForURL(/\/carousels\/[^/]+\/[^/?]+$/)
       editor = page.url()
       await page.locator('[data-canvas]').waitFor()
       await beat(page, 3000)

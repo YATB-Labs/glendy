@@ -91,10 +91,8 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
       setPending(false)
       return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
     }
-    const boardId = result.board.id
-    // The first carousel's editor shows the video's prep, then Glendy writing it.
-    if (result.carouselId) return navigate({ to: '/carousels/$boardId/$carouselId', params: { boardId, carouselId: result.carouselId } })
-    await navigate({ to: '/carousels/$boardId', params: { boardId } })
+    // The board shows Glendy processing the video in its chat, then the carousel it drafts.
+    await navigate({ to: '/carousels/$boardId', params: { boardId: result.board.id } })
   }
 
   const picked = styles.find((s) => s.id === chosen)

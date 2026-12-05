@@ -183,6 +183,13 @@
       "when": 1796488430308,
       "tag": "0025_boards_and_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1796492150641,
+      "tag": "0026_board_chat",
+      "breakpoints": true
     }
   ]
 }

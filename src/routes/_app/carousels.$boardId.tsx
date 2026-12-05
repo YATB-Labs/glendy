@@ -1,67 +1,156 @@
-import { Link, createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
-import { SourceFailedCard, titleLine, useStartCarousel } from '#/components/carousel'
+import { Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import { Conversation } from '#/components/carousel-editor/conversation'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, buttonClass } from '#/components/ui'
-import type { BoardView } from '#/server/carousel/boards'
-import { fetchBoard, fetchCarousels, removeBoard } from '#/server/carousel/functions'
+import { isFinal, isTurnActive, isTurnBeforeDraft } from '#/lib/carousel'
+import type { BoardView, SourceView } from '#/server/carousel/boards'
+import type { CarouselListItem } from '#/server/carousel/carousels'
+import { fetchBoard, fetchBoardChat, fetchCarousels, removeBoard } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/$boardId')({
   loader: async ({ params: { boardId } }) => {
-    const [result, list] = await Promise.all([fetchBoard({ data: { boardId } }), fetchCarousels({ data: { boardId, limit: 1 } })])
-    if (!result.ok) throw notFound()
-    const newest = list.ok ? list.carousels.at(0) : undefined
-    // A carousel's editor shows its source's prep, then its draft, or why either failed.
-    if (newest) throw redirect({ to: '/carousels/$boardId/$carouselId', params: { boardId, carouselId: newest.id } })
-    return result
+    const [result, chat, list] = await Promise.all([
+      fetchBoard({ data: { boardId } }),
+      fetchBoardChat({ data: { boardId } }),
+      fetchCarousels({ data: { boardId, limit: 100 } }),
+    ])
+    if (!result.ok || !chat.ok || !list.ok) throw notFound()
+    return { board: result.board, messages: chat.messages, turns: chat.turns, carousels: list.carousels }
   },
   gcTime: 0,
   head: () => ({ meta: [{ title: 'Video to carousel' }] }),
   component: BoardPage,
 })
 
-/** A board with no carousel to open: its carousels were deleted. A failed source shows its failure, with Delete. */
+// Often enough to follow Glendy's chat as it writes, from one read of the board.
+const LIVE_MS = 1000
+
+/**
+ * The board: Glendy's chat on it, with each source processed as a step, and its carousels as cards, each appearing once
+ * Glendy starts drafting it and opening to its editor. A failed source shows its failure with Try again and Pick another
+ * video. Polled while Glendy works.
+ */
 function BoardPage() {
-  const { board } = Route.useLoaderData()
+  const { board, messages, turns, carousels } = Route.useLoaderData()
   // A board has one source for now.
   const source = board.sources.at(0)
+  const newest = turns.at(0)
+  const active = newest && isTurnActive(newest) ? newest : null
+  useRefreshWhile(Boolean(active) || (source !== undefined && !isFinal(source.status)), LIVE_MS)
+  // A carousel shows once its turn starts drafting it; before, the chat shows its source being processed.
+  const waitingFor = new Set(turns.filter(isTurnBeforeDraft).map((t) => t.carouselId))
+  const shown = carousels.filter((c) => !waitingFor.has(c.id))
+  const failed = source?.status === 'failed' && !active
+  const waiting = active?.status === 'running' ? 'Thinking' : active?.status === 'queued' ? 'Getting started' : undefined
   return (
-    <main className="mx-auto max-w-4xl px-4 pt-8 pb-20">
+    <main className="mx-auto max-w-6xl px-4 pt-8 pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
         ← Video to carousel
       </Link>
-      {source?.status === 'failed' ? (
-        <>
-          <SourceFailedCard retry={{ boardId: board.id }} post={source.post} errorCode={source.errorCode} className="mt-6" />
-          <div className="mt-4 flex justify-end">
-            <DeleteBoard boardId={board.id} />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{board.title || source?.post.caption || 'Untitled video'}</h1>
+          {source && <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(source.post)}</p>}
+        </div>
+        {!active && <DeleteBoard boardId={board.id} />}
+      </div>
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <aside aria-label={siteConfig.name} className={`flex max-h-[70vh] flex-col p-4 ${CARD}`}>
+          <div className="mb-3 flex items-center gap-2">
+            <GlendyMark size={32} mood={active ? 'thinking' : failed ? 'error' : 'idle'} />
+            <span className="font-medium">{siteConfig.name}</span>
           </div>
-        </>
-      ) : (
-        <Empty board={board} />
-      )}
+          <div className="min-h-0 overflow-y-auto">
+            {messages.length ? (
+              <Conversation messages={messages} videoLine={source ? titleLine(source.post) : ''} waiting={waiting} follow />
+            ) : (
+              <p className="text-sm text-zinc-500">Nothing said here yet.</p>
+            )}
+          </div>
+        </aside>
+        <section aria-label="Carousels" className="min-w-0">
+          {failed && source ? (
+            <SourceFailedCard retry={{ boardId: board.id, turnId: newest?.status === 'failed' ? newest.id : undefined }} post={source.post} errorCode={source.errorCode} />
+          ) : (
+            <div className="space-y-4">
+              {active && isTurnBeforeDraft(active) && source && <Processing source={source} />}
+              {shown.length > 0 && (
+                <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  {shown.map((c) => (
+                    <li key={c.id}>
+                      <CarouselCard carousel={c} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!active && !shown.length && <Empty board={board} />}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   )
 }
 
-/** No carousels left on the board: offer a new one or deleting the board. */
-function Empty({ board }: { board: BoardView }) {
-  const source = board.sources.at(0)
+/** Before Glendy drafts: the video's cover under a scan line, with its prep step. */
+function Processing({ source }: { source: SourceView }) {
+  const step = STEPS[STEP_OF[source.status === 'failed' ? 'queued' : source.status]]
   return (
-    <div className={`mt-6 flex flex-wrap items-center justify-between gap-4 p-6 ${CARD}`}>
+    <div className={`flex flex-col items-center gap-4 p-8 text-center ${CARD}`}>
+      <div className="relative w-40 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
+        <Cover post={source.post} className="w-full opacity-90" />
+        <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
+      </div>
+      <p role="status" className="text-sm text-zinc-600">
+        {step}.
+      </p>
+      <p className="text-xs text-zinc-500">Your carousel shows here once {siteConfig.name} starts drafting it.</p>
+    </div>
+  )
+}
+
+const CARD_STATUS: Record<CarouselListItem['status'], string | null> = { generating: 'Drafting…', failed: "Couldn't write it", draft: null }
+
+/** A carousel on the board: its first slide, or Glendy at work on it, opening to its editor. */
+function CarouselCard({ carousel }: { carousel: CarouselListItem }) {
+  const status = CARD_STATUS[carousel.status]
+  return (
+    <Link
+      to="/carousels/$boardId/$carouselId"
+      params={{ boardId: carousel.boardId, carouselId: carousel.id }}
+      className={`block overflow-hidden p-3 transition hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
+    >
+      <div className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl bg-zinc-50">
+        {carousel.cover ? (
+          <div aria-hidden>
+            <CarouselSlide slide={carousel.cover.slide} aspect={carousel.cover.aspect} width={160} photoSrc={(id) => photoUrl(carousel.boardId, id)} />
+          </div>
+        ) : (
+          <GlendyMark size={48} mood={carousel.status === 'failed' ? 'error' : 'thinking'} />
+        )}
+      </div>
+      <p className="mt-2 truncate text-sm font-medium text-zinc-900">{carousel.title || 'Untitled carousel'}</p>
+      <p className={`truncate text-xs ${carousel.status === 'failed' ? 'text-red-700' : 'text-zinc-500'}`}>
+        {status ?? `${carousel.slideCount ?? 0} slides`}
+      </p>
+    </Link>
+  )
+}
+
+/** No carousels on the board: offer a new one. */
+function Empty({ board }: { board: BoardView }) {
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-4 p-6 ${CARD}`}>
       <div className="flex min-w-0 items-center gap-3">
         <GlendyMark size={48} mood="idle" />
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight">No carousels here yet</h1>
-          {source && <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(source.post)}</p>}
-        </div>
+        <h2 className="text-xl font-semibold tracking-tight">No carousels here yet</h2>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <MakeSlides boardId={board.id} />
-        <DeleteBoard boardId={board.id} />
-      </div>
+      <MakeSlides boardId={board.id} />
     </div>
   )
 }

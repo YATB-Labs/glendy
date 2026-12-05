@@ -167,10 +167,11 @@ One per user message.
 | --- | --- |
 | `id` | |
 | `board_id` | FK `board`, cascade |
-| `trigger_message_id` | Unique |
+| `trigger_message_id` | Unique, FK `chat_message`, cascade |
+| `carousel_id` | FK `carousel`, set null: the carousel the turn drafts. Until PR 5's tasks, one turn drafts one carousel. |
 | `status` | `queued`, `waiting_for_sources`, `running`, `done`, `failed` |
 | `attempt` | The Workflow instance id is `${id}-${attempt}`, started once, as today |
-| `live` | JSON: the reply in flight, as `carousel_conversation.live` today |
+| `live` | JSON: the reply in flight, or each source's processing while the turn waits |
 | `error_code`, `error_detail` | |
 | `created_at`, `finished_at` | |
 
@@ -304,7 +305,7 @@ One PR at a time, each merged and deployed before the next starts. Each PR has a
 | 1 | Image layers: `Slide.photo` becomes an `image` layer across the document schema, editor, render, export and Glendy's tools. The migration wipes carousels. | Same flow as today; the photo is a movable layer |
 | 2 | Slides as rows: `carousel_slot` and `carousel_slide` replace `carousel.doc`; readers use the assembled document. Wipe and new tables. | Same flow |
 | 3 | Boards and sources: `board`, `board_source` and `photo` replace `video_conversion` and `carousel_photo`; new routes and `/api/boards`; the `CONVERT` Workflow is deleted and its wait moves to the start of Glendy's run. Still one video. Wipe and new tables. | Same flow under the new URLs; a second board on the same post does not reprocess it |
-| 4 | Board chat and Glendy turns: `chat_message` and `glendy_turn` replace per-carousel conversations; processing as a tool call; a failed source with Remove and continue and Retry. | |
+| 4 | Board chat and Glendy turns: `chat_message` and `glendy_turn` replace per-carousel conversations. The `TURN` Workflow (`glendy-turn`) writes processing as a `process_source` call the creator sees and the model doesn't, then hands the turn's carousel to the `CAROUSEL` Workflow. A failed source fails the turn; Retry is the turn's next attempt, and Pick another video starts a new board. Remove and continue first shows in PR 11, once another source can remain. Convert and Make slides land on the board page: its chat beside its carousels as cards, each appearing once Glendy starts drafting it and opening to its live editor, whose back arrow returns to the board. `sendMessage` is an operation with no message box until PR 5. | The flow on the board: the processing step in Glendy's panel, the card that appears once Glendy drafts, a failed turn retried as attempt 2 |
 | 5 | Parallel tasks and multi-style Convert: `glendy_task`, `glendy_task_message`, `create_carousel`. | Pick 3 styles and get 3 carousels drafting at once |
 | 6 | Freeform canvas: `board_x` and `board_y`; every carousel on the board's infinite canvas (`src/components/carousel-editor/workspace.tsx` is today's canvas), drag, open in the focused editor. | |
 | 7 | Tag and edit many: @carousel, @slide and @all refs, `edit_carousel` tasks, undo of agent edits. | |

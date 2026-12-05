@@ -2,15 +2,14 @@
 // write is a guarded update of `carousel.revision` plus a carousel_revision row and the slide rows it changed
 // (./slides.ts), in one D1 batch.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
+import { type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { board, boardSource, brand, carousel, carouselExport, carouselRevision, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
+import { ACTIVE_TURN_STATUSES, board, brand, carousel, carouselExport, carouselRevision, glendyTurn, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { attemptRunning, openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
@@ -468,97 +467,36 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
 const RUN_CHUNK = 90
 
 /**
- * Stops the draft, Remove captions and export runs of carousels about to be deleted. A run that slips past this fails
- * on the deleted rows' foreign keys, and a photo it stored goes with the failed insert (framePhotos, saveEditedPhoto).
+ * Stops the turn, draft, Remove captions and export runs of carousels about to be deleted, and ends their turns as
+ * cancelled, so the board can take its next message. A run that slips past this fails on the deleted rows' foreign
+ * keys, and a photo it stored goes with the failed insert (framePhotos, saveEditedPhoto).
  */
 export async function stopRuns(carouselIds: string[]) {
   for (let i = 0; i < carouselIds.length; i += RUN_CHUNK) {
     const ids = carouselIds.slice(i, i + RUN_CHUNK)
-    const [drafts, edits, exports] = await Promise.all([
+    const active = and(inArray(glendyTurn.carouselId, ids), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES))
+    const [turns, drafts, edits, exports] = await Promise.all([
+      db.select({ id: glendyTurn.id, attempt: glendyTurn.attempt }).from(glendyTurn).where(active),
       db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, ids), eq(carousel.status, 'generating'))),
       db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, ids), eq(photoEdit.status, 'working'))),
       db.select({ id: carouselExport.id }).from(carouselExport).where(and(inArray(carouselExport.carouselId, ids), eq(carouselExport.status, 'rendering'))),
     ])
     await Promise.all([
+      ...turns.map((t) => stopIfRunning(env.TURN, instanceId(t.id, t.attempt))),
       ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
       ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
       // An export's instance id is the export's id (startExport).
       ...exports.map((e) => stopIfRunning(env.EXPORT, e.id)),
     ])
+    await db.update(glendyTurn).set({ status: 'failed', errorCode: 'cancelled', errorDetail: 'its carousel was deleted', live: null, finishedAt: new Date() }).where(active)
   }
 }
 
-export const generateCarouselInput = z.union([
-  z.object({
-    boardId: z.string().min(1),
-    aspect: Aspect.optional(),
-    /** The client's id for this request, which becomes the carousel's id: a retry returns the same carousel. */
-    requestId: z.uuid().optional(),
-    /**
-     * What the creator asks Glendy for, the draft conversation's first message, such as "Turn this video into an
-     * Instagram carousel in my style, Cozy.". Glendy finds a style it names with its tools. Absent is the default request.
-     */
-    message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
-  }),
-  /** Retries a failed draft under a new attempt, which also has a failed source processed again. */
-  z.object({ carouselId: z.string().min(1) }),
-])
+/** Matches the carousel while its draft attempt `attempt` runs, and nothing once that attempt is stale or finished. */
+export const attemptRunning = (carouselId: string, attempt: number) => and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))
 
-/**
- * Starts writing a new carousel on a board, or retries a failed one. The CAROUSEL Workflow has the board's source
- * processed if it isn't yet, waits for it, and writes the draft; poll getCarousel until its status leaves `generating`.
- */
-export async function generateCarousel(
-  actor: Actor,
-  input: z.infer<typeof generateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' }> {
-  let id: string
-  // shortcut: a retry writes 4:5 whatever the first attempt asked, until a version can ask for another aspect.
-  let aspect: Aspect | undefined
-  if ('carouselId' in input) {
-    const row = await owned(actor, input.carouselId)
-    if (!row) return { ok: false, error: 'not_found' }
-    id = row.id
-    // Only one of two concurrent retries matches.
-    await db
-      .update(carousel)
-      .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null, progress: null })
-      .where(and(eq(carousel.id, id), eq(carousel.status, 'failed')))
-  } else {
-    const found = await db
-      .select({ brandId: board.brandId })
-      .from(board)
-      .innerJoin(brand, eq(brand.id, board.brandId))
-      .where(and(eq(board.id, input.boardId), eq(brand.ownerUserId, actor.userId)))
-      .get()
-    if (!found) return { ok: false, error: 'not_found' }
-    id = input.requestId ?? crypto.randomUUID()
-    aspect = input.aspect
-    await db.batch(newCarouselWrites({ id, boardId: input.boardId, brandId: found.brandId, userId: actor.userId }, input.message ?? carouselRequest(null)))
-  }
-  // The board check also keeps a request id that names another board's carousel from reaching it.
-  const view = await db
-    .select(VIEW)
-    .from(carousel)
-    .where(and(eq(carousel.id, id), 'boardId' in input ? eq(carousel.boardId, input.boardId) : undefined))
-    .get()
-  if (!view) return { ok: false, error: 'not_found' }
-  // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
-  if (view.status === 'generating') await startCarouselWorkflow({ carouselId: id, attempt: view.attempt, aspect })
-  return { ok: true, carousel: view }
-}
-
-/**
- * The writes that save a new carousel waiting for its draft, with its draft conversation opened on the creator's
- * `request`, for one batch. Writing them again changes nothing.
- */
-export const newCarouselWrites = (c: { id: string; boardId: string; brandId: string; userId: string }, request: string) =>
-  [
-    db.insert(carousel).values({ id: c.id, boardId: c.boardId, brandId: c.brandId, createdByUserId: c.userId, status: 'generating' }).onConflictDoNothing(),
-    ...openDraftConversation(c.id, c.userId, request),
-  ] as const
-
-export type CarouselParams = { carouselId: string; attempt: number; aspect?: Aspect }
+/** A draft attempt of a carousel, run for the turn that made it. */
+export type CarouselParams = { carouselId: string; attempt: number; turnId: string }
 
 /** Starts this attempt's draft, or finds it running. */
 export const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
@@ -646,17 +584,12 @@ function setSlidePhoto(
 
 // Row reads and writes for the CAROUSEL Workflow.
 
-/**
- * The carousel as the Workflow needs it, with the post of its board's source (one for now), or null when this attempt
- * is stale, finished, or deleted.
- */
+/** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
 export async function carouselForRun(carouselId: string, attempt: number) {
   const row = await db
-    .select({ boardId: carousel.boardId, brandId: carousel.brandId, postId: boardSource.postId })
+    .select({ boardId: carousel.boardId, brandId: carousel.brandId, aspect: carousel.aspect })
     .from(carousel)
-    .leftJoin(boardSource, eq(boardSource.boardId, carousel.boardId))
     .where(attemptRunning(carouselId, attempt))
-    .orderBy(asc(boardSource.createdAt), asc(boardSource.id))
     .get()
   return row ?? null
 }

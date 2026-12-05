@@ -1,15 +1,16 @@
 // Boards and their sources (docs/design/carousel-boards.md): the operations behind every client. A board is a brand's
 // workspace; a source is a hub post Glendy reads. A source has no status of its own: it shows its post's processing,
-// which the CAROUSEL Workflow starts and waits for. functions.ts and the media routes are thin adapters.
+// which a turn of Glendy's starts and waits for (./turns.ts). functions.ts and the media routes are thin adapters.
 import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { blockReason, carouselRequest, MAX_REQUEST_CHARS, type BlockReason, type PostProcessStatus, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { board, boardSource, brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
+import { board, boardSource, brand, carousel, glendyTurn, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
-import { CoverSlide, newCarouselWrites, startCarouselWorkflow, stopRuns } from './carousels'
+import { CoverSlide, stopRuns } from './carousels'
+import { isActiveTurn, newTurnWrites, startTurnWorkflow } from './chat'
 import { cursor, cursorOf, decode } from './cursor'
 import { boardPrefix, deleteAll } from './keys'
 import { coverOf } from './slides'
@@ -175,7 +176,7 @@ export type BoardView = { id: string; brandId: string; title: string; sources: S
 const BOARD_FIELDS = { id: board.id, brandId: board.brandId, title: board.title, createdAt: board.createdAt, updatedAt: board.updatedAt }
 
 /** The actor's board, without its sources, or undefined when it is missing or someone else's. */
-const ownedBoard = (actor: Actor, boardId: string) =>
+export const ownedBoard = (actor: Actor, boardId: string) =>
   db
     .select(BOARD_FIELDS)
     .from(board)
@@ -319,21 +320,22 @@ export const createBoardInput = z.object({
   /** The board's one source for now. */
   postId: z.string().min(1),
   /**
-   * What the creator asks Glendy for in the first draft, such as "Turn this video into an Instagram carousel in my
-   * style, Cozy.". Absent is the default request.
+   * What the creator asks Glendy for: the chat's first message, such as "Turn this video into an Instagram carousel in
+   * my style, Cozy.". Absent is the default request.
    */
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
 })
 
 type CreateBoardResult =
-  /** `carouselId` is the board's first carousel, whose editor shows the video's prep and then its draft. */
-  | { ok: true; board: BoardView; created: boolean; carouselId: string | null }
+  /** `carouselId` is the carousel the first turn drafts, whose editor shows the video's prep and then its draft. */
+  | { ok: true; board: BoardView; created: boolean; turnId: string; carouselId: string | null }
   | { ok: false; error: 'not_found' | BlockReason }
 
 /**
- * Makes a board with one post as its source and its first carousel, and starts that carousel's draft, which first has
- * the post processed. Every call makes a new board, unless `boardId` names one already made: then it returns that one
- * and starts its first draft again if a crash stopped it. A post another board uses is never processed again.
+ * Makes a board with one post as its source and the creator's message as its chat's first, and starts Glendy's turn
+ * on it, which has the post processed and drafts the board's first carousel. Every call makes a new board, unless
+ * `boardId` names one already made: then it returns that one and starts its first turn again if a crash stopped it.
+ * A post another board uses is never processed again.
  */
 export async function createBoard(actor: Actor, input: z.infer<typeof createBoardInput>): Promise<CreateBoardResult> {
   const owned = await ownedBrand(actor.userId, input.brandId)
@@ -350,11 +352,12 @@ export async function createBoard(actor: Actor, input: z.infer<typeof createBoar
   const boardId = input.boardId ?? crypto.randomUUID()
   let created = true
   try {
-    // One batch, so a board always has its source and first carousel. The board's primary key fails a retry's batch.
+    const first = newTurnWrites({ boardId, brandId: owned.id, userId: actor.userId, messageId: crypto.randomUUID(), text: input.message ?? carouselRequest(null) })
+    // One batch, so a board always has its source and first turn. The board's primary key fails a retry's batch.
     await db.batch([
       db.insert(board).values({ id: boardId, brandId: owned.id, createdByUserId: actor.userId }),
       db.insert(boardSource).values({ id: crypto.randomUUID(), boardId, kind: 'post', postId: target.id, addedByUserId: actor.userId }),
-      ...newCarouselWrites({ id: crypto.randomUUID(), boardId, brandId: owned.id, userId: actor.userId }, input.message ?? carouselRequest(null)),
+      ...first.writes,
     ])
   } catch (error) {
     if (!(await db.select({ id: board.id }).from(board).where(eq(board.id, boardId)).get())) throw error
@@ -364,14 +367,15 @@ export async function createBoard(actor: Actor, input: z.infer<typeof createBoar
   // A retry names the board it made: one of another brand of the actor's is not it.
   if (!made.ok || made.board.brandId !== owned.id) return { ok: false, error: 'not_found' }
   const first = await db
-    .select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt })
-    .from(carousel)
-    .where(eq(carousel.boardId, boardId))
-    .orderBy(asc(carousel.createdAt), asc(carousel.id))
+    .select({ id: glendyTurn.id, status: glendyTurn.status, attempt: glendyTurn.attempt, carouselId: glendyTurn.carouselId })
+    .from(glendyTurn)
+    .where(eq(glendyTurn.boardId, boardId))
+    .orderBy(asc(glendyTurn.createdAt), asc(glendyTurn.id))
     .get()
+  if (!first) return { ok: false, error: 'not_found' }
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
-  if (first?.status === 'generating') await startCarouselWorkflow({ carouselId: first.id, attempt: first.attempt })
-  return { ok: true, board: made.board, created, carouselId: first?.id ?? null }
+  if (isActiveTurn(first.status)) await startTurnWorkflow({ turnId: first.id, attempt: first.attempt })
+  return { ok: true, board: made.board, created, turnId: first.id, carouselId: first.carouselId }
 }
 
 export const deleteBoardInput = z.object({ boardId: z.string().min(1) })
