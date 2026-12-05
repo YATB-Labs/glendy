@@ -176,6 +176,13 @@
       "when": 1796485622914,
       "tag": "0024_slides_as_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796488430308,
+      "tag": "0025_boards_and_sources",
+      "breakpoints": true
     }
   ]
 }

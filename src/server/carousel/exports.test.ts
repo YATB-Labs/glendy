@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultTextLayer, fullBleedImage, type CarouselDoc } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -104,13 +104,13 @@ beforeEach(async () => {
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 3000),
       ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/video/v2', 'video', 2000);
-    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES
-      ('vc1', 'b1', 'p1', 'u1', 'ready'), ('vc2', 'b2', 'p2', 'u2', 'ready');
-    INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
-      ('ph_frame0001', 'vc1', 'b1', 'frame', 1000, 'k1', 1080, 1920),
-      ('ph_frame0002', 'vc1', 'b1', 'frame', 2000, 'k2', 1080, 1920),
-      ('ph_other0001', 'vc2', 'b2', 'frame', 1000, 'k3', 1080, 1920);
-    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
+    ${boardSql('bd1', 'b1', 'p1', 'u1')}
+    ${boardSql('bd2', 'b2', 'p2', 'u2')}
+    INSERT INTO photo (id, board_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
+      ('ph_frame0001', 'bd1', 'b1', 'frame', 1000, 'k1', 1080, 1920),
+      ('ph_frame0002', 'bd1', 'b1', 'frame', 2000, 'k2', 1080, 1920),
+      ('ph_other0001', 'bd2', 'b2', 'frame', 1000, 'k3', 1080, 1920);
+    INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'generating');
   `)
   await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })
 })
@@ -143,7 +143,7 @@ describe('exportCarousel and the EXPORT Workflow', () => {
         ],
       },
     })
-    const prefix = `brands/b1/carousels/c1/exports/${started.id}`
+    const prefix = `brands/b1/boards/bd1/carousels/c1/exports/${started.id}`
     expect(await exportImage(dana, { exportId: started.id, ordinal: '1' })).toEqual({ ok: true, key: `${prefix}/02.jpg`, contentType: 'image/jpeg' })
     expect(await exportZip(dana, { exportId: started.id })).toEqual({ ok: true, key: `${prefix}/carousel.zip`, contentType: 'application/zip', filename: 'Week in the Bay São Paulo.zip' })
 
@@ -161,7 +161,7 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     expect(await exported(dana, 1)).toMatchObject({ id: a.id })
     expect(runs).toEqual([a.id])
     expect(rows(`SELECT revision, status FROM carousel_export`)).toEqual([{ revision: 1, status: 'rendering' }])
-    expect([...bucket.keys()].filter((k) => k.endsWith('doc.json'))).toEqual([`brands/b1/carousels/c1/exports/${a.id}/doc.json`])
+    expect([...bucket.keys()].filter((k) => k.endsWith('doc.json'))).toEqual([`brands/b1/boards/bd1/carousels/c1/exports/${a.id}/doc.json`])
 
     await setText('Edited')
     const next = await exported()

@@ -13,7 +13,7 @@ import { siteConfig } from '#/lib/site'
 import { blockReason } from '#/lib/carousel'
 import { ASPECT_RATIO } from '#/lib/carousel-doc'
 import { DEMO_POSTS, replayFrames } from '#/lib/landing-demo'
-import type { ConvertiblePost } from '#/server/carousel/conversions'
+import type { ConvertiblePost } from '#/server/carousel/boards'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 import type { ShowcasePost } from '#/server/showcase/posts'
 
@@ -78,7 +78,7 @@ function pickerPosts(showcase: ShowcasePost[]): PickerPost[] {
     permalink: '',
     hasCover: true,
     blocked: blockReason('video', p.durationMs),
-    conversionId: null,
+    boardId: null,
   }))
 }
 
@@ -126,7 +126,7 @@ export function PickerDemo({ label, showcase, carousel }: { label: string; showc
   )
 }
 
-const DEMO_SOURCE: EditorSource = { conversionId: 'demo', videoUrl: null, durationMs: 0, transcript: [], sheets: [] }
+const DEMO_SOURCE: EditorSource = { boardId: 'demo', sourceId: 'demo', videoUrl: null, durationMs: 0, transcript: [], sheets: [] }
 
 /** Whether the element is on screen, so a demo only plays while someone can see it. */
 function useOnScreen<T extends HTMLElement>() {

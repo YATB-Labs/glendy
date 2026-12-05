@@ -1,12 +1,12 @@
 // Pieces every part of the carousel editor shares: the prepped video it works on, transcript lookups, and sizing.
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Layer } from '#/lib/carousel-doc'
-import type { SheetView } from '#/server/carousel/conversions'
+import type { SheetView } from '#/server/carousel/boards'
 
 export type Segment = { startMs: number; endMs: number; text: string }
 
 /** The prepped video behind the carousel: its file for previews, its length, what was said and its storyboard. */
-export type EditorSource = { conversionId: string; videoUrl: string | null; durationMs: number; transcript: Segment[]; sheets: SheetView[] }
+export type EditorSource = { boardId: string; sourceId: string; videoUrl: string | null; durationMs: number; transcript: Segment[]; sheets: SheetView[] }
 
 export const SourceContext = createContext<EditorSource | null>(null)
 

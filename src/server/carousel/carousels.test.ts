@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DraftPlan } from '#/lib/carousel'
 import { defaultTextLayer, fullBleedImage, type CarouselDoc, type Op } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -99,16 +99,16 @@ beforeEach(async () => {
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 3000),
       ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/video/v2', 'video', 2000);
-    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES
-      ('vc1', 'b1', 'p1', 'u1', 'ready'), ('vc2', 'b2', 'p2', 'u2', 'ready');
-    INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
-      ('ph_frame0001', 'vc1', 'b1', 'frame', 1000, 'k1', 1080, 1920),
-      ('ph_frame0002', 'vc1', 'b1', 'frame', 2000, 'k2', 1080, 1920),
-      ('ph_frame0003', 'vc1', 'b1', 'frame', 3000, 'k3', 1080, 1920),
-      ('ph_other0001', 'vc2', 'b2', 'frame', 1000, 'k4', 1080, 1920);
+    ${boardSql('bd1', 'b1', 'p1', 'u1')}
+    ${boardSql('bd2', 'b2', 'p2', 'u2')}
+    INSERT INTO photo (id, board_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
+      ('ph_frame0001', 'bd1', 'b1', 'frame', 1000, 'k1', 1080, 1920),
+      ('ph_frame0002', 'bd1', 'b1', 'frame', 2000, 'k2', 1080, 1920),
+      ('ph_frame0003', 'bd1', 'b1', 'frame', 3000, 'k3', 1080, 1920),
+      ('ph_other0001', 'bd2', 'b2', 'frame', 1000, 'k4', 1080, 1920);
     INSERT INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, source, duration_ms)
       VALUES ('v1', 'p1', 'video', 0, 'k/video', 'video/mp4', 9, 'apify', 48000);
-    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', 1000);
+    INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, created_at) VALUES ('c1', 'bd1', 'b1', 'u1', 'generating', 1000);
   `)
   expect(await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })).toBe(true)
 })
@@ -122,7 +122,7 @@ describe('writeDraft', () => {
   })
 
   it('saves the slides under the ids the run gave them, and new ones for any another carousel already uses', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating')`)
     const fresh = { id: 'sl_fresh001', layers: [] }
     expect(await writeDraft('c2', 1, { doc: { ...draft, slides: [...draft.slides, fresh] }, model: 'm' })).toBe(true)
     const saved = await getCarousel(dana, { carouselId: 'c2' })
@@ -133,13 +133,13 @@ describe('writeDraft', () => {
   })
 
   it('ignores a stale attempt', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating', 2)`)
     expect(await writeDraft('c2', 1, { doc: draft, model: 'm' })).toBe(false)
     expect(rows(`SELECT status, revision FROM carousel WHERE id = 'c2'`)).toEqual([{ status: 'generating', revision: 0 }])
   })
 
   it('writes nothing when the attempt fails while its batch is on the way', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating')`)
     slowBatches()
     const saving = writeDraft('c2', 1, { doc: { ...draft, slides: [{ id: 'sl_fresh001', layers: [] }] }, model: 'm' })
     await new Promise((resolve) => setTimeout(resolve, 1))
@@ -150,7 +150,7 @@ describe('writeDraft', () => {
   })
 
   it('saves once when the same attempt writes twice at the same time', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating')`)
     slowBatches()
     const doc = { ...draft, slides: [{ id: 'sl_fresh001', layers: [] }] }
     expect((await Promise.all([writeDraft('c2', 1, { doc, model: 'm' }), writeDraft('c2', 1, { doc, model: 'm' })])).sort()).toEqual([false, true])
@@ -158,7 +158,7 @@ describe('writeDraft', () => {
   })
 
   it('renews a slide id the run repeated', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating')`)
     const twice = { id: 'sl_twice001', layers: [] }
     expect(await writeDraft('c2', 1, { doc: { ...draft, slides: [twice, twice] }, model: 'm' })).toBe(true)
     const ids = rows(`SELECT id FROM carousel_slide WHERE carousel_id = 'c2'`).map((r) => r.id)
@@ -187,7 +187,7 @@ const outlined = { aspect: '4:5', plan } as const
 
 describe('progress', () => {
   it('shows how far a draft has come, for this attempt only, and clears when the draft saves', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating', 2)`)
     const progress = () => getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
     const [first, second] = draft.slides
     await saveProgress('c2', 2, { ...outlined, slides: [first, null], slideStatus: ['designing', 'queued'] })
@@ -199,7 +199,7 @@ describe('progress', () => {
   })
 
   it('writes one slide and its status alone, so two writers of different slides both keep their slide', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 1)`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating', 1)`)
     const [first, second] = draft.slides
     await saveProgress('c2', 1, { ...outlined, slides: [null, null, null], slideStatus: ['queued', 'queued', 'queued'] })
     await Promise.all([
@@ -214,19 +214,16 @@ describe('progress', () => {
 describe("generateCarousel's message", () => {
   const request = (id: string) => JSON.parse(String((rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 0`)[0] as { content: string }).content))[0].content[0].content
   const generate = async (message?: string) => {
-    const result = await generateCarousel(dana, { conversionId: 'vc1', ...(message && { message }) })
+    const result = await generateCarousel(dana, { boardId: 'bd1', ...(message && { message }) })
     if (!result.ok) throw new Error(result.error)
     return result.carousel.id
   }
 
-  it("opens the draft conversation with the creator's message, else the conversion's, else the default request", async () => {
+  it("opens the draft conversation with the creator's message, else the default request", async () => {
     const asked = await generate('Turn this video into an Instagram carousel in my style, Cozy explainer.')
     expect(request(asked)).toBe('Turn this video into an Instagram carousel in my style, Cozy explainer.')
     expect(started).toEqual([`${asked}-1`])
-    expect(await carouselForRun(asked, 1)).toEqual(expect.objectContaining({ brandId: 'b1', durationMs: 48000 }))
-    harness.current.sqlite.exec(`UPDATE video_conversion SET message = 'In my style, Bold.' WHERE id = 'vc1'`)
-    expect(request(await generate())).toBe('In my style, Bold.')
-    harness.current.sqlite.exec(`UPDATE video_conversion SET message = NULL WHERE id = 'vc1'`)
+    expect(await carouselForRun(asked, 1)).toEqual(expect.objectContaining({ boardId: 'bd1', brandId: 'b1', postId: 'p1' }))
     expect(request(await generate())).toBe('Turn this video into an Instagram carousel.')
   })
 
@@ -301,7 +298,7 @@ describe('applyCarouselOps', () => {
     expect(await docOf()).toEqual({ revision: 1, doc: draft })
   })
 
-  it('accepts only photos of the conversion, in image layers and patches', async () => {
+  it('accepts only photos of the board, in image layers and patches', async () => {
     const setPhoto = (photoId: string): Op => ({ op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_photo0002', patch: { photoId } })
     expect(await edit(dana, { op: 'doc.setTitle', title: 'x' }, setPhoto('ph_other0001'))).toEqual({ ok: false, error: 'invalid_op', index: 1, reason: 'photo_not_found' })
     const sneaky: Op = { op: 'slide.add', after: null, slide: { id: 'sl_slide0009', layers: [fullBleedImage('ph_other0001', '4:5')] } }
@@ -312,7 +309,7 @@ describe('applyCarouselOps', () => {
     expect(await edit(dana, setPhoto('ph_frame0003'))).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ photoId: 'ph_frame0003', crop }] }] } })
   })
 
-  it('sanitizes the html layers an op adds, and accepts only photos of the conversion inside them', async () => {
+  it('sanitizes the html layers an op adds, and accepts only photos of the board inside them', async () => {
     const card = (html: string) => ({ id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 0.5, h: 0.5, rotation: 0, opacity: 1, name: 'Card', html }) as const
     const shown = '<div style="color:#fff"><img src="photo:ph_frame0003" /></div>'
     const added = await edit(dana, { op: 'layer.add', slideId: 'sl_slide0002', layer: card(`${shown}<script>alert(1)</script><div onclick="x()" style="background:url(https://evil.co)"></div>`) })
@@ -364,14 +361,14 @@ describe('applyCarouselOps', () => {
 
   it("reports a conflict when undo would bring back a slide whose id another carousel has since taken", async () => {
     await edit(dana, { op: 'slide.remove', slideId: 'sl_slide0002' })
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating')`)
     expect(await writeDraft('c2', 1, { doc: { ...draft, slides: [{ id: 'sl_slide0002', layers: [] }] }, model: 'm' })).toBe(true)
     expect(await undoCarousel(dana, { carouselId: 'c1' })).toEqual({ ok: false, error: 'conflict' })
     expect(await undoCarousel(dana, { carouselId: 'c1' })).toEqual({ ok: false, error: 'nothing_to_undo' })
   })
 
   it('refuses to edit a carousel that is still generating', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating')`)
     expect(await applyCarouselOps(dana, { carouselId: 'c2', batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'x' }] })).toEqual({ ok: false, error: 'not_draft' })
   })
 })
@@ -442,10 +439,10 @@ describe('reads, copies and deletes', () => {
     expect(await listCarouselRevisions(dana, { carouselId: 'c1', before: 2 })).toMatchObject({ revisions: [{ revision: 1, actor: { via: 'system' }, opCount: 0 }], next: null })
   })
 
-  it('duplicates a draft into a new carousel of the same conversion, listed newest first', async () => {
+  it('duplicates a draft into a new carousel on the same board, listed newest first', async () => {
     const copy = await duplicateCarousel(dana, { carouselId: 'c1' })
     if (!copy.ok) throw new Error(copy.error)
-    expect(copy.carousel).toMatchObject({ conversionId: 'vc1', brandId: 'b1', status: 'draft', revision: 1, title: 'Week in the Bay' })
+    expect(copy.carousel).toMatchObject({ boardId: 'bd1', brandId: 'b1', status: 'draft', revision: 1, title: 'Week in the Bay' })
     // The same slides under new ids: slide ids are global.
     const copied = await getCarousel(dana, { carouselId: copy.carousel.id })
     const slides = copied.ok ? (copied.doc?.slides ?? []) : []
@@ -453,7 +450,7 @@ describe('reads, copies and deletes', () => {
     expect(slides.filter((s, i) => s.id !== draft.slides[i].id)).toHaveLength(draft.slides.length)
     expect(await undoCarousel(dana, { carouselId: copy.carousel.id })).toEqual({ ok: false, error: 'nothing_to_undo' })
 
-    const listed = await listCarousels(dana, { conversionId: 'vc1' })
+    const listed = await listCarousels(dana, { boardId: 'bd1' })
     expect(listed.ok && listed.carousels.map((c) => c.id)).toEqual([copy.carousel.id, 'c1'])
     expect(listed.ok && listed.carousels[0]).toMatchObject({ cover: { aspect: draft.aspect, slide: slides[0] }, slideCount: draft.slides.length })
     const page = await listCarousels(dana, { limit: 1 })
@@ -462,20 +459,20 @@ describe('reads, copies and deletes', () => {
   })
 
   it('deletes a carousel with its revisions and its export files, and nothing else', async () => {
-    bucket.add('brands/b1/carousels/c1/exports/e1/01.jpg').add('brands/b1/carousels/c1/exports/e1.zip').add('brands/b1/conversions/vc1/photos/ph_frame0001.jpg')
+    bucket.add('brands/b1/boards/bd1/carousels/c1/exports/e1/01.jpg').add('brands/b1/boards/bd1/carousels/c1/exports/e1.zip').add('brands/b1/boards/bd1/photos/ph_frame0001.jpg')
     await edit(dana, { op: 'doc.setTitle', title: 'a' })
     expect(await deleteCarousel(dana, { carouselId: 'c1' })).toEqual({ ok: true })
     expect(await deleteCarousel(dana, { carouselId: 'c1' })).toEqual({ ok: true })
-    expect([...bucket]).toEqual(['brands/b1/conversions/vc1/photos/ph_frame0001.jpg'])
+    expect([...bucket]).toEqual(['brands/b1/boards/bd1/photos/ph_frame0001.jpg'])
     expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 0 }])
-    expect(rows(`SELECT count(*) AS n FROM carousel_photo`)).toEqual([{ n: 4 }])
+    expect(rows(`SELECT count(*) AS n FROM photo`)).toEqual([{ n: 4 }])
   })
 
   it("hides another brand's carousel from every operation", async () => {
-    bucket.add('brands/b1/carousels/c1/exports/e1.zip')
+    bucket.add('brands/b1/boards/bd1/carousels/c1/exports/e1.zip')
     const carouselId = 'c1'
     expect(await getCarousel(eve, { carouselId })).toEqual({ ok: false, error: 'not_found' })
-    expect(await listCarousels(eve, { conversionId: 'vc1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await listCarousels(eve, { boardId: 'bd1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await listCarousels(eve, {})).toMatchObject({ ok: true, carousels: [] })
     expect(await edit(eve, { op: 'doc.setTitle', title: 'Mine now' })).toEqual({ ok: false, error: 'not_found' })
     expect(await undoCarousel(eve, { carouselId })).toEqual({ ok: false, error: 'not_found' })

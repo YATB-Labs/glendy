@@ -11,7 +11,7 @@ import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
 import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
 
-type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
+type Ids = { page: Page; base: string; boardId: string; carouselId: string }
 
 const BEST_FOR = { '4:5': 'best for Instagram and Facebook', '1:1': 'best for square grids and Facebook', '9:16': 'best for TikTok photo posts and Stories' } as const
 const fakeAi = (path: string) => fetch(`http://localhost:${FAKE_AI_PORT}${path}`, { method: 'POST' })
@@ -22,13 +22,13 @@ const size = (jpeg: Uint8Array) => {
 }
 
 export async function verifyExportAndCaptions(check: Ids) {
-  await check.page.goto(`${check.base}/carousels/${check.conversionId}/${check.carouselId}`)
+  await check.page.goto(`${check.base}/carousels/${check.boardId}/${check.carouselId}`)
   await check.page.locator('[data-canvas]').waitFor()
   await verifyExport(check)
   await verifyCaptions(check)
 }
 
-async function verifyExport({ page, carouselId }: Ids) {
+async function verifyExport({ page, boardId, carouselId }: Ids) {
   const carousel = d1Rows(`select revision, ${CAROUSEL_DOC} as doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
   const doc = JSON.parse(String(carousel.doc)) as Doc
   const [width, height] = EXPORT_SIZE[doc.aspect]
@@ -62,7 +62,7 @@ async function verifyExport({ page, carouselId }: Ids) {
     `${doc.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'}.zip /api/exports/${String(row?.id)}/zip`,
   )
   await shots(page, 'export-success')
-  const prefix = `brands/${String(carousel.brandId)}/carousels/${carouselId}/exports/${String(row.id)}`
+  const prefix = `brands/${String(carousel.brandId)}/boards/${boardId}/carousels/${carouselId}/exports/${String(row.id)}`
   expectEqual(
     'D1 holds one ready carousel_export of the saved revision, ',
     JSON.stringify(row),
@@ -192,7 +192,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   // The slide's photo is an image layer: picking it in the layer list opens its panel with the photo tools.
   const openPhoto = () => inspector.getByRole('button', { name: 'Photo', exact: true }).click()
   const photoOf = (index: number) => slidePhoto(doc().slides[index])!.photoId
-  const momentOf = (photoId: string) => Number(d1Rows(`select time_ms as t from carousel_photo where id = '${photoId}'`)[0].t)
+  const momentOf = (photoId: string) => Number(d1Rows(`select time_ms as t from photo where id = '${photoId}'`)[0].t)
   /** The slide panel at 1280 and, through the phone's Photo tool, at 390. */
   const photoShots = async (name: string) => {
     const dir = process.env.VERIFY_SHOTS
@@ -251,7 +251,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const done = newestEdit(slide.id)
   const shownNow = await canvasPhoto()
   await toast.getByRole('button', { name: 'Undo' }).click()
-  const [photo] = d1Rows(`select origin, from_photo_id as fromId, edit, r2_key as key from carousel_photo where id = '${String(done.result)}'`)
+  const [photo] = d1Rows(`select origin, from_photo_id as fromId, edit, r2_key as key from photo where id = '${String(done.result)}'`)
   const applied = d1Rows(`select revision, ops from carousel_revision where carousel_id = '${carouselId}' and batch_id = 'edit-${String(done.id)}'`)[0]
   expectEqual(
     'when it finishes the slide shows the No captions photo without a reload: the edit is ready and applied as one layer.update of the photo layer, its photo an edit of the frame in R2 from the fake model',
@@ -312,7 +312,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await page.waitForTimeout(8000)
   expectEqual(
     'Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept',
-    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from carousel_photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${photoOf(1) === secondPhoto} ${Number(row().revision) === revision}`,
+    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${photoOf(1) === secondPhoto} ${Number(row().revision) === revision}`,
     'cancelled 0 0 true true',
   )
 

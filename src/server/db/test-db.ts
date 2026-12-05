@@ -79,3 +79,12 @@ export const docRowsSql = (carouselId: string, doc: { title: string; aspect: str
          INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES (${quote(s.id)}, ${quote(carouselId)}, 'st_${i}', ${quote(JSON.stringify(s.layers))});`,
     ),
   ].join('\n')
+
+/**
+ * The SQL that seeds a board with one post as its source, `${boardId}-s`, the way createBoard makes one, with the
+ * post's processing at `status` (ready by default; null for a post never processed).
+ */
+export const boardSql = (boardId: string, brandId: string, postId: string, userId: string, status: string | null = 'ready') => `
+  UPDATE post SET process_status = ${status === null ? 'NULL' : `'${status}'`} WHERE id = '${postId}';
+  INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('${boardId}', '${brandId}', '${userId}');
+  INSERT INTO board_source (id, board_id, kind, post_id, added_by_user_id) VALUES ('${boardId}-s', '${boardId}', 'post', '${postId}', '${userId}');`

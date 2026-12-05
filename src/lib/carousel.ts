@@ -1,10 +1,10 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
-// Design: docs/design/video-to-carousel.md.
+// Design: docs/design/video-to-carousel.md and docs/design/carousel-boards.md.
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
 import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES } from '#/server/db/schema'
 
-/** A conversion as clients see it: its own queued, ready or failed, with the post's stage while it waits. */
-export type ConversionStatus = 'queued' | 'downloading' | 'transcribing' | 'storyboarding' | 'ready' | 'failed'
+/** A board source as clients see it: its post's processing stage, ready, or failed. */
+export type SourceStatus = 'queued' | 'downloading' | 'transcribing' | 'storyboarding' | 'ready' | 'failed'
 export type PostProcessStatus = (typeof POST_PROCESS_STATUSES)[number]
 export type CarouselStatus = (typeof CAROUSEL_STATUSES)[number]
 export type PhotoEditStatus = (typeof PHOTO_EDIT_STATUSES)[number]
@@ -106,15 +106,15 @@ export type ConversationPart = { type: 'text'; text: string } | { type: 'step'; 
  */
 export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[]; thinking?: boolean }
 
-export const isFinal = (status: ConversionStatus) => status === 'ready' || status === 'failed'
+export const isFinal = (status: SourceStatus) => status === 'ready' || status === 'failed'
 
-/** What a conversion takes on: 30 transcription chunks and 113 storyboard sheets at most, on a standard-1 container. */
+/** What a source video can be: 30 transcription chunks and 113 storyboard sheets at most, on a standard-1 container. */
 export const MAX_VIDEO_MINUTES = 30
 export const MAX_VIDEO_MS = MAX_VIDEO_MINUTES * 60_000
 export const MAX_VIDEO_GB = 1
 export const MAX_VIDEO_BYTES = MAX_VIDEO_GB * 1024 ** 3
 
-/** Why a post can't be converted. */
+/** Why a post can't be a board's source. */
 export const BLOCK_REASONS = ['already_carousel', 'photo', 'no_video', 'too_long'] as const
 export type BlockReason = (typeof BLOCK_REASONS)[number]
 
@@ -138,12 +138,15 @@ export const POST_ERRORS = [
 ] as const
 export type PostError = (typeof POST_ERRORS)[number]
 
-/** Why a conversion failed: its post's processing failed, or the post is not a video. */
-export const CONVERSION_ERRORS = [...POST_ERRORS, 'not_a_video'] as const
-export type ConversionError = (typeof CONVERSION_ERRORS)[number]
+/** Why a source failed: its post's processing failed, or the post is not a video. */
+export const SOURCE_ERRORS = [...POST_ERRORS, 'not_a_video'] as const
+export type SourceError = (typeof SOURCE_ERRORS)[number]
 
-/** Why a carousel draft failed (docs/design/carousel-editor.md, "States and failures"). */
-export const CAROUSEL_ERRORS = ['script_failed', 'frames_failed', 'not_ready', 'unknown'] as const
+/**
+ * Why a carousel draft failed (docs/design/carousel-editor.md, "States and failures"): its source failed while the
+ * draft waited for it, or the draft itself failed.
+ */
+export const CAROUSEL_ERRORS = [...SOURCE_ERRORS, 'script_failed', 'frames_failed'] as const
 export type CarouselError = (typeof CAROUSEL_ERRORS)[number]
 
 /** Why Remove captions failed: the image model didn't finish. */

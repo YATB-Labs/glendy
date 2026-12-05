@@ -279,8 +279,8 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 
 Built. No style is linked to a conversion or a carousel. The creator's message names it, and Glendy fetches it with tools ([carousel editor](carousel-editor.md#how-the-draft-is-written)):
 
-- `video_conversion.message` is the message composed at convert time, or null for the default request. `convertPost` takes `message` and sets it on insert and on the retry of a failed conversion that sends one. A conversion already in progress or ready keeps its message.
-- `generateCarousel` takes `message` too, and it defaults to the conversion's, so the first draft and every later **Make slides** ask the same thing. Message 0 of the draft's conversation is that text, and a retry keeps it.
+- `createBoard` takes the message composed at convert time and writes it as message 0 of the first draft's conversation; without one the request is the default. Since boards (PR 3 of [carousel boards](carousel-boards.md)) nothing stores it on the board.
+- `generateCarousel` takes `message` too, and defaults to the default request, so **Make slides** on an empty board asks for a clean draft. A retry keeps the draft's message 0.
 - Glendy calls `list_styles`, picks the style whose title the message names, and calls `get_style`. `styleSnapshot(brandId, styleId)` in `styles.ts` reads the title, the instructions and the R2 keys of the references for the run's brand only. The references are the style's uploaded images by ordinal, then every image slide of its ready inspiration carousels in link order, at most 20, stored in the tool result as keys, not copies.
 - A style renamed or deleted after convert time is not found by its old name, and Glendy goes on with a clean look. The R2 prefix of a deleted style goes with it, so a reference that is gone mid-run goes out as a line of text. No image model sees the references: slide photos are video frames, and Remove captions edits one photo with nothing else changed.
 

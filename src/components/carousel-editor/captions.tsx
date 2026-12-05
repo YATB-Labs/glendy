@@ -19,7 +19,7 @@ type Toast = { slideId: string; sourcePhotoId: string; resultPhotoId: string; in
 const versionsKey = (slideId: string, photoId: string) => `${slideId}:${photoId}`
 
 export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string; slide: Slide; sync: CarouselSync }) {
-  const { conversionId } = useSource()
+  const { boardId } = useSource()
   const { moments, remember } = use(MomentsContext)
   // The newest edit asked for on each slide, null when there is none for its current photo.
   const [edits, setEdits] = useState<Record<string, PhotoEditView | null>>({})
@@ -62,7 +62,7 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
       if (edit.status === 'ready' && edit.applied && edit.resultPhotoId) {
         // An edit shows the moment its source does.
         remember([{ photoId: edit.resultPhotoId, timeMs: moments.get(edit.sourcePhotoId) ?? null }])
-        const [fresh] = await Promise.all([fetchCarousel({ data: { carouselId } }).catch(() => null), preloadPhoto(photoUrl(conversionId, edit.resultPhotoId))])
+        const [fresh] = await Promise.all([fetchCarousel({ data: { carouselId } }).catch(() => null), preloadPhoto(photoUrl(boardId, edit.resultPhotoId))])
         if (fresh?.ok && fresh.doc) sync.resync({ doc: fresh.doc, revision: fresh.carousel.revision })
         const index = sync.getState().doc.slides.findIndex((s) => s.id === edit.slideId)
         setToast({ slideId: edit.slideId, sourcePhotoId: edit.sourcePhotoId, resultPhotoId: edit.resultPhotoId, index })
@@ -142,7 +142,7 @@ type CaptionToolsProps = { edits: PhotoEdits; slide: Slide; slides: Slide[]; asp
 
 /** The slide panel's Remove captions card, in whichever state the slide's newest edit is. */
 export function CaptionTools({ edits, slide, slides, aspect, dispatch }: CaptionToolsProps) {
-  const { conversionId } = useSource()
+  const { boardId } = useSource()
   const [bulk, setBulk] = useState<string | null>(null)
   const { versions, edit } = edits
   const photo = slidePhoto(slide)
@@ -205,7 +205,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
                   className="block w-full overflow-hidden rounded-2xl bg-zinc-900 ring-offset-2 group-aria-checked:ring-2 group-aria-checked:ring-brand-500 group-focus-visible:ring-2 group-focus-visible:ring-brand-500"
                   style={{ aspectRatio: ASPECT_RATIO[aspect] }}
                 >
-                  <img src={photoUrl(conversionId, version.photoId)} alt="" className="size-full object-cover" draggable={false} />
+                  <img src={photoUrl(boardId, version.photoId)} alt="" className="size-full object-cover" draggable={false} />
                 </span>
                 <span className="mt-1.5 block">{label}</span>
                 {version.photoId === photo.photoId && <span className="block text-xs font-normal text-zinc-500">On the slide</span>}

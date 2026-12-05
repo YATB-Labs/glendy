@@ -147,7 +147,7 @@ function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'when
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const { conversionId } = carousel
+  const { boardId } = carousel
 
   async function remove() {
     setPending(true)
@@ -158,7 +158,7 @@ function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'when
       () => true,
       () => false,
     )
-    if (done) await navigate({ to: '/carousels/$conversionId', params: { conversionId } })
+    if (done) await navigate({ to: '/carousels/$boardId', params: { boardId } })
     else setError(`${siteConfig.name} couldn't delete it. Try again.`)
     setPending(false)
   }

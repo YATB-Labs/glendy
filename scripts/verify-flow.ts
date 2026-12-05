@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, startFakeMeta } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -29,7 +29,7 @@ if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
 // VERIFY_APIFY_URL: a public TikTok video or Instagram Reel to scrape with real Apify, which costs one actor run.
-// The journey converts a fake post of the same platform pointed at that URL. Without it the conversion runs against
+// The journey converts a fake post of the same platform pointed at that URL. Without it the processing runs against
 // the fake Apify server and the fixture video.
 const LIVE_APIFY_URL = process.env.VERIFY_APIFY_URL
 const LIVE_PLATFORM = LIVE_APIFY_URL && /^https:\/\/www\.instagram\.com\/(reel|p)\//.test(LIVE_APIFY_URL) ? 'instagram' : 'tiktok'
@@ -52,7 +52,7 @@ const fakeMeta = await startFakeMeta()
 const fakeApify = await startFakeApify()
 const fakeAi = await startFakeAi()
 const STYLE_MARKER = `Verify style ${Date.now()}: one short line per slide.`
-if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
+if (LIVE_APIFY_URL) console.log(`Real Apify: the post processing scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
@@ -848,10 +848,11 @@ async function main() {
     ok('the pick lives in ?post=, so a reload keeps it')
     await shots(page, 'picker-video')
 
-    // A verify run stopped midway leaves its conversion of this hub post and the files, which would skip the download.
+    // A verify run stopped midway leaves its boards on this hub post and the post processed, which would skip the download.
     const pickedPost = new URL(page.url()).searchParams.get('post')!
-    d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
+    d1Rows(`delete from board where id in (select board_id from board_source where post_id = '${pickedPost}')`)
     d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
+    d1Rows(`update post set process_status = null, process_attempt = 0 where id = '${pickedPost}'`)
     if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
     await stylePick.click()
     await styleList.getByRole('option', { name: 'New style…' }).click()
@@ -871,8 +872,8 @@ async function main() {
     await shots(page, 'convert-style-picked')
     await convert.click()
     await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
-    const conversionId = new URL(page.url()).pathname.split('/').at(-2)!
-    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
+    const boardId = new URL(page.url()).pathname.split('/').at(-2)!
+    const editorUrl = new RegExp(`^${BASE}/carousels/${boardId}/[^/?]+$`)
     const chip = page.locator('header [role=status]')
     const slidesArea = page.getByRole('region', { name: 'Slides' })
     const PREP = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second']
@@ -903,13 +904,13 @@ async function main() {
       await lastDraftStyle(),
       'guidance + 1 image',
     )
-    const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
+    const { carouselId } = await verifyEditor({ page, base: BASE, boardId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
-    await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
+    await verifyExportAndCaptions({ page, base: BASE, boardId, carouselId })
     const [converted] = d1Rows(
-      `select c.status, p.process_status as postStatus, p.scrape_run_id as runId, p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key,
-       a.size_bytes as size, a.duration_ms as durationMs from video_conversion c join post p on p.id = c.post_id
-       join post_asset a on a.post_id = c.post_id and a.role = 'video' where c.id = '${conversionId}'`,
+      `select s.id as sourceId, s.post_id as postId, p.process_status as postStatus, p.process_attempt as attempt, p.scrape_run_id as runId,
+       p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size, a.duration_ms as durationMs
+       from board_source s join post p on p.id = s.post_id join post_asset a on a.post_id = s.post_id and a.role = 'video' where s.board_id = '${boardId}'`,
     )
     const videoBytes = LIVE_APIFY_URL ? Number(converted?.size) : statSync('scripts/fixtures/talking.mp4').size
     const durationMs = Number(converted?.durationMs)
@@ -918,12 +919,12 @@ async function main() {
       ok(`Apify run ${String(converted?.runId)} cost usageTotalUsd ${String(converted?.cost)}`)
     }
     expectEqual(
-      'D1 holds the ready conversion, its post processed, and a video asset under the post the size of the downloaded file',
-      `${converted?.status} ${converted?.postStatus} ${String(converted?.key).startsWith('posts/')} ${converted?.size}`,
-      `ready ready true ${videoBytes}`,
+      "D1 holds the board with the picked post as its source, the post processed once, and a video asset under the post the size of the downloaded file",
+      `${converted?.postId === pickedPost} ${converted?.postStatus} ${converted?.attempt} ${String(converted?.key).startsWith('posts/')} ${converted?.size}`,
+      `true ready 1 true ${videoBytes}`,
     )
     expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
-    const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`
+    const assetPath = `/api/boards/${boardId}/sources/${String(converted.sourceId)}/assets/${String(converted.assetId)}`
     await page.getByRole('button', { name: 'Original post' }).click()
     const original = page.locator('#source-video video')
     expectEqual(
@@ -971,7 +972,7 @@ async function main() {
     )
     expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
     const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
-    const sheetPath = (sheet: number) => `/api/conversions/${conversionId}/storyboards/${sheet}`
+    const sheetPath = (sheet: number) => `/api/boards/${boardId}/sources/${String(converted.sourceId)}/storyboards/${sheet}`
     expectEqual(
       'the storyboard route serves every sheet at 4 × 4 tiles',
       await page.evaluate(
@@ -1015,33 +1016,27 @@ async function main() {
     }
 
 
-    // A conversion that fails leaves the carousel Convert saved waiting for its video. Put one back in that state: the
-    // conversion failed, and a waiting carousel older than the drafts, so it is the first one the ready video writes.
-    d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
+    // A post whose processing fails fails the draft that waited on it with the post's error. Put the board back in that
+    // state: its post failed, and its newest carousel a draft that failed on it, which the board opens on.
+    d1Rows(`update post set process_status = 'failed', process_error_code = 'post_unavailable' where id = '${pickedPost}'`)
     const waitingId = crypto.randomUUID()
     d1Rows(
-      `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at, updated_at) select '${waitingId}', conversion_id, brand_id, created_by_user_id, 'generating', 0, 0 from carousel where id = '${carouselId}'`,
+      `insert into carousel (id, board_id, brand_id, created_by_user_id, status, error_code, created_at, updated_at) select '${waitingId}', board_id, brand_id, created_by_user_id, 'failed', 'post_unavailable', created_at + 10, updated_at from carousel where id = '${carouselId}'`,
     )
     const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
-    await page.goto(`${BASE}/carousels/${conversionId}`)
-    await page.getByRole('alert').getByText(failedCopy).waitFor()
-    ok('a failed conversion stays on its page, which says what went wrong and what to do')
-    await shots(page, 'failed')
     await page.goto(`${BASE}/carousels`)
     const rows = page.getByRole('main').getByRole('listitem')
     expectEqual(
-      'the list shows the conversion with its status and error',
+      "the list shows the board with its source's status and error",
       /Couldn't convert.*The post looks private or deleted/.test((await rows.allTextContents()).join(' | ')),
       true,
     )
+    await shots(page, 'failed-list')
     await page.getByRole('link', { name: /Couldn't convert/ }).click()
-    await page.waitForURL(`${BASE}/carousels/${conversionId}`)
-    await page.getByRole('alert').getByText(failedCopy).waitFor()
-    ok('the list opens the failed conversion on its own page')
-    await page.goto(`${BASE}/carousels/${conversionId}/${waitingId}`)
+    await page.waitForURL(`${BASE}/carousels/${boardId}/${waitingId}`)
     await page.getByRole('alert').getByText(failedCopy).waitFor()
     expectEqual(
-      "the waiting carousel's editor shows the video's failure with Try again, instead of Glendy at work",
+      "the list opens the board on its newest carousel, whose editor shows the video's failure with Try again, instead of Glendy at work",
       `${await slidesArea.getByRole('button', { name: 'Try again' }).count()} ${await chip.count()}`,
       '1 0',
     )
@@ -1049,22 +1044,21 @@ async function main() {
     await hydrated(page, 'section[aria-label=Slides] button')
     await slidesArea.getByRole('button', { name: 'Try again' }).click()
     await chip.waitFor()
-    ok('Try again retries the video, and the editor goes back to Glendy at work')
-    // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
+    ok('Try again retries the draft, and the editor goes back to Glendy at work')
     await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
-      'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor',
+      "Try again processes the post again under a new attempt, reusing its video, and writes the carousel's draft in its editor",
       JSON.stringify([
-        ...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`),
-        ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`),
-        ...d1Rows(`select status from carousel where id = '${waitingId}'`),
+        ...d1Rows(`select process_status as status, process_attempt as attempt, process_error_code as error from post where id = '${pickedPost}'`),
+        ...d1Rows(`select count(*) as n from post_asset where post_id = '${pickedPost}' and role = 'video'`),
+        ...d1Rows(`select count(*) as n from carousel where board_id = '${boardId}'`),
+        ...d1Rows(`select status, attempt from carousel where id = '${waitingId}'`),
       ]),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 3 }, { status: 'draft' }]),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 1 }, { n: 3 }, { status: 'draft', attempt: 2 }]),
     )
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
-    ok('the list shows the ready conversion')
+    ok('the list shows the board ready')
     await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
     expectEqual(
       'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
@@ -1085,6 +1079,52 @@ async function main() {
     await page.waitForURL(editorUrl)
     ok('a carousel in that list opens in the editor')
 
+    // Convert again on the converted post: a second board, whose draft finds the post processed and doesn't process it again.
+    const processedBefore = JSON.stringify([
+      ...d1Rows(`select process_status as status, process_attempt as attempt from post where id = '${pickedPost}'`),
+      ...d1Rows(`select id from post_asset where post_id = '${pickedPost}' order by id`),
+    ])
+    await page.goBack()
+    await page.getByRole('button', { name: 'Convert to carousel' }).click()
+    await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname) && !url.pathname.startsWith(`/carousels/${boardId}/`))
+    const secondBoard = new URL(page.url()).pathname.split('/').at(-2)!
+    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
+    expectEqual(
+      'Convert on a converted post makes a second board on the same post, and its draft is written without processing the post again',
+      JSON.stringify([
+        d1Rows(`select count(*) as n from board_source where post_id = '${pickedPost}'`)[0].n,
+        JSON.stringify([
+          ...d1Rows(`select process_status as status, process_attempt as attempt from post where id = '${pickedPost}'`),
+          ...d1Rows(`select id from post_asset where post_id = '${pickedPost}' order by id`),
+        ]),
+      ]),
+      JSON.stringify([2, processedBefore]),
+    )
+    await shots(page, 'second-board')
+    // Deleting its only carousel leaves the empty board, with Make slides and Delete; Delete removes the board.
+    await page.getByRole('button', { name: 'Carousel menu' }).click()
+    await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+    await page.getByRole('button', { name: 'Yes, delete' }).click()
+    await page.waitForURL(`${BASE}/carousels/${secondBoard}`)
+    await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
+    await shots(page, 'board-empty')
+    const secondPrefix = `brands/${String(d1Rows(`select brand_id as b from board where id = '${secondBoard}'`)[0].b)}/boards/${secondBoard}/`
+    await hydrated(page, 'main button')
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByRole('button', { name: 'Yes, delete' }).click()
+    await page.waitForURL(`${BASE}/carousels`)
+    expectEqual(
+      "Delete on the empty board removes it and its photos, and leaves the first board and the post's files",
+      JSON.stringify([
+        d1Rows(`select count(*) as n from board where id = '${secondBoard}'`)[0].n,
+        d1Rows(`select count(*) as n from photo where board_id = '${secondBoard}'`)[0].n,
+        r2Keys(secondPrefix).length,
+        d1Rows(`select count(*) as n from board where id = '${boardId}'`)[0].n,
+        Number(d1Rows(`select count(*) as n from post_asset where post_id = '${pickedPost}'`)[0].n) > 0,
+      ]),
+      JSON.stringify([0, 0, 0, 1, true]),
+    )
+
     const stranger = await browser.newContext()
     const strangerPage = await stranger.newPage()
     await strangerPage.goto(`${BASE}/signup`)
@@ -1096,15 +1136,15 @@ async function main() {
     await strangerPage.getByRole('button', { name: 'Create account' }).click()
     await strangerPage.waitForURL(`${BASE}/onboarding/you`)
     expectEqual(
-      "another signed-in user, and a request without a session, get 404 for the conversion's video",
+      "another signed-in user, and a request without a session, get 404 for the board's source video",
       `${(await strangerPage.request.get(BASE + assetPath)).status()} ${(await fetch(BASE + assetPath)).status}`,
       '404 404',
     )
     await stranger.close()
 
-    const held = heldInR2(conversionId)
-    // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
-    await page.goto(`${BASE}/carousels/${conversionId}`)
+    const held = heldInR2(boardId)
+    // The board's own page (with Delete) shows once it has no carousel, so delete them all from the title menu.
+    await page.goto(`${BASE}/carousels/${boardId}`)
     for (let left = 3; left > 0; left--) {
       await page.waitForURL(editorUrl)
       const before = page.url()
@@ -1114,25 +1154,32 @@ async function main() {
       await page.getByRole('button', { name: 'Yes, delete' }).click()
       await page.waitForURL((url) => url.href !== before)
     }
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
-    ok('deleting the last carousel leaves the prepped video with Make slides and Delete')
+    await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
+    ok('deleting the last carousel leaves the board with Make slides and Delete')
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Make slides' }).click()
     await page.waitForURL(editorUrl)
     await page.locator('[data-canvas]').waitFor()
-    expectEqual("Make slides asks again with the conversion's message, and Glendy fetches the same style", await lastDraftStyle(), 'guidance + 1 image')
+    const madeId = new URL(page.url()).pathname.split('/').at(-1)!
+    expectEqual(
+      'Make slides writes a new draft on the board from the default request',
+      JSON.stringify(d1Rows(`select content from carousel_message where conversation_id = 'draft-${madeId}' and seq = 0`)[0]?.content).includes(
+        'Turn this video into an Instagram carousel.',
+      ),
+      true,
+    )
     await page.getByRole('button', { name: 'Carousel menu' }).click()
     await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
+    await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
     await page.waitForURL(`${BASE}/carousels`)
     await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
     expectEqual(
-      'Delete asks first, removes the conversion, and returns to the empty list',
-      d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
+      'Delete asks first, removes the board, and returns to the empty list',
+      d1Rows(`select count(*) as n from board where id = '${boardId}'`)[0].n,
       0,
     )
     verifyR2Cleared(held)

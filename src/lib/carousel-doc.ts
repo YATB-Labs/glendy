@@ -107,7 +107,7 @@ export type Slide = z.infer<typeof Slide>
 export type CarouselDoc = z.infer<typeof CarouselDoc>
 export type Op = z.infer<typeof Op>
 
-/** Why an op was rejected. `photo_not_found` comes from the server, which knows the conversion's photos. */
+/** Why an op was rejected. `photo_not_found` comes from the server, which knows the board's photos. */
 export const INVALID_OP_REASONS = [
   'slide_not_found',
   'layer_not_found',

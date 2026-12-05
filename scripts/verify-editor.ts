@@ -1,5 +1,5 @@
 // The carousel editor journey for verify:flow (docs/design/carousel-editor.md, "The editor"), run on the draft the
-// flow's conversion just wrote. Every edit is checked twice: on the page, and as a carousel_revision row and the
+// flow's Convert just wrote. Every edit is checked twice: on the page, and as a carousel_revision row and the
 // document in D1.
 import { mkdirSync } from 'node:fs'
 import type { Locator, Page } from 'playwright-core'
@@ -14,7 +14,7 @@ const transcript = async (panel: Locator) =>
     els.map((el) => `${el.getAttribute('data-step') ?? 'text'} ${(el as HTMLElement).innerText.replace(/\n/g, ': ')}`),
   ))
 
-export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
+export async function verifyEditor({ page, base, boardId }: { page: Page; base: string; boardId: string }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
   const row = () => d1Rows(`select revision, ${CAROUSEL_DOC} as doc from carousel where id = '${carouselId}'`)[0]
   const doc = () => JSON.parse(String(row().doc)) as Doc
@@ -31,7 +31,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   let revision = Number(row().revision)
   const start = doc()
 
-  const [draftRow] = d1Rows(`select status, revision, attempt, model, progress, json_array_length(${CAROUSEL_DOC}, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
+  const [draftRow] = d1Rows(`select status, revision, attempt, model, progress, json_array_length(${CAROUSEL_DOC}, '$.slides') as slides from carousel where board_id = '${boardId}'`)
   expectEqual(
     'D1 holds one carousel, a draft at revision 1 by Haiku, its progress cleared',
     JSON.stringify(draftRow),
@@ -62,7 +62,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     String(messages[8]?.content).includes('The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style.'),
     true,
   )
-  const renders = r2Keys(`brands/${brandId}/carousels/${carouselId}/drafts/1/`).map((key) => ({ key, size: ((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(key))) }))
+  const renders = r2Keys(`brands/${brandId}/boards/${boardId}/carousels/${carouselId}/drafts/1/`).map((key) => ({ key, size: ((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(key))) }))
   const render = renders.find((r) => r.size === '1080x1350')
   const sheet = renders.find((r) => r.size !== '1080x1350')
   expectEqual(
@@ -135,9 +135,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await shots(page, 'editor-preview')
   await page.getByRole('button', { name: 'Use this moment' }).click()
   let edit = await landed(++revision)
-  const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
+  const [frame] = d1Rows(`select id, time_ms as timeMs from photo where board_id = '${boardId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
   expectEqual(
-    'Use this moment cuts that frame into a carousel_photo row and adds it to the slide as one layer.add of a full-bleed image layer at the back',
+    'Use this moment cuts that frame into a photo row and adds it to the slide as one layer.add of a full-bleed image layer at the back',
     `${edit.ops} ${JSON.stringify(edit.doc.slides[0].layers[0], ['type', 'photoId', 'x', 'y', 'w', 'h'])}`,
     `layer.add ${JSON.stringify({ type: 'image', photoId: frame?.id, x: 0, y: 0, w: 1, h: 1.25 })}`,
   )
@@ -148,13 +148,13 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     `${String(frame?.id)} true visible`,
   )
   await shots(page, 'editor-new-frame')
-  const photos = d1Rows(`select id, r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`)
+  const photos = d1Rows(`select id, r2_key as key from photo where board_id = '${boardId}' and origin = 'frame'`)
   expectEqual(
-    'the slide photo is a JPEG frame in the local R2 bucket under the conversion',
-    photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
+    'the slide photo is a JPEG frame in the local R2 bucket under the board',
+    photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/boards/${boardId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
     'true ffd8',
   )
-  const photoPath = `/api/conversions/${conversionId}/photos/${String(photos[0]?.id)}`
+  const photoPath = `/api/boards/${boardId}/photos/${String(photos[0]?.id)}`
   const photo = await page.request.get(base + photoPath)
   expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
   expectEqual('a request without a session gets 404 for a photo', (await fetch(base + photoPath)).status, 404)
@@ -263,9 +263,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   // start a second carousel, so it goes straight into D1, newer than the first.
   const versionId = crypto.randomUUID()
   d1Rows(
-    `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, created_at, updated_at) select '${versionId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
+    `insert into carousel (id, board_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, created_at, updated_at) select '${versionId}', board_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
   )
-  await page.goto(`${base}/carousels/${conversionId}/${versionId}`)
+  await page.goto(`${base}/carousels/${boardId}/${versionId}`)
   await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
   expectEqual(
     'a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls',
@@ -377,11 +377,15 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   return { carouselId, versionId }
 }
 
-/** The conversion's slide photos and its carousels' R2 prefixes, taken before Delete removes the rows that name them. */
-export function heldInR2(conversionId: string) {
-  const photoKeys = d1Rows(`select r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`).map((p) => String(p.key))
-  const prefixes = d1Rows(`select id, brand_id as brandId from carousel where conversion_id = '${conversionId}'`).map((c) => `brands/${String(c.brandId)}/carousels/${String(c.id)}/`)
-  expectEqual('before Delete the carousels hold files in R2 (exports, zip, doc)', prefixes.flatMap(r2Keys).length > 0, true)
+/** The board's slide photos and its R2 prefix, taken before Delete removes the rows that name them. */
+export function heldInR2(boardId: string) {
+  const photoKeys = d1Rows(`select r2_key as key from photo where board_id = '${boardId}'`).map((p) => String(p.key))
+  const prefixes = d1Rows(`select id, brand_id as brandId from board where id = '${boardId}'`).map((b) => `brands/${String(b.brandId)}/boards/${String(b.id)}/`)
+  expectEqual(
+    "before Delete the board holds its photos and its carousels' files in R2 (exports, zip, doc)",
+    `${photoKeys.length > 0} ${prefixes.flatMap(r2Keys).some((k) => k.includes('/carousels/'))}`,
+    'true true',
+  )
   return { photoKeys, prefixes }
 }
 
@@ -396,5 +400,5 @@ const gone = (key: string) => {
 
 export function verifyR2Cleared({ photoKeys, prefixes }: ReturnType<typeof heldInR2>) {
   expectEqual('Delete also removes the slide photos from R2', photoKeys.every(gone), true)
-  expectEqual('Delete also removes every carousel export, zip and doc from R2', JSON.stringify(prefixes.flatMap(r2Keys)), '[]')
+  expectEqual("Delete also removes every file under the board's prefix from R2: carousel exports, zips and docs", JSON.stringify(prefixes.flatMap(r2Keys)), '[]')
 }
