@@ -54,3 +54,19 @@ export function migratedDrizzle() {
   )
   return { sqlite, db }
 }
+
+const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
+
+/**
+ * SQL that stores `doc` as a carousel's rows: its title and shape on the carousel, and a slot and a slide per slide.
+ * Slide ids are global, so two carousels' documents need different ones.
+ */
+export const docRowsSql = (carouselId: string, doc: { title: string; aspect: string; slides: readonly { id: string; layers: readonly unknown[] }[] }) =>
+  [
+    `UPDATE carousel SET title = ${quote(doc.title)}, aspect = ${quote(doc.aspect)} WHERE id = ${quote(carouselId)};`,
+    ...doc.slides.map(
+      (s, i) =>
+        `INSERT INTO carousel_slot (carousel_id, id, position) VALUES (${quote(carouselId)}, 'st_${i}', ${i + 1});
+         INSERT INTO carousel_slide (id, carousel_id, slot_id, content) VALUES (${quote(s.id)}, ${quote(carouselId)}, 'st_${i}', ${quote(JSON.stringify(s.layers))});`,
+    ),
+  ].join('\n')

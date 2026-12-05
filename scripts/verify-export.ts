@@ -9,7 +9,7 @@ import type { Page } from 'playwright-core'
 import { EXPORT_SIZE, slidePhoto } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
-import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
+import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
@@ -29,7 +29,7 @@ export async function verifyExportAndCaptions(check: Ids) {
 }
 
 async function verifyExport({ page, carouselId }: Ids) {
-  const carousel = d1Rows(`select revision, doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
+  const carousel = d1Rows(`select revision, ${CAROUSEL_DOC} as doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
   const doc = JSON.parse(String(carousel.doc)) as Doc
   const [width, height] = EXPORT_SIZE[doc.aspect]
   const exports = () => d1Rows(`select id, revision, aspect, status from carousel_export where carousel_id = '${carouselId}' order by rowid`)
@@ -175,7 +175,7 @@ async function verifyExport({ page, carouselId }: Ids) {
 }
 
 async function verifyCaptions({ page, carouselId }: Ids) {
-  const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
+  const row = () => d1Rows(`select revision, ${CAROUSEL_DOC} as doc from carousel where id = '${carouselId}'`)[0]
   const doc = () => JSON.parse(String(row().doc)) as Doc
   const newestEdit = (slideId: string) =>
     d1Rows(`select id, status, error_code as error, applied, source_photo_id as source, result_photo_id as result from photo_edit where carousel_id = '${carouselId}' and slide_id = '${slideId}' order by rowid desc limit 1`)[0]

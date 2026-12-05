@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEMO_CAROUSEL } from '#/lib/landing-demo'
 import { fullBleedImage } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { docRowsSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -26,8 +26,7 @@ const MESSAGES = [
 beforeEach(() => {
   configure('tiktok:dana.cooks', 'k1')
   harness.current = migratedDrizzle()
-  const doc = JSON.stringify(DEMO_CAROUSEL).replaceAll("'", "''")
-  const photo = JSON.stringify({ ...DEMO_CAROUSEL, slides: [{ ...DEMO_CAROUSEL.slides[0], layers: [fullBleedImage('ph_abcdefgh', '4:5'), ...DEMO_CAROUSEL.slides[0].layers] }] }).replaceAll("'", "''")
+  const photo = { ...DEMO_CAROUSEL, title: 'With a photo', slides: [{ id: 'sl_photo0001', layers: [fullBleedImage('ph_abcdefgh', '4:5'), ...DEMO_CAROUSEL.slides[0].layers] }] }
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
@@ -38,11 +37,11 @@ beforeEach(() => {
       ('p1', 'tiktok', 'a1', 'v1', 'https://t/1', 'video', '3 AI agents', 153000, 1000, 'cover-p1'),
       ('x1', 'tiktok', 'a2', 'w1', 'https://t/x', 'video', 'Someone else', 20000, 2000, 'cover-x1');
     INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('v1', 'b1', 'p1', 'u1', 'ready'), ('vx', 'b2', 'x1', 'u2', 'ready');
-    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, doc) VALUES
-      ('k1', 'v1', 'b1', 'u1', 'draft', '3 AI agents I use', '${doc}'),
-      ('k2', 'v1', 'b1', 'u1', 'generating', '', '${doc}'),
-      ('k3', 'v1', 'b1', 'u1', 'draft', 'With a photo', '${photo}'),
-      ('kx', 'vx', 'b2', 'u2', 'draft', 'Not ours', '${doc}');
+    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES
+      ('k1', 'v1', 'b1', 'u1', 'draft'), ('k2', 'v1', 'b1', 'u1', 'generating'), ('k3', 'v1', 'b1', 'u1', 'draft'), ('kx', 'vx', 'b2', 'u2', 'draft');
+    ${docRowsSql('k1', { ...DEMO_CAROUSEL, title: '3 AI agents I use' })}
+    ${docRowsSql('k3', photo)}
+    ${docRowsSql('kx', { ...DEMO_CAROUSEL, title: 'Not ours', slides: [{ id: 'sl_notours01', layers: [] }] })}
     INSERT INTO carousel_conversation (id, carousel_id, title, created_by_user_id) VALUES ('draft-k1', 'k1', 'Convert to carousel', 'u1');
   `)
   const insert = harness.current.sqlite.prepare('INSERT INTO carousel_message (id, conversation_id, seq, role, content) VALUES (?, ?, ?, ?, ?)')
@@ -53,7 +52,7 @@ it('returns the showcase draft with its conversation done and under way, part fo
   const result = await getShowcaseCarousel()
   if (!result.ok) throw new Error(result.error)
   const { messages, ...rest } = result.carousel
-  expect(rest).toEqual({ title: '3 AI agents I use', doc: DEMO_CAROUSEL, postId: 'p1', video: { platform: 'tiktok', handle: 'dana.cooks', caption: '3 AI agents', durationMs: 153000, hasCover: true }, styleTitle: 'yatb' })
+  expect(rest).toEqual({ title: '3 AI agents I use', doc: { ...DEMO_CAROUSEL, title: '3 AI agents I use' }, postId: 'p1', video: { platform: 'tiktok', handle: 'dana.cooks', caption: '3 AI agents', durationMs: 153000, hasCover: true }, styleTitle: 'yatb' })
   const steps = (views: typeof messages.done) => views.flatMap((m) => m.parts).map((p) => (p.type === 'step' ? [p.label, p.status] : p.text))
   expect(steps(messages.done)).toEqual(['Turn this video into an Instagram carousel in my style, yatb.', 'On it.', ['Read your style: yatb', 'done'], ['Wrote slide 1', 'done']])
   expect(steps(messages.doing)).toEqual(['Turn this video into an Instagram carousel in my style, yatb.', 'On it.', ['Reading your style', 'running'], ['Writing slide 1', 'running']])

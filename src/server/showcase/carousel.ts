@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
 import { CarouselDoc, layerPhotos } from '#/lib/carousel-doc'
 import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
+import { loadDoc } from '#/server/carousel/slides'
 import { db } from '#/server/db/client'
 import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
@@ -34,14 +35,15 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   const account = showcaseAccount()
   if (!id || !account) return { ok: false, error: 'not_configured' }
   const row = await db
-    .select({ title: carousel.title, doc: carousel.doc, postId: post.id, platform: post.platform, handle: socialAccount.handle, caption: post.caption, postTitle: post.title, durationMs: post.durationMs })
+    .select({ id: carousel.id, title: carousel.title, aspect: carousel.aspect, postId: post.id, platform: post.platform, handle: socialAccount.handle, caption: post.caption, postTitle: post.title, durationMs: post.durationMs })
     .from(carousel)
     .innerJoin(videoConversion, eq(videoConversion.id, carousel.conversionId))
     .innerJoin(post, eq(post.id, videoConversion.postId))
     .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
     .where(and(eq(carousel.id, id), eq(carousel.status, 'draft'), showcaseOnly(account)))
     .get()
-  const doc = row?.doc ? CarouselDoc.safeParse(row.doc) : null
+  const stored = row ? await loadDoc(row) : null
+  const doc = stored ? CarouselDoc.safeParse(stored.doc) : null
   if (!row || !doc?.success) return { ok: false, error: 'not_found' }
   // shortcut: a slide photo needs its own public route; add one if the showcase should ever have photos.
   if (doc.data.slides.some((s) => layerPhotos(s.layers).length)) return { ok: false, error: 'has_photos' }

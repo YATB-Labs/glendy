@@ -10,7 +10,8 @@ import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
+import { CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
+import { coverOf } from './slides'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
@@ -188,7 +189,8 @@ export async function listConversions(
   const rows = await conversionViews({
     // Spelled out: drizzle writes no table alias in a subquery, and c.id would shadow video_conversion.id.
     carouselCount: sql<number>`(select count(*) from ${carousel} c where c.conversion_id = video_conversion.id)`,
-    cover: sql<string | null>`(select ${coverJson(sql.raw('c.doc'))} from ${carousel} c where c.conversion_id = video_conversion.id and c.doc is not null order by c.created_at desc limit 1)`,
+    // The newest carousel whose draft is saved (revision 1 on).
+    cover: sql<string | null>`(select ${coverOf(sql.raw('c.id'), sql.raw('c.aspect'))} from ${carousel} c where c.conversion_id = video_conversion.id and c.revision > 0 order by c.created_at desc limit 1)`,
   })
     .where(
       and(

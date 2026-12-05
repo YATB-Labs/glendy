@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fullBleedImage } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { docRowsSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -536,12 +536,14 @@ describe('listConversions and deleteConversion', () => {
     const id = result.conversion.id
     expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 1, cover: null }] })
     const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, layers: [fullBleedImage(photoId, '1:1', 'ly_photo0001')] })
-    const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
+    const doc = (aspect: string, photoId: string) => ({ title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
     harness.current.sqlite.exec(`
-      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc, created_at, updated_at) VALUES
-        ('k1', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('4:5', 'ph_older001')}', 1000, 1000),
-        ('k2', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('1:1', 'ph_newer001')}', 2000, 2000),
-        ('k3', '${id}', 'b1', 'u1', 'generating', '', 0, NULL, 3000, 3000);`)
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, revision, created_at, updated_at) VALUES
+        ('k1', '${id}', 'b1', 'u1', 'draft', 1, 1000, 1000),
+        ('k2', '${id}', 'b1', 'u1', 'draft', 1, 2000, 2000),
+        ('k3', '${id}', 'b1', 'u1', 'generating', 0, 3000, 3000);
+      ${docRowsSql('k1', doc('4:5', 'ph_older001'))}
+      ${docRowsSql('k2', doc('1:1', 'ph_newer001'))}`)
     expect(await listConversions(dana, {})).toMatchObject({
       conversions: [{ carouselCount: 4, cover: { aspect: '1:1', slide: { id: 'sl_newer001', layers: [{ photoId: 'ph_newer001' }] } } }],
     })

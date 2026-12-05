@@ -121,6 +121,17 @@ describe('writeDraft', () => {
     expect(rows(`SELECT revision, actor_via, actor_user_id, ops FROM carousel_revision`)).toEqual([{ revision: 1, actor_via: 'system', actor_user_id: 'u1', ops: '[]' }])
   })
 
+  it('saves the slides under the ids the run gave them, and new ones for any another carousel already uses', async () => {
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
+    const fresh = { id: 'sl_fresh001', layers: [] }
+    expect(await writeDraft('c2', 1, { doc: { ...draft, slides: [...draft.slides, fresh] }, model: 'm' })).toBe(true)
+    const saved = await getCarousel(dana, { carouselId: 'c2' })
+    const ids = saved.ok ? (saved.doc?.slides.map((s) => s.id) ?? []) : []
+    expect(ids.slice(0, 2).some((id) => draft.slides.some((s) => s.id === id))).toBe(false)
+    expect(ids[2]).toBe('sl_fresh001')
+    expect(saved).toMatchObject({ ok: true, doc: { slides: [{ layers: draft.slides[0].layers }, { layers: draft.slides[1].layers }, fresh] } })
+  })
+
   it('ignores a stale attempt', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
     expect(await writeDraft('c2', 1, { doc: draft, model: 'm' })).toBe(false)
@@ -286,6 +297,32 @@ describe('applyCarouselOps', () => {
     expect(await edit(dana, { op: 'slide.add', after: null, slide })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
   })
 
+  it('stores each slide as a row, and a move rewrites only the moved slide\'s slot', async () => {
+    await edit(dana, { op: 'slide.add', after: 'sl_slide0002', slide: { id: 'sl_slide0003', layers: [] } })
+    const slots = () => rows(`SELECT s.id AS slide, t.position FROM carousel_slot t JOIN carousel_slide s ON s.slot_id = t.id AND s.carousel_id = t.carousel_id ORDER BY t.position`)
+    const before = slots()
+    expect(before.map((r) => r.slide)).toEqual(['sl_slide0001', 'sl_slide0002', 'sl_slide0003'])
+    await edit(dana, { op: 'slide.move', slideId: 'sl_slide0003', toIndex: 0 })
+    const after = slots()
+    expect(after.map((r) => r.slide)).toEqual(['sl_slide0003', 'sl_slide0001', 'sl_slide0002'])
+    expect(after.filter((r) => before.find((b) => b.slide === r.slide)?.position !== r.position)).toEqual([{ slide: 'sl_slide0003', position: 0 }])
+  })
+
+  it('brings a removed slide back as rows on undo', async () => {
+    await edit(dana, { op: 'slide.remove', slideId: 'sl_slide0002' })
+    expect(rows(`SELECT id FROM carousel_slide`)).toEqual([{ id: 'sl_slide0001' }])
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
+    expect(rows(`SELECT count(*) AS n FROM carousel_slot`)).toEqual([{ n: 2 }])
+  })
+
+  it("refuses a new slide under another carousel's slide id: slide ids are global", async () => {
+    const copy = await duplicateCarousel(dana, { carouselId: 'c1' })
+    const theirs = copy.ok && (await getCarousel(dana, { carouselId: copy.carousel.id }))
+    const id = theirs && theirs.ok ? theirs.doc?.slides[0].id : undefined
+    if (!id) throw new Error('no copy')
+    expect(await edit(dana, { op: 'doc.setTitle', title: 'x' }, { op: 'slide.add', after: null, slide: { id, layers: [] } })).toEqual({ ok: false, error: 'invalid_op', index: 1, reason: 'id_taken' })
+  })
+
   it('refuses to edit a carousel that is still generating', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
     expect(await applyCarouselOps(dana, { carouselId: 'c2', batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'x' }] })).toEqual({ ok: false, error: 'not_draft' })
@@ -362,12 +399,16 @@ describe('reads, copies and deletes', () => {
     const copy = await duplicateCarousel(dana, { carouselId: 'c1' })
     if (!copy.ok) throw new Error(copy.error)
     expect(copy.carousel).toMatchObject({ conversionId: 'vc1', brandId: 'b1', status: 'draft', revision: 1, title: 'Week in the Bay' })
-    expect(await getCarousel(dana, { carouselId: copy.carousel.id })).toMatchObject({ ok: true, doc: draft })
+    // The same slides under new ids: slide ids are global.
+    const copied = await getCarousel(dana, { carouselId: copy.carousel.id })
+    const slides = copied.ok ? (copied.doc?.slides ?? []) : []
+    expect(copied).toMatchObject({ ok: true, doc: { ...draft, slides: draft.slides.map(({ layers }) => ({ layers })) } })
+    expect(slides.filter((s, i) => s.id !== draft.slides[i].id)).toHaveLength(draft.slides.length)
     expect(await undoCarousel(dana, { carouselId: copy.carousel.id })).toEqual({ ok: false, error: 'nothing_to_undo' })
 
     const listed = await listCarousels(dana, { conversionId: 'vc1' })
     expect(listed.ok && listed.carousels.map((c) => c.id)).toEqual([copy.carousel.id, 'c1'])
-    expect(listed.ok && listed.carousels[0]).toMatchObject({ cover: { aspect: draft.aspect, slide: draft.slides[0] }, slideCount: draft.slides.length })
+    expect(listed.ok && listed.carousels[0]).toMatchObject({ cover: { aspect: draft.aspect, slide: slides[0] }, slideCount: draft.slides.length })
     const page = await listCarousels(dana, { limit: 1 })
     expect(page).toMatchObject({ ok: true, carousels: [{ id: copy.carousel.id }] })
     expect(page.ok && (await listCarousels(dana, { limit: 1, before: page.next ?? undefined }))).toMatchObject({ carousels: [{ id: 'c1' }], next: null })

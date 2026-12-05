@@ -49,6 +49,14 @@ export async function submitWhenTurnstileReady(page: Page, button: string) {
   await submit.click()
 }
 
+/**
+ * SQL for a carousel's document as JSON text, assembled from its slot and slide rows as the server does
+ * (src/server/carousel/slides.ts): `select ${CAROUSEL_DOC} as doc from carousel where …`.
+ */
+export const CAROUSEL_DOC = `json_object('v', 1, 'title', carousel.title, 'aspect', carousel.aspect, 'slides', json((select json_group_array(json(x.slide)) from
+  (select json_object('id', s.id, 'layers', json(s.content)) as slide from carousel_slot t join carousel_slide s on s.carousel_id = t.carousel_id and s.slot_id = t.id and s.selected = 1
+   where t.carousel_id = carousel.id order by t.position) x)))`
+
 export function d1Rows(sql: string) {
   const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {
     encoding: 'utf8',

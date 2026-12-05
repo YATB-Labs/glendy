@@ -248,7 +248,7 @@ The alternative was Satori, a library that turns JSX into an SVG inside the Work
 
 ### The document
 
-A carousel is one JSON document, checked by zod on every write. Geometry is normalized: `x` and `w` are fractions of the slide's width, and `y` is a fraction of its height. Every size (a text box's width, a shape's or html layer's width and height, the font size) is a fraction of the slide's width, so a circle stays round and text keeps its size when the shape changes.
+A carousel is one JSON document, checked by zod on every write. It is stored as rows, one per slide (see `carousel_slot` and `carousel_slide` under "Data model"), and readers get the assembled document. Geometry is normalized: `x` and `w` are fractions of the slide's width, and `y` is a fraction of its height. Every size (a text box's width, a shape's or html layer's width and height, the font size) is a fraction of the slide's width, so a circle stays round and text keeps its size when the shape changes.
 
 ```ts
 const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/) // made by the client, so retries and optimistic UI agree
@@ -343,7 +343,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 1. Parse the ops with zod. Load the carousel with its `revision`.
 2. If `(carousel_id, batch_id)` already exists in `carousel_revision`, return that revision. A retried request applies once.
 3. Run the reducer over the ops against the **latest** document. Ops name ids, not positions, so a batch made against an older revision still lands on the right slide. An op whose slide or layer is gone fails the whole batch with `invalid_op`.
-4. In one D1 batch, write `doc` and `revision + 1` with `WHERE revision = ?`, and insert the `carousel_revision` row with the ops and their inverse. If another write won the race, go back to step 1. Two writers on one carousel are rare, so a retry loop is enough.
+4. In one D1 batch, insert the `carousel_revision` row with the ops and their inverse, write `title`, `aspect` and `revision + 1` with `WHERE revision = ?`, and write only the slide rows the new document changes (`slideChanges` in `src/server/carousel/slides.ts`): a new slide gets a slot between its neighbors, a moved slide rewrites its one slot's position, an edited slide its content, and a removed slide's slot is deleted with it. The revision's primary key fails the whole batch when another write won the race; then go back to step 1. Two writers on one carousel are rare, so a retry loop is enough. A new slide may not take another carousel's slide id (`id_taken`): slide ids are global.
 5. Return the new revision and the whole document. A document is small (a 20-slide carousel is about 30 KB), and returning it lets every client resync in one round trip.
 
 Conflicts resolve last write wins, per field. If the agent changes a text's color while the creator moves it, both changes land.
@@ -415,14 +415,26 @@ video_conversion 1──* carousel 1──* carousel_revision
 | `status` | text fk `carousel_status` | `generating`, `draft`, `failed` |
 | `attempt` | int | The Workflow instance id is `${id}-${attempt}`, as for conversions |
 | `error_code`, `error_detail` | text null | A `CarouselError`, and the provider's message for support |
-| `title` | text | A copy of `doc.title`, written in the same statement, for lists |
+| `title`, `aspect` | text | The document's title and slide shape |
 | `revision` | int | 0 while generating. The optimistic lock |
-| `doc` | json null | Null until the first draft |
 | `model` | text null | The model that wrote the draft |
 | `progress` | json null | While generating, how far the draft has come (see "States and failures"). Null otherwise |
 | `created_at`, `updated_at` | ms | |
 
 Indexes `(conversion_id, created_at)` and `(brand_id, updated_at)`.
+
+### `carousel_slot` and `carousel_slide`
+
+The document's slides, one row each (docs/design/carousel-boards.md, PR 2). The document is the selected slide of each slot, in slot position order. There are no slides until the first draft is saved.
+
+| Table | Column | Notes |
+| --- | --- | --- |
+| `carousel_slot` | `carousel_id`, `id` | pk `(carousel_id, id)`, fk `carousel` cascade |
+| | `position` | Real, fractional, so a move rewrites one row. Renumbered 1, 2, 3… when two positions get too close to split |
+| `carousel_slide` | `id` | pk: the slide's id in the document. Global, so a copy (`duplicateCarousel`) gives its slides new ids, and a saved draft gives one to any slide whose id another carousel uses |
+| | `carousel_id`, `slot_id` | fk `carousel` cascade, and fk `(carousel_id, slot_id)` → `carousel_slot` cascade. Unique `(carousel_id, id)` for foreign keys that name a carousel's slide |
+| | `content` | json: the slide's layers |
+| | `selected` | One selected slide per slot (a partial unique index). Always true until slide variants |
 
 ### `carousel_revision`
 
