@@ -44,6 +44,9 @@ export type FakeAiRequest =
       resultImages: number
       cacheRead: number
       maxTokens: number
+      /** On a board: the creator's messages the request carries, and its list of the board's carousels. */
+      asks?: number
+      carousels?: string
     }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
 
@@ -151,12 +154,24 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
   }
 }
 
-/** Glendy's answer on a board to the creator's message: a carousel per style it names, then a line once they started. */
+/**
+ * Glendy's answer on a board to the creator's newest message: a carousel per style it names (in Convert's words, or in
+ * quotes), then a line once they started. A message that asks for no carousel gets a line back.
+ */
 function boardTurn(turn: number, request: string): { say: string | null; calls: Call[] } {
   if (turn > 1) return { say: 'On it. Each carousel shows on the board as it starts.', calls: [] }
+  if (!/carousel/i.test(request)) return { say: 'Happy to help! Ask me for a carousel and I will start one on the board.', calls: [] }
   const many = request.match(/each of my styles: (.+)\.$/)?.[1]
-  const titles = many ? [...many.matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [request.match(/in my style, (.+)\.$/)?.[1] ?? null]
+  const titles = many ? [...many.matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [request.match(/in my style, (.+)\.$/)?.[1] ?? request.match(/"([^"]+)"/)?.[1] ?? null]
   return { say: null, calls: titles.map((style) => ({ name: 'create_carousel', input: { brief: 'Turn this video into an Instagram carousel.', style, aspect: null } })) }
+}
+
+/** The creator's newest message on a board, the last user message with words, and how many model turns Glendy took since. */
+function newestAsk(messages: Message[]): { request: string; turn: number } {
+  const at = messages.map((m) => m.role === 'user' && (typeof m.content === 'string' || m.content.some((b) => b.type === 'text'))).lastIndexOf(true)
+  const content = messages[at]?.content ?? ''
+  const request = typeof content === 'string' ? content : (content.filter((b) => b.type === 'text').at(-1)?.text ?? '')
+  return { request, turn: messages.slice(at + 1).filter((m) => m.role === 'assistant').length + 1 }
 }
 
 /** The script with the style steps first when the request names a style: list_styles, then get_style for the listed style of that title. */
@@ -252,7 +267,13 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const height = Number(context.find((b) => b.text?.startsWith('The canvas is '))?.text?.match(/(\d+) px tall/)?.[1] ?? 1350)
         const request = context.filter((b) => b.type === 'text').at(-1)?.text ?? ''
         const styleTitle = request.match(/my style "(.+)"\.$/)?.[1] ?? request.match(/in my style, (.+)\.$/)?.[1] ?? null
-        const results = body.messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result')))
+        // A tool result's content is a string or blocks; read it as blocks.
+        const results = body.messages
+          .flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result')))
+          .map((r): Block => {
+            const content: unknown = r.content
+            return typeof content === 'string' ? { ...r, content: [{ type: 'text', text: content }] } : r
+          })
         const resultImages = results.reduce((n, r) => n + (r.content ?? []).filter((c) => c.type === 'image').length, 0)
         const listed = results.flatMap((r) => r.content ?? []).find((c) => c.text?.startsWith("The creator's styles"))?.text ?? null
         const read = results.find((r) => r.content?.[0]?.text?.startsWith('The style "'))
@@ -273,12 +294,17 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         parts.forEach((p, i) => p.breakpoint && cached.add(hashes[i]))
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
-        const { say, calls } = agent === 'board' ? boardTurn(turn, request) : scriptedTurn(turn, lines, height, styleTitle, listed)
+        const asked = newestAsk(body.messages)
+        const { say, calls } = agent === 'board' ? boardTurn(asked.turn, asked.request) : scriptedTurn(turn, lines, height, styleTitle, listed)
         requests.push({
           provider: 'anthropic',
           model: body.model,
           agent,
-          turn,
+          turn: agent === 'board' ? asked.turn : turn,
+          ...(agent === 'board' && {
+            asks: body.messages.filter((m) => m.role === 'user' && (typeof m.content === 'string' || m.content.some((b) => b.type === 'text'))).length,
+            carousels: context.find((b) => /^The (carousels on the board|board has no carousels)/.test(b.text ?? ''))?.text,
+          }),
           called: calls.map((c) => c.name),
           strict: Boolean(body.tools?.length) && (body.tools ?? []).every((t) => t.strict === true),
           style,

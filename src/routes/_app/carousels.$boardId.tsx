@@ -1,15 +1,15 @@
-import { Link, createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useState } from 'react'
-import { CAROUSEL_ERROR_COPY, Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { BUSY_COPY, CAROUSEL_ERROR_COPY, Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
 import { Conversation } from '#/components/carousel-editor/conversation'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
-import { Button, CARD, FormError, buttonClass } from '#/components/ui'
-import { isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TurnView } from '#/lib/carousel'
+import { Button, CARD, FormError, TEXTAREA, buttonClass } from '#/components/ui'
+import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TurnView } from '#/lib/carousel'
 import type { BoardView, SourceView } from '#/server/carousel/boards'
 import type { CarouselListItem } from '#/server/carousel/carousels'
-import { fetchBoard, fetchBoardChat, fetchCarousels, removeBoard } from '#/server/carousel/functions'
+import { fetchBoard, fetchBoardChat, fetchCarousels, removeBoard, sendBoardMessage } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/$boardId')({
@@ -32,8 +32,9 @@ const LIVE_MS = 1000
 
 /**
  * The board: Glendy's chat on it, with each source processed as a step and each carousel Glendy started as one, and
- * its carousels as cards, each appearing once its task starts drafting it and opening to its editor. A failed source
- * shows its failure with Try again and Pick another video. Polled while Glendy works.
+ * its carousels as cards, each appearing once its task starts drafting it and opening to its editor. Under the chat, a
+ * message box sends Glendy the creator's words once its last answer is done. A failed source shows its failure with Try
+ * again and Pick another video. Polled while Glendy works.
  */
 function BoardPage() {
   const { board, messages, turns, tasks, carousels } = Route.useLoaderData()
@@ -48,8 +49,11 @@ function BoardPage() {
   // A carousel shows once its task starts drafting it, so the ones past the cap wait in the chat.
   const queued = new Set(tasks.filter((t) => t.status === 'queued').map((t) => t.carouselId))
   const shown = carousels.filter((c) => !queued.has(c.id))
-  // Before Glendy starts drafting a carousel, the board shows the video being processed and read.
-  const starting = active && (isTurnBeforeDraft(active) || !tasks.some((t) => t.turnId === active.id && t.status !== 'queued'))
+  // The board shows the video being processed and read while it is, and on an empty board until Glendy starts drafting.
+  const starting =
+    active &&
+    ((source !== undefined && source.status !== 'ready') ||
+      (!shown.length && (isTurnBeforeDraft(active) || !tasks.some((t) => t.turnId === active.id && t.status !== 'queued'))))
   const failed = source?.status === 'failed' && !active
   // Glendy's answer failed before it started a carousel, with the video ready.
   const turnFailed = !active && !failed && newest?.status === 'failed' ? newest : null
@@ -82,6 +86,7 @@ function BoardPage() {
               <p className="text-sm text-zinc-500">Nothing said here yet.</p>
             )}
           </div>
+          <Composer key={board.id} boardId={board.id} busy={Boolean(active)} />
         </aside>
         <section aria-label="Carousels" className="min-w-0">
           {failed && source ? (
@@ -105,6 +110,79 @@ function BoardPage() {
         </section>
       </div>
     </main>
+  )
+}
+
+/**
+ * The message box under Glendy's chat. Enter sends and Shift+Enter starts a new line. The creator can type while Glendy
+ * answers, and sends once it is done: the board takes one message at a time. A send that fails keeps the words and
+ * their id, so sending again can't post them twice.
+ */
+function Composer({ boardId, busy }: { boardId: string; busy: boolean }) {
+  const send = useServerFn(sendBoardMessage)
+  const router = useRouter()
+  const [text, setText] = useState('')
+  const [messageId, setMessageId] = useState(() => crypto.randomUUID())
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const words = text.trim()
+  const ready = words.length > 0 && !busy && !pending
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (!ready) return
+    setPending(true)
+    setError(null)
+    const result = await send({ data: { boardId, messageId, text: words } }).catch(() => null)
+    if (result?.ok) {
+      setText('')
+      setMessageId(crypto.randomUUID())
+      await router.invalidate().catch(() => {})
+    } else setError(result?.error === 'busy' ? BUSY_COPY : `${siteConfig.name} didn't get that. Try sending it again.`)
+    setPending(false)
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    void submit()
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-3 border-t border-zinc-100 pt-3">
+      <label htmlFor="board-message" className="sr-only">
+        Message {siteConfig.name}
+      </label>
+      <div className="flex items-end gap-2">
+        <textarea
+          id="board-message"
+          rows={2}
+          value={text}
+          maxLength={MAX_REQUEST_CHARS}
+          onChange={(e) => {
+            setText(e.target.value)
+            // New words are a new message.
+            if (error) setMessageId(crypto.randomUUID())
+            setError(null)
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={`Ask ${siteConfig.name} for another carousel…`}
+          aria-describedby={busy ? 'board-message-busy' : undefined}
+          className={`${TEXTAREA} resize-none py-2.5 text-sm`}
+        />
+        <button type="submit" disabled={!ready} className={`${buttonClass('primary', 'sm')} shrink-0`}>
+          {pending ? 'Sending…' : 'Send'}
+        </button>
+      </div>
+      {busy && (
+        <p id="board-message-busy" className="mt-1.5 px-2 text-xs text-zinc-500">
+          {siteConfig.name} is on your last message. Send once it's done.
+        </p>
+      )}
+      <div className="mt-2 empty:hidden">
+        <FormError message={error} />
+      </div>
+    </form>
   )
 }
 

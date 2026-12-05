@@ -3,6 +3,7 @@
 // want with create_carousel; each task drafts its carousel with the draft loop (./draft-agent.ts), in parallel. The
 // TURN Workflow (./turn-workflow.ts) runs one model turn per step.
 import type { ContentPart, Tool } from '@tanstack/ai'
+import type { CarouselListItem } from './carousels'
 import { z } from 'zod'
 import { CREATE_CAROUSEL, type CreateTaskInput } from '#/lib/carousel'
 import { Aspect } from '#/lib/carousel-doc'
@@ -13,7 +14,7 @@ import { draftRequest, jsonSchema } from './draft-agent'
 /** Model turns a turn takes at most: one to start the carousels and one to say so, with room for a retry of a bad call. */
 export const MAX_BOARD_TURNS = 6
 
-export const BOARD_PROMPT = `You are Glendy, a creator's head of content. You work on a board: the creator's source video and the carousels made from it. The creator talks to you here.
+export const BOARD_PROMPT = `You are Glendy, a creator's head of content. You work on a board: the creator's source video and the carousels made from it. The creator talks to you here, and this chat holds everything said on the board so far. Answer the creator's newest message; you already answered the ones before it.
 
 When the creator asks for carousels, call ${CREATE_CAROUSEL} once for each carousel they want, all in one answer. Each call starts a designer who sees the video, can look up the creator's styles, and writes the carousel. The designer never sees this chat, so the brief says everything the creator asked for that carousel, in their words where you can. When the creator names styles, make one carousel per style and give each its style's exact title from the creator's styles. Never start a carousel the creator didn't ask for.
 
@@ -37,9 +38,24 @@ export const BOARD_TOOLS: Tool[] = [
 /** The draft's first message, from the task's input: Glendy's brief, and the style the draft finds by title. */
 export const taskBrief = ({ brief, style }: CreateTaskInput) => (style ? `${brief}\n\nUse my style "${style}".` : brief)
 
+const CAROUSEL_STATE: Record<CarouselListItem['status'], string> = { generating: 'drafting', draft: 'drafted', failed: "couldn't be written" }
+
+/** The board's carousels as Glendy reads them, newest first: each one's title, whether it is drafted, and its slides. */
+export function carouselsText(carousels: Pick<CarouselListItem, 'title' | 'status' | 'slideCount'>[]) {
+  if (carousels.length === 0) return 'The board has no carousels yet.'
+  const listed = carousels.map((c) => ({ title: c.title || 'Untitled', state: CAROUSEL_STATE[c.status], slides: c.slideCount }))
+  return `The carousels on the board now, newest first:\n${JSON.stringify(listed)}`
+}
+
 /**
- * The request for Glendy's next model turn on a board: the board prompt and tools, `styles` (list_styles' answer) as
- * the context before the creator's message, then the turn's history.
+ * The request for Glendy's next model turn on a board: the board prompt and tools, then `context` (the creator's styles
+ * and the board's carousels as they are now) before the board's first message, then the board's chat up to this turn.
  */
-export const boardRequest = (turnId: string, styles: string, history: StoredMessage[]): DraftRequest =>
-  draftRequest(turnId, [{ type: 'text', content: styles } satisfies ContentPart], history, () => undefined, { systemPrompts: [BOARD_PROMPT], tools: BOARD_TOOLS })
+export const boardRequest = (turnId: string, context: string[], history: StoredMessage[]): DraftRequest =>
+  draftRequest(
+    turnId,
+    context.map((content): ContentPart => ({ type: 'text', content })),
+    history,
+    () => undefined,
+    { systemPrompts: [BOARD_PROMPT], tools: BOARD_TOOLS },
+  )
