@@ -195,7 +195,7 @@ One per parallel worker.
 | `error_code`, `error_detail` | |
 | `created_at`, `finished_at` | |
 
-A turn ends once its tasks have. A turn that fails before it starts a task fails; once it has started one, it ends `done` and fails only its queued tasks, so Retry never doubles work. Deleting a carousel stops its running tasks; deleting a board stops its turn.
+A turn ends once its tasks have. A turn that fails before it starts a task fails; once it has started one, it ends `done`, and the tasks that never got to draft (queued, or started but not begun) fail with their carousels, each retryable on its own. Retry never doubles work. Deleting a carousel stops its running tasks; deleting a board stops its turn.
 
 ### `glendy_task_message`
 

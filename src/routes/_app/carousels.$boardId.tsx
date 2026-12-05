@@ -1,12 +1,12 @@
 import { Link, createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
-import { Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import { CAROUSEL_ERROR_COPY, Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
 import { Conversation } from '#/components/carousel-editor/conversation'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
-import { CARD, FormError, buttonClass } from '#/components/ui'
-import { isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft } from '#/lib/carousel'
+import { Button, CARD, FormError, buttonClass } from '#/components/ui'
+import { isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TurnView } from '#/lib/carousel'
 import type { BoardView, SourceView } from '#/server/carousel/boards'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import { fetchBoard, fetchBoardChat, fetchCarousels, removeBoard } from '#/server/carousel/functions'
@@ -48,13 +48,15 @@ function BoardPage() {
   // A carousel shows once its task starts drafting it, so the ones past the cap wait in the chat.
   const queued = new Set(tasks.filter((t) => t.status === 'queued').map((t) => t.carouselId))
   const shown = carousels.filter((c) => !queued.has(c.id))
-  // Before Glendy starts its first carousel, the board shows the video being processed and read.
-  const starting = active && (isTurnBeforeDraft(active) || !tasks.some((t) => t.turnId === active.id))
+  // Before Glendy starts drafting a carousel, the board shows the video being processed and read.
+  const starting = active && (isTurnBeforeDraft(active) || !tasks.some((t) => t.turnId === active.id && t.status !== 'queued'))
   const failed = source?.status === 'failed' && !active
-  // Glendy's answer ends on its words: the turn now only waits for its carousels, which show on the board.
-  const last = messages.at(-1)
-  const answered = last?.role === 'assistant' && last.thinking === undefined && last.parts.at(-1)?.type === 'text'
-  const waiting = active?.status === 'running' && !answered ? 'Thinking' : active?.status === 'queued' ? 'Getting started' : undefined
+  // Glendy's answer failed before it started a carousel, with the video ready.
+  const turnFailed = !active && !failed && newest?.status === 'failed' ? newest : null
+  // Glendy thinks until it starts a carousel, and while it writes a reply; between replies the turn only waits for its
+  // carousels, which show on the board.
+  const replying = active && (!tasks.some((t) => t.turnId === active.id) || messages.at(-1)?.thinking !== undefined)
+  const waiting = active?.status === 'running' && replying ? 'Thinking' : active?.status === 'queued' ? 'Getting started' : undefined
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
@@ -70,7 +72,7 @@ function BoardPage() {
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <aside aria-label={siteConfig.name} className={`flex max-h-[70vh] flex-col p-4 ${CARD}`}>
           <div className="mb-3 flex items-center gap-2">
-            <GlendyMark size={32} mood={active ? 'thinking' : failed ? 'error' : 'idle'} />
+            <GlendyMark size={32} mood={active ? 'thinking' : failed || turnFailed ? 'error' : 'idle'} />
             <span className="font-medium">{siteConfig.name}</span>
           </div>
           <div className="min-h-0 overflow-y-auto">
@@ -87,6 +89,7 @@ function BoardPage() {
           ) : (
             <div className="space-y-4">
               {starting && source && <Processing source={source} />}
+              {turnFailed && <TurnFailedCard boardId={board.id} turn={turnFailed} />}
               {shown.length > 0 && (
                 <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                   {shown.map((c) => (
@@ -96,7 +99,7 @@ function BoardPage() {
                   ))}
                 </ul>
               )}
-              {!working && !shown.length && <Empty board={board} />}
+              {!working && !turnFailed && !shown.length && <Empty board={board} />}
             </div>
           )}
         </section>
@@ -118,6 +121,25 @@ function Processing({ source }: { source: SourceView }) {
         {step}.
       </p>
       <p className="text-xs text-zinc-500">Your carousels show here once {siteConfig.name} starts drafting them.</p>
+    </div>
+  )
+}
+
+/** Glendy's answer that failed before it started a carousel, with Try again, which runs the turn again. */
+function TurnFailedCard({ boardId, turn }: { boardId: string; turn: TurnView }) {
+  const { start, pending, error } = useStartCarousel()
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-4 p-6 ${CARD}`}>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-xl font-semibold tracking-tight">{siteConfig.name} couldn't answer</h2>
+        <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          {CAROUSEL_ERROR_COPY[turn.errorCode === 'cancelled' || !turn.errorCode ? 'unknown' : turn.errorCode]}
+        </p>
+        <FormError message={error} />
+      </div>
+      <Button type="button" onClick={() => void start({ boardId, turnId: turn.id })} disabled={pending} className="w-auto!">
+        {pending ? 'Starting…' : 'Try again'}
+      </Button>
     </div>
   )
 }

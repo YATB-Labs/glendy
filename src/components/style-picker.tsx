@@ -49,10 +49,16 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  /** The picks still usable in the brand's styles as just read: one deleted or emptied elsewhere drops out. */
+  const prune = (list: StyleListItem[]) => setChosen((c) => c.filter((v) => v === NONE || list.some((s) => s.id === v && !s.isEmpty)))
+
   const load = () =>
     readStyles(brandId).then((list) => {
       setLoadFailed(!list)
-      if (list) setStyles(list)
+      if (list) {
+        setStyles(list)
+        prune(list)
+      }
       return list
     })
 
@@ -63,6 +69,7 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
       setLoadFailed(!list)
       if (!list) return
       setStyles(list)
+      prune(list)
       setChosen((c) => (c.length ? c : [usable(list)].filter(Boolean)))
     })
     return () => {
@@ -99,7 +106,9 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
     await navigate({ to: '/carousels/$boardId', params: { boardId: result.board.id } })
   }
 
-  const picked = styles.filter((s) => chosen.includes(s.id))
+  const picked = styles.filter((s) => chosen.includes(s.id) && !s.isEmpty)
+  // None, or at least one style: what Convert asks for.
+  const ready = chosen.includes(NONE) || picked.length > 0
   return (
     <div className="space-y-3">
       <Picker
@@ -121,7 +130,7 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
         action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
       />
       {loadFailed && <p className="text-xs text-zinc-600">{name} couldn't load your styles. Pick None, or try again in a moment.</p>}
-      {chosen.length > 0 && (
+      {ready && (
         <p className="hidden text-xs text-zinc-500 lg:block">
           {picked.length > 1
             ? `${name} drafts ${picked.length} carousels at once, one in each style.`
@@ -131,7 +140,7 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
         </p>
       )}
       <FormError message={error} />
-      <Button type="button" onClick={() => void convert()} disabled={pending || !chosen.length}>
+      <Button type="button" onClick={() => void convert()} disabled={pending || !ready}>
         {pending ? 'Starting…' : picked.length > 1 ? `Convert to ${picked.length} carousels` : 'Convert to carousel'}
       </Button>
       {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}

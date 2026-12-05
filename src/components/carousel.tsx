@@ -163,7 +163,10 @@ export function useStartCarousel() {
   return { start, pending, error }
 }
 
-/** A first draft {siteConfig.name} couldn't write, with Try again, which runs its task again. */
+/**
+ * A first draft {siteConfig.name} couldn't write, with Try again, which runs its task again. A carousel from before
+ * tasks has none to run, so it goes back to the board instead.
+ */
 export function CarouselFailedCard({ carousel, taskId, className = '' }: { carousel: CarouselView; taskId: string | undefined; className?: string }) {
   const { start, pending, error } = useStartCarousel()
   return (
@@ -174,9 +177,15 @@ export function CarouselFailedCard({ carousel, taskId, className = '' }: { carou
           {CAROUSEL_ERROR_COPY[carousel.errorCode ?? 'unknown']}
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Button type="button" onClick={() => void start({ boardId: carousel.boardId, taskId })} disabled={pending} className="w-auto!">
-            {pending ? 'Starting…' : 'Try again'}
-          </Button>
+          {taskId ? (
+            <Button type="button" onClick={() => void start({ boardId: carousel.boardId, taskId })} disabled={pending} className="w-auto!">
+              {pending ? 'Starting…' : 'Try again'}
+            </Button>
+          ) : (
+            <Link to="/carousels/$boardId" params={{ boardId: carousel.boardId }} className={buttonClass('secondary')}>
+              Back to the board
+            </Link>
+          )}
         </div>
         <FormError message={error} />
         <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>

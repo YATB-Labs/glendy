@@ -404,26 +404,29 @@ describe('migration 0026', () => {
 })
 
 describe('migration 0027', () => {
-  it("drops the turn's carousel and keeps its turns, and adds tasks, one per call of a turn, each with its own chat", () => {
+  it("drops the turn's carousel and keeps its turns, failing the ones under way, and adds tasks, one per call of a turn, each with its own chat", () => {
     const { db, pending } = migratedDb({ before: '0027' })
     db.exec(`
       INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
       INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
       INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd1', 'b1', 'u1');
-      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'draft');
-      INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '[]', 't1'), ('m1', 'bd1', 1, 'user', '[]', 't2');
-      INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'c1', 'running');
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'draft'), ('c2', 'bd1', 'b1', 'u1', 'generating');
+      INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '[]', 't1'), ('m1', 'bd1', 1, 'user', '[]', 't2'), ('m2', 'bd1', 2, 'user', '[]', 't3');
+      INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'c2', 'running');
     `)
     applyMigrations(db, pending.slice(0, 1))
     const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
-    expect(db.prepare(`SELECT id, status, attempt FROM glendy_turn`).all()).toEqual([{ id: 't1', status: 'running', attempt: 1 }])
+    // The old code's turn and draft under way can't finish under the new code, so they fail, ready to run again.
+    expect(db.prepare(`SELECT id, status, attempt, error_code AS error, finished_at > 0 AS finished FROM glendy_turn`).all()).toEqual([{ id: 't1', status: 'failed', attempt: 1, error: 'unknown', finished: 1 }])
+    expect(db.prepare(`SELECT id, status, error_code AS error FROM carousel ORDER BY id`).all()).toEqual([{ id: 'c1', status: 'draft', error: null }, { id: 'c2', status: 'failed', error: 'unknown' }])
     expect((db.prepare(`PRAGMA table_info(glendy_turn)`).all() as { name: string }[]).map((c) => c.name)).not.toContain('carousel_id')
-    expect(['carousel', 'chat_message'].map(count)).toEqual([1, 2])
+    expect(['carousel', 'chat_message'].map(count)).toEqual([2, 3])
     expect(db.prepare(`SELECT code FROM glendy_task_status ORDER BY code`).all()).toEqual(['done', 'failed', 'queued', 'running'].map((code) => ({ code })))
     expect(db.prepare(`SELECT code FROM glendy_task_kind ORDER BY code`).all()).toEqual(['create', 'edit', 'vary'].map((code) => ({ code })))
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     // Still one turn under way per board.
-    expect(() => db.exec(`INSERT INTO glendy_turn (id, board_id, trigger_message_id, status) VALUES ('t2', 'bd1', 'm1', 'queued')`)).toThrow(/UNIQUE/)
+    db.exec(`INSERT INTO glendy_turn (id, board_id, trigger_message_id, status) VALUES ('t2', 'bd1', 'm1', 'queued')`)
+    expect(() => db.exec(`INSERT INTO glendy_turn (id, board_id, trigger_message_id, status) VALUES ('t3', 'bd1', 'm2', 'queued')`)).toThrow(/UNIQUE/)
 
     const task = (id: string, key: string, carousel: string) =>
       `INSERT INTO glendy_task (id, turn_id, board_id, kind, key, carousel_id, input, status) VALUES ('${id}', 't1', 'bd1', 'create', '${key}', '${carousel}', '{}', 'running')`
@@ -435,7 +438,7 @@ describe('migration 0027', () => {
     // Deleting the carousel keeps its task, as the step that started it; deleting the turn takes its tasks and their chats.
     db.exec(`DELETE FROM carousel`)
     expect(db.prepare(`SELECT id, carousel_id FROM glendy_task`).all()).toEqual([{ id: 'k1', carousel_id: null }])
-    db.exec(`DELETE FROM glendy_turn`)
+    db.exec(`DELETE FROM glendy_turn WHERE id = 't1'`)
     expect(['glendy_task', 'glendy_task_message'].map(count)).toEqual([0, 0])
   })
 })

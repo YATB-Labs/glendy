@@ -399,6 +399,13 @@ export async function deleteBoard(actor: Actor, input: z.infer<typeof deleteBoar
       .where(and(eq(glendyTurn.boardId, row.id), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES))),
   ])
   await Promise.all(turns.map((t) => stopIfRunning(env.TURN, instanceId(t.id, t.attempt))))
+  // A stopped turn ends with it, so a delete that fails after this leaves a board that takes a message again.
+  if (turns.length) {
+    await db
+      .update(glendyTurn)
+      .set({ status: 'failed', errorCode: 'cancelled', errorDetail: 'its board is being deleted', live: null, finishedAt: new Date() })
+      .where(and(inArray(glendyTurn.id, turns.map((t) => t.id)), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES)))
+  }
   await stopRuns(carousels.map((c) => c.id))
   const prefix = boardPrefix({ brandId: row.brandId, boardId: row.id })
   await deleteAll(prefix)

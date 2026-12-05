@@ -5,7 +5,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, exists, gt, inArray, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import type { CarouselError, TaskView } from '#/lib/carousel'
+import { isTaskActive, type CarouselError, type TaskView } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { ACTIVE_TASK_STATUSES, carousel, glendyTask, glendyTaskMessage } from '#/server/db/schema'
 import { instanceId, startOnce } from '#/server/workflows'
@@ -108,7 +108,9 @@ export async function carouselTask(carouselId: string) {
     .get()
   if (!task) return { task: null, messages: [] }
   const { live, ...view } = task
-  return { task: view satisfies TaskView, messages: messageViews(await taskMessages(task.id), live) }
+  // A call the task ended before running shows failed, as in the board's chat.
+  const rows = (await taskMessages(task.id)).map((r) => ({ ...r, turnId: task.id }))
+  return { task: view satisfies TaskView, messages: messageViews(rows, live, [], new Set(isTaskActive(view) ? [task.id] : [])) }
 }
 
 export const retryTaskInput = z.object({ boardId: z.string().min(1), taskId: z.string().min(1) })

@@ -251,14 +251,15 @@ export function messageViews(
   activeTurns?: ReadonlySet<string>,
   tasks: ReadonlyMap<string, TaskState> = new Map(),
 ): ConversationMessageView[] {
-  const results = new Map(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[m.toolCallId, m] as const] : []))))
+  // By turn and call: a call id can repeat across turns.
+  const results = new Map(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[taskStateKey(r.turnId ?? '', m.toolCallId), m] as const] : []))))
   const sourceOf = new Map(sources.map((s) => [s.id, s]))
   let outlined = false
   let turnId: string | null | undefined
   const step = (id: string, name: string, facts: CallFacts): ConversationPart[] => {
     if (!isChatTool(name)) return []
     if (name === 'finish') return facts.summary ? [{ type: 'text', text: facts.summary }] : []
-    const result = results.get(id)
+    const result = results.get(taskStateKey(turnId ?? '', id))
     const ended = activeTurns !== undefined && !!turnId && !activeTurns.has(turnId)
     const task = name === CREATE_CAROUSEL && turnId ? tasks.get(taskStateKey(turnId, id)) : undefined
     const status: StepStatus =

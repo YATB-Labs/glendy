@@ -1,7 +1,8 @@
 -- Glendy's tasks (docs/design/carousel-boards.md, PR 5): a turn's create_carousel calls start tasks, each drafting its
 -- own carousel with its own chat. A turn no longer drafts a carousel itself, so glendy_turn is rebuilt without
 -- carousel_id first, while no table references it yet; glendy_task, the first that does, is created after. Turns keep
--- their rows; the carousels they drafted keep theirs, without a link to the turn.
+-- their rows; the carousels they drafted keep theirs, without a link to the turn. A turn or draft under way when this
+-- runs was started by the old code, which the new code can't finish, so each fails and can be run again.
 CREATE TABLE `glendy_task_kind` (
 	`code` text PRIMARY KEY NOT NULL
 );
@@ -72,4 +73,6 @@ CREATE TABLE `glendy_task_message` (
 	FOREIGN KEY (`role`) REFERENCES `message_role`(`code`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `glendy_task_message_seq_unique` ON `glendy_task_message` (`task_id`,`seq`);
+CREATE UNIQUE INDEX `glendy_task_message_seq_unique` ON `glendy_task_message` (`task_id`,`seq`);--> statement-breakpoint
+UPDATE `glendy_turn` SET `status` = 'failed', `error_code` = 'unknown', `error_detail` = 'stopped by the move to tasks', `live` = NULL, `finished_at` = unixepoch() * 1000 WHERE `status` IN ('queued', 'waiting_for_sources', 'running');--> statement-breakpoint
+UPDATE `carousel` SET `status` = 'failed', `error_code` = 'unknown', `error_detail` = 'stopped by the move to tasks', `progress` = NULL WHERE `status` = 'generating';

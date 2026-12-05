@@ -119,7 +119,9 @@ export class TurnWorkflow extends WorkflowEntrypoint<Env, TurnParams> {
       const run: Run = { turnId, attempt, boardId: loaded.boardId, brandId: loaded.brandId, userId: loaded.userId }
       const advance = async (name: string) => {
         const claimed = await step.do(name, RETRY, () => claimTasks(turnId, attempt))
-        if (claimed.start.length) await step.do(`${name}:start`, RETRY, () => startTasks(claimed.start))
+        // A draft that didn't start is started again by the next poll; once the turn stops waiting, it fails.
+        if (claimed.start.length)
+          await step.do(`${name}:start`, RETRY, () => startTasks(claimed.start)).catch((error: unknown) => console.error('Task start failed', { turnId, attempt, error: String(error) }))
         return claimed.settled
       }
       for (let n = 1; n <= MAX_BOARD_TURNS; n++) {
@@ -131,6 +133,8 @@ export class TurnWorkflow extends WorkflowEntrypoint<Env, TurnParams> {
             await step.do('failed:answer', RETRY, () => failTurn(turnId, attempt, 'script_failed', taken.detail))
             return { status: 'failed', errorCode: 'script_failed' }
           }
+          // Glendy stopped answering; the board stops showing it thinking.
+          await step.do(`answer:${n}:stopped`, RETRY, () => setTurnLive(turnId, turnRunningRow(turnId, attempt), null))
           break
         }
         await advance(`answer:${n}:tasks`)

@@ -88,7 +88,7 @@ export function Picker({
   const [active, setActive] = useState(0)
   // The action is the row after the options.
   const rows = options.length + (action ? 1 : 0)
-  const enabled = (i: number) => i === options.length || !options[i]?.disabled
+  const enabled = (i: number) => i >= 0 && i < rows && (i === options.length || !options[i].disabled)
   const step = (from: number, dir: 1 | -1) => {
     for (let i = from + dir; i >= 0 && i < rows; i += dir) if (enabled(i)) return i
     return from
@@ -119,7 +119,8 @@ export function Picker({
 
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (!open) {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      // Space too: its keyup click is held back below.
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== ' ') return
       e.preventDefault()
       return show()
     }

@@ -170,7 +170,7 @@ function runTurn(turnId: string, attempt = 1) {
 
 /**
  * Sends a message on the board and saves the one create task Glendy starts for it, running, as its turn would, with
- * the message as the brief, and ends the turn, so the board takes another; the carousel the task drafts. The tests run
+ * the message as the brief, and lets the turn go, so the board takes another; the carousel the task drafts. The tests run
  * the draft themselves.
  */
 async function generated(message?: string, boardId = 'bd1') {
@@ -180,7 +180,8 @@ async function generated(message?: string, boardId = 'bd1') {
   await startAnswer(turnId, 1)
   await addCreateTasks({ turnId, attempt: 1, boardId, brandId: 'b1', userId: 'u1' }, [{ key: 'toolu_board', brief: message ?? carouselRequest([]), style: null, aspect: null }])
   const { start } = await claimTasks(turnId, 1)
-  await endTurn(turnId, 1)
+  // Not endTurn, which fails a task whose draft hasn't begun: as if the turn moved on while its draft runs.
+  harness.current.sqlite.prepare(`UPDATE glendy_turn SET status = 'done' WHERE id = ?`).run(turnId)
   return start[0].carouselId
 }
 
@@ -281,6 +282,18 @@ const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u'
 const said = (p: ConversationPart) => (p.type === 'text' ? p.text : p.label)
 
 describe('the CAROUSEL Workflow', () => {
+  it("shows a call its task never ran as under way while the task runs, and failed once it has ended", async () => {
+    const id = await generated()
+    const call = { id: 'toolu_x', type: 'function', function: { name: 'set_outline', arguments: '{"slides":[]}' } }
+    harness.current.sqlite
+      .prepare(`INSERT INTO glendy_task_message (id, task_id, seq, role, content) SELECT 'tm1', id, 1, 'assistant', ? FROM glendy_task`)
+      .run(JSON.stringify([{ role: 'assistant', content: null, toolCalls: [call] }]))
+    const status = async () => (await draftChat(id)).flatMap((m) => m.parts.flatMap((p) => (p.type === 'step' ? [p.status] : [])))
+    expect(await status()).toEqual(['queued'])
+    harness.current.sqlite.exec(`UPDATE glendy_task SET status = 'failed'`)
+    expect(await status()).toEqual(['failed'])
+  })
+
   it('writes the draft as a tool loop: outline, slides drawn in layers with no photo, a render and a frame it looked at, the whole carousel, then finish', async () => {
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'draft' })
@@ -724,6 +737,34 @@ describe("Glendy's answer on a board", () => {
     expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
   })
 
+  it("fails the tasks that never got to draft with their carousels when the turn stops waiting, and each runs again on its own", async () => {
+    const turnId = await sent()
+    await startAnswer(turnId, 1)
+    const turn = { turnId, attempt: 1, boardId: 'bd1', brandId: 'b1', userId: 'u1' }
+    await addCreateTasks(turn, Array.from({ length: 7 }, (_, i) => ({ key: `toolu_${i}`, brief: 'A carousel.', style: null, aspect: null })))
+    // Six claimed, none of whose drafts began (the start failed), and one still queued.
+    await claimTasks(turnId, 1)
+    await endTurn(turnId, 1)
+    expect(rows(`SELECT k.status, k.error_code AS task, c.status AS carousel, c.error_code AS error FROM glendy_task k JOIN carousel c ON c.id = k.carousel_id`)).toEqual(
+      Array.from({ length: 7 }, () => ({ status: 'failed', task: 'unknown', carousel: 'failed', error: 'unknown' })),
+    )
+    const [first] = rows(`SELECT id FROM glendy_task ORDER BY rowid LIMIT 1`) as { id: string }[]
+    expect(await retryTask(dana, { boardId: 'bd1', taskId: first.id })).toMatchObject({ ok: true, task: { status: 'running', attempt: 2 } })
+  })
+
+  it("doesn't make a deleted carousel again when the step that saved its task runs again", async () => {
+    const turnId = await sent()
+    await startAnswer(turnId, 1)
+    const turn = { turnId, attempt: 1, boardId: 'bd1', brandId: 'b1', userId: 'u1' }
+    const call = { key: 'toolu_1', brief: 'A carousel.', style: null, aspect: null }
+    await addCreateTasks(turn, [call])
+    const [{ id }] = rows(`SELECT id FROM carousel`) as { id: string }[]
+    expect(await deleteCarousel(dana, { carouselId: id })).toMatchObject({ ok: true })
+    await addCreateTasks(turn, [call])
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 0 }])
+    expect(rows(`SELECT status, carousel_id FROM glendy_task`)).toEqual([{ status: 'failed', carousel_id: null }])
+  })
+
   it('starts a claimed task again when the step that claimed it runs again, until its draft begins', async () => {
     const turnId = await sent()
     await startAnswer(turnId, 1)
@@ -752,7 +793,12 @@ describe("Glendy's answer on a board", () => {
     fake.board = (turn) => (turn === 1 ? oneCarousel(turn) : {})
     fake.boardFailAt = 2
     const turnId = await sent()
-    expect(await runTurn(turnId)).toEqual({ status: 'done' })
+    // While the turn waits for the carousel, the board no longer shows Glendy thinking.
+    const waiting: unknown[] = []
+    const base = steps()
+    const sleep = (name: string) => (name.startsWith('tasks:') && waiting.push(...rows(`SELECT live FROM glendy_turn`)), base.sleep(name))
+    expect(await new TurnWorkflow({} as never, {} as never).run({ payload: { turnId, attempt: 1 } } as never, { ...base, sleep } as never)).toEqual({ status: 'done' })
+    expect(waiting[0]).toEqual({ live: null })
     expect(rows(`SELECT status, error_code FROM glendy_turn`)).toEqual([{ status: 'done', error_code: null }])
     expect(rows(`SELECT status FROM glendy_task`)).toEqual([{ status: 'done' }])
     // A turn that started a task never runs again.
@@ -764,6 +810,14 @@ describe("Glendy's answer on a board", () => {
     await deleteBoard(dana, { boardId: 'bd1' })
     expect(terminated).toEqual([`${turnId}-1`])
     expect(await runTurn(turnId)).toEqual({ status: 'skipped' })
+  })
+
+  it('ends the turn it stopped when the board delete fails after, so the board takes a message again', async () => {
+    await sent()
+    vi.spyOn(env.MEDIA, 'list').mockRejectedValueOnce(new Error('R2 is down'))
+    await expect(deleteBoard(dana, { boardId: 'bd1' })).rejects.toThrow('R2 is down')
+    expect(rows(`SELECT status, error_code FROM glendy_turn`)).toEqual([{ status: 'failed', error_code: 'cancelled' }])
+    expect(await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID() })).toMatchObject({ ok: true })
   })
 })
 

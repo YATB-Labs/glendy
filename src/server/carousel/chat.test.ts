@@ -371,4 +371,20 @@ describe('a create_carousel step', () => {
       ["Couldn't draft a carousel in Clean", 'failed', undefined],
     ])
   })
+
+  it("reads each turn's own result when a call id repeats across turns", () => {
+    const later = (seq: number, m: StoredMessage) => ({ ...m, seq, turnId: 't2', createdAt: new Date(0) })
+    const tasks = new Map([['t1/toolu_a', { status: 'done' as const, carouselId: 'c1' }]])
+    const views = messageViews(
+      [answer, results, later(3, { seq: 0, role: 'assistant', content: [{ role: 'assistant', content: null, toolCalls: [created('toolu_a', 'Cozy')] }] }), later(4, { seq: 0, role: 'user', content: [result('toolu_a', 'The input needs a brief.', true)] })],
+      null,
+      [],
+      new Set(),
+      tasks,
+    )
+    expect(views.map((v) => (v.parts[0]?.type === 'step' ? `${v.parts[0].label} [${v.parts[0].status}]` : null))).toEqual([
+      'Drafted a carousel in Bold [done]',
+      "Couldn't draft a carousel in Cozy [failed]",
+    ])
+  })
 })
