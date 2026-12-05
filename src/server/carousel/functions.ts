@@ -9,12 +9,16 @@ import {
   captureFrameInput,
   deleteCarousel,
   deleteCarouselInput,
+  getBoardCanvas,
+  getBoardCanvasInput,
   getCarousel,
   getCarouselInput,
   listCarouselRevisions,
   listCarouselRevisionsInput,
   listCarousels,
   listCarouselsInput,
+  moveCarousel,
+  moveCarouselInput,
   redoCarousel,
   redoCarouselInput,
   undoCarousel,
@@ -73,6 +77,14 @@ export const removeBoard = createServerFn({ method: 'POST' })
 export const fetchCarousels = createServerFn({ method: 'GET' })
   .validator(listCarouselsInput)
   .handler(async ({ data }) => listCarousels(await actor(), data))
+
+export const fetchBoardCanvas = createServerFn({ method: 'GET' })
+  .validator(getBoardCanvasInput)
+  .handler(async ({ data }) => getBoardCanvas(await actor(), data))
+
+export const placeCarousel = createServerFn({ method: 'POST' })
+  .validator(moveCarouselInput)
+  .handler(async ({ data }) => moveCarousel(await actor(), data))
 
 export const fetchCarousel = createServerFn({ method: 'GET' })
   .validator(getCarouselInput)

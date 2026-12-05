@@ -17,7 +17,7 @@ import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
-import { addedSlideIds, assemble, coverOf, slideChanges, slideCountOf, slideRowsOf, slideWrites, takenSlideIds, type Stored } from './slides'
+import { addedSlideIds, assemble, boardSlideRowsOf, coverOf, slideChanges, slideCountOf, slideRowsOf, slideWrites, takenSlideIds, type Stored } from './slides'
 
 type Actor = { userId: string }
 type ActorVia = (typeof ACTOR_VIAS)[number]
@@ -148,6 +148,51 @@ export async function listCarousels(
   const last = page.at(-1)
   const carousels = page.map(({ cover, ...row }) => ({ ...row, cover: cover ? CoverSlide.parse(JSON.parse(cover)) : null }))
   return { ok: true, carousels, next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
+}
+
+export const getBoardCanvasInput = z.object({ boardId: z.string().min(1) })
+
+/** A carousel on the board's canvas: where the creator put it (null until moved) and the slides they see. */
+export type CanvasCarousel = Pick<CarouselView, 'id' | 'title' | 'status'> & { aspect: Aspect; x: number | null; y: number | null; slides: Slide[] }
+
+/** Every carousel on a board, oldest first, with its spot on the canvas and its slides: none while generating or failed. */
+export async function getBoardCanvas(
+  actor: Actor,
+  input: z.infer<typeof getBoardCanvasInput>,
+): Promise<{ ok: true; carousels: CanvasCarousel[] } | { ok: false; error: 'not_found' }> {
+  const mine = await db
+    .select({ id: board.id })
+    .from(board)
+    .innerJoin(brand, eq(brand.id, board.brandId))
+    .where(and(eq(board.id, input.boardId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  if (!mine) return { ok: false, error: 'not_found' }
+  // One batch, so each carousel's title and shape come from the same moment as its slides.
+  const [rows, slideRows] = await db.batch([
+    db
+      .select({ id: carousel.id, title: carousel.title, status: carousel.status, aspect: carousel.aspect, x: carousel.boardX, y: carousel.boardY })
+      .from(carousel)
+      .where(eq(carousel.boardId, mine.id))
+      .orderBy(carousel.createdAt, carousel.id),
+    boardSlideRowsOf(mine.id),
+  ])
+  const carousels = rows.map((row) => {
+    const slides = row.status === 'draft' ? (assemble(row, slideRows.filter((s) => s.carouselId === row.id))?.doc.slides ?? []) : []
+    return { ...row, slides }
+  })
+  return { ok: true, carousels }
+}
+
+export const moveCarouselInput = z.object({ carouselId: z.string().min(1), x: z.number(), y: z.number() })
+
+/** Puts a carousel at a spot on its board's canvas. Not an edit of its document: no revision. */
+export async function moveCarousel(actor: Actor, input: z.infer<typeof moveCarouselInput>): Promise<{ ok: true } | { ok: false; error: 'not_found' }> {
+  const moved = await db
+    .update(carousel)
+    .set({ boardX: input.x, boardY: input.y })
+    .where(and(eq(carousel.id, input.carouselId), inArray(carousel.brandId, db.select({ id: brand.id }).from(brand).where(eq(brand.ownerUserId, actor.userId)))))
+    .returning({ id: carousel.id })
+  return moved.length ? { ok: true } : { ok: false, error: 'not_found' }
 }
 
 type Edited = { ok: true; revision: number; doc: CarouselDoc }

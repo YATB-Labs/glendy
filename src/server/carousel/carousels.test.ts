@@ -17,9 +17,11 @@ const {
   applyCarouselOps,
   deleteCarousel,
   duplicateCarousel,
+  getBoardCanvas,
   getCarousel,
   listCarouselRevisions,
   listCarousels,
+  moveCarousel,
   patchProgress,
   redoCarousel,
   saveProgress,
@@ -487,7 +489,32 @@ describe('reads, copies and deletes', () => {
     expect(await listCarouselRevisions(eve, { carouselId })).toEqual({ ok: false, error: 'not_found' })
     expect(await duplicateCarousel(eve, { carouselId })).toEqual({ ok: false, error: 'not_found' })
     expect(await deleteCarousel(eve, { carouselId })).toEqual({ ok: true })
+    expect(await getBoardCanvas(eve, { boardId: 'bd1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await moveCarousel(eve, { carouselId, x: 1, y: 2 })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT board_x, board_y FROM carousel`)).toEqual([{ board_x: null, board_y: null }])
     expect(await docOf()).toEqual({ revision: 1, doc: draft })
     expect(bucket.size).toBe(1)
+  })
+})
+
+describe('the board canvas', () => {
+  it('shows every carousel oldest first with the slides the creator sees, and none while one is drafting', async () => {
+    harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, created_at) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating', 2000)`)
+    expect(await getBoardCanvas(dana, { boardId: 'bd1' })).toEqual({
+      ok: true,
+      carousels: [
+        { id: 'c1', title: draft.title, status: 'draft', aspect: draft.aspect, x: null, y: null, slides: draft.slides },
+        { id: 'c2', title: '', status: 'generating', aspect: '4:5', x: null, y: null, slides: [] },
+      ],
+    })
+  })
+
+  it('puts a carousel where the creator drops it, again and again, without a revision', async () => {
+    expect(await moveCarousel(dana, { carouselId: 'c1', x: -40.5, y: 300 })).toEqual({ ok: true })
+    expect(await moveCarousel(dana, { carouselId: 'c1', x: -40.5, y: 300 })).toEqual({ ok: true })
+    expect(await getBoardCanvas(dana, { boardId: 'bd1' })).toMatchObject({ carousels: [{ id: 'c1', x: -40.5, y: 300 }] })
+    expect(await docOf()).toEqual({ revision: 1, doc: draft })
+    expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 1 }])
+    expect(await moveCarousel(dana, { carouselId: 'nope', x: 0, y: 0 })).toEqual({ ok: false, error: 'not_found' })
   })
 })
