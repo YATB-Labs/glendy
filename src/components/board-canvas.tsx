@@ -58,18 +58,6 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
     return () => el.removeEventListener('wheel', onWheel)
   }, [ref])
 
-  function drop(id: string, spot: Spot, before: Spot) {
-    setDropped((m) => new Map(m).set(id, spot))
-    setError(null)
-    void place({ data: { carouselId: id, ...spot } })
-      .catch(() => null)
-      .then((result) => {
-        if (result?.ok) return
-        setDropped((m) => new Map(m).set(id, before))
-        setError("Couldn't move it there. Try again.")
-      })
-  }
-
   function startDrag(e: ReactPointerEvent, id: string, box: Box) {
     e.stopPropagation()
     dragged.current = false
@@ -98,8 +86,17 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
     drag.current = null
     if (!d.moved) return
     dragged.current = true
-    // A failed save puts it back where it was, which for one the canvas placed is the same spot as no spot.
-    drop(d.id, spotOf(d, e), d.from)
+    const spot = spotOf(d, e)
+    setDropped((m) => new Map(m).set(d.id, spot))
+    setError(null)
+    void place({ data: { carouselId: d.id, ...spot } })
+      .catch(() => null)
+      .then((result) => {
+        if (result?.ok) return
+        // Back where it was, which for one the canvas placed is the same spot as no spot.
+        setDropped((m) => new Map(m).set(d.id, d.from))
+        setError("Couldn't move it there. Try again.")
+      })
   }
 
   return (
