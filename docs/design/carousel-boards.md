@@ -40,7 +40,8 @@ export const ImageLayer = z.strictObject({ type: z.literal('image'), ...base, h:
 - A full-bleed background is an image layer at `x: 0, y: 0, w: 1` with `h` equal to the slide's height over its width.
 - HTML layers keep `<img src="photo:ph_…">`.
 - The direction is Canva-like: Glendy draws decorative elements in code, and photos are elements, from a video frame, an upload, or later an AI-generated image.
-- The editor's photo controls (Use this moment, crop, Remove captions) act on the selected image layer. `slide.setPhoto` and `slide.setCrop` become layer ops: `layer.add` with an image layer, and `layer.update` with `photoId` or `crop`.
+- The editor's photo controls (Use this moment, Adjust photo, Remove captions) act on the slide's photo: its backmost image layer. Use this moment on a slide with no image layer adds a full-bleed one at the back. `slide.setPhoto` and `slide.setCrop` become layer ops: `layer.add` with an image layer, and `layer.update` with `photoId` or `crop`.
+- The video moment a photo shows stays on its `photo` row, not in the layer. The editor reads it with the board's photos.
 
 ## Data model (D1)
 
@@ -71,7 +72,7 @@ Index `(brand_id, updated_at)`.
 
 Partial unique `(board_id, post_id) WHERE post_id IS NOT NULL`. Index `(post_id)`.
 
-There is no status column. Readiness is derived from `post.process_status`, `post.media_type` and the block reason, as `toView` in `src/server/carousel/conversions.ts` does today.
+There is no status column. Readiness is derived from `post.process_status` and from `blockReason(post.media_type, duration)` in `src/lib/carousel.ts`, which `listConvertiblePosts` already uses to block a carousel, a photo or a video that is too long.
 
 ### `photo`
 
@@ -129,7 +130,7 @@ The end state has no `doc`, `status`, `attempt`, `model`, `progress` or `error` 
 | `task_id` | Nullable: the Glendy task writing it |
 | `created_at`, `updated_at` | |
 
-Partial unique `(carousel_id, slot_id) WHERE selected = 1`.
+Unique `(carousel_id, id)`, which the composite foreign key from `photo_edit` needs. Partial unique `(carousel_id, slot_id) WHERE selected = 1`.
 
 ### `carousel_revision`
 
@@ -137,7 +138,7 @@ As today (`ops`, `inverse`, `batch_id` unique per carousel, `undoes`), plus `tas
 
 ### `photo_edit`
 
-As today, except `slide_id` becomes a foreign key: `(carousel_id, slide_id)` → `carousel_slide`, cascade. Today it is plain text. The result is a photo with origin `edit` that replaces the source photo on that layer.
+As today, except `slide_id` becomes a foreign key: `(carousel_id, slide_id)` → `carousel_slide`, cascade. Today it is plain text. The result is a photo with origin `edit`. It replaces the source photo on the slide's photo layer, only while that layer still shows the source photo. An edit targets the slide's photo, so `photo_edit` has no layer column. If photo uploads (PR 12) need edits of other image layers, that PR adds `layer_id` and moves the one-working-edit index from the slide to the layer.
 
 ### `carousel_export` and `carousel_export_image`
 
@@ -181,14 +182,15 @@ One per parallel worker.
 
 | Column | Notes |
 | --- | --- |
-| `id` | Derived from `key`, so a retried turn converges on the same rows |
+| `id` | Derived from `(turn_id, key)`, so a retried turn converges on the same rows. Tool call ids can repeat across turns, so `key` alone is not enough. |
 | `turn_id` | FK `glendy_turn`, cascade |
 | `board_id` | |
 | `kind` | `create`, `edit`, `vary` |
 | `key` | The model's tool call id. Unique per turn, so a retried turn never doubles work. |
 | `carousel_id`, `slot_id`, `slide_id` | What the task works on |
 | `input` | JSON, a zod schema per kind: the brief and the snapshot of source ids |
-| `status`, `attempt`, `summary`, `error_code`, `error_detail` | |
+| `status` | FK lookup `glendy_task_status`: `queued` (over the per-turn cap), `running`, `done`, `failed` |
+| `attempt`, `summary`, `error_code`, `error_detail` | |
 | `created_at`, `updated_at`, `finished_at` | |
 
 ### `glendy_task_message`
@@ -215,6 +217,7 @@ Everything a board owns lives under `brands/{brandId}/boards/{boardId}/`, so del
 ## Editing
 
 - `apply(doc, op)` and the client's optimistic sync stay pure over an assembled `CarouselDoc`: each slot's selected slide, in position order.
+- From PR 8 on, the assembled document also carries each slot's id and its unselected alternates, so `apply` can validate `slide.select`, compute its inverse, and pick the newest remaining alternate after a delete. The carousel shown and exported is the selected projection of that document. `slot.add`, `slot.move` and `slot.remove` replace `slide.add`, `slide.move` and `slide.remove` in that PR.
 - The server loads the rows, applies the ops to the assembled document, and writes only the rows that changed, in the same D1 batch as the revision bump.
 - New ops: `slot.add`, `slot.move`, `slot.remove`, `slide.addAlternate`, `slide.select`, plus image-layer support.
 - `slide.select` is a revision, so undo works and each export revision is well defined.
