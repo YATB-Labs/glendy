@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
 
-const { createPublishJob, listPublishTargets } = await import('./jobs')
+const { createPublishJob, listPublishJobs, listPublishTargets } = await import('./jobs')
 const { PublishFailure } = await import('./platforms')
 const { PUBLISHERS } = await import('./publishers')
 const { PublishWorkflow } = await import('./workflow')
@@ -60,7 +60,7 @@ beforeEach(() => {
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
-      VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'video.list video.publish', 'u1', 0);
+      VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'user.info.basic video.list video.publish', 'u1', 0);
     INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes)
       VALUES ('m1', 'b1', 'u1', 'video', 'ready', 'a.mp4', 'video/mp4', 10),
              ('m2', 'b1', 'u1', 'image', 'ready', 'a.jpg', 'image/jpeg', 10),
@@ -119,6 +119,35 @@ describe('createPublishJob', () => {
     expect(await listPublishTargets(dana, { brandId: 'b1' })).toMatchObject({ ok: true, targets: [{ accountId: 'a1', blocked: 'missing_scope' }] })
     PUBLISHERS.tiktok!.scopeRequested = () => false
     expect(await listPublishTargets(dana, { brandId: 'b1' })).toMatchObject({ ok: true, targets: [{ accountId: 'a1', blocked: 'unsupported' }] })
+  })
+})
+
+describe('Reply to comments on a published post', () => {
+  it('offers it only for a published Instagram post of a live connection, while auto replies are on', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'instagram', '17841400000000001', 'dana.studio');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c2', 'b1', 'a2', 'instagram', 'active', 'instagram_basic', 'u1', 0);
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, media_id, created_by_user_id, caption, settings, status, platform_post_id, created_at) VALUES
+        ('j1', 'b1', 'a2', 'instagram', 'm2', 'u1', '', '{}', 'published', '17900000000000001', 3),
+        ('j2', 'b1', 'a2', 'instagram', 'm2', 'u1', '', '{}', 'failed', NULL, 2),
+        ('j3', 'b1', 'a1', 'tiktok', 'm1', 'u1', '', '{}', 'published', 'p1', 1);
+    `)
+    const replyTo = async () => {
+      const result = await listPublishJobs(dana, { brandId: 'b1' })
+      return result.ok ? result.jobs.map((j) => [j.id, j.replyTo]) : result.error
+    }
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true' })
+    expect(await replyTo()).toEqual([
+      ['j1', { connectionId: 'c2', mediaId: '17900000000000001' }],
+      ['j2', null],
+      ['j3', null],
+    ])
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'disconnected' WHERE id = 'c2'`)
+    expect((await replyTo())[0]).toEqual(['j1', null])
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'active' WHERE id = 'c2'`)
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    expect((await replyTo())[0]).toEqual(['j1', null])
   })
 })
 

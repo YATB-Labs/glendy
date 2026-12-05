@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { CONNECT_FEATURES } from '#/lib/connect'
+import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
 import type { CarouselError, CarouselProgress, CreateTaskInput, ExportError, PhotoEditError, PostError, TurnError } from '#/lib/carousel'
 import { ASPECTS, type Op, type Slide } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
@@ -119,8 +121,18 @@ export const platform = lookupTable('platform', PLATFORMS)
 export const CONNECTION_STATUSES = ['active', 'needs_reauth', 'revoked', 'disconnected'] as const
 export const connectionStatus = lookupTable('connection_status', CONNECTION_STATUSES)
 
-export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings'] as const
+export const OAUTH_RETURN_TOS = ['onboarding', 'app', 'settings', 'replies', 'publish'] as const
 export const oauthReturnTo = lookupTable('oauth_return_to', OAUTH_RETURN_TOS)
+
+// What a connect lets glendy do (src/lib/connect.ts). Each feature maps to scopes in src/server/social/features.ts.
+export const connectFeature = lookupTable('connect_feature', CONNECT_FEATURES)
+
+// Comment auto-replies (src/lib/replies.ts, docs/design/auto-replies.md).
+export const replyTarget = lookupTable('reply_target', REPLY_TARGETS)
+export const replyTrigger = lookupTable('reply_trigger', REPLY_TRIGGERS)
+export const replyRuleStatus = lookupTable('reply_rule_status', REPLY_RULE_STATUSES)
+export const replyDmMode = lookupTable('reply_dm_mode', REPLY_DM_MODES)
+export const replySendState = lookupTable('reply_send_state', REPLY_SEND_STATES)
 
 // TikTok lists videos; Instagram adds images and carousels; Facebook Pages also post text and links.
 export const POST_MEDIA_TYPES = ['video', 'image', 'carousel', 'text', 'link'] as const
@@ -201,6 +213,12 @@ export const LOOKUP_TABLES = [
   [platform, PLATFORMS],
   [connectionStatus, CONNECTION_STATUSES],
   [oauthReturnTo, OAUTH_RETURN_TOS],
+  [connectFeature, CONNECT_FEATURES],
+  [replyTarget, REPLY_TARGETS],
+  [replyTrigger, REPLY_TRIGGERS],
+  [replyRuleStatus, REPLY_RULE_STATUSES],
+  [replyDmMode, REPLY_DM_MODES],
+  [replySendState, REPLY_SEND_STATES],
   [postMediaType, POST_MEDIA_TYPES],
   [postSurface, POST_SURFACES],
   [mediaKind, MEDIA_KINDS],
@@ -316,6 +334,9 @@ export const socialConnection = sqliteTable(
       .notNull()
       .references(() => user.id),
     statusChangedAt: ms('status_changed_at').notNull(),
+    // Set when glendy asks Meta to send this Instagram account's comments and messages (subscribed_apps), cleared when
+    // Meta confirms. Still set means unconfirmed: /replies offers Try again (src/server/replies/access.ts).
+    repliesSubscriptionPending: ms('replies_subscription_pending'),
     ...timestamps,
   },
   (t) => [
@@ -372,6 +393,36 @@ export const oauthState = sqliteTable('oauth_state', {
     .references(() => oauthReturnTo.code),
   expiresAt: ms('expires_at').notNull(),
 })
+
+// The features an OAuth attempt asked for. Read before its state is consumed, and deleted with it.
+export const oauthStateFeature = sqliteTable(
+  'oauth_state_feature',
+  {
+    state: text('state')
+      .notNull()
+      .references(() => oauthState.state, { onDelete: 'cascade' }),
+    feature: text('feature', { enum: CONNECT_FEATURES })
+      .notNull()
+      .references(() => connectFeature.code),
+  },
+  (t) => [primaryKey({ columns: [t.state, t.feature] })],
+)
+
+// The features the user picked for a connection, as of its latest connect. They decide what each feature may use
+// (effectiveScopes), health compares the stored scopes with them, and a reconnect asks for them again. A connection
+// made before migration 0023 has none (connectionFeatures in src/server/social/features.ts).
+export const socialConnectionFeature = sqliteTable(
+  'social_connection_feature',
+  {
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    feature: text('feature', { enum: CONNECT_FEATURES })
+      .notNull()
+      .references(() => connectFeature.code),
+  },
+  (t) => [primaryKey({ columns: [t.connectionId, t.feature] })],
+)
 
 // Hub: one row per platform post, shared by everything that uses it: a brand's own synced posts and posts pasted by URL.
 // social_account_id is set when the author is an account Glendy knows; a pasted post may have none.
@@ -1035,4 +1086,130 @@ export const carouselStylePost = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [primaryKey({ columns: [t.styleId, t.postId] })],
+)
+
+// A brand's rule for answering comments on one Instagram connection: on every post, or on one (by its Instagram media id,
+// as the comment webhook names it). Only `status` is the person's switch; whether it can run (the flag, the connection,
+// its grant) is derived at each read and send, so a reconnect resumes it (src/server/replies/rules.ts).
+export const replyRule = sqliteTable(
+  'reply_rule',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    target: text('target', { enum: REPLY_TARGETS })
+      .notNull()
+      .references(() => replyTarget.code),
+    mediaId: text('media_id'),
+    trigger: text('trigger', { enum: REPLY_TRIGGERS })
+      .notNull()
+      .references(() => replyTrigger.code),
+    // Normalized at save (savedKeywords). Empty for any_comment.
+    keywords: text('keywords', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    // One to three replies; each comment gets one of them, picked from its id.
+    publicReplies: text('public_replies', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    // The private message, at most 900 characters with its link. Null: no message.
+    dmText: text('dm_text'),
+    // An https link sent on its own line after dm_text.
+    linkUrl: text('link_url'),
+    dmMode: text('dm_mode', { enum: REPLY_DM_MODES })
+      .notNull()
+      .default('text')
+      .references(() => replyDmMode.code),
+    // Ask first (dm_mode 'button'): the first message's button, then the message that brings link_url after the tap,
+    // with its own button. Null otherwise.
+    dmButtonLabel: text('dm_button_label'),
+    linkDmText: text('link_dm_text'),
+    linkButtonLabel: text('link_button_label'),
+    status: text('status', { enum: REPLY_RULE_STATUSES })
+      .notNull()
+      .references(() => replyRuleStatus.code),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [
+    check('reply_rule_target_media', sql`(${t.target} = 'post') = (${t.mediaId} IS NOT NULL)`),
+    // One all-posts rule and one rule per post, per connection.
+    uniqueIndex('reply_rule_all_posts_unique').on(t.connectionId).where(sql`${t.target} = 'all_posts'`),
+    uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post'`),
+    index('reply_rule_brand_idx').on(t.brandId, t.createdAt),
+  ],
+)
+
+// One matched comment and what glendy sent for it. A comment that matches no rule stores nothing. The row is the claim:
+// its unique indexes make a replayed webhook, or a second comment by the same person on the same post, send nothing.
+// The REPLY Workflow instance id is the row id. Comment text and usernames are never logged and are pruned at 30 days.
+export const replyEvent = sqliteTable(
+  'reply_event',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    ruleId: text('rule_id')
+      .notNull()
+      .references(() => replyRule.id, { onDelete: 'cascade' }),
+    commentId: text('comment_id').notNull(),
+    mediaId: text('media_id').notNull(),
+    // The comment's from.id, an Instagram-scoped id. Used only for comment-side rules.
+    commenterId: text('commenter_id').notNull(),
+    commenterUsername: text('commenter_username'),
+    // At most 300 characters.
+    commentText: text('comment_text').notNull(),
+    receivedAt: ms('received_at').notNull(),
+    replyState: text('reply_state', { enum: REPLY_SEND_STATES })
+      .notNull()
+      .references(() => replySendState.code),
+    // Our public reply's comment id, so its own webhook is never answered.
+    replyCommentId: text('reply_comment_id'),
+    failureCode: text('failure_code').$type<ReplyFailure>(),
+    // The private message. Null when the rule had none when the comment came in.
+    dmState: text('dm_state', { enum: REPLY_SEND_STATES }).references(() => replySendState.code),
+    dmMessageId: text('dm_message_id'),
+    // The id Instagram gave the person in the message thread: not necessarily the comment's from.id.
+    dmRecipientId: text('dm_recipient_id'),
+    dmFailureCode: text('dm_failure_code').$type<ReplyFailure>(),
+    // While a send waits for an hourly cap or Instagram's rate limit: when it may go out.
+    waitUntil: ms('wait_until'),
+    // Ask first: when the person tapped the button, and the id that tap came from, which the link goes to. link_state is
+    // `none` once the button message is sent, `skipped` when it went out as text instead (link_failure_code
+    // 'sent_as_text'), and null for a rule without Ask first.
+    tappedAt: ms('tapped_at'),
+    postbackSenderId: text('postback_sender_id'),
+    linkState: text('link_state', { enum: REPLY_SEND_STATES }).references(() => replySendState.code),
+    linkMessageId: text('link_message_id'),
+    linkFailureCode: text('link_failure_code').$type<ReplyFailure>(),
+    ...timestamps,
+  },
+  (t) => [
+    unique('reply_event_comment_unique').on(t.connectionId, t.commentId),
+    unique('reply_event_person_unique').on(t.connectionId, t.mediaId, t.commenterId),
+    index('reply_event_brand_time_idx').on(t.brandId, t.receivedAt),
+    index('reply_event_reply_state_idx').on(t.replyState, t.updatedAt),
+    index('reply_event_reply_comment_idx').on(t.connectionId, t.replyCommentId),
+    index('reply_event_dm_state_idx').on(t.dmState, t.updatedAt),
+    index('reply_event_link_state_idx').on(t.linkState, t.updatedAt),
+    index('reply_event_received_idx').on(t.receivedAt),
+  ],
+)
+
+// Sends per Instagram account per hour, counted before each send (src/server/replies/limits.ts). Old windows are pruned.
+export const replyRate = sqliteTable(
+  'reply_rate',
+  {
+    // "public:{ig-id}" or "private:{ig-id}".
+    key: text('key').notNull(),
+    windowStart: ms('window_start').notNull(),
+    count: integer('count').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 )

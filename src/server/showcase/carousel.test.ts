@@ -32,7 +32,7 @@ beforeEach(() => {
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks'), ('a2', 'tiktok', 'union-2', 'eve.eats');
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
-      ('c1', 'b1', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0), ('c2', 'b2', 'a2', 'tiktok', 'active', 'video.list', 'u2', 0);
+      ('c1', 'b1', 'a1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u1', 0), ('c2', 'b2', 'a2', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u2', 0);
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at, cover_key) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://t/1', 'video', '3 AI agents', 153000, 1000, 'cover-p1'),
       ('x1', 'tiktok', 'a2', 'w1', 'https://t/x', 'video', 'Someone else', 20000, 2000, 'cover-x1');

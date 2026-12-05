@@ -11,6 +11,8 @@ const RETURN_PATH: Record<ReturnTo, string> = {
   // The posts and settings screens arrive in later phases.
   app: '/posts',
   settings: '/posts',
+  replies: '/replies',
+  publish: '/publish',
 }
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } })
@@ -22,10 +24,14 @@ export async function startConnectRoute(platform: CodeFlowPlatform, request: Req
   const user = await verifiedUser({ fresh: true })
   if (!user) return redirect('/login')
   const query = new URL(request.url).searchParams
+  // The picker sends picked=1, so a selection with nothing ticked is refused rather than read as "no selection".
+  const features = query.getAll('feature')
+  if (query.has('picked') && features.length === 0) return notFound()
   const input = startConnectInput.safeParse({
     platform,
     brandId: query.get('brand'),
     returnTo: query.get('return') ?? undefined,
+    features: features.length ? features : undefined,
   })
   if (!input.success) return notFound()
   // ?connection= reconnects one of the brand's connections, through its own platform's flow.
@@ -54,9 +60,9 @@ export async function finishConnectRoute(platform: CodeFlowPlatform, request: Re
   const names = (outcome: 'connected' | 'already_connected') =>
     result.accounts.filter((a) => a.outcome === outcome).map((a) => a.name)
   const added = names('connected')
-  return back(
-    platform,
-    result.returnTo,
-    added.length ? { connected: added.join(',') } : { error: 'already_connected', handle: names('already_connected').join(',') },
-  )
+  return back(platform, result.returnTo, {
+    ...(added.length ? { connected: added.join(',') } : { error: 'already_connected', handle: names('already_connected').join(',') }),
+    ...(result.missing.length ? { missing: result.missing.join(',') } : {}),
+    ...(result.on.length && !added.length ? { on: result.on.join(',') } : {}),
+  })
 }

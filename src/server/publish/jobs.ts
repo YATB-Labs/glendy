@@ -1,13 +1,17 @@
 // Publish jobs: the operations behind every publishing client, and the row writes the PUBLISH Workflow makes.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
+import type { ConnectFeature } from '#/lib/connect'
+import { keptFeatures } from '#/server/social/accounts'
+import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
-import type { Platform, SocialAccountId } from '#/server/social/types'
+import { commentAutoReplyEnabled } from '#/server/replies/flag'
+import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
 import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
 import { PUBLISHERS } from './publishers'
@@ -24,6 +28,13 @@ export type PublishTarget = {
   kinds: readonly MediaKind[]
   /** Why the account can't be posted to, or null when it can. */
   blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
+  connectionId: ConnectionId
+  /** What Reconnect asks for: the connection's own features plus posting, so reconnecting to post never drops comment
+   *  replies. Null when glendy can't ask for exactly that selection now; the person picks under Accounts on /posts. */
+  reconnectFeatures: ConnectFeature[] | null
+  /** Posting's switch on the account (accessOf), while the picker is on (COMMENT_AUTO_REPLY_ENABLED) and the connection
+   *  is active; else null, and Reconnect uses reconnectFeatures. */
+  access: ReturnType<typeof accessOf>[number] | null
 }
 
 export const listPublishTargetsInput = z.object({ brandId: z.string().min(1) })
@@ -36,6 +47,7 @@ export async function listPublishTargets(
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
   const rows = await db
     .select({
+      connectionId: socialConnection.id,
       accountId: socialAccount.id,
       platform: socialConnection.platform,
       status: socialConnection.status,
@@ -48,17 +60,32 @@ export async function listPublishTargets(
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth'])))
     .orderBy(socialConnection.createdAt)
+  const featuresOf = await connectionFeatures(rows)
   const targets = rows.map(({ status, scopes, ...row }): PublishTarget => {
     const publisher = PUBLISHERS[row.platform]
     const blocked =
       status !== 'active'
         ? 'needs_reauth'
-        : scopes.split(' ').includes(publisher.scope)
+        : effectiveScopes(row.platform, scopes.split(' '), featuresOf.get(row.connectionId) ?? []).includes(publisher.scope)
           ? null
           : publisher.scopeRequested?.() === false
             ? 'unsupported'
             : 'missing_scope'
-    return { ...row, accountId: row.accountId as SocialAccountId, kinds: publisher.kinds, blocked }
+    // Posting on top of what the connection may ask for again; while the picker is off, the default selection.
+    const own = featuresOf.get(row.connectionId) ?? []
+    const wanted = commentAutoReplyEnabled() ? [...new Set([...keptFeatures(row.platform, own), 'publish' as const])] : (defaultCombo(row.platform) ?? [])
+    return {
+      ...row,
+      connectionId: row.connectionId as ConnectionId,
+      accountId: row.accountId as SocialAccountId,
+      kinds: publisher.kinds,
+      blocked,
+      reconnectFeatures: wanted.includes('publish') && comboAvailable(row.platform, wanted) ? wanted : null,
+      access:
+        commentAutoReplyEnabled() && status === 'active'
+          ? (accessOf(row.platform, own, scopes.split(' ')).find((a) => a.feature === 'publish') ?? null)
+          : null,
+    }
   })
   return { ok: true, targets }
 }
@@ -73,6 +100,8 @@ export type JobView = {
   status: PublishStatus
   permalink: string | null
   errorCode: PublishError | null
+  /** A published Instagram post's "Reply to comments": the brand's connection to the account and the post's media id. */
+  replyTo: { connectionId: string; mediaId: string } | null
   createdAt: Date
   updatedAt: Date
 }
@@ -90,6 +119,8 @@ const jobViews = () =>
       status: publishJob.status,
       permalink: publishJob.permalink,
       errorCode: publishJob.errorCode,
+      platformPostId: publishJob.platformPostId,
+      connectionId: socialConnection.id,
       createdAt: publishJob.createdAt,
       updatedAt: publishJob.updatedAt,
     })
@@ -97,12 +128,25 @@ const jobViews = () =>
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
     .innerJoin(media, eq(media.id, publishJob.mediaId))
     .innerJoin(brand, eq(brand.id, publishJob.brandId))
+    .leftJoin(
+      socialConnection,
+      and(
+        eq(socialConnection.brandId, publishJob.brandId),
+        eq(socialConnection.socialAccountId, publishJob.socialAccountId),
+        eq(socialConnection.platform, publishJob.platform),
+        ne(socialConnection.status, 'disconnected'),
+      ),
+    )
     .$dynamic()
 
-const toView = ({ handle, displayName, ...row }: Awaited<ReturnType<typeof jobViews>>[number]): JobView => ({
+const toView = ({ handle, displayName, platformPostId, connectionId, ...row }: Awaited<ReturnType<typeof jobViews>>[number]): JobView => ({
   ...row,
   accountId: row.accountId as SocialAccountId,
   accountName: handle ?? displayName,
+  replyTo:
+    commentAutoReplyEnabled() && row.platform === 'instagram' && row.status === 'published' && platformPostId && connectionId
+      ? { connectionId, mediaId: platformPostId }
+      : null,
 })
 
 export const getPublishJobInput = z.object({ jobId: z.string().min(1) })
@@ -157,7 +201,7 @@ export async function createPublishJob(
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
 
   const connection = await db
-    .select({ platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
+    .select({ connectionId: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
     .from(socialConnection)
     .where(
       and(
@@ -170,7 +214,7 @@ export async function createPublishJob(
   if (!connection) return { ok: false, error: 'not_found' }
   const publisher = PUBLISHERS[connection.platform]
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
-  if (!connection.scopes.split(' ').includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
+  if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
 
   const file = await db
     .select()
@@ -185,7 +229,7 @@ export async function createPublishJob(
 
   if (publisher.check) {
     try {
-      const problem = await publisher.check(await publishToken(input.accountId as SocialAccountId), {
+      const problem = await publisher.check(await publishToken(input.accountId as SocialAccountId, publisher.scope), {
         media: file,
         caption: input.caption,
         settings: settings.data,

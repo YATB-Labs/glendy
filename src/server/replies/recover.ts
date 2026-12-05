@@ -1,0 +1,131 @@
+// The five-minute sweep for comment auto-replies (docs/design/auto-replies.md, "Recovery"), run by the Cron Trigger in
+// src/server.ts: prune what's past retention, settle sends lost mid-call, and restart sends whose Workflow never ran.
+import { env } from 'cloudflare:workers'
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm'
+import { REPLY_RETENTION_MS } from '#/lib/replies'
+import { db } from '#/server/db/client'
+import { replyEvent, socialConnection } from '#/server/db/schema'
+import { commentAutoReplyEnabled } from './flag'
+import { pruneReplyRates } from './limits'
+import { linkInstanceId, type ReplyParams } from './workflow'
+
+const MINUTE = 60_000
+/** A send still `calling` after this long lost its Workflow mid-call: it may have gone out. */
+const STALE_CALL = 5 * MINUTE
+/** A send still `none` this long after its last change, with no wait pending, lost its Workflow start. */
+const LOST_START = 2 * MINUTE
+const MAX_RESTARTS = 3
+const BATCH = 50
+
+/** The instance ids a send may run under: its first id, then a few restarts. */
+const instanceIds = (first: string) => [first, ...Array.from({ length: MAX_RESTARTS }, (_, i) => `${first}-r${i + 1}`)]
+
+async function instanceStatus(id: string) {
+  try {
+    return (await (await env.REPLY.get(id)).status()).status
+  } catch (error) {
+    if (/not.?found/i.test(String(error))) return null
+    throw error
+  }
+}
+
+/** Starts a send again under the first instance id not yet used: `created`, or `active` when one is still running, or
+ *  `exhausted` once every restart is used up. */
+async function restart(first: string, params: ReplyParams): Promise<'created' | 'active' | 'exhausted'> {
+  for (const id of instanceIds(first)) {
+    const status = await instanceStatus(id)
+    if (status === null) {
+      await env.REPLY.create({ id, params })
+      return 'created'
+    }
+    if (status !== 'errored' && status !== 'terminated' && status !== 'complete') return 'active'
+  }
+  return 'exhausted'
+}
+
+export async function recoverReplies(now = Date.now()) {
+  // With the flag off the sweep does nothing at all, so production runs no new queries until auto replies go on.
+  // Turning the flag off after it was on leaves activity unpruned until it is on again.
+  if (!commentAutoReplyEnabled()) return { restarted: 0 }
+  await db.delete(replyEvent).where(lt(replyEvent.receivedAt, new Date(now - REPLY_RETENTION_MS)))
+  // A comment queued while its account was being disconnected can land after the disconnect's cleanup.
+  const disconnected = db.select({ id: socialConnection.id }).from(socialConnection).where(eq(socialConnection.status, 'disconnected'))
+  await db.delete(replyEvent).where(inArray(replyEvent.connectionId, disconnected))
+  await pruneReplyRates(now)
+
+  const stale = lt(replyEvent.updatedAt, new Date(now - STALE_CALL))
+  // One statement for every send: updating the row moves updated_at, which would hide the others from a second one.
+  type State = typeof replyEvent.replyState | typeof replyEvent.dmState | typeof replyEvent.linkState
+  const settle = <T>(state: State, column: T) => sql`CASE WHEN ${state} = 'calling' THEN 'uncertain' ELSE ${column} END`
+  await db
+    .update(replyEvent)
+    .set({
+      replyState: settle(replyEvent.replyState, replyEvent.replyState),
+      failureCode: settle(replyEvent.replyState, replyEvent.failureCode),
+      dmState: settle(replyEvent.dmState, replyEvent.dmState),
+      dmFailureCode: settle(replyEvent.dmState, replyEvent.dmFailureCode),
+      linkState: settle(replyEvent.linkState, replyEvent.linkState),
+      linkFailureCode: settle(replyEvent.linkState, replyEvent.linkFailureCode),
+      updatedAt: new Date(now),
+    })
+    .where(and(or(eq(replyEvent.replyState, 'calling'), eq(replyEvent.dmState, 'calling'), eq(replyEvent.linkState, 'calling')), stale))
+
+  // Idle: a wait that ended LOST_START ago, so a Workflow waking on time gets there first. Never while a send is
+  // `calling`: touching the row would keep pushing back the settle above, and a restart would race the call.
+  const idle = and(
+    or(isNull(replyEvent.waitUntil), lt(replyEvent.waitUntil, new Date(now - LOST_START))),
+    lt(replyEvent.updatedAt, new Date(now - LOST_START)),
+    ne(replyEvent.replyState, 'calling'),
+    or(isNull(replyEvent.dmState), ne(replyEvent.dmState, 'calling')),
+    or(isNull(replyEvent.linkState), ne(replyEvent.linkState, 'calling')),
+  )
+  const at = new Date(now)
+  const work: { due: SQL | undefined; first: (id: string) => string; params: (id: string) => ReplyParams; giveUp: (id: string) => Parameters<typeof db.batch>[0] }[] = [
+    {
+      // The comment's public reply or private message.
+      due: and(idle, or(eq(replyEvent.replyState, 'none'), eq(replyEvent.dmState, 'none'))),
+      first: (id) => id,
+      params: (eventId) => ({ eventId }),
+      giveUp: (id) => [
+        db
+          .update(replyEvent)
+          .set({ replyState: 'failed', failureCode: 'recovery_exhausted', waitUntil: null, updatedAt: at })
+          .where(and(eq(replyEvent.id, id), eq(replyEvent.replyState, 'none'))),
+        db
+          .update(replyEvent)
+          .set({ dmState: 'failed', dmFailureCode: 'recovery_exhausted', waitUntil: null, updatedAt: at })
+          .where(and(eq(replyEvent.id, id), eq(replyEvent.dmState, 'none'))),
+      ],
+    },
+    {
+      // Ask first's link, once tapped.
+      due: and(idle, isNotNull(replyEvent.tappedAt), eq(replyEvent.linkState, 'none')),
+      first: linkInstanceId,
+      params: (eventId) => ({ eventId, action: 'link' }),
+      giveUp: (id) => [
+        db
+          .update(replyEvent)
+          .set({ linkState: 'failed', linkFailureCode: 'recovery_exhausted', waitUntil: null, updatedAt: at })
+          .where(and(eq(replyEvent.id, id), eq(replyEvent.linkState, 'none'))),
+      ],
+    },
+  ]
+  let restarted = 0
+  for (const { due, first, params, giveUp } of work) {
+    const lost = await db.select({ id: replyEvent.id }).from(replyEvent).where(due).orderBy(asc(replyEvent.updatedAt)).limit(BATCH)
+    for (const { id } of lost) {
+      // Touch it first, so a slow instance or an overlapping sweep can't starve newer ones.
+      const [claimed] = await db.update(replyEvent).set({ updatedAt: new Date(now) }).where(and(eq(replyEvent.id, id), due)).returning({ id: replyEvent.id })
+      if (!claimed) continue
+      try {
+        const outcome = await restart(first(id), params(id))
+        if (outcome === 'created') restarted++
+        // Every restart ended without sending: give up on what never started.
+        if (outcome === 'exhausted') await db.batch(giveUp(id))
+      } catch {
+        console.error('Could not restart a reply')
+      }
+    }
+  }
+  return { restarted }
+}

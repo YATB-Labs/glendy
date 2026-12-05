@@ -27,7 +27,8 @@ export class PlatformError extends Error {
       | 'no_pages'
       | 'transient'
       | 'bad_response',
-    readonly detail: { retryAt?: Date; logId?: string; code?: string | number; subcode?: number } = {},
+    // `message`: the platform's own words, for telling refusals apart. Never logged or shown.
+    readonly detail: { retryAt?: Date; logId?: string; code?: string | number; subcode?: number; message?: string } = {},
   ) {
     super(kind)
   }

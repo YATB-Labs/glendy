@@ -234,7 +234,7 @@ function check(args: string[]) {
   if (drift.emptyRequiredInProd.length) {
     console.log(`✗ Required by the Worker but empty in Infisical prod, so push skips them and Infisical doesn't hold the live value:\n    ${drift.emptyRequiredInProd.join(', ')}`)
   }
-  console.log(`  Allowed to be absent from the Worker and secrets.required until code reads them: ${[...NOT_YET_REQUIRED].join(', ')}`)
+  console.log(`  Allowed to be absent from the Worker and secrets.required (optional, or not read yet): ${[...NOT_YET_REQUIRED].join(', ')}`)
   console.log(ok ? 'No drift.' : drift.clean ? 'No drift in the sources read, but some could not be read.' : 'Drift found.')
 }
 

@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
+import { AllowButton } from '#/components/access'
 import { AccountsHeaderButton, AccountsSheet } from '#/components/accounts-sheet'
 import { BLOCK_SHORT } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
@@ -7,6 +8,8 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, Button, buttonClass } from '#/components/ui'
 import { getBrandOverview } from '#/server/analytics/functions'
 import type { BrandOverview } from '#/server/analytics/overview'
+import { siteConfig } from '#/lib/site'
+import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
 
 export const Route = createFileRoute('/_app/posts')({
@@ -151,7 +154,7 @@ function AppHome() {
       ) : (
         <div className="mt-6 space-y-12">
           {visibleAccounts.map((account) => (
-            <AccountSection key={account.id} account={account} />
+            <AccountSection key={account.id} account={account} brandId={accountList.brand.id} connection={accountList.accounts.find((a) => a.accountId === account.id)} />
           ))}
         </div>
       )}
@@ -161,7 +164,9 @@ function AppHome() {
   )
 }
 
-function AccountSection({ account }: { account: Account }) {
+/** `connection`: the brand's connection to the account, whose access switches (the picker on) unlock its posts. */
+function AccountSection({ account, brandId, connection }: { account: Account; brandId: string; connection?: AccountList['accounts'][number] }) {
+  const viewAccess = connection?.status === 'active' ? connection.access?.find((a) => a.feature === 'view') : undefined
   const name = account.handle ? `@${account.handle}` : (account.displayName ?? PLATFORM[account.platform])
   const stats = [
     account.followerCount !== null && `${compact.format(account.followerCount)} followers`,
@@ -191,9 +196,29 @@ function AccountSection({ account }: { account: Account }) {
           <span className="ml-auto rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">Needs reconnect</span>
         )}
       </div>
-      {account.posts.length === 0 ? (
+      {!account.views && connection && viewAccess ? (
+        <div className="mt-4 flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-10 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-brand-50 text-brand-600" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-6">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </span>
+          <h3 className="font-semibold">{siteConfig.name} can't see these posts yet</h3>
+          <p className="max-w-md text-sm text-zinc-600">
+            {viewAccess.state === 'declined' ? `${PLATFORM[account.platform]} didn't allow View posts last time. ` : ''}
+            {viewAccess.allow === 'local' ? 'Turn on' : 'Allow'} View posts for {name} and {siteConfig.name} brings in the profile, posts and analytics. It never posts anything.
+            {!viewAccess.allow && ` ${PLATFORM[account.platform]} can't give ${siteConfig.name} that with this account's other picks yet; change them under Accounts.`}
+          </p>
+          <AllowButton platform={account.platform} brandId={brandId} connectionId={connection.connectionId} returnTo="app" access={viewAccess} />
+        </div>
+      ) : account.posts.length === 0 ? (
         <p className="mt-4 rounded-3xl border-2 border-dashed border-zinc-200 p-6 text-sm text-zinc-500">
-          {account.lastSyncedAt ? 'No public posts yet.' : 'Importing your posts… check back in a minute.'}
+          {!account.views
+            ? 'Viewing posts is off for this account. Reconnect it under Accounts and allow it, to see its posts here.'
+            : account.lastSyncedAt
+              ? 'No public posts yet.'
+              : 'Importing your posts… check back in a minute.'}
         </p>
       ) : (
         <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">

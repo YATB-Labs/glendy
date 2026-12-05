@@ -8,6 +8,7 @@ import { blockReason, carouselRequest, MAX_REQUEST_CHARS, type BlockReason, type
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
+import { viewGranted } from '#/server/social/features'
 import { ACTIVE_TURN_STATUSES, board, boardSource, brand, carousel, glendyTurn, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, stopIfRunning } from '#/server/workflows'
@@ -26,7 +27,7 @@ const visibleTo = (brandId: string) =>
   db
     .select({ accountId: socialConnection.socialAccountId })
     .from(socialConnection)
-    .where(and(eq(socialConnection.brandId, brandId), inArray(socialConnection.status, VISIBLE)))
+    .where(and(eq(socialConnection.brandId, brandId), inArray(socialConnection.status, VISIBLE), viewGranted()))
 
 const POST_FIELDS = {
   id: post.id,

@@ -4,30 +4,40 @@
 // Never log request URLs: they carry the app secret and the access token.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import type { ConnectFeature } from '#/lib/connect'
 import { PlatformError, type Grant, type PlatformPost, type PlatformProfile, type PostPage } from './types'
 
 const GRAPH_VERSION = 'v27.0'
 
-/** The permissions each configuration requests (set in the App Dashboard). Meta requires every one, so a
- *  successful login has granted all of them. */
-export const META_SCOPES = {
-  instagram: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'],
-  facebook: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'],
-} as const
-export type MetaPlatform = keyof typeof META_SCOPES
+export type MetaPlatform = 'instagram' | 'facebook'
 
 export const metaConfigured = () => Boolean(env.META_APP_ID && env.META_APP_SECRET)
 
-const CONFIG_ID: Record<MetaPlatform, () => string> = {
-  instagram: () => env.META_INSTAGRAM_CONFIG_ID,
-  facebook: () => env.META_PAGES_CONFIG_ID,
+/**
+ * Instagram's login configuration for each selection, keyed by its features in order. Meta ignores a scope parameter:
+ * the configuration decides the permissions, so each selection has its own (docs/app-review/meta.md, "Login
+ * configurations"), and an unset one makes that selection unavailable rather than asking for a broader one. The comment
+ * and message permissions live only in the replies ones, never in META_INSTAGRAM_CONFIG_ID.
+ */
+const INSTAGRAM_CONFIGS: Record<string, () => string> = {
+  view: () => env.META_INSTAGRAM_VIEW_CONFIG_ID,
+  'view,publish': () => env.META_INSTAGRAM_CONFIG_ID,
+  'view,replies': () => env.META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID,
+  'view,publish,replies': () => env.META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID,
 }
 
-export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirectUri: string) {
+/** The configuration for exactly this selection, or '' when it has none. Pages have one configuration. */
+export function metaConfigId(platform: MetaPlatform, features: readonly ConnectFeature[]) {
+  if (platform === 'facebook') return env.META_PAGES_CONFIG_ID
+  const key = (['view', 'publish', 'replies'] as const).filter((f) => features.includes(f)).join()
+  return INSTAGRAM_CONFIGS[key]?.() ?? ''
+}
+
+export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirectUri: string, features: readonly ConnectFeature[]) {
   const url = new URL(`/${GRAPH_VERSION}/dialog/oauth`, env.META_AUTH_ORIGIN)
   url.search = new URLSearchParams({
     client_id: env.META_APP_ID,
-    config_id: CONFIG_ID[platform](),
+    config_id: metaConfigId(platform, features),
     redirect_uri: redirectUri,
     response_type: 'code',
     override_default_response_type: 'true',
@@ -40,7 +50,7 @@ export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirect
 
 const tokenResponse = z.object({ access_token: z.string().min(1) })
 const graphError = z.object({
-  error: z.object({ code: z.number(), error_subcode: z.number().optional(), fbtrace_id: z.string().optional() }),
+  error: z.object({ code: z.number(), error_subcode: z.number().optional(), fbtrace_id: z.string().optional(), message: z.string().optional() }),
 })
 const ERROR_KINDS: Record<number, PlatformError['kind']> = {
   190: 'auth_invalid',
@@ -55,7 +65,7 @@ const ERROR_KINDS: Record<number, PlatformError['kind']> = {
 }
 
 /** Account ids can exceed Number.MAX_SAFE_INTEGER, so quote any numeric id before JSON.parse rounds it. */
-const quoteIds = (text: string) => text.replace(/"(id|ig_id)"\s*:\s*(\d+)/g, '"$1":"$2"')
+const quoteIds = (text: string) => text.replace(/"(id|ig_id|recipient_id)"\s*:\s*(\d+)/g, '"$1":"$2"')
 
 function parseJson(text: string): unknown {
   try {
@@ -87,22 +97,60 @@ async function graph<T>(
   const error = graphError.safeParse(json)
   const kind = (error.success && ERROR_KINDS[error.data.error.code]) || 'bad_response'
   const detail = error.success
-    ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id }
+    ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
     : {}
   throw new PlatformError(kind, detail)
 }
 
-/** Code → system user access token. It doesn't expire and has no refresh token. */
-export function metaExchangeCode(platform: MetaPlatform) {
-  return async (code: string, redirectUri: string): Promise<Grant> => {
-    const { access_token } = await graph(
-      '/oauth/access_token',
-      { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, redirect_uri: redirectUri, code },
-      tokenResponse,
+/** Code → system user access token, and the scopes it carries within `requested`. The token doesn't expire and has
+ *  no refresh token. */
+export async function metaExchangeCode(code: string, redirectUri: string, requested: readonly string[]): Promise<Grant> {
+  const { access_token } = await graph(
+    '/oauth/access_token',
+    { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, redirect_uri: redirectUri, code },
+    tokenResponse,
+  )
+  const tokens = { accessToken: access_token, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }
+  const granted: string[] = await metaGrantedScopes(access_token).catch((error: unknown) => {
+    if (!(error instanceof PlatformError) || error.kind === 'auth_invalid') throw error
+    return []
+  })
+  // Unproven for system user tokens: when Meta lists nothing, assume what the configuration asked for, as before this
+  // lookup existed. Comment replies are the exception: they only ever count when Meta says they were granted.
+  const scopes = granted.length
+    ? requested.filter((s) => granted.includes(s))
+    : requested.filter((s) => !(INSTAGRAM_REPLY_SCOPES as readonly string[]).includes(s))
+  return { tokens, scopes }
+}
+/** Comment replies' permissions; features.ts maps the replies feature to these. */
+export const INSTAGRAM_REPLY_SCOPES = ['instagram_manage_comments', 'instagram_manage_messages'] as const
+
+const debugToken = z.object({
+  // Meta leaves app_id out of an invalid token's answer.
+  data: z.object({ app_id: z.string().nullish(), is_valid: z.boolean(), scopes: z.array(z.string()).nullish() }),
+})
+const permissions = z.object({ data: z.array(z.object({ permission: z.string(), status: z.string() })) })
+
+/**
+ * The permissions a token really carries: someone can turn some off on the consent screen. Asks debug_token with the
+ * app token first, which also proves the token is this app's; /me/permissions is the fallback when it can't answer.
+ * shortcut: neither is proven live for a Business Integration System User token, see docs/app-review/meta.md.
+ */
+export async function metaGrantedScopes(accessToken: string): Promise<string[]> {
+  try {
+    const { data } = await graph(
+      '/debug_token',
+      { input_token: accessToken, access_token: `${env.META_APP_ID}|${env.META_APP_SECRET}` },
+      debugToken,
     )
-    const tokens = { accessToken: access_token, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }
-    return { tokens, scopes: [...META_SCOPES[platform]] }
+    if (!data.is_valid || data.app_id !== env.META_APP_ID) throw new PlatformError('auth_invalid', { code: 'debug_token' })
+    // An empty list says nothing either: /me/permissions may still know.
+    if (data.scopes?.length) return data.scopes
+  } catch (error) {
+    if (!(error instanceof PlatformError) || error.kind === 'auth_invalid') throw error
   }
+  const { data } = await graph('/me/permissions', { access_token: accessToken }, permissions)
+  return data.filter((p) => p.status === 'granted').map((p) => p.permission)
 }
 
 /** Invalidates a login's system user token, which cuts off every asset shared in that login. */
@@ -476,4 +524,68 @@ const igMediaFile = z.object({
  *  music, so a missing URL is normal, not an error. */
 export function metaInstagramMedia(accessToken: string, mediaId: string) {
   return graph(`/${mediaId}`, { fields: 'media_type,media_url,thumbnail_url,children{media_type,media_url}', access_token: accessToken }, igMediaFile)
+}
+
+// Comment auto-replies (docs/design/auto-replies.md). Calls use the connection's own token, which holds the comment and
+// message permissions (connectionAccessToken in tokens.ts).
+
+/** Asks Meta to send this Instagram account's comments, messages and button taps to the app's webhook. Always all three
+ *  fields: if the call sets the list rather than adding to it, a shorter one would drop the others. */
+export async function metaSubscribeReplies(accessToken: string, igId: string) {
+  const r = await graph(
+    `/${igId}/subscribed_apps`,
+    { subscribed_fields: 'comments,messages,messaging_postbacks', access_token: accessToken },
+    z.object({ success: z.union([z.boolean(), z.literal('true')]) }),
+    'POST',
+  )
+  return r.success === true || r.success === 'true'
+}
+
+/** Replies under a comment, publicly, as the account. Returns the reply's own comment id. */
+export async function metaReplyToComment(accessToken: string, commentId: string, message: string) {
+  const { id } = await graph(`/${commentId}/replies`, { message, access_token: accessToken }, created, 'POST')
+  return id
+}
+
+/** One private reply to a comment's author, as text: Instagram allows one per comment, within 7 days of it. Returns
+ *  the message's id and the id Instagram gave the person in the message thread. */
+export async function metaPrivateReply(accessToken: string, igId: string, commentId: string, text: string) {
+  const r = await graph(
+    `/${igId}/messages`,
+    { recipient: JSON.stringify({ comment_id: commentId }), message: JSON.stringify({ text }), access_token: accessToken },
+    z.object({ recipient_id: z.string().min(1), message_id: z.string().min(1) }),
+    'POST',
+  )
+  return { messageId: r.message_id, recipientId: r.recipient_id }
+}
+
+/** One message with a button: Graph's button template, sent as the comment's one private reply, `buttons` as given. */
+const buttonMessage = (text: string, button: { type: 'postback'; title: string; payload: string } | { type: 'web_url'; title: string; url: string }) =>
+  JSON.stringify({ attachment: { type: 'template', payload: { template_type: 'button', text, buttons: [button] } } })
+
+/** Ask first's opening: the comment's one private reply, with a button whose tap comes back as a postback carrying
+ *  `payload`. */
+export async function metaPrivateButtonReply(accessToken: string, igId: string, commentId: string, text: string, title: string, payload: string) {
+  const r = await graph(
+    `/${igId}/messages`,
+    {
+      recipient: JSON.stringify({ comment_id: commentId }),
+      message: buttonMessage(text, { type: 'postback', title, payload }),
+      access_token: accessToken,
+    },
+    z.object({ recipient_id: z.string().min(1), message_id: z.string().min(1) }),
+    'POST',
+  )
+  return { messageId: r.message_id, recipientId: r.recipient_id }
+}
+
+/** Ask first's link, after the tap opened the conversation: a message to the person with a button that opens `url`. */
+export async function metaLinkMessage(accessToken: string, igId: string, recipientId: string, text: string, title: string, url: string) {
+  const r = await graph(
+    `/${igId}/messages`,
+    { recipient: JSON.stringify({ id: recipientId }), message: buttonMessage(text, { type: 'web_url', title, url }), access_token: accessToken },
+    z.object({ message_id: z.string().min(1) }),
+    'POST',
+  )
+  return r.message_id
 }

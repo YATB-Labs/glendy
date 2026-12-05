@@ -204,6 +204,62 @@
       "when": 1796506926294,
       "tag": "0028_board_canvas",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796506927294,
+      "tag": "0029_connect_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796506928294,
+      "tag": "0030_replies_subscription",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796506929294,
+      "tag": "0031_reply_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1796506930294,
+      "tag": "0032_reply_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796506931294,
+      "tag": "0033_reply_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796506932294,
+      "tag": "0034_reply_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796506933294,
+      "tag": "0035_reply_ask_first",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796506934294,
+      "tag": "0036_return_to_publish",
+      "breakpoints": true
     }
   ]
 }

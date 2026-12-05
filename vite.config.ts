@@ -4,7 +4,23 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-export default defineConfig({
+// Secrets the Worker reads only when they are set, so they stay out of wrangler.jsonc's secrets.required (a required
+// secret the deployed Worker lacks fails the deploy). Declared for `vite dev` alone: with secrets.required set, wrangler
+// passes only declared names from .dev.vars to the local Worker.
+const OPTIONAL_SECRETS = ['META_WEBHOOK_VERIFY_TOKEN']
+
+export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
-  plugins: [cloudflare({ viteEnvironment: { name: 'ssr' } }), tailwindcss(), tanstackStart(), viteReact()],
-})
+  // The dev tunnel (YATB's dev.glendy.ai, docs/infra/cloudflare-account-migration.md) forwards its own Host header.
+  server: { allowedHosts: ['dev.glendy.ai'] },
+  plugins: [
+    cloudflare({
+      viteEnvironment: { name: 'ssr' },
+      // The plugin appends this to wrangler.jsonc's list (its merge concatenates arrays).
+      config: () => (command === 'serve' ? { secrets: { required: OPTIONAL_SECRETS } } : undefined),
+    }),
+    tailwindcss(),
+    tanstackStart(),
+    viteReact(),
+  ],
+}))

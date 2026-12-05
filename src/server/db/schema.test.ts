@@ -198,6 +198,27 @@ describe('post', () => {
   })
 })
 
+describe('reply rule', () => {
+  it('holds a media id exactly when it answers one post', () => {
+    const db = fresh()
+    db.exec(`
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a1', 'instagram', '1');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c1', 'b1', 'a1', 'instagram', 'active', '', 'u1', 0);
+    `)
+    const insert = (id: string, target: string, media: string | null) =>
+      db
+        .prepare(`INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, status, created_by_user_id) VALUES (?, 'b1', 'c1', ?, ?, 'any_comment', 'active', 'u1')`)
+        .run(id, target, media)
+    expect(() => insert('r1', 'post', null)).toThrow(/CHECK/)
+    expect(() => insert('r2', 'all_posts', '17')).toThrow(/CHECK/)
+    expect(() => insert('r3', 'everything', null)).toThrow(/FOREIGN KEY/)
+    insert('r4', 'post', '17')
+    insert('r5', 'all_posts', null)
+  })
+})
+
 describe('carousel style', () => {
   function withBrand() {
     const db = fresh()

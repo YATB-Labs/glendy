@@ -39,7 +39,7 @@ async function accessTokenFor(account: keyof typeof FAKE_TIKTOK_ACCOUNTS, scopes
 
 describe('tiktokProfile', () => {
   it('reads every profile and stats field', async () => {
-    expect(await tiktokProfile(await accessTokenFor('dana'))).toEqual({
+    expect(await tiktokProfile(await accessTokenFor('dana'), TIKTOK_SCOPES)).toEqual({
       platformAccountId: 'union-dana',
       appUserId: 'open-dana',
       handle: 'dana.kim',
@@ -52,6 +52,18 @@ describe('tiktokProfile', () => {
       followingCount: 120,
       likesCount: 482_000,
       postCount: 45,
+    })
+  })
+})
+
+describe('tiktokProfile within a posting-only grant', () => {
+  it('reads only who the account is, which TikTok allows without the profile and stats scopes', async () => {
+    const scopes = ['user.info.basic', 'video.publish']
+    expect(await tiktokProfile(await accessTokenFor('dana', scopes), scopes)).toMatchObject({
+      platformAccountId: 'union-dana',
+      displayName: 'Dana Kim',
+      handle: null,
+      followerCount: null,
     })
   })
 })
@@ -99,7 +111,7 @@ describe('tiktokRevoke', () => {
   it("revokes the token, after which TikTok rejects it, and maps TikTok's error to bad_response", async () => {
     const token = await accessTokenFor('cooks')
     await tiktokRevoke(token)
-    await expect(tiktokProfile(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
+    await expect(tiktokProfile(token, TIKTOK_SCOPES)).rejects.toMatchObject({ kind: 'auth_invalid' })
     await expect(tiktokRevoke(token)).rejects.toMatchObject({ kind: 'bad_response', detail: { code: 'invalid_request' } })
   })
 })

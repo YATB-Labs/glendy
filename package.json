@@ -29,6 +29,7 @@
     "verify:flow": "node scripts/verify-flow.ts",
     "verify:styles": "node scripts/verify-styles.ts",
     "record:carousel": "node scripts/record-carousel.ts",
+    "record:replies": "node scripts/record-replies.ts",
     "og:image": "node scripts/og-image.ts",
     "verify:mascot": "node scripts/verify-mascot.ts",
     "verify:landing": "node scripts/verify-landing.ts",

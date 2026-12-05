@@ -1,6 +1,7 @@
 // What publishing needs from each platform, and the registry of platforms that can publish.
 import type { z } from 'zod'
 import type { MediaKind, PublishError } from '#/lib/publish'
+import { neededScopes } from '#/server/social/features'
 import { tiktokRefresh } from '#/server/social/tiktok'
 import { getAccessToken } from '#/server/social/tokens'
 import { PlatformError, type Platform, type SocialAccountId } from '#/server/social/types'
@@ -85,7 +86,13 @@ export function errorFor(error: unknown): PublishError {
 }
 
 /** A working access token for the account. Meta tokens never expire, so only TikTok refreshes. */
-export const publishToken = (accountId: SocialAccountId) =>
-  getAccessToken(accountId, (platform, tokens) =>
-    platform === 'tiktok' ? tiktokRefresh(tokens) : Promise.reject(new PlatformError('auth_invalid', { code: 'no_refresh' })),
-  )
+const refresh = (platform: Platform, tokens: Parameters<typeof tiktokRefresh>[0]) =>
+  platform === 'tiktok' ? tiktokRefresh(tokens) : Promise.reject(new PlatformError('auth_invalid', { code: 'no_refresh' }))
+
+/** `scope`: what the call needs; only a connection whose grant holds it is used (see getAccessToken). */
+export const publishToken = (accountId: SocialAccountId, scope?: string) =>
+  getAccessToken(accountId, refresh, Date.now, scope ? [scope] : [], scope ? 'publish' : undefined)
+
+/** A token from a connection granted "View posts", for reading the account's posts and their files. */
+export const viewToken = (accountId: SocialAccountId, platform: Platform) =>
+  getAccessToken(accountId, refresh, Date.now, neededScopes(platform, ['view']), 'view')

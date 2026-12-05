@@ -56,7 +56,7 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
         if (once) committed = true
         const outcome: Outcome<Json> = await step.do(name, once ? ONCE : RETRY, async (): Promise<Outcome<Json>> => {
           try {
-            return { ok: true, value: await fn(await publishToken(job.socialAccountId)) }
+            return { ok: true, value: await fn(await publishToken(job.socialAccountId, publisher.scope)) }
           } catch (error) {
             // Let Workflows retry what can pass on its own.
             if (!once && error instanceof PlatformError && error.kind === 'transient') throw error

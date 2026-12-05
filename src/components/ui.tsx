@@ -48,6 +48,9 @@ const CONTROL =
 export const INPUT = `${CONTROL} h-11 rounded-full`
 export const SELECT = `${INPUT} select-chevron pr-10`
 export const TEXTAREA = `${CONTROL} rounded-3xl py-3`
+/** An on/off switch: a checkbox with `role="switch"` and an `aria-label`. */
+export const SWITCH =
+  'relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-zinc-300 transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform checked:bg-brand-600 checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none'
 /** A soft raised panel. Callers add padding. */
 export const CARD = 'rounded-3xl border border-zinc-100 bg-white shadow-soft'
 

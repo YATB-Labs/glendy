@@ -2,7 +2,7 @@
 // Every source returns a ScrapedPost, so nothing past this file sees Apify or Graph fields.
 import { z } from 'zod'
 import type { AssetRole } from '#/lib/carousel'
-import { publishToken } from '#/server/publish/platforms'
+import { viewToken } from '#/server/publish/platforms'
 import { metaInstagramMedia, metaPageVideoSource } from '#/server/social/meta'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 import { datasetItems } from './apify'
@@ -131,7 +131,7 @@ export async function apifyResult(platform: ApifyPlatform, datasetId: string): P
 
 /** A Facebook Page video, read with the Page's own token. */
 export async function graphPageVideo(accountId: SocialAccountId, pageId: string, platformPostId: string): Promise<ScrapedPost> {
-  const video = await metaPageVideoSource(await publishToken(accountId), pageId, platformPostId)
+  const video = await metaPageVideoSource(await viewToken(accountId, 'facebook'), pageId, platformPostId)
   if (!video) throw new ProcessFailure('post_unavailable', 'Graph returned no video source')
   return {
     kind: 'video',
@@ -147,10 +147,13 @@ export async function graphPageVideo(accountId: SocialAccountId, pageId: string,
  * leaves out a URL (Reels with copyrighted music) or the call fails, and the caller scrapes with Apify instead.
  */
 export async function graphInstagramMedia(accountId: SocialAccountId, mediaId: string): Promise<ScrapedPost | null> {
-  const media = await metaInstagramMedia(await publishToken(accountId), mediaId).catch((error: unknown) => {
-    console.warn('Instagram API gave no media; falling back to Apify', { mediaId, error: String(error) })
-    return null
-  })
+  // Without a connection granted "View posts" there is no token to ask with: scrape with Apify instead.
+  const media = await viewToken(accountId, 'instagram')
+    .then((token) => metaInstagramMedia(token, mediaId))
+    .catch((error: unknown) => {
+      console.warn('Instagram API gave no media; falling back to Apify', { mediaId, error: String(error) })
+      return null
+    })
   if (!media) return null
   const blank = { durationMs: null, width: null, height: null }
   if (media.media_type === 'CAROUSEL_ALBUM') {

@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
-vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token' }))
+vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token', viewToken: async () => 'token' }))
 // The ffmpeg container and Whisper are faked at the media module's boundary.
 const media = vi.hoisted(() => ({ transcribe: [] as number[], sheets: [] as number[], failTranscribe: false, durationMs: 48_000, hasAudio: true }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is faked in media.ts')) }))
@@ -172,7 +172,7 @@ beforeEach(() => {
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
-      VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0);
+      VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u1', 0);
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 3000),
       ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 2000),
@@ -445,7 +445,7 @@ describe('Instagram downloads', () => {
     harness.current.sqlite.exec(`
       INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'instagram', '1784', 'dana.studio');
       INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
-        VALUES ('c3', 'b1', 'a2', 'instagram', 'active', 'instagram_basic', 'u1', 0);
+        VALUES ('c3', 'b1', 'a2', 'instagram', 'active', 'instagram_basic instagram_manage_insights', 'u1', 0);
       INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, surface, caption, posted_at)
         VALUES ('p9', 'instagram', 'a2', 'ig-media-1', 'https://www.instagram.com/reel/abc/', 'video', 'reel', 'A reel', 4000);`)
     return prep('p9')

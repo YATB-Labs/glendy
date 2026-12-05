@@ -9,10 +9,10 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 // Loading the board operations loads the Workflow classes, which reach the media container and publish tokens.
-vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token' }))
+vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token', viewToken: async () => 'token' }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 
-const { brandOverview } = await import('./overview')
+const { brandOverview, postCover } = await import('./overview')
 const { createBoard } = await import('#/server/carousel/boards')
 
 const dana = { userId: 'u1' }
@@ -35,8 +35,8 @@ beforeEach(() => {
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
-      ('c1', 'b1', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0),
-      ('c2', 'b2', 'a1', 'tiktok', 'active', 'video.list', 'u2', 0);
+      ('c1', 'b1', 'a1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u1', 0),
+      ('c2', 'b2', 'a1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u2', 0);
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 'Week in the Bay', 48000, 4000),
       ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/photo/v2', 'carousel', '5 tools', NULL, 3000),
@@ -52,6 +52,14 @@ const posts = async (actor: { userId: string }) => {
 }
 
 describe('brandOverview convert state', () => {
+  it("shows the account but not its posts to a brand whose grant doesn't cover viewing them", async () => {
+    harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'user.info.basic video.publish' WHERE id = 'c1'`)
+    const result = await brandOverview(dana, {})
+    expect(result.ok && result.accounts.map((a) => [a.id, a.views, a.posts.length])).toEqual([['a1', false, 0]])
+    // Eve's brand holds "View posts" on the same account; Dana's still doesn't get the cover.
+    expect(await postCover(dana, 'p1')).toEqual({ ok: false, error: 'not_found' })
+  })
+
   it('says why each post that is not a short video cannot become a carousel', async () => {
     expect(await posts(dana)).toEqual([
       { id: 'p1', blocked: null, boardId: null },

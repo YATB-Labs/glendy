@@ -8,6 +8,7 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
+import { grantedScopes } from '#/server/social/features'
 import {
   TIKTOK_PUBLISH_SCOPE,
   tiktokCreatorInfo,
@@ -53,7 +54,7 @@ export async function getTiktokCreator(
 ): Promise<TiktokCreatorResult> {
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
   const connection = await db
-    .select({ status: socialConnection.status, scopes: socialConnection.scopes })
+    .select({ connectionId: socialConnection.id, status: socialConnection.status, scopes: socialConnection.scopes })
     .from(socialConnection)
     .where(
       and(
@@ -65,9 +66,9 @@ export async function getTiktokCreator(
     )
     .get()
   if (!connection) return { ok: false, error: 'not_found' }
-  if (!connection.scopes.split(' ').includes(TIKTOK_PUBLISH_SCOPE)) return { ok: false, error: 'missing_scope' }
+  if (!(await grantedScopes({ ...connection, platform: 'tiktok' })).includes(TIKTOK_PUBLISH_SCOPE)) return { ok: false, error: 'missing_scope' }
   try {
-    return { ok: true, creator: await tiktokCreatorInfo(await publishToken(input.accountId as SocialAccountId)) }
+    return { ok: true, creator: await tiktokCreatorInfo(await publishToken(input.accountId as SocialAccountId, TIKTOK_PUBLISH_SCOPE)) }
   } catch (error) {
     return { ok: false, error: tiktokError(error) }
   }

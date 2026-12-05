@@ -27,6 +27,10 @@ import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
 import { Route as AppCarouselsBoardIdRouteImport } from './routes/_app/carousels.$boardId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
+import { Route as AppRepliesIndexRouteImport } from './routes/_app/replies.index'
+import { Route as AppRepliesRuleIdRouteImport } from './routes/_app/replies.$ruleId'
+import { Route as AppRepliesActivityRouteImport } from './routes/_app/replies.activity'
+import { Route as AppRepliesNewRouteImport } from './routes/_app/replies.new'
 import { Route as AppStylesIndexRouteImport } from './routes/_app/styles.index'
 import { Route as AppStylesStyleIdRouteImport } from './routes/_app/styles.$styleId'
 import { Route as AppStylesNewRouteImport } from './routes/_app/styles.new'
@@ -34,6 +38,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as ApiWebhooksInstagramRouteImport } from './routes/api/webhooks/instagram'
 import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
 import { Route as AppCarouselsBoardIdCarouselIdRouteImport } from './routes/_app/carousels.$boardId_.$carouselId'
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
@@ -140,6 +145,26 @@ const AppCarouselsNewRoute = AppCarouselsNewRouteImport.update({
   path: '/carousels/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRepliesIndexRoute = AppRepliesIndexRouteImport.update({
+  id: '/replies/',
+  path: '/replies/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRepliesRuleIdRoute = AppRepliesRuleIdRouteImport.update({
+  id: '/replies/$ruleId',
+  path: '/replies/$ruleId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRepliesActivityRoute = AppRepliesActivityRouteImport.update({
+  id: '/replies/activity',
+  path: '/replies/activity',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRepliesNewRoute = AppRepliesNewRouteImport.update({
+  id: '/replies/new',
+  path: '/replies/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppStylesIndexRoute = AppStylesIndexRouteImport.update({
   id: '/styles/',
   path: '/styles/',
@@ -173,6 +198,11 @@ const ApiAuthInstagramRoute = ApiAuthInstagramRouteImport.update({
 const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
   id: '/api/auth/tiktok',
   path: '/api/auth/tiktok',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksInstagramRoute = ApiWebhooksInstagramRouteImport.update({
+  id: '/api/webhooks/instagram',
+  path: '/api/webhooks/instagram',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RenderCarouselsCarouselIdRoute =
@@ -288,14 +318,19 @@ export interface FileRoutesByFullPath {
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$boardId': typeof AppCarouselsBoardIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/replies/$ruleId': typeof AppRepliesRuleIdRoute
+  '/replies/activity': typeof AppRepliesActivityRoute
+  '/replies/new': typeof AppRepliesNewRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
+  '/replies/': typeof AppRepliesIndexRoute
   '/styles/': typeof AppStylesIndexRoute
   '/carousels/$boardId/$carouselId': typeof AppCarouselsBoardIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -329,14 +364,19 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$boardId': typeof AppCarouselsBoardIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
+  '/replies/$ruleId': typeof AppRepliesRuleIdRoute
+  '/replies/activity': typeof AppRepliesActivityRoute
+  '/replies/new': typeof AppRepliesNewRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
+  '/replies': typeof AppRepliesIndexRoute
   '/styles': typeof AppStylesIndexRoute
   '/carousels/$boardId/$carouselId': typeof AppCarouselsBoardIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -374,14 +414,19 @@ export interface FileRoutesById {
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$boardId': typeof AppCarouselsBoardIdRoute
   '/_app/carousels/new': typeof AppCarouselsNewRoute
+  '/_app/replies/$ruleId': typeof AppRepliesRuleIdRoute
+  '/_app/replies/activity': typeof AppRepliesActivityRoute
+  '/_app/replies/new': typeof AppRepliesNewRoute
   '/_app/styles/$styleId': typeof AppStylesStyleIdRoute
   '/_app/styles/new': typeof AppStylesNewRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
+  '/_app/replies/': typeof AppRepliesIndexRoute
   '/_app/styles/': typeof AppStylesIndexRoute
   '/_app/carousels/$boardId_/$carouselId': typeof AppCarouselsBoardIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
@@ -418,14 +463,19 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/carousels/$boardId'
     | '/carousels/new'
+    | '/replies/$ruleId'
+    | '/replies/activity'
+    | '/replies/new'
     | '/styles/$styleId'
     | '/styles/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/webhooks/instagram'
     | '/render/carousels/$carouselId'
     | '/carousels/'
+    | '/replies/'
     | '/styles/'
     | '/carousels/$boardId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -459,14 +509,19 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/carousels/$boardId'
     | '/carousels/new'
+    | '/replies/$ruleId'
+    | '/replies/activity'
+    | '/replies/new'
     | '/styles/$styleId'
     | '/styles/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/webhooks/instagram'
     | '/render/carousels/$carouselId'
     | '/carousels'
+    | '/replies'
     | '/styles'
     | '/carousels/$boardId/$carouselId'
     | '/api/auth/facebook/callback'
@@ -503,14 +558,19 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/_app/carousels/$boardId'
     | '/_app/carousels/new'
+    | '/_app/replies/$ruleId'
+    | '/_app/replies/activity'
+    | '/_app/replies/new'
     | '/_app/styles/$styleId'
     | '/_app/styles/new'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/webhooks/instagram'
     | '/render/carousels/$carouselId'
     | '/_app/carousels/'
+    | '/_app/replies/'
     | '/_app/styles/'
     | '/_app/carousels/$boardId_/$carouselId'
     | '/api/auth/facebook/callback'
@@ -542,6 +602,7 @@ export interface RootRouteChildren {
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  ApiWebhooksInstagramRoute: typeof ApiWebhooksInstagramRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
@@ -685,6 +746,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCarouselsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/replies/': {
+      id: '/_app/replies/'
+      path: '/replies'
+      fullPath: '/replies/'
+      preLoaderRoute: typeof AppRepliesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/replies/$ruleId': {
+      id: '/_app/replies/$ruleId'
+      path: '/replies/$ruleId'
+      fullPath: '/replies/$ruleId'
+      preLoaderRoute: typeof AppRepliesRuleIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/replies/activity': {
+      id: '/_app/replies/activity'
+      path: '/replies/activity'
+      fullPath: '/replies/activity'
+      preLoaderRoute: typeof AppRepliesActivityRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/replies/new': {
+      id: '/_app/replies/new'
+      path: '/replies/new'
+      fullPath: '/replies/new'
+      preLoaderRoute: typeof AppRepliesNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/styles/': {
       id: '/_app/styles/'
       path: '/styles'
@@ -732,6 +821,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/tiktok'
       fullPath: '/api/auth/tiktok'
       preLoaderRoute: typeof ApiAuthTiktokRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/instagram': {
+      id: '/api/webhooks/instagram'
+      path: '/api/webhooks/instagram'
+      fullPath: '/api/webhooks/instagram'
+      preLoaderRoute: typeof ApiWebhooksInstagramRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/render/carousels/$carouselId': {
@@ -879,9 +975,13 @@ interface AppRouteChildren {
   AppPublishRoute: typeof AppPublishRoute
   AppCarouselsBoardIdRoute: typeof AppCarouselsBoardIdRoute
   AppCarouselsNewRoute: typeof AppCarouselsNewRoute
+  AppRepliesRuleIdRoute: typeof AppRepliesRuleIdRoute
+  AppRepliesActivityRoute: typeof AppRepliesActivityRoute
+  AppRepliesNewRoute: typeof AppRepliesNewRoute
   AppStylesStyleIdRoute: typeof AppStylesStyleIdRoute
   AppStylesNewRoute: typeof AppStylesNewRoute
   AppCarouselsIndexRoute: typeof AppCarouselsIndexRoute
+  AppRepliesIndexRoute: typeof AppRepliesIndexRoute
   AppStylesIndexRoute: typeof AppStylesIndexRoute
   AppCarouselsBoardIdCarouselIdRoute: typeof AppCarouselsBoardIdCarouselIdRoute
 }
@@ -891,9 +991,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppPublishRoute: AppPublishRoute,
   AppCarouselsBoardIdRoute: AppCarouselsBoardIdRoute,
   AppCarouselsNewRoute: AppCarouselsNewRoute,
+  AppRepliesRuleIdRoute: AppRepliesRuleIdRoute,
+  AppRepliesActivityRoute: AppRepliesActivityRoute,
+  AppRepliesNewRoute: AppRepliesNewRoute,
   AppStylesStyleIdRoute: AppStylesStyleIdRoute,
   AppStylesNewRoute: AppStylesNewRoute,
   AppCarouselsIndexRoute: AppCarouselsIndexRoute,
+  AppRepliesIndexRoute: AppRepliesIndexRoute,
   AppStylesIndexRoute: AppStylesIndexRoute,
   AppCarouselsBoardIdCarouselIdRoute: AppCarouselsBoardIdCarouselIdRoute,
 }
@@ -959,6 +1063,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  ApiWebhooksInstagramRoute: ApiWebhooksInstagramRoute,
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,
   ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,

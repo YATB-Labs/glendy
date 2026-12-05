@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { FINAL_STATUSES, MEDIA_TYPES, type MediaContentType, type PublishError, type PublishStatus } from '#/lib/publish'
@@ -322,6 +323,19 @@ function PostLink({ href }: { href: string }) {
   )
 }
 
+/** A published Instagram post's way to auto replies, with the account and the post picked. */
+function ReplyLink({ to }: { to: NonNullable<JobView['replyTo']> }) {
+  return (
+    <Link
+      to="/replies/new"
+      search={{ connection: to.connectionId, media: to.mediaId }}
+      className="text-sm font-medium text-brand-700 hover:underline"
+    >
+      Reply to comments
+    </Link>
+  )
+}
+
 /** What happened to the post just made: its status as it moves, what went wrong, and the link once it's up. */
 export function JobStatus({ job, processingNote }: { job: JobView; processingNote?: string }) {
   return (
@@ -336,6 +350,11 @@ export function JobStatus({ job, processingNote }: { job: JobView; processingNot
       {job.errorCode && <p className="text-zinc-700">{ERROR_MESSAGE[job.errorCode]}</p>}
       {job.status === 'unconfirmed' && <p className="text-zinc-700">It may have posted anyway. Check the account before you post it again.</p>}
       {job.permalink && <PostLink href={job.permalink} />}
+      {job.replyTo && (
+        <p>
+          <ReplyLink to={job.replyTo} />
+        </p>
+      )}
     </div>
   )
 }
@@ -365,6 +384,7 @@ export function RecentJob({ job: initial }: { job: JobView }) {
       <div className="flex shrink-0 flex-col items-end gap-1">
         <StatusLabel status={j.status} />
         {j.permalink && <PostLink href={j.permalink} />}
+        {j.replyTo && <ReplyLink to={j.replyTo} />}
       </div>
     </li>
   )

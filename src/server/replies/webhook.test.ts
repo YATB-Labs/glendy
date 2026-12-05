@@ -1,0 +1,674 @@
+import { createHmac } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { text } from 'node:stream/consumers'
+import { env } from 'cloudflare:workers'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { startFakeMeta, type FakeSend } from '../../../scripts/fake-meta'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle>, started: [] as string[] }))
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return harness.current.db
+  },
+}))
+
+const { receiveInstagramWebhook, verifyInstagramWebhook } = await import('./webhook-route')
+const { parseInstagramDelivery } = await import('./webhook')
+const { pickPublicReply, recordLinkMessage, recordPrivateReply, recordPublicReply, sendLinkMessage, sendPrivateReply, sendPublicReply } =
+  await import('./send')
+const { signReplyPostback } = await import('./postback')
+const { providerRetryAt, takeReplySlot } = await import('./limits')
+/** What the Workflow does: the send, then recording what it came to. */
+const send = async (eventId: string) => recordPublicReply(eventId, await sendPublicReply(eventId))
+const { storeTokens } = await import('#/server/social/tokens')
+
+// The app side: hands the fake's signed deliveries to the route.
+const app = createServer(async (req, res) => {
+  const response = await receiveInstagramWebhook(
+    new Request(`http://app${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: await text(req) }),
+  )
+  res.writeHead(response.status).end(await response.text())
+})
+await new Promise<void>((resolve) => app.listen(0, resolve))
+const appOrigin = `http://localhost:${(app.address() as AddressInfo).port}`
+const SECRET = 'app-secret'
+const meta = await startFakeMeta(0, { appOrigin, appSecret: SECRET })
+const origin = `http://localhost:${(meta.address() as AddressInfo).port}`
+afterAll(() => {
+  app.close()
+  meta.close()
+})
+
+const STUDIO = '17841400123456789'
+const MEDIA = '17841400123456789000'
+const FAN = '17841499999999991'
+const REPLIES = 'instagram_basic instagram_manage_insights instagram_manage_comments instagram_manage_messages'
+const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
+const control = async (path: string, params: Record<string, string>) =>
+  (await fetch(new URL(`${path}?${new URLSearchParams(params)}`, origin), { method: 'POST' })).json()
+const comment = (text: string, params: Record<string, string> = {}) =>
+  control('/__fake/instagram/comment', { account: STUDIO, media: MEDIA, from: FAN, username: 'maya_k', text, ...params }) as Promise<{
+    commentId: string
+    status: number
+  }>
+const sends = async () => ((await (await fetch(new URL('/__fake/instagram/sends', origin))).json()) as FakeSend[]).filter((s) => s.accountId === STUDIO)
+
+/** A token the fake knows, granted `permissions`, for @dana.studio. */
+async function fakeToken(permissions: string[]) {
+  const decide = new URL('/__fake/decide', origin)
+  decide.search = new URLSearchParams({ redirect_uri: 'http://localhost/cb', state: 's', instagram: 'studio', continue: '1' }).toString()
+  for (const p of permissions) decide.searchParams.append('permission', p)
+  const code = new URL((await fetch(decide, { redirect: 'manual' })).headers.get('location')!).searchParams.get('code')!
+  const token = await fetch(new URL(`/v27.0/oauth/access_token?${new URLSearchParams({ client_id: 'app', client_secret: SECRET, redirect_uri: 'http://localhost/cb', code })}`, origin))
+  return ((await token.json()) as { access_token: string }).access_token
+}
+
+beforeEach(async () => {
+  harness.started.length = 0
+  Object.assign(env, {
+    COMMENT_AUTO_REPLY_ENABLED: 'true',
+    META_APP_SECRET: SECRET,
+    META_GRAPH_ORIGIN: origin,
+    META_WEBHOOK_VERIFY_TOKEN: 'verify-me',
+    BETTER_AUTH_SECRET: 'auth-secret',
+    TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 6).toString('base64'),
+    REPLY: {
+      create: async ({ id }: { id: string }) => {
+        harness.started.push(id)
+      },
+    },
+  })
+  harness.current = migratedDrizzle()
+  harness.current.sqlite.exec(`
+    INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+    INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'instagram', '${STUDIO}', 'dana.studio');
+    INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+      VALUES ('c1', 'b1', 'a1', 'instagram', 'active', '${REPLIES}', 'u1', 0);
+    INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, keywords, public_replies, status, created_by_user_id)
+      VALUES ('r1', 'b1', 'c1', 'all_posts', NULL, 'keywords', '["link"]', '["Sent!","On its way!"]', 'active', 'u1');
+  `)
+  await storeTokens('c1' as never, { accessToken: await fakeToken(REPLIES.split(' ')), accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null })
+})
+
+/** A delivery signed as Meta signs it. */
+const signed = (body: unknown) => {
+  const payload = JSON.stringify(body)
+  const signature = 'sha256=' + createHmac('sha256', SECRET).update(payload).digest('hex')
+  return new Request('http://app/api/webhooks/instagram', { method: 'POST', headers: { 'x-hub-signature-256': signature }, body: payload })
+}
+
+const events = () => rows(`SELECT comment_id AS comment, commenter_username AS who, comment_text AS text, reply_state AS state FROM reply_event ORDER BY created_at`)
+
+describe('the webhook', () => {
+  it("answers Meta's verification only with our verify token", async () => {
+    const get = (token: string) =>
+      verifyInstagramWebhook(new Request(`http://app/api/webhooks/instagram?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=4242`))
+    const ok = await get('verify-me')
+    expect([ok.status, await ok.text()]).toEqual([200, '4242'])
+    expect((await get('wrong')).status).toBe(403)
+  })
+
+  it('refuses an unsigned, a badly signed or an oversized delivery, and while the flag is off still checks the signature, then ignores it', async () => {
+    const body = JSON.stringify({ object: 'instagram', entry: [] })
+    const post = (headers: Record<string, string>, payload = body) =>
+      receiveInstagramWebhook(new Request('http://app/api/webhooks/instagram', { method: 'POST', headers, body: payload }))
+    const sign = (payload: string, secret = SECRET) => 'sha256=' + createHmac('sha256', secret).update(payload).digest('hex')
+    expect((await post({})).status).toBe(401)
+    expect((await post({ 'x-hub-signature-256': sign(body, 'other-secret') })).status).toBe(401)
+    expect((await post({ 'x-hub-signature-256': sign(body) })).status).toBe(200)
+    const big = JSON.stringify({ object: 'instagram', entry: [], pad: 'x'.repeat(1024 * 1024) })
+    expect((await post({ 'x-hub-signature-256': sign(big) }, big)).status).toBe(413)
+    expect((await post({ 'x-hub-signature-256': sign('{') }, '{')).status).toBe(400)
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    expect((await post({})).status).toBe(401)
+    expect((await post({ 'x-hub-signature-256': sign(body, 'other-secret') })).status).toBe(401)
+    const comment = JSON.stringify({
+      object: 'instagram',
+      entry: [{ id: STUDIO, changes: [{ field: 'comments', value: { id: '17900000000000099', text: 'link', from: { id: FAN }, media: { id: MEDIA } } }] }],
+    })
+    expect((await post({ 'x-hub-signature-256': sign(comment) }, comment)).status).toBe(200)
+    expect(events()).toEqual([])
+  })
+
+  it('records a matching comment once and starts its send, and stores nothing for one that matches no rule', async () => {
+    const first = await comment('Link please!')
+    expect(first.status).toBe(200)
+    await comment('just saying hi', { from: '17841499999999992' })
+    expect(events()).toEqual([{ comment: first.commentId, who: 'maya_k', text: 'Link please!', state: 'none' }])
+    expect(harness.started).toHaveLength(1)
+    // Meta delivers again: nothing new.
+    expect(await control('/__fake/instagram/redeliver', { comment: first.commentId })).toEqual({ status: 200 })
+    // The same person again on the same post: one answer per person per post.
+    await comment('link again')
+    expect(events()).toHaveLength(1)
+    expect(harness.started).toHaveLength(1)
+  })
+
+  it("queues Unified Login's comment_id shape once and answers it once", async () => {
+    const first = await comment('link please', { field: 'comment_id' })
+    expect(first.status).toBe(200)
+    expect(events()).toEqual([{ comment: first.commentId, who: 'maya_k', text: 'link please', state: 'none' }])
+    expect(await control('/__fake/instagram/redeliver', { comment: first.commentId })).toEqual({ status: 200 })
+    expect(harness.started).toHaveLength(1)
+    const [{ id }] = rows(`SELECT id FROM reply_event`) as { id: string }[]
+    await send(id)
+    await send(id)
+    expect((await sends()).filter((x) => x.commentId === first.commentId).map((x) => x.kind)).toEqual(['public'])
+    // Our reply's own webhook comes back as a comment under it, and is never answered.
+    await new Promise((r) => setTimeout(r, 200))
+    expect(events()).toEqual([{ comment: first.commentId, who: 'maya_k', text: 'link please', state: 'sent' }])
+    // Even shaped like a top-level comment from someone else, a comment id we created is never answered.
+    const [{ ours }] = rows(`SELECT reply_comment_id AS ours FROM reply_event`) as { ours: string }[]
+    await receiveInstagramWebhook(
+      signed({ object: 'instagram', entry: [{ id: STUDIO, changes: [{ field: 'comments', value: { comment_id: ours, text: 'link', from: { id: '17841499999999993' }, media: { id: MEDIA } } }] }] }),
+    )
+    expect(events()).toHaveLength(1)
+  })
+
+  it('takes the comment id from id or comment_id, id first, and drops a comment with neither', () => {
+    const delivery = (value: Record<string, unknown>) => ({
+      object: 'instagram',
+      entry: [{ id: STUDIO, changes: [{ field: 'comments', value: { text: 'link', from: { id: FAN }, media: { id: MEDIA }, ...value } }] }],
+    })
+    const ids = (value: Record<string, unknown>) => parseInstagramDelivery(delivery(value)).comments.map((c) => c.id)
+    expect(ids({ id: '17900000000000001' })).toEqual(['17900000000000001'])
+    expect(ids({ comment_id: '17900000000000002' })).toEqual(['17900000000000002'])
+    expect(ids({ id: '17900000000000001', comment_id: '17900000000000002' })).toEqual(['17900000000000001'])
+    expect(ids({ id: null, comment_id: '17900000000000002' })).toEqual(['17900000000000002'])
+    expect(ids({})).toEqual([])
+    expect(ids({ id: null, comment_id: null })).toEqual([])
+    expect(ids({ comment_id: 'not-a-number' })).toEqual([])
+    // `id` comes first, so an invalid one isn't rescued by a valid comment_id.
+    expect(ids({ id: 'not-a-number', comment_id: '17900000000000002' })).toEqual([])
+  })
+
+  it('accepts null where Meta may send it', async () => {
+    const body = JSON.stringify({
+      object: 'instagram',
+      entry: [{ id: STUDIO, changes: [{ field: 'comments', value: { id: '18000000000000777', text: 'link', parent_id: null, from: { id: FAN, username: null }, media: { id: MEDIA } } }] }],
+    })
+    const response = await receiveInstagramWebhook(
+      new Request('http://app/api/webhooks/instagram', {
+        method: 'POST',
+        headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', SECRET).update(body).digest('hex') },
+        body,
+      }),
+    )
+    expect(await response.json()).toEqual({ received: 1, taps: 0 })
+  })
+
+  it('refuses a body over 1 MiB even when content-length says it is small', async () => {
+    const big = JSON.stringify({ object: 'instagram', entry: [], pad: 'x'.repeat(1024 * 1024) })
+    const stream = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(big))
+        c.close()
+      },
+    })
+    const response = await receiveInstagramWebhook(
+      new Request('http://app/api/webhooks/instagram', {
+        method: 'POST',
+        headers: { 'content-length': '10', 'x-hub-signature-256': 'sha256=' + createHmac('sha256', SECRET).update(big).digest('hex') },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit),
+    )
+    expect(response.status).toBe(413)
+  })
+
+  it('answers through the oldest connection that can, when two brands connect the account', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b2', 'u1', 'Side');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at, created_at)
+        VALUES ('c2', 'b2', 'a1', 'instagram', 'active', '${REPLIES}', 'u1', 0, 9999999999999);
+      INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, keywords, public_replies, status, created_by_user_id)
+        VALUES ('r2', 'b2', 'c2', 'all_posts', NULL, 'any_comment', '[]', '["Hi"]', 'active', 'u1');
+    `)
+    await comment('link please')
+    expect(rows(`SELECT brand_id AS brand, rule_id AS rule FROM reply_event`)).toEqual([{ brand: 'b1', rule: 'r1' }])
+  })
+
+  it("never answers the account's own comments or any reply", async () => {
+    await comment('link', { from: STUDIO })
+    await comment('link', { parent: '18000000000000999', from: '17841499999999993' })
+    expect(events()).toEqual([])
+  })
+
+  it('ignores comments on an account that lost access, or whose rule is paused', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET status = 'paused'`)
+    await comment('link')
+    harness.current.sqlite.exec(`UPDATE reply_rule SET status = 'active'; UPDATE social_connection SET scopes = 'instagram_basic instagram_manage_comments'`)
+    await comment('link', { from: '17841499999999994' })
+    expect(events()).toEqual([])
+  })
+})
+
+describe('the public reply', () => {
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+
+  it('picks the same reply for a comment every time', async () => {
+    const replies = ['a', 'b', 'c']
+    expect(await pickPublicReply('18000000000000001', replies)).toBe(await pickPublicReply('18000000000000001', replies))
+  })
+
+  it("posts one reply under the comment, records its id, and never answers that reply's own webhook", async () => {
+    const { commentId } = await comment('link please')
+    await send(eventId())
+    await send(eventId())
+    const sent = await sends()
+    expect(sent.filter((s) => s.commentId === commentId)).toHaveLength(1)
+    expect(['Sent!', 'On its way!']).toContain(sent.at(-1)!.message)
+    expect(rows(`SELECT reply_state AS state, reply_comment_id AS reply FROM reply_event`)).toEqual([{ state: 'sent', reply: sent.at(-1)!.id }])
+    // The fake delivers the reply's own webhook: from the account, under the comment. Nothing more is recorded.
+    await new Promise((r) => setTimeout(r, 150))
+    expect(events()).toHaveLength(1)
+  })
+
+  it('ends failed when Instagram refuses, uncertain when its answer is lost, and stops when the rule was paused', async () => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'failed' })
+    await send(eventId())
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'failed' }])
+
+    harness.current.sqlite.exec(`DELETE FROM reply_event`)
+    await comment('link', { from: '17841499999999995' })
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'lost' })
+    await send(eventId())
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'uncertain', code: 'uncertain' }])
+
+    harness.current.sqlite.exec(`DELETE FROM reply_event`)
+    await comment('link', { from: '17841499999999996' })
+    harness.current.sqlite.exec(`UPDATE reply_rule SET status = 'paused'`)
+    const before = (await sends()).length
+    await send(eventId())
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'access_ended' }])
+    expect((await sends()).length).toBe(before)
+  })
+
+  it.each([
+    ['the token is dead (190)', 'auth'],
+    ['the permission is gone (10)', 'permission'],
+  ])('marks the connection for reconnecting when Instagram says %s', async (_, failure) => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure })
+    await send(eventId())
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'reconnect' }])
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
+  })
+
+  it('leaves a connection the creator reconnected after the send alone, and its new token with it', async () => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'auth' })
+    const outcome = await sendPublicReply(eventId())
+    await storeTokens('c1' as never, { accessToken: 'EAAnew', accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }, new Date(Date.now() + 1000))
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'reconnect' }])
+    expect(rows(`SELECT status, (SELECT count(*) FROM connection_token) AS tokens FROM social_connection`)).toEqual([{ status: 'active', tokens: 1 }])
+  })
+
+  it('settles a row the recovery sweep called uncertain with the sure answer that arrives late', async () => {
+    await comment('link')
+    const outcome = await sendPublicReply(eventId())
+    harness.current.sqlite.exec(`UPDATE reply_event SET reply_state = 'uncertain', failure_code = 'uncertain'`)
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'sent', code: null }])
+  })
+
+  it("waits out Instagram's rate limit instead of failing, without touching the connection, and then sends", async () => {
+    const { commentId } = await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'rate' })
+    const now = Date.now()
+    const outcome = await sendPublicReply(eventId(), 0, now)
+    expect(outcome).toEqual({ state: 'waiting', until: now + 2 * 60_000, code: 'waiting_provider_limit', claimed: true })
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state, failure_code AS code, wait_until AS until FROM reply_event`)).toEqual([
+      { state: 'none', code: 'waiting_provider_limit', until: now + 2 * 60_000 },
+    ])
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
+    // Woken early, it keeps waiting; at the time, it sends.
+    expect(await sendPublicReply(eventId(), 1, now + 60_000)).toMatchObject({ state: 'waiting', code: 'waiting_provider_limit' })
+    await recordPublicReply(eventId(), await sendPublicReply(eventId(), 1, now + 2 * 60_000))
+    expect(rows(`SELECT reply_state AS state, wait_until AS until FROM reply_event`)).toEqual([{ state: 'sent', until: null }])
+    expect((await sends()).filter((x) => x.commentId === commentId)).toHaveLength(1)
+  })
+
+  it("puts a refused send back to waiting even when the sweep already called it uncertain", async () => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'rate' })
+    const outcome = await sendPublicReply(eventId())
+    harness.current.sqlite.exec(`UPDATE reply_event SET reply_state = 'uncertain', failure_code = 'uncertain'`)
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'none', code: 'waiting_provider_limit' }])
+  })
+
+  it("keeps a reply that posted as sent when recording it first failed: the outcome is recorded again, not re-sent", async () => {
+    await comment('link')
+    const outcome = await sendPublicReply(eventId())
+    expect(outcome.state).toBe('sent')
+    expect(rows(`SELECT reply_state AS state FROM reply_event`)).toEqual([{ state: 'calling' }])
+    await recordPublicReply(eventId(), outcome)
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state FROM reply_event`)).toEqual([{ state: 'sent' }])
+  })
+})
+
+describe('the private message', () => {
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+  /** Both sends, as the Workflow runs them. */
+  const run = async (id: string) => {
+    await recordPublicReply(id, await sendPublicReply(id))
+    await recordPrivateReply(id, await sendPrivateReply(id))
+  }
+  const dm = () => rows(`SELECT reply_state AS reply, dm_state AS dm, dm_failure_code AS code FROM reply_event`)
+
+  beforeEach(() => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here you go!', link_url = 'https://glendy.ai/recipe'`)
+  })
+
+  it('sends one text message after the reply, with the link on its own line, and keeps its thread id', async () => {
+    const { commentId } = await comment('link please')
+    await run(eventId())
+    await run(eventId())
+    const messages = (await sends()).filter((x) => x.kind === 'private' && x.commentId === commentId)
+    expect(messages.map((m) => m.message)).toEqual(['Here you go!\nhttps://glendy.ai/recipe'])
+    expect(rows(`SELECT dm_state AS dm, dm_message_id AS id, dm_recipient_id AS recipient, commenter_id AS commenter FROM reply_event`)).toEqual([
+      { dm: 'sent', id: messages[0].id, recipient: messages[0].recipientId, commenter: FAN },
+    ])
+  })
+
+  it('sends only the message for a rule without public replies', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET public_replies = '[]'`)
+    const { commentId } = await comment('link please')
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'skipped', dm: 'sent', code: null }])
+    expect((await sends()).filter((x) => x.commentId === commentId).map((x) => x.kind)).toEqual(['private'])
+  })
+
+  it.each([
+    ['window', 'window_closed'],
+    ['window_messenger', 'window_closed'],
+    ['already_replied', 'already_replied'],
+    ['already_replied_messenger', 'already_replied'],
+    ['messages_closed', 'messages_closed'],
+  ])("records Instagram's %s refusal and leaves the connection alone", async (failure, code) => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure })
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'failed', code }])
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
+  })
+
+  it('follows the rule as it is at send time: a message removed meanwhile is not sent, one added later is not sent', async () => {
+    await comment('link')
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = NULL, link_url = NULL`)
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'failed', code: 'access_ended' }])
+    harness.current.sqlite.exec(`DELETE FROM reply_event; UPDATE reply_rule SET dm_text = NULL`)
+    const { commentId } = await comment('link', { from: '17841499999999998' })
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Late'`)
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: null, code: null }])
+    expect((await sends()).filter((x) => x.commentId === commentId).map((x) => x.kind)).toEqual(['public'])
+  })
+
+  it('marks the connection for reconnecting when the message permission is gone, and is uncertain when the answer is lost', async () => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure: 'lost' })
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'uncertain', code: 'uncertain' }])
+    harness.current.sqlite.exec(`DELETE FROM reply_event`)
+    await comment('link', { from: '17841499999999997' })
+    await control('/__fake/instagram/fail', { send: 'private', failure: 'permission' })
+    await run(eventId())
+    expect(dm()).toEqual([{ reply: 'sent', dm: 'failed', code: 'reconnect' }])
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
+  })
+})
+
+describe('Ask first', () => {
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+  /** The public reply and the button message, as the Workflow runs them. */
+  const opening = async (id: string) => {
+    await recordPublicReply(id, await sendPublicReply(id))
+    await recordPrivateReply(id, await sendPrivateReply(id))
+  }
+  const link = async (id: string, now?: number) => recordLinkMessage(id, await sendLinkMessage(id, 0, now))
+  const tap = (commentId: string, params: Record<string, string> = {}) =>
+    control('/__fake/instagram/tap', { comment: commentId, ...params }) as Promise<{ status: number }>
+  const state = () =>
+    rows(`SELECT dm_state AS dm, link_state AS link, link_failure_code AS code, tapped_at IS NOT NULL AS tapped FROM reply_event`)
+
+  beforeEach(() => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_mode = 'button', dm_text = 'Want the recipe?', dm_button_label = 'Send it',
+      link_url = 'https://glendy.ai/recipe', link_dm_text = 'Here you go!', link_button_label = 'Open recipe'`)
+  })
+
+  it('sends a message with a button first, and the link only to whoever tapped it, once', async () => {
+    const { commentId } = await comment('link')
+    const id = eventId()
+    await opening(id)
+    const [first] = (await sends()).filter((x) => x.kind === 'private' && x.commentId === commentId)
+    expect(first).toMatchObject({ message: 'Want the recipe?', button: { type: 'postback', title: 'Send it', payload: await signReplyPostback(STUDIO, id) } })
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 0 }])
+    // Nothing goes out before the tap.
+    await link(id)
+    expect((await sends()).filter((x) => x.kind === 'link' && x.commentId === commentId)).toEqual([])
+
+    expect(await tap(commentId)).toEqual({ status: 200 })
+    expect(harness.started).toContain(`${id}-link`)
+    await link(id)
+    await link(id)
+    expect((await sends()).filter((x) => x.kind === 'link' && x.commentId === commentId)).toEqual([
+      expect.objectContaining({ message: 'Here you go!', recipientId: first.recipientId, button: { type: 'web_url', title: 'Open recipe', url: 'https://glendy.ai/recipe' } }),
+    ])
+    expect(state()).toEqual([{ dm: 'sent', link: 'sent', code: null, tapped: 1 }])
+    // A second tap, or the same one delivered again, claims nothing.
+    harness.started.length = 0
+    await tap(commentId)
+    expect(harness.started).toEqual([])
+  })
+
+  it('matches a tap reported with another message id by its sender and recipient, in either envelope (socialqueue #44, #45)', async () => {
+    const { commentId } = await comment('link')
+    await opening(eventId())
+    await tap(commentId, { mid: 'other', format: 'changes' })
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+    expect(harness.started).toContain(`${eventId()}-link`)
+  })
+
+  it('ignores a tap with another message id that lacks the recipient, or comes from someone else', async () => {
+    const { commentId } = await comment('link')
+    await opening(eventId())
+    await tap(commentId, { mid: 'other', recipient: 'none' })
+    await tap(commentId, { mid: 'other', sender: '9000000000000001' })
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 0 }])
+  })
+
+  it("ignores a payload that isn't signed for the account, and a tap once the rule stops asking first", async () => {
+    await comment('link')
+    const id = eventId()
+    await opening(id)
+    const [{ id: mid, recipientId }] = (await sends()).filter((x) => x.kind === 'private' && x.commentId === (rows(`SELECT comment_id AS c FROM reply_event`) as { c: string }[])[0].c)
+    const deliver = (payload: string) =>
+      receiveInstagramWebhook(signed({ object: 'instagram', entry: [{ id: STUDIO, messaging: [{ sender: { id: recipientId }, recipient: { id: STUDIO }, postback: { mid, payload } }] }] }))
+    await deliver(await signReplyPostback('17841400000000001', id))
+    await deliver(`gl:reply:${id}:${'0'.repeat(64)}`)
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 0 }])
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_mode = 'text'`)
+    await deliver(await signReplyPostback(STUDIO, id))
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 0 }])
+  })
+
+  it('asks Meta to deliver a tap again when it beats the record of the button message', async () => {
+    const { commentId } = await comment('link')
+    const id = eventId()
+    await recordPublicReply(id, await sendPublicReply(id))
+    const outcome = await sendPrivateReply(id)
+    expect(await tap(commentId)).toEqual({ status: 500 })
+    await recordPrivateReply(id, outcome)
+    expect(await tap(commentId)).toEqual({ status: 200 })
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+  })
+
+  it('sends the link as text in the one private message when Instagram refuses the button', async () => {
+    const { commentId } = await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure: 'template' })
+    await opening(eventId())
+    expect((await sends()).filter((x) => x.kind === 'private' && x.commentId === commentId).map((x) => [x.message, x.button])).toEqual([['Here you go!\nhttps://glendy.ai/recipe', undefined]])
+    expect(state()).toEqual([{ dm: 'sent', link: 'skipped', code: 'sent_as_text', tapped: 0 }])
+    // No button went out, so there is nothing to tap and no link to start.
+    await tap(commentId)
+    expect(harness.started.filter((x) => x.endsWith('-link'))).toEqual([])
+  })
+
+  it("takes the tap's time in seconds, milliseconds or not at all, and ignores a tap over 24 hours old", async () => {
+    await comment('link')
+    const id = eventId()
+    await opening(id)
+    const [sent] = (await sends()).filter((x) => x.kind === 'private' && x.commentId === (rows(`SELECT comment_id AS c FROM reply_event`) as { c: string }[])[0].c)
+    const deliver = (timestamp: unknown) =>
+      receiveInstagramWebhook(
+        signed({
+          object: 'instagram',
+          entry: [{ id: STUDIO, changes: [{ field: 'messaging_postbacks', value: { sender: { id: sent.recipientId }, recipient: { id: STUDIO }, timestamp, postback: { mid: sent.id, payload: (sent.button as { payload: string }).payload } } }] }],
+        }),
+      )
+    await deliver(String(Math.floor(Date.now() / 1000) - 25 * 3600))
+    await deliver(Date.now() - 25 * 3_600_000)
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 0 }])
+    await deliver(null)
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+    harness.current.sqlite.exec(`UPDATE reply_event SET tapped_at = NULL`)
+    await deliver(String(Math.floor(Date.now() / 1000)))
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+  })
+
+  it('drops a tap for a button message that ended uncertain, without asking Meta again', async () => {
+    const { commentId } = await comment('link')
+    const id = eventId()
+    await opening(id)
+    harness.current.sqlite.exec(`UPDATE reply_event SET dm_state = 'uncertain'`)
+    expect(await tap(commentId)).toEqual({ status: 200 })
+    expect(state()).toEqual([{ dm: 'uncertain', link: 'none', code: null, tapped: 0 }])
+  })
+
+  it('waits for the hourly private cap before sending the link', async () => {
+    const { commentId } = await comment('link')
+    const id = eventId()
+    await opening(id)
+    await tap(commentId)
+    const now = Date.now()
+    const windowStart = Math.floor(now / 3_600_000) * 3_600_000
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('private:${STUDIO}', ${windowStart}, 150)
+      ON CONFLICT (key, window_start) DO UPDATE SET count = 150`)
+    expect(await sendLinkMessage(id, 0, now)).toEqual({ state: 'waiting', until: windowStart + 3_600_000, code: 'waiting_limit' })
+    expect(rows(`SELECT link_state AS link, link_failure_code AS code FROM reply_event`)).toEqual([{ link: 'none', code: 'waiting_limit' }])
+  })
+
+  it('never claims or fails a link that nobody tapped, even once the rule stops', async () => {
+    await comment('link')
+    const id = eventId()
+    await opening(id)
+    harness.current.sqlite.exec(`UPDATE reply_rule SET status = 'paused'`)
+    await link(id)
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 0 }])
+  })
+
+  it('sends the link only within 24 hours of the tap', async () => {
+    const { commentId } = await comment('link')
+    await opening(eventId())
+    await tap(commentId)
+    await link(eventId(), Date.now() + 24 * 3_600_000)
+    expect(state()).toEqual([{ dm: 'sent', link: 'failed', code: 'window_closed', tapped: 1 }])
+    expect((await sends()).filter((x) => x.kind === 'link' && x.commentId === commentId)).toEqual([])
+  })
+})
+
+describe('limits and windows', () => {
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+  const HOUR = 3_600_000
+
+  it("waits for the next hour when the account's hourly cap is full, and sends nothing meanwhile", async () => {
+    const now = Date.now()
+    const windowStart = Math.floor(now / HOUR) * HOUR
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${windowStart}, 300)`)
+    const { commentId } = await comment('link')
+    const outcome = await sendPublicReply(eventId(), 0, now)
+    expect(outcome).toEqual({ state: 'waiting', until: windowStart + HOUR, code: 'waiting_limit' })
+    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'none', code: 'waiting_limit' }])
+    expect((await sends()).filter((x) => x.commentId === commentId)).toEqual([])
+  })
+
+  it('counts sends up to the cap and no further, per account, kind and hour', async () => {
+    const now = Date.now()
+    const windowStart = Math.floor(now / HOUR) * HOUR
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${windowStart}, 298)`)
+    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: true })
+    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: true })
+    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: false, retryAt: windowStart + HOUR })
+    expect(await takeReplySlot('private', STUDIO, now)).toEqual({ ok: true })
+    expect(await takeReplySlot('public', STUDIO, windowStart + HOUR)).toEqual({ ok: true })
+    expect(rows(`SELECT key, count FROM reply_rate ORDER BY key, window_start`)).toEqual([
+      { key: `private:${STUDIO}`, count: 1 },
+      { key: `public:${STUDIO}`, count: 300 },
+      { key: `public:${STUDIO}`, count: 1 },
+    ])
+  })
+
+  it("backs off Instagram's rate limit 2, 4, 8, then 15 minutes", () => {
+    expect([0, 1, 2, 3, 4, 9].map((attempt) => providerRetryAt(0, attempt) / 60_000)).toEqual([2, 4, 8, 15, 15, 15])
+  })
+
+  it('fails a public reply whose wait would end past 30 days instead of waiting', async () => {
+    const { commentId } = await comment('link')
+    const late = Date.now() + 30 * 24 * HOUR - 60_000
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${Math.floor(late / HOUR) * HOUR}, 300)`)
+    expect(await sendPublicReply(eventId(), 0, late)).toEqual({ state: 'skipped' })
+    expect(rows(`SELECT reply_state AS state, failure_code AS code, wait_until AS until FROM reply_event`)).toEqual([
+      { state: 'failed', code: 'rate_limited', until: null },
+    ])
+    expect((await sends()).filter((x) => x.commentId === commentId)).toEqual([])
+  })
+
+  it('fails a private reply that Instagram rate-limits too close to its 7-day window', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here'`)
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure: 'rate' })
+    const outcome = await sendPrivateReply(eventId(), 0, Date.now() + 7 * 24 * HOUR - 60_000)
+    expect(outcome).toEqual({ state: 'failed', code: 'window_closed' })
+    await recordPrivateReply(eventId(), outcome)
+    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
+  })
+
+  it('never sends a private reply more than 7 days after the comment, nor waits past it', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here'`)
+    const { commentId } = await comment('link')
+    const late = Date.now() + 7 * 24 * HOUR
+    await recordPrivateReply(eventId(), await sendPrivateReply(eventId(), 0, late))
+    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
+    harness.current.sqlite.exec(`DELETE FROM reply_event`)
+    await comment('link', { from: '17841499999999990' })
+    // 10 minutes before the next hour, with the window closing 5 minutes later: the cap's wait would end past it.
+    const windowStart = Math.floor(Date.now() / HOUR) * HOUR + 7 * 24 * HOUR
+    const almost = windowStart + 50 * 60_000
+    harness.current.sqlite.exec(`UPDATE reply_event SET received_at = ${almost + 5 * 60_000 - 7 * 24 * HOUR}`)
+    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('private:${STUDIO}', ${windowStart}, 150)`)
+    await sendPrivateReply(eventId(), 0, almost)
+    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
+    expect((await sends()).filter((x) => x.commentId === commentId && x.kind === 'private')).toEqual([])
+  })
+
+  it('stops answering while the account needs reconnecting, and resumes after a reconnect without touching the rule', async () => {
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'needs_reauth'`)
+    await comment('link')
+    expect(rows(`SELECT count(*) AS n FROM reply_event`)).toEqual([{ n: 0 }])
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'active'`)
+    await storeTokens('c1' as never, { accessToken: await fakeToken(REPLIES.split(' ')), accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null })
+    await comment('link', { from: '17841499999999989' })
+    expect(rows(`SELECT count(*) AS n FROM reply_event`)).toEqual([{ n: 1 }])
+    expect(rows(`SELECT status FROM reply_rule`)).toEqual([{ status: 'active' }])
+  })
+})

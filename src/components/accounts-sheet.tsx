@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
-import { ADD, connectNotice, LABEL, MISSING_SCOPE, TONE, type ConnectReturn, type Notice } from './connect-card'
+import { ConnectPicker, connectNotice, LABEL, MISSING_FEATURE, MISSING_VIEW, TONE, type ConnectReturn, type Notice } from './connect-card'
+import { AccessList } from './access'
 import { useBackdropClose } from './sheet'
 import { Button, buttonClass } from './ui'
 import { siteConfig } from '#/lib/site'
@@ -141,17 +142,20 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
             {list.accounts
               .filter((a) => a.platform === platform)
               .map((a) => (
-                <AccountRow key={a.connectionId} account={a} brandId={list.brand.id} onNotice={setNotice} />
+                <AccountRow
+                  key={a.connectionId}
+                  account={a}
+                  brandId={list.brand.id}
+                  combos={list.options.find((o) => o.platform === platform)?.combos ?? []}
+                  onNotice={setNotice}
+                />
               ))}
           </ul>
-          {list.platforms.includes(platform) && (
-            <a
-              href={startUrl(platform, list.brand.id)}
-              className={`w-full ${buttonClass('secondary')}`}
-            >
-              {ADD[platform]}
-            </a>
-          )}
+          {list.options
+            .filter((o) => o.platform === platform)
+            .map((o) => (
+              <ConnectPicker key={platform} platform={platform} brandId={list.brand.id} returnTo="app" combos={o.combos} initial={o.initial} />
+            ))}
         </section>
       ))}
     </div>
@@ -163,7 +167,11 @@ function Status({ account }: { account: Account }) {
     case 'needs_reconnect':
       return <span className="text-amber-800">{siteConfig.name} lost access. Reconnect to keep syncing.</span>
     case 'missing_scopes':
-      return <span className="text-amber-800">{MISSING_SCOPE[account.platform]}</span>
+      return (
+        <span className="text-amber-800">
+          {account.missingFeatures.includes('view') ? MISSING_VIEW[account.platform] : MISSING_FEATURE[account.platform]}
+        </span>
+      )
     case 'ok':
       return account.lastSyncedAt ? (
         <span className="text-emerald-700" suppressHydrationWarning>
@@ -175,7 +183,17 @@ function Status({ account }: { account: Account }) {
   }
 }
 
-function AccountRow({ account, brandId, onNotice }: { account: Account; brandId: string; onNotice: (n: Notice) => void }) {
+function AccountRow({
+  account,
+  brandId,
+  combos,
+  onNotice,
+}: {
+  account: Account
+  brandId: string
+  combos: AccountList['options'][number]['combos']
+  onNotice: (n: Notice) => void
+}) {
   const router = useRouter()
   const run = useServerFn(disconnect)
   const [step, setStep] = useState<'idle' | 'confirm' | 'last_tiktok'>('idle')
@@ -216,7 +234,7 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
             <Status account={account} />
           </p>
         </div>
-        {account.health !== 'ok' && (
+        {account.health !== 'ok' && account.reconnectable && (
           <a
             href={startUrl(account.platform, brandId, account.connectionId)}
             className={buttonClass('primary', 'sm')}
@@ -234,6 +252,21 @@ function AccountRow({ account, brandId, onNotice }: { account: Account; brandId:
           </button>
         )}
       </div>
+      {account.access?.length ? (
+        <AccessList platform={account.platform} brandId={brandId} connectionId={account.connectionId} access={account.access} />
+      ) : null}
+      {((!account.access?.length && combos.length > 1) || !account.reconnectable) && (
+        // Changing what glendy may do reconnects asking for exactly the new selection, which then decides what is on.
+        <ConnectPicker
+          platform={account.platform}
+          brandId={brandId}
+          returnTo="app"
+          combos={combos}
+          initial={account.features}
+          connectionId={account.connectionId}
+          summary={account.reconnectable ? 'Change access' : 'Reconnect: choose access'}
+        />
+      )}
       {step === 'confirm' && (
         <div className="space-y-3 rounded-xl border border-zinc-200 p-3">
           <p className="text-sm text-zinc-700">

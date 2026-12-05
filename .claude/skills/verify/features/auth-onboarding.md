@@ -6,7 +6,7 @@ A new visitor creates an account with email and password, proves the email with 
 
 - Sign-up form at `/signup` with a Turnstile widget.
 - Email code step. The code arrives through the `EMAIL` binding, which is simulated locally and prints to the dev server log as `Subject: Verify your email: 123456`.
-- Onboarding at `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. About you saves to `profile` (name, use case, where they heard about Glendy), Brand to `brand`, and Connect needs a live TikTok connection ([tiktok.md](tiktok.md)) whenever TikTok is configured. A reload resumes at the step computed from those rows, and a later step can't be opened early.
+- Onboarding at `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. About you saves to `profile` (name, use case, where they heard about Glendy), Brand to `brand`, and Connect needs a live TikTok connection ([tiktok.md](tiktok.md)) whenever TikTok is configured. An Instagram or TikTok card with more than one selection to offer opens a permission picker first (view posts, publish posts, and for Instagram manage comments while `COMMENT_AUTO_REPLY_ENABLED` is on); with one it links straight to the platform. See [meta.md](meta.md). A reload resumes at the step computed from those rows, and a later step can't be opened early.
 - Signing up again with an existing email signs the user in and keeps the original password.
 
 ## How to get to it (user POV)

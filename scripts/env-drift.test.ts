@@ -13,6 +13,18 @@ describe('findDrift', () => {
     expect(drift.clean).toBe(true)
   })
 
+  it('lets an optional secret be absent from the Worker and secrets.required, but not from .dev.vars.example', () => {
+    const all = ['A', 'META_WEBHOOK_VERIFY_TOKEN']
+    const drift = findDrift({ example: set('A'), dev: set(...all), prod: set(...all), worker: set('A'), required: set('A') }, set())
+    expect(drift.sources.map((s) => [s.source, s.missing])).toEqual([
+      ['example', ['META_WEBHOOK_VERIFY_TOKEN']],
+      ['dev', []],
+      ['prod', []],
+      ['worker', []],
+      ['required', []],
+    ])
+  })
+
   it('reports missing and extra names per source, and required keys empty in prod', () => {
     const drift = findDrift(
       { example: set('A'), dev: set('A', 'B'), prod: set('A'), worker: set('A', 'OLD'), required: set('A', 'B') },

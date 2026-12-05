@@ -16,7 +16,7 @@ export const Route = createFileRoute('/onboarding/connect')({
 })
 
 function ConnectAccounts() {
-  const { brand, platforms, connections } = Route.useLoaderData()
+  const { brand, platforms, options, connections } = Route.useLoaderData()
   const result = Route.useSearch()
   const navigate = useNavigate()
   const complete = useServerFn(completeOnboarding)
@@ -56,6 +56,8 @@ function ConnectAccounts() {
               returnTo="onboarding"
               connections={connections.filter((c) => c.platform === platform)}
               result={result}
+              combos={options.find((o) => o.platform === platform)?.combos ?? []}
+              initial={options.find((o) => o.platform === platform)?.initial ?? null}
             />
           ))
         )}

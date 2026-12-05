@@ -1,10 +1,9 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFakeMeta } from '../../../scripts/fake-meta'
 import {
-  META_SCOPES,
   metaAuthorizeUrl,
   metaContainerStatus,
   metaInstagramContainer,
@@ -14,6 +13,7 @@ import {
   metaPageVideo,
   metaPageVideoStatus,
   metaExchangeCode,
+  metaGrantedScopes,
   metaInstagramAccount,
   metaInstagramAccounts,
   metaInstagramPosts,
@@ -36,6 +36,7 @@ beforeAll(() => {
     META_APP_SECRET: 'secret',
     META_INSTAGRAM_CONFIG_ID: 'fake-instagram-config',
     META_PAGES_CONFIG_ID: 'fake-pages-config',
+    META_INSTAGRAM_VIEW_CONFIG_ID: '',
   })
 })
 afterAll(() => {
@@ -48,24 +49,94 @@ async function tokenFor(shared: Record<string, string[]>) {
   for (const [kind, keys] of Object.entries(shared)) for (const key of keys) decide.searchParams.append(kind, key)
   const location = (await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? ''
   const code = new URL(location).searchParams.get('code') ?? ''
-  return (await metaExchangeCode('instagram')(code, redirectUri)).tokens.accessToken
+  return (await metaExchangeCode(code, redirectUri, [])).tokens.accessToken
 }
 
+const IG = ['instagram_basic', 'instagram_manage_insights', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_messages']
+
 describe('metaAuthorizeUrl', () => {
-  it("asks for each card's own configuration", () => {
-    expect(metaAuthorizeUrl('instagram', 's', redirectUri).searchParams.get('config_id')).toBe('fake-instagram-config')
-    expect(metaAuthorizeUrl('facebook', 's', redirectUri).searchParams.get('config_id')).toBe('fake-pages-config')
+  const config = (platform: 'instagram' | 'facebook', features: ('view' | 'publish' | 'replies')[]) =>
+    metaAuthorizeUrl(platform, 's', redirectUri, features).searchParams.get('config_id')
+
+  it("asks for each selection's own configuration, and never a broader one", () => {
+    Object.assign(env, { META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID: 'fake-instagram-view-publish-comments-config' })
+    expect(config('instagram', ['view', 'publish'])).toBe('fake-instagram-config')
+    expect(config('instagram', ['publish', 'replies', 'view'])).toBe('fake-instagram-view-publish-comments-config')
+    // Unset: nothing to ask for, rather than the view-and-post configuration.
+    expect(config('instagram', ['view'])).toBe('')
+    expect(config('facebook', ['view', 'publish'])).toBe('fake-pages-config')
   })
 })
 
+async function codeFor(permissions?: string[]) {
+  const decide = new URL('/__fake/decide', origin)
+  decide.search = new URLSearchParams({ redirect_uri: redirectUri, state: 's', instagram: 'studio' }).toString()
+  for (const p of permissions ?? []) decide.searchParams.append('permission', p)
+  return new URL((await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? '').searchParams.get('code') ?? ''
+}
+
 describe('metaExchangeCode', () => {
-  it('returns a system user token with no expiry and no refresh token, and the configuration scopes', async () => {
-    const decide = new URL('/__fake/decide', origin)
-    decide.search = new URLSearchParams({ redirect_uri: redirectUri, state: 's', instagram: 'studio' }).toString()
-    const code = new URL((await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? '').searchParams.get('code') ?? ''
-    const grant = await metaExchangeCode('instagram')(code, redirectUri)
-    expect(grant).toMatchObject({ tokens: { accessExpiresAt: null, refreshToken: null }, scopes: [...META_SCOPES.instagram] })
-    await expect(metaExchangeCode('instagram')(code, redirectUri)).rejects.toMatchObject({ kind: 'bad_response' })
+  it('returns a system user token with no expiry and no refresh token, and only the requested scopes it was granted', async () => {
+    const code = await codeFor()
+    const grant = await metaExchangeCode(code, redirectUri, ['instagram_basic', 'instagram_manage_insights'])
+    expect(grant).toMatchObject({ tokens: { accessExpiresAt: null, refreshToken: null }, scopes: ['instagram_basic', 'instagram_manage_insights'] })
+    await expect(metaExchangeCode(code, redirectUri, [])).rejects.toMatchObject({ kind: 'bad_response' })
+  })
+
+  it('records a partial grant as it is, not the configuration list', async () => {
+    const granted = ['instagram_basic', 'instagram_manage_insights', 'instagram_manage_comments']
+    const grant = await metaExchangeCode(await codeFor(granted), redirectUri, IG)
+    expect(grant.scopes).toEqual(granted)
+  })
+
+  it('falls back to /me/permissions when debug_token cannot answer', async () => {
+    await fetch(new URL('/__fake/debug-token?down=1', origin), { method: 'POST' })
+    try {
+      const grant = await metaExchangeCode(await codeFor(['instagram_basic']), redirectUri, IG)
+      expect(grant.scopes).toEqual(['instagram_basic'])
+    } finally {
+      await fetch(new URL('/__fake/debug-token?down=0', origin), { method: 'POST' })
+    }
+  })
+
+  describe("when Meta's lookups don't say", () => {
+    const fake = (params: string) => fetch(new URL(`/__fake/debug-token?${params}`, origin), { method: 'POST' })
+    afterEach(() => fake('down=0&empty=0&permissions-empty=0'))
+    const ASSUMED = ['instagram_basic', 'instagram_manage_insights', 'instagram_content_publish']
+
+    it("assumes the configuration's permissions when both list none, except comment replies, which need Meta's word", async () => {
+      await fake('empty=1&permissions-empty=1')
+      expect((await metaExchangeCode(await codeFor(), redirectUri, IG)).scopes).toEqual(ASSUMED)
+      const pages = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management']
+      expect((await metaExchangeCode(await codeFor(), redirectUri, pages)).scopes).toEqual(pages)
+    })
+
+    it('asks /me/permissions when debug_token lists none', async () => {
+      await fake('empty=1')
+      expect((await metaExchangeCode(await codeFor(['instagram_basic', 'instagram_manage_comments']), redirectUri, IG)).scopes).toEqual([
+        'instagram_basic',
+        'instagram_manage_comments',
+      ])
+    })
+
+    it('assumes the same when debug_token fails and /me/permissions lists none', async () => {
+      await fake('down=1&permissions-empty=1')
+      expect((await metaExchangeCode(await codeFor(), redirectUri, IG)).scopes).toEqual(ASSUMED)
+    })
+  })
+
+  it('refuses a token debug_token calls invalid, which comes without an app_id', async () => {
+    await expect(metaGrantedScopes('EAAbogus')).rejects.toMatchObject({ kind: 'auth_invalid', detail: { code: 'debug_token' } })
+  })
+
+  it('refuses a token that debug_token says belongs to another app', async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    Object.assign(env, { META_APP_ID: 'other-app' })
+    try {
+      await expect(metaGrantedScopes(token)).rejects.toMatchObject({ kind: 'auth_invalid' })
+    } finally {
+      Object.assign(env, { META_APP_ID: 'app' })
+    }
   })
 })
 

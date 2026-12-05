@@ -1,10 +1,12 @@
 // The only reader and writer of connection_token (docs/design/creator-profile-onboarding.md 4.3, 4.4).
 // Tokens leave this module only as plaintext return values; never log them or return them from a Workflow step.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
+import type { ConnectFeature } from '#/lib/connect'
 import { connectionToken, socialConnection } from '#/server/db/schema'
 import { markNeedsReauth } from './connections'
+import { featureChosen } from './features'
 import { importKeyring, open, seal, type Keyring } from './seal'
 import { PlatformError, type ConnectionId, type Platform, type SocialAccountId, type TokenSet } from './types'
 
@@ -75,7 +77,10 @@ const readToken = (connectionId: ConnectionId) =>
 export type Refresh = (platform: Platform, tokens: TokenSet) => Promise<TokenSet>
 
 /**
- * A working access token for an account, from whichever of its active connections expires last.
+ * A working access token for an account, from whichever of its active connections whose grant holds every scope in
+ * `need` (and whose user picked `feature`, since stored scopes can hold a grant the user switched off) expires last: connections carry
+ * different features, so another one's token may lack them. None holding them is auth_invalid, as with no connection
+ * at all.
  * Refreshes under a lease, because TikTok rotates refresh tokens and two concurrent refreshes would
  * leave one connection holding a dead token.
  */
@@ -83,12 +88,22 @@ export async function getAccessToken(
   accountId: SocialAccountId,
   refresh: Refresh,
   clock: () => number = Date.now,
+  need: readonly string[] = [],
+  feature?: ConnectFeature,
 ): Promise<string> {
   const candidate = await db
     .select({ connectionId: socialConnection.id, platform: socialConnection.platform, token: connectionToken })
     .from(socialConnection)
     .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
-    .where(and(eq(socialConnection.socialAccountId, accountId), eq(socialConnection.status, 'active')))
+    .where(
+      and(
+        eq(socialConnection.socialAccountId, accountId),
+        eq(socialConnection.status, 'active'),
+        // instr, not LIKE: every Meta scope has an underscore, which LIKE reads as a wildcard.
+        ...need.map((s) => sql`instr(' ' || ${socialConnection.scopes} || ' ', ${` ${s} `}) > 0`),
+        feature ? featureChosen(feature) : undefined,
+      ),
+    )
     // Ties (Meta tokens never expire) go to the newest grant.
     .orderBy(
       sql`${connectionToken.accessExpiresAt} IS NULL DESC`,
@@ -113,7 +128,7 @@ export async function getAccessToken(
       ),
     )
     .returning({ connectionId: connectionToken.connectionId })
-  if (lease.length === 0) return waitForRefresh(accountId, connectionId, token, refresh, clock)
+  if (lease.length === 0) return waitForRefresh(accountId, connectionId, token, refresh, clock, need, feature)
 
   let refreshed: TokenSet
   try {
@@ -121,7 +136,7 @@ export async function getAccessToken(
   } catch (error) {
     if (error instanceof PlatformError && error.kind === 'auth_invalid') {
       await markNeedsReauth(connectionId)
-      return getAccessToken(accountId, refresh, clock)
+      return getAccessToken(accountId, refresh, clock, need, feature)
     }
     await db
       .update(connectionToken)
@@ -139,19 +154,60 @@ async function waitForRefresh(
   stale: StoredToken,
   refresh: Refresh,
   clock: () => number,
+  need: readonly string[],
+  feature: ConnectFeature | undefined,
 ): Promise<string> {
   const deadline = clock() + LEASE_WAIT_MS
   while (clock() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, LEASE_POLL_MS))
     const current = await readToken(connectionId)
-    if (!current) return getAccessToken(accountId, refresh, clock)
+    if (!current) return getAccessToken(accountId, refresh, clock, need, feature)
     if (current.issuedAt.getTime() !== stale.issuedAt.getTime()) {
       return (await openTokens(connectionId, current)).accessToken
     }
   }
   const latest = await readToken(connectionId)
-  if (!latest) return getAccessToken(accountId, refresh, clock)
+  if (!latest) return getAccessToken(accountId, refresh, clock, need, feature)
   return (await openTokens(connectionId, latest)).accessToken
+}
+
+/** A Meta connection's own token, for calls that need what this connection was granted (comment replies), rather than
+ *  whichever connection to the account is newest. Null unless the connection is active. Meta tokens never expire, so
+ *  there is nothing to refresh. */
+export async function connectionAccessToken(connectionId: ConnectionId): Promise<string | null> {
+  return (await connectionGrant(connectionId))?.accessToken ?? null
+}
+
+/** connectionAccessToken with when that token was stored, so a later "this token is dead" can be pinned to it
+ *  (markTokenDead): a reconnect meanwhile stores a new one, which the old answer says nothing about. */
+export async function connectionGrant(connectionId: ConnectionId): Promise<{ accessToken: string; issuedAt: number } | null> {
+  const row = await db
+    .select({ token: connectionToken })
+    .from(socialConnection)
+    .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
+    .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active'), ne(socialConnection.platform, 'tiktok')))
+    .get()
+  return row ? { accessToken: (await openTokens(connectionId, row.token)).accessToken, issuedAt: row.token.issuedAt.getTime() } : null
+}
+
+/** The statement that marks a connection for reconnecting, only while it still holds the token issued at `issuedAt`.
+ *  A database trigger deletes its tokens. Put it in the same batch as what the platform's answer is recorded on. */
+export function markTokenDead(connectionId: ConnectionId, issuedAt: number) {
+  return db
+    .update(socialConnection)
+    .set({ status: 'needs_reauth', statusChangedAt: new Date() })
+    .where(
+      and(
+        eq(socialConnection.id, connectionId),
+        eq(socialConnection.status, 'active'),
+        exists(
+          db
+            .select({ id: connectionToken.connectionId })
+            .from(connectionToken)
+            .where(and(eq(connectionToken.connectionId, socialConnection.id), eq(connectionToken.issuedAt, new Date(issuedAt)))),
+        ),
+      ),
+    )
 }
 
 /**

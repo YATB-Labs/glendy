@@ -10,7 +10,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { getAccessToken, storeTokens } = await import('./tokens')
+const { connectionAccessToken, connectionGrant, getAccessToken, markTokenDead, storeTokens } = await import('./tokens')
 
 Object.assign(env, { TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') })
 
@@ -48,6 +48,42 @@ function setUp(platform: string) {
 }
 
 beforeEach(() => setUp('tiktok'))
+
+describe('connectionAccessToken', () => {
+  it("returns that Meta connection's own token, never a newer one of another connection, and null once inactive", async () => {
+    setUp('instagram')
+    connect('c2', 'b2', 'instagram')
+    const never = (token: string) => ({ ...tokens(token, null), refreshToken: null, refreshExpiresAt: null })
+    await storeTokens(c1, never('suat.c1'), new Date(Date.now() - DAY))
+    await storeTokens(c2, never('suat.c2'))
+    expect(await connectionAccessToken(c1)).toBe('suat.c1')
+    sql(`UPDATE social_connection SET status = 'needs_reauth' WHERE id = 'c1'`)
+    expect(await connectionAccessToken(c1)).toBeNull()
+  })
+
+  it('never hands out a TikTok token, which needs refreshing', async () => {
+    await storeTokens(c1, tokens('act.tiktok', HOUR))
+    expect(await connectionAccessToken(c1)).toBeNull()
+  })
+})
+
+describe('markTokenDead', () => {
+  const never = (token: string) => ({ ...tokens(token, null), refreshToken: null, refreshExpiresAt: null })
+
+  it('marks the connection only while it holds the token that was refused', async () => {
+    setUp('instagram')
+    await storeTokens(c1, never('suat.old'), new Date(1_000))
+    const refused = await connectionGrant(c1)
+    await storeTokens(c1, never('suat.new'), new Date(2_000))
+    await markTokenDead(c1, refused!.issuedAt)
+    expect(sql(`SELECT status, (SELECT count(*) FROM connection_token) AS tokens FROM social_connection`)).toEqual([{ status: 'active', tokens: 1 }])
+    await markTokenDead(c1, 2_000)
+    expect(sql(`SELECT status, (SELECT count(*) FROM connection_token) AS tokens FROM social_connection`)).toEqual([{ status: 'needs_reauth', tokens: 0 }])
+    // Already inactive, token gone: nothing more changes.
+    await markTokenDead(c1, 2_000)
+    expect(sql(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
+  })
+})
 
 describe('storeTokens', () => {
   it('stores only sealed values', async () => {
@@ -136,6 +172,23 @@ describe('getAccessToken', () => {
     await storeTokens(c2, never('suat.new'), new Date(Date.now() - DAY))
     await storeTokens(c1, never('suat.old'), new Date(Date.now() - 30 * DAY))
     expect(await getAccessToken(account, vi.fn())).toBe('suat.new')
+  })
+
+  it('uses only a connection whose grant holds the scopes the call needs, even if older', async () => {
+    setUp('instagram')
+    connect('c2', 'b2', 'instagram')
+    sql(`UPDATE social_connection SET scopes = 'instagram_basic instagram_content_publish' WHERE id = 'c1'`)
+    sql(`UPDATE social_connection SET scopes = 'instagram_basic' WHERE id = 'c2'`)
+    const never = (token: string) => ({ ...tokens(token, null), refreshToken: null, refreshExpiresAt: null })
+    await storeTokens(c1, never('suat.publish'), new Date(Date.now() - 30 * DAY))
+    await storeTokens(c2, never('suat.view'), new Date(Date.now() - DAY))
+    expect(await getAccessToken(account, vi.fn())).toBe('suat.view')
+    expect(await getAccessToken(account, vi.fn(), Date.now, ['instagram_content_publish'])).toBe('suat.publish')
+    // An underscore is a literal, not a wildcard.
+    await expect(getAccessToken(account, vi.fn(), Date.now, ['instagram_content_publis_'])).rejects.toMatchObject({ kind: 'auth_invalid' })
+    await expect(getAccessToken(account, vi.fn(), Date.now, ['instagram_basic', 'instagram_manage_comments'])).rejects.toMatchObject({
+      kind: 'auth_invalid',
+    })
   })
 
   it.each(['facebook', 'instagram'] as const)('never refreshes a %s system user token, which has no expiry', async (platform) => {

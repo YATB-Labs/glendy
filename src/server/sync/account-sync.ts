@@ -4,6 +4,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloud
 import { NonRetryableError } from 'cloudflare:workflows'
 import { metaInstagramAccount, metaInstagramPosts, metaPage, metaPagePosts } from '#/server/social/meta'
 import { tiktokListPosts, tiktokProfile, tiktokRefresh } from '#/server/social/tiktok'
+import { BASE_SCOPES, hasFeature, neededScopes } from '#/server/social/features'
 import { getAccessToken } from '#/server/social/tokens'
 import {
   PlatformError,
@@ -18,9 +19,10 @@ import { markSynced, savePostPage, saveProfile, syncTarget } from './store'
 
 export type AccountSyncParams = { accountId: SocialAccountId }
 
-/** What a sync needs from each platform. `id` is the account's platform id (Instagram account id, Page id). */
+/** What a sync needs from each platform. `id` is the account's platform id (Instagram account id, Page id). `scopes`
+ *  is what the sync's token is sure to hold (`need`), so a read stays within it. */
 type SyncClient = {
-  profile: (accessToken: string, id: string) => Promise<PlatformProfile>
+  profile: (accessToken: string, id: string, scopes: readonly string[]) => Promise<PlatformProfile>
   posts: (accessToken: string, id: string, cursor: string | null) => Promise<PostPage>
   refresh: (tokens: TokenSet) => Promise<TokenSet>
 }
@@ -30,7 +32,7 @@ const noRefresh = () => Promise.reject(new PlatformError('auth_invalid', { code:
 
 const SYNC: Record<Platform, SyncClient> = {
   tiktok: {
-    profile: (token) => tiktokProfile(token),
+    profile: (token, _id, scopes) => tiktokProfile(token, scopes),
     posts: (token, _id, cursor) => tiktokListPosts(token, cursor),
     refresh: tiktokRefresh,
   },
@@ -58,14 +60,21 @@ export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncPara
     const capturedAt = event.timestamp
     const target = await step.do('account', () => syncTarget(accountId))
     const client = SYNC[target.platform]
-    const token = () => getAccessToken(accountId, (_, tokens) => client.refresh(tokens))
+    // Posts and their metrics are "View posts": a sync reads them only when one connection was granted it, and only
+    // with that grant's token. Otherwise it reads who the account is, with any connection's token. Every read stays
+    // within `need`, which the token is guaranteed to hold.
+    const views = target.grants.some((scopes) => hasFeature(target.platform, 'view', scopes))
+    const need = views ? neededScopes(target.platform, ['view']) : [...BASE_SCOPES[target.platform]]
+    const token = () => getAccessToken(accountId, (_, tokens) => client.refresh(tokens), Date.now, need, views ? 'view' : undefined)
 
     await step.do('profile', RETRY, () =>
-      platformCall(async () => saveProfile(accountId, await client.profile(await token(), target.platformAccountId), capturedAt)),
+      platformCall(async () =>
+        saveProfile(accountId, await client.profile(await token(), target.platformAccountId, need), capturedAt, views),
+      ),
     )
     let cursor: string | null = null
     let posts = 0
-    for (let n = 0; n === 0 || cursor; n++) {
+    for (let n = 0; views && (n === 0 || cursor); n++) {
       const page: { next: string | null; count: number } = await step.do(`page:${n}`, RETRY, () =>
         platformCall(async () => {
           const { posts: batch, next } = await client.posts(await token(), target.platformAccountId, cursor)

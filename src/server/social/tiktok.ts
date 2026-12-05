@@ -6,25 +6,23 @@ import { z } from 'zod'
 import { TIKTOK_PRIVACY_LEVELS, type TiktokCreator, type TiktokPrivacyLevel } from '#/lib/tiktok-publish'
 import { PlatformError, type Grant, type PlatformProfile, type PostPage, type TokenSet } from './types'
 
-/** The scopes a connect needs. Every connect asks for them all, so every grant looks the same. */
+/** The scopes viewing an account needs (FEATURE_SCOPES.tiktok.view in features.ts). */
 export const TIKTOK_SCOPES = ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list'] as const
 
-/** Direct Post. Optional: a creator who unticks it still connects, and the publish page asks them to reconnect.
- *  Posting needs only video.publish; video.upload is asked for too, so the grant covers every Content Posting
- *  scope the app has. Both are requested only while TIKTOK_PUBLISH_ENABLED is "true", because asking for a scope
- *  the TikTok app doesn't have makes TikTok refuse the whole connect. */
+/** Direct Post. Offered only while TIKTOK_PUBLISH_ENABLED is "true", because asking for a scope the TikTok app doesn't
+ *  have makes TikTok refuse the whole connect. A creator who unticks it still connects. */
 export const TIKTOK_PUBLISH_SCOPE = 'video.publish'
-const TIKTOK_POSTING_SCOPES = [TIKTOK_PUBLISH_SCOPE, 'video.upload']
 // wrangler types the value as the literal in wrangler.jsonc; .dev.vars overrides it.
 export const tiktokPublishEnabled = () => (env.TIKTOK_PUBLISH_ENABLED as string) === 'true'
 
 export const tiktokConfigured = () => Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET)
 
-export function tiktokAuthorizeUrl(state: string, redirectUri: string) {
+/** `scopes`: requestedScopes() for the user's selection. */
+export function tiktokAuthorizeUrl(state: string, redirectUri: string, scopes: readonly string[]) {
   const url = new URL('/v2/auth/authorize/', env.TIKTOK_AUTH_ORIGIN)
   url.search = new URLSearchParams({
     client_key: env.TIKTOK_CLIENT_KEY,
-    scope: [...TIKTOK_SCOPES, ...(tiktokPublishEnabled() ? TIKTOK_POSTING_SCOPES : [])].join(','),
+    scope: scopes.join(','),
     response_type: 'code',
     redirect_uri: redirectUri,
     state,
@@ -109,20 +107,12 @@ export async function tiktokRevoke(accessToken: string): Promise<void> {
   if (error.success) throw new PlatformError('bad_response', { code: error.data.error, logId: error.data.log_id })
 }
 
-const PROFILE_FIELDS = [
-  'open_id',
-  'union_id',
-  'username',
-  'display_name',
-  'avatar_url',
-  'bio_description',
-  'profile_deep_link',
-  'is_verified',
-  'follower_count',
-  'following_count',
-  'likes_count',
-  'video_count',
-].join(',')
+/** The user info fields each scope unlocks. TikTok refuses a request for a field the token's scopes don't cover. */
+const PROFILE_FIELDS = {
+  'user.info.basic': ['open_id', 'union_id', 'display_name', 'avatar_url'],
+  'user.info.profile': ['username', 'bio_description', 'profile_deep_link', 'is_verified'],
+  'user.info.stats': ['follower_count', 'following_count', 'likes_count', 'video_count'],
+} as const
 const userInfo = z.object({
   data: z.object({
     user: z.object({
@@ -206,8 +196,10 @@ async function apiRequest<T>(accessToken: string, path: string, schema: z.ZodTyp
   throw new PlatformError(kind, error.success ? { code: error.data.error.code, logId: error.data.error.log_id } : {})
 }
 
-export async function tiktokProfile(accessToken: string): Promise<PlatformProfile> {
-  const { user: u } = (await apiRequest(accessToken, `/v2/user/info/?fields=${PROFILE_FIELDS}`, userInfo)).data
+/** The account's profile, with the fields `scopes` cover: a connect for posting only reads just who it is. */
+export async function tiktokProfile(accessToken: string, scopes: readonly string[]): Promise<PlatformProfile> {
+  const fields = Object.entries(PROFILE_FIELDS).flatMap(([scope, names]) => (scope === 'user.info.basic' || scopes.includes(scope) ? names : []))
+  const { user: u } = (await apiRequest(accessToken, `/v2/user/info/?fields=${fields.join(',')}`, userInfo)).data
   return {
     platformAccountId: u.union_id,
     appUserId: u.open_id,

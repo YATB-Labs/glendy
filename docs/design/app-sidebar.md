@@ -8,10 +8,13 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 | --------- | ------------ | ---------------------------------------------- |
 | Analytics | `/analytics` | Live. The posts and connected-accounts page.   |
 | Publish   | `/publish`   | Live. Uploads media and posts it to a connected account. |
+| Carousels, Carousel Styles | `/carousels`, `/styles` | Live. |
+| Auto replies | `/replies` | Only while `COMMENT_AUTO_REPLY_ENABLED` is `"true"`. Rules that answer Instagram comments, and their activity. See [auto-replies.md](auto-replies.md). |
 
 - The entries come from one list, `NAV` in `src/routes/_app.tsx`. A new page is one line in that list.
 - An entry's `to` is typed against the route tree, so a wrong path fails typecheck. An entry with `soon: true` instead shows a "Soon" pill and is not a link.
 - Connected-profile management stays inside Analytics. It gets no entry.
+- A flagged entry is added to the list in `AppShell` from the `_app` loader (`getAppNav`), not hidden with CSS. With the flag off the entry is absent and `/replies` is not found, so nothing leaks.
 
 ## Layout and routing
 
