@@ -1345,7 +1345,21 @@ async function main() {
     const moving = cards.first()
     const movingId = (await moving.getAttribute('href'))!.split('/').at(-1)!
     const worldSpot = () => moving.evaluate((a: HTMLElement) => `${a.style.left} ${a.style.top}`)
-    const from = (await moving.boundingBox())!
+    // Once the turn has ended and the canvas has stopped fitting new carousels, so the carousel holds still under the pointer.
+    await until('the turn to end', () => (d1Rows(`select count(*) as n from glendy_turn where board_id = '${secondBoard}' and status in ('queued', 'waiting_for_sources', 'running')`)[0].n === 0 ? true : null), 30_000)
+    let last = ''
+    const from = await until(
+      'the canvas to settle',
+      async () => {
+        await page.waitForTimeout(300)
+        const box = (await moving.boundingBox())!
+        const now = JSON.stringify(box)
+        const still = now === last
+        last = now
+        return still ? box : null
+      },
+      10_000,
+    )
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
     await page.mouse.move(from.x + from.width / 2 + 120, from.y + from.height / 2 + 60, { steps: 6 })

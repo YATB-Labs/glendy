@@ -96,8 +96,8 @@ export function Conversation({ messages, videoLine, waiting, follow = waiting !=
           <li key={message.seq} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
             {message.tags && (
               <span role="list" aria-label="Tagged" className="mb-1 flex flex-wrap gap-1">
-                {message.tags.map((tag) => (
-                  <span key={tag} role="listitem" className="max-w-full truncate rounded-full bg-white px-2 py-0.5 text-xs font-medium text-brand-700">
+                {message.tags.map((tag, n) => (
+                  <span key={n} role="listitem" className="max-w-full truncate rounded-full bg-white px-2 py-0.5 text-xs font-medium text-brand-700">
                     {tag}
                   </span>
                 ))}
