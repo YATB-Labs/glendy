@@ -1390,6 +1390,73 @@ async function main() {
       JSON.stringify([2, processedBefore]),
     )
     await shots(page, 'second-board')
+    // Tag and edit: @ in the box lists what the creator can tag, and All carousels tags every drafted carousel. Glendy
+    // edits each in its own task, and each change is a revision the creator undoes in the editor like their own.
+    await page.goto(`${BASE}/carousels/${secondBoard}`)
+    await hydrated(page, 'section[aria-label=Carousels] a')
+    const titlesBefore = d1Rows(`select id, title from carousel where board_id = '${secondBoard}' order by created_at, id`).map((r) => ({ id: String(r.id), title: String(r.title) }))
+    const slidesOnBoard = d1Rows(`select count(*) as n from carousel_slide s join carousel c on c.id = s.carousel_id where c.board_id = '${secondBoard}' and s.selected = 1`)[0].n
+    const tagList = glendyPanel.getByRole('listbox', { name: 'Tag a carousel or slide' })
+    await composer.fill('@')
+    await tagList.waitFor()
+    const listed = await tagList.getByRole('option').count()
+    await tagList.getByRole('option', { name: 'All carousels' }).click()
+    expectEqual(
+      'typing @ lists All carousels, each carousel and each of its slides; a pick shows as a chip and takes the @ out of the box',
+      `${listed} | ${(await glendyPanel.getByRole('list', { name: 'Tagged' }).getByRole('listitem').allInnerTexts()).join(', ')} | ${JSON.stringify(await composer.inputValue())}`,
+      `${1 + titlesBefore.length + Number(slidesOnBoard)} | All carousels | ""`,
+    )
+    await composer.fill('Make the titles punchier')
+    await shots(page, 'board-tagged')
+    await composer.press('Enter')
+    const edited = titlesBefore.map((c) => `${c.title} (edited)`)
+    await until(
+      'every edit task done',
+      () => (d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}' and kind = 'edit' and status = 'done'`)[0].n === titlesBefore.length ? true : null),
+      120_000,
+    )
+    expectEqual(
+      'Send with All carousels starts an edit task per carousel, each saving one agent revision with its task; the chat shows each edit done, and the message its chips',
+      await until(
+        'the edit steps done',
+        async () => {
+          const steps = (await chatLines(glendyPanel)).filter((l) => l.startsWith('done Edited'))
+          if (steps.length < titlesBefore.length) return null
+          const chips = await glendyPanel.getByRole('list', { name: 'Your conversation with Glendy' }).getByRole('list', { name: 'Tagged' }).last().getByRole('listitem').allInnerTexts()
+          const revisions = d1Rows(
+            `select r.carousel_id as id, count(*) as n from carousel_revision r join glendy_task k on k.id = r.task_id where r.actor_via = 'agent' and k.carousel_id = r.carousel_id and k.board_id = '${secondBoard}' group by r.carousel_id`,
+          )
+          return JSON.stringify([
+            titlesBefore.map((c) => revisions.find((r) => r.id === c.id)?.n ?? 0),
+            d1Rows(`select title from carousel where board_id = '${secondBoard}' order by created_at, id`).map((r) => r.title),
+            [...steps].sort(),
+            [...chips].sort(),
+          ])
+        },
+        15_000,
+      ),
+      JSON.stringify([titlesBefore.map(() => 1), edited, edited.map((t) => `done Edited "${t}"`).sort(), [...edited].sort()]),
+    )
+    await shots(page, 'board-edited')
+    const undone = titlesBefore[0]
+    await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
+    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
+    await hydrated(page, 'button[aria-label=Undo]')
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    expectEqual(
+      "Undo in the editor steps back through Glendy's edit like the creator's own: the title is what it was, by a revision that undoes the agent's",
+      await until(
+        'the undo',
+        () => {
+          const [last] = d1Rows(
+            `select r.actor_via as via, (select actor_via from carousel_revision u where u.carousel_id = r.carousel_id and u.revision = r.undoes) as of, c.title from carousel_revision r join carousel c on c.id = r.carousel_id where r.carousel_id = '${undone.id}' order by r.revision desc limit 1`,
+          )
+          return last?.of ? JSON.stringify(last) : null
+        },
+        15_000,
+      ),
+      JSON.stringify({ via: 'web', of: 'agent', title: undone.title }),
+    )
     // Deleting its carousels leaves the empty board, with Make slides and Delete; Delete removes the board.
     for (let left = 4; left > 0; left--) {
       if (left < 4) {
