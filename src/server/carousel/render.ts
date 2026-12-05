@@ -6,7 +6,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contactSheet } from '#/lib/carousel'
-import { CarouselDoc, EXPORT_SIZE, photoRefs, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { CarouselDoc, EXPORT_SIZE, layerPhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carousel, carouselPhoto } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
@@ -115,8 +115,7 @@ export async function renderSlide(
   if (!row || !slide) return { ok: false, error: 'not_found' }
   const [width, height] = EXPORT_SIZE[row.aspect]
   const query = new URLSearchParams({ revision: String(revision), token })
-  const ids = [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
-  const photos = Object.fromEntries(ids.map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  const photos = Object.fromEntries(layerPhotos(slide.layers).map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
 

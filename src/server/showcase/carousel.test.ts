@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEMO_CAROUSEL } from '#/lib/landing-demo'
+import { fullBleedImage } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -26,7 +27,7 @@ beforeEach(() => {
   configure('tiktok:dana.cooks', 'k1')
   harness.current = migratedDrizzle()
   const doc = JSON.stringify(DEMO_CAROUSEL).replaceAll("'", "''")
-  const photo = JSON.stringify({ ...DEMO_CAROUSEL, slides: [{ ...DEMO_CAROUSEL.slides[0], photo: { photoId: 'ph_abcdefgh', timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } } }] }).replaceAll("'", "''")
+  const photo = JSON.stringify({ ...DEMO_CAROUSEL, slides: [{ ...DEMO_CAROUSEL.slides[0], layers: [fullBleedImage('ph_abcdefgh', '4:5'), ...DEMO_CAROUSEL.slides[0].layers] }] }).replaceAll("'", "''")
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');

@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
-import { EXPORT_SIZE } from '../src/lib/carousel-doc.ts'
+import { EXPORT_SIZE, slidePhoto } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
@@ -185,11 +185,14 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const landed = async (revision: number) => {
     await until(`revision ${revision}`, () => (Number(row().revision) >= revision ? true : null), 15_000)
     expectEqual(`one pick, one revision (${revision})`, Number(row().revision), revision)
-    return JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision}`)[0].ops)) as { op: string; photoId?: string }[]
+    return JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision}`)[0].ops)) as { op: string; patch?: { photoId?: string } }[]
   }
   const inspector = page.getByRole('region', { name: 'Inspector' })
   const panel = inspector.getByRole('region', { name: 'Remove captions' })
-  const openPhoto = () => inspector.getByRole('button', { name: /^Photo/ }).click()
+  // The slide's photo is an image layer: picking it in the layer list opens its panel with the photo tools.
+  const openPhoto = () => inspector.getByRole('button', { name: 'Photo', exact: true }).click()
+  const photoOf = (index: number) => slidePhoto(doc().slides[index])!.photoId
+  const momentOf = (photoId: string) => Number(d1Rows(`select time_ms as t from carousel_photo where id = '${photoId}'`)[0].t)
   /** The slide panel at 1280 and, through the phone's Photo tool, at 390. */
   const photoShots = async (name: string) => {
     const dir = process.env.VERIFY_SHOTS
@@ -206,14 +209,14 @@ async function verifyCaptions({ page, carouselId }: Ids) {
 
   await fakeAi('/__fake/reset')
   const slide = doc().slides[0]
-  const original = slide.photo!.photoId
+  const original = photoOf(0)
   let revision = Number(row().revision)
   await openPhoto()
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   expectEqual(
     'the slide panel shows the photo\'s moment and the Captions in the photo? card with Remove captions',
     `${await inspector.getByText('From your video at').textContent()} ${await panel.getByRole('button', { name: 'Remove captions' }).count()}`,
-    `From your video at ${clock(slide.photo!.timeMs ?? 0)} 1`,
+    `From your video at ${clock(momentOf(original))} 1`,
   )
   await photoShots('photo-idle')
 
@@ -223,7 +226,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const failed = newestEdit(slide.id)
   expectEqual(
     'a model failure shows the clear copy and Try again; D1 has the edit failed with edit_failed and the photo unchanged',
-    `${await panel.getByRole('alert').textContent()} ${await panel.getByRole('button', { name: 'Try again' }).count()} ${failed.status} ${failed.error} ${failed.applied} ${doc().slides[0].photo!.photoId === original} ${Number(row().revision) === revision} ${await canvasPhoto()}`,
+    `${await panel.getByRole('alert').textContent()} ${await panel.getByRole('button', { name: 'Try again' }).count()} ${failed.status} ${failed.error} ${failed.applied} ${photoOf(0) === original} ${Number(row().revision) === revision} ${await canvasPhoto()}`,
     `Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged. 1 failed edit_failed 0 true true ${original}`,
   )
   await photoShots('photo-failed')
@@ -251,14 +254,14 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const [photo] = d1Rows(`select origin, from_photo_id as fromId, edit, r2_key as key from carousel_photo where id = '${String(done.result)}'`)
   const applied = d1Rows(`select revision, ops from carousel_revision where carousel_id = '${carouselId}' and batch_id = 'edit-${String(done.id)}'`)[0]
   expectEqual(
-    'when it finishes the slide shows the No captions photo without a reload: the edit is ready and applied as one slide.setPhoto, its photo an edit of the frame in R2 from the fake model',
-    `${shownNow} ${done.status} ${done.applied} ${done.source} ${photo?.origin} ${photo?.fromId} ${photo?.edit} ${r2Object(String(photo?.key)).includes('fake-ai: captions removed')} ${applied?.revision} ${String(applied?.ops).includes('slide.setPhoto')}`,
+    'when it finishes the slide shows the No captions photo without a reload: the edit is ready and applied as one layer.update of the photo layer, its photo an edit of the frame in R2 from the fake model',
+    `${shownNow} ${done.status} ${done.applied} ${done.source} ${photo?.origin} ${photo?.fromId} ${photo?.edit} ${r2Object(String(photo?.key)).includes('fake-ai: captions removed')} ${applied?.revision} ${String(applied?.ops).includes('"layer.update"')}`,
     `${String(done.result)} ready 1 ${original} edit ${original} remove_captions true ${revision + 1} true`,
   )
   revision++
   let ops = await landed(++revision)
   await showing(original)
-  expectEqual('Undo on the toast puts the original back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
+  expectEqual('Undo on the toast puts the original back as one layer.update', `${ops.map((o) => o.op)} ${ops[0]?.patch?.photoId}`, `layer.update ${original}`)
 
   const show = panel.getByRole('radiogroup', { name: 'Versions' })
   await show.waitFor()
@@ -279,7 +282,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await panel.getByRole('button', { name: 'Use this version' }).click()
   ops = await landed(++revision)
   await showing(String(done.result))
-  expectEqual('Use this version puts No captions on the slide as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${String(done.result)}`)
+  expectEqual('Use this version puts No captions on the slide as one layer.update', `${ops.map((o) => o.op)} ${ops[0]?.patch?.photoId}`, `layer.update ${String(done.result)}`)
   await photoShots('photo-done')
 
   await show.getByRole('radio', { name: 'Original' }).click()
@@ -287,7 +290,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await panel.getByRole('button', { name: 'Use this version' }).click()
   ops = await landed(++revision)
   await showing(original)
-  expectEqual('comparing Original and using it switches back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
+  expectEqual('comparing Original and using it switches back as one layer.update', `${ops.map((o) => o.op)} ${ops[0]?.patch?.photoId}`, `layer.update ${original}`)
 
   // Page Down makes slide 2 current wherever the canvas is panned; a click on it can land on the inspector.
   await page.keyboard.press('PageDown')
@@ -298,6 +301,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await page.getByRole('button', { name: 'Use this moment' }).click()
   await landed(++revision)
   const second = doc().slides[1]
+  const secondPhoto = photoOf(1)
   await openPhoto()
   await fakeAi('/__fake/edit-delay?ms=6000')
   await panel.getByRole('button', { name: 'Remove captions', exact: true }).click()
@@ -308,7 +312,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await page.waitForTimeout(8000)
   expectEqual(
     'Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept',
-    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from carousel_photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${doc().slides[1].photo!.photoId === second.photo!.photoId} ${Number(row().revision) === revision}`,
+    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from carousel_photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${photoOf(1) === secondPhoto} ${Number(row().revision) === revision}`,
     'cancelled 0 0 true true',
   )
 
@@ -325,7 +329,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   expectEqual(
     'after Use this moment the slide shows the new frame and the panel offers Remove captions again, with nothing run',
-    `${doc().slides[0].photo!.photoId !== original} ${await panel.getByRole('button', { name: 'Remove captions' }).count()} ${editCount()}`,
+    `${photoOf(0) !== original} ${await panel.getByRole('button', { name: 'Remove captions' }).count()} ${editCount()}`,
     'true 1 3',
   )
 }

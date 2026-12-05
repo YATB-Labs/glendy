@@ -162,6 +162,13 @@
       "when": 1796349387696,
       "tag": "0022_starter_styles",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796482506083,
+      "tag": "0023_image_layers",
+      "breakpoints": true
     }
   ]
 }

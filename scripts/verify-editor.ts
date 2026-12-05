@@ -3,7 +3,7 @@
 // document in D1.
 import { mkdirSync } from 'node:fs'
 import type { Locator, Page } from 'playwright-core'
-import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
+import { slidePhoto, type CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
@@ -39,9 +39,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const designed = JSON.parse(String(row().doc)) as CarouselDoc
   expectEqual(
-    'the draft is three slides with no photo, each drawn in html layers, slides 1 and 3 with a person placeholder',
-    designed.slides.map((s) => `${s.photo} ${s.layers.map((l) => (l.type === 'html' ? `${l.name}${l.role ? `(${l.role})` : ''}` : l.type)).join('+')}`).join(' | '),
-    'null Background+Headline+Person(person) | null Background+Headline+Badge | null Background+Headline+Person(person)',
+    'the draft is three slides with no photo (no image layer), each drawn in html layers, slides 1 and 3 with a person placeholder',
+    designed.slides.map((s) => s.layers.map((l) => (l.type === 'html' ? `${l.name}${l.role ? `(${l.role})` : ''}` : l.type)).join('+')).join(' | '),
+    'Background+Headline+Person(person) | Background+Headline+Badge | Background+Headline+Person(person)',
   )
   const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
   const messages = d1Rows(
@@ -137,9 +137,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   let edit = await landed(++revision)
   const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
   expectEqual(
-    'Use this moment cuts that frame into a carousel_photo row and adds it to the slide as one slide.setPhoto',
-    `${edit.ops} ${edit.doc.slides[0].photo?.photoId === frame?.id} ${edit.doc.slides[0].photo?.timeMs === frame?.timeMs}`,
-    'slide.setPhoto true true',
+    'Use this moment cuts that frame into a carousel_photo row and adds it to the slide as one layer.add of a full-bleed image layer at the back',
+    `${edit.ops} ${JSON.stringify(edit.doc.slides[0].layers[0], ['type', 'photoId', 'x', 'y', 'w', 'h'])}`,
+    `layer.add ${JSON.stringify({ type: 'image', photoId: frame?.id, x: 0, y: 0, w: 1, h: 1.25 })}`,
   )
   await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
   expectEqual(
@@ -192,7 +192,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   const [a, fresh] = edit.doc.slides
   expectEqual(
     'Add slide puts a slide after the current one, on its photo, with "Your words here"',
-    `${edit.ops} ${edit.doc.slides.length} ${fresh.photo?.photoId === a.photo?.photoId && Boolean(fresh.photo)} ${fresh.layers[0]?.text}`,
+    `${edit.ops} ${edit.doc.slides.length} ${slidePhoto(fresh)?.photoId === slidePhoto(a)?.photoId && Boolean(slidePhoto(fresh))} ${fresh.layers.at(-1)?.text}`,
     `slide.add ${start.slides.length + 1} true Your words here`,
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
@@ -200,7 +200,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await inspector.getByRole('button', { name: 'Duplicate slide', exact: true }).click()
   edit = await landed(++revision)
   const copy = edit.doc.slides[2]
-  expectEqual('Duplicate puts a copy with new ids after it', `${edit.ops} ${edit.doc.slides.length} ${copy.id !== fresh.id} ${copy.layers[0]?.text}`, `slide.add ${start.slides.length + 2} true Your words here`)
+  expectEqual('Duplicate puts a copy with new ids after it', `${edit.ops} ${edit.doc.slides.length} ${copy.id !== fresh.id} ${copy.layers.at(-1)?.text}`, `slide.add ${start.slides.length + 2} true Your words here`)
   await page.keyboard.press('Alt+ArrowLeft')
   edit = await landed(++revision)
   expectEqual('⌥← moves the slide left', `${edit.ops} ${edit.doc.slides.slice(0, 3).map((s) => s.id).join()}`, `slide.move ${[a.id, copy.id, fresh.id].join()}`)
@@ -211,7 +211,11 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
 
   await page.getByRole('combobox', { name: 'Slide shape' }).selectOption('1:1')
   edit = await landed(++revision)
-  expectEqual('the slide shape control sets the aspect', `${edit.ops} ${edit.doc.aspect}`, 'doc.setAspect 1:1')
+  expectEqual(
+    'the slide shape control sets the aspect, and refits the full-bleed photo layer to the new shape',
+    `${edit.ops} ${edit.doc.aspect} ${JSON.stringify(edit.doc.slides[0].layers[0], ['type', 'x', 'y', 'w', 'h'])}`,
+    `doc.setAspect 1:1 ${JSON.stringify({ type: 'image', x: 0, y: 0, w: 1, h: 1 })}`,
+  )
 
   // Slide 1 is off screen to the left by now; Page Up makes it current and pans it into view.
   await page.locator('body').click({ position: { x: 1, y: 1 } })

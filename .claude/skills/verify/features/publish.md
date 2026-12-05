@@ -15,7 +15,7 @@ On `/publish` a creator picks a connected account, uploads a video or photo, fil
 
 ## How to get to it (user POV)
 
-Finish onboarding, then choose Publish in the sidebar.
+Finish onboarding, then open `/publish`. The sidebar no longer links it.
 
 ## Driving it with verify:flow
 

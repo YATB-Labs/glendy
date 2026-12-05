@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { defaultTextLayer, fullBleedImage, slidePhoto as photoOf, type CarouselDoc } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -78,9 +78,9 @@ const draft: CarouselDoc = {
   title: 'Week in the Bay',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
-    { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
-    { id: 'sl_slide0003', photo: null, layers: [] },
+    { id: 'sl_slide0001', layers: [fullBleedImage('ph_frame0001', '4:5', 'ly_photo0001'), defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
+    { id: 'sl_slide0002', layers: [fullBleedImage('ph_frame0002', '4:5', 'ly_photo0002')] },
+    { id: 'sl_slide0003', layers: [] },
   ],
 }
 const ORIGINAL = new Uint8Array([0xff, 0xd8, 1])
@@ -93,8 +93,8 @@ async function started(slideId = 'sl_slide0001') {
 
 const slidePhoto = async (slide = 0) => {
   const result = await getCarousel(dana, { carouselId: 'c1' })
-  if (!result.ok) throw new Error(result.error)
-  return result.doc?.slides[slide].photo
+  if (!result.ok || !result.doc) throw new Error('no doc')
+  return photoOf(result.doc.slides[slide])
 }
 
 beforeEach(async () => {
@@ -131,7 +131,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     const done = await getPhotoEdit(dana, { editId: edit.id })
     expect(done).toMatchObject({ ok: true, edit: { status: 'ready', applied: true, errorCode: null } })
     const resultId = done.ok ? done.edit.resultPhotoId : null
-    expect(await slidePhoto()).toEqual({ photoId: resultId, timeMs: 1000, crop })
+    expect(await slidePhoto()).toMatchObject({ id: 'ly_photo0001', photoId: resultId, crop })
     expect(rows(`SELECT origin, time_ms, from_photo_id, edit, width, height, r2_key FROM carousel_photo WHERE id = '${resultId}'`)).toEqual([
       { origin: 'edit', time_ms: 1000, from_photo_id: 'ph_frame0001', edit: 'remove_captions', width: 1024, height: 1536, r2_key: `brands/b1/conversions/vc1/photos/${resultId}.jpg` },
     ])
@@ -193,7 +193,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
 
   it('keeps the clean photo off the slide when the slide moved to another moment meanwhile', async () => {
     const edit = await started()
-    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'slide.setPhoto', slideId: 'sl_slide0001', photoId: 'ph_frame0002', timeMs: 2000 }] })
+    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_photo0001', patch: { photoId: 'ph_frame0002' } }] })
     expect(await runWorkflow(edit.id)).toEqual({ status: 'ready' })
     expect(await getPhotoEdit(dana, { editId: edit.id })).toMatchObject({ ok: true, edit: { status: 'ready', applied: false } })
     expect((await slidePhoto())?.photoId).toBe('ph_frame0002')

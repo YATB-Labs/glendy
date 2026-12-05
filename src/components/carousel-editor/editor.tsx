@@ -1,8 +1,8 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { use, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -16,7 +16,7 @@ import { Conversation } from './conversation'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { plural } from '#/lib/format'
-import { NONE, SourceContext, layerSelection, useSource, type EditorSource, type Selection } from './shared'
+import { MomentsContext, NONE, SourceContext, layerSelection, useMoment, useSource, type EditorSource, type Moments, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
 import { siteConfig } from '#/lib/site'
@@ -54,12 +54,22 @@ export type CarouselEditorProps = {
   conversion: { status: ConversionStatus; errorCode: ConversionError | null }
   /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
   videoLine: string
+  /** The conversion's photos with the video moment each shows. */
+  photos: { id: string; timeMs: number | null }[]
 }
 
 export function CarouselEditor(props: CarouselEditorProps) {
+  // Grows as the editor cuts frames and edits photos, so every photo on a slide has its moment.
+  const [moments, setMoments] = useState<Moments>(() => new Map(props.photos.map((p) => [p.id, p.timeMs])))
+  const photos = useMemo(
+    () => ({ moments, remember: (more: { photoId: string; timeMs: number | null }[]) => setMoments((m) => new Map([...m, ...more.map((p) => [p.photoId, p.timeMs] as const)])) }),
+    [moments],
+  )
   return (
     <SourceContext value={props.source}>
-      {props.doc && props.carousel.status === 'draft' ? <DraftEditor {...props} doc={props.doc} /> : <Pending {...props} />}
+      <MomentsContext value={photos}>
+        {props.doc && props.carousel.status === 'draft' ? <DraftEditor {...props} doc={props.doc} /> : <Pending {...props} />}
+      </MomentsContext>
     </SourceContext>
   )
 }
@@ -135,6 +145,10 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
   const slideIndex = doc.slides.indexOf(slide)
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
+  // The image layer the photo tools act on, and the video moment it shows.
+  const photo = slidePhoto(slide)
+  const moment = useMoment(photo?.photoId)
+  const { remember } = use(MomentsContext)
   const adjusting = selection.kind === 'crop'
   const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
   const notice = problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null
@@ -153,7 +167,8 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   }
 
   function addSlide() {
-    const fresh: Slide = { id: newId('sl'), photo: slide.photo && { ...slide.photo, crop: DEFAULT_CROP }, layers: [defaultTextLayer()] }
+    // The new slide keeps this one's photo, back at its default crop, under a fresh text layer.
+    const fresh: Slide = { id: newId('sl'), layers: [...(photo ? [{ ...photo, id: newId('ly'), crop: DEFAULT_CROP }] : []), defaultTextLayer()] }
     if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
   }
   function duplicateSlide(target: Slide) {
@@ -180,15 +195,19 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   }
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
-  const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo?.timeMs ? null : timeMs)
+  const setCrop = (crop: Crop) => photo && dispatch({ op: 'layer.update', slideId: slide.id, layerId: photo.id, patch: { crop } })
+  const preview = (timeMs: number) => setPreviewMs(timeMs === moment ? null : timeMs)
   // The preview stays on screen until the new photo has loaded, so nothing flashes.
   async function saveMoment() {
     if (previewMs === null || capturing) return
     setCapturing(true)
-    const photoId = await sync.capture(slide.id, previewMs)
-    if (photoId) await preloadPhoto(photoUrl(conversionId, photoId))
+    const captured = await sync.capture(slide.id, previewMs)
+    if (captured) {
+      remember([captured])
+      await preloadPhoto(photoUrl(conversionId, captured.photoId))
+    }
     setCapturing(false)
-    if (photoId) setPreviewMs(null)
+    if (captured) setPreviewMs(null)
   }
   const undo = () => void sync.undo()
   const redo = () => void sync.redo()
@@ -264,7 +283,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
       onUpdate={updateLayer}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
-      onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
+      onCrop={setCrop}
       onAdjust={() => setSelection(adjusting ? NONE : { kind: 'crop' })}
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
@@ -286,7 +305,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   )
   const adjustPhoto = () => setSelection(adjusting ? NONE : { kind: 'crop' })
   // A photo cut from the video has a moment to move, and a slide with no photo can take one; your own photo has neither.
-  const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
+  const fromVideo = focused && (photo === null || moment !== null)
 
   return (
     <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}>
@@ -307,7 +326,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
             <div className="flex justify-center pt-4">
               <CanvasTools
                 disabled={!focused}
-                canAdjust={Boolean(slide.photo)}
+                canAdjust={Boolean(photo)}
                 adjusting={adjusting}
                 onText={() => addLayer(defaultTextLayer())}
                 onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
@@ -334,7 +353,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
                 selection={selection}
                 onSelect={setSelection}
                 onPatch={updateLayer}
-                onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
+                onCrop={setCrop}
               />
             )}
           />
