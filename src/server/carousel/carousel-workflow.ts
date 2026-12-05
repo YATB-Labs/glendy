@@ -1,5 +1,6 @@
-// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"): a create task's draft. Its turn starts
-// it once Glendy saved the task (./turn-workflow.ts), and its end ends the task. Glendy writes the draft as a tool loop,
+// CarouselWorkflow (docs/design/carousel-editor.md, "How the draft is written"): a create task's draft, or an edit
+// task's edit (./edit-workflow.ts). Its turn starts it once Glendy saved the task (./turn-workflow.ts), and its end ends
+// the task. Glendy writes the draft as a tool loop,
 // one model turn per step, so a crash or a retry resumes at the turn it was on. The task's messages are the loop's only
 // memory: each step reads them, rebuilds the draft from the tool calls they answered, asks the model once, runs its
 // tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
@@ -27,6 +28,7 @@ import {
   type StoredModelMessage,
 } from './chat'
 import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
+import { runEdit } from './edit-workflow'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
@@ -245,6 +247,7 @@ async function saveDraft(t: Turn) {
 
 export class CarouselWorkflow extends WorkflowEntrypoint<Env, TaskParams> {
   async run(event: WorkflowEvent<TaskParams>, step: WorkflowStep) {
+    if (event.payload.kind === 'edit') return runEdit(event.payload, step)
     const { carouselId, attempt, taskId } = event.payload
     // What a step that ran out of retries means.
     const stage: { error: CarouselError } = { error: 'unknown' }

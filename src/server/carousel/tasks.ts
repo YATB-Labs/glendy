@@ -1,7 +1,8 @@
 // Glendy's tasks (docs/design/carousel-boards.md, "glendy_task"): the workers a turn starts with its tool calls, run in
 // parallel. A create task drafts a new carousel with the CAROUSEL Workflow, as its own chat with the model: the brief
-// Glendy wrote first, then the draft's turns. The turn starts at most MAX_RUNNING_TASKS at once (./turns.ts) and ends
-// once they all have. A failed task can run again by itself under a new attempt.
+// Glendy wrote first, then the draft's turns. An edit task changes a drafted carousel the same way (./edit-workflow.ts),
+// each change a revision in the creator's undo stack. The turn starts at most MAX_RUNNING_TASKS at once (./turns.ts)
+// and ends once they all have. A failed task can run again by itself under a new attempt.
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, exists, gt, inArray, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -29,11 +30,18 @@ export const TASK_VIEW = {
   finishedAt: glendyTask.finishedAt,
 }
 
-/** A create task's draft: attempt `attempt` of its carousel, which the task's attempt follows. */
-export type TaskParams = { taskId: string; carouselId: string; attempt: number }
+/**
+ * A task's run on the CAROUSEL Workflow. A create task's draft is attempt `attempt` of its carousel, which the task's
+ * attempt follows. An edit task's (`kind: 'edit'`) is the task's own attempt; the carousel stays a draft.
+ */
+export type TaskParams = { taskId: string; carouselId: string; attempt: number; kind?: 'edit' }
 
-/** Starts this attempt of the task's draft, or finds it running. */
-export const startTaskWorkflow = (params: TaskParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
+/**
+ * Starts this attempt of the task's run, or finds it running. A draft's instance is named by its carousel and an
+ * edit's by its task, so an edit never takes the id of its carousel's draft.
+ */
+export const startTaskWorkflow = (params: TaskParams) =>
+  startOnce(env.CAROUSEL, instanceId(params.kind === 'edit' ? params.taskId : params.carouselId, params.attempt), params)
 
 /** A uuid-shaped id derived from `parts`, the same every time, so a step that runs again writes the same rows. */
 export async function derivedId(...parts: string[]) {
@@ -91,6 +99,13 @@ export function endDraftTask(taskId: string, carouselId: string, attempt: number
     .where(and(eq(glendyTask.id, taskId), eq(glendyTask.carouselId, carouselId), eq(glendyTask.status, 'running'), exists(current)))
 }
 
+/** The write that ends attempt `attempt` of an edit task: done, or failed with its error. A stale attempt changes nothing. */
+export const endEditTask = (taskId: string, attempt: number, outcome: { errorCode: CarouselError; errorDetail: string | null } | null) =>
+  db
+    .update(glendyTask)
+    .set({ status: outcome ? 'failed' : 'done', errorCode: outcome?.errorCode ?? null, errorDetail: outcome?.errorDetail ?? null, live: null, finishedAt: new Date() })
+    .where(and(eq(glendyTask.id, taskId), eq(glendyTask.attempt, attempt), eq(glendyTask.status, 'running')))
+
 /** Ends the tasks under way on these carousels as cancelled: their carousels are being deleted. */
 export const cancelTasks = (carouselIds: string[]) =>
   db
@@ -104,7 +119,8 @@ export async function carouselTask(carouselId: string) {
     .select({ ...TASK_VIEW, live: glendyTask.live })
     .from(glendyTask)
     .where(eq(glendyTask.carouselId, carouselId))
-    .orderBy(desc(glendyTask.createdAt), desc(glendyTask.id))
+    // Saved in one ms, the later row is the newer.
+    .orderBy(desc(glendyTask.createdAt), desc(sql`${glendyTask}.rowid`))
     .get()
   if (!task) return { task: null, messages: [] }
   const { live, ...view } = task
@@ -116,8 +132,9 @@ export async function carouselTask(carouselId: string) {
 export const retryTaskInput = z.object({ boardId: z.string().min(1), taskId: z.string().min(1) })
 
 /**
- * Runs a failed task again under a new attempt, on its own: its messages after the brief go, and its carousel is
- * drafted again. A task under way or done is returned as it is. A task whose carousel was deleted can't run again.
+ * Runs a failed task again under a new attempt, on its own: its messages after the brief go, and a create task's
+ * carousel is drafted again, while an edit task edits its carousel again from how it is now. A task under way or done
+ * is returned as it is. A task whose carousel was deleted can't run again.
  */
 export async function retryTask(actor: Actor, input: z.infer<typeof retryTaskInput>): Promise<{ ok: true; task: TaskView } | { ok: false; error: 'not_found' }> {
   const owned = await ownedBoard(actor, input.boardId)
@@ -125,6 +142,7 @@ export async function retryTask(actor: Actor, input: z.infer<typeof retryTaskInp
   const of = and(eq(glendyTask.id, input.taskId), eq(glendyTask.boardId, owned.id))
   const task = await db.select(TASK_VIEW).from(glendyTask).where(of).get()
   if (!task?.carouselId) return { ok: false, error: 'not_found' }
+  if (task.kind === 'edit') return retryEdit(task)
   if (task.status === 'failed') {
     // Each write matches only while this attempt of the task is still failed with its carousel, so of two concurrent
     // retries one does the work, and a task whose draft was saved keeps its messages.
@@ -157,5 +175,27 @@ export async function retryTask(actor: Actor, input: z.infer<typeof retryTaskInp
     // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
     if (draft) await startTaskWorkflow({ taskId: now.id, carouselId: now.carouselId, attempt: draft.attempt })
   }
+  return { ok: true, task: now }
+}
+
+/** retryTask for an edit task: its carousel stays as it is, a draft the creator can edit meanwhile. */
+async function retryEdit(task: TaskView): Promise<{ ok: true; task: TaskView } | { ok: false; error: 'not_found' }> {
+  if (task.status === 'failed') {
+    // Each write matches only while this attempt is still failed, so of two concurrent retries one does the work.
+    const failed = db
+      .select({ id: glendyTask.id })
+      .from(glendyTask)
+      .where(and(eq(glendyTask.id, task.id), eq(glendyTask.attempt, task.attempt), eq(glendyTask.status, 'failed')))
+    await db.batch([
+      db.delete(glendyTaskMessage).where(and(eq(glendyTaskMessage.taskId, task.id), gt(glendyTaskMessage.seq, 0), exists(failed))),
+      db
+        .update(glendyTask)
+        .set({ status: 'running', attempt: sql`${glendyTask.attempt} + 1`, errorCode: null, errorDetail: null, live: null, finishedAt: null })
+        .where(and(eq(glendyTask.id, task.id), exists(failed))),
+    ])
+  }
+  const now = await db.select(TASK_VIEW).from(glendyTask).where(eq(glendyTask.id, task.id)).get()
+  if (!now?.carouselId) return { ok: false, error: 'not_found' }
+  if (now.status === 'running') await startTaskWorkflow({ taskId: now.id, carouselId: now.carouselId, attempt: now.attempt, kind: 'edit' })
   return { ok: true, task: now }
 }

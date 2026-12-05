@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { carouselRequest, type CarouselProgress, type ConversationPart } from '#/lib/carousel'
+import { carouselRequest, type CarouselProgress, type ConversationPart, type CreateTaskInput } from '#/lib/carousel'
 import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -20,6 +20,9 @@ const fake = vi.hoisted(() => ({
   board: (() => ({})) as unknown as Script,
   boardFailAt: null as number | null,
   boardRequests: [] as unknown[],
+  /** An edit task's loop, told apart by its apply_ops tool. */
+  edit: (() => ({})) as unknown as Script,
+  editRequests: [] as unknown[],
   requests: [] as unknown[],
   // The URL of each render, and what the progress and the conversation's live reply held when it started.
   renders: [] as { url: string; progress: unknown; live: unknown }[],
@@ -36,12 +39,13 @@ vi.mock('./ai', async (original) => {
     ...ai,
     askDraftModel: async (request: DraftRequest, watch?: (chunk: StreamChunk) => void): Promise<DraftAnswer> => {
       const board = request.tools.some((t) => t.name === 'create_carousel')
-      ;(board ? fake.boardRequests : fake.requests).push(request)
+      const edit = request.tools.some((t) => t.name === 'apply_ops')
+      ;(board ? fake.boardRequests : edit ? fake.editRequests : fake.requests).push(request)
       // On a board, the model turns since the creator's newest message; the chat before it is earlier turns'.
       const since = board ? request.messages.slice(request.messages.map((m) => m.role).lastIndexOf('user')) : request.messages
       const turn = since.filter((m) => m.role === 'assistant').length + 1
       if (turn === (board ? fake.boardFailAt : fake.failAt)) throw new ai.AiFailure('script_failed', 'the model answered with a 400')
-      const { say, calls = [], finish = calls.length ? 'tool_calls' : 'stop' } = (board ? fake.board : fake.script)(turn)
+      const { say, calls = [], finish = calls.length ? 'tool_calls' : 'stop' } = (board ? fake.board : edit ? fake.edit : fake.script)(turn)
       if (finish === 'length') return { messages: [], finishReason: 'length' }
       const toolCalls = calls.map((c, i) => ({ id: `toolu_${turn}x${i}abcdef`, type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.input) } }))
       for (const { id, function: call } of toolCalls) {
@@ -78,10 +82,13 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { captureFrame, deleteCarousel, getCarousel } = await import('./carousels')
+const { applyAgentOps, applyCarouselOps, captureFrame, deleteCarousel, getCarousel, undoCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { TurnWorkflow } = await import('./turn-workflow')
-const { addCreateTasks, claimTasks, endTurn, getBoardChat, retryTurn, sendMessage, startAnswer } = await import('./turns')
+const { addTasks, claimTasks, endTurn, getBoardChat, retryTurn, sendMessage, startAnswer, startTasks } = await import('./turns')
+/** Saves a create task per call, as Glendy's create_carousel calls do. */
+const addCreateTasks = (turn: Parameters<typeof addTasks>[0], calls: ({ key: string } & CreateTaskInput)[]) =>
+  addTasks(turn, calls.map(({ key, ...input }) => ({ key, kind: 'create' as const, input })))
 const { carouselTask, retryTask } = await import('./tasks')
 const { deleteBoard } = await import('./boards')
 const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
@@ -240,7 +247,7 @@ const oneCarousel: Script = (turn) =>
   turn === 1 ? { calls: [{ name: 'create_carousel', input: { brief: carouselRequest([]), style: null, aspect: null } }] } : { say: 'On it.' }
 
 beforeEach(() => {
-  Object.assign(fake, { script: story, board: oneCarousel, boardFailAt: null, boardRequests: [], requests: [], renders: [], cuts: [], failCut: false, failAt: null, onStream: null })
+  Object.assign(fake, { script: story, board: oneCarousel, boardFailAt: null, boardRequests: [], edit: () => ({}), editRequests: [], requests: [], renders: [], cuts: [], failCut: false, failAt: null, onStream: null })
   vi.useRealTimers()
   runs.length = 0
   started.length = 0
@@ -845,6 +852,146 @@ describe("Glendy's answer on a board", () => {
     await expect(deleteBoard(dana, { boardId: 'bd1' })).rejects.toThrow('R2 is down')
     expect(rows(`SELECT status, error_code FROM glendy_turn`)).toEqual([{ status: 'failed', error_code: 'cancelled' }])
     expect(await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID() })).toMatchObject({ ok: true })
+  })
+})
+
+describe('tag and edit', () => {
+  const tagged = (refs: { all?: boolean; carouselIds?: string[]; slideIds?: string[] }, text = 'Make the titles punchier') =>
+    sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID(), text, refs })
+  const sentTagged = async (carouselId: string) => {
+    const result = await tagged({ carouselIds: [carouselId] })
+    if (!result.ok) throw new Error(result.error)
+    return result.turn.id
+  }
+  const boardChat = async () => {
+    const read = await getBoardChat(dana, { boardId: 'bd1' })
+    if (!read.ok) throw new Error(read.error)
+    return read
+  }
+  /** A queued edit task on the carousel, saved by a turn on a tagged message, and claimed. */
+  const editTask = async (carouselId: string) => {
+    const turnId = await sentTagged(carouselId)
+    await startAnswer(turnId, 1)
+    await addTasks({ turnId, attempt: 1, boardId: 'bd1', brandId: 'b1', userId: 'u1' }, [{ key: 'toolu_e', kind: 'edit', input: { carouselId, brief: 'Punchier.' } }])
+    const { start } = await claimTasks(turnId, 1)
+    return { turnId, start }
+  }
+
+  it('resolves tags against the board when the message is sent: all is every drafted carousel, and an id not on the board is not_found', async () => {
+    const a = await drafted()
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c-other', 'bd2', 'b1', 'u1', 'draft'), ('c-drafting', 'bd1', 'b1', 'u1', 'generating');
+    `)
+    expect(await tagged({ carouselIds: ['c-other'] })).toEqual({ ok: false, error: 'not_found' })
+    expect(await tagged({ slideIds: ['sl_missing00'] })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT count(*) AS n FROM chat_message`)).toEqual([{ n: 1 }])
+    expect(await tagged({ all: true, slideIds: [a.doc.slides[1].id] })).toMatchObject({ ok: true })
+    expect(JSON.parse(String(rows(`SELECT refs FROM chat_message ORDER BY seq DESC LIMIT 1`)[0].refs))).toEqual({ carouselIds: [a.id], slideIds: [a.doc.slides[1].id], sourceIds: [] })
+    expect((await boardChat()).messages.at(-1)).toMatchObject({ role: 'user', tags: ['Three things I learned', 'Three things I learned › Slide 2'] })
+  })
+
+  it("edits a tagged carousel in an edit task, whose change is one revision the creator undoes like their own, and the chat shows it", async () => {
+    const a = await drafted()
+    fake.board = (turn) =>
+      turn === 1
+        ? {
+            calls: [
+              { name: 'edit_carousel', input: { carouselId: a.id, brief: 'Punchier title.' } },
+              { name: 'edit_carousel', input: { carouselId: 'c-nope', brief: 'Punchier title.' } },
+            ],
+          }
+        : { say: 'On it.' }
+    fake.edit = (turn) =>
+      turn === 1
+        ? { say: 'Punching it up.', calls: [{ name: 'apply_ops', input: { ops: [{ op: 'doc.setTitle', title: 'Three things. Go.' }] } }] }
+        : { calls: [{ name: 'finish', input: { summary: 'A shorter title.' } }] }
+    const turnId = await sentTagged(a.id)
+    expect(await runTurn(turnId)).toEqual({ status: 'done' })
+
+    // Glendy read the tag with the carousel's id, before the creator's words.
+    const [request] = fake.boardRequests as DraftRequest[]
+    expect(request.messages.at(-1)?.content).toMatchObject([{ type: 'text', content: `Tagged: carousel "Three things I learned" (id ${a.id})` }, { type: 'text', content: 'Make the titles punchier' }])
+    expect(JSON.stringify(request.messages[0])).toContain(`\\"id\\":\\"${a.id}\\"`)
+    // One edit task, for the carousel on the board; the unknown one got a failed result instead.
+    const tasks = rows(`SELECT id, kind, status, carousel_id AS carousel FROM glendy_task WHERE kind = 'edit'`) as { id: string }[]
+    expect(tasks).toEqual([{ id: expect.any(String), kind: 'edit', status: 'done', carousel: a.id }])
+    const [task] = tasks
+    // The edit read the carousel as it was, with its ids, and saved its change as the creator's, made by the agent.
+    expect(JSON.stringify((fake.editRequests as DraftRequest[])[0].messages)).toContain(a.doc.slides[0].layers[0].id)
+    expect(rows(`SELECT revision, actor_via AS via, actor_user_id AS user, task_id AS task, undoes FROM carousel_revision WHERE revision > 1`)).toEqual([
+      { revision: 2, via: 'agent', user: 'u1', task: task.id, undoes: null },
+    ])
+    expect(await getCarousel(dana, { carouselId: a.id })).toMatchObject({ ok: true, carousel: { status: 'draft', revision: 2, title: 'Three things. Go.' } })
+
+    const chat = await boardChat()
+    expect(chat.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'step' && p.tool === 'edit_carousel' ? [`${p.label} [${p.status}]`] : [])))).toEqual([
+      'Edited "Three things. Go." [done]',
+      "Couldn't edit a carousel [failed]",
+    ])
+    expect(chat.messages.filter((m) => m.role === 'user').at(-1)?.tags).toEqual(['Three things. Go.'])
+    // The editor's panel shows the newest task on the carousel: the edit.
+    const panel = await carouselTask(a.id)
+    expect(panel.task).toMatchObject({ id: task.id, kind: 'edit', status: 'done' })
+    expect(panel.messages.flatMap((m) => m.parts.map(said))).toEqual(['Punchier title.', 'Punching it up.', 'Changed the carousel', 'A shorter title.'])
+
+    // A rerun of the step that saved the change, after its results were lost, saves nothing twice.
+    harness.current.sqlite.exec(`DELETE FROM glendy_task_message WHERE task_id = '${task.id}' AND seq >= 3; UPDATE glendy_task SET status = 'running' WHERE id = '${task.id}'`)
+    const rerun = new CarouselWorkflow({} as never, {} as never).run({ payload: { taskId: task.id, carouselId: a.id, attempt: 1, kind: 'edit' } } as never, steps() as never)
+    expect(await rerun).toEqual({ status: 'done' })
+    expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 2 }])
+
+    // The creator's Undo steps back through Glendy's change.
+    expect(await undoCarousel(dana, { carouselId: a.id })).toMatchObject({ ok: true, revision: 3, doc: { title: 'Three things I learned' } })
+    expect(rows(`SELECT actor_via AS via, undoes FROM carousel_revision WHERE revision = 3`)).toEqual([{ via: 'web', undoes: 2 }])
+  })
+
+  it('saves an edit task once when the step that saves it runs again, makes no carousel, and runs it under the task, not the carousel', async () => {
+    const a = await drafted()
+    const turnId = await sentTagged(a.id)
+    await startAnswer(turnId, 1)
+    const turn = { turnId, attempt: 1, boardId: 'bd1', brandId: 'b1', userId: 'u1' }
+    const call = { key: 'toolu_e', kind: 'edit' as const, input: { carouselId: a.id, brief: 'Punchier.' } }
+    await addTasks(turn, [call])
+    await addTasks(turn, [call])
+    expect(rows(`SELECT kind, status, carousel_id AS carousel, input FROM glendy_task WHERE kind = 'edit'`)).toEqual([
+      { kind: 'edit', status: 'queued', carousel: a.id, input: JSON.stringify({ carouselId: a.id, brief: 'Punchier.' }) },
+    ])
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 1 }])
+    const { start } = await claimTasks(turnId, 1)
+    expect(start).toEqual([{ taskId: expect.any(String), carouselId: a.id, attempt: 1, kind: 'edit' }])
+    await startTasks(start)
+    // Not `${a.id}-1`, the carousel's draft.
+    expect(runs).toEqual([`${start[0].taskId}-1`])
+  })
+
+  it("applies an edit task's ops on top of the creator's edit that landed first, losing neither, and once for a repeated batch", async () => {
+    const a = await drafted()
+    const { start } = await editTask(a.id)
+    const { taskId } = start[0]
+    const [slide] = a.doc.slides
+    const layer = slide.layers[0]
+    // The creator's edit lands while Glendy's is about to: Glendy's write loses the race, reloads and applies again.
+    const { db } = harness.current
+    const batch = db.batch.bind(db)
+    let raced = false
+    vi.spyOn(db, 'batch').mockImplementation((async (queries: Parameters<typeof db.batch>[0]) => {
+      if (!raced && /insert into "carousel_revision"/.test((queries[0] as unknown as { toSQL: () => { sql: string } }).toSQL().sql)) {
+        raced = true
+        expect(await applyCarouselOps(dana, { carouselId: a.id, batchId: crypto.randomUUID(), ops: [{ op: 'layer.update', slideId: slide.id, layerId: layer.id, patch: { opacity: 0.5 } }] })).toMatchObject({ ok: true, revision: 2 })
+      }
+      return batch(queries)
+    }) as never)
+    const edit = { carouselId: a.id, taskId, batchId: 'edit-batch-1', ops: [{ op: 'doc.setTitle' as const, title: 'Agent title' }] }
+    expect(await applyAgentOps(edit)).toMatchObject({ ok: true, revision: 3 })
+    expect(raced).toBe(true)
+    const now = await getCarousel(dana, { carouselId: a.id })
+    expect(now.ok && now.doc).toMatchObject({ title: 'Agent title', slides: [{ layers: [{ id: layer.id, opacity: 0.5 }, expect.anything()] }, expect.anything()] })
+    expect(rows(`SELECT revision, actor_via AS via, task_id AS task FROM carousel_revision WHERE revision > 1 ORDER BY revision`)).toEqual([
+      { revision: 2, via: 'web', task: null },
+      { revision: 3, via: 'agent', task: taskId },
+    ])
+    expect(await applyAgentOps(edit)).toMatchObject({ ok: true, revision: 3 })
+    expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 3 }])
   })
 })
 

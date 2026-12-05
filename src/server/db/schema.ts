@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
-import type { CarouselError, CarouselProgress, CreateTaskInput, ExportError, PhotoEditError, PostError, TurnError } from '#/lib/carousel'
+import type { CarouselError, CarouselProgress, ExportError, PhotoEditError, PostError, TaskInput, TurnError } from '#/lib/carousel'
 import { ASPECTS, type Op, type Slide } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
@@ -869,7 +869,7 @@ export const glendyTurn = sqliteTable(
   ],
 )
 
-// One worker a turn started with a tool call, such as create_carousel, run by the CAROUSEL Workflow. Its id is derived
+// One worker a turn started with a tool call, create_carousel or edit_carousel, run by the CAROUSEL Workflow. Its id is derived
 // from (turn, key), the call's id, so a step that runs again converges on the same row. Its own chat with the model is
 // glendy_task_message; the board's chat shows it as the call's step.
 export const glendyTask = sqliteTable(
@@ -889,7 +889,7 @@ export const glendyTask = sqliteTable(
     key: text('key').notNull(),
     // The carousel it works on. A create task makes it with the task.
     carouselId: text('carousel_id').references(() => carousel.id, { onDelete: 'set null' }),
-    input: text('input', { mode: 'json' }).$type<CreateTaskInput>().notNull(),
+    input: text('input', { mode: 'json' }).$type<TaskInput>().notNull(),
     status: text('status', { enum: TASK_STATUSES })
       .notNull()
       .references(() => taskStatus.code),

@@ -114,8 +114,13 @@ export function carouselRequest(styleTitles: readonly string[]) {
 export const PROCESS_SOURCE = 'process_source'
 /** Glendy's tool on a board that starts a task drafting a new carousel (docs/design/carousel-boards.md, "Board tools"). */
 export const CREATE_CAROUSEL = 'create_carousel'
-/** A step a chat shows: one of the draft's tool calls, a source being processed, or a carousel Glendy started. */
-export type ChatTool = DraftTool | typeof PROCESS_SOURCE | typeof CREATE_CAROUSEL
+/** Glendy's tool on a board that starts a task editing one of its carousels. */
+export const EDIT_CAROUSEL = 'edit_carousel'
+/** The tools an edit task uses (src/server/carousel/edit-agent.ts): apply_ops saves a change, and finish ends the edit. */
+export const EDIT_TOOLS = ['apply_ops', 'finish'] as const
+export type EditTool = (typeof EDIT_TOOLS)[number]
+/** A step a chat shows: one of a task's tool calls, a source being processed, or a carousel Glendy started or edited. */
+export type ChatTool = DraftTool | EditTool | typeof PROCESS_SOURCE | typeof CREATE_CAROUSEL | typeof EDIT_CAROUSEL
 /**
  * Where one of Glendy's tool calls is: `writing` while the model streams its input, `queued` once written until the
  * Workflow runs it, `running`, then `done` or `failed`.
@@ -141,9 +146,10 @@ export type ConversationPart =
     }
 /**
  * One message of a conversation as a client shows it. The reply Glendy is writing or running now is the last one and
- * has `thinking`, true while the model has said nothing since it started or last thought.
+ * has `thinking`, true while the model has said nothing since it started or last thought. A creator's message that
+ * tags carousels or slides has `tags`, each as it shows on a chip: "Title" or "Title › Slide 3".
  */
-export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[]; thinking?: boolean }
+export type ConversationMessageView = { seq: number; role: 'user' | 'assistant'; createdAt: Date; parts: ConversationPart[]; thinking?: boolean; tags?: string[] }
 
 export const isFinal = (status: SourceStatus) => status === 'ready' || status === 'failed'
 
@@ -203,6 +209,10 @@ export const isTurnActive = (turn: Pick<TurnView, 'status'>) => isTurnBeforeDraf
 
 /** What a create task drafts: Glendy's brief, the style it follows by title, and the carousel's shape. */
 export type CreateTaskInput = { brief: string; style: string | null; aspect: Aspect | null }
+/** What an edit task changes: the carousel, and Glendy's brief naming what to change. */
+export type EditTaskInput = { carouselId: string; brief: string }
+/** A task's input, which it keeps: its tool call's input. */
+export type TaskInput = CreateTaskInput | EditTaskInput
 
 /** A task as a client shows it: the carousel it works on, and where it is. */
 export type TaskView = {
