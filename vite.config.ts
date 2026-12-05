@@ -11,6 +11,8 @@ const OPTIONAL_SECRETS = ['META_WEBHOOK_VERIFY_TOKEN']
 
 export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
+  // The dev tunnel (YATB's dev.glendy.ai, docs/infra/cloudflare-account-migration.md) forwards its own Host header.
+  server: { allowedHosts: ['dev.glendy.ai'] },
   plugins: [
     cloudflare({
       viteEnvironment: { name: 'ssr' },
