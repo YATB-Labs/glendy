@@ -28,7 +28,7 @@ const open = (request: string) =>
     INSERT INTO glendy_turn (id, board_id, trigger_message_id, carousel_id, status) VALUES ('t1', 'bd1', 'm0', 'c1', 'running');`)
 /** The draft's writes to its turn, as draft attempt `attempt` of c1 makes them. */
 const running = (attempt: number) => harness.current.db.select({ id: carousel.id }).from(carousel).where(attemptRunning('c1', attempt))
-const append = (attempt: number, message: StoredMessage) => appendTurnMessage({ boardId: 'bd1', turnId: 't1' }, () => running(attempt).get(), message)
+const append = (attempt: number, message: StoredMessage) => appendTurnMessage({ boardId: 'bd1', turnId: 't1' }, running(attempt), message)
 const setLive = (attempt: number, live: LiveReply | null) => setTurnLive('t1', running(attempt), live)
 
 const call = (id: string, name: string, input: object) => ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(input) } })
@@ -118,8 +118,8 @@ describe("a turn's messages", () => {
   it('start with the creator\'s message and append each message once, only while the draft attempt runs', async () => {
     open('Turn this video into a carousel.')
     for (const message of turns.slice(0, 2)) await append(2, message)
-    // A retried step writes the same seq again; the first write stays.
-    await append(2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })
+    // A write at a seq another write holds keeps the first, and says it kept nothing.
+    expect(await append(2, { ...turns[1], content: [{ role: 'user', content: 'a second answer' }] })).toBe(false)
     expect(await stored()).toEqual([
       { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: 'Turn this video into a carousel.' }] }] },
       ...turns.slice(0, 2),
@@ -152,6 +152,20 @@ describe('reading the board chat', () => {
   beforeEach(async () => {
     open('Turn this video into a carousel in my style, Bold.')
     for (const message of turns) await append(2, message)
+  })
+
+  it('shows no live reply of a turn that ended, and a call of it with no result as failed', async () => {
+    await append(2, { seq: turns.length + 1, role: 'assistant', content: [{ role: 'assistant', content: '', toolCalls: [call('cut', 'write_slide', { index: 1 })] }] })
+    const live: LiveReply = { seq: 99, thinking: true, parts: [], status: {} }
+    await setLive(2, live)
+    const steps = async () => {
+      const chat = await getBoardChat(dana, { boardId: 'bd1' })
+      if (!chat.ok) throw new Error(chat.error)
+      return [chat.messages.at(-1)?.thinking, chat.messages.flatMap((m) => m.parts).at(-1)]
+    }
+    expect(await steps()).toEqual([true, expect.objectContaining({ id: 'cut', status: 'queued' })])
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'failed'`)
+    expect(await steps()).toEqual([undefined, expect.objectContaining({ id: 'cut', status: 'failed' })])
   })
 
   it("shows the board's chat and turns to its owner only", async () => {

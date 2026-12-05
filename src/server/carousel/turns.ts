@@ -1,7 +1,7 @@
 // Glendy's turns (docs/design/carousel-boards.md, "One chat, one turn per message"): each creator message starts a turn
 // that the TURN Workflow runs. It has the board's sources processed first, a step the server writes in the chat, then
 // drafts the turn's carousel with the CAROUSEL Workflow, whose end ends the turn. A board runs one turn at a time.
-import { and, asc, desc, eq, exists, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, inArray, ne, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CarouselError, type SourceError, type TurnError, type TurnView } from '#/lib/carousel'
 import { Aspect } from '#/lib/carousel-doc'
@@ -57,8 +57,9 @@ export async function getBoardChat(
       .where(eq(glendyTurn.boardId, boardId))
       .orderBy(desc(glendyTurn.createdAt), desc(glendyTurn.id)),
   ])
-  const live = turns.find((t) => t.live)?.live ?? null
-  return { ok: true, messages: messageViews(rows, live, sources), turns: turns.map(({ live: _live, ...turn }) => turn) }
+  const active = turns.filter((t) => isActiveTurn(t.status))
+  const live = active.find((t) => t.live)?.live ?? null
+  return { ok: true, messages: messageViews(rows, live, sources, new Set(active.map((t) => t.id))), turns: turns.map(({ live: _live, ...turn }) => turn) }
 }
 
 export const sendMessageInput = z.object({
@@ -127,22 +128,29 @@ export async function retryTurn(actor: Actor, input: z.infer<typeof retryTurnInp
     .get()
   if (!turn?.carouselId) return { ok: false, error: 'not_found' }
   if (turn.status === 'failed') {
-    // Each write matches only while the turn is still failed, so of two concurrent retries one does the work.
+    // Each write matches only while this attempt of the turn is still failed with its carousel, so of two concurrent
+    // retries one does the work, and a turn whose draft was saved keeps its messages.
     const failed = db
       .select({ id: glendyTurn.id })
       .from(glendyTurn)
-      .where(and(eq(glendyTurn.id, turn.id), eq(glendyTurn.status, 'failed')))
+      .innerJoin(carousel, eq(carousel.id, glendyTurn.carouselId))
+      .where(and(eq(glendyTurn.id, turn.id), eq(glendyTurn.attempt, turn.attempt), eq(glendyTurn.status, 'failed'), eq(carousel.status, 'failed')))
+    // The carousel follows the turn: it goes back to generating only once this retry moved the turn to its next attempt.
+    const retried = db
+      .select({ id: glendyTurn.id })
+      .from(glendyTurn)
+      .where(and(eq(glendyTurn.id, turn.id), eq(glendyTurn.attempt, turn.attempt + 1), eq(glendyTurn.status, 'queued')))
     try {
       await db.batch([
         db.delete(chatMessage).where(and(eq(chatMessage.turnId, turn.id), ne(chatMessage.id, turn.triggerMessageId), exists(failed))),
         db
-          .update(carousel)
-          .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null, progress: null })
-          .where(and(eq(carousel.id, turn.carouselId), eq(carousel.status, 'failed'), exists(failed))),
-        db
           .update(glendyTurn)
           .set({ status: 'queued', attempt: sql`${glendyTurn.attempt} + 1`, errorCode: null, errorDetail: null, live: null, finishedAt: null })
-          .where(and(eq(glendyTurn.id, turn.id), eq(glendyTurn.status, 'failed'))),
+          .where(and(eq(glendyTurn.id, turn.id), exists(failed))),
+        db
+          .update(carousel)
+          .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null, progress: null })
+          .where(and(eq(carousel.id, turn.carouselId), eq(carousel.status, 'failed'), exists(retried))),
       ])
     } catch (error) {
       if (await activeTurn(owned.id)) return { ok: false, error: 'busy' }
@@ -168,7 +176,8 @@ export type TurnSource = { id: string; postId: string; account: string | null }
 /** The turn as the TURN Workflow needs it, with the board's sources oldest first, or null when this attempt is stale or finished. */
 export async function turnForRun(turnId: string, attempt: number) {
   const turn = await db.select({ boardId: glendyTurn.boardId, carouselId: glendyTurn.carouselId }).from(glendyTurn).where(turnRunning(turnId, attempt)).get()
-  if (!turn) return null
+  // A turn whose carousel was deleted has nothing to draft.
+  if (!turn?.carouselId) return null
   const rows = await db
     .select({ id: boardSource.id, postId: boardSource.postId, handle: socialAccount.handle })
     .from(boardSource)
@@ -188,8 +197,11 @@ export const processCallId = (turnId: string, attempt: number, sourceId: string)
  * and returns its seq; undefined once this attempt is stale or finished.
  */
 async function saveServerMessage(turnId: string, attempt: number, boardId: string, id: string, role: 'user' | 'assistant', content: StoredModelMessage[]) {
-  if (!(await turnRunningRow(turnId, attempt).get())) return undefined
-  await db.insert(chatMessage).values({ id, boardId, seq: nextSeqSql(boardId), role, content: content.map(serverMessage), turnId }).onConflictDoNothing()
+  // One batch, so a message of an attempt that went stale meanwhile is never kept.
+  await db.batch([
+    db.insert(chatMessage).values({ id, boardId, seq: nextSeqSql(boardId), role, content: content.map(serverMessage), turnId }).onConflictDoNothing(),
+    db.delete(chatMessage).where(and(eq(chatMessage.id, id), notExists(turnRunningRow(turnId, attempt)))),
+  ])
   return (await db.select({ seq: chatMessage.seq }).from(chatMessage).where(eq(chatMessage.id, id)).get())?.seq
 }
 
@@ -252,15 +264,16 @@ export async function startDraft(turnId: string, attempt: number) {
 }
 
 /**
- * Ends the turn that this draft attempt runs for: done, or failed with the draft's error. A stale draft, of an attempt
- * the turn has moved past, changes nothing.
+ * The write that ends the turn this draft attempt runs for: done once the draft is saved, or failed with the draft's
+ * error once the carousel failed. It goes in the batch that saves or fails the carousel, after that write. A stale
+ * draft, of an attempt the turn has moved past, changes nothing.
  */
-export async function endDraftTurn(turnId: string, carouselId: string, carouselAttempt: number, outcome: { errorCode: CarouselError; errorDetail: string | null } | null) {
+export function endDraftTurn(turnId: string, carouselId: string, carouselAttempt: number, outcome: { errorCode: CarouselError; errorDetail: string | null } | null) {
   const current = db
     .select({ id: carousel.id })
     .from(carousel)
-    .where(and(eq(carousel.id, carouselId), eq(carousel.attempt, carouselAttempt)))
-  await db
+    .where(and(eq(carousel.id, carouselId), eq(carousel.attempt, carouselAttempt), eq(carousel.status, outcome ? 'failed' : 'draft')))
+  return db
     .update(glendyTurn)
     .set({ status: outcome ? 'failed' : 'done', errorCode: outcome?.errorCode ?? null, errorDetail: outcome?.errorDetail ?? null, live: null, finishedAt: new Date() })
     .where(and(eq(glendyTurn.id, turnId), eq(glendyTurn.carouselId, carouselId), eq(glendyTurn.status, 'running'), exists(current)))

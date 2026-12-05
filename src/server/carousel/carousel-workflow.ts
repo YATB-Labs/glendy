@@ -8,7 +8,8 @@ import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from '
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { carousel } from '#/server/db/schema'
+import { and, eq } from 'drizzle-orm'
+import { carousel, glendyTurn } from '#/server/db/schema'
 import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
@@ -38,14 +39,21 @@ import { endDraftTurn } from './turns'
 type Run = { boardId: string; brandId: string; sourceId: string; assetId: string; sourceKey: string; durationMs: number; fps: number | null }
 type Turn = { run: Run; carouselId: string; attempt: number; turnId: string; aspect: Aspect }
 
-/** This draft attempt's writes to its turn's chat: each one lands only while the attempt still runs. */
-function chatOf({ run, carouselId, attempt, turnId }: Pick<Turn, 'run' | 'carouselId' | 'attempt' | 'turnId'>) {
-  const running = () => db.select({ id: carousel.id }).from(carousel).where(attemptRunning(carouselId, attempt))
+/** Matches while this draft attempt runs for its turn, and nothing once either is stale, finished or cancelled. */
+const draftRunning = ({ carouselId, attempt, turnId }: Pick<Turn, 'carouselId' | 'attempt' | 'turnId'>) =>
+  db
+    .select({ id: carousel.id })
+    .from(carousel)
+    .innerJoin(glendyTurn, eq(glendyTurn.carouselId, carousel.id))
+    .where(and(attemptRunning(carouselId, attempt), eq(glendyTurn.id, turnId), eq(glendyTurn.status, 'running')))
+
+/** This draft attempt's writes to its turn's chat: each one lands only while the attempt still runs for its turn. */
+function chatOf(t: Pick<Turn, 'run' | 'carouselId' | 'attempt' | 'turnId'>) {
   return {
     /** The turn's messages the model reads, from the creator's message on. */
-    history: async () => forModel(await turnMessages(turnId)),
-    append: (message: StoredMessage) => appendTurnMessage({ boardId: run.boardId, turnId }, () => running().get(), message),
-    live: (live: LiveReply | null) => setTurnLive(turnId, running(), live),
+    history: async () => forModel(await turnMessages(t.turnId)),
+    append: (message: StoredMessage) => appendTurnMessage({ boardId: t.run.boardId, turnId: t.turnId }, draftRunning(t), message),
+    live: (live: LiveReply | null) => setTurnLive(t.turnId, draftRunning(t), live),
   }
 }
 
@@ -216,10 +224,9 @@ async function takeTurn({ run, carouselId, attempt, turnId, aspect }: Turn, turn
   return { done: done || !appended }
 }
 
-/** Ends this draft attempt as failed, and the turn it runs for with it. */
+/** Ends this draft attempt as failed, and the turn it runs for with it, in one batch. */
 async function endFailed(t: Pick<Turn, 'carouselId' | 'attempt' | 'turnId'>, errorCode: CarouselError, errorDetail: string | null) {
-  await failCarousel(t.carouselId, t.attempt, errorCode, errorDetail)
-  await endDraftTurn(t.turnId, t.carouselId, t.attempt, { errorCode, errorDetail })
+  await db.batch([failCarousel(t.carouselId, t.attempt, errorCode, errorDetail), endDraftTurn(t.turnId, t.carouselId, t.attempt, { errorCode, errorDetail })])
 }
 
 /** Saves what the turn's messages built as the draft, and ends the turn. False, and both failed, when it built no slide. */
@@ -232,8 +239,10 @@ async function saveDraft(t: Turn) {
     await endFailed(t, 'script_failed', 'Glendy wrote no slides')
     return false
   }
-  await writeDraft(t.carouselId, t.attempt, { doc: { v: 1, title: state.plan?.title || 'Carousel', aspect: t.aspect, slides }, model: DRAFT_MODEL })
-  await endDraftTurn(t.turnId, t.carouselId, t.attempt, null)
+  // The turn ends done in the batch that saves the draft.
+  await writeDraft(t.carouselId, t.attempt, { doc: { v: 1, title: state.plan?.title || 'Carousel', aspect: t.aspect, slides }, model: DRAFT_MODEL }, [
+    endDraftTurn(t.turnId, t.carouselId, t.attempt, null),
+  ])
   return true
 }
 
@@ -243,8 +252,8 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
     // What a step that ran out of retries means.
     const stage: { error: CarouselError } = { error: 'unknown' }
     const fail = async (errorCode: CarouselError, errorDetail: string | null) => {
-      await step.do('finished', async () => {
-        await setTurnLive(turnId, db.select({ id: carousel.id }).from(carousel).where(attemptRunning(carouselId, attempt)), null)
+      await step.do('finished', RETRY, async () => {
+        await setTurnLive(turnId, draftRunning({ carouselId, attempt, turnId }), null)
         await endFailed({ carouselId, attempt, turnId }, errorCode, errorDetail)
       })
       return { status: 'failed', errorCode }

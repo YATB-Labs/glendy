@@ -30,7 +30,7 @@ export class TurnWorkflow extends WorkflowEntrypoint<Env, TurnParams> {
       const run = await step.do('load', RETRY, () => turnForRun(turnId, attempt))
       if (!run) return { status: 'skipped' }
       if (run.sources.length === 0) {
-        await step.do('failed', RETRY, () => failTurn(turnId, attempt, 'unknown', 'the board has no source'))
+        await step.do('failed:no-source', RETRY, () => failTurn(turnId, attempt, 'unknown', 'the board has no source'))
         return { status: 'failed', errorCode: 'unknown' }
       }
 
@@ -49,15 +49,15 @@ export class TurnWorkflow extends WorkflowEntrypoint<Env, TurnParams> {
       await step.do('sources:done', RETRY, () => endSources(turnId, attempt, run.boardId, outcomes))
       const failed = outcomes.find((o) => o.error)?.error
       if (failed) {
-        await step.do('failed', RETRY, () => failTurn(turnId, attempt, failed.code, failed.detail))
+        await step.do('failed:source', RETRY, () => failTurn(turnId, attempt, failed.code, failed.detail))
         return { status: 'failed', errorCode: failed.code }
       }
 
       const started = await step.do('draft', RETRY, () => startDraft(turnId, attempt))
-      if (!started) await step.do('failed', RETRY, () => failTurn(turnId, attempt, 'cancelled', 'the carousel is not waiting for a draft'))
+      if (!started) await step.do('failed:draft', RETRY, () => failTurn(turnId, attempt, 'cancelled', 'the carousel is not waiting for a draft'))
       return { status: started ? 'drafting' : 'failed' }
     } catch (error) {
-      await step.do('failed', () => failTurn(turnId, attempt, 'unknown', String(error).slice(0, 500)))
+      await step.do('failed:error', RETRY, () => failTurn(turnId, attempt, 'unknown', String(error).slice(0, 500)))
       return { status: 'failed', errorCode: 'unknown' }
     }
   }

@@ -40,7 +40,8 @@ function BoardPage() {
   // A board has one source for now.
   const source = board.sources.at(0)
   const newest = turns.at(0)
-  const active = newest && isTurnActive(newest) ? newest : null
+  // An older turn run again is under way too.
+  const active = turns.find(isTurnActive) ?? null
   useRefreshWhile(Boolean(active) || (source !== undefined && !isFinal(source.status)), LIVE_MS)
   // A carousel shows once its turn starts drafting it; before, the chat shows its source being processed.
   const waitingFor = new Set(turns.filter(isTurnBeforeDraft).map((t) => t.carouselId))
@@ -75,7 +76,7 @@ function BoardPage() {
         </aside>
         <section aria-label="Carousels" className="min-w-0">
           {failed && source ? (
-            <SourceFailedCard retry={{ boardId: board.id, turnId: newest?.status === 'failed' ? newest.id : undefined }} post={source.post} errorCode={source.errorCode} />
+            <SourceFailedCard retry={{ boardId: board.id, turnId: newest?.status === 'failed' && newest.carouselId ? newest.id : undefined }} post={source.post} errorCode={source.errorCode} />
           ) : (
             <div className="space-y-4">
               {active && isTurnBeforeDraft(active) && source && <Processing source={source} />}

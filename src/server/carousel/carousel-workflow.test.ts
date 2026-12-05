@@ -580,6 +580,18 @@ describe('the CAROUSEL Workflow', () => {
     expect(rows(`SELECT status FROM glendy_turn`)).toEqual([{ status: 'done' }])
   })
 
+  it('saves the draft and ends its turn in one write, and Try again leaves a turn whose draft was saved alone', async () => {
+    const { id } = await drafted()
+    const turnId = turnOf(id)
+    expect(rows(`SELECT status FROM glendy_turn`)).toEqual([{ status: 'done' }])
+    // A turn marked failed with its draft saved: running it again would start over on a finished carousel.
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'failed', error_code = 'unknown'`)
+    const before = seqs()
+    expect(await retryTurn(dana, { boardId: 'bd1', turnId })).toMatchObject({ ok: true, turn: { status: 'failed', attempt: 1 } })
+    expect([seqs(), rows(`SELECT status, attempt FROM carousel`)]).toEqual([before, [{ status: 'draft', attempt: 1 }]])
+    expect(turnRuns).toEqual([`${turnId}-1`])
+  })
+
   it('skips a carousel deleted while it was generating, and the delete stops its runs and ends its turn as cancelled', async () => {
     const id = await generated()
     const turnId = turnOf(id)

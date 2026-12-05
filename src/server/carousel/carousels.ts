@@ -3,6 +3,7 @@
 // (./slides.ts), in one D1 batch.
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
+import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
@@ -459,7 +460,8 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
   await stopRuns([row.id])
   // Files first: a failure leaves the row, so a retry finds what is left.
   await deleteAll(carouselPrefix({ brandId: row.brandId, boardId: row.boardId, carouselId: row.id }))
-  await db.delete(carousel).where(eq(carousel.id, row.id))
+  // A Try again that started its turn meanwhile ends with the row.
+  await db.batch([cancelTurns([row.id]), db.delete(carousel).where(eq(carousel.id, row.id))])
   return { ok: true }
 }
 
@@ -488,9 +490,23 @@ export async function stopRuns(carouselIds: string[]) {
       // An export's instance id is the export's id (startExport).
       ...exports.map((e) => stopIfRunning(env.EXPORT, e.id)),
     ])
-    await db.update(glendyTurn).set({ status: 'failed', errorCode: 'cancelled', errorDetail: 'its carousel was deleted', live: null, finishedAt: new Date() }).where(active)
+    // The drafts fail with their turns, so a delete that stops short leaves no draft waiting on a run that was stopped.
+    await db.batch([
+      db
+        .update(carousel)
+        .set({ status: 'failed', errorCode: 'unknown', errorDetail: 'its draft was stopped', progress: null })
+        .where(and(inArray(carousel.id, ids), eq(carousel.status, 'generating'))),
+      cancelTurns(ids),
+    ])
   }
 }
+
+/** Ends the turns under way for these carousels as cancelled, so the board can take its next message. */
+const cancelTurns = (ids: string[]) =>
+  db
+    .update(glendyTurn)
+    .set({ status: 'failed', errorCode: 'cancelled', errorDetail: 'its carousel was deleted', live: null, finishedAt: new Date() })
+    .where(and(inArray(glendyTurn.carouselId, ids), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES)))
 
 /** Matches the carousel while its draft attempt `attempt` runs, and nothing once that attempt is stale or finished. */
 export const attemptRunning = (carouselId: string, attempt: number) => and(eq(carousel.id, carouselId), eq(carousel.status, 'generating'), eq(carousel.attempt, attempt))
@@ -595,12 +611,8 @@ export async function carouselForRun(carouselId: string, attempt: number) {
 }
 
 /** Ends this attempt as failed. Never touches a draft or a newer attempt. */
-export async function failCarousel(carouselId: string, attempt: number, errorCode: CarouselError, errorDetail: string | null) {
-  await db
-    .update(carousel)
-    .set({ status: 'failed', errorCode, errorDetail, progress: null })
-    .where(attemptRunning(carouselId, attempt))
-}
+export const failCarousel = (carouselId: string, attempt: number, errorCode: CarouselError, errorDetail: string | null) =>
+  db.update(carousel).set({ status: 'failed', errorCode, errorDetail, progress: null }).where(attemptRunning(carouselId, attempt))
 
 /** Replaces this attempt's progress. A stale or finished attempt changes nothing, so a retried step converges. */
 export async function saveProgress(carouselId: string, attempt: number, progress: CarouselProgress) {
@@ -637,7 +649,7 @@ const withNewSlideIds = (doc: CarouselDoc, renew: (id: string) => boolean = () =
  * Saves the generated draft as revision 1, written by the `system` actor. False when this attempt is stale or the
  * draft is already saved, so a retried Workflow step writes once.
  */
-export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }) {
+export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }, also: BatchItem<'sqlite'>[] = []) {
   const parsed = CarouselDoc.parse(draft.doc)
   // The run names slides after its tool calls, which are only unique within it: renew a taken or repeated id.
   const taken = await takenSlideIds(parsed.slides.map((s) => s.id))
@@ -661,6 +673,7 @@ export async function writeDraft(carouselId: string, attempt: number, draft: { d
         .set({ status: 'draft', title: doc.title, aspect: doc.aspect, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
         .where(attemptRunning(carouselId, attempt)),
       ...slideWrites(carouselId, slideChanges(null, doc)),
+      ...also,
     ])
   } catch (error) {
     if (!(await db.select({ id: carousel.id }).from(carousel).where(attemptRunning(carouselId, attempt)).get())) return false

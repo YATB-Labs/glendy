@@ -5,7 +5,7 @@
 // words, and each tool call as a step with its status.
 import { env } from 'cloudflare:workers'
 import { orderedAssistantBlocks, type ModelMessage, type TextPart } from '@tanstack/ai'
-import { and, asc, eq, exists, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, notExists, sql } from 'drizzle-orm'
 import {
   DRAFT_TOOLS,
   PROCESS_SOURCE,
@@ -78,20 +78,18 @@ export async function nextSeq(boardId: string) {
 export const nextSeqSql = (boardId: string) => sql<number>`(SELECT coalesce(max(${chatMessage.seq}), -1) + 1 FROM ${chatMessage} WHERE ${chatMessage.boardId} = ${boardId})`
 
 /**
- * Appends message `seq` to the turn while `running` matches a row, and clears the turn's live reply, which the message
- * now shows; false once nothing matches. A message already at `seq` stays, so a retried step that reaches the same
- * point converges on the first write.
+ * Appends message `seq` to the turn and clears its live reply, which the message now shows, in one batch that keeps
+ * the message only while `running` (a select) matches a row. False when nothing was kept: the attempt is stale or
+ * finished, or another write already holds `seq`.
  */
-export async function appendTurnMessage(turn: { boardId: string; turnId: string }, running: () => Promise<unknown>, message: StoredMessage) {
-  if (!(await running())) return false
-  await db.batch([
-    db
-      .insert(chatMessage)
-      .values({ id: crypto.randomUUID(), boardId: turn.boardId, turnId: turn.turnId, ...message })
-      .onConflictDoNothing(),
-    db.update(glendyTurn).set({ live: null }).where(eq(glendyTurn.id, turn.turnId)),
+export async function appendTurnMessage(turn: { boardId: string; turnId: string }, running: Parameters<typeof exists>[0], message: StoredMessage) {
+  const id = crypto.randomUUID()
+  const [inserted, removed] = await db.batch([
+    db.insert(chatMessage).values({ id, boardId: turn.boardId, turnId: turn.turnId, ...message }).onConflictDoNothing().returning({ id: chatMessage.id }),
+    db.delete(chatMessage).where(and(eq(chatMessage.id, id), notExists(running))).returning({ id: chatMessage.id }),
+    db.update(glendyTurn).set({ live: null }).where(and(eq(glendyTurn.id, turn.turnId), exists(running))),
   ])
-  return true
+  return inserted.length === 1 && removed.length === 0
 }
 
 /** Saves the turn's live reply, or clears it with null, while `running` (a select) matches a row. */
@@ -218,9 +216,15 @@ type SourceState = { id: string; status: SourceStatus; errorCode: SourceError | 
  * live reply has it, else queued. Tool results and notes are Glendy's own bookkeeping and show only through the
  * steps. The live reply shows as message `live.seq`: once that message is saved, the saved one with the live statuses.
  * A step that processes a source carries the source's stage and error, from `sources`. Each turn is its own run, so a
- * turn's first outline is written, not revised.
+ * turn's first outline is written, not revised. Given the turns under way, a call of a turn that ended with no result
+ * shows failed: the turn stopped before it ran.
  */
-export function messageViews(rows: (StoredMessage & { createdAt: Date; turnId?: string | null })[], live: LiveReply | null = null, sources: SourceState[] = []): ConversationMessageView[] {
+export function messageViews(
+  rows: (StoredMessage & { createdAt: Date; turnId?: string | null })[],
+  live: LiveReply | null = null,
+  sources: SourceState[] = [],
+  activeTurns?: ReadonlySet<string>,
+): ConversationMessageView[] {
   const results = new Map(rows.flatMap((r) => r.content.flatMap((m) => (m.role === 'tool' && m.toolCallId ? [[m.toolCallId, m] as const] : []))))
   const sourceOf = new Map(sources.map((s) => [s.id, s]))
   let outlined = false
@@ -229,7 +233,8 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date; turnId?: 
     if (!isChatTool(name)) return []
     if (name === 'finish') return facts.summary ? [{ type: 'text', text: facts.summary }] : []
     const result = results.get(id)
-    const status: StepStatus = result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? 'queued')
+    const ended = activeTurns !== undefined && !!turnId && !activeTurns.has(turnId)
+    const status: StepStatus = result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? (ended ? 'failed' : 'queued'))
     const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle))
     if (name === 'set_outline' && status !== 'failed') outlined = true
     const label = status === 'done' ? did : status === 'failed' ? failed : doing
