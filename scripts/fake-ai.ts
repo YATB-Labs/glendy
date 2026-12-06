@@ -2,8 +2,9 @@
 // model call spends money. Anthropic Messages plays Glendy on a board, told apart by its create_carousel tool: one call
 // per style the creator's message names ("in my style, X." or "one in each of my styles: "X", "Y".", or one with no
 // style), then a line saying so; when the message tags carousels or slides (its "Tagged:" line), an edit_carousel call
-// per carousel instead. It plays an edit task, told apart by its apply_ops tool, as one apply_ops that adds " (edited)"
-// to the carousel's title, then finish. It plays each carousel's draft loop as a fixed script of tool calls, one per turn,
+// per carousel instead, or a vary_slide call per tagged slide when it asks for versions ("2 versions"). It plays an edit
+// task, told apart by its apply_ops tool, as one apply_ops that adds " (edited)" to the carousel's title, then finish; a
+// vary task, told apart by its brief, as one apply_ops that adds copies of the slide with new ids as its alternates. It plays each carousel's draft loop as a fixed script of tool calls, one per turn,
 // told apart by how many answers the conversation already holds: when the brief names a style (`Use my style "X".`),
 // list_styles and then get_style for the listed style titled X; then the outline, slide 0 with markup the sanitizer
 // trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, a render of the whole carousel, then finish. It answers with the transcript's lines, and
@@ -162,6 +163,11 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
  */
 function boardTurn(turn: number, request: string, tagged: string | null): { say: string | null; calls: Call[] } {
   if (turn > 1) return { say: 'On it. Each carousel shows on the board as it starts.', calls: [] }
+  const versions = request.match(/(\d+)?\s*(?:versions|variants|alternatives)/i)
+  if (tagged && versions) {
+    const slides = [...tagged.matchAll(/slide id ([^,]+), carousel id ([^)]+)\)/g)].map((m) => ({ slideId: m[1], carouselId: m[2] }))
+    return { say: null, calls: slides.map((s) => ({ name: 'vary_slide', input: { ...s, count: Number(versions[1] ?? 2), brief: request } })) }
+  }
   if (tagged) {
     const ids = [...new Set([...tagged.matchAll(/(?:\(id |carousel id )([^,)]+)/g)].map((m) => m[1]))]
     return { say: null, calls: ids.map((carouselId) => ({ name: 'edit_carousel', input: { carouselId, brief: request } })) }
@@ -183,13 +189,24 @@ function newestAsk(messages: Message[]): { request: string; tagged: string | nul
   return { request: texts.at(-1) ?? '', tagged: texts.find((t) => t.startsWith('Tagged: ')) ?? null, turn: messages.slice(at + 1).filter((m) => m.role === 'assistant').length + 1 }
 }
 
-/** An edit task's turn: one apply_ops that marks the carousel's title as edited, then finish. */
+const fakeId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+
+/**
+ * An edit task's turn: one apply_ops that marks the carousel's title as edited, then finish. A vary task's brief
+ * ("Make N new versions of slide … (slide id X)") gets N copies of slide X with new ids, added as its alternates.
+ */
 function editTurn(turn: number, messages: Message[]): { say: string | null; calls: Call[] } {
-  if (turn > 1) return { say: null, calls: [{ name: 'finish', input: { summary: 'Marked the title as edited.' } }] }
-  const shown = messages
-    .flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.flatMap((b) => (b.text ? [b.text] : []))))
-    .find((t) => t.startsWith('The carousel is '))
-  const { title } = JSON.parse(shown?.slice(shown.indexOf('\n') + 1) ?? '{}') as { title?: string }
+  const said = messages.flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.flatMap((b) => (b.text ? [b.text] : []))))
+  const vary = said[0]?.match(/^Make (\d+) new versions of slide .*\(slide id ([^)]+)\)/)
+  if (turn > 1) return { say: null, calls: [{ name: 'finish', input: { summary: vary ? `Made ${vary[1]} versions.` : 'Marked the title as edited.' } }] }
+  const shown = said.find((t) => t.startsWith('The carousel is '))
+  const { title, slides = [] } = JSON.parse(shown?.slice(shown.indexOf('\n') + 1) ?? '{}') as { title?: string; slides?: { id: string; layers: { id: string }[] }[] }
+  if (vary) {
+    const slide = slides.find((sl) => sl.id === vary[2])
+    const copy = () => ({ id: fakeId('sl'), layers: (slide?.layers ?? []).map((l) => ({ ...l, id: fakeId('ly') })) })
+    const ops = Array.from({ length: Number(vary[1]) }, () => ({ op: 'slide.addAlternate', slideId: vary[2], slide: copy() }))
+    return { say: 'Trying a few takes on that slide.', calls: [{ name: 'apply_ops', input: { ops } }] }
+  }
   return { say: 'Punching up the title.', calls: [{ name: 'apply_ops', input: { ops: [{ op: 'doc.setTitle', title: `${title ?? 'Carousel'} (edited)`.slice(0, 120) }] } }] }
 }
 

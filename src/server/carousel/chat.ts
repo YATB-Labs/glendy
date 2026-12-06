@@ -13,6 +13,7 @@ import {
   EDIT_CAROUSEL,
   EDIT_TOOLS,
   PROCESS_SOURCE,
+  VARY_SLIDE,
   type ChatTool,
   type ConversationMessageView,
   type ConversationPart,
@@ -51,6 +52,7 @@ export type CallFacts = {
   sourceId?: string
   account?: string
   style?: string
+  count?: number
 }
 
 /**
@@ -203,8 +205,11 @@ export const toolCalls = (row: StoredMessage): ToolCall[] =>
 const texts = (content: StoredModelMessage['content']) =>
   typeof content === 'string' ? [content] : (content ?? []).flatMap((p) => (p.type === 'text' ? [p.content] : []))
 
+/** Glendy's board tools, each of whose calls starts a task. */
+const isTaskTool = (name: string) => name === CREATE_CAROUSEL || name === EDIT_CAROUSEL || name === VARY_SLIDE
+
 const isChatTool = (name: string): name is ChatTool =>
-  name === PROCESS_SOURCE || name === CREATE_CAROUSEL || name === EDIT_CAROUSEL || (DRAFT_TOOLS as readonly string[]).includes(name) || (EDIT_TOOLS as readonly string[]).includes(name)
+  name === PROCESS_SOURCE || isTaskTool(name) || (DRAFT_TOOLS as readonly string[]).includes(name) || (EDIT_TOOLS as readonly string[]).includes(name)
 
 /** The facts a call's step shows, from its input or the part of it streamed so far. */
 export const factsOf = (input: unknown): CallFacts => {
@@ -220,6 +225,7 @@ export const factsOf = (input: unknown): CallFacts => {
     sourceId: str(i.sourceId),
     account: str(i.account)?.trim(),
     style: str(i.style)?.trim(),
+    count: num(i.count),
   }
   return Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && v !== undefined && v !== '')) as CallFacts
 }
@@ -230,7 +236,10 @@ const forms = ([doing, did, base]: readonly [string, string, string], what: stri
 const LOOK = ['Looking at', 'Looked at', 'look at'] as const
 const WRITE = ['Writing', 'Wrote', 'write'] as const
 
-function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boolean, styleTitle: string | null, carouselTitle: string | null): readonly [string, string, string] {
+/** What a step's labels read from its call's result: the style a get_style read, or the slide a vary_slide varies. */
+type ResultFacts = { styleTitle: string | null; slide: number | null }
+
+function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boolean, { styleTitle, slide: varied }: ResultFacts, carouselTitle: string | null): readonly [string, string, string] {
   switch (tool) {
     case PROCESS_SOURCE:
       return forms(['Processing', 'Processed', 'process'], f.account ? `${f.account}'s video` : 'your video')
@@ -238,6 +247,10 @@ function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boole
       return forms(['Drafting', 'Drafted', 'draft'], f.style ? `a carousel in ${f.style}` : 'a carousel')
     case EDIT_CAROUSEL:
       return forms(['Editing', 'Edited', 'edit'], carouselTitle ? `"${carouselTitle}"` : 'a carousel')
+    case VARY_SLIDE: {
+      const of = `${varied === null ? 'a slide' : `slide ${varied}`}${carouselTitle ? ` of "${carouselTitle}"` : ''}`
+      return forms(['Making', 'Made', 'make'], `${f.count === undefined ? 'versions' : plural(f.count, 'version')} of ${of}`)
+    }
     case 'apply_ops':
       return forms(['Changing', 'Changed', 'change'], 'the carousel')
     case 'list_styles':
@@ -267,7 +280,7 @@ function labels(tool: Exclude<ChatTool, 'finish'>, f: CallFacts, outlined: boole
 type SourceState = { id: string; status: SourceStatus; errorCode: SourceError | null }
 
 /**
- * A task a create_carousel or edit_carousel step started, by `${turnId}/${key}`: the step shows the task's status and
+ * A task a create_carousel, edit_carousel or vary_slide step started, by `${turnId}/${key}`: the step shows the task's status and
  * its carousel, which an edit step names by its title.
  */
 export type TaskState = { status: TaskStatus; carouselId: string | null; title?: string | null }
@@ -280,7 +293,7 @@ export const taskStateKey = (turnId: string, key: string) => `${turnId}/${key}`
  * steps. The live reply shows as message `live.seq`: once that message is saved, the saved one with the live statuses.
  * A step that processes a source carries the source's stage and error, from `sources`. Each turn is its own run, so a
  * turn's first outline is written, not revised. Given the turns under way, a call of a turn that ended with no result
- * shows failed: the turn stopped before it ran. A create_carousel or edit_carousel step shows its task's status, from
+ * shows failed: the turn stopped before it ran. A step of a board tool shows its task's status, from
  * `tasks`. A creator's message shows its `tags`.
  */
 export function messageViews(
@@ -300,10 +313,10 @@ export function messageViews(
     if (name === 'finish') return facts.summary ? [{ type: 'text', text: facts.summary }] : []
     const result = results.get(taskStateKey(turnId ?? '', id))
     const ended = activeTurns !== undefined && !!turnId && !activeTurns.has(turnId)
-    const task = (name === CREATE_CAROUSEL || name === EDIT_CAROUSEL) && turnId ? tasks.get(taskStateKey(turnId, id)) : undefined
+    const task = isTaskTool(name) && turnId ? tasks.get(taskStateKey(turnId, id)) : undefined
     const status: StepStatus =
       result?.error === undefined && task ? task.status : result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? (ended ? 'failed' : 'queued'))
-    const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle), task?.title || null)
+    const [doing, did, failed] = labels(name, facts, outlined, { styleTitle: str(result?.metadata?.styleTitle), slide: num(result?.metadata?.slide) }, task?.title || null)
     if (name === 'set_outline' && status !== 'failed') outlined = true
     const label = status === 'done' ? did : status === 'failed' ? failed : doing
     const source = name === PROCESS_SOURCE ? processing(sourceOf.get(facts.sourceId ?? ''), status, result?.metadata?.errorCode) : undefined

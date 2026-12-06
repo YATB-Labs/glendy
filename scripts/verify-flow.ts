@@ -1632,6 +1632,63 @@ async function main() {
       ),
       JSON.stringify([{ id: altId, slot: firstSlide.slot, selected: 1 }]),
     )
+    // vary_slide: the creator tags a slide and asks for versions; Glendy's vary task adds them as alternates in the
+    // slide's slot, unselected, each change an agent revision with the task, and the canvas stacks them under it.
+    await page.goto(`${BASE}/carousels/${secondBoard}`)
+    await hydrated(page, 'section[aria-label=Carousels] a')
+    await altCard.locator('[data-slide]').first().click()
+    expectEqual('a click on the slide tags it for the ask', (await chips()).join(', '), `${altTitle} › Slide 1`)
+    await composer.fill('Make 2 versions of this slide')
+    await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
+    await composer.press('Enter')
+    await until(
+      'the vary task done',
+      () => (d1Rows(`select status from glendy_task where board_id = '${secondBoard}' and kind = 'vary'`)[0]?.status === 'done' ? true : null),
+      120_000,
+    )
+    const [varyTask] = d1Rows(`select id, input from glendy_task where board_id = '${secondBoard}' and kind = 'vary'`)
+    expectEqual(
+      "Send asking for 2 versions of a tagged slide starts a vary task on it, which adds 2 unselected slides in the slide's slot as agent revisions with its task; the chat shows the step done",
+      await until(
+        'the versions',
+        async () => {
+          const steps = (await chatLines(glendyPanel)).filter((l) => l.startsWith('done Made'))
+          if (!steps.length) return null
+          const added = d1Rows(`select slot_id as slot, selected from carousel_slide where carousel_id = '${undone.id}' and selected = 0`)
+          const ops = d1Rows(`select ops from carousel_revision where carousel_id = '${undone.id}' and actor_via = 'agent' and task_id = '${varyTask.id}'`).flatMap((r) =>
+            (JSON.parse(String(r.ops)) as { op: string }[]).map((o) => o.op),
+          )
+          const { slideId, count } = JSON.parse(String(varyTask.input)) as { slideId: string; count: number }
+          return JSON.stringify([slideId, count, added.map((a) => [a.slot === firstSlide.slot, a.selected]), ops, steps])
+        },
+        15_000,
+      ),
+      JSON.stringify([
+        altId,
+        2,
+        [
+          [true, 0],
+          [true, 0],
+        ],
+        ['slide.addAlternate', 'slide.addAlternate'],
+        [`done Made 2 versions of slide 1 of "${altTitle}"`],
+      ]),
+    )
+    expectEqual(
+      'the board canvas stacks both versions faded under the slide',
+      await until(
+        'the versions on the canvas',
+        async () => {
+          if ((await stacked.count()) !== 2) return null
+          const top = await slotTop.boundingBox()
+          const under = await Promise.all([0, 1].map((i) => stacked.nth(i).boundingBox()))
+          return JSON.stringify(under.map((b) => Boolean(top && b && b.y >= top.y + top.height && Math.abs(b.x - top.x) < 1)))
+        },
+        15_000,
+      ),
+      JSON.stringify([true, true]),
+    )
+    await shots(page, 'board-varied')
     await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
     await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
     // Deleting its carousels leaves the empty board, with Make slides and Delete; Delete removes the board.

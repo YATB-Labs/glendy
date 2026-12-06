@@ -945,6 +945,46 @@ describe('tag and edit', () => {
     expect(rows(`SELECT actor_via AS via, undoes FROM carousel_revision WHERE revision = 3`)).toEqual([{ via: 'web', undoes: 2 }])
   })
 
+  it("makes versions of a tagged slide in a vary task, as unselected alternates in its slot, each change one agent revision, and the chat shows it", async () => {
+    const a = await drafted()
+    const slide = a.doc.slides[1]
+    fake.board = (turn) =>
+      turn === 1
+        ? {
+            calls: [
+              { name: 'vary_slide', input: { carouselId: a.id, slideId: slide.id, count: 2, brief: 'Bolder.' } },
+              { name: 'vary_slide', input: { carouselId: a.id, slideId: 'sl_missing00', count: 2, brief: 'Bolder.' } },
+            ],
+          }
+        : { say: 'On it.' }
+    const copy = () => ({ ...slide, id: `sl_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`, layers: slide.layers.map((l) => ({ ...l, id: `ly_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}` })) })
+    fake.edit = (turn) =>
+      turn === 1
+        ? { calls: [{ name: 'apply_ops', input: { ops: [copy(), copy()].map((s) => ({ op: 'slide.addAlternate', slideId: slide.id, slide: s })) } }] }
+        : { calls: [{ name: 'finish', input: { summary: 'Two bolder takes.' } }] }
+    const result = await tagged({ slideIds: [slide.id] }, 'Give me 2 versions of this')
+    if (!result.ok) throw new Error(result.error)
+    expect(await runTurn(result.turn.id)).toEqual({ status: 'done' })
+
+    const tasks = rows(`SELECT id, kind, status, carousel_id AS carousel, input FROM glendy_task WHERE kind = 'vary'`) as { id: string }[]
+    expect(tasks).toEqual([{ id: expect.any(String), kind: 'vary', status: 'done', carousel: a.id, input: JSON.stringify({ carouselId: a.id, slideId: slide.id, count: 2, brief: 'Bolder.' }) }])
+    // The task's brief names the slide by place and id, and asks for exactly that many alternates.
+    const [brief] = (fake.editRequests as DraftRequest[])[0].messages[0].content as { content: string }[]
+    expect(brief.content).toMatch(new RegExp(`^Make 2 new versions of slide 2 of "Three things I learned" \\(slide id ${slide.id}\\): Bolder\\.`))
+    const [slot] = rows(`SELECT slot_id AS slot FROM carousel_slide WHERE id = '${slide.id}'`) as { slot: string }[]
+    expect(rows(`SELECT slot_id AS slot, selected FROM carousel_slide WHERE carousel_id = '${a.id}' AND selected = 0`)).toEqual([
+      { slot: slot.slot, selected: 0 },
+      { slot: slot.slot, selected: 0 },
+    ])
+    expect(rows(`SELECT actor_via AS via, task_id AS task FROM carousel_revision WHERE revision > 1`)).toEqual([{ via: 'agent', task: tasks[0].id }])
+
+    const chat = await boardChat()
+    expect(chat.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'step' && p.tool === 'vary_slide' ? [`${p.label} [${p.status}]`] : [])))).toEqual([
+      'Made 2 versions of slide 2 of "Three things I learned" [done]',
+      "Couldn't make 2 versions of a slide [failed]",
+    ])
+  })
+
   it('saves an edit task once when the step that saves it runs again, makes no carousel, and runs it under the task, not the carousel', async () => {
     const a = await drafted()
     const turnId = await sentTagged(a.id)

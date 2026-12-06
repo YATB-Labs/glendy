@@ -1,11 +1,11 @@
 // Glendy's turns (docs/design/carousel-boards.md, "One chat, one turn per message"): each creator message starts a turn
 // that the TURN Workflow runs. It has the board's sources processed first, a step the server writes in the chat, then
-// Glendy answers: each create_carousel call starts a task that drafts a carousel, and each edit_carousel call one that
-// edits a carousel the creator tagged (./tasks.ts). The turn runs at most MAX_RUNNING_TASKS tasks at once and ends once
+// Glendy answers: each create_carousel call starts a task that drafts a carousel, each edit_carousel call one that
+// edits a carousel the creator tagged, and each vary_slide call one that adds versions of a slide (./tasks.ts). The turn runs at most MAX_RUNNING_TASKS tasks at once and ends once
 // they all have. A board runs one turn at a time.
 import { and, asc, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CreateTaskInput, type EditTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
+import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CreateTaskInput, type EditTaskInput, type VaryTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { ACTIVE_TASK_STATUSES, ACTIVE_TURN_STATUSES, board, boardSource, carousel, chatMessage, glendyTask, glendyTaskMessage, glendyTurn, post, socialAccount } from '#/server/db/schema'
 import { taskBrief } from './board-agent'
@@ -308,13 +308,17 @@ export async function startAnswer(turnId: string, attempt: number) {
   await db.update(glendyTurn).set({ status: 'running' }).where(turnRunning(turnId, attempt))
 }
 
-/** A call Glendy made that starts a task: the call's id, and the task's kind and input. */
-export type NewTask = { key: string } & ({ kind: 'create'; input: CreateTaskInput } | { kind: 'edit'; input: EditTaskInput })
+/** A call Glendy made that starts a task: the call's id, and the task's kind and input. A vary task comes with its brief. */
+export type NewTask = { key: string } & (
+  | { kind: 'create'; input: CreateTaskInput }
+  | { kind: 'edit'; input: EditTaskInput }
+  | { kind: 'vary'; input: VaryTaskInput; brief: string }
+)
 
 /**
  * Saves a queued task per call, with its brief as its chat's first message, while this attempt of the turn runs: a
- * create task with the carousel it drafts, which belongs to the board's brand and maker, and an edit task on the
- * carousel it edits. The ids derive from the turn, its attempt and the call, so a step that runs again writes nothing
+ * create task with the carousel it drafts, which belongs to the board's brand and maker, and an edit or vary task on
+ * the carousel it changes. The ids derive from the turn, its attempt and the call, so a step that runs again writes nothing
  * new.
  */
 export async function addTasks(turn: { turnId: string; attempt: number; boardId: string; brandId: string; userId: string }, calls: NewTask[]) {
@@ -325,8 +329,8 @@ export async function addTasks(turn: { turnId: string; attempt: number; boardId:
       const { key } = call
       const ids = [turn.turnId, String(turn.attempt), key]
       const [taskId, newCarouselId] = await Promise.all([derivedId('task', ...ids), derivedId('carousel', ...ids)])
-      const carouselId = call.kind === 'edit' ? call.input.carouselId : newCarouselId
-      const brief = call.kind === 'edit' ? call.input.brief : taskBrief(call.input)
+      const carouselId = call.kind === 'create' ? newCarouselId : call.input.carouselId
+      const brief = call.kind === 'create' ? taskBrief(call.input) : call.kind === 'vary' ? call.brief : call.input.brief
       const task = [
         db.insert(glendyTask).values({ id: taskId, turnId: turn.turnId, boardId: turn.boardId, kind: call.kind, key, carouselId, input: call.input, status: 'queued' }).onConflictDoNothing(),
         db
@@ -336,7 +340,7 @@ export async function addTasks(turn: { turnId: string; attempt: number; boardId:
         // A stale attempt keeps none of it.
         db.delete(glendyTask).where(and(eq(glendyTask.id, taskId), eq(glendyTask.status, 'queued'), notExists(running))),
       ] as const
-      if (call.kind === 'edit') return task
+      if (call.kind !== 'create') return task
       const { aspect } = call.input
       return [
         db
@@ -387,7 +391,7 @@ export async function claimTasks(turnId: string, attempt: number): Promise<{ sta
     .where(and(eq(glendyTask.turnId, turnId), eq(glendyTask.status, 'running'), unbegun(), exists(turnRunningRow(turnId, attempt))))
     .orderBy(asc(glendyTask.createdAt), taskOrder)
   const start = rows.map(({ taskId, kind, taskAttempt, carouselId, attempt }): TaskParams =>
-    kind === 'edit' ? { taskId, carouselId, attempt: taskAttempt, kind } : { taskId, carouselId, attempt },
+    kind === 'create' ? { taskId, carouselId, attempt } : { taskId, carouselId, attempt: taskAttempt, kind: 'edit' },
   )
   return { start, settled: false }
 }

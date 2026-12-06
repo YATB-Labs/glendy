@@ -1,16 +1,16 @@
 // TurnWorkflow (docs/design/carousel-boards.md, "Glendy on a board"): Glendy's answer to one message. Its first step is
 // the server's, not the model's: it has each of the board's sources processed (PostWorkflow downloads, transcribes and
 // draws the storyboard, once for every board) and shows each as a call in the chat until it is ready or failed. A
-// failed or unsupported source fails the turn. Then Glendy answers, one model turn per step, and each create_carousel
-// and edit_carousel call saves a task. The turn starts its tasks' runs, at most MAX_RUNNING_TASKS at a time, and ends
+// failed or unsupported source fails the turn. Then Glendy answers, one model turn per step, and each create_carousel,
+// edit_carousel and vary_slide call saves a task. The turn starts its tasks' runs, at most MAX_RUNNING_TASKS at a time, and ends
 // once they all have ended.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
-import { CREATE_CAROUSEL, EDIT_CAROUSEL } from '#/lib/carousel'
+import { CREATE_CAROUSEL, EDIT_CAROUSEL, VARY_SLIDE } from '#/lib/carousel'
 import { postProgress, processPost, type PostProgress } from '#/server/posts/process'
 import { brandStyles } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel } from './ai'
-import { boardRequest, carouselsText, CreateCarousel, EditCarousel, MAX_BOARD_TURNS } from './board-agent'
+import { boardRequest, carouselsText, CreateCarousel, EditCarousel, MAX_BOARD_TURNS, MAX_VARY, varyBrief, varyTarget, VarySlide } from './board-agent'
 import { listCarousels } from './carousels'
 import { appendTurnMessage, chatBefore, forModel, nextSeq, setTurnLive, toolCalls, turnMessages, type StoredMessage, type StoredModelMessage, type TurnParams } from './chat'
 import { stylesText } from './draft-agent'
@@ -52,7 +52,7 @@ type Run = TurnParams & { boardId: string; brandId: string; userId: string }
 
 /**
  * One model turn of Glendy's answer: asks the model unless this turn's answer is already saved, saves a task per
- * create_carousel and edit_carousel call, and appends the calls' results. Glendy reads each creator message with what
+ * create_carousel, edit_carousel and vary_slide call, and appends the calls' results. Glendy reads each creator message with what
  * it tags. Safe to rerun: the answer is reused and the tasks' ids are derived from the calls. `done` once Glendy answers
  * without a call.
  */
@@ -78,7 +78,10 @@ async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
   if (calls.length === 0) return { done: true }
   // Only a drafted carousel on this board can be edited.
   const drafted = calls.some((c) => c.name === EDIT_CAROUSEL) ? new Set((await listing()).flatMap((c) => (c.status === 'draft' ? [c.id] : []))) : new Set()
+  // A slide is varied on the board as it is now.
+  const tags = calls.some((c) => c.name === VARY_SLIDE) ? await boardTags(run.boardId) : null
   const tasks: NewTask[] = []
+  const reserved = new Map<string, number>()
   const results: StoredModelMessage[] = calls.map((call) => {
     const failed = (text: string): StoredModelMessage => ({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
     if (call.name === CREATE_CAROUSEL) {
@@ -93,6 +96,17 @@ async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
       if (!drafted.has(input.data.carouselId)) return failed(`There is no drafted carousel with the id ${input.data.carouselId} on this board.`)
       tasks.push({ key: call.id, kind: 'edit', input: input.data })
       return { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: 'Started. The carousel changes on the board as its editor works.' }] }
+    }
+    if (call.name === VARY_SLIDE && tags) {
+      const input = VarySlide.safeParse(call.input)
+      if (!input.success || !input.data.brief) return failed(`The input needs a carousel id, a slide id, a count from 1 to ${MAX_VARY}, and a brief.`)
+      const target = varyTarget(tags, input.data, reserved)
+      if (!target.ok) return failed(target.text)
+      reserved.set(target.input.slideId, (reserved.get(target.input.slideId) ?? 0) + target.input.count)
+      tasks.push({ key: call.id, kind: 'vary', input: target.input, brief: varyBrief(target) })
+      // The step names the slide by its number when Glendy called.
+      const started = `Started. The versions show under slide ${target.number} on the board as its designer adds them.`
+      return { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: started }], metadata: { slide: target.number } }
     }
     return failed(`There is no tool ${call.name}.`)
   })

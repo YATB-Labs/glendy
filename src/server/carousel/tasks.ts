@@ -32,7 +32,8 @@ export const TASK_VIEW = {
 
 /**
  * A task's run on the CAROUSEL Workflow. A create task's draft is attempt `attempt` of its carousel, which the task's
- * attempt follows. An edit task's (`kind: 'edit'`) is the task's own attempt; the carousel stays a draft.
+ * attempt follows. An edit or vary task runs the edit loop (`kind: 'edit'`) as the task's own attempt; the carousel
+ * stays a draft.
  */
 export type TaskParams = { taskId: string; carouselId: string; attempt: number; kind?: 'edit' }
 
@@ -142,7 +143,7 @@ export async function retryTask(actor: Actor, input: z.infer<typeof retryTaskInp
   const of = and(eq(glendyTask.id, input.taskId), eq(glendyTask.boardId, owned.id))
   const task = await db.select(TASK_VIEW).from(glendyTask).where(of).get()
   if (!task?.carouselId) return { ok: false, error: 'not_found' }
-  if (task.kind === 'edit') return retryEdit(task)
+  if (task.kind !== 'create') return retryEdit(task)
   if (task.status === 'failed') {
     // Each write matches only while this attempt of the task is still failed with its carousel, so of two concurrent
     // retries one does the work, and a task whose draft was saved keeps its messages.
@@ -178,7 +179,7 @@ export async function retryTask(actor: Actor, input: z.infer<typeof retryTaskInp
   return { ok: true, task: now }
 }
 
-/** retryTask for an edit task: its carousel stays as it is, a draft the creator can edit meanwhile. */
+/** retryTask for an edit or vary task: its carousel stays as it is, a draft the creator can edit meanwhile. */
 async function retryEdit(task: TaskView): Promise<{ ok: true; task: TaskView } | { ok: false; error: 'not_found' }> {
   if (task.status === 'failed') {
     // Each write matches only while this attempt is still failed on a draft, so of two concurrent retries one does the
