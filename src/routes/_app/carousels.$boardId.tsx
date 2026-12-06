@@ -1,12 +1,13 @@
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useId, useState, type Dispatch, type FormEvent, type KeyboardEvent, type SetStateAction } from 'react'
 import { BUSY_COPY, CAROUSEL_ERROR_COPY, Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
 import { BoardCanvas } from '#/components/board-canvas'
 import { Conversation } from '#/components/carousel-editor/conversation'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, TEXTAREA, buttonClass } from '#/components/ui'
 import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TurnView } from '#/lib/carousel'
+import { clickCanvas, type TagSource } from '#/lib/board-tags'
 import type { BoardView, SourceView } from '#/server/carousel/boards'
 import { fetchBoard, fetchBoardCanvas, fetchBoardChat, removeBoard, sendBoardMessage } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
@@ -28,8 +29,8 @@ const LIVE_MS = 1000
 /**
  * The board: Glendy's chat on it, with each source processed as a step and each carousel Glendy started as one, and
  * its carousels on a canvas (BoardCanvas), each appearing once its task starts drafting it and opening to its editor. Under the chat, a
- * message box sends Glendy the creator's words once its last answer is done. A failed source shows its failure with Try
- * again and Pick another video. Polled while Glendy works.
+ * message box sends Glendy the creator's words once its last answer is done, with what the creator tagged in the box or
+ * on the canvas. A failed source shows its failure with Try again and Pick another video. Polled while Glendy works.
  */
 function BoardPage() {
   const { board, messages, turns, tasks, carousels } = Route.useLoaderData()
@@ -57,6 +58,19 @@ function BoardPage() {
   // carousels, which show on the board.
   const replying = active && (!tasks.some((t) => t.turnId === active.id) || messages.at(-1)?.thinking !== undefined)
   const waiting = active?.status === 'running' && replying ? 'Thinking' : active?.status === 'queued' ? 'Getting started' : undefined
+  const taggable = carousels.flatMap((c) => (c.status === 'draft' ? [{ id: c.id, title: c.title || 'Untitled', slideIds: c.slides.map((s) => s.id) }] : []))
+  // The message box and the canvas share the tags, which start empty on each board.
+  const [tags, setTags] = useState<PickedTag[]>([])
+  const [tagsFor, setTagsFor] = useState(board.id)
+  if (tagsFor !== board.id) {
+    setTagsFor(board.id)
+    setTags([])
+  }
+  /** A click on a carousel or slide on the canvas, by its key, or on empty canvas. Only drafted carousels tag. */
+  function tagOnCanvas(key: string | null, shift: boolean) {
+    const tag = key === null ? null : tagsOf(taggable).find((t) => t.key === key)
+    if (tag !== undefined) setTags((list) => clickCanvas(list, tag && { ...tag, from: 'canvas' }, shift))
+  }
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
@@ -82,12 +96,7 @@ function BoardPage() {
               <p className="text-sm text-zinc-500">Nothing said here yet.</p>
             )}
           </div>
-          <Composer
-            key={board.id}
-            boardId={board.id}
-            busy={Boolean(active)}
-            carousels={carousels.flatMap((c) => (c.status === 'draft' ? [{ id: c.id, title: c.title || 'Untitled', slideIds: c.slides.map((s) => s.id) }] : []))}
-          />
+          <Composer key={board.id} boardId={board.id} busy={Boolean(active)} carousels={taggable} tags={tags} setTags={setTags} />
         </aside>
         <section aria-label="Carousels" className="min-w-0">
           {failed && source ? (
@@ -96,7 +105,7 @@ function BoardPage() {
             <div className="space-y-4">
               {starting && source && <Processing source={source} />}
               {turnFailed && <TurnFailedCard boardId={board.id} turn={turnFailed} />}
-              {shown.length > 0 && <BoardCanvas key={board.id} boardId={board.id} carousels={shown} />}
+              {shown.length > 0 && <BoardCanvas key={board.id} boardId={board.id} carousels={shown} tagged={new Set(tags.map((t) => t.key))} onTag={tagOnCanvas} />}
               {!working && !turnFailed && !shown.length && <Empty board={board} />}
             </div>
           )}
@@ -110,6 +119,8 @@ function BoardPage() {
 type Taggable = { id: string; title: string; slideIds: string[] }
 /** Something tagged in the message box: every drafted carousel, one carousel, or one slide. */
 type Tag = { key: string; label: string } & ({ kind: 'all' } | { kind: 'carousel' | 'slide'; id: string })
+/** A tag in the message box, with where the creator picked it. */
+type PickedTag = Tag & { from: TagSource }
 
 /** Everything the creator can tag: all carousels, then each carousel, then each slide. Nothing on an empty board. */
 const tagsOf = (carousels: Taggable[]): Tag[] => [
@@ -127,17 +138,28 @@ function typedTag(text: string, caret: number) {
 /**
  * The message box under Glendy's chat. Enter sends and Shift+Enter starts a new line. The creator can type while Glendy
  * answers, and sends once it is done: the board takes one message at a time. Typing @ lists what the creator can tag
- * (all carousels, a carousel, or a slide) filtered by what follows the @; a pick shows as a chip above the box and goes
- * with the message, and Glendy edits what it tags. A send that fails keeps the words, the tags and their id, so sending
- * again can't post them twice.
+ * (all carousels, a carousel, or a slide) filtered by what follows the @; a pick, or a click on the canvas, shows as a
+ * chip above the box and goes with the message, and Glendy edits what it tags. A send that fails keeps the words, the
+ * tags and their id, so sending again can't post them twice.
  */
-function Composer({ boardId, busy, carousels }: { boardId: string; busy: boolean; carousels: Taggable[] }) {
+function Composer({
+  boardId,
+  busy,
+  carousels,
+  tags,
+  setTags,
+}: {
+  boardId: string
+  busy: boolean
+  carousels: Taggable[]
+  tags: PickedTag[]
+  setTags: Dispatch<SetStateAction<PickedTag[]>>
+}) {
   const send = useServerFn(sendBoardMessage)
   const router = useRouter()
   const listId = useId()
   const [text, setText] = useState('')
   const [caret, setCaret] = useState(0)
-  const [tags, setTags] = useState<Tag[]>([])
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const [messageId, setMessageId] = useState(() => crypto.randomUUID())
@@ -155,13 +177,18 @@ function Composer({ boardId, busy, carousels }: { boardId: string; busy: boolean
     if (error) setMessageId(crypto.randomUUID())
     setError(null)
   }
+  // Tags change in the box and on the canvas.
+  const [seenTags, setSeenTags] = useState(tags)
+  if (seenTags !== tags) {
+    setSeenTags(tags)
+    changed()
+  }
 
   function pick(tag: Tag) {
     if (!typed) return
-    setTags((list) => [...list, tag])
+    setTags((list) => [...list, { ...tag, from: 'at' }])
     setText(text.slice(0, typed.start) + text.slice(caret))
     setCaret(typed.start)
-    changed()
   }
 
   async function submit(event?: FormEvent) {
@@ -216,10 +243,7 @@ function Composer({ boardId, busy, carousels }: { boardId: string; busy: boolean
               <button
                 type="button"
                 aria-label={`Remove ${tag.label}`}
-                onClick={() => {
-                  setTags((list) => list.filter((t) => t.key !== tag.key))
-                  changed()
-                }}
+                onClick={() => setTags((list) => list.filter((t) => t.key !== tag.key))}
                 className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round]">

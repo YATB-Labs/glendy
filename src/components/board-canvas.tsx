@@ -1,7 +1,8 @@
 // The board's freeform canvas (docs/design/carousel-boards.md, PR 6): every carousel on the board with its slides, on
 // one surface. Scroll or drag the background to pan, ⌘-scroll or the zoom buttons to zoom. Dragging a carousel moves
-// it, saved on release; a click opens its editor.
-import { Link } from '@tanstack/react-router'
+// it, saved on release. A click on a slide, or on a carousel's title, tags it in the message box, and shift-click adds
+// to the tags (PR 7b). A double-click, or Enter, opens its editor.
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { MiniButton, useSize } from '#/components/carousel-editor/shared'
@@ -24,8 +25,25 @@ const spotOf = (d: Drag, e: { clientX: number; clientY: number }): Spot => ({
   y: Math.round(d.from.y + (e.clientY - d.y) / d.zoom),
 })
 
-export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels: CanvasCarousel[] }) {
+/** A slide or carousel the canvas shows as tagged gets this ring. */
+const TAGGED = 'ring-2 ring-brand-500'
+const HOVER = 'group-hover:ring-2 group-hover:ring-brand-500/40'
+
+export function BoardCanvas({
+  boardId,
+  carousels,
+  tagged,
+  onTag,
+}: {
+  boardId: string
+  carousels: CanvasCarousel[]
+  /** The keys tagged in the message box: carousel and slide ids. */
+  tagged: ReadonlySet<string>
+  /** A click on a carousel or slide, by its key, or on empty canvas (null). */
+  onTag: (key: string | null, shift: boolean) => void
+}) {
   const place = useServerFn(placeCarousel)
+  const navigate = useNavigate()
   const [ref, size] = useSize<HTMLDivElement>()
   // Where the creator dropped carousels, ahead of the server.
   const [dropped, setDropped] = useState<ReadonlyMap<string, Spot>>(new Map())
@@ -38,7 +56,7 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
 
   const pan = useRef<{ pointer: number; x: number; y: number; view: View; moved: boolean } | null>(null)
   const drag = useRef<Drag | null>(null)
-  // A drag ends with a click on the carousel, which must not open it.
+  // A drag ends with a click on the carousel, which must not tag it.
   const dragged = useRef(false)
   // Each carousel's newest drag, so a failed save only takes back the drag the creator made last.
   const latest = useRef(new Map<string, number>())
@@ -130,7 +148,13 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
         p.moved = true
         setView({ ...p.view, cx: p.view.cx - dx / p.view.zoom, cy: p.view.cy - dy / p.view.zoom })
       }}
-      onPointerUp={(e) => pan.current?.pointer === e.pointerId && (pan.current = null)}
+      onPointerUp={(e) => {
+        const p = pan.current
+        if (!p || p.pointer !== e.pointerId) return
+        pan.current = null
+        // A click on empty canvas, not a pan.
+        if (!p.moved) onTag(null, e.shiftKey)
+      }}
       onPointerCancel={(e) => pan.current?.pointer === e.pointerId && (pan.current = null)}
     >
       <div
@@ -140,6 +164,7 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
         {placed.map((c, i) => {
           const box = boxes[i]
           const title = c.title || 'Untitled carousel'
+          const open = () => void navigate({ to: '/carousels/$boardId/$carouselId', params: { boardId, carouselId: c.id } })
           return (
             // The header comes last so it reads after the slides, and shows on top.
             <Link
@@ -149,26 +174,35 @@ export function BoardCanvas({ boardId, carousels }: { boardId: string; carousels
               aria-label={title}
               draggable={false}
               onDragStart={(e) => e.preventDefault()}
+              data-tagged={tagged.has(c.id) || undefined}
               onClick={(e) => {
-                if (dragged.current) e.preventDefault()
-                dragged.current = false
+                if (dragged.current) {
+                  dragged.current = false
+                  return e.preventDefault()
+                }
+                // Enter on the focused card opens it, and so does ⌘-click, in a new tab.
+                if (e.detail === 0 || e.metaKey || e.ctrlKey) return
+                e.preventDefault()
+                onTag((e.target as Element).closest('[data-slide]')?.getAttribute('data-slide') ?? c.id, e.shiftKey)
               }}
+              // Two quick shift- or ⌘-clicks only tag.
+              onDoubleClick={(e) => !(e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) && open()}
               onPointerDown={(e) => startDrag(e, c.id, box)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
               onPointerCancel={cancelDrag}
-              className="group absolute flex cursor-grab flex-col-reverse rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 active:cursor-grabbing"
+              className={`group absolute flex cursor-grab flex-col-reverse rounded-xl ${tagged.has(c.id) ? `${TAGGED} ring-offset-4 ring-offset-zinc-50` : ''} focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 active:cursor-grabbing`}
               style={{ left: box.x, top: box.y, width: box.width }}
             >
               <div aria-hidden className="flex" style={{ gap: SLIDE_GAP }}>
                 {c.slides.length ? (
                   c.slides.map((s) => (
-                    <div key={s.id} className="overflow-hidden rounded-xl shadow-soft group-hover:ring-2 group-hover:ring-brand-500/40">
+                    <div key={s.id} data-slide={s.id} data-tagged={tagged.has(s.id) || undefined} className={`overflow-hidden rounded-xl shadow-soft ${tagged.has(s.id) ? TAGGED : HOVER}`}>
                       <CarouselSlide slide={s} aspect={c.aspect} width={SLIDE_W} photoSrc={(id) => photoUrl(boardId, id)} />
                     </div>
                   ))
                 ) : (
-                  <div className="flex items-center justify-center rounded-xl border border-zinc-100 bg-white group-hover:ring-2 group-hover:ring-brand-500/40" style={{ width: SLIDE_W, height: SLIDE_W / ASPECT_RATIO[c.aspect] }}>
+                  <div className={`flex items-center justify-center rounded-xl border border-zinc-100 bg-white ${HOVER}`} style={{ width: SLIDE_W, height: SLIDE_W / ASPECT_RATIO[c.aspect] }}>
                     <GlendyMark size={48} mood={c.status === 'failed' ? 'error' : 'thinking'} />
                   </div>
                 )}
