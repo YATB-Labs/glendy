@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DraftPlan } from '#/lib/carousel'
-import { defaultTextLayer, fullBleedImage, type CarouselDoc, type Op } from '#/lib/carousel-doc'
+import { defaultTextLayer, fullBleedImage, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -15,6 +15,7 @@ vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('
 
 const {
   applyCarouselOps,
+  copySlideToSlot,
   deleteCarousel,
   duplicateCarousel,
   getBoardCanvas,
@@ -25,6 +26,7 @@ const {
   patchProgress,
   redoCarousel,
   saveProgress,
+  stitchCarousel,
   undoCarousel,
   writeDraft,
 } = await import('./carousels')
@@ -555,6 +557,7 @@ describe('the board canvas', () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, created_at) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating', 2000)`)
     expect(await getBoardCanvas(dana, { boardId: 'bd1' })).toEqual({
       ok: true,
+      brandId: 'b1',
       carousels: [
         { id: 'c1', title: draft.title, status: 'draft', aspect: draft.aspect, x: null, y: null, slides: draft.slides, alternates: {} },
         { id: 'c2', title: '', status: 'generating', aspect: '4:5', x: null, y: null, slides: [], alternates: {} },
@@ -569,5 +572,124 @@ describe('the board canvas', () => {
     expect(await docOf()).toEqual({ revision: 1, doc: draft })
     expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 1 }])
     expect(await moveCarousel(dana, { carouselId: 'nope', x: 0, y: 0 })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('stitching', () => {
+  const square: CarouselDoc = { v: 1, title: 'Square', aspect: '1:1', slides: [{ id: 'sl_square001', layers: [] }] }
+  const other: CarouselDoc = {
+    v: 1,
+    title: 'Other',
+    aspect: '4:5',
+    slides: [
+      { id: 'sl_other0001', layers: [defaultTextLayer({ id: 'ly_text0101', text: 'Other one' })] },
+      { id: 'sl_other0002', layers: [fullBleedImage('ph_frame0003', '4:5', 'ly_photo0102')] },
+    ],
+    alternates: { sl_other0001: [{ id: 'sl_otheralt1', layers: [defaultTextLayer({ id: 'ly_text0103', text: 'Other alt' })] }] },
+  }
+  const eves: CarouselDoc = { v: 1, title: 'Eve', aspect: '4:5', slides: [{ id: 'sl_eveslide1', layers: [] }] }
+
+  beforeEach(async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, created_at) VALUES
+        ('c2', 'bd1', 'b1', 'u1', 'generating', 2000),
+        ('c3', 'bd1', 'b1', 'u1', 'generating', 3000),
+        ('e1', 'bd2', 'b2', 'u2', 'generating', 1000);
+    `)
+    for (const [id, doc] of [['c2', other], ['c3', square], ['e1', eves]] as const) expect(await writeDraft(id, 1, { doc, model: 'm' })).toBe(true)
+  })
+
+  const docOfCarousel = async (carouselId: string) => {
+    const result = await getCarousel(dana, { carouselId })
+    if (!result.ok || !result.doc) throw new Error(`no doc for ${carouselId}`)
+    return { ...result, doc: result.doc }
+  }
+  const idsOf = (doc: CarouselDoc) => [...doc.slides, ...Object.values(doc.alternates ?? {}).flat()].flatMap((s) => [s.id, ...s.layers.map((l) => l.id)])
+  const count = (sql: string) => Number((rows(sql)[0] as { n: number }).n)
+  /** The slide's layers under the ids `like` has: what a copy holds besides its new ids. */
+  const renamed = (slide: Slide, like: Slide) => ({ id: like.id, layers: slide.layers.map((l, k) => ({ ...l, id: like.layers[k].id })) })
+
+  it('makes a new draft on the board from picked slides, in the order picked, under new slide and layer ids', async () => {
+    const carouselId = crypto.randomUUID()
+    expect(await stitchCarousel(dana, { carouselId, boardId: 'bd1', slideIds: ['sl_other0002', 'sl_slide0001', 'sl_otheralt1'] })).toEqual({ ok: true, carouselId })
+    const made = await docOfCarousel(carouselId)
+    expect(made.carousel).toMatchObject({ boardId: 'bd1', brandId: 'b1', status: 'draft', revision: 1, title: 'Stitched carousel' })
+    // An alternate comes alone, without the slot it was in.
+    const picked = [other.slides[1], draft.slides[0], other.alternates!.sl_other0001[0]]
+    expect(made.doc).toEqual({ v: 1, title: 'Stitched carousel', aspect: '4:5', slides: picked.map((s, i) => renamed(s, made.doc.slides[i])) })
+    const before = new Set([...idsOf(draft), ...idsOf(other)])
+    expect(idsOf(made.doc).filter((id) => before.has(id))).toEqual([])
+    expect(await undoCarousel(dana, { carouselId })).toEqual({ ok: false, error: 'nothing_to_undo' })
+    // The sources are untouched, and the canvas places the new carousel like any other: last, with no spot.
+    expect((await docOfCarousel('c2')).doc).toEqual(other)
+    const canvas = await getBoardCanvas(dana, { boardId: 'bd1' })
+    expect(canvas.ok && canvas.carousels.at(-1)).toMatchObject({ id: carouselId, x: null, y: null, slides: made.doc.slides })
+  })
+
+  it('makes one carousel for a retried or doubled request', async () => {
+    const carouselId = crypto.randomUUID()
+    const input = { carouselId, boardId: 'bd1', slideIds: ['sl_slide0001'] }
+    slowBatches()
+    expect(await Promise.all([stitchCarousel(dana, input), stitchCarousel(dana, input)])).toEqual([
+      { ok: true, carouselId },
+      { ok: true, carouselId },
+    ])
+    expect(await stitchCarousel(dana, input)).toEqual({ ok: true, carouselId })
+    expect(count(`SELECT count(*) AS n FROM carousel WHERE id = '${carouselId}'`)).toBe(1)
+    expect(count(`SELECT count(*) AS n FROM carousel_slide WHERE carousel_id = '${carouselId}'`)).toBe(1)
+    // Eve can't take the id for her own board.
+    expect(await stitchCarousel(eve, { ...input, boardId: 'bd2', slideIds: ['sl_eveslide1'] })).toEqual({ ok: false, error: 'id_taken' })
+  })
+
+  it('refuses mixed shapes, slides from another board, and more slides than a carousel holds', async () => {
+    const stitch = (slideIds: string[], boardId = 'bd1') => stitchCarousel(dana, { carouselId: crypto.randomUUID(), boardId, slideIds })
+    expect(await stitch(['sl_slide0001', 'sl_square001'])).toEqual({ ok: false, error: 'aspect_mismatch' })
+    expect(await stitch(['sl_slide0001', 'sl_eveslide1'])).toEqual({ ok: false, error: 'not_found' })
+    expect(await stitch(['sl_eveslide1'], 'bd2')).toEqual({ ok: false, error: 'not_found' })
+    expect(await stitch(Array.from({ length: 21 }, () => 'sl_slide0001'))).toEqual({ ok: false, error: 'too_many_slides' })
+    expect((await stitch(Array.from({ length: 20 }, () => 'sl_slide0001'))).ok).toBe(true)
+    expect(count(`SELECT count(*) AS n FROM carousel WHERE board_id = 'bd1'`)).toBe(4)
+  })
+
+  it('copies a slide into another slot as an unselected alternate, as one revision that Undo takes back', async () => {
+    const input = { fromSlideId: 'sl_other0001', toSlideId: 'sl_slide0002', batchId: crypto.randomUUID() }
+    expect(await copySlideToSlot(dana, input)).toMatchObject({ ok: true, revision: 2 })
+    // A retry copies once.
+    expect(await copySlideToSlot(dana, input)).toMatchObject({ ok: true, revision: 2 })
+    const { doc } = await docOfCarousel('c1')
+    const [copy] = doc.alternates?.sl_slide0002 ?? []
+    expect(doc).toEqual({ ...draft, alternates: { sl_slide0002: [renamed(other.slides[0], copy)] } })
+    expect(idsOf({ ...draft, slides: [copy] }).filter((id) => idsOf(other).includes(id))).toEqual([])
+    expect(rows(`SELECT ops FROM carousel_revision WHERE carousel_id = 'c1' AND revision = 2`).map((r) => JSON.parse((r as { ops: string }).ops)[0].op)).toEqual([
+      'slide.addAlternate',
+    ])
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
+  })
+
+  it("copies into another slot of the slide's own carousel, from an alternate or onto one, but not into its own slot", async () => {
+    const copy = (fromSlideId: string, toSlideId: string) => copySlideToSlot(dana, { fromSlideId, toSlideId, batchId: crypto.randomUUID() })
+    expect(await copy('sl_other0002', 'sl_other0002')).toEqual({ ok: false, error: 'same_slot' })
+    expect(await copy('sl_otheralt1', 'sl_other0001')).toEqual({ ok: false, error: 'same_slot' })
+    expect(await copy('sl_other0001', 'sl_otheralt1')).toEqual({ ok: false, error: 'same_slot' })
+    // Dropped on an alternate, it goes in that alternate's slot.
+    expect(await copy('sl_other0002', 'sl_otheralt1')).toMatchObject({ ok: true })
+    expect((await docOfCarousel('c2')).doc.alternates?.sl_other0001).toHaveLength(2)
+  })
+
+  it('refuses mixed shapes, another board, a missing slide, and a full slot', async () => {
+    const copy = (fromSlideId: string, toSlideId: string) => copySlideToSlot(dana, { fromSlideId, toSlideId, batchId: crypto.randomUUID() })
+    expect(await copy('sl_square001', 'sl_slide0001')).toEqual({ ok: false, error: 'aspect_mismatch' })
+    expect(await copy('sl_eveslide1', 'sl_slide0001')).toEqual({ ok: false, error: 'not_found' })
+    expect(await copy('sl_slide0001', 'sl_eveslide1')).toEqual({ ok: false, error: 'not_found' })
+    expect(await copy('sl_missing01', 'sl_slide0001')).toEqual({ ok: false, error: 'not_found' })
+    // Dana's carousel on another board of hers.
+    harness.current.sqlite.exec(`
+      INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd3', 'b1', 'u1');
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, created_at) VALUES ('c4', 'bd3', 'b1', 'u1', 'generating', 4000);
+    `)
+    expect(await writeDraft('c4', 1, { doc: { ...eves, slides: [{ id: 'sl_board300', layers: [] }] }, model: 'm' })).toBe(true)
+    expect(await copy('sl_board300', 'sl_slide0001')).toEqual({ ok: false, error: 'not_found' })
+    for (let i = 0; i < 10; i++) expect((await copy('sl_other0001', 'sl_slide0001')).ok).toBe(true)
+    expect(await copy('sl_other0001', 'sl_slide0001')).toEqual({ ok: false, error: 'invalid_op', index: 0, reason: 'too_many_slides' })
   })
 })
