@@ -1557,6 +1557,8 @@ async function main() {
     )
     const altId = String(d1Rows(`select id from carousel_slide where carousel_id = '${undone.id}' and selected = 0`)[0].id)
     await shots(page, 'editor-alternates')
+    // The carousel dragged earlier keeps its spot and may sit over the stack; the canvas places the rest by row.
+    d1Rows(`update carousel set board_x = null, board_y = null where board_id = '${secondBoard}'`)
     await page.goto(`${BASE}/carousels/${secondBoard}`)
     await hydrated(page, 'section[aria-label=Carousels] a')
     const altCard = page.locator(`[data-board-canvas] a[href$="/${undone.id}"]`)
