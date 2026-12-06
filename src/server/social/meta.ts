@@ -75,6 +75,8 @@ function parseJson(text: string): unknown {
   }
 }
 
+const GRAPH_TIMEOUT_MS = 15_000
+
 async function graph<T>(
   path: string,
   params: Record<string, string>,
@@ -86,7 +88,8 @@ async function graph<T>(
   if (method === 'GET') url.search = form.toString()
   let response: Response
   try {
-    response = await fetch(url, method === 'GET' ? undefined : { method, body: form })
+    const signal = AbortSignal.timeout(GRAPH_TIMEOUT_MS)
+    response = await fetch(url, method === 'GET' ? { signal } : { method, body: form, signal })
   } catch {
     throw new PlatformError('transient')
   }

@@ -162,16 +162,20 @@ export async function queueComments(comments: InstagramComment[], now = new Date
   return queued
 }
 
+/** How long an early tap asks Meta to retry with 500 before dropping cleanly. */
+const TAP_RETRY_WINDOW_MS = 2 * 60_000
+
 /** Thrown when a tap names an event whose button message is still being recorded: the route answers 500, so Meta
  *  delivers the tap again once it can be matched. */
 class TapTooEarly extends Error {}
 
 /**
  * Claims each tap on an Ask first button once and starts its link. The payload must be signed for the account the tap
- * reached, and its event must have sent the button message, be within 30 days, with the rule still Ask first and the
- * connection able to answer. The tap must be the sent message's, by id, or (when Instagram reports a different id) come
- * from the person the message went to, to the account that sent it (socialqueue #44, #45). The link goes to the tap's
- * sender within 24 hours of the tap. Returns how many were claimed.
+ * reached, and its event must have sent the button message (or still be `calling`/`uncertain`, where the signed tap
+ * itself proves the button went out), be within 30 days, with the rule still Ask first and the connection able to
+ * answer. Once `dm_state` is `sent`, the tap must be the sent message's, by id, or (when Instagram reports a different
+ * id) come from the person the message went to, to the account that sent it (socialqueue #44, #45). The link goes to
+ * the tap's sender within 24 hours of the tap. Returns how many were claimed.
  */
 export async function queueTaps(taps: InstagramTap[], now = Date.now()) {
   let queued = 0
@@ -213,19 +217,34 @@ export async function queueTaps(taps: InstagramTap[], now = Date.now()) {
         tap.recipientId === tap.accountId ? eq(replyEvent.dmRecipientId, tap.senderId) : undefined,
       ),
     )
+    // A valid signed postback for an event whose button DM is still `calling` or ended `uncertain` proves the button
+    // went out; promote the DM to `sent` and claim the tap instead of dropping it or looping 500s.
+    const provenInFlight = and(
+      or(isNull(replyEvent.linkState), eq(replyEvent.linkState, 'none')),
+      or(eq(replyEvent.dmState, 'calling'), eq(replyEvent.dmState, 'uncertain')),
+    )
     const [claimed] = await db
       .update(replyEvent)
-      .set({ tappedAt: new Date(tappedAt), postbackSenderId: tap.senderId })
-      .where(and(eligible, confirmed))
+      .set({
+        dmState: 'sent',
+        dmFailureCode: null,
+        dmMessageId: sql`COALESCE(${replyEvent.dmMessageId}, ${tap.mid})`,
+        dmRecipientId: sql`COALESCE(${replyEvent.dmRecipientId}, ${tap.senderId})`,
+        linkState: 'none',
+        tappedAt: new Date(tappedAt),
+        postbackSenderId: tap.senderId,
+      })
+      .where(and(eligible, or(confirmed, provenInFlight)))
       .returning({ id: replyEvent.id })
     if (!claimed) {
-      // The tap can beat the record of the button message itself: ask Meta for it again rather than drop it.
-      const recording = await db
-        .select({ id: replyEvent.id })
-        .from(replyEvent)
-        .where(and(eligible, or(eq(replyEvent.dmState, 'calling'), confirmed)))
-        .get()
-      if (recording) throw new TapTooEarly()
+      if (now - tappedAt < TAP_RETRY_WINDOW_MS) {
+        const recording = await db
+          .select({ id: replyEvent.id })
+          .from(replyEvent)
+          .where(and(eligible, or(eq(replyEvent.dmState, 'none'), confirmed)))
+          .get()
+        if (recording) throw new TapTooEarly()
+      }
       continue
     }
     queued++
