@@ -529,6 +529,13 @@ describe('alternates', () => {
     expect(await docOf()).toEqual({ revision: 4, doc: { ...draft, alternates: { sl_slide0001: [copy, newer] } } })
   })
 
+  it('moves a selected slide to a new slot in the batch that selects the alternate left in its old slot', async () => {
+    await edit(dana, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: copy })
+    const readded = { id: 'sl_slide0001', layers: [] }
+    expect(await edit(dana, { op: 'slide.remove', slideId: 'sl_slide0001' }, { op: 'slide.add', after: 'sl_slide0002', slide: readded })).toMatchObject({ ok: true })
+    expect(await docOf()).toEqual({ revision: 3, doc: { ...draft, slides: [copy, draft.slides[1], readded] } })
+  })
+
   it('duplicates a carousel with its alternates under new ids', async () => {
     await edit(dana, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: copy })
     const dup = await duplicateCarousel(dana, { carouselId: 'c1' })

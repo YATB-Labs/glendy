@@ -34,7 +34,7 @@ export async function boardTags(boardId: string): Promise<BoardTags> {
       .from(carouselSlot)
       .innerJoin(carouselSlide, and(eq(carouselSlide.carouselId, carouselSlot.carouselId), eq(carouselSlide.slotId, carouselSlot.id)))
       .where(inArray(carouselSlot.carouselId, onBoard))
-      .orderBy(asc(carouselSlot.position), asc(carouselSlot.id), desc(carouselSlide.selected), asc(carouselSlide.position)),
+      .orderBy(asc(carouselSlot.carouselId), asc(carouselSlot.position), asc(carouselSlot.id), desc(carouselSlide.selected), asc(carouselSlide.position)),
   ])
   // Slots come in order, each with its selected slide first and then its alternates, so counting as they come numbers both.
   const slots = new Map<string, number>()

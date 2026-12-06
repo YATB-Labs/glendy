@@ -155,6 +155,11 @@ export function slideChanges(before: Stored | null, after: CarouselDoc, slotId: 
       const set: SlideSet = {}
       if (at.slotId !== id) set.slotId = id
       if (wasSelected.has(slide.id) !== selected) set.selected = selected
+      else if (selected && set.slotId) {
+        // A selected slide that changes slots leaves its old one first, so another slide may be selected there.
+        changes.slides.update.push({ slideId: slide.id, set: { selected: false } })
+        set.selected = true
+      }
       if (!selected && at.order !== k - 1) set.position = k - 1
       if (JSON.stringify(old.get(slide.id)?.layers) !== JSON.stringify(slide.layers)) set.content = slide.layers
       if (Object.keys(set).length) changes.slides.update.push({ slideId: slide.id, set })

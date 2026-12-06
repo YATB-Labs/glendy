@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, allSlides, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { board, brand, carousel, carouselExport, carouselRevision, glendyTask, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
@@ -720,7 +720,7 @@ function withNewSlideIds(doc: CarouselDoc, renew: (id: string) => boolean = () =
 export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }, also: BatchItem<'sqlite'>[] = []) {
   const parsed = CarouselDoc.parse(draft.doc)
   // The run names slides after its tool calls, which are only unique within it: renew a taken or repeated id.
-  const taken = await takenSlideIds(parsed.slides.map((s) => s.id))
+  const taken = await takenSlideIds(allSlides(parsed).map((s) => s.id))
   const seen = new Set<string>()
   const doc = withNewSlideIds(parsed, (id) => {
     const repeated = seen.has(id)
