@@ -81,6 +81,7 @@ async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
   // A slide is varied on the board as it is now.
   const tags = calls.some((c) => c.name === VARY_SLIDE) ? await boardTags(run.boardId) : null
   const tasks: NewTask[] = []
+  const reserved = new Map<string, number>()
   const results: StoredModelMessage[] = calls.map((call) => {
     const failed = (text: string): StoredModelMessage => ({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
     if (call.name === CREATE_CAROUSEL) {
@@ -99,8 +100,9 @@ async function takeBoardTurn(run: Run, n: number): Promise<{ done: boolean }> {
     if (call.name === VARY_SLIDE && tags) {
       const input = VarySlide.safeParse(call.input)
       if (!input.success || !input.data.brief) return failed(`The input needs a carousel id, a slide id, a count from 1 to ${MAX_VARY}, and a brief.`)
-      const target = varyTarget(tags, input.data)
+      const target = varyTarget(tags, input.data, reserved)
       if (!target.ok) return failed(target.text)
+      reserved.set(target.input.slideId, (reserved.get(target.input.slideId) ?? 0) + target.input.count)
       tasks.push({ key: call.id, kind: 'vary', input: target.input, brief: varyBrief(target) })
       // The step names the slide by its number when Glendy called.
       const started = `Started. The versions show under slide ${target.number} on the board as its designer adds them.`

@@ -80,14 +80,15 @@ export type VaryTarget = { ok: true; input: VaryTaskInput; number: number; title
  * Checks a vary_slide call against the board's tags: the slide is on a drafted carousel of this board, and its slot has
  * room for `count` more alternates. An alternate stands for its slot, so the task varies the slot's selected slide.
  */
-export function varyTarget(tags: BoardTags, input: VaryTaskInput): VaryTarget {
+export function varyTarget(tags: BoardTags, input: VaryTaskInput, reserved: ReadonlyMap<string, number> = new Map()): VaryTarget {
   const slide = tags.slides.get(input.slideId)
   const carousel = tags.carousels.get(input.carouselId)
   if (!carousel?.drafted) return { ok: false, text: `There is no drafted carousel with the id ${input.carouselId} on this board.` }
   if (slide?.carouselId !== input.carouselId) return { ok: false, text: `There is no slide with the id ${input.slideId} in that carousel.` }
   const slot = [...tags.slides].filter(([, s]) => s.carouselId === input.carouselId && s.index === slide.index)
   const selected = slot.find(([, s]) => !s.alternate)?.[0] ?? input.slideId
-  const room = MAX_ALTERNATES - slot.filter(([, s]) => s.alternate).length
+  // Versions an earlier call in the same answer already asked for take room too.
+  const room = MAX_ALTERNATES - slot.filter(([, s]) => s.alternate).length - (reserved.get(selected) ?? 0)
   const number = slide.index + 1
   if (input.count > room) return { ok: false, text: `Slide ${number} has room for ${plural(room, 'more version')}, at most.` }
   return { ok: true, input: { ...input, slideId: selected }, number, title: carousel.title }

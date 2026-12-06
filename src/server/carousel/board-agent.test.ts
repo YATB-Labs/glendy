@@ -41,6 +41,13 @@ describe('varyTarget', () => {
     expect(varyTarget(full, vary({ count: 1 }))).toMatchObject({ ok: true })
     expect(varyTarget(full, vary({ count: 2 }))).toEqual({ ok: false, text: 'Slide 2 has room for 1 more version, at most.' })
   })
+
+  it('counts versions an earlier call in the same answer asked for against the room', () => {
+    const full = tags()
+    for (let n = 2; n < MAX_ALTERNATES - 2; n++) full.slides.set(`s2a${n}`, { carouselId: 'c1', index: 1, alternate: n })
+    expect(varyTarget(full, vary({ count: 3 }))).toMatchObject({ ok: true })
+    expect(varyTarget(full, vary({ slideId: 's2a', count: 2 }), new Map([['s2', 2]]))).toEqual({ ok: false, text: 'Slide 2 has room for 1 more version, at most.' })
+  })
 })
 
 describe('vary_slide', () => {

@@ -2,7 +2,7 @@
 // write is a guarded update of `carousel.revision` plus a carousel_revision row and the slide rows it changed
 // (./slides.ts), in one D1 batch.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
@@ -556,7 +556,7 @@ export async function stopRuns(carouselIds: string[]) {
       db
         .select({ id: glendyTask.id, attempt: glendyTask.attempt })
         .from(glendyTask)
-        .where(and(inArray(glendyTask.carouselId, ids), eq(glendyTask.kind, 'edit'), eq(glendyTask.status, 'running'))),
+        .where(and(inArray(glendyTask.carouselId, ids), ne(glendyTask.kind, 'create'), eq(glendyTask.status, 'running'))),
       db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, ids), eq(photoEdit.status, 'working'))),
       db.select({ id: carouselExport.id }).from(carouselExport).where(and(inArray(carouselExport.carouselId, ids), eq(carouselExport.status, 'rendering'))),
     ])
