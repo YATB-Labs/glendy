@@ -67,6 +67,8 @@ function BoardPage() {
     setTagsFor(board.id)
     setTags([])
   }
+  // New carousel on the canvas copies the tagged slides, in the order they were tagged.
+  const picked = tags.flatMap((t) => (t.kind === 'slide' ? [t.id] : []))
   /** A click on a carousel or slide on the canvas, by its key, or on empty canvas. Only drafted carousels tag. */
   function tagOnCanvas(key: string | null, shift: boolean) {
     const tag = key === null ? null : tagsOf(taggable).find((t) => t.key === key)
@@ -106,7 +108,17 @@ function BoardPage() {
             <div className="space-y-4">
               {starting && source && <Processing source={source} />}
               {turnFailed && <TurnFailedCard boardId={board.id} turn={turnFailed} />}
-              {shown.length > 0 && <BoardCanvas key={board.id} boardId={board.id} carousels={shown} tagged={new Set(tags.map((t) => t.key))} onTag={tagOnCanvas} />}
+              {shown.length > 0 && (
+                <BoardCanvas
+                  key={board.id}
+                  boardId={board.id}
+                  carousels={shown}
+                  tagged={new Set(tags.map((t) => t.key))}
+                  onTag={tagOnCanvas}
+                  picked={picked}
+                  onStitched={() => setTags((list) => list.filter((t) => t.from !== 'canvas' && t.kind !== 'slide'))}
+                />
+              )}
               {!working && !turnFailed && !shown.length && <Empty board={board} />}
             </div>
           )}

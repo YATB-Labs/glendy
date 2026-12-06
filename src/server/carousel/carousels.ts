@@ -6,10 +6,10 @@ import { and, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, allSlides, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, allSlides, applyAll, CarouselDoc, docBytes, fullBleedImage, Id, layerPhotos, MAX_DOC_BYTES, MAX_SLIDES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { board, brand, carousel, carouselExport, carouselRevision, glendyTask, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
+import { board, brand, carousel, carouselExport, carouselRevision, carouselSlide, glendyTask, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, stopIfRunning } from '#/server/workflows'
 import { cancelTasks } from './tasks'
 import { cursor, cursorOf, decode } from './cursor'
@@ -168,9 +168,9 @@ export type CanvasCarousel = Pick<CarouselView, 'id' | 'title' | 'status'> & {
 export async function getBoardCanvas(
   actor: Actor,
   input: z.infer<typeof getBoardCanvasInput>,
-): Promise<{ ok: true; carousels: CanvasCarousel[] } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; brandId: string; carousels: CanvasCarousel[] } | { ok: false; error: 'not_found' }> {
   const mine = await db
-    .select({ id: board.id })
+    .select({ id: board.id, brandId: board.brandId })
     .from(board)
     .innerJoin(brand, eq(brand.id, board.brandId))
     .where(and(eq(board.id, input.boardId), eq(brand.ownerUserId, actor.userId)))
@@ -189,7 +189,7 @@ export async function getBoardCanvas(
     const doc = row.status === 'draft' ? assemble(row, slideRows.filter((s) => s.carouselId === row.id))?.doc : undefined
     return { ...row, slides: doc?.slides ?? [], alternates: doc?.alternates ?? {} }
   })
-  return { ok: true, carousels }
+  return { ok: true, brandId: mine.brandId, carousels }
 }
 
 export const moveCarouselInput = z.object({ carouselId: z.string().min(1), x: z.number(), y: z.number() })
@@ -524,6 +524,112 @@ export async function duplicateCarousel(
   const copy = await db.select(VIEW).from(carousel).where(eq(carousel.id, id)).get()
   if (!copy) throw new Error(`carousel ${id} vanished after insert`)
   return { ok: true, carousel: copy }
+}
+
+/** A copy of a slide under a new id, its layers under new ids too: a copy is never linked to the slide it came from. */
+const copyOf = (slide: Slide): Slide => ({ id: newId('sl'), layers: slide.layers.map((l) => ({ ...l, id: newId('ly') })) })
+
+export const STITCHED_TITLE = 'Stitched carousel'
+
+export const stitchCarouselInput = z.object({
+  /** The new carousel's id, made by the client, so a retry makes it once. */
+  carouselId: z.uuid(),
+  boardId: z.string().min(1),
+  /** The slides to copy, in this order: any slide of the board's drafted carousels, an alternate included. */
+  slideIds: z.array(Id).min(1).max(100),
+})
+
+/**
+ * A new draft on the board made of copies of picked slides, in the order picked, titled "Stitched carousel". The canvas
+ * places it like any new carousel. Its first revision has no ops, so there is nothing to undo, as with a duplicate.
+ */
+export async function stitchCarousel(
+  actor: Actor,
+  input: z.infer<typeof stitchCarouselInput>,
+): Promise<{ ok: true; carouselId: string } | { ok: false; error: 'not_found' | 'aspect_mismatch' | 'too_many_slides' | 'too_large' | 'id_taken' }> {
+  const { carouselId, boardId, slideIds } = input
+  const made = async () => {
+    const row = await db
+      .select({ boardId: carousel.boardId, owner: brand.ownerUserId, batchId: carouselRevision.batchId })
+      .from(carousel)
+      .innerJoin(brand, eq(brand.id, carousel.brandId))
+      .leftJoin(carouselRevision, and(eq(carouselRevision.carouselId, carousel.id), eq(carouselRevision.revision, 1)))
+      .where(eq(carousel.id, carouselId))
+      .get()
+    if (!row) return null
+    // Only a carousel this stitch made counts as made: another carousel with the id is taken.
+    const mine = row.boardId === boardId && row.owner === actor.userId && row.batchId === 'stitch'
+    return mine ? ({ ok: true, carouselId } as const) : ({ ok: false, error: 'id_taken' } as const)
+  }
+  const canvas = await getBoardCanvas(actor, { boardId })
+  if (!canvas.ok) return canvas
+  const retried = await made()
+  if (retried) return retried
+  if (slideIds.length > MAX_SLIDES) return { ok: false, error: 'too_many_slides' }
+  const onBoard = new Map(canvas.carousels.flatMap((c) => c.slides.flatMap((s) => [s, ...(c.alternates[s.id] ?? [])]).map((s) => [s.id, { slide: s, aspect: c.aspect }])))
+  const picks = slideIds.map((id) => onBoard.get(id))
+  if (picks.some((p) => !p)) return { ok: false, error: 'not_found' }
+  const found = picks.filter((p) => p !== undefined)
+  const aspect = found[0].aspect
+  if (found.some((p) => p.aspect !== aspect)) return { ok: false, error: 'aspect_mismatch' }
+  const doc: CarouselDoc = { v: 1, title: STITCHED_TITLE, aspect, slides: found.map((p) => copyOf(p.slide)) }
+  // Every later edit checks the size, so a carousel too big to edit is never made.
+  if (docBytes(doc) > MAX_DOC_BYTES) return { ok: false, error: 'too_large' }
+  try {
+    await db.batch([
+      db.insert(carousel).values({ id: carouselId, boardId, brandId: canvas.brandId, createdByUserId: actor.userId, status: 'draft', title: doc.title, aspect, revision: 1 }),
+      db.insert(carouselRevision).values({ carouselId, revision: 1, batchId: 'stitch', actorVia: 'web', actorUserId: actor.userId, ops: [], inverse: [] }),
+      ...slideWrites(carouselId, slideChanges(null, doc)),
+    ])
+  } catch (error) {
+    // A double submit: the other request made it.
+    const raced = await made()
+    if (raced) return raced
+    throw error
+  }
+  return { ok: true, carouselId }
+}
+
+export const copySlideToSlotInput = z.object({
+  /** The slide to copy: any slide on the board, an alternate included. */
+  fromSlideId: Id,
+  /** Any slide of the slot to copy it into, on the same board. */
+  toSlideId: Id,
+  /** The client's id for this copy. A retry with the same id copies once. */
+  batchId: z.uuid(),
+})
+
+/** The carousel a slide is in, or undefined. */
+const carouselOfSlide = async (slideId: string) =>
+  (await db.select({ carouselId: carouselSlide.carouselId }).from(carouselSlide).where(eq(carouselSlide.id, slideId)).get())?.carouselId
+
+/**
+ * Copies a slide, under new ids, into another slot as an unselected alternate: one `slide.addAlternate` revision on the
+ * target carousel, which the editor's Undo takes back. Both carousels are drafts on one board of the actor's.
+ */
+export async function copySlideToSlot(
+  actor: Actor,
+  input: z.infer<typeof copySlideToSlotInput>,
+): Promise<Applied | { ok: false; error: 'aspect_mismatch' | 'same_slot' }> {
+  const { fromSlideId, toSlideId, batchId } = input
+  const toId = await carouselOfSlide(toSlideId)
+  if (!toId) return { ok: false, error: 'not_found' }
+  const to = await ownedDraft(actor, toId)
+  if (!to.ok) return to
+  // A retry of a copy that landed, checked first: the source may have changed or gone since.
+  if (await landed(toId, batchId)) return { ok: true, revision: to.row.revision, doc: to.row.doc }
+  const fromId = await carouselOfSlide(fromSlideId)
+  if (!fromId) return { ok: false, error: 'not_found' }
+  const from = await ownedDraft(actor, fromId)
+  if (!from.ok) return from
+  if (from.row.boardId !== to.row.boardId) return { ok: false, error: 'not_found' }
+  const slotOf = (doc: CarouselDoc, id: string) => doc.slides.find((s) => s.id === id || doc.alternates?.[s.id]?.some((a) => a.id === id))?.id
+  const slide = allSlides(from.row.doc).find((s) => s.id === fromSlideId)
+  const slot = slotOf(to.row.doc, toSlideId)
+  if (!slide || !slot) return { ok: false, error: 'not_found' }
+  if (fromId === toId && slotOf(from.row.doc, fromSlideId) === slot) return { ok: false, error: 'same_slot' }
+  if (from.row.doc.aspect !== to.row.doc.aspect) return { ok: false, error: 'aspect_mismatch' }
+  return applyOps(actor, toId, { batchId, ops: [{ op: 'slide.addAlternate', slideId: slot, slide: copyOf(slide) }] }, 'web')
 }
 
 export const deleteCarouselInput = z.object({ carouselId: z.string().min(1) })

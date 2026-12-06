@@ -7,6 +7,8 @@ import {
   applyCarouselOpsInput,
   captureFrame,
   captureFrameInput,
+  copySlideToSlot,
+  copySlideToSlotInput,
   deleteCarousel,
   deleteCarouselInput,
   getBoardCanvas,
@@ -21,6 +23,8 @@ import {
   moveCarouselInput,
   redoCarousel,
   redoCarouselInput,
+  stitchCarousel,
+  stitchCarouselInput,
   undoCarousel,
   undoCarouselInput,
 } from './carousels'
@@ -85,6 +89,14 @@ export const fetchBoardCanvas = createServerFn({ method: 'GET' })
 export const placeCarousel = createServerFn({ method: 'POST' })
   .validator(moveCarouselInput)
   .handler(async ({ data }) => moveCarousel(await actor(), data))
+
+export const stitchSlides = createServerFn({ method: 'POST' })
+  .validator(stitchCarouselInput)
+  .handler(async ({ data }) => stitchCarousel(await actor(), data))
+
+export const copySlideAsAlternate = createServerFn({ method: 'POST' })
+  .validator(copySlideToSlotInput)
+  .handler(async ({ data }) => copySlideToSlot(await actor(), data))
 
 export const fetchCarousel = createServerFn({ method: 'GET' })
   .validator(getCarouselInput)
