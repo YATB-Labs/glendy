@@ -20,7 +20,7 @@ const STATUS: Record<CanvasCarousel['status'], string | null> = { generating: 'D
 
 type Spot = { x: number; y: number }
 /** A carousel dragged by its header, or one of its slides when `slide` is set. */
-type Drag = { id: string; slide: string | null; pointer: number; x: number; y: number; from: Spot; zoom: number; moved: boolean }
+type Drag = { id: string; slide: string | null; pointer: number; x: number; y: number; from: Spot; zoom: number; moved: boolean; over?: string | null }
 /** A slide being dragged: how far it has moved in world units, and the slide of another slot it is over. */
 type SlideDrag = { id: string; dx: number; dy: number; over: string | null }
 
@@ -148,7 +148,11 @@ export function BoardCanvas({
       setView(v)
     }
     d.moved = true
-    if (d.slide) setSlideDrag({ id: d.slide, dx: (e.clientX - d.x) / d.zoom, dy: (e.clientY - d.y) / d.zoom, over: dropTarget(d.slide, e) })
+    if (d.slide) {
+      // Kept from the move: on release the browser may report the element under the pointer differently.
+      d.over = dropTarget(d.slide, e)
+      setSlideDrag({ id: d.slide, dx: (e.clientX - d.x) / d.zoom, dy: (e.clientY - d.y) / d.zoom, over: d.over })
+    }
     else setDropped((m) => new Map(m).set(d.id, spotOf(d, e)))
   }
 
@@ -167,7 +171,7 @@ export function BoardCanvas({
     drag.current = null
     if (!d.moved) return
     dragged.current = true
-    if (d.slide) return dropSlide(d.slide, dropTarget(d.slide, e))
+    if (d.slide) return dropSlide(d.slide, d.over ?? null)
     const spot = spotOf(d, e)
     const n = (latest.current.get(d.id) ?? 0) + 1
     latest.current.set(d.id, n)
