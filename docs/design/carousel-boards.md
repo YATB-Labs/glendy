@@ -221,9 +221,9 @@ Everything a board owns lives under `brands/{brandId}/boards/{boardId}/`, so del
 ## Editing
 
 - `apply(doc, op)` and the client's optimistic sync stay pure over an assembled `CarouselDoc`: each slot's selected slide, in position order.
-- From PR 8 on, the assembled document also carries each slot's id and its unselected alternates, so `apply` can validate `slide.select`, compute its inverse, and pick the newest remaining alternate after a delete. The carousel shown and exported is the selected projection of that document. `slot.add`, `slot.move` and `slot.remove` replace `slide.add`, `slide.move` and `slide.remove` in that PR.
+- From PR 8 on, the assembled document also carries each slot's unselected alternates (`alternates`, keyed by the slot's selected slide id, oldest first), so `apply` can validate `slide.select`, compute its inverse, and pick the newest remaining alternate after a delete. The carousel shown and exported is the selected projection of that document. `slide.add`, `slide.move` and `slide.remove` keep their names and act on slots: `slide.add` adds a slot, `slide.move` moves one, and `slide.remove` of a selected slide selects the newest alternate or, with none, removes the slot. `carousel_slide.position` orders a slot's alternates.
 - The server loads the rows, applies the ops to the assembled document, and writes only the rows that changed, in the same D1 batch as the revision bump.
-- New ops: `slot.add`, `slot.move`, `slot.remove`, `slide.addAlternate`, `slide.select`, plus image-layer support.
+- New ops: `slide.addAlternate`, `slide.select`, plus image-layer support. Layer ops reach alternates too.
 - `slide.select` is a revision, so undo works and each export revision is well defined.
 
 ### Variants

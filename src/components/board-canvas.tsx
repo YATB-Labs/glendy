@@ -1,18 +1,19 @@
 // The board's freeform canvas (docs/design/carousel-boards.md, PR 6): every carousel on the board with its slides, on
 // one surface. Scroll or drag the background to pan, ⌘-scroll or the zoom buttons to zoom. Dragging a carousel moves
 // it, saved on release. A click on a slide, or on a carousel's title, tags it in the message box, and shift-click adds
-// to the tags (PR 7b). A double-click, or Enter, opens its editor.
-import { Link, useNavigate } from '@tanstack/react-router'
+// to the tags (PR 7b). A double-click, or Enter, opens its editor. Each slide's alternates stack faded under it, and
+// Use this on one makes it the slide (PR 8a).
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { MiniButton, useSize } from '#/components/carousel-editor/shared'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
-import { CARD, FormError } from '#/components/ui'
+import { CARD, FormError, buttonClass } from '#/components/ui'
 import { HEADER_H, SLIDE_GAP, SLIDE_W, boardLayout, fitView, zoomAt, type Box, type View } from '#/lib/board-canvas'
 import { ASPECT_RATIO } from '#/lib/carousel-doc'
 import type { CanvasCarousel } from '#/server/carousel/carousels'
-import { placeCarousel } from '#/server/carousel/functions'
+import { editCarousel, placeCarousel } from '#/server/carousel/functions'
 
 const STATUS: Record<CanvasCarousel['status'], string | null> = { generating: 'Drafting…', failed: "Couldn't write it", draft: null }
 
@@ -43,7 +44,12 @@ export function BoardCanvas({
   onTag: (key: string | null, shift: boolean) => void
 }) {
   const place = useServerFn(placeCarousel)
+  const edit = useServerFn(editCarousel)
   const navigate = useNavigate()
+  const router = useRouter()
+  // The alternate under the pointer, which shows its Use this, and the one being used.
+  const [hovered, setHovered] = useState<string | null>(null)
+  const [using, setUsing] = useState<string | null>(null)
   const [ref, size] = useSize<HTMLDivElement>()
   // Where the creator dropped carousels, ahead of the server.
   const [dropped, setDropped] = useState<ReadonlyMap<string, Spot>>(new Map())
@@ -129,6 +135,22 @@ export function BoardCanvas({
       })
   }
 
+  /** The pointer left an alternate or its Use this. Moving from one onto the other keeps it hovered. */
+  function leave(id: string, e: ReactPointerEvent) {
+    const to = e.relatedTarget instanceof Element ? e.relatedTarget : null
+    if (!to?.closest(`[data-slide="${id}"], [data-use-alternate="${id}"]`)) setHovered((h) => (h === id ? null : h))
+  }
+
+  /** Makes an alternate its slot's selected slide, as one revision the editor can undo, then reads the board again. */
+  async function pickAlternate(carouselId: string, slideId: string) {
+    setUsing(slideId)
+    setError(null)
+    const result = await edit({ data: { carouselId, batchId: crypto.randomUUID(), ops: [{ op: 'slide.select', slideId }] } }).catch(() => null)
+    if (result?.ok) await router.invalidate().catch(() => {})
+    else setError("Couldn't use that slide. Try again.")
+    setUsing(null)
+  }
+
   return (
     <div
       ref={ref}
@@ -194,11 +216,26 @@ export function BoardCanvas({
               className={`group absolute flex cursor-grab flex-col-reverse rounded-xl ${tagged.has(c.id) ? `${TAGGED} ring-offset-4 ring-offset-zinc-50` : ''} focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 active:cursor-grabbing`}
               style={{ left: box.x, top: box.y, width: box.width }}
             >
-              <div aria-hidden className="flex" style={{ gap: SLIDE_GAP }}>
+              <div aria-hidden className="flex items-start" style={{ gap: SLIDE_GAP }}>
                 {c.slides.length ? (
                   c.slides.map((s) => (
-                    <div key={s.id} data-slide={s.id} data-tagged={tagged.has(s.id) || undefined} className={`overflow-hidden rounded-xl shadow-soft ${tagged.has(s.id) ? TAGGED : HOVER}`}>
-                      <CarouselSlide slide={s} aspect={c.aspect} width={SLIDE_W} photoSrc={(id) => photoUrl(boardId, id)} />
+                    <div key={s.id} className="flex flex-col" style={{ gap: SLIDE_GAP }}>
+                      <div data-slide={s.id} data-tagged={tagged.has(s.id) || undefined} className={`overflow-hidden rounded-xl shadow-soft ${tagged.has(s.id) ? TAGGED : HOVER}`}>
+                        <CarouselSlide slide={s} aspect={c.aspect} width={SLIDE_W} photoSrc={(id) => photoUrl(boardId, id)} />
+                      </div>
+                      {c.alternates[s.id]?.map((a) => (
+                        <div
+                          key={a.id}
+                          data-slide={a.id}
+                          data-alternate
+                          data-tagged={tagged.has(a.id) || undefined}
+                          onPointerEnter={() => setHovered(a.id)}
+                          onPointerLeave={(e) => leave(a.id, e)}
+                          className={`overflow-hidden rounded-xl shadow-soft motion-safe:transition-opacity ${tagged.has(a.id) || hovered === a.id ? 'opacity-100' : 'opacity-50'} ${tagged.has(a.id) ? TAGGED : HOVER}`}
+                        >
+                          <CarouselSlide slide={a} aspect={c.aspect} width={SLIDE_W} photoSrc={(id) => photoUrl(boardId, id)} />
+                        </div>
+                      ))}
                     </div>
                   ))
                 ) : (
@@ -214,6 +251,34 @@ export function BoardCanvas({
             </Link>
           )
         })}
+        {/* Outside the carousels' links, since a button can't sit in a link. Shown on the alternate under the pointer or tagged. */}
+        {placed.flatMap((c, i) =>
+          c.slides.flatMap((s, n) =>
+            (c.alternates[s.id] ?? []).map((a, k) => {
+              const height = SLIDE_W / ASPECT_RATIO[c.aspect]
+              const shown = hovered === a.id || tagged.has(a.id) || using === a.id
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  data-use-alternate={a.id}
+                  disabled={using !== null}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onPointerEnter={() => setHovered(a.id)}
+                  onPointerLeave={(e) => leave(a.id, e)}
+                  onClick={() => void pickAlternate(c.id, a.id)}
+                  className={`absolute -translate-x-1/2 ${buttonClass('primary', 'sm')} ${shown ? '' : 'pointer-events-none opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100'}`}
+                  style={{ left: boxes[i].x + n * (SLIDE_W + SLIDE_GAP) + SLIDE_W / 2, top: boxes[i].y + HEADER_H + (k + 1) * (height + SLIDE_GAP) + height - 48 }}
+                >
+                  {using === a.id ? 'Using…' : 'Use this'}
+                  <span className="sr-only">
+                    : alternate {k + 1} of slide {n + 1} of {c.title || 'Untitled carousel'}
+                  </span>
+                </button>
+              )
+            }),
+          ),
+        )}
       </div>
       <div className="absolute bottom-3 left-3 max-w-[60%] empty:hidden">
         <FormError message={error} />

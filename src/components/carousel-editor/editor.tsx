@@ -116,7 +116,7 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
   return [sync, state] as const
 }
 
-/** A copy with fresh ids, for Duplicate slide. */
+/** A copy with fresh ids, for Duplicate slide and Add alternate. */
 const cloneSlide = (slide: Slide): Slide => ({ ...slide, id: newId('sl'), layers: slide.layers.map((l) => ({ ...l, id: newId('ly') })) })
 
 const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => ({
@@ -151,7 +151,9 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
 
   const focused = slideId !== null
   // With no slide focused, the slide-level handlers below fall back to slide 1, but nothing on screen reaches them.
-  const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
+  // An alternate that stopped being selected, such as on an undo of Use this, focuses its slot's slide.
+  const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides.find((s) => doc.alternates?.[s.id]?.some((a) => a.id === slideId)) ?? doc.slides[0]
+  const alternates = doc.alternates?.[slide.id] ?? []
   const slideIndex = doc.slides.indexOf(slide)
   // The image layer the photo tools act on, and the video moment it shows.
   const photo = slidePhoto(slide)
@@ -187,8 +189,15 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   }
   function removeSlide(target: Slide) {
     const i = doc.slides.indexOf(target)
-    const next = doc.slides[i + 1] ?? doc.slides[i - 1]
+    // The newest alternate takes the slide's place.
+    const next = doc.alternates?.[target.id]?.at(-1) ?? doc.slides[i + 1] ?? doc.slides[i - 1]
     if (dispatch({ op: 'slide.remove', slideId: target.id }) && next) selectSlide(next.id)
+  }
+  function addAlternate(target: Slide) {
+    if (dispatch({ op: 'slide.addAlternate', slideId: target.id, slide: cloneSlide(target) })) setAnnouncement(`Alternate added to slide ${slideIndex + 1}`)
+  }
+  function pickAlternate(alternate: Slide) {
+    if (dispatch({ op: 'slide.select', slideId: alternate.id })) selectSlide(alternate.id)
   }
   function moveSlide(id: string, toIndex: number) {
     if (toIndex < 0 || toIndex >= doc.slides.length) return
@@ -295,7 +304,11 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
       onSelect={setSelection}
-      canRemove={doc.slides.length > 1}
+      canRemove={doc.slides.length > 1 || alternates.length > 0}
+      alternates={alternates}
+      aspect={doc.aspect}
+      onAddAlternate={() => addAlternate(slide)}
+      onUseAlternate={pickAlternate}
       photoTools={<CaptionTools key={slide.id} edits={edits} slide={slide} slides={doc.slides} aspect={doc.aspect} dispatch={(op) => dispatch(op)} />}
     />
   )
