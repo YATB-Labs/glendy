@@ -1,8 +1,9 @@
 // The board's freeform canvas (docs/design/carousel-boards.md, PR 6): every carousel on the board with its slides, on
-// one surface. Scroll or drag the background to pan, ⌘-scroll or the zoom buttons to zoom. Dragging a carousel moves
-// it, saved on release. A click on a slide, or on a carousel's title, tags it in the message box, and shift-click adds
+// one surface. Scroll or drag the background to pan, ⌘-scroll or the zoom buttons to zoom. Dragging a carousel by its
+// header moves it, saved on release. A click on a slide, or on a carousel's title, tags it in the message box, and shift-click adds
 // to the tags (PR 7b). A double-click, or Enter, opens its editor. Each slide's alternates stack faded under it, and
-// Use this on one makes it the slide (PR 8a).
+// Use this on one makes it the slide (PR 8a). Stitching (PR 9): with slides tagged, New carousel makes a carousel of
+// copies of them, and dragging a slide onto another carousel's slide copies it into that slot as an alternate.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
@@ -11,14 +12,23 @@ import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, buttonClass } from '#/components/ui'
 import { HEADER_H, SLIDE_GAP, SLIDE_W, boardLayout, fitView, zoomAt, type Box, type View } from '#/lib/board-canvas'
-import { ASPECT_RATIO } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, MAX_ALTERNATES, MAX_SLIDES } from '#/lib/carousel-doc'
 import type { CanvasCarousel } from '#/server/carousel/carousels'
-import { editCarousel, placeCarousel } from '#/server/carousel/functions'
+import { copySlideAsAlternate, editCarousel, placeCarousel, stitchSlides } from '#/server/carousel/functions'
 
 const STATUS: Record<CanvasCarousel['status'], string | null> = { generating: 'Drafting…', failed: "Couldn't write it", draft: null }
 
 type Spot = { x: number; y: number }
-type Drag = { id: string; pointer: number; x: number; y: number; from: Spot; zoom: number; moved: boolean }
+/** A carousel dragged by its header, or one of its slides when `slide` is set. */
+type Drag = { id: string; slide: string | null; pointer: number; x: number; y: number; from: Spot; zoom: number; moved: boolean }
+/** A slide being dragged: how far it has moved in world units, and the slide of another slot it is over. */
+type SlideDrag = { id: string; dx: number; dy: number; over: string | null }
+
+const STITCH_ERROR: Record<string, string> = {
+  aspect_mismatch: 'Those slides are different shapes. Pick slides of one shape.',
+  too_many_slides: `A carousel holds up to ${MAX_SLIDES} slides. Pick fewer.`,
+  not_found: 'One of those slides is gone. Pick again.',
+}
 
 /** Where the dragged carousel is now, in whole world units. */
 const spotOf = (d: Drag, e: { clientX: number; clientY: number }): Spot => ({
@@ -35,6 +45,8 @@ export function BoardCanvas({
   carousels,
   tagged,
   onTag,
+  picked,
+  onStitched,
 }: {
   boardId: string
   carousels: CanvasCarousel[]
@@ -42,9 +54,15 @@ export function BoardCanvas({
   tagged: ReadonlySet<string>
   /** A click on a carousel or slide, by its key, or on empty canvas (null). */
   onTag: (key: string | null, shift: boolean) => void
+  /** The slides tagged, in the order the creator picked them. */
+  picked: readonly string[]
+  /** A new carousel was made from the picked slides. */
+  onStitched: () => void
 }) {
   const place = useServerFn(placeCarousel)
   const edit = useServerFn(editCarousel)
+  const stitchFn = useServerFn(stitchSlides)
+  const copyFn = useServerFn(copySlideAsAlternate)
   const navigate = useNavigate()
   const router = useRouter()
   // The alternate under the pointer, which shows its Use this, and the one being used.
@@ -54,6 +72,24 @@ export function BoardCanvas({
   // Where the creator dropped carousels, ahead of the server.
   const [dropped, setDropped] = useState<ReadonlyMap<string, Spot>>(new Map())
   const [error, setError] = useState<string | null>(null)
+  const [slideDrag, setSlideDrag] = useState<SlideDrag | null>(null)
+  // The new carousel's id, kept until it is made, so a retry after a lost reply makes it once. New picks, new carousel.
+  const [stitchId, setStitchId] = useState(() => crypto.randomUUID())
+  const [stitchFor, setStitchFor] = useState(picked.join())
+  if (stitchFor !== picked.join()) {
+    setStitchFor(picked.join())
+    setStitchId(crypto.randomUUID())
+  }
+  const [stitching, setStitching] = useState(false)
+  // The carousel just stitched, highlighted for a moment.
+  const [fresh, setFresh] = useState<string | null>(null)
+  useEffect(() => {
+    if (!fresh) return
+    const t = setTimeout(() => setFresh(null), 2400)
+    return () => clearTimeout(t)
+  }, [fresh])
+  // Each slide's slot (the id of the slot's selected slide) and its carousel's shape, to find where a slide may drop.
+  const slots = new Map(carousels.flatMap((c) => c.slides.flatMap((s) => [s, ...(c.alternates[s.id] ?? [])].map((x) => [x.id, { slot: s.id, aspect: c.aspect }] as const))))
   const placed = carousels.map((c) => ({ ...c, ...dropped.get(c.id) }))
   const boxes = boardLayout(placed)
   // Null until the creator pans, zooms or drags: until then the canvas fits every carousel as they come and grow.
@@ -88,7 +124,16 @@ export function BoardCanvas({
     e.stopPropagation()
     dragged.current = false
     if (e.button !== 0) return
-    drag.current = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, from: { x: box.x, y: box.y }, zoom: v.zoom, moved: false }
+    // A slide drags on its own, to copy it; anywhere else on the carousel moves the carousel.
+    const slide = e.target instanceof Element ? e.target.closest('[data-slide]')?.getAttribute('data-slide') : null
+    drag.current = { id, slide: slide ?? null, pointer: e.pointerId, x: e.clientX, y: e.clientY, from: { x: box.x, y: box.y }, zoom: v.zoom, moved: false }
+  }
+
+  /** The slide of another slot, of the same shape, under the pointer. */
+  function dropTarget(from: string, e: { clientX: number; clientY: number }) {
+    const to = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slide]')?.getAttribute('data-slide')
+    const [a, b] = [slots.get(from), to ? slots.get(to) : undefined]
+    return to && a && b && a.slot !== b.slot && a.aspect === b.aspect ? to : null
   }
 
   function moveDrag(e: ReactPointerEvent) {
@@ -103,7 +148,8 @@ export function BoardCanvas({
       setView(v)
     }
     d.moved = true
-    setDropped((m) => new Map(m).set(d.id, spotOf(d, e)))
+    if (d.slide) setSlideDrag({ id: d.slide, dx: (e.clientX - d.x) / d.zoom, dy: (e.clientY - d.y) / d.zoom, over: dropTarget(d.slide, e) })
+    else setDropped((m) => new Map(m).set(d.id, spotOf(d, e)))
   }
 
   /** A drag the system cancelled puts the carousel back. */
@@ -111,7 +157,8 @@ export function BoardCanvas({
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     drag.current = null
-    if (d.moved) setDropped((m) => new Map(m).set(d.id, d.from))
+    setSlideDrag(null)
+    if (d.moved && !d.slide) setDropped((m) => new Map(m).set(d.id, d.from))
   }
 
   function endDrag(e: ReactPointerEvent) {
@@ -120,6 +167,7 @@ export function BoardCanvas({
     drag.current = null
     if (!d.moved) return
     dragged.current = true
+    if (d.slide) return dropSlide(d.slide, dropTarget(d.slide, e))
     const spot = spotOf(d, e)
     const n = (latest.current.get(d.id) ?? 0) + 1
     latest.current.set(d.id, n)
@@ -133,6 +181,31 @@ export function BoardCanvas({
         setDropped((m) => new Map(m).set(d.id, d.from))
         setError("Couldn't move it there. Try again.")
       })
+  }
+
+  /** Copies a dropped slide into the slot it was dropped on, as an alternate the editor can undo, then reads the board again. */
+  async function dropSlide(from: string, to: string | null) {
+    setSlideDrag(null)
+    if (!to) return
+    setError(null)
+    const result = await copyFn({ data: { fromSlideId: from, toSlideId: to, batchId: crypto.randomUUID() } }).catch(() => null)
+    if (result?.ok) return router.invalidate().catch(() => {})
+    if (result?.error === 'invalid_op' && result.reason === 'too_many_slides') setError(`That slide already has ${MAX_ALTERNATES} alternates.`)
+    else setError("Couldn't copy that slide. Try again.")
+  }
+
+  /** Makes a carousel of copies of the picked slides, then shows it: the canvas fits every carousel again. */
+  async function stitch() {
+    setStitching(true)
+    setError(null)
+    const result = await stitchFn({ data: { carouselId: stitchId, boardId, slideIds: [...picked] } }).catch(() => null)
+    if (result?.ok) {
+      await router.invalidate().catch(() => {})
+      onStitched()
+      setView(null)
+      setFresh(result.carouselId)
+    } else setError(STITCH_ERROR[result?.error ?? ''] ?? "Couldn't make that carousel. Try again.")
+    setStitching(false)
   }
 
   /** The pointer left an alternate or its Use this. Moving from one onto the other keeps it hovered. */
@@ -150,6 +223,14 @@ export function BoardCanvas({
     else setError("Couldn't use that slide. Try again.")
     setUsing(null)
   }
+
+  /** A slide follows the pointer while dragged, and the slide it would drop on shows a dashed outline. */
+  const dragProps = (id: string) => ({
+    'data-drop-target': slideDrag?.over === id || undefined,
+    style: slideDrag?.id === id ? { transform: `translate(${slideDrag.dx}px, ${slideDrag.dy}px)` } : undefined,
+  })
+  const dragClass = (id: string) =>
+    slideDrag?.id === id ? 'relative z-10 pointer-events-none shadow-lg' : slideDrag?.over === id ? 'outline-2 outline-offset-4 outline-dashed outline-brand-500' : ''
 
   return (
     <div
@@ -197,6 +278,7 @@ export function BoardCanvas({
               draggable={false}
               onDragStart={(e) => e.preventDefault()}
               data-tagged={tagged.has(c.id) || undefined}
+              data-fresh={fresh === c.id || undefined}
               onClick={(e) => {
                 if (dragged.current) {
                   dragged.current = false
@@ -213,14 +295,19 @@ export function BoardCanvas({
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
               onPointerCancel={cancelDrag}
-              className={`group absolute flex cursor-grab flex-col-reverse rounded-xl ${tagged.has(c.id) ? `${TAGGED} ring-offset-4 ring-offset-zinc-50` : ''} focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 active:cursor-grabbing`}
+              className={`group absolute flex cursor-grab flex-col-reverse rounded-xl ${tagged.has(c.id) ? `${TAGGED} ring-offset-4 ring-offset-zinc-50` : ''} ${fresh === c.id ? 'ring-4 ring-brand-300 ring-offset-4 ring-offset-zinc-50 motion-safe:animate-drop-in' : ''} focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 active:cursor-grabbing`}
               style={{ left: box.x, top: box.y, width: box.width }}
             >
               <div aria-hidden className="flex items-start" style={{ gap: SLIDE_GAP }}>
                 {c.slides.length ? (
                   c.slides.map((s) => (
                     <div key={s.id} className="flex flex-col" style={{ gap: SLIDE_GAP }}>
-                      <div data-slide={s.id} data-tagged={tagged.has(s.id) || undefined} className={`overflow-hidden rounded-xl shadow-soft ${tagged.has(s.id) ? TAGGED : HOVER}`}>
+                      <div
+                        data-slide={s.id}
+                        data-tagged={tagged.has(s.id) || undefined}
+                        {...dragProps(s.id)}
+                        className={`overflow-hidden rounded-xl shadow-soft ${tagged.has(s.id) ? TAGGED : HOVER} ${dragClass(s.id)}`}
+                      >
                         <CarouselSlide slide={s} aspect={c.aspect} width={SLIDE_W} photoSrc={(id) => photoUrl(boardId, id)} />
                       </div>
                       {c.alternates[s.id]?.map((a) => (
@@ -231,7 +318,8 @@ export function BoardCanvas({
                           data-tagged={tagged.has(a.id) || undefined}
                           onPointerEnter={() => setHovered(a.id)}
                           onPointerLeave={(e) => leave(a.id, e)}
-                          className={`overflow-hidden rounded-xl shadow-soft motion-safe:transition-opacity ${tagged.has(a.id) || hovered === a.id ? 'opacity-100' : 'opacity-50'} ${tagged.has(a.id) ? TAGGED : HOVER}`}
+                          {...dragProps(a.id)}
+                          className={`overflow-hidden rounded-xl shadow-soft motion-safe:transition-opacity ${tagged.has(a.id) || hovered === a.id || slideDrag?.id === a.id ? 'opacity-100' : 'opacity-50'} ${tagged.has(a.id) ? TAGGED : HOVER} ${dragClass(a.id)}`}
                         >
                           <CarouselSlide slide={a} aspect={c.aspect} width={SLIDE_W} photoSrc={(id) => photoUrl(boardId, id)} />
                         </div>
@@ -280,6 +368,19 @@ export function BoardCanvas({
           ),
         )}
       </div>
+      {picked.length > 0 && (
+        <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => void stitch()}
+            disabled={stitching}
+            className={`pointer-events-auto ${buttonClass('primary', 'sm')} shadow-soft`}
+          >
+            {stitching ? 'Stitching…' : `New carousel from ${picked.length} ${picked.length === 1 ? 'slide' : 'slides'}`}
+          </button>
+        </div>
+      )}
       <div className="absolute bottom-3 left-3 max-w-[60%] empty:hidden">
         <FormError message={error} />
       </div>

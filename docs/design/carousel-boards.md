@@ -272,6 +272,9 @@ Everything a board owns lives under `brands/{brandId}/boards/{boardId}/`, so del
 - A copy always makes new slide ids. Slides are never linked.
 - Mixing aspects returns `aspect_mismatch`.
 - Stitching works within one board.
+- `stitchCarousel` makes a draft titled "Stitched carousel" from slide ids in the order given, an alternate included. The client names the new carousel's id, so a retry makes it once. The canvas places it like any new carousel.
+- `copySlideToSlot` applies one `slide.addAlternate` of the copy, unselected, to the target carousel through the ops path, so the alternate cap applies and the editor's Undo removes it. It refuses the slide's own slot (`same_slot`).
+- On the canvas, tagged slides offer "New carousel from N slides". Dragging a slide onto a slide of another slot copies it there; a carousel moves by its header.
 
 ## Save as style
 

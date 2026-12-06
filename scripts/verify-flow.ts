@@ -1360,9 +1360,11 @@ async function main() {
       },
       10_000,
     )
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    // By its header: dragging a slide copies the slide instead (PR 9). The header is the card's last child.
+    const header = (await moving.locator(':scope > div:last-child').boundingBox())!
+    await page.mouse.move(header.x + header.width / 2, header.y + header.height / 2)
     await page.mouse.down()
-    await page.mouse.move(from.x + from.width / 2 + 120, from.y + from.height / 2 + 60, { steps: 6 })
+    await page.mouse.move(header.x + header.width / 2 + 120, header.y + header.height / 2 + 60, { steps: 6 })
     await page.mouse.up()
     const saved = await until(
       'the dropped spot in D1',
@@ -1374,7 +1376,7 @@ async function main() {
     )
     const to = (await moving.boundingBox())!
     expectEqual(
-      'dragging a carousel on the canvas moves it with the pointer and saves its spot in D1, without opening it',
+      'dragging a carousel on the canvas by its header moves it with the pointer and saves its spot in D1, without opening it',
       `${Math.abs(to.x - from.x - 120) <= 1 && Math.abs(to.y - from.y - 60) <= 1} | ${await worldSpot()} | ${new URL(page.url()).pathname}`,
       `true | ${saved} | /carousels/${secondBoard}`,
     )
@@ -1689,11 +1691,115 @@ async function main() {
       JSON.stringify([true, true]),
     )
     await shots(page, 'board-varied')
+    // Stitching: with slides tagged on the canvas, New carousel makes a carousel of copies of them in the order tagged.
+    // Dragging a slide onto another carousel's slide copies it into that slot as an alternate.
+    const selectedSlides = (carouselId: string) =>
+      d1Rows(
+        `select s.id from carousel_slide s join carousel_slot t on t.carousel_id = s.carousel_id and t.id = s.slot_id where s.carousel_id = '${carouselId}' and s.selected = 1 order by t.position`,
+      ).map((r) => String(r.id))
+    /** A slide's layers without their ids: what a copy keeps. */
+    const layersOf = (slideId: string) =>
+      (JSON.parse(String(d1Rows(`select content from carousel_slide where id = '${slideId}'`)[0].content)) as { id: string }[]).map(({ id: _, ...layer }) => layer)
+    const drafted = d1Rows(`select id, aspect from carousel where board_id = '${secondBoard}' and status = 'draft' order by created_at, id`)
+    const pair = drafted.flatMap((a, i) => drafted.slice(i + 1).flatMap((b) => (a.aspect === b.aspect ? [[String(a.id), String(b.id)]] : []))).at(0)
+    if (!pair) throw new Error('no two drafted carousels of one shape on the board')
+    const picks = [selectedSlides(pair[1]).at(-1)!, selectedSlides(pair[0])[0]]
+    const canvasSlide = (id: string) => page.locator(`[data-board-canvas] [data-slide="${id}"]`)
+    await canvasSlide(picks[0]).click()
+    await canvasSlide(picks[1]).click({ modifiers: ['Shift'] })
+    const stitchButton = page.getByRole('button', { name: 'New carousel from 2 slides' })
+    expectEqual('tagging two slides of two carousels on the canvas offers New carousel from 2 slides', `${(await chips()).length} | ${await stitchButton.count()}`, '2 | 1')
+    await shots(page, 'board-stitch-picked')
+    const carouselsBefore = new Set(d1Rows(`select id from carousel where board_id = '${secondBoard}'`).map((r) => String(r.id)))
+    await stitchButton.click()
+    const stitchedId = await until(
+      'the stitched carousel in D1',
+      () => d1Rows(`select id from carousel where board_id = '${secondBoard}' and status = 'draft'`).map((r) => String(r.id)).find((id) => !carouselsBefore.has(id)) ?? null,
+      15_000,
+    )
+    const stitchedCard = page.locator(`[data-board-canvas] a[href$="/${stitchedId}"]`)
+    const stitchedSlides = selectedSlides(stitchedId)
+    expectEqual(
+      "New carousel makes a drafted carousel on the board titled Stitched carousel, with copies of the picks in the order tagged under new ids, shows it on the canvas and clears the tags",
+      await until(
+        'the stitched carousel on the canvas',
+        async () =>
+          (await stitchedCard.locator('[data-slide]').count()) === 2
+            ? JSON.stringify([
+                d1Rows(`select title, revision from carousel where id = '${stitchedId}'`)[0],
+                stitchedSlides.map(layersOf),
+                stitchedSlides.filter((id) => picks.includes(id)).length,
+                d1Rows(`select count(*) as n from carousel_slide where carousel_id = '${stitchedId}' and selected = 0`)[0].n,
+                (await chips()).length,
+              ])
+            : null,
+        15_000,
+      ),
+      JSON.stringify([{ title: 'Stitched carousel', revision: 1 }, picks.map(layersOf), 0, 0, 0]),
+    )
+    await shots(page, 'board-stitched')
+    // Drag the first pick onto the stitched carousel's first slide, once the canvas has stopped fitting it in.
+    let lastBoxes = ''
+    const [fromBox, toBox] = await until(
+      'the canvas to settle',
+      async () => {
+        await page.waitForTimeout(300)
+        const boxes = [await canvasSlide(picks[0]).boundingBox(), await stitchedCard.locator('[data-slide]').first().boundingBox()]
+        const now = JSON.stringify(boxes)
+        const still = now === lastBoxes
+        lastBoxes = now
+        return still && boxes[0] && boxes[1] ? [boxes[0], boxes[1]] : null
+      },
+      10_000,
+    )
+    const fromSpot = d1Rows(`select board_x as x, board_y as y from carousel where id = '${pair[1]}'`)[0]
+    const revisionBeforeCopy = Number(d1Rows(`select revision from carousel where id = '${stitchedId}'`)[0].revision)
+    await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(toBox.x + toBox.width / 2, toBox.y + toBox.height / 2, { steps: 12 })
+    expectEqual(
+      "dragging a slide over another carousel's slide shows that slide as the drop target",
+      await page.locator('[data-board-canvas] [data-drop-target]').getAttribute('data-slide'),
+      stitchedSlides[0],
+    )
+    await shots(page, 'board-slide-dragging')
+    await page.mouse.up()
+    const stitchedAlternate = stitchedCard.locator('[data-alternate]')
+    expectEqual(
+      "dropping it copies the slide under a new id into that slot as an unselected alternate, as one slide.addAlternate revision, stacked faded under the slide; the slide's own carousel stays put",
+      await until(
+        'the copied alternate',
+        async () => {
+          const [copy] = d1Rows(
+            `select id, selected, slot_id = (select slot_id from carousel_slide where id = '${stitchedSlides[0]}') as same_slot from carousel_slide where carousel_id = '${stitchedId}' and selected = 0`,
+          )
+          if (!copy || (await stitchedAlternate.count()) !== 1) return null
+          const revisions = d1Rows(`select ops from carousel_revision where carousel_id = '${stitchedId}' and revision > ${revisionBeforeCopy}`).map((r) =>
+            (JSON.parse(String(r.ops)) as { op: string }[]).map((o) => o.op),
+          )
+          const [top, under] = [await stitchedCard.locator('[data-slide]').first().boundingBox(), await stitchedAlternate.boundingBox()]
+          return JSON.stringify([
+            copy.id !== picks[0],
+            copy.selected,
+            copy.same_slot,
+            layersOf(String(copy.id)),
+            revisions,
+            await stitchedAlternate.evaluate((el) => getComputedStyle(el).opacity),
+            Boolean(top && under && under.y >= top.y + top.height),
+            d1Rows(`select board_x as x, board_y as y from carousel where id = '${pair[1]}'`)[0],
+            new URL(page.url()).pathname,
+          ])
+        },
+        15_000,
+      ),
+      JSON.stringify([true, 0, 1, layersOf(picks[0]), [['slide.addAlternate']], '0.5', true, fromSpot, `/carousels/${secondBoard}`]),
+    )
+    await shots(page, 'board-slide-copied')
     await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
     await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
     // Deleting its carousels leaves the empty board, with Make slides and Delete; Delete removes the board.
-    for (let left = 4; left > 0; left--) {
-      if (left < 4) {
+    for (let left = 5; left > 0; left--) {
+      if (left < 5) {
         await until(`${left} cards on the board`, async () => ((await cards.count()) === left ? true : null), 10_000)
         await cards.first().dblclick()
         await page.locator('[data-canvas]').waitFor()
