@@ -116,11 +116,13 @@ export const PROCESS_SOURCE = 'process_source'
 export const CREATE_CAROUSEL = 'create_carousel'
 /** Glendy's tool on a board that starts a task editing one of its carousels. */
 export const EDIT_CAROUSEL = 'edit_carousel'
+/** Glendy's tool on a board that starts a task adding versions of a slide as its alternates. */
+export const VARY_SLIDE = 'vary_slide'
 /** The tools an edit task uses (src/server/carousel/edit-agent.ts): apply_ops saves a change, and finish ends the edit. */
 export const EDIT_TOOLS = ['apply_ops', 'finish'] as const
 export type EditTool = (typeof EDIT_TOOLS)[number]
 /** A step a chat shows: one of a task's tool calls, a source being processed, or a carousel Glendy started or edited. */
-export type ChatTool = DraftTool | EditTool | typeof PROCESS_SOURCE | typeof CREATE_CAROUSEL | typeof EDIT_CAROUSEL
+export type ChatTool = DraftTool | EditTool | typeof PROCESS_SOURCE | typeof CREATE_CAROUSEL | typeof EDIT_CAROUSEL | typeof VARY_SLIDE
 /**
  * Where one of Glendy's tool calls is: `writing` while the model streams its input, `queued` once written until the
  * Workflow runs it, `running`, then `done` or `failed`.
@@ -211,8 +213,10 @@ export const isTurnActive = (turn: Pick<TurnView, 'status'>) => isTurnBeforeDraf
 export type CreateTaskInput = { brief: string; style: string | null; aspect: Aspect | null }
 /** What an edit task changes: the carousel, and Glendy's brief naming what to change. */
 export type EditTaskInput = { carouselId: string; brief: string }
+/** What a vary task makes: `count` versions of one selected slide of a carousel, as its alternates, as the brief asks. */
+export type VaryTaskInput = { carouselId: string; slideId: string; count: number; brief: string }
 /** A task's input, which it keeps: its tool call's input. */
-export type TaskInput = CreateTaskInput | EditTaskInput
+export type TaskInput = CreateTaskInput | EditTaskInput | VaryTaskInput
 
 /** A task as a client shows it: the carousel it works on, and where it is. */
 export type TaskView = {
