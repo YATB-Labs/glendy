@@ -18,6 +18,12 @@ describe('boardLayout', () => {
     expect([after[0], after[2]]).toEqual([before[0], before[2]])
   })
 
+  it('makes a carousel tall enough for its tallest stack of alternates, and its row with it', () => {
+    const [a, b] = boardLayout([{ ...unplaced(2), aspect: '9:16', alternates: { one: [1, 2, 3], two: [1] } }, unplaced(1)])
+    expect(a.height).toBe(HEADER_H + 4 * (SLIDE_W * 16) / 9 + 3 * SLIDE_GAP)
+    expect(a.y + a.height).toBeLessThan(b.y)
+  })
+
   it('gives each row room for the tallest slide, so placed carousels never overlap', () => {
     const [a, b] = boardLayout([{ ...unplaced(1), aspect: '9:16' }, unplaced(1)])
     expect(a.y + a.height).toBeLessThan(b.y)

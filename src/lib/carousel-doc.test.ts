@@ -7,6 +7,7 @@ import {
   defaultTextLayer,
   EXPORT_SIZE,
   Layer,
+  MAX_ALTERNATES,
   MAX_DOC_BYTES,
   MAX_LAYERS,
   MAX_SLIDES,
@@ -87,6 +88,67 @@ describe('apply', () => {
     ['invalid_value for a text field on a shape', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_shape001', patch: { text: 'Hi' } }, 'invalid_value'],
   ])('rejects with %s', (_name, d, op, error) => {
     expect(apply(d, Op.parse(op))).toEqual({ error })
+  })
+})
+
+describe('alternates', () => {
+  const alt = (n: number, layers: Slide['layers'] = []): Slide => ({ id: `sl_altern00${n}`, layers })
+  // Slide 1 has two alternates, oldest first; slide 2 has none.
+  const varied = CarouselDoc.parse({ ...doc, slides: [slide(1, [text]), slide(2)], alternates: { sl_slide0001: [alt(1), alt(2, [box])] } })
+  const ids = (d: CarouselDoc) => ({ slides: d.slides.map((s) => s.id), alternates: Object.fromEntries(Object.entries(d.alternates ?? {}).map(([k, l]) => [k, l.map((s) => s.id)])) })
+
+  it.each<[string, Op, ReturnType<typeof ids>]>([
+    ['slide.addAlternate at the end', { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: alt(3) }, { slides: ['sl_slide0001', 'sl_slide0002'], alternates: { sl_slide0001: ['sl_altern001', 'sl_altern002', 'sl_altern003'] } }],
+    ['slide.addAlternate at an index', { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: alt(3), index: 0 }, { slides: ['sl_slide0001', 'sl_slide0002'], alternates: { sl_slide0001: ['sl_altern003', 'sl_altern001', 'sl_altern002'] } }],
+    ['slide.addAlternate to a slide with none', { op: 'slide.addAlternate', slideId: 'sl_slide0002', slide: alt(3) }, { slides: ['sl_slide0001', 'sl_slide0002'], alternates: { sl_slide0001: ['sl_altern001', 'sl_altern002'], sl_slide0002: ['sl_altern003'] } }],
+    ['slide.addAlternate selected', { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: alt(3), select: true }, { slides: ['sl_altern003', 'sl_slide0002'], alternates: { sl_altern003: ['sl_altern001', 'sl_altern002', 'sl_slide0001'] } }],
+    ['slide.select swaps places with the selected slide', { op: 'slide.select', slideId: 'sl_altern001' }, { slides: ['sl_altern001', 'sl_slide0002'], alternates: { sl_altern001: ['sl_slide0001', 'sl_altern002'] } }],
+    ['slide.select of the selected slide', { op: 'slide.select', slideId: 'sl_slide0001' }, ids(varied)],
+    ['slide.remove of an alternate', { op: 'slide.remove', slideId: 'sl_altern001' }, { slides: ['sl_slide0001', 'sl_slide0002'], alternates: { sl_slide0001: ['sl_altern002'] } }],
+    ['slide.remove of a selected slide promotes the newest alternate', { op: 'slide.remove', slideId: 'sl_slide0001' }, { slides: ['sl_altern002', 'sl_slide0002'], alternates: { sl_altern002: ['sl_altern001'] } }],
+    ['slide.remove of a slide with none removes its slot', { op: 'slide.remove', slideId: 'sl_slide0002' }, { slides: ['sl_slide0001'], alternates: { sl_slide0001: ['sl_altern001', 'sl_altern002'] } }],
+    ['slide.move takes the alternates along', { op: 'slide.move', slideId: 'sl_slide0001', toIndex: 1 }, { slides: ['sl_slide0002', 'sl_slide0001'], alternates: { sl_slide0001: ['sl_altern001', 'sl_altern002'] } }],
+    ['layer.update of an alternate', { op: 'layer.update', slideId: 'sl_altern002', layerId: 'ly_shape001', patch: { fill: '#000000' } }, ids(varied)],
+  ])('%s applies, and its inverse restores the exact document', (_name, op, expected) => {
+    const { doc: next, inverse } = applied(varied, op)
+    expect(ids(next)).toEqual(expected)
+    expect(CarouselDoc.parse(next)).toEqual(next)
+    expect(applied(next, inverse).doc).toEqual(varied)
+  })
+
+  it('edits an alternate in place', () => {
+    const { doc: next } = applied(varied, { op: 'layer.update', slideId: 'sl_altern002', layerId: 'ly_shape001', patch: { fill: '#000000' } })
+    expect(next.alternates?.sl_slide0001[1].layers[0]).toMatchObject({ fill: '#000000' })
+    expect(next.slides).toEqual(varied.slides)
+  })
+
+  it('removes the last slot only once it has no alternates', () => {
+    const one = CarouselDoc.parse({ ...doc, slides: [slide(1)], alternates: { sl_slide0001: [alt(1)] } })
+    const { doc: next } = applied(one, { op: 'slide.remove', slideId: 'sl_slide0001' })
+    expect(ids(next)).toEqual({ slides: ['sl_altern001'], alternates: {} })
+    expect(next).not.toHaveProperty('alternates')
+    expect(apply(next, { op: 'slide.remove', slideId: 'sl_altern001' })).toEqual({ error: 'last_slide' })
+  })
+
+  it.each<[string, CarouselDoc, Op, string]>([
+    ['id_taken when a new slide takes an alternate id', varied, { op: 'slide.add', after: null, slide: alt(1) }, 'id_taken'],
+    ['id_taken when a new alternate takes a slide id', varied, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: slide(2) }, 'id_taken'],
+    ['slide_not_found for an alternate on an alternate', varied, { op: 'slide.addAlternate', slideId: 'sl_altern001', slide: alt(3) }, 'slide_not_found'],
+    ['slide_not_found for a move of an alternate', varied, { op: 'slide.move', slideId: 'sl_altern001', toIndex: 0 }, 'slide_not_found'],
+    ['invalid_value for a selected alternate that is not last', varied, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: alt(3), index: 0, select: true }, 'invalid_value'],
+    [
+      'too_many_slides past the alternates cap',
+      { ...varied, alternates: { sl_slide0001: Array.from({ length: MAX_ALTERNATES }, (_, i) => ({ id: `sl_full${String(i).padStart(4, '0')}`, layers: [] })) } },
+      { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: alt(3) },
+      'too_many_slides',
+    ],
+  ])('rejects with %s', (_name, d, op, error) => {
+    expect(apply(d, Op.parse(op))).toEqual({ error })
+  })
+
+  it('refits covering photos on alternates too when the shape changes', () => {
+    const shaped = CarouselDoc.parse({ ...varied, alternates: { sl_slide0001: [alt(1, [background])] } })
+    expect(aspectOps(shaped, '1:1')).toContainEqual({ op: 'layer.update', slideId: 'sl_altern001', layerId: 'ly_photo0002', patch: { h: 1 } })
   })
 })
 

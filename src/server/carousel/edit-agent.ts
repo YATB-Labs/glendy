@@ -17,6 +17,7 @@ export const EDIT_PROMPT = `You are Glendy, a carousel designer editing one of t
 # The carousel
 
 - A carousel is a title, a shape (aspect), and slides in order. A slide is a stack of layers, back to front. Every slide and layer has an id.
+- "alternates", when present, holds other versions of a slide, under that slide's id. They are not shown or exported. Change one only when the brief names its slide id, with layer ops on that id.
 - A layer is a box: x and w are fractions of the slide's width, y of its height, and h a fraction of its width. The slide is ${DESIGN_WIDTH} px wide.
 - Most layers are "html": markup laid out in a box exactly w × h of the slide, with inline styles only, fonts from ${FONTS.join(', ')}, no images, scripts, classes or url(...). At most ${MAX_HTML} characters.
 

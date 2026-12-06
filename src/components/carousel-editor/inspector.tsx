@@ -3,10 +3,11 @@
 // Every control keeps its value local while it moves and sends one op when it settles.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_TEXT, round, slidePhoto, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { MAX_ALTERNATES, MAX_TEXT, round, slidePhoto, type Aspect, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { siteConfig } from '#/lib/site'
-import { layerLabel, layerSelection, useMoment, type Selection } from './shared'
+import { layerLabel, layerSelection, useMoment, useSource, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -185,6 +186,11 @@ type InspectorProps = {
   onAdjust: () => void
   onDuplicate: () => void
   onRemove: () => void
+  /** The slide's alternates, oldest first, and the carousel's shape to draw them in. */
+  alternates: Slide[]
+  aspect: Aspect
+  onAddAlternate: () => void
+  onUseAlternate: (alternate: Slide) => void
   onSelect: (selection: Selection) => void
   canRemove: boolean
   /** More cards for the slide's photo, such as Remove captions. */
@@ -267,7 +273,39 @@ function SlidePanel(props: InspectorProps & { adjusting: boolean }) {
           Duplicate slide
         </button>
       </PhotoSection>
+      <Alternates {...props} />
     </>
+  )
+}
+
+/** Other takes on the slide, which keep their place in the carousel: Add alternate saves a copy of it, Use this swaps one in. */
+function Alternates({ index, alternates, aspect, onAddAlternate, onUseAlternate }: InspectorProps) {
+  const { boardId } = useSource()
+  return (
+    <section aria-labelledby="alternates-heading" className="mt-6">
+      <h3 id="alternates-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+        Alternates
+      </h3>
+      {alternates.length ? (
+        <ul className="mt-2 flex flex-wrap gap-3">
+          {alternates.map((a, k) => (
+            <li key={a.id} data-alternate={a.id} className="flex flex-col items-center gap-1.5">
+              <div className="overflow-hidden rounded-lg opacity-60 shadow-soft">
+                <CarouselSlide slide={a} aspect={aspect} width={72} photoSrc={(id) => photoUrl(boardId, id)} />
+              </div>
+              <button type="button" onClick={() => onUseAlternate(a)} className={buttonClass('secondary', 'sm')}>
+                Use this<span className="sr-only">: alternate {k + 1} of slide {index + 1}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-zinc-600">Try another take on this slide and keep this one to come back to.</p>
+      )}
+      <button type="button" onClick={onAddAlternate} disabled={alternates.length >= MAX_ALTERNATES} className={`mt-3 ${buttonClass('secondary', 'sm')}`}>
+        Add alternate
+      </button>
+    </section>
   )
 }
 

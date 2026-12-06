@@ -7,8 +7,9 @@ import { Conversation } from '#/components/carousel-editor/conversation'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, TEXTAREA, buttonClass } from '#/components/ui'
 import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TurnView } from '#/lib/carousel'
-import { clickCanvas, type TagSource } from '#/lib/board-tags'
+import { clickCanvas, slideTagLabel, type TagSource } from '#/lib/board-tags'
 import type { BoardView, SourceView } from '#/server/carousel/boards'
+import type { CanvasCarousel } from '#/server/carousel/carousels'
 import { fetchBoard, fetchBoardCanvas, fetchBoardChat, removeBoard, sendBoardMessage } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
@@ -58,7 +59,7 @@ function BoardPage() {
   // carousels, which show on the board.
   const replying = active && (!tasks.some((t) => t.turnId === active.id) || messages.at(-1)?.thinking !== undefined)
   const waiting = active?.status === 'running' && replying ? 'Thinking' : active?.status === 'queued' ? 'Getting started' : undefined
-  const taggable = carousels.flatMap((c) => (c.status === 'draft' ? [{ id: c.id, title: c.title || 'Untitled', slideIds: c.slides.map((s) => s.id) }] : []))
+  const taggable = carousels.flatMap((c) => (c.status === 'draft' ? [taggableOf(c)] : []))
   // The message box and the canvas share the tags, which start empty on each board.
   const [tags, setTags] = useState<PickedTag[]>([])
   const [tagsFor, setTagsFor] = useState(board.id)
@@ -115,8 +116,17 @@ function BoardPage() {
   )
 }
 
-/** A drafted carousel the creator can tag, with its slides in order. */
-type Taggable = { id: string; title: string; slideIds: string[] }
+/** A drafted carousel the creator can tag, with its slides in order, each followed by its alternates, and each one's chip. */
+type Taggable = { id: string; title: string; slides: { id: string; label: string }[] }
+
+function taggableOf(c: CanvasCarousel): Taggable {
+  const title = c.title || 'Untitled'
+  const slides = c.slides.flatMap((s, i) => [
+    { id: s.id, label: slideTagLabel(title, i + 1) },
+    ...(c.alternates[s.id] ?? []).map((a, k) => ({ id: a.id, label: slideTagLabel(title, i + 1, k + 1) })),
+  ])
+  return { id: c.id, title, slides }
+}
 /** Something tagged in the message box: every drafted carousel, one carousel, or one slide. */
 type Tag = { key: string; label: string } & ({ kind: 'all' } | { kind: 'carousel' | 'slide'; id: string })
 /** A tag in the message box, with where the creator picked it. */
@@ -126,7 +136,7 @@ type PickedTag = Tag & { from: TagSource }
 const tagsOf = (carousels: Taggable[]): Tag[] => [
   ...(carousels.length ? [{ key: 'all', label: 'All carousels', kind: 'all' } as const] : []),
   ...carousels.map((c): Tag => ({ key: c.id, label: c.title, kind: 'carousel', id: c.id })),
-  ...carousels.flatMap((c) => c.slideIds.map((id, i): Tag => ({ key: id, label: `${c.title} › Slide ${i + 1}`, kind: 'slide', id }))),
+  ...carousels.flatMap((c) => c.slides.map(({ id, label }): Tag => ({ key: id, label, kind: 'slide', id }))),
 ]
 
 /** The `@query` the creator is typing just before the caret, if any: where its @ is, and the words after it. */

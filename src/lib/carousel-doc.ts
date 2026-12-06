@@ -10,6 +10,8 @@ export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9
 export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] }
 
 export const MAX_SLIDES = 20
+/** A slot holds its selected slide and at most this many alternates. */
+export const MAX_ALTERNATES = 10
 export const MAX_LAYERS = 100
 export const MAX_TEXT = 500
 export const MAX_HTML = 16_000
@@ -76,6 +78,9 @@ export const CarouselDoc = z.strictObject({
   title: z.string().max(120),
   aspect: Aspect,
   slides: z.array(Slide).min(1).max(MAX_SLIDES),
+  // Each slot's unselected slides, oldest first, by the id of the slot's selected slide (docs/design/carousel-boards.md,
+  // "Variants"). Absent when no slot has any. `slides` is what the carousel shows and exports.
+  alternates: z.record(Id, z.array(Slide).min(1).max(MAX_ALTERNATES)).optional(),
 })
 
 // No default on rotation here: a patch must name only the fields it changes. No html: a client can't rewrite markup.
@@ -88,6 +93,9 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide }),
   z.strictObject({ op: z.literal('slide.remove'), slideId: Id }),
   z.strictObject({ op: z.literal('slide.move'), slideId: Id, toIndex: z.number().int().min(0) }),
+  // `slideId` is the slot's selected slide. `select` makes the new slide the selected one, and needs it last.
+  z.strictObject({ op: z.literal('slide.addAlternate'), slideId: Id, slide: Slide, index: z.number().int().min(0).optional(), select: z.boolean().optional() }),
+  z.strictObject({ op: z.literal('slide.select'), slideId: Id }),
   z.strictObject({ op: z.literal('layer.add'), slideId: Id, layer: Layer, index: z.number().int().min(0).optional() }),
   z.strictObject({ op: z.literal('layer.update'), slideId: Id, layerId: Id, patch: LayerPatch }),
   z.strictObject({ op: z.literal('layer.remove'), slideId: Id, layerId: Id }),
@@ -136,6 +144,44 @@ const spliced = <T>(list: readonly T[], at: number, remove: number, ...items: T[
   return next
 }
 
+/** Every slide of the document: the selected ones, then each slot's alternates. */
+export const allSlides = (doc: CarouselDoc) => [...doc.slides, ...Object.values(doc.alternates ?? {}).flat()]
+
+/** The document with the alternates under `set` replaced and those under `drop` gone. An empty list is no entry. */
+function withAlternates(doc: CarouselDoc, set: Record<string, Slide[]>, drop: string[] = []): CarouselDoc {
+  const next = { ...doc.alternates }
+  for (const key of drop) delete next[key]
+  for (const [key, list] of Object.entries(set)) {
+    if (list.length) next[key] = list
+    else delete next[key]
+  }
+  const { alternates: _, ...rest } = doc
+  return Object.keys(next).length ? { ...rest, alternates: next } : rest
+}
+
+/** Where a slide is: selected at `index` of `slides` (`key` null), or at `index` of the alternates under `key`. */
+function locate(doc: CarouselDoc, slideId: string) {
+  const index = doc.slides.findIndex((s) => s.id === slideId)
+  if (index >= 0) return { slide: doc.slides[index], key: null, index, put: (next: Slide) => ({ ...doc, slides: spliced(doc.slides, index, 1, next) }) }
+  for (const [key, list] of Object.entries(doc.alternates ?? {})) {
+    const at = list.findIndex((s) => s.id === slideId)
+    if (at >= 0) return { slide: list[at], key, index: at, put: (next: Slide) => withAlternates(doc, { [key]: spliced(list, at, 1, next) }) }
+  }
+  return null
+}
+
+/** A slide the document may take: an id no slide has, and no layer id twice. */
+const fresh = (doc: CarouselDoc, slide: Slide) =>
+  !allSlides(doc).some((s) => s.id === slide.id) && new Set(slide.layers.map((l) => l.id)).size === slide.layers.length
+
+/** The alternate at `at` under `key` as its slot's selected slide; the old one takes its place in the list. */
+function select(doc: CarouselDoc, key: string, at: number): CarouselDoc {
+  const list = doc.alternates?.[key] ?? []
+  const index = doc.slides.findIndex((s) => s.id === key)
+  const chosen = list[at]
+  return { ...withAlternates(doc, { [chosen.id]: spliced(list, at, 1, doc.slides[index]) }, [key]), slides: spliced(doc.slides, index, 1, chosen) }
+}
+
 /** Applies one op and returns the op that reverts it. Never mutates `doc`. */
 export function apply(doc: CarouselDoc, op: Op): Applied {
   switch (op.op) {
@@ -145,51 +191,79 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       return { doc: { ...doc, title: op.title }, inverse: { op: 'doc.setTitle', title: doc.title } }
     case 'slide.add': {
       if (doc.slides.length >= MAX_SLIDES) return { error: 'too_many_slides' }
-      const layerIds = new Set(op.slide.layers.map((l) => l.id))
-      if (doc.slides.some((s) => s.id === op.slide.id) || layerIds.size < op.slide.layers.length) return { error: 'id_taken' }
+      if (!fresh(doc, op.slide)) return { error: 'id_taken' }
       const at = op.after === null ? 0 : doc.slides.findIndex((s) => s.id === op.after) + 1
       if (at === 0 && op.after !== null) return { error: 'slide_not_found' }
       return { doc: { ...doc, slides: spliced(doc.slides, at, 0, op.slide) }, inverse: { op: 'slide.remove', slideId: op.slide.id } }
     }
   }
 
-  const index = doc.slides.findIndex((s) => s.id === op.slideId)
-  if (index < 0) return { error: 'slide_not_found' }
-  const slide = doc.slides[index]
-  const withSlide = (next: Slide, inverse: Op): Applied => ({ doc: { ...doc, slides: spliced(doc.slides, index, 1, next) }, inverse })
+  const found = locate(doc, op.slideId)
+  if (!found) return { error: 'slide_not_found' }
+  const { slide, key, index } = found
 
   switch (op.op) {
-    case 'slide.remove':
+    case 'slide.remove': {
+      if (key !== null) {
+        return { doc: withAlternates(doc, { [key]: spliced(doc.alternates?.[key] ?? [], index, 1) }), inverse: { op: 'slide.addAlternate', slideId: key, slide, index } }
+      }
+      const list = doc.alternates?.[slide.id] ?? []
+      // The newest alternate takes the slot.
+      const promoted = list.at(-1)
+      if (promoted) {
+        return {
+          doc: { ...withAlternates(doc, { [promoted.id]: list.slice(0, -1) }, [slide.id]), slides: spliced(doc.slides, index, 1, promoted) },
+          inverse: { op: 'slide.addAlternate', slideId: promoted.id, slide, select: true },
+        }
+      }
       if (doc.slides.length === 1) return { error: 'last_slide' }
       return {
         doc: { ...doc, slides: spliced(doc.slides, index, 1) },
         inverse: { op: 'slide.add', after: index === 0 ? null : doc.slides[index - 1].id, slide },
       }
+    }
     case 'slide.move':
+      if (key !== null) return { error: 'slide_not_found' }
       return { doc: { ...doc, slides: moved(doc.slides, index, op.toIndex) }, inverse: { op: 'slide.move', slideId: slide.id, toIndex: index } }
+    case 'slide.addAlternate': {
+      if (key !== null) return { error: 'slide_not_found' }
+      const list = doc.alternates?.[slide.id] ?? []
+      if (list.length >= MAX_ALTERNATES) return { error: 'too_many_slides' }
+      if (!fresh(doc, op.slide)) return { error: 'id_taken' }
+      const at = Math.min(op.index ?? list.length, list.length)
+      // Removing a selected slide promotes the newest alternate, so only a last one reverts exactly.
+      if (op.select && at !== list.length) return { error: 'invalid_value' }
+      const added = withAlternates(doc, { [slide.id]: spliced(list, at, 0, op.slide) })
+      return { doc: op.select ? select(added, slide.id, at) : added, inverse: { op: 'slide.remove', slideId: op.slide.id } }
+    }
+    case 'slide.select': {
+      if (key === null) return { doc, inverse: op }
+      return { doc: select(doc, key, index), inverse: { op: 'slide.select', slideId: key } }
+    }
     case 'layer.add':
       if (slide.layers.length >= MAX_LAYERS) return { error: 'too_many_layers' }
       if (slide.layers.some((l) => l.id === op.layer.id)) return { error: 'id_taken' }
-      return withSlide(
-        { ...slide, layers: spliced(slide.layers, op.index ?? slide.layers.length, 0, op.layer) },
-        { op: 'layer.remove', slideId: slide.id, layerId: op.layer.id },
-      )
+      return {
+        doc: found.put({ ...slide, layers: spliced(slide.layers, op.index ?? slide.layers.length, 0, op.layer) }),
+        inverse: { op: 'layer.remove', slideId: slide.id, layerId: op.layer.id },
+      }
   }
 
   const at = slide.layers.findIndex((l) => l.id === op.layerId)
   if (at < 0) return { error: 'layer_not_found' }
   const layer = slide.layers[at]
+  const withLayers = (layers: Layer[], inverse: Op): Applied => ({ doc: found.put({ ...slide, layers }), inverse })
   switch (op.op) {
     case 'layer.update': {
       const next = Layer.safeParse({ ...layer, ...op.patch })
       if (!next.success) return { error: 'invalid_value' }
       const before = Object.fromEntries(Object.keys(op.patch).map((k) => [k, layer[k as keyof Layer]])) as LayerPatch
-      return withSlide({ ...slide, layers: spliced(slide.layers, at, 1, next.data) }, { op: 'layer.update', slideId: slide.id, layerId: layer.id, patch: before })
+      return withLayers(spliced(slide.layers, at, 1, next.data), { op: 'layer.update', slideId: slide.id, layerId: layer.id, patch: before })
     }
     case 'layer.remove':
-      return withSlide({ ...slide, layers: spliced(slide.layers, at, 1) }, { op: 'layer.add', slideId: slide.id, layer, index: at })
+      return withLayers(spliced(slide.layers, at, 1), { op: 'layer.add', slideId: slide.id, layer, index: at })
     case 'layer.move':
-      return withSlide({ ...slide, layers: moved(slide.layers, at, op.toIndex) }, { op: 'layer.move', slideId: slide.id, layerId: layer.id, toIndex: at })
+      return withLayers(moved(slide.layers, at, op.toIndex), { op: 'layer.move', slideId: slide.id, layerId: layer.id, toIndex: at })
   }
 }
 
@@ -243,14 +317,14 @@ export const fullBleedImage = (photoId: string, aspect: Aspect, id = newId('ly')
 
 /**
  * The ops that change the slide shape: `doc.setAspect`, then a `layer.update` for each unrotated image layer that
- * covers the slide, so a background keeps covering it in the new shape. Each op undoes exactly, as one batch.
+ * covers a slide or an alternate, so a background keeps covering it in the new shape. Each op undoes exactly, as one batch.
  */
 export function aspectOps(doc: CarouselDoc, aspect: Aspect): Op[] {
   const covering = round(1 / ASPECT_RATIO[doc.aspect])
   const h = round(1 / ASPECT_RATIO[aspect])
   return [
     { op: 'doc.setAspect', aspect },
-    ...doc.slides.flatMap((s) =>
+    ...allSlides(doc).flatMap((s) =>
       s.layers
         .filter((l) => l.type === 'image' && l.x === 0 && l.y === 0 && l.w === 1 && l.h === covering && l.rotation === 0)
         .map((l): Op => ({ op: 'layer.update', slideId: s.id, layerId: l.id, patch: { h } })),

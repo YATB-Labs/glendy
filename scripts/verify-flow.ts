@@ -1528,6 +1528,110 @@ async function main() {
       JSON.stringify({ carouselIds: [tagA.id, tagB.id], slideIds: [slideB], sourceIds: [] }),
     )
     await until('the tagged turn to end', () => (d1Rows(`select count(*) as n from glendy_turn where board_id = '${secondBoard}' and status in ('queued', 'waiting_for_sources', 'running')`)[0].n === 0 ? true : null), 120_000)
+    // Alternates: Add alternate in the editor saves a copy of the slide in its slot. The board's canvas stacks it faded
+    // under its slide, a click tags it, and Use this makes it the slide; Undo in the editor swaps them back, and
+    // deleting the slide makes the alternate the slide.
+    await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
+    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
+    await hydrated(page, 'button[aria-label=Undo]')
+    const inspector = page.getByRole('region', { name: 'Inspector' })
+    const [firstSlide] = d1Rows(
+      `select s.id, s.slot_id as slot from carousel_slide s join carousel_slot t on t.carousel_id = s.carousel_id and t.id = s.slot_id where s.carousel_id = '${undone.id}' and s.selected = 1 order by t.position limit 1`,
+    )
+    const revisionBefore = Number(d1Rows(`select revision from carousel where id = '${undone.id}'`)[0].revision)
+    await inspector.getByRole('button', { name: 'Add alternate' }).click()
+    expectEqual(
+      'Add alternate in the editor saves an unselected slide in the same slot as the slide, as one revision, and lists it with Use this',
+      await until(
+        'the alternate in D1',
+        async () => {
+          const added = d1Rows(`select slot_id as slot, selected from carousel_slide where carousel_id = '${undone.id}' and selected = 0`)
+          const [last] = d1Rows(`select revision, ops from carousel_revision where carousel_id = '${undone.id}' order by revision desc limit 1`)
+          if (!added.length || Number(last.revision) === revisionBefore) return null
+          const ops = (JSON.parse(String(last.ops)) as { op: string }[]).map((o) => o.op)
+          return JSON.stringify([added.length, added[0].slot === firstSlide.slot, added[0].selected, Number(last.revision) - revisionBefore, ops, await inspector.locator('[data-alternate]').count()])
+        },
+        15_000,
+      ),
+      JSON.stringify([1, true, 0, 1, ['slide.addAlternate'], 1]),
+    )
+    const altId = String(d1Rows(`select id from carousel_slide where carousel_id = '${undone.id}' and selected = 0`)[0].id)
+    await shots(page, 'editor-alternates')
+    // The carousel dragged earlier keeps its spot and may sit over the stack; the canvas places the rest by row.
+    d1Rows(`update carousel set board_x = null, board_y = null where board_id = '${secondBoard}'`)
+    await page.goto(`${BASE}/carousels/${secondBoard}`)
+    await hydrated(page, 'section[aria-label=Carousels] a')
+    const altCard = page.locator(`[data-board-canvas] a[href$="/${undone.id}"]`)
+    const altTitle = (await altCard.getAttribute('aria-label'))!
+    const stacked = altCard.locator('[data-alternate]')
+    const slotTop = altCard.locator('[data-slide]').first()
+    expectEqual(
+      'the board canvas stacks the alternate faded under its slide',
+      await until(
+        'the alternate on the canvas',
+        async () => {
+          if ((await stacked.count()) !== 1) return null
+          const [top, under] = [await slotTop.boundingBox(), await stacked.boundingBox()]
+          const below = Boolean(top && under && under.y >= top.y + top.height && Math.abs(under.x - top.x) < 1)
+          return JSON.stringify([await stacked.getAttribute('data-slide'), await stacked.evaluate((el) => getComputedStyle(el).opacity), below])
+        },
+        15_000,
+      ),
+      JSON.stringify([altId, '0.5', true]),
+    )
+    await stacked.click()
+    expectEqual(
+      'a click on the alternate tags it in the message box as an alternate of its slide',
+      `${(await chips()).join(', ')} | ${await stacked.getAttribute('data-tagged')}`,
+      `${altTitle} › Slide 1 (alternate 1) | true`,
+    )
+    await shots(page, 'board-alternate')
+    await page.locator(`[data-use-alternate="${altId}"]`).click()
+    const flags = () => d1Rows(`select id, selected from carousel_slide where id in ('${firstSlide.id}', '${altId}') order by selected desc, id`).map((r) => [r.id, r.selected])
+    expectEqual(
+      'Use this on the canvas swaps the selected flags in D1, and the canvas shows the alternate as the slide with the old one faded under it',
+      await until(
+        'the swap',
+        async () => {
+          const shown = [await slotTop.getAttribute('data-slide'), await stacked.getAttribute('data-slide')]
+          return shown[0] === altId ? JSON.stringify([flags(), shown]) : null
+        },
+        15_000,
+      ),
+      JSON.stringify([
+        [
+          [altId, 1],
+          [firstSlide.id, 0],
+        ],
+        [altId, firstSlide.id],
+      ]),
+    )
+    await shots(page, 'board-alternate-used')
+    await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
+    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
+    await hydrated(page, 'button[aria-label=Undo]')
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    expectEqual(
+      'Undo in the editor swaps the selected flags back',
+      await until('the undo of Use this', () => (flags()[0]?.[0] === firstSlide.id ? JSON.stringify(flags()) : null), 15_000),
+      JSON.stringify([
+        [firstSlide.id, 1],
+        [altId, 0],
+      ]),
+    )
+    await inspector.getByRole('button', { name: 'Delete slide' }).click()
+    expectEqual(
+      'Delete slide on a slide with an alternate deletes it and makes the alternate the slide, in the same slot',
+      await until(
+        'the promotion',
+        () => {
+          const rows = d1Rows(`select id, slot_id as slot, selected from carousel_slide where id in ('${firstSlide.id}', '${altId}')`)
+          return rows.length === 1 ? JSON.stringify(rows) : null
+        },
+        15_000,
+      ),
+      JSON.stringify([{ id: altId, slot: firstSlide.slot, selected: 1 }]),
+    )
     await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
     await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
     // Deleting its carousels leaves the empty board, with Make slides and Delete; Delete removes the board.

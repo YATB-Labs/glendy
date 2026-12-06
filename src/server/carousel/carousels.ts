@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, allSlides, applyAll, CarouselDoc, docBytes, fullBleedImage, layerPhotos, MAX_DOC_BYTES, newId, Op, Slide, slidePhoto, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { board, brand, carousel, carouselExport, carouselRevision, glendyTask, photo, photoEdit, type ACTOR_VIAS } from '#/server/db/schema'
@@ -152,8 +152,17 @@ export async function listCarousels(
 
 export const getBoardCanvasInput = z.object({ boardId: z.string().min(1) })
 
-/** A carousel on the board's canvas: where the creator put it (null until moved) and the slides they see. */
-export type CanvasCarousel = Pick<CarouselView, 'id' | 'title' | 'status'> & { aspect: Aspect; x: number | null; y: number | null; slides: Slide[] }
+/**
+ * A carousel on the board's canvas: where the creator put it (null until moved), the slides they see, and each slide's
+ * alternates by its id.
+ */
+export type CanvasCarousel = Pick<CarouselView, 'id' | 'title' | 'status'> & {
+  aspect: Aspect
+  x: number | null
+  y: number | null
+  slides: Slide[]
+  alternates: Record<string, Slide[]>
+}
 
 /** Every carousel on a board, oldest first, with its spot on the canvas and its slides: none while generating or failed. */
 export async function getBoardCanvas(
@@ -177,8 +186,8 @@ export async function getBoardCanvas(
     boardSlideRowsOf(mine.id),
   ])
   const carousels = rows.map((row) => {
-    const slides = row.status === 'draft' ? (assemble(row, slideRows.filter((s) => s.carouselId === row.id))?.doc.slides ?? []) : []
-    return { ...row, slides }
+    const doc = row.status === 'draft' ? assemble(row, slideRows.filter((s) => s.carouselId === row.id))?.doc : undefined
+    return { ...row, slides: doc?.slides ?? [], alternates: doc?.alternates ?? {} }
   })
   return { ok: true, carousels }
 }
@@ -223,7 +232,7 @@ async function commit(row: Draft, userId: string, via: ActorVia, write: Write) {
     const now = await db.select({ revision: carousel.revision }).from(carousel).where(eq(carousel.id, row.id)).get()
     if (now && now.revision !== row.revision) return false
     // Another carousel took a new slide's id after `plan` checked it. Planning again reports it.
-    if ((await takenSlideIds(changes.add.map((a) => a.slideId))).size > 0) return false
+    if ((await takenSlideIds(changes.slides.add.map((a) => a.slideId))).size > 0) return false
     throw error
   }
 }
@@ -265,7 +274,7 @@ const landed = (carouselId: string, batchId: string) =>
 async function photoProblem(boardId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
   const refs = ops.flatMap((op, index) => {
     const ids =
-      op.op === 'slide.add' ? layerPhotos(op.slide.layers) : op.op === 'layer.add' ? layerPhotos([op.layer]) : op.op === 'layer.update' && op.patch.photoId ? [op.patch.photoId] : []
+      op.op === 'slide.add' || op.op === 'slide.addAlternate' ? layerPhotos(op.slide.layers) : op.op === 'layer.add' ? layerPhotos([op.layer]) : op.op === 'layer.update' && op.patch.photoId ? [op.patch.photoId] : []
     return ids.map((photoId) => ({ index, photoId }))
   })
   if (refs.length === 0) return null
@@ -317,7 +326,7 @@ function applyOps(actor: Actor, carouselId: string, input: { batchId: string; op
     if (problem) return problem
     // Slide ids are global, so a new slide may not take another carousel's.
     const taken = await takenSlideIds(addedSlideIds(row.stored, applied.doc))
-    const index = ops.findIndex((op) => op.op === 'slide.add' && taken.has(op.slide.id))
+    const index = ops.findIndex((op) => (op.op === 'slide.add' || op.op === 'slide.addAlternate') && taken.has(op.slide.id))
     if (index >= 0) return { ok: false, error: 'invalid_op', index, reason: 'id_taken' }
     return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc, taskId }
   }, via)
@@ -327,7 +336,11 @@ const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...lay
 
 /** The op with any html layer it adds cut down to what an html layer may hold (./html.ts). */
 const sanitizeOp = (op: Op): Op =>
-  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' ? { ...op, slide: { ...op.slide, layers: op.slide.layers.map(sanitizeLayer) } } : op
+  op.op === 'layer.add'
+    ? { ...op, layer: sanitizeLayer(op.layer) }
+    : op.op === 'slide.add' || op.op === 'slide.addAlternate'
+      ? { ...op, slide: { ...op.slide, layers: op.slide.layers.map(sanitizeLayer) } }
+      : op
 
 type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 
@@ -691,11 +704,14 @@ export async function patchProgress(
   await db.update(carousel).set({ progress: sql`json_set(${carousel.progress}, ${pairs})` }).where(attemptRunning(carouselId, attempt))
 }
 
-/** The document with the slides `renew` picks under new ids, since slide ids are global. */
-const withNewSlideIds = (doc: CarouselDoc, renew: (id: string) => boolean = () => true): CarouselDoc => ({
-  ...doc,
-  slides: doc.slides.map((s) => (renew(s.id) ? { ...s, id: newId('sl') } : s)),
-})
+/** The document with the slides `renew` picks, alternates included, under new ids, since slide ids are global. */
+function withNewSlideIds(doc: CarouselDoc, renew: (id: string) => boolean = () => true): CarouselDoc {
+  const renamed = (s: Slide) => (renew(s.id) ? { ...s, id: newId('sl') } : s)
+  const slides = doc.slides.map(renamed)
+  if (!doc.alternates) return { ...doc, slides }
+  const alternates = Object.fromEntries(doc.slides.flatMap((s, i) => (doc.alternates?.[s.id] ? [[slides[i].id, doc.alternates[s.id].map(renamed)]] : [])))
+  return { ...doc, slides, alternates }
+}
 
 /**
  * Saves the generated draft as revision 1, written by the `system` actor. False when this attempt is stale or the
@@ -704,7 +720,7 @@ const withNewSlideIds = (doc: CarouselDoc, renew: (id: string) => boolean = () =
 export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }, also: BatchItem<'sqlite'>[] = []) {
   const parsed = CarouselDoc.parse(draft.doc)
   // The run names slides after its tool calls, which are only unique within it: renew a taken or repeated id.
-  const taken = await takenSlideIds(parsed.slides.map((s) => s.id))
+  const taken = await takenSlideIds(allSlides(parsed).map((s) => s.id))
   const seen = new Set<string>()
   const doc = withNewSlideIds(parsed, (id) => {
     const repeated = seen.has(id)

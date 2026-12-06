@@ -6,25 +6,36 @@ import { ASPECT_RATIO, type Aspect } from '#/lib/carousel-doc'
 export const SLIDE_W = 200
 export const SLIDE_GAP = 12
 export const HEADER_H = 52
+/** The room between the rows the canvas places carousels in. */
+const ROW_GAP = 64
 /** A row fits the tallest shape, so carousels the canvas places never overlap. */
-export const ROW_H = HEADER_H + SLIDE_W / ASPECT_RATIO['9:16'] + 64
+export const ROW_H = HEADER_H + SLIDE_W / ASPECT_RATIO['9:16'] + ROW_GAP
 export const MIN_ZOOM = 0.1
 export const MAX_ZOOM = 2
 
 export type Box = { x: number; y: number; width: number; height: number }
 export type View = { zoom: number; cx: number; cy: number }
-type Placeable = { aspect: Aspect; x: number | null; y: number | null; slides: readonly unknown[] }
+type Placeable = { aspect: Aspect; x: number | null; y: number | null; slides: readonly unknown[]; alternates?: Readonly<Record<string, readonly unknown[]>> }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
+/** How many alternates the carousel's tallest stack holds: they stack under their slide. */
+const stackDepth = (c: Pick<Placeable, 'alternates'>) => Math.max(0, ...Object.values(c.alternates ?? {}).map((list) => list.length))
+
 /**
- * Each carousel's box, in order. One the creator moved keeps its spot. The rest go in a column, the nth carousel in
- * the nth row, so moving one never moves another. One with no slides yet takes one slide's room.
+ * Each carousel's box, in order. One the creator moved keeps its spot. The rest go in a column, one row each, oldest on
+ * top; a row grows to fit the carousel's tallest stack of alternates. Moving a carousel never moves another. One with
+ * no slides yet takes one slide's room.
  */
 export function boardLayout(carousels: readonly Placeable[]): Box[] {
-  return carousels.map((c, i) => {
+  let row = 0
+  return carousels.map((c) => {
     const n = Math.max(1, c.slides.length)
-    return { x: c.x ?? 0, y: c.y ?? i * ROW_H, width: n * SLIDE_W + (n - 1) * SLIDE_GAP, height: HEADER_H + SLIDE_W / ASPECT_RATIO[c.aspect] }
+    const depth = stackDepth(c)
+    const height = HEADER_H + (depth + 1) * (SLIDE_W / ASPECT_RATIO[c.aspect]) + depth * SLIDE_GAP
+    const box = { x: c.x ?? 0, y: c.y ?? row, width: n * SLIDE_W + (n - 1) * SLIDE_GAP, height }
+    row += Math.max(ROW_H, height + ROW_GAP)
+    return box
   })
 }
 

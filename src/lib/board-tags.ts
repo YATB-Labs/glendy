@@ -1,3 +1,6 @@
+/** A slide tag's chip: "Title › Slide N", or "Title › Slide N (alternate M)" for an alternate of slide N. */
+export const slideTagLabel = (title: string, number: number, alternate?: number) => `${title} › Slide ${number}${alternate ? ` (alternate ${alternate})` : ''}`
+
 /** Where a tag in the board's message box came from: picked with @ in the box, or clicked on the canvas. */
 export type TagSource = 'at' | 'canvas'
 
