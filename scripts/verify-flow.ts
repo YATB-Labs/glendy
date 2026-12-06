@@ -1475,7 +1475,7 @@ async function main() {
     // plain click replaces the canvas's tags but keeps the @ ones, and a click on empty canvas clears the canvas's.
     await page.goto(`${BASE}/carousels/${secondBoard}`)
     await hydrated(page, 'section[aria-label=Carousels] a')
-    const chips = () => glendyPanel.getByRole('list', { name: 'Tagged' }).getByRole('listitem').allInnerTexts().catch(() => [])
+    const chips = () => glendyPanel.locator('form').getByRole('list', { name: 'Tagged' }).getByRole('listitem').allInnerTexts().catch(() => [])
     const tagCard = async (i: number) => {
       const card = cards.nth(i)
       return { card, id: (await card.getAttribute('href'))!.split('/').at(-1)!, title: (await card.getAttribute('aria-label'))!, slide: card.locator('[data-slide]').first() }
@@ -1488,7 +1488,8 @@ async function main() {
       `${(await chips()).join(', ')} | ${await tagA.slide.getAttribute('data-tagged')} | ${new URL(page.url()).pathname}`,
       `${tagA.title} › Slide 1 | true | /carousels/${secondBoard}`,
     )
-    await tagB.card.locator('p').first().click({ modifiers: ['Shift'] })
+    // The header is the card's last child; slides hold <p>s of their own.
+    await tagB.card.locator(':scope > div:last-child p').first().click({ modifiers: ['Shift'] })
     expectEqual(
       "shift-click on another carousel's title adds it as a second tag, and shows it selected",
       `${(await chips()).join(', ')} | ${await tagB.card.getAttribute('data-tagged')}`,
@@ -1496,7 +1497,8 @@ async function main() {
     )
     await shots(page, 'board-canvas-tagged')
     await composer.fill('@')
-    await tagList.getByRole('option', { name: tagA.title, exact: true }).click()
+    // Titles repeat, so pick by place: the list starts with All carousels, then the carousels in canvas order.
+    await tagList.getByRole('option').nth(2).click()
     await tagB.slide.click()
     expectEqual(
       'a plain click replaces the canvas tags with the one clicked, and keeps the carousel tagged with @',
@@ -1505,18 +1507,20 @@ async function main() {
     )
     await page.locator('[data-board-canvas]').click({ position: { x: 8, y: 8 } })
     expectEqual('a click on empty canvas clears the canvas tags and keeps the @ tag', `${(await chips()).join(', ')} | ${await tagB.slide.getAttribute('data-tagged')}`, `${tagA.title} | null`)
-    await tagB.card.locator('p').first().click()
+    await tagB.card.locator(':scope > div:last-child p').first().click()
     await tagB.slide.click({ modifiers: ['Shift'] })
     // Read before the send, since Glendy's edit may give the slide a new id.
     const slideB = await tagB.slide.getAttribute('data-slide')
     await composer.fill('Tighten these up')
+    // Glendy's last turn on the board may still be ending, which keeps Send off for a moment.
+    await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
     await composer.press('Enter')
     expectEqual(
       'Send with canvas tags saves them on the message as refs, next to the @ tag',
       await until(
         'the tagged message in D1',
         () => {
-          const [m] = d1Rows(`select refs from chat_message where board_id = '${secondBoard}' and role = 'user' order by seq desc limit 1`)
+          const [m] = d1Rows(`select refs from chat_message where board_id = '${secondBoard}' and role = 'user' and refs is not null order by seq desc limit 1`)
           return m?.refs && JSON.parse(String(m.refs)).slideIds.length ? String(m.refs) : null
         },
         10_000,
