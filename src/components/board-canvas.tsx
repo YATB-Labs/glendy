@@ -28,6 +28,7 @@ const STITCH_ERROR: Record<string, string> = {
   aspect_mismatch: 'Those slides are different shapes. Pick slides of one shape.',
   too_many_slides: `A carousel holds up to ${MAX_SLIDES} slides. Pick fewer.`,
   not_found: 'One of those slides is gone. Pick again.',
+  too_large: 'Those slides are too much for one carousel. Pick fewer.',
 }
 
 /** Where the dragged carousel is now, in whole world units. */
@@ -348,7 +349,8 @@ export function BoardCanvas({
           c.slides.flatMap((s, n) =>
             (c.alternates[s.id] ?? []).map((a, k) => {
               const height = SLIDE_W / ASPECT_RATIO[c.aspect]
-              const shown = hovered === a.id || tagged.has(a.id) || using === a.id
+              // Hidden while a slide is dragged, so a drop lands on the alternate under it.
+              const shown = !slideDrag && (hovered === a.id || tagged.has(a.id) || using === a.id)
               return (
                 <button
                   key={a.id}

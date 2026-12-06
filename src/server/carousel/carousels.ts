@@ -546,17 +546,20 @@ export const stitchCarouselInput = z.object({
 export async function stitchCarousel(
   actor: Actor,
   input: z.infer<typeof stitchCarouselInput>,
-): Promise<{ ok: true; carouselId: string } | { ok: false; error: 'not_found' | 'aspect_mismatch' | 'too_many_slides' | 'id_taken' }> {
+): Promise<{ ok: true; carouselId: string } | { ok: false; error: 'not_found' | 'aspect_mismatch' | 'too_many_slides' | 'too_large' | 'id_taken' }> {
   const { carouselId, boardId, slideIds } = input
   const made = async () => {
     const row = await db
-      .select({ boardId: carousel.boardId, owner: brand.ownerUserId })
+      .select({ boardId: carousel.boardId, owner: brand.ownerUserId, batchId: carouselRevision.batchId })
       .from(carousel)
       .innerJoin(brand, eq(brand.id, carousel.brandId))
+      .leftJoin(carouselRevision, and(eq(carouselRevision.carouselId, carousel.id), eq(carouselRevision.revision, 1)))
       .where(eq(carousel.id, carouselId))
       .get()
     if (!row) return null
-    return row.boardId === boardId && row.owner === actor.userId ? ({ ok: true, carouselId } as const) : ({ ok: false, error: 'id_taken' } as const)
+    // Only a carousel this stitch made counts as made: another carousel with the id is taken.
+    const mine = row.boardId === boardId && row.owner === actor.userId && row.batchId === 'stitch'
+    return mine ? ({ ok: true, carouselId } as const) : ({ ok: false, error: 'id_taken' } as const)
   }
   const canvas = await getBoardCanvas(actor, { boardId })
   if (!canvas.ok) return canvas
@@ -570,6 +573,8 @@ export async function stitchCarousel(
   const aspect = found[0].aspect
   if (found.some((p) => p.aspect !== aspect)) return { ok: false, error: 'aspect_mismatch' }
   const doc: CarouselDoc = { v: 1, title: STITCHED_TITLE, aspect, slides: found.map((p) => copyOf(p.slide)) }
+  // Every later edit checks the size, so a carousel too big to edit is never made.
+  if (docBytes(doc) > MAX_DOC_BYTES) return { ok: false, error: 'too_large' }
   try {
     await db.batch([
       db.insert(carousel).values({ id: carouselId, boardId, brandId: canvas.brandId, createdByUserId: actor.userId, status: 'draft', title: doc.title, aspect, revision: 1 }),
@@ -607,14 +612,17 @@ export async function copySlideToSlot(
   input: z.infer<typeof copySlideToSlotInput>,
 ): Promise<Applied | { ok: false; error: 'aspect_mismatch' | 'same_slot' }> {
   const { fromSlideId, toSlideId, batchId } = input
-  const [fromId, toId] = await Promise.all([carouselOfSlide(fromSlideId), carouselOfSlide(toSlideId)])
-  if (!fromId || !toId) return { ok: false, error: 'not_found' }
-  const [from, to] = await Promise.all([ownedDraft(actor, fromId), ownedDraft(actor, toId)])
-  if (!from.ok) return from
+  const toId = await carouselOfSlide(toSlideId)
+  if (!toId) return { ok: false, error: 'not_found' }
+  const to = await ownedDraft(actor, toId)
   if (!to.ok) return to
-  if (from.row.boardId !== to.row.boardId) return { ok: false, error: 'not_found' }
-  // A retry of a copy that landed: the source may have changed since.
+  // A retry of a copy that landed, checked first: the source may have changed or gone since.
   if (await landed(toId, batchId)) return { ok: true, revision: to.row.revision, doc: to.row.doc }
+  const fromId = await carouselOfSlide(fromSlideId)
+  if (!fromId) return { ok: false, error: 'not_found' }
+  const from = await ownedDraft(actor, fromId)
+  if (!from.ok) return from
+  if (from.row.boardId !== to.row.boardId) return { ok: false, error: 'not_found' }
   const slotOf = (doc: CarouselDoc, id: string) => doc.slides.find((s) => s.id === id || doc.alternates?.[s.id]?.some((a) => a.id === id))?.id
   const slide = allSlides(from.row.doc).find((s) => s.id === fromSlideId)
   const slot = slotOf(to.row.doc, toSlideId)

@@ -639,6 +639,8 @@ describe('stitching', () => {
     expect(count(`SELECT count(*) AS n FROM carousel_slide WHERE carousel_id = '${carouselId}'`)).toBe(1)
     // Eve can't take the id for her own board.
     expect(await stitchCarousel(eve, { ...input, boardId: 'bd2', slideIds: ['sl_eveslide1'] })).toEqual({ ok: false, error: 'id_taken' })
+    // Nor can Dana name a carousel the stitch didn't make.
+    expect(await stitchCarousel(dana, { ...input, carouselId: 'c1' })).toEqual({ ok: false, error: 'id_taken' })
   })
 
   it('refuses mixed shapes, slides from another board, and more slides than a carousel holds', async () => {
