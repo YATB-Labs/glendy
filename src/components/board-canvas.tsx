@@ -176,13 +176,17 @@ export function BoardCanvas({
               onDragStart={(e) => e.preventDefault()}
               data-tagged={tagged.has(c.id) || undefined}
               onClick={(e) => {
+                if (dragged.current) {
+                  dragged.current = false
+                  return e.preventDefault()
+                }
                 // Enter on the focused card opens it, and so does ⌘-click, in a new tab.
                 if (e.detail === 0 || e.metaKey || e.ctrlKey) return
                 e.preventDefault()
-                if (!dragged.current) onTag((e.target as Element).closest('[data-slide]')?.getAttribute('data-slide') ?? c.id, e.shiftKey)
-                dragged.current = false
+                onTag((e.target as Element).closest('[data-slide]')?.getAttribute('data-slide') ?? c.id, e.shiftKey)
               }}
-              onDoubleClick={open}
+              // Two quick shift- or ⌘-clicks only tag.
+              onDoubleClick={(e) => !(e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) && open()}
               onPointerDown={(e) => startDrag(e, c.id, box)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}

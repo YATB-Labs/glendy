@@ -7,6 +7,12 @@ export type TagSource = 'at' | 'canvas'
  * canvas clears the canvas's tags. Tags picked with @ stay, unless a shift-click removes one.
  */
 export function clickCanvas<T extends { key: string; from: TagSource }>(tags: T[], item: T | null, shift: boolean): T[] {
+  const next = nextTags(tags, item, shift)
+  // The same tags keep their list, so a click that changes nothing doesn't count as a new message.
+  return next.length === tags.length && next.every((t, i) => t.key === tags[i].key && t.from === tags[i].from) ? tags : next
+}
+
+function nextTags<T extends { key: string; from: TagSource }>(tags: T[], item: T | null, shift: boolean): T[] {
   const picked = tags.filter((t) => t.from === 'at')
   if (!item) return picked
   const tagged = (list: T[]) => list.some((t) => t.key === item.key)

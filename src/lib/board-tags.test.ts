@@ -31,4 +31,11 @@ describe('clickCanvas', () => {
     expect(clickCanvas([at('a'), canvas('b'), canvas('c')], null, false)).toEqual([at('a')])
     expect(clickCanvas([canvas('b')], null, true)).toEqual([])
   })
+
+  it('a click that changes nothing returns the same list, so a failed send keeps its message id', () => {
+    const tags = [at('a'), canvas('b')]
+    expect(clickCanvas(tags, canvas('b'), false)).toBe(tags)
+    const picked = [at('a')]
+    expect(clickCanvas(picked, null, false)).toBe(picked)
+  })
 })
