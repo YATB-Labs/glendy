@@ -1,8 +1,9 @@
 // Tags on a creator's message (docs/design/carousel-boards.md, "Tags"): the carousels and slides they tagged with @,
 // resolved to ids when the message is sent and checked against the board. Glendy reads them as a line on the message,
 // written from the board as it is when Glendy answers, and the chat shows them as chips.
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
+import { slideTagLabel } from '#/lib/board-tags'
 import { db } from '#/server/db/client'
 import { carousel, carouselSlide, carouselSlot } from '#/server/db/schema'
 import type { ChatRefs, StoredMessage } from './chat'
@@ -14,10 +15,13 @@ export const MessageRefs = z.object({
   slideIds: z.array(z.string().min(1)).max(200).optional(),
 })
 
-/** What a tag can name on a board: each carousel, oldest first, and each slide with its carousel and place in it. */
+/**
+ * What a tag can name on a board: each carousel, oldest first, and each slide with its carousel and its slot's place in
+ * it. An alternate also has its number among its slot's alternates, from 1.
+ */
 export type BoardTags = {
   carousels: Map<string, { title: string; drafted: boolean }>
-  slides: Map<string, { carouselId: string; index: number }>
+  slides: Map<string, { carouselId: string; index: number; alternate?: number }>
 }
 
 /** The board's carousels and their slides, for tags. Reads no slide's content. */
@@ -26,20 +30,25 @@ export async function boardTags(boardId: string): Promise<BoardTags> {
   const [carousels, slides] = await Promise.all([
     db.select({ id: carousel.id, title: carousel.title, status: carousel.status }).from(carousel).where(eq(carousel.boardId, boardId)).orderBy(asc(carousel.createdAt), asc(carousel.id)),
     db
-      .select({ slideId: carouselSlide.id, carouselId: carouselSlot.carouselId })
+      .select({ slideId: carouselSlide.id, carouselId: carouselSlot.carouselId, selected: carouselSlide.selected })
       .from(carouselSlot)
-      .innerJoin(carouselSlide, and(eq(carouselSlide.carouselId, carouselSlot.carouselId), eq(carouselSlide.slotId, carouselSlot.id), eq(carouselSlide.selected, true)))
+      .innerJoin(carouselSlide, and(eq(carouselSlide.carouselId, carouselSlot.carouselId), eq(carouselSlide.slotId, carouselSlot.id)))
       .where(inArray(carouselSlot.carouselId, onBoard))
-      .orderBy(asc(carouselSlot.position)),
+      .orderBy(asc(carouselSlot.position), asc(carouselSlot.id), desc(carouselSlide.selected), asc(carouselSlide.position)),
   ])
-  const counts = new Map<string, number>()
+  // Slots come in order, each with its selected slide first and then its alternates, so counting as they come numbers both.
+  const slots = new Map<string, number>()
+  let alternate = 0
   return {
     carousels: new Map(carousels.map((c) => [c.id, { title: c.title || 'Untitled', drafted: c.status === 'draft' }])),
     slides: new Map(
       slides.map((s) => {
-        const index = counts.get(s.carouselId) ?? 0
-        counts.set(s.carouselId, index + 1)
-        return [s.slideId, { carouselId: s.carouselId, index }]
+        if (s.selected) {
+          slots.set(s.carouselId, (slots.get(s.carouselId) ?? -1) + 1)
+          alternate = 0
+        }
+        const index = slots.get(s.carouselId) ?? 0
+        return [s.slideId, s.selected ? { carouselId: s.carouselId, index } : { carouselId: s.carouselId, index, alternate: ++alternate }]
       }),
     ),
   }
@@ -66,15 +75,15 @@ function tagged(refs: ChatRefs, tags: BoardTags) {
   const slides = refs.slideIds.flatMap((id) => {
     const s = tags.slides.get(id)
     const c = s && tags.carousels.get(s.carouselId)
-    return s && c ? [{ id, carouselId: s.carouselId, title: c.title, number: s.index + 1 }] : []
+    return s && c ? [{ id, carouselId: s.carouselId, title: c.title, number: s.index + 1, alternate: s.alternate }] : []
   })
   return { carousels, slides }
 }
 
-/** The chips a message shows: "Title", or "Title › Slide N". */
+/** The chips a message shows: "Title", or a slide's (slideTagLabel). */
 export function tagLabels(refs: ChatRefs, tags: BoardTags) {
   const { carousels, slides } = tagged(refs, tags)
-  return [...carousels.map((c) => c.title), ...slides.map((s) => `${s.title} › Slide ${s.number}`)]
+  return [...carousels.map((c) => c.title), ...slides.map((s) => slideTagLabel(s.title, s.number, s.alternate))]
 }
 
 /** The line Glendy reads with a message: what it tags, with each one's id for its tools. Null when it tags nothing still on the board. */
@@ -82,7 +91,7 @@ export function taggedLine(refs: ChatRefs, tags: BoardTags) {
   const { carousels, slides } = tagged(refs, tags)
   const named = [
     ...carousels.map((c) => `carousel "${c.title}" (id ${c.id})`),
-    ...slides.map((s) => `slide ${s.number} of "${s.title}" (slide id ${s.id}, carousel id ${s.carouselId})`),
+    ...slides.map((s) => `${s.alternate ? `alternate ${s.alternate} of ` : ''}slide ${s.number} of "${s.title}" (slide id ${s.id}, carousel id ${s.carouselId})`),
   ]
   return named.length ? `Tagged: ${named.join('; ')}` : null
 }

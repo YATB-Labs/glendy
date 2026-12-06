@@ -497,14 +497,60 @@ describe('reads, copies and deletes', () => {
   })
 })
 
+describe('alternates', () => {
+  const copy = { id: 'sl_altern001', layers: [defaultTextLayer({ id: 'ly_text0009', text: 'Other hook' })] }
+  const slideRows = () => rows(`SELECT s.id, s.slot_id = (SELECT slot_id FROM carousel_slide WHERE id = 'sl_slide0001') AS same_slot, s.selected FROM carousel_slide s ORDER BY s.id`)
+
+  it('saves an alternate as an unselected slide in its slot, selects it, and undoes back', async () => {
+    expect(await edit(dana, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: copy })).toMatchObject({ ok: true, revision: 2 })
+    expect(slideRows()).toEqual([
+      { id: 'sl_altern001', same_slot: 1, selected: 0 },
+      { id: 'sl_slide0001', same_slot: 1, selected: 1 },
+      { id: 'sl_slide0002', same_slot: 0, selected: 1 },
+    ])
+    expect(await docOf()).toEqual({ revision: 2, doc: { ...draft, alternates: { sl_slide0001: [copy] } } })
+
+    await edit(dana, { op: 'slide.select', slideId: 'sl_altern001' })
+    expect(await docOf()).toEqual({ revision: 3, doc: { ...draft, slides: [copy, draft.slides[1]], alternates: { sl_altern001: [draft.slides[0]] } } })
+    expect(rows(`SELECT id FROM carousel_slide WHERE selected = 1 ORDER BY id`)).toEqual([{ id: 'sl_altern001' }, { id: 'sl_slide0002' }])
+    expect(await listCarousels(dana, { boardId: 'bd1' })).toMatchObject({ carousels: [{ cover: { slide: copy }, slideCount: 2 }] })
+
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { ...draft, alternates: { sl_slide0001: [copy] } } })
+    expect(await getBoardCanvas(dana, { boardId: 'bd1' })).toMatchObject({ carousels: [{ slides: draft.slides, alternates: { sl_slide0001: [copy] } }] })
+  })
+
+  it('selects the newest alternate when the selected slide is deleted, and undoes back', async () => {
+    const newer = { id: 'sl_altern002', layers: [] }
+    await edit(dana, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: copy }, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: newer })
+    await edit(dana, { op: 'slide.remove', slideId: 'sl_slide0001' })
+    expect(await docOf()).toEqual({ revision: 3, doc: { ...draft, slides: [newer, draft.slides[1]], alternates: { sl_altern002: [copy] } } })
+    expect(rows(`SELECT count(*) AS n FROM carousel_slot`)).toEqual([{ n: 2 }])
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true })
+    expect(await docOf()).toEqual({ revision: 4, doc: { ...draft, alternates: { sl_slide0001: [copy, newer] } } })
+  })
+
+  it('duplicates a carousel with its alternates under new ids', async () => {
+    await edit(dana, { op: 'slide.addAlternate', slideId: 'sl_slide0001', slide: copy })
+    const dup = await duplicateCarousel(dana, { carouselId: 'c1' })
+    const theirs = dup.ok ? await getCarousel(dana, { carouselId: dup.carousel.id }) : null
+    const doc = theirs?.ok ? theirs.doc : null
+    if (!doc?.alternates) throw new Error('no alternates in the copy')
+    const [[key, [alternate]]] = Object.entries(doc.alternates)
+    expect(key).toBe(doc.slides[0].id)
+    expect([key, alternate.id]).not.toContain('sl_slide0001')
+    expect(alternate.id).not.toBe(copy.id)
+    expect(alternate.layers).toEqual(copy.layers)
+  })
+})
+
 describe('the board canvas', () => {
   it('shows every carousel oldest first with the slides the creator sees, and none while one is drafting', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status, created_at) VALUES ('c2', 'bd1', 'b1', 'u1', 'generating', 2000)`)
     expect(await getBoardCanvas(dana, { boardId: 'bd1' })).toEqual({
       ok: true,
       carousels: [
-        { id: 'c1', title: draft.title, status: 'draft', aspect: draft.aspect, x: null, y: null, slides: draft.slides },
-        { id: 'c2', title: '', status: 'generating', aspect: '4:5', x: null, y: null, slides: [] },
+        { id: 'c1', title: draft.title, status: 'draft', aspect: draft.aspect, x: null, y: null, slides: draft.slides, alternates: {} },
+        { id: 'c2', title: '', status: 'generating', aspect: '4:5', x: null, y: null, slides: [], alternates: {} },
       ],
     })
   })

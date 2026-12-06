@@ -773,6 +773,8 @@ export const carouselSlide = sqliteTable(
     slotId: text('slot_id').notNull(),
     content: text('content', { mode: 'json' }).$type<Slide['layers']>().notNull(),
     selected: integer('selected', { mode: 'boolean' }).notNull().default(true),
+    // Its place among the slot's alternates, oldest first. Kept while selected, and unread then.
+    position: integer('position').notNull().default(0),
     ...timestamps,
   },
   (t) => [
