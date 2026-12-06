@@ -138,7 +138,8 @@ export function slideChanges(before: Stored | null, after: CarouselDoc, slotId: 
   const changes: SlideChanges = { slots: { remove: [], add: [], move: [] }, slides: { remove: [], add: [], update: [] } }
   for (const id of slotPosition.keys()) if (!claimed.has(id)) changes.slots.remove.push(id)
   const present = new Set(allSlides(after).map((s) => s.id))
-  for (const id of placement.keys()) if (!present.has(id)) changes.slides.remove.push(id)
+  // A removed slot takes its slides with it.
+  for (const [id, at] of placement) if (!present.has(id) && claimed.has(at.slotId)) changes.slides.remove.push(id)
   for (const [i, { stored, members }] of slots.entries()) {
     const id = stored ?? slotId()
     if (!stored) changes.slots.add.push({ slotId: id, position: positions[i] })

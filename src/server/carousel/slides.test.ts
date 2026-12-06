@@ -65,7 +65,7 @@ describe('slideChanges', () => {
     const fresh = slide(5)
     expect(slideChanges(stored, doc(slide(1), fresh, slide(2), slide(4)), slotIds())).toEqual({
       slots: { remove: ['st_3'], add: [{ slotId: 'st_new1', position: 1.5 }], move: [] },
-      slides: { remove: ['sl_slide0003'], add: [{ slotId: 'st_new1', slideId: fresh.id, selected: true, position: 0, layers: fresh.layers }], update: [] },
+      slides: { remove: [], add: [{ slotId: 'st_new1', slideId: fresh.id, selected: true, position: 0, layers: fresh.layers }], update: [] },
     })
   })
 
