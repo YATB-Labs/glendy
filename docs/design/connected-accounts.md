@@ -101,19 +101,19 @@ posts, and the Meta app has a configuration only for selections with it (`REQUIR
   - Meta `GET /oauth/revoke` invalidates the login's system user token, which covers every asset shared in that login, so it runs only when no other active connection holds the same token.
   - Revoking is best effort. A failure is logged and the disconnect still succeeds; the local tokens are gone either way.
 
-## TikTok is required
+## No account is required
 
-A brand must keep at least one TikTok account. Disconnecting the brand's last live TikTok connection fails with `last_tiktok`, checked inside the same `UPDATE` so two concurrent disconnects can't both pass. The sheet explains it before the user tries: the last TikTok row's Disconnect opens "TikTok is Glendy's home base, so a brand keeps at least one TikTok account. Add another TikTok account first, then disconnect this one." The TikTok group's "+ Add a TikTok account" link sits right below it.
+A brand can disconnect every account, and onboarding's connect step can be skipped. With no accounts, Posts shows an empty state with Connect an account, and Publish, Auto replies and Video to carousel each show their own empty state.
 
 ## Operations (headless)
 
 All in `src/server/social/accounts.ts`, taking `{ userId }` and an owned brand:
 
-- `listAccounts(actor, { brandId? })` → `{ brand, platforms, options, accounts[] }`; `options` lists each platform's available selections (`combos`) and its default. Each account has `connectionId`, `platform`, names, `status`, `features`, `access` (each feature's `state`, `allow`, `required` and `removable`, or null while the picker is off), `reconnectable`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `missingFeatures`, `lastSyncedAt`, and `disconnect` (`allowed | last_tiktok`).
+- `listAccounts(actor, { brandId? })` → `{ brand, platforms, options, accounts[] }`; `options` lists each platform's available selections (`combos`) and its default. Each account has `connectionId`, `platform`, names, `status`, `features`, `access` (each feature's `state`, `allow`, `required` and `removable`, or null while the picker is off), `reconnectable`, `health` (`ok | needs_reconnect | missing_scopes`), `missingScopes`, `missingFeatures`, and `lastSyncedAt`.
 - `startConnect(actor, { platform, brandId, returnTo, features? })` (in `connect.ts`) → `{ ok, authorizeUrl }` or `not_found | rate_limited`. A selection the platform can't ask for exactly now is `not_found`.
 - `startReconnect(actor, { brandId, connectionId, returnTo, features? })` → the same; without `features`, the connection's own.
 - `setFeature(actor, { brandId, connectionId, feature, on, returnTo? })` → `{ ok: true }`, `{ ok: true, authorizeUrl }` when the platform must be asked, or `not_found | required | last_feature | unavailable | rate_limited`. Only while the picker is on; idempotent.
-- `disconnectAccount(actor, { brandId, connectionId })` → `{ ok: true, revoked }` (idempotent: an already disconnected connection returns `ok`) or `not_found | last_tiktok`.
+- `disconnectAccount(actor, { brandId, connectionId })` → `{ ok: true, revoked }` (idempotent: an already disconnected connection returns `ok`) or `not_found`.
 
 Server functions in `src/server/social/functions.ts` and the `/api/auth/{platform}?connection=…` start route are the adapters.
 

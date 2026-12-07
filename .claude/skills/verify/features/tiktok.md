@@ -6,7 +6,7 @@ On the Connect step, a user links one or more TikTok accounts through TikTok's O
 
 - OAuth start `/api/auth/tiktok` and callback `/api/auth/tiktok/callback` (`src/server/social/connect-flow.ts`). Tokens are sealed in `connection_token` (AES-256-GCM, `v1.` prefix).
 - Results shown on the Connect card: connected, cancelled, a required permission unticked, already connected, an expired or replayed callback.
-- Continue on the Connect step stays disabled until the brand has a live connection. The server refuses to finish onboarding without one too.
+- The Connect step's button reads Skip for now until the brand has a live connection, then Continue. Skipping finishes onboarding with no account.
 - The `ACCOUNT_SYNC` Workflow (`src/server/sync/account-sync.ts`) starts after every successful callback, including a reconnect. Steps: `profile`, one `page:N` per 20 posts, `finish`.
 - Each page saves the posts and a `post_metric_snapshot` row per post (`src/server/sync/store.ts`), then copies new covers into the `MEDIA` bucket at `accounts/{accountId}/posts/{postId}/cover` (`src/server/sync/covers.ts`).
 - `social_account.last_synced_at` stays null until the import finishes.

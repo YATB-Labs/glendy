@@ -241,9 +241,7 @@ function PrivacyPolicy() {
         </ul>
         <p>
           The account's imported profile, posts, stats and cover images stay stored, so reconnecting restores your
-          history. To erase them, ask us to delete your data as described below. A brand keeps at least one TikTok
-          account, so the last TikTok account can't be disconnected in {name}. Remove it on TikTok, or ask us to
-          delete your data.
+          history. To erase them, ask us to delete your data as described below.
         </p>
         <p>
           <strong>2. Remove {name} on TikTok or Facebook.</strong> You can cut off {name}'s access from the platform

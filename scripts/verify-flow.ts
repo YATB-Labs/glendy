@@ -299,13 +299,8 @@ async function main() {
     ok('renaming on the way back keeps one brand and shows the new name')
 
     console.log('\nConnecting TikTok (fake TikTok server)')
-    const continueButton = page.getByRole('button', { name: 'Continue' })
-    expectEqual('Continue is disabled until an account is connected', await continueButton.isDisabled(), true)
-    const refused = await page.evaluate(
-      async (url) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status,
-      serverFnUrl('/src/server/onboarding.ts', 'completeOnboarding_createServerFn_handler'),
-    )
-    expectEqual('the server refuses to finish onboarding without a connected account', refused >= 400, true)
+    await page.getByRole('button', { name: 'Skip for now' }).waitFor()
+    ok('with no account connected yet, the connect step offers Skip for now')
 
     const tiktok = page.getByRole('region', { name: 'TikTok' })
     const backOnConnect = (url: URL) => url.origin === BASE && url.pathname === '/onboarding/connect'
@@ -2185,18 +2180,6 @@ async function main() {
     expectEqual('the TikTok token is revoked at TikTok', await fakeRevoked(FAKE_TIKTOK_PORT), '["cooks"]')
     await other.close()
 
-    // This tab still shows two TikTok accounts, so its Disconnect reaches the server, which refuses the last one.
-    await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
-    await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
-    await row(page, '@dana.kim').getByText(/TikTok is glendy's home base/i).waitFor()
-    expectEqual('the server refuses to disconnect the last TikTok account', connection('dana.kim')[0].status, 'active')
-    await page.reload()
-    await openSheet(page)
-    await row(page, '@dana.kim').getByRole('button', { name: 'Disconnect' }).click()
-    await row(page, '@dana.kim').getByText(/Add another TikTok account first/).waitFor()
-    await sheet(page).getByText('+ Add a TikTok account', { exact: true }).waitFor()
-    ok("the last TikTok account's Disconnect explains why it stays, next to the link to add another")
-
     await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect' }).click()
     await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
     await sheet(page).getByText('Disconnected @dana.makes.').waitFor()
@@ -2756,6 +2739,71 @@ async function main() {
     await submitWhenTurnstileReady(page, 'Log in')
     await page.waitForURL(`${BASE}/posts`)
     ok('the original password still works')
+    await logOut(page)
+
+    console.log('\nNo account needed: skip the connect step, then disconnect the last account')
+    const skipper = `verify+skip-${run}@example.com`
+    await page.goto(`${BASE}/signup`)
+    await page.getByLabel('Email').fill(skipper)
+    await page.getByLabel('Password').fill(user.password)
+    since = serverLog.length
+    await submitWhenTurnstileReady(page, 'Create account')
+    await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, skipper, since))
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.waitForURL(`${BASE}/onboarding/you`)
+    await hydrated(page, 'input[name=displayName]')
+    await page.getByLabel('Your name').fill('Skip Person')
+    await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
+    await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL(`${BASE}/onboarding/brand`)
+    await hydrated(page, 'input[name=brandName]')
+    await page.getByLabel('Brand name').fill('Skip Studio')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL(`${BASE}/onboarding/connect`)
+    await page.getByRole('button', { name: 'Skip for now' }).waitFor()
+    await hydrated(page, 'button')
+    await shots(page, 'onboarding-connect-skip')
+    await page.getByRole('button', { name: 'Skip for now' }).click()
+    await page.waitForURL(`${BASE}/posts`)
+    await page.getByText('No accounts connected yet.').waitFor()
+    await shots(page, 'posts-no-accounts')
+    ok('Skip for now finishes onboarding and lands on Posts with its no-accounts empty state')
+    for (const [path, empty] of [
+      ['/publish', 'No connected accounts yet. Connect one, and it shows up here.'],
+      ['/carousels/new', 'No connected accounts yet. Connect one, and its videos show up here.'],
+      ['/replies', 'No Instagram account yet'],
+    ]) {
+      await page.goto(`${BASE}${path}`)
+      await page.getByText(empty).waitFor()
+      await shots(page, `no-accounts${path.replaceAll('/', '-')}`)
+    }
+    ok('with no accounts, Publish, Video to carousel and Auto replies each show their empty state')
+
+    await page.goto(`${BASE}/posts`)
+    await openSheet(page)
+    const sheetTiktok = sheet(page).getByRole('region', { name: 'TikTok accounts' })
+    await startPicked(sheetTiktok, '+ Add a TikTok account', 'TikTok')
+    await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
+    await page.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
+    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+    await sheet(page).getByText('@dana.cooks is connected.').waitFor()
+    ok('a creator who skipped connects an account later from Accounts on Posts')
+    await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
+    await shots(page, 'accounts-disconnect-last')
+    await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+    await sheet(page).getByText('Disconnected @dana.cooks.').waitFor()
+    await shots(page, 'accounts-disconnected-last')
+    expectEqual(
+      "the brand's last account disconnects, leaving it with none",
+      JSON.stringify(
+        d1Rows(`select c.status from social_connection c join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${skipper}'`),
+      ),
+      JSON.stringify([{ status: 'disconnected' }]),
+    )
+    await page.keyboard.press('Escape')
+    await page.getByText('No accounts connected yet.').waitFor()
+    ok('Posts is back to its no-accounts empty state')
   } finally {
     await browser.close()
   }

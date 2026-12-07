@@ -22,7 +22,6 @@ function ConnectAccounts() {
   const complete = useServerFn(completeOnboarding)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const canFinish = platforms.length === 0 || connections.length > 0
 
   async function finish() {
     setPending(true)
@@ -40,7 +39,9 @@ function ConnectAccounts() {
     <OnboardingCard
       step="connect"
       title={`Connect ${brand.name}'s accounts`}
-      subtitle={platforms.length > 0 ? `${siteConfig.name} reads your posts to learn what works. Connect at least one account.` : undefined}
+      subtitle={
+        platforms.length > 0 ? `${siteConfig.name} reads your posts to learn what works. Connect one now, or skip and add it later under Accounts.` : undefined
+      }
     >
       <div className="space-y-5">
         {platforms.length === 0 ? (
@@ -66,8 +67,8 @@ function ConnectAccounts() {
           <Button type="button" variant="secondary" onClick={() => navigate({ to: STEP_PATH.brand })} disabled={pending}>
             Back
           </Button>
-          <Button type="button" onClick={finish} disabled={pending || !canFinish}>
-            Continue
+          <Button type="button" onClick={finish} disabled={pending}>
+            {connections.length > 0 ? 'Continue' : 'Skip for now'}
           </Button>
         </div>
       </div>
