@@ -6,7 +6,7 @@ import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/
 import { requireBrand } from '#/server/brands'
 import { OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
-import { commentAutoReplyEnabled } from '#/server/replies/flag'
+import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
 import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, requestedScopes } from './features'
 import { metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
@@ -59,10 +59,10 @@ export const connectablePlatforms = () => CODE_FLOW_PLATFORMS.filter((p) => CODE
  * comment auto-replies: while COMMENT_AUTO_REPLY_ENABLED is off, each platform offers only its default selection, so a
  * card is the one "+ Add …" button it was and an account row has no Change access.
  */
-export const connectOptions = () =>
+export const connectOptions = (repliesEnabled = commentAutoReplyEnabled()) =>
   connectablePlatforms().map((platform) => {
     const initial = defaultCombo(platform)
-    return { platform, combos: commentAutoReplyEnabled() ? availableCombos(platform) : initial ? [initial] : [], initial }
+    return { platform, combos: repliesEnabled ? availableCombos(platform, true) : initial ? [initial] : [], initial }
   })
 
 /** The callback URL registered with each platform. Every client sends the user back to the same one. */
@@ -91,10 +91,11 @@ export async function startConnect(
   const { features: picked, ...attempt } = startConnectInput.parse(input)
   const client: CodeFlowClient = CODE_FLOW[attempt.platform]
   if (!client.configured()) return { ok: false, error: 'not_found' }
+  const repliesEnabled = await commentAutoReplyEnabledForUser(actor.userId)
   // The callback would land on /replies, which doesn't exist while the flag is off.
-  if (attempt.returnTo === 'replies' && !commentAutoReplyEnabled()) return { ok: false, error: 'not_found' }
+  if (attempt.returnTo === 'replies' && !repliesEnabled) return { ok: false, error: 'not_found' }
   const features = picked ? [...new Set(picked)] : defaultCombo(attempt.platform)
-  if (!features || !comboAvailable(attempt.platform, features)) return { ok: false, error: 'not_found' }
+  if (!features || !comboAvailable(attempt.platform, features, repliesEnabled)) return { ok: false, error: 'not_found' }
   if (!(await requireBrand(actor.userId, attempt.brandId))) return { ok: false, error: 'not_found' }
   const { success } = await env.AUTH_LIMITER.limit({ key: `${actor.userId}:connect:${attempt.platform}` })
   if (!success) return { ok: false, error: 'rate_limited' }
@@ -149,10 +150,11 @@ export async function completeConnect(
   if (input.error) return fail(input.error === 'access_denied' ? 'denied' : 'unknown')
   if (!input.code) return fail('unknown')
 
+  const repliesEnabled = await commentAutoReplyEnabledForUser(actor.userId)
   // Checked again: a feature turned off since the start (COMMENT_AUTO_REPLY_ENABLED) is dropped, and its scopes with it,
   // so the grant only ever narrows. A state with no features was started before they were recorded, when every connect
   // asked for viewing and posting.
-  const offered = availableFeatures(platform)
+  const offered = availableFeatures(platform, repliesEnabled)
   const features = (row.features.length ? row.features : (['view', 'publish'] as const)).filter((f) => offered.includes(f))
   if (features.length === 0) return fail('unknown')
   try {
@@ -165,7 +167,7 @@ export async function completeConnect(
     const accounts: ConnectedAccount[] = []
     const turnedOn = new Set<ConnectFeature>()
     for (const profile of profiles) {
-      const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features })
+      const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features, repliesEnabled })
       for (const f of saved.turnedOn) turnedOn.add(f)
       await startSync(saved.accountId)
       // A failure leaves the marker set and the account connected; /replies offers Try again.
@@ -174,9 +176,9 @@ export async function completeConnect(
     }
     // A picked feature the person unticked on the consent screen, so the page they return to can say so. Only with the
     // picker on: with it off, the return is as before.
-    const missing = commentAutoReplyEnabled() ? offered.filter((f) => features.includes(f) && !hasFeature(platform, f, grant.scopes)) : []
+    const missing = repliesEnabled ? offered.filter((f) => features.includes(f) && !hasFeature(platform, f, grant.scopes)) : []
     // And what it turned on, for a reconnect of an account the brand has (a first connect turns on all it got).
-    const on = commentAutoReplyEnabled() ? offered.filter((f) => turnedOn.has(f)) : []
+    const on = repliesEnabled ? offered.filter((f) => turnedOn.has(f)) : []
     return { ok: true, returnTo: row.returnTo, accounts, missing, on }
   } catch (caught) {
     // Structured fields only: detail.message is Meta's own words, never logged.

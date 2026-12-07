@@ -10,7 +10,7 @@ import { startReconnect } from '#/server/social/accounts'
 import type { Actor } from '#/server/social/connect'
 import { comboAvailable, connectionFeatures, grantedScopes, hasFeature, repliesAvailable } from '#/server/social/features'
 import type { ConnectionId } from '#/server/social/types'
-import { commentAutoReplyEnabled } from './flag'
+import { commentAutoReplyEnabledForUser } from './flag'
 import { confirmRepliesSubscription } from './subscription'
 
 export const repliesConnectionInput = z.object({ brandId: z.string().min(1), connectionId: z.string().min(1) })
@@ -43,7 +43,8 @@ export function allowRepliesFeatures(own: readonly ConnectFeature[]) {
  *  has. The client sends the person to `authorizeUrl`; the callback returns to /replies. */
 export async function allowReplies(actor: Actor, input: z.input<typeof repliesConnectionInput>) {
   const ids = repliesConnectionInput.parse(input)
-  if (!repliesAvailable()) return { ok: false as const, error: 'not_found' as const }
+  const enabled = await commentAutoReplyEnabledForUser(actor.userId)
+  if (!repliesAvailable(enabled)) return { ok: false as const, error: 'not_found' as const }
   const connection = await instagramConnection(actor, ids)
   if (!connection) return { ok: false as const, error: 'not_found' as const }
   const own = (await connectionFeatures([{ connectionId: connection.id, platform: 'instagram', scopes: connection.scopes }])).get(connection.id)
@@ -58,7 +59,7 @@ export async function retryRepliesSubscription(
   input: z.input<typeof repliesConnectionInput>,
 ): Promise<{ ok: true; confirmed: boolean } | { ok: false; error: 'not_found' }> {
   const ids = repliesConnectionInput.parse(input)
-  if (!commentAutoReplyEnabled()) return { ok: false, error: 'not_found' }
+  if (!(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false, error: 'not_found' }
   const connection = await instagramConnection(actor, ids)
   if (
     !connection ||
