@@ -129,8 +129,9 @@ function PrivacyPolicy() {
         <p>
           <strong>Technical information.</strong> Our hosting provider processes standard request data, such as IP
           address and browser type, to deliver and protect the service, and we keep server logs to find and fix
-          problems. Sign-in and sign-up forms use Cloudflare Turnstile to block bots. {name} uses cookies only to keep
-          you signed in. It has no analytics or advertising cookies or trackers.
+          problems. Sign-in and sign-up forms use Cloudflare Turnstile to block bots. {name} uses cookies to keep you
+          signed in and to associate product activity with a browser. Product telemetry includes page visits,
+          interactions, error reports, and an internal account ID when you are signed in.
         </p>
       </Section>
 
@@ -147,6 +148,7 @@ function PrivacyPolicy() {
           </li>
           <li>To sign you in and send you sign-in codes.</li>
           <li>To operate, maintain and secure {name}, including preventing abuse and fixing problems.</li>
+          <li>To measure how people use {name}, roll out features, and test product changes.</li>
           <li>To send you service notices and, unless you opt out, occasional product updates.</li>
           <li>To meet legal obligations.</li>
         </ul>
@@ -163,6 +165,10 @@ function PrivacyPolicy() {
             <strong>Cloudflare</strong> hosts {name}. It runs our servers and database, stores uploaded media and
             cover images, delivers sign-in emails, and provides Turnstile bot protection. See{' '}
             <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.
+          </li>
+          <li>
+            <strong>PostHog</strong> processes product usage and error reports for {name}. See{' '}
+            <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.
           </li>
           <li>
             <strong>Google</strong>, only if you choose to sign in with Google. See{' '}

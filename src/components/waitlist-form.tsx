@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { useTurnstile } from '#/components/turnstile'
 import { Button, FormError, INPUT } from '#/components/ui'
+import { posthog } from '#/lib/posthog'
 import { landingCopy } from '#/lib/site'
 import type { WaitlistSource } from '#/lib/waitlist'
 import { joinWaitlistFn } from '#/server/waitlist/functions'
@@ -26,7 +27,11 @@ export function WaitlistForm({ source, siteKey, blue = false, id }: { source: Wa
     const result = await joinWaitlistFn({ data: { email, source, token: turnstile.token } }).catch(() => null)
     turnstile.reset()
     setPending(false)
-    if (result?.ok) return setJoined(true)
+    if (result?.ok) {
+      posthog.capture('waitlist_form_succeeded', { source })
+      setJoined(true)
+      return
+    }
     setError(c.errors[result ? result.error : 'failed'])
   }
 

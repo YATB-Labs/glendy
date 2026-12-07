@@ -30,6 +30,7 @@ KV is not used. Sessions live in D1 because KV is eventually consistent, so a si
 | Better Auth (library, runs inside the Worker) | Cloudflare has no first-party end-user auth product. Cloudflare Access covers workforce and Zero Trust access, not customer sign-up. Better Auth runs on Workers and stores everything in D1, so no external auth service is involved. |
 | Google OAuth | Requested sign-in method. Google is the identity provider by definition. |
 | Drizzle ORM (library) | Typed queries and migrations on top of D1. Not a hosted service. |
+| PostHog | Product analytics, feature flags, experiments, and error tracking. |
 
 ## Cloudflare account
 
@@ -114,6 +115,14 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `META_AUTH_ORIGIN`, `META_GRAPH_ORIGIN`, `META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` | `vars` | Meta's origins and the two login configurations, set in `wrangler.jsonc`. `.dev.vars` overrides them to the fake Meta server on `http://localhost:3102`. |
 | `META_INSTAGRAM_VIEW_CONFIG_ID`, `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID`, `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `vars` | One Instagram login configuration per selection in the connect picker (`META_INSTAGRAM_CONFIG_ID` is view and publish); every Instagram selection includes viewing. An empty one makes its selection unavailable in the picker; glendy never asks for a broader configuration instead. The two with comments are offered only while `COMMENT_AUTO_REPLY_ENABLED` is `"true"`. See [docs/app-review/meta.md](docs/app-review/meta.md). |
 | `COMMENT_AUTO_REPLY_ENABLED` | `vars` | `"true"` turns on comment auto-replies: the `/replies` page and its sidebar entry, the connect permission picker (with "Manage comments" for Instagram) and Change access, the Instagram webhook, every send and the five-minute sweep. Each of those checks it on the server. `"false"` in `wrangler.jsonc` until the comment configurations and the webhook are set up and it is time to record for Meta App Review; it stays on through the review (go-live checklist in docs/app-review/meta.md). `"true"` in `.dev.vars`. See [docs/app-review/meta.md](docs/app-review/meta.md). |
+
+## PostHog
+
+Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the public SDK values for your PostHog project. Set the same names in **Workers Builds** for production. Vite reads them at build time. The SDKs stay idle when either value is empty.
+
+The browser captures pageviews, waitlist form success, onboarding completion, and exceptions. Signed-in analytics use the Glendy user ID. The Worker reports exceptions thrown by server functions and request handlers.
+
+Create flag and experiment definitions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
 ## Deployments
 
