@@ -1299,6 +1299,8 @@ async function main() {
     const tasksOnBoard = () => d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}'`)[0].n
     await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=6000`, { method: 'POST' })
     await composer.fill('Thanks, these look great!')
+    // The drafting turn may still be ending; Enter does nothing until Send is enabled.
+    await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
     await composer.press('Enter')
     await glendyPanel.getByText("Glendy is on your last message. Send once it's done.").waitFor()
     await composer.fill('One more?')
@@ -1935,7 +1937,7 @@ async function main() {
         for (const id of picks()) {
           d1Rows(`delete from board where id in (select board_id from board_source where post_id = '${id}')`)
           d1Rows(`delete from post_asset where post_id = '${id}'`)
-          d1Rows(`update post set process_status = null, process_attempt = 0, process_error_code = null where id = '${id}'`)
+          d1Rows(`update post set process_status = null, process_error_code = null where id = '${id}'`)
         }
         return picks()
       }
@@ -1958,7 +1960,7 @@ async function main() {
       const two = picks()
       expectEqual(
         "a pick's Remove takes it off the list and out of ?post=, keeping the others in order",
-        `${JSON.stringify(two)} | ${await pickList.count()}`,
+        `${JSON.stringify(two)} | ${await until('the list drops the pick', async () => ((await pickList.count()) === 2 ? 2 : null), 10_000)}`,
         `${JSON.stringify(picked3.slice(0, 2))} | 2`,
       )
       await noStyle(aside)
@@ -1979,7 +1981,8 @@ async function main() {
         await until(
           'the steps done',
           async () => {
-            const lines = (await chatLines(glendyPanel)).slice(1)
+            // The creator's message is no line here, so every step counts.
+            const lines = await chatLines(glendyPanel)
             return lines.some((l) => l.startsWith('done Drafted')) ? lines.filter((l) => l.startsWith('done')).map((l) => l.replace(/ @\S+/, '')).join(' | ') : null
           },
           15_000,
