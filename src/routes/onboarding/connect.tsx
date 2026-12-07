@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, FormError } from '#/components/ui'
+import { posthog } from '#/lib/posthog'
 import { completeOnboarding, getConnectStep } from '#/server/onboarding'
 
 export const Route = createFileRoute('/onboarding/connect')({
@@ -27,6 +28,7 @@ function ConnectAccounts() {
     setError(null)
     try {
       await complete()
+      posthog.capture('onboarding_completed')
       await navigate({ to: '/posts' })
     } catch {
       setError('Could not save. Try again.')

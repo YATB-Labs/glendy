@@ -1,5 +1,7 @@
+import { PostHogProvider } from '@posthog/react'
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { posthog } from '#/lib/posthog'
 import { siteConfig } from '#/lib/site'
 import appCss from '../styles.css?url'
 
@@ -47,7 +49,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body className="min-h-dvh">
-        {children}
+        <PostHogProvider client={posthog}>{children}</PostHogProvider>
         <Scripts />
       </body>
     </html>

@@ -6,6 +6,7 @@ import { Button, GlendyLogo } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
+import { resetPostHogIdentity, usePostHogIdentity } from '#/lib/posthog'
 import { getAppNav } from '#/server/replies/functions'
 
 // Every signed-in page is a file under src/routes/_app/ and one entry here.
@@ -29,6 +30,7 @@ const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm fo
 
 function AppShell() {
   const { viewer } = Route.useRouteContext()
+  usePostHogIdentity(viewer.status === 'ready' ? viewer.userId : undefined)
   const { autoReplies } = Route.useLoaderData()
   const nav = autoReplies ? [...NAV, AUTO_REPLIES] : NAV
   const navigate = useNavigate()
@@ -42,7 +44,7 @@ function AppShell() {
 
   async function signOut() {
     setPending(true)
-    await authClient.signOut()
+    await authClient.signOut({ fetchOptions: { onSuccess: resetPostHogIdentity } })
     await navigate({ to: '/' })
   }
 

@@ -1,4 +1,5 @@
 import { Link, createRouter as createTanStackRouter } from '@tanstack/react-router'
+import { posthog } from '#/lib/posthog'
 import { routeTree } from './routeTree.gen'
 
 function NotFound() {
@@ -19,6 +20,7 @@ export function getRouter() {
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     defaultNotFoundComponent: NotFound,
+    defaultOnCatch: (error) => posthog.captureException(error),
   })
 }
 
