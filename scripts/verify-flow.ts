@@ -2052,6 +2052,75 @@ async function main() {
       )
       await shots(page, 'board-source-removed')
       d1Rows(`update post set permalink = '${permalink}', process_status = null, process_error_code = null where id = '${broken}'`)
+
+      // More videos on that board: + Video opens the picker in a sheet, each video added waits as a chip above the
+      // message box, a chip's remove takes its video off, and the next message's turn processes the rest.
+      const addVideo = glendyPanel.getByRole('button', { name: '+ Video' })
+      await until('+ Video enabled', async () => ((await addVideo.isEnabled()) ? true : null), 60_000)
+      await addVideo.click()
+      const sheet = page.getByRole('dialog', { name: 'Add videos' })
+      const danaChip = sheet.getByRole('button', { name: '@dana.kim · TikTok' })
+      await danaChip.click()
+      const onThisBoard = sheet.getByRole('button', { name: /^Video.*On this board/ })
+      await until(
+        "the sheet's grid shows @dana.kim's videos",
+        async () => ((await danaChip.getAttribute('aria-pressed')) === 'true' && !(await sheet.getByText('Loading your videos…').count()) && (await onThisBoard.count()) ? true : null),
+        15_000,
+      )
+      expectEqual(
+        'the Add videos sheet shows the video already on the board picked, and it cannot be clicked',
+        `${await onThisBoard.count()} | ${await onThisBoard.first().getAttribute('aria-pressed')} | ${await onThisBoard.first().isDisabled()}`,
+        '1 | true | true',
+      )
+      const fresh = sheet.getByRole('button', { name: /^Video(?!.*(Converted|On this board))/ })
+      await fresh.nth(0).click()
+      await fresh.nth(1).click()
+      const addTwo = sheet.getByRole('button', { name: 'Add 2 videos' })
+      await addTwo.waitFor()
+      await shots(page, 'board-add-videos')
+      await addTwo.click()
+      await sheet.waitFor({ state: 'hidden' })
+      const unsentChips = glendyPanel.getByRole('list', { name: 'Videos for your next message' }).getByRole('listitem')
+      await until('two chips', async () => ((await unsentChips.count()) === 2 ? true : null), 15_000)
+      const added = d1Rows(`select post_id as post from board_source where board_id = '${failBoard}' and post_id != '${kept}' order by created_at`).map((r) => String(r.post))
+      expectEqual(
+        'Add 2 videos saves both as sources of the board, each a chip above the message box, and starts no turn',
+        JSON.stringify([added.length, await unsentChips.count(), d1Rows(`select count(*) as n from glendy_turn where board_id = '${failBoard}'`)[0].n]),
+        JSON.stringify([2, 2, 1]),
+      )
+      await shots(page, 'board-unsent-videos')
+      await unsentChips.nth(1).getByRole('button', { name: /^Remove / }).click()
+      await until('one chip', async () => ((await unsentChips.count()) === 1 ? true : null), 15_000)
+      expectEqual(
+        "a chip's remove takes its video off the board before the message is sent",
+        JSON.stringify(d1Rows(`select post_id as post from board_source where board_id = '${failBoard}' order by created_at`).map((r) => r.post)),
+        JSON.stringify([kept, added[0]]),
+      )
+      // Processed from scratch, as a video never converted would be.
+      d1Rows(`delete from post_asset where post_id = '${added[0]}'`)
+      d1Rows(`update post set process_status = null, process_error_code = null where id = '${added[0]}'`)
+      const beforeAdded = await askedCount()
+      await composer.fill('One more carousel, from both videos.')
+      await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
+      await composer.press('Enter')
+      await until('the chip goes once the message is sent', async () => ((await unsentChips.count()) === 0 ? true : null), 15_000)
+      const turnsOnFailBoard = () => d1Rows(`select count(*) as n from glendy_turn where board_id = '${failBoard}'`)[0].n
+      await until('the turn with the added video', () => (turnsOnFailBoard() === 2 && turnOf(failBoard).status === 'done' ? true : null), 300_000)
+      expectEqual(
+        "the next message's turn processes the added video as its own step, and Glendy reads both videos under their headers",
+        JSON.stringify([
+          await until(
+            'the steps done',
+            async () => {
+              const done = (await chatLines(glendyPanel)).filter((l) => l.startsWith('done Processed')).length
+              return done === 3 ? done : null
+            },
+            15_000,
+          ),
+          [...new Set((await askedSince(beforeAdded)).filter((r) => r.agent === 'board').map((r) => r.sources.map((s) => s.slice(0, 13)).join(', ')))],
+        ]),
+        JSON.stringify([3, ['Source 1 of 2, Source 2 of 2']]),
+      )
       for (const board of [twoBoard, scratchBoard, failBoard]) d1Rows(`delete from board where id = '${board}'`)
     }
 
