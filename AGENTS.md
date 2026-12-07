@@ -65,6 +65,13 @@ Add moments of whimsy and delight where they fit. Use judgment. A flow does not 
 - Errors are clear first and cute second. State what went wrong and what to do next, then add personality if there is room.
 - Stay restrained. Use at most one moment per screen. Confetti goes on real milestones only.
 
+### Copy: let the UI explain itself
+
+- Lean on flows creators already know from modern apps, so they can find their way without reading. If a screen needs text to explain how it works, the UX is not clear enough yet. Fix the flow first.
+- Cut explainer and subtitle text. Headings are fine. Avoid subheadings unless they say something the screen cannot show.
+- Some features are confusing and do need words. Keep that copy short and put it where the question comes up, such as a field hint or an empty state, not in a block at the top of the screen.
+- Errors still say what went wrong and what to do next, as Guardrails says.
+
 ### Name
 
 - Write the brand name as `siteConfig.name` from `src/lib/site.ts`, so it lives in one place.
