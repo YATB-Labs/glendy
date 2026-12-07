@@ -13,6 +13,9 @@ type Actor = { userId: string }
 type Fail<E extends StyleError> = { ok: false; error: E }
 
 const stylePrefix = (brandId: string, styleId: string) => `brands/${brandId}/styles/${styleId}/`
+/** Where Save as style puts a carousel revision's slide (0 is the first), so a retried save writes the same key. */
+export const savedSlideKey = (s: { brandId: string; styleId: string; carouselId: string; revision: number }, ordinal: number) =>
+  `${stylePrefix(s.brandId, s.styleId)}from-${s.carouselId}-r${s.revision}-${ordinal}`
 const imageKey = (brandId: string, styleId: string, imageId: string) => `${stylePrefix(brandId, styleId)}${imageId}`
 const CARD_INSTRUCTIONS_CHARS = 300
 
@@ -263,41 +266,69 @@ export async function addStyleImage(
   if (refused) return { ok: false, error: refused }
   const size = imageSize(input.bytes, input.contentType)
   if (!size) return { ok: false, error: 'unsupported_type' }
-  const imageCount = sql<number>`(select count(*) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${owned.id})`
-  const stillUnderImageLimit = sql`${imageCount} < ${MAX_IMAGES}`
   const [{ n }] = await db.select({ n: count() }).from(carouselStyleImage).where(eq(carouselStyleImage.styleId, owned.id))
   if (n >= MAX_IMAGES) return { ok: false, error: 'too_many_images' }
 
   const key = imageKey(owned.brandId, owned.id, input.imageId)
   await env.MEDIA.put(key, input.bytes, { httpMetadata: { contentType: input.contentType } })
   const [inserted] = await db.batch([
-    db
-      .insert(carouselStyleImage)
-      .select(
-        db
-          .select({
-            id: sql`${input.imageId}`.as('id'),
-            styleId: carouselStyle.id,
-            ordinal: sql`(select coalesce(max(${carouselStyleImage.ordinal}) + 1, 0) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${owned.id})`.as('ordinal'),
-            r2Key: sql`${key}`.as('r2_key'),
-            fileName: sql`${input.fileName}`.as('file_name'),
-            contentType: sql`${input.contentType}`.as('content_type'),
-            sizeBytes: sql`${input.bytes.byteLength}`.as('size_bytes'),
-            width: sql`${size.width}`.as('width'),
-            height: sql`${size.height}`.as('height'),
-            createdAt: sql`(unixepoch() * 1000)`.as('created_at'),
-          })
-          .from(carouselStyle)
-          .where(and(eq(carouselStyle.id, owned.id), stillUnderImageLimit)),
-      )
-      .onConflictDoNothing()
-      .returning({ id: carouselStyleImage.id }),
+    appendImage(owned.id, {
+      id: input.imageId,
+      r2Key: key,
+      fileName: input.fileName,
+      contentType: input.contentType,
+      sizeBytes: input.bytes.byteLength,
+      width: size.width,
+      height: size.height,
+      sourceCarouselId: null,
+    }),
     touch(owned.id),
   ])
   const saved = await image(input.imageId)
   if (saved?.styleId === owned.id) return { ok: true, image: saved.view, created: inserted.length > 0 }
   if (!saved) await env.MEDIA.delete(key)
   return { ok: false, error: saved ? 'not_found' : 'too_many_images' }
+}
+
+export type NewStyleImage = {
+  id: string
+  r2Key: string
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  width: number
+  height: number
+  sourceCarouselId: string | null
+}
+
+/**
+ * Inserts an image at the end of the style's order, unless the style already holds MAX_IMAGES. The limit is checked in
+ * the insert, so two adds racing for the last place can't both take it. An r2_key already stored inserts nothing.
+ */
+export function appendImage(styleId: string, image: NewStyleImage) {
+  const imageCount = sql<number>`(select count(*) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${styleId})`
+  return db
+    .insert(carouselStyleImage)
+    .select(
+      db
+        .select({
+          id: sql`${image.id}`.as('id'),
+          styleId: carouselStyle.id,
+          ordinal: sql`(select coalesce(max(${carouselStyleImage.ordinal}) + 1, 0) from ${carouselStyleImage} where ${carouselStyleImage.styleId} = ${styleId})`.as('ordinal'),
+          r2Key: sql`${image.r2Key}`.as('r2_key'),
+          fileName: sql`${image.fileName}`.as('file_name'),
+          contentType: sql`${image.contentType}`.as('content_type'),
+          sizeBytes: sql`${image.sizeBytes}`.as('size_bytes'),
+          width: sql`${image.width}`.as('width'),
+          height: sql`${image.height}`.as('height'),
+          sourceCarouselId: sql`${image.sourceCarouselId}`.as('source_carousel_id'),
+          createdAt: sql`(unixepoch() * 1000)`.as('created_at'),
+        })
+        .from(carouselStyle)
+        .where(and(eq(carouselStyle.id, styleId), sql`${imageCount} < ${MAX_IMAGES}`)),
+    )
+    .onConflictDoNothing()
+    .returning({ id: carouselStyleImage.id })
 }
 
 async function image(imageId: string) {

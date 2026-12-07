@@ -1007,6 +1007,9 @@ export const carouselExport = sqliteTable(
       .references(() => carouselExportStatus.code),
     errorCode: text('error_code').$type<ExportError>(),
     zipR2Key: text('zip_r2_key'),
+    /** Save as style: the style the ready export's slides are copied into, and how many of them it holds once copied. */
+    styleId: text('style_id').references((): AnySQLiteColumn => carouselStyle.id, { onDelete: 'set null' }),
+    styleAdded: integer('style_added'),
     createdAt: timestamps.createdAt,
     finishedAt: ms('finished_at'),
   },
@@ -1065,6 +1068,8 @@ export const carouselStyleImage = sqliteTable(
     sizeBytes: integer('size_bytes').notNull(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
+    /** The carousel this slide was saved from with Save as style. */
+    sourceCarouselId: text('source_carousel_id').references(() => carousel.id, { onDelete: 'set null' }),
     createdAt: timestamps.createdAt,
   },
   (t) => [
