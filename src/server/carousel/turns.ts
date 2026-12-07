@@ -3,13 +3,13 @@
 // Glendy answers: each create_carousel call starts a task that drafts a carousel, each edit_carousel call one that
 // edits a carousel the creator tagged, and each vary_slide call one that adds versions of a slide (./tasks.ts). The turn runs at most MAX_RUNNING_TASKS tasks at once and ends once
 // they all have. A board runs one turn at a time.
-import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, ne, not, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CreateTaskInput, type EditTaskInput, type VaryTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
+import { carouselRequest, MAX_BOARD_SOURCES, MAX_REQUEST_CHARS, PROCESS_SOURCE, type BlockReason, type CreateTaskInput, type EditTaskInput, type VaryTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { ACTIVE_TASK_STATUSES, ACTIVE_TURN_STATUSES, board, boardSource, carousel, chatMessage, glendyTask, glendyTaskMessage, glendyTurn, post, socialAccount } from '#/server/db/schema'
 import { taskBrief } from './board-agent'
-import { getBoard, ownedBoard } from './boards'
+import { getBoard, ownedBoard, refusedPosts, type BoardView } from './boards'
 import { isActiveTurn, messageViews, newTurnWrites, nextSeqSql, serverMessage, setTurnLive, startTurnWorkflow, taskStateKey, type StoredModelMessage } from './chat'
 import { boardTags, MessageRefs, resolveRefs, tagLabels } from './refs'
 import { derivedId, MAX_RUNNING_TASKS, retryTask, startTaskWorkflow, TASK_VIEW, type TaskParams } from './tasks'
@@ -178,6 +178,57 @@ export async function retryTurn(actor: Actor, input: z.infer<typeof retryTurnInp
 const sourceCount = async (boardId: string) =>
   (await db.select({ n: sql<number>`count(*)` }).from(boardSource).where(eq(boardSource.boardId, boardId)).get())?.n ?? 0
 
+/** Matches while no turn or task is under way on the board: one under way may be processing or reading its sources. */
+const idle = (boardId: string): SQL =>
+  and(
+    notExists(db.select({ id: glendyTurn.id }).from(glendyTurn).where(and(eq(glendyTurn.boardId, boardId), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES)))),
+    notExists(db.select({ id: glendyTask.id }).from(glendyTask).where(and(eq(glendyTask.boardId, boardId), inArray(glendyTask.status, ACTIVE_TASK_STATUSES)))),
+  )!
+
+export const addSourcesInput = z.object({
+  boardId: z.string().min(1),
+  /** The posts to add, in the order the creator picked them. A repeat, or a post already on the board, counts once. */
+  postIds: z.array(z.string().min(1)).min(1).max(MAX_BOARD_SOURCES),
+})
+
+/**
+ * Adds posts to the board as sources, after the ones it has (docs/design/carousel-boards.md, "Sources"). It only saves
+ * them: the next message's turn processes them, and Glendy reads them from then on. Every post must be one the brand
+ * sees and a video Glendy can read, the board takes MAX_BOARD_SOURCES at most, and nothing is added while a turn or task
+ * is under way (`busy`), or nothing is added at all. Idempotent: a post already on the board is not added again, so a
+ * retried add returns the board as the first left it.
+ */
+export async function addSources(
+  actor: Actor,
+  input: z.infer<typeof addSourcesInput>,
+): Promise<{ ok: true; board: BoardView } | { ok: false; error: 'not_found' | 'busy' | 'too_many_sources' | BlockReason }> {
+  const owned = await ownedBoard(actor, input.boardId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const postIds = [...new Set(input.postIds)]
+  const refused = await refusedPosts(owned.brandId, postIds)
+  if (refused) return { ok: false, error: refused }
+  const onBoard = async () => new Set((await db.select({ postId: boardSource.postId }).from(boardSource).where(eq(boardSource.boardId, owned.id))).map((r) => r.postId))
+  const before = await onBoard()
+  const added = postIds.filter((id) => !before.has(id))
+  if (added.length) {
+    // A millisecond apart, so they keep the creator's order, after the board's.
+    const at = Date.now()
+    const rows = added.map((postId, i) => ({ id: crypto.randomUUID(), boardId: owned.id, kind: 'post' as const, postId, addedByUserId: actor.userId, createdAt: new Date(at + i) }))
+    const full = sql`(SELECT count(*) FROM ${boardSource} WHERE ${boardSource.boardId} = ${owned.id}) > ${MAX_BOARD_SOURCES}`
+    // One batch, so a run that started meanwhile or an add that filled the board takes them all out again. A post
+    // another add put on the board meanwhile is ignored.
+    const [first, ...rest] = rows.map((row) => db.insert(boardSource).values(row).onConflictDoNothing())
+    await db.batch([first, ...rest, db.delete(boardSource).where(and(inArray(boardSource.id, rows.map((r) => r.id)), or(not(idle(owned.id)), full)))])
+    const after = await onBoard()
+    if (!postIds.every((id) => after.has(id))) {
+      const stillIdle = await db.select({ id: board.id }).from(board).where(and(eq(board.id, owned.id), idle(owned.id))).get()
+      return { ok: false, error: stillIdle ? 'too_many_sources' : 'busy' }
+    }
+  }
+  const read = await getBoard(actor, { boardId: owned.id })
+  return read.ok ? read : { ok: false, error: 'not_found' }
+}
+
 export const removeSourceInput = z.object({
   boardId: z.string().min(1),
   sourceId: z.string().min(1),
@@ -211,12 +262,8 @@ export async function removeSource(
     if (!found) return { ok: false, error: 'not_found' }
   }
   const source = and(eq(boardSource.id, input.sourceId), eq(boardSource.boardId, owned.id))
-  // A turn or task under way may be processing or reading it. One statement, so two removes can't both pass the check.
-  const idle = and(
-    notExists(db.select({ id: glendyTurn.id }).from(glendyTurn).where(and(eq(glendyTurn.boardId, owned.id), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES)))),
-    notExists(db.select({ id: glendyTask.id }).from(glendyTask).where(and(eq(glendyTask.boardId, owned.id), inArray(glendyTask.status, ACTIVE_TASK_STATUSES)))),
-  )
-  const removed = await db.delete(boardSource).where(and(source, idle)).returning({ id: boardSource.id })
+  // One statement, so two removes can't both pass the check.
+  const removed = await db.delete(boardSource).where(and(source, idle(owned.id))).returning({ id: boardSource.id })
   if (!removed.length && (await db.select({ id: boardSource.id }).from(boardSource).where(source).get())) return { ok: false, error: 'busy' }
   if (!retry) return { ok: true }
   if ('turnId' in retry) {

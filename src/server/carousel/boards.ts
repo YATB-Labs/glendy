@@ -330,6 +330,22 @@ export const createBoardInput = z.object({
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
 })
 
+/** Why the brand can't use these posts as sources: one it doesn't see, or one Glendy can't read. Null when it can use them all. */
+export async function refusedPosts(brandId: string, postIds: string[]): Promise<'not_found' | BlockReason | null> {
+  if (postIds.length === 0) return null
+  const targets = await db
+    .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs })
+    .from(post)
+    .where(and(inArray(post.id, postIds), inArray(post.socialAccountId, visibleTo(brandId))))
+  const byId = new Map(targets.map((t) => [t.id, t]))
+  for (const id of postIds) {
+    const target = byId.get(id)
+    if (!target) return 'not_found'
+    const blocked = blockReason(target.mediaType, target.durationMs)
+    if (blocked) return blocked
+  }
+  return null
+}
 
 type CreateBoardResult =
   /** `turnId` is the board's first turn: getBoardChat follows it and the carousels its tasks draft. */
@@ -349,19 +365,8 @@ export async function createBoard(actor: Actor, input: z.infer<typeof createBoar
   if (!owned) return { ok: false, error: 'not_found' }
   const postIds = [...new Set(input.postIds)]
   if (postIds.length === 0 && !input.message) return { ok: false, error: 'message_required' }
-  const targets = postIds.length
-    ? await db
-        .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs })
-        .from(post)
-        .where(and(inArray(post.id, postIds), inArray(post.socialAccountId, visibleTo(owned.id))))
-    : []
-  const byId = new Map(targets.map((t) => [t.id, t]))
-  for (const id of postIds) {
-    const target = byId.get(id)
-    if (!target) return { ok: false, error: 'not_found' }
-    const blocked = blockReason(target.mediaType, target.durationMs)
-    if (blocked) return { ok: false, error: blocked }
-  }
+  const refused = await refusedPosts(owned.id, postIds)
+  if (refused) return { ok: false, error: refused }
 
   const boardId = input.boardId ?? crypto.randomUUID()
   let created = true

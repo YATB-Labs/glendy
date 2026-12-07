@@ -264,6 +264,7 @@ Everything a board owns lives under `brands/{brandId}/boards/{boardId}/`, so del
 - **A failed or unsupported source** (processing failed, not a video, too long, unavailable) fails the turn. The chat shows the reason with **Remove and continue** and **Retry**.
 - **No limit on sources.** Every source passes its full transcript and every storyboard sheet, exactly as `draftInput` in `src/server/carousel/analysis.ts` does today, under a header per source.
 - **Too much context.** When a request exceeds the request cap (about 32 MB, `analysis.ts`) or the model's context, the turn fails with `context_too_large`. The chat names the sources and offers **Remove and continue**. Nothing is trimmed silently.
+- As built in PR 11b: `addSources` adds posts to a board, checked as `createBoard` checks them, all or nothing, up to `MAX_BOARD_SOURCES` in all, and refused as `busy` while a turn or task runs, because one under way may be reading the board's sources. A post already on the board is ignored, so a retry is safe. On the board, "+ Video" by the message box opens the picker in a sheet; each video added since the last turn ended shows as a chip above the box until the next message, and its remove calls `removeSource`.
 - The draft prompt's "every fact comes from the video" becomes "every fact comes from the sources; with no sources, from the creator's messages; ask rather than invent".
 
 ## Stitching

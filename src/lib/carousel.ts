@@ -215,6 +215,16 @@ export const isTurnBeforeDraft = (turn: Pick<TurnView, 'status'>) => turn.status
 /** Whether a turn is under way: before Glendy's answer, or answering and waiting for the tasks it started. */
 export const isTurnActive = (turn: Pick<TurnView, 'status'>) => isTurnBeforeDraft(turn) || turn.status === 'running'
 
+/**
+ * The sources added since the board's last turn ended, which the next message's turn processes; none while a turn is
+ * under way. A board takes a source only while no turn runs, so these are the ones no turn has seen.
+ */
+export function unsentSources<S extends { createdAt: Date }>(sources: S[], turns: Pick<TurnView, 'status' | 'finishedAt'>[]): S[] {
+  if (turns.some(isTurnActive)) return []
+  const ended = Math.max(0, ...turns.map((t) => (t.finishedAt ? new Date(t.finishedAt).getTime() : 0)))
+  return sources.filter((s) => new Date(s.createdAt).getTime() >= ended)
+}
+
 /** What a create task drafts: Glendy's brief, the style it follows by title, and the carousel's shape. */
 export type CreateTaskInput = { brief: string; style: string | null; aspect: Aspect | null }
 /** What an edit task changes: the carousel, and Glendy's brief naming what to change. */
@@ -248,5 +258,5 @@ export type PhotoEditError = (typeof PHOTO_EDIT_ERRORS)[number]
 export const EXPORT_ERRORS = ['render_failed', 'unknown'] as const
 export type ExportError = (typeof EXPORT_ERRORS)[number]
 
-/** The most videos one board create takes, so its batch stays under D1's limits. */
+/** The most videos a board has, so a create's batch stays under D1's limits. */
 export const MAX_BOARD_SOURCES = 20

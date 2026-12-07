@@ -15,15 +15,16 @@ import {
   useStartCarousel,
   type ContinueTarget,
 } from '#/components/carousel'
+import { AddVideosSheet } from '#/components/add-videos-sheet'
 import { BoardCanvas } from '#/components/board-canvas'
 import { Conversation } from '#/components/carousel-editor/conversation'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TaskView, type TurnView } from '#/lib/carousel'
+import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, unsentSources, type TaskView, type TurnView } from '#/lib/carousel'
 import { clickCanvas, slideTagLabel, type TagSource } from '#/lib/board-tags'
 import type { BoardView, SourceView } from '#/server/carousel/boards'
 import type { CanvasCarousel } from '#/server/carousel/carousels'
-import { fetchBoard, fetchBoardCanvas, fetchBoardChat, removeBoard, sendBoardMessage } from '#/server/carousel/functions'
+import { fetchBoard, fetchBoardCanvas, fetchBoardChat, removeBoard, removeBoardSource, sendBoardMessage } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/$boardId')({
@@ -59,7 +60,9 @@ function BoardPage() {
   const active = turns.find(isTurnActive) ?? null
   // A task run again outlives its turn.
   const working = Boolean(active) || tasks.some(isTaskActive)
-  useRefreshWhile(working || sources.some((s) => !isFinal(s.status)), LIVE_MS)
+  // The videos added since the last turn ended: the next message's turn processes them, and nothing does until then.
+  const unsent = unsentSources(sources, turns)
+  useRefreshWhile(working || sources.some((s) => !isFinal(s.status) && !unsent.includes(s)), LIVE_MS)
   // A carousel shows once its task starts drafting it, so the ones past the cap wait in the chat.
   // An edit task's carousel is on the board already, and stays while its edit waits.
   const queued = new Set(tasks.filter((t) => t.kind === 'create' && t.status === 'queued').map((t) => t.carouselId))
@@ -69,7 +72,8 @@ function BoardPage() {
     active &&
     ((source !== undefined && source.status !== 'ready') ||
       (!shown.length && (isTurnBeforeDraft(active) || !tasks.some((t) => t.turnId === active.id && t.status !== 'queued'))))
-  const failedSources = active ? [] : sources.filter((s) => s.status === 'failed')
+  // A video waiting for the next message hasn't been tried on this board yet, even if it failed on another.
+  const failedSources = active ? [] : sources.filter((s) => s.status === 'failed' && !unsent.includes(s))
   const failed = failedSources.length > 0
   // More than the model reads at once: Glendy's answer, or a task it started, with what to run again without a source.
   // Not while a run continues, and not on a board with no video to remove: that one shows Try again below.
@@ -120,7 +124,7 @@ function BoardPage() {
               <p className="text-sm text-zinc-500">Nothing said here yet.</p>
             )}
           </div>
-          <Composer key={board.id} boardId={board.id} busy={Boolean(active)} carousels={taggable} tags={tags} setTags={setTags} />
+          <Composer key={board.id} board={board} unsent={unsent} busy={Boolean(active)} working={working} carousels={taggable} tags={tags} setTags={setTags} />
         </aside>
         <section aria-label="Carousels" className="min-w-0">
           {failed ? (
@@ -194,23 +198,30 @@ function typedTag(text: string, caret: number) {
  * answers, and sends once it is done: the board takes one message at a time. Typing @ lists what the creator can tag
  * (all carousels, a carousel, or a slide) filtered by what follows the @; a pick, or a click on the canvas, shows as a
  * chip above the box and goes with the message, and Glendy edits what it tags. A send that fails keeps the words, the
- * tags and their id, so sending again can't post them twice.
+ * tags and their id, so sending again can't post them twice. + Video adds videos to the board while no run is under way;
+ * each shows as a chip, which removes it, until the next message's turn processes it.
  */
 function Composer({
-  boardId,
+  board: { id: boardId, brandId, sources },
+  unsent,
   busy,
+  working,
   carousels,
   tags,
   setTags,
 }: {
-  boardId: string
+  board: BoardView
+  unsent: SourceView[]
   busy: boolean
+  working: boolean
   carousels: Taggable[]
   tags: PickedTag[]
   setTags: Dispatch<SetStateAction<PickedTag[]>>
 }) {
   const send = useServerFn(sendBoardMessage)
+  const removeSource = useServerFn(removeBoardSource)
   const router = useRouter()
+  const [adding, setAdding] = useState(false)
   const listId = useId()
   const [text, setText] = useState('')
   const [caret, setCaret] = useState(0)
@@ -284,84 +295,121 @@ function Composer({
     void submit()
   }
 
+  /** Takes a video added since the last message off the board. */
+  async function dropSource(source: SourceView) {
+    setError(null)
+    const result = await removeSource({ data: { boardId, sourceId: source.id } }).catch(() => null)
+    if (result?.ok) await router.invalidate().catch(() => {})
+    else setError(result?.error === 'busy' ? BUSY_COPY : `${siteConfig.name} couldn't remove that video. Try again.`)
+  }
+
   return (
-    <form onSubmit={submit} className="mt-3 border-t border-zinc-100 pt-3">
-      <label htmlFor="board-message" className="sr-only">
-        Message {siteConfig.name}
-      </label>
-      {tags.length > 0 && (
-        <ul aria-label="Tagged" className="mb-2 flex flex-wrap gap-1.5">
-          {tags.map((tag) => (
-            <li key={tag.key} className="flex max-w-full items-center gap-1 rounded-full bg-brand-50 py-0.5 pr-0.5 pl-2.5 text-xs font-medium text-brand-700">
-              <span className="truncate">{tag.label}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${tag.label}`}
-                onClick={() => setTags((list) => list.filter((t) => t.key !== tag.key))}
-                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500"
-              >
-                <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round]">
-                  <path d="m4.5 4.5 7 7m0-7-7 7" />
-                </svg>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="relative flex items-end gap-2">
-        {open && (
-          <ul id={listId} role="listbox" aria-label="Tag a carousel or slide" className={`absolute inset-x-0 bottom-full z-40 mb-2 max-h-64 overflow-y-auto p-1.5 ${CARD}`}>
-            {options.map((tag, i) => (
-              <li
-                key={tag.key}
-                id={`${listId}-${i}`}
-                role="option"
-                aria-selected={i === at}
-                onClick={() => pick(tag)}
-                onMouseMove={() => setActive(i)}
-                // Keeps focus in the box.
-                onMouseDown={(e) => e.preventDefault()}
-                className={`flex min-h-10 cursor-pointer items-center rounded-2xl px-3 py-1.5 text-sm ${tag.kind === 'all' ? 'font-medium text-brand-700' : 'text-zinc-900'} ${i === at ? 'bg-zinc-100' : ''}`}
-              >
-                <span className="truncate">{tag.label}</span>
+    <>
+      <form onSubmit={submit} className="mt-3 border-t border-zinc-100 pt-3">
+        <label htmlFor="board-message" className="sr-only">
+          Message {siteConfig.name}
+        </label>
+        {unsent.length > 0 && (
+          <ul aria-label="Videos for your next message" className="mb-2 flex flex-wrap gap-1.5">
+            {unsent.map((s) => (
+              <li key={s.id} className="flex max-w-full items-center gap-1.5 rounded-full bg-zinc-100 py-0.5 pr-0.5 pl-1 text-xs font-medium text-zinc-700">
+                <Cover post={s.post} className="w-3.5 rounded-sm" />
+                <span className="truncate">{s.post.caption || 'Untitled video'}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${s.post.caption || 'this video'}`}
+                  onClick={() => void dropSource(s)}
+                  disabled={working}
+                  className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+                    <path d="m4.5 4.5 7 7m0-7-7 7" />
+                  </svg>
+                </button>
               </li>
             ))}
           </ul>
         )}
-        <textarea
-          id="board-message"
-          rows={2}
-          value={text}
-          maxLength={MAX_REQUEST_CHARS}
-          onChange={(e) => {
-            setText(e.target.value)
-            setCaret(e.target.selectionStart)
-            setActive(0)
-            setDismissed(false)
-            changed()
-          }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-          onBlur={() => setDismissed(true)}
-          placeholder={carousels.length ? `Ask ${siteConfig.name} for something, or type @ to tag a carousel…` : `Ask ${siteConfig.name} for another carousel…`}
-          aria-describedby={busy ? 'board-message-busy' : undefined}
-          aria-controls={open ? listId : undefined}
-          aria-activedescendant={open ? `${listId}-${at}` : undefined}
-          className={`${TEXTAREA} resize-none py-2.5 text-sm`}
-        />
-        <button type="submit" disabled={!ready} className={`${buttonClass('primary', 'sm')} shrink-0`}>
-          {pending ? 'Sending…' : 'Send'}
-        </button>
-      </div>
-      {busy && (
-        <p id="board-message-busy" className="mt-1.5 px-2 text-xs text-zinc-500">
-          {siteConfig.name} is on your last message. Send once it's done.
-        </p>
-      )}
-      <div className="mt-2 empty:hidden">
-        <FormError message={error} />
-      </div>
-    </form>
+        {tags.length > 0 && (
+          <ul aria-label="Tagged" className="mb-2 flex flex-wrap gap-1.5">
+            {tags.map((tag) => (
+              <li key={tag.key} className="flex max-w-full items-center gap-1 rounded-full bg-brand-50 py-0.5 pr-0.5 pl-2.5 text-xs font-medium text-brand-700">
+                <span className="truncate">{tag.label}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${tag.label}`}
+                  onClick={() => setTags((list) => list.filter((t) => t.key !== tag.key))}
+                  className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+                >
+                  <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+                    <path d="m4.5 4.5 7 7m0-7-7 7" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="relative flex items-end gap-2">
+          {open && (
+            <ul id={listId} role="listbox" aria-label="Tag a carousel or slide" className={`absolute inset-x-0 bottom-full z-40 mb-2 max-h-64 overflow-y-auto p-1.5 ${CARD}`}>
+              {options.map((tag, i) => (
+                <li
+                  key={tag.key}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={i === at}
+                  onClick={() => pick(tag)}
+                  onMouseMove={() => setActive(i)}
+                  // Keeps focus in the box.
+                  onMouseDown={(e) => e.preventDefault()}
+                  className={`flex min-h-10 cursor-pointer items-center rounded-2xl px-3 py-1.5 text-sm ${tag.kind === 'all' ? 'font-medium text-brand-700' : 'text-zinc-900'} ${i === at ? 'bg-zinc-100' : ''}`}
+                >
+                  <span className="truncate">{tag.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <textarea
+            id="board-message"
+            rows={2}
+            value={text}
+            maxLength={MAX_REQUEST_CHARS}
+            onChange={(e) => {
+              setText(e.target.value)
+              setCaret(e.target.selectionStart)
+              setActive(0)
+              setDismissed(false)
+              changed()
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onKeyDown={onKeyDown}
+            onBlur={() => setDismissed(true)}
+            placeholder={carousels.length ? `Ask ${siteConfig.name} for something, or type @ to tag a carousel…` : `Ask ${siteConfig.name} for another carousel…`}
+            aria-describedby={busy ? 'board-message-busy' : undefined}
+            aria-controls={open ? listId : undefined}
+            aria-activedescendant={open ? `${listId}-${at}` : undefined}
+            className={`${TEXTAREA} resize-none py-2.5 text-sm`}
+          />
+          <button type="submit" disabled={!ready} className={`${buttonClass('primary', 'sm')} shrink-0`}>
+            {pending ? 'Sending…' : 'Send'}
+          </button>
+        </div>
+        <div className="mt-1.5 flex items-center gap-2">
+          <button type="button" onClick={() => setAdding(true)} disabled={working} className={`${buttonClass('secondary', 'sm')} shrink-0`}>
+            + Video
+          </button>
+          {busy && (
+            <p id="board-message-busy" className="px-1 text-xs text-zinc-500">
+              {siteConfig.name} is on your last message. Send once it's done.
+            </p>
+          )}
+        </div>
+        <div className="mt-2 empty:hidden">
+          <FormError message={error} />
+        </div>
+      </form>
+      <AddVideosSheet boardId={boardId} brandId={brandId} onBoard={sources.map((s) => s.post.id)} open={adding} onClose={() => setAdding(false)} />
+    </>
   )
 }
 
