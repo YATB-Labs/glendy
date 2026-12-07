@@ -4,6 +4,7 @@ import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
+import { plural } from '#/lib/format'
 import type { BoardListItem, SourceView } from '#/server/carousel/boards'
 import { fetchBoards } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
@@ -67,20 +68,21 @@ function BoardsPage() {
   )
 }
 
-function detail(b: BoardListItem, source: SourceView) {
-  if (source.status === 'ready') {
-    const versions = b.carouselCount > 0 && `${b.carouselCount} ${b.carouselCount === 1 ? 'carousel' : 'carousels'}`
-    return [duration(source.post.durationMs), versions || 'Video ready for slides'].filter(Boolean).join(' · ')
-  }
+/** The board's line under its title: its carousels once its sources are ready, else the source still prepping or failed. */
+function detail(b: BoardListItem, source: SourceView | undefined) {
+  const versions = b.carouselCount > 0 && plural(b.carouselCount, 'carousel')
+  if (!source) return versions || 'Started from scratch'
+  if (source.status === 'ready') return [b.sources.length === 1 && duration(source.post.durationMs), versions || 'Ready for slides'].filter(Boolean).join(' · ')
   if (source.status === 'failed') return ERROR_COPY[source.errorCode ?? 'unknown']
   return `${STEPS[STEP_OF[source.status]]}…`
 }
 
 function BoardRow({ board: b }: { board: BoardListItem }) {
-  // A board has one source for now.
-  const source = b.sources.at(0)
-  if (!source) return null
-  const when = isFinal(source.status) ? ago(new Date(b.updatedAt)) : `Started ${ago(new Date(b.createdAt))}`
+  const first = b.sources.at(0)
+  // The board shows its least ready source: a failed one, else one still prepping, else its first.
+  const source = b.sources.find((s) => s.status === 'failed') ?? b.sources.find((s) => !isFinal(s.status)) ?? first
+  const status = source?.status ?? 'ready'
+  const when = isFinal(status) ? ago(new Date(b.updatedAt)) : `Started ${ago(new Date(b.createdAt))}`
   return (
     <li>
       <Link
@@ -92,19 +94,25 @@ function BoardRow({ board: b }: { board: BoardListItem }) {
           <div className="w-12 shrink-0 overflow-hidden rounded-xl" aria-hidden>
             <CarouselSlide slide={b.cover.slide} aspect={b.cover.aspect} width={48} photoSrc={(id) => photoUrl(b.id, id)} />
           </div>
+        ) : first ? (
+          <Cover post={first.post} className="w-12 rounded-xl" />
         ) : (
-          <Cover post={source.post} className="w-12 rounded-xl" />
+          <div className="flex aspect-[9/16] w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50">
+            <GlendyMark size={32} mood="idle" />
+          </div>
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <StatusPill status={source.status} />
-            <span className="truncate font-medium text-zinc-900">{b.title || source.post.caption || 'Untitled video'}</span>
+            <StatusPill status={status} />
+            <span className="truncate font-medium text-zinc-900">{b.title || (first ? first.post.caption || 'Untitled video' : 'From scratch')}</span>
           </div>
-          <p className="mt-1 truncate text-sm text-zinc-500">
-            {sourceLabel(source.post)}
-            {source.post.postedAt && ` · posted ${day.format(new Date(source.post.postedAt))}`}
-          </p>
-          <p className={`mt-0.5 truncate text-sm ${source.status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(b, source)}</p>
+          {first && (
+            <p className="mt-1 truncate text-sm text-zinc-500">
+              {sourceLabel(first.post)}
+              {b.sources.length > 1 ? ` + ${plural(b.sources.length - 1, 'more video')}` : first.post.postedAt && ` · posted ${day.format(new Date(first.post.postedAt))}`}
+            </p>
+          )}
+          <p className={`mt-0.5 truncate text-sm ${status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(b, source)}</p>
         </div>
         <span suppressHydrationWarning className="hidden shrink-0 text-sm text-zinc-500 sm:block">
           {when}

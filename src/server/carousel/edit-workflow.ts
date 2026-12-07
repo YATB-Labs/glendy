@@ -10,9 +10,12 @@ import { db } from '#/server/db/client'
 import { brand, carousel, glendyTask, glendyTaskMessage } from '#/server/db/schema'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel } from './ai'
+import { draftInput } from './analysis'
 import { applyAgentOps, ownedDraft } from './carousels'
 import { forModel, note, taskMessages, toolCalls, type StoredMessage, type StoredModelMessage } from './chat'
+import { sourceParts } from './draft-agent'
 import { checkEditCall, docText, editRequest, MAX_EDIT_TURNS } from './edit-agent'
+import { sourceVideos } from './photos'
 import { appendTaskMessage, derivedId, endEditTask, nextTaskSeq, setTaskLive, type TaskParams } from './tasks'
 
 type Edit = { taskId: string; attempt: number; carouselId: string }
@@ -24,10 +27,10 @@ const editRunning = ({ taskId, attempt }: Edit) =>
     .from(glendyTask)
     .where(and(eq(glendyTask.id, taskId), eq(glendyTask.attempt, attempt), eq(glendyTask.status, 'running')))
 
-/** The carousel's owner, who the edit's revisions are by, while this attempt runs on a carousel that still exists. */
+/** The carousel's owner, who the edit's revisions are by, and its board, while this attempt runs on a carousel that still exists. */
 async function editForRun(edit: Edit) {
   const row = await db
-    .select({ userId: brand.ownerUserId })
+    .select({ userId: brand.ownerUserId, boardId: carousel.boardId })
     .from(glendyTask)
     .innerJoin(carousel, eq(carousel.id, glendyTask.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
@@ -59,7 +62,7 @@ async function showCarousel(edit: Edit, owner: { userId: string }) {
  * appends the results. Safe to rerun: the answer is reused, and each call's batch id derives from the task, its attempt
  * and the call, so a revision lands once. `done` when the loop should stop.
  */
-async function takeEditTurn(edit: Edit, turn: number): Promise<{ done: boolean }> {
+async function takeEditTurn(edit: Edit, boardId: string, turn: number): Promise<{ done: boolean }> {
   const running = editRunning(edit)
   // A stale attempt neither asks the model nor saves: a rerun of its step would find the next attempt's messages.
   if (!(await running.get())) return { done: true }
@@ -70,7 +73,9 @@ async function takeEditTurn(edit: Edit, turn: number): Promise<{ done: boolean }
     // The task's run is its chat's only writer.
     const seq = await nextTaskSeq(edit.taskId)
     await setTaskLive(edit.taskId, running, { seq, thinking: true, parts: [], status: {} })
-    const reply = await askDraftModel(editRequest(edit.taskId, history))
+    // The board's sources, so a change that needs new words takes them from there.
+    const sources = sourceParts(await draftInput(await sourceVideos(boardId)))
+    const reply = await askDraftModel(editRequest(edit.taskId, sources, history))
     console.log('Carousel edit turn', { taskId: edit.taskId, attempt: edit.attempt, turn, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter' || reply.finishReason === 'length') throw new AiFailure('script_failed', `the model stopped: ${reply.finishReason}`)
     answer = { seq, role: 'assistant', content: reply.messages }
@@ -119,10 +124,10 @@ export async function runEdit(params: TaskParams, step: WorkflowStep) {
     if (!owner) return { status: 'skipped' }
     if (!(await step.do('carousel', RETRY, () => showCarousel(edit, owner)))) return fail('unknown', 'the carousel is not a draft')
     for (let n = 1; n <= MAX_EDIT_TURNS; n++) {
-      const taken = await step.do(`turn-${n}`, RETRY, () => outcome(() => takeEditTurn(edit, n), AiFailure))
+      const taken = await step.do(`turn-${n}`, RETRY, () => outcome(() => takeEditTurn(edit, owner.boardId, n), AiFailure))
       if (!taken.ok) {
         console.error('Carousel edit turn failed', { taskId: edit.taskId, attempt: edit.attempt, turn: n, detail: taken.detail })
-        return fail('script_failed', taken.detail)
+        return fail(taken.code === 'context_too_large' ? taken.code : 'script_failed', taken.detail)
       }
       if (taken.value.done) break
     }

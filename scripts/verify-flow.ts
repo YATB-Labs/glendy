@@ -5,7 +5,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
-import { chromium, type Page } from 'playwright-core'
+import { chromium, type Locator, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, transcript as chatLines, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
@@ -1299,6 +1299,8 @@ async function main() {
     const tasksOnBoard = () => d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}'`)[0].n
     await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=6000`, { method: 'POST' })
     await composer.fill('Thanks, these look great!')
+    // The drafting turn may still be ending; Enter does nothing until Send is enabled.
+    await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
     await composer.press('Enter')
     await glendyPanel.getByText("Glendy is on your last message. Send once it's done.").waitFor()
     await composer.fill('One more?')
@@ -1903,6 +1905,155 @@ async function main() {
       0,
     )
     verifyR2Cleared(held)
+
+    // Zero or many sources: a board from several videos, a board from the creator's words alone, and a failed source
+    // taken off its board. Real Apify would cost a run per video, so only against the fake server.
+    if (!LIVE_APIFY_URL) {
+      console.log('\nZero or many sources (fake Apify server)')
+      type Asked = Extract<FakeAiRequest, { provider: 'anthropic' }>
+      const askedSince = async (from: number) =>
+        ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).slice(from).filter((r): r is Asked => r.provider === 'anthropic')
+      const askedCount = async () => ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).length
+      const turnOf = (board: string) => d1Rows(`select status, attempt, error_code as error from glendy_turn where board_id = '${board}' order by created_at desc limit 1`)[0] ?? {}
+      const aside = page.getByRole('complementary', { name: 'Selected video' })
+      // Videos never converted, newest first. A pick's accessible name keeps its kind first.
+      const unconverted = grid.getByRole('button', { name: /^Video(?!.*Converted)/ })
+      const picks = () => new URL(page.url()).searchParams.get('post')?.split(',') ?? []
+      /** Picks None in a Styles picker, so the request names no style. */
+      async function noStyle(scope: Locator) {
+        await scope.getByRole('combobox', { name: /^Style/ }).click()
+        await page.getByRole('listbox', { name: 'Styles' }).getByRole('option', { name: /^None/ }).click()
+        await page.keyboard.press('Escape')
+      }
+      /** Picks the next `n` unconverted @dana.kim videos, with their processing reset for a rerun, and returns their ids. */
+      async function pickVideos(n: number) {
+        await page.goto(`${BASE}/carousels/new`)
+        await hydrated(page, 'main [role=group] button')
+        await filterBy('@dana.kim · TikTok')
+        for (let i = 0; i < n; i++) {
+          await unconverted.nth(i).click()
+          await page.waitForURL((url) => url.searchParams.get('post')?.split(',').length === i + 1)
+        }
+        for (const id of picks()) {
+          d1Rows(`delete from board where id in (select board_id from board_source where post_id = '${id}')`)
+          d1Rows(`delete from post_asset where post_id = '${id}'`)
+          d1Rows(`update post set process_status = null, process_error_code = null where id = '${id}'`)
+        }
+        return picks()
+      }
+      const boardFromUrl = async () => {
+        await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
+        return new URL(page.url()).pathname.split('/').at(-1)!
+      }
+
+      // Two videos on one board.
+      await pickVideos(3)
+      const picked3 = picks()
+      const pickList = aside.getByRole('list', { name: 'Picked videos' }).getByRole('listitem')
+      expectEqual(
+        'clicking video cards picks each in turn: the panel lists them in pick order and Convert says how many',
+        `${await pickList.count()} | ${await page.getByRole('button', { name: 'Convert 3 videos' }).count()}`,
+        '3 | 1',
+      )
+      await aside.getByRole('button', { name: /^Remove / }).nth(2).click()
+      await page.waitForURL((url) => url.searchParams.get('post')?.split(',').length === 2)
+      const two = picks()
+      expectEqual(
+        "a pick's Remove takes it off the list and out of ?post=, keeping the others in order",
+        `${JSON.stringify(two)} | ${await until('the list drops the pick', async () => ((await pickList.count()) === 2 ? 2 : null), 10_000)}`,
+        `${JSON.stringify(picked3.slice(0, 2))} | 2`,
+      )
+      await noStyle(aside)
+      const convertTwo = page.getByRole('button', { name: 'Convert 2 videos' })
+      await convertTwo.waitFor()
+      await shots(page, 'picker-two-videos')
+      const before = await askedCount()
+      await convertTwo.click()
+      const twoBoard = await boardFromUrl()
+      expectEqual(
+        'Convert 2 videos makes one board with both videos as its sources, in pick order',
+        JSON.stringify(d1Rows(`select post_id as post from board_source where board_id = '${twoBoard}' order by created_at`).map((r) => r.post)),
+        JSON.stringify(two),
+      )
+      await until('the two-video turn', () => (turnOf(twoBoard).status === 'done' ? true : null), 300_000)
+      expectEqual(
+        "the turn processes each video as its own step, then Glendy drafts a carousel",
+        await until(
+          'the steps done',
+          async () => {
+            // The creator's message is no line here, so every step counts.
+            const lines = await chatLines(glendyPanel)
+            return lines.some((l) => l.startsWith('done Drafted')) ? lines.filter((l) => l.startsWith('done')).map((l) => l.replace(/ @\S+/, '')).join(' | ') : null
+          },
+          15_000,
+        ),
+        'done Processed video | done Processed video | done Drafted a carousel',
+      )
+      expectEqual(
+        "Glendy and the draft each read both videos, each under its own header",
+        JSON.stringify([...new Set((await askedSince(before)).filter((r) => r.agent !== 'edit').map((r) => `${r.agent}: ${r.sources.map((s) => s.slice(0, 13)).join(', ')}`))].sort()),
+        JSON.stringify(['board: Source 1 of 2, Source 2 of 2', 'draft: Source 1 of 2, Source 2 of 2']),
+      )
+      await cards.first().waitFor({ timeout: 60_000 })
+      await shots(page, 'board-two-videos')
+
+      // A board from the creator's words alone.
+      await page.goto(`${BASE}/carousels/new`)
+      await hydrated(page, 'main [role=group] button')
+      const scratch = page.getByRole('region', { name: 'Start from scratch' })
+      await scratch.getByRole('button', { name: 'Start from scratch' }).click()
+      const scratchGo = scratch.getByRole('button', { name: 'Start from scratch' })
+      await noStyle(scratch)
+      expectEqual('Start from scratch waits for words', await scratchGo.isDisabled(), true)
+      const words = 'A carousel on three bread myths: crumb, crust and starter.'
+      await scratch.getByLabel('What should the carousel say?').fill(words)
+      await until('Start from scratch enabled', async () => ((await scratchGo.isEnabled()) ? true : null), 5_000)
+      await shots(page, 'picker-from-scratch')
+      await scratchGo.click()
+      const scratchBoard = await boardFromUrl()
+      await page.getByRole('heading', { name: 'From scratch' }).waitFor()
+      await until('the scratch turn', () => (turnOf(scratchBoard).status === 'done' ? true : null), 180_000)
+      await cards.first().waitFor({ timeout: 60_000 })
+      expectEqual(
+        "Start from scratch makes a board with no sources, whose first message is the creator's words, and Glendy drafts from them",
+        JSON.stringify([
+          d1Rows(`select count(*) as n from board_source where board_id = '${scratchBoard}'`)[0].n,
+          String(d1Rows(`select content from chat_message where board_id = '${scratchBoard}' order by seq limit 1`)[0]?.content).includes(words),
+          d1Rows(`select status from carousel where board_id = '${scratchBoard}'`).map((r) => r.status),
+        ]),
+        JSON.stringify([0, true, ['draft']]),
+      )
+      await shots(page, 'board-from-scratch')
+
+      // A second video that fails to download fails the turn; Remove and continue takes it off and finishes without it.
+      const [kept, broken] = await pickVideos(2)
+      const permalink = String(d1Rows(`select permalink from post where id = '${broken}'`)[0].permalink)
+      d1Rows(`update post set permalink = '${permalink}?private' where id = '${broken}'`)
+      await noStyle(aside)
+      await page.getByRole('button', { name: 'Convert 2 videos' }).click()
+      const failBoard = await boardFromUrl()
+      await until('the failed turn', () => (turnOf(failBoard).status === 'failed' ? true : null), 300_000)
+      const removeAndContinue = carouselsArea.getByRole('button', { name: 'Remove and continue' })
+      await removeAndContinue.waitFor({ timeout: 15_000 })
+      expectEqual(
+        "a source that fails fails the turn, and its card offers Remove and continue beside Try again, with no Pick another video while the board has another",
+        `${turnOf(failBoard).error} | ${await removeAndContinue.count()} | ${await carouselsArea.getByRole('button', { name: 'Try again' }).count()} | ${await carouselsArea.getByRole('link', { name: 'Pick another video' }).count()}`,
+        'post_unavailable | 1 | 1 | 0',
+      )
+      await shots(page, 'board-source-failed')
+      await hydrated(page, 'section[aria-label=Carousels] button')
+      await removeAndContinue.click()
+      await until('the turn run again', () => (turnOf(failBoard).status === 'done' ? true : null), 300_000)
+      await cards.first().waitFor({ timeout: 60_000 })
+      expectEqual(
+        'Remove and continue takes the failed video off the board and runs the same turn again, which drafts from the other',
+        JSON.stringify([d1Rows(`select post_id as post from board_source where board_id = '${failBoard}'`).map((r) => r.post), turnOf(failBoard), d1Rows(`select count(*) as n from carousel where board_id = '${failBoard}' and status = 'draft'`)[0].n]),
+        JSON.stringify([[kept], { status: 'done', attempt: 2, error: null }, 1]),
+      )
+      await shots(page, 'board-source-removed')
+      d1Rows(`update post set permalink = '${permalink}', process_status = null, process_error_code = null where id = '${broken}'`)
+      for (const board of [twoBoard, scratchBoard, failBoard]) d1Rows(`delete from board where id = '${board}'`)
+    }
 
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).click()
     await page.waitForURL(`${BASE}/posts`)

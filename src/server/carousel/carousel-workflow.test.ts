@@ -236,7 +236,7 @@ const story: Script = (turn) =>
   [
     { say: 'Bold type on black.', calls: [{ name: 'set_outline', input: outline }] },
     { calls: [{ name: 'write_slide', input: hook }] },
-    { calls: [{ name: 'render_slide', input: { index: 0 } }, { name: 'view_frame', input: { ms: 7010 } }] },
+    { calls: [{ name: 'render_slide', input: { index: 0 } }, { name: 'view_frame', input: { source: 1, ms: 7010 } }] },
     { calls: [{ name: 'write_slide', input: end }] },
     { calls: [{ name: 'render_carousel', input: {} }] },
     { calls: [{ name: 'finish', input: { summary: 'Two slides, hook first.' } }] },
@@ -969,8 +969,11 @@ describe('tag and edit', () => {
     const tasks = rows(`SELECT id, kind, status, carousel_id AS carousel, input FROM glendy_task WHERE kind = 'vary'`) as { id: string }[]
     expect(tasks).toEqual([{ id: expect.any(String), kind: 'vary', status: 'done', carousel: a.id, input: JSON.stringify({ carouselId: a.id, slideId: slide.id, count: 2, brief: 'Bolder.' }) }])
     // The task's brief names the slide by place and id, and asks for exactly that many alternates.
-    const [brief] = (fake.editRequests as DraftRequest[])[0].messages[0].content as { content: string }[]
-    expect(brief.content).toMatch(new RegExp(`^Make 2 new versions of slide 2 of "Three things I learned" \\(slide id ${slide.id}\\): Bolder\\.`))
+    // The task reads the board's sources first, then the brief.
+    const first = (fake.editRequests as DraftRequest[])[0].messages[0].content as { content?: string }[]
+    expect(first[0].content).toMatch(/^The board has 1 source\./)
+    const brief = first.find((p) => p.content?.startsWith('Make '))
+    expect(brief?.content).toMatch(new RegExp(`^Make 2 new versions of slide 2 of "Three things I learned" \\(slide id ${slide.id}\\): Bolder\\.`))
     const [slot] = rows(`SELECT slot_id AS slot FROM carousel_slide WHERE id = '${slide.id}'`) as { slot: string }[]
     expect(rows(`SELECT slot_id AS slot, selected FROM carousel_slide WHERE carousel_id = '${a.id}' AND selected = 0`)).toEqual([
       { slot: slot.slot, selected: 0 },
@@ -1140,6 +1143,28 @@ describe("a turn's wait for its source", () => {
     expect(await runTurn(turnId, 2)).toEqual({ status: 'done' })
     expect(processed).toEqual(['p2-1', 'p2-2'])
     expect(rows(`SELECT status FROM carousel`)).toEqual([{ status: 'draft' }])
+  })
+
+  it('processes every source as its own step, and Glendy and the draft read each under its own header', async () => {
+    harness.current.sqlite.exec(`INSERT INTO board_source (id, board_id, kind, post_id, added_by_user_id, created_at)
+      SELECT 'bd2-s2', 'bd2', 'post', 'p1', 'u1', created_at + 1 FROM board_source WHERE id = 'bd2-s'`)
+    const { turnId } = await sentOn2()
+    whileWaiting = processedAs('ready')
+    expect(await runTurn(turnId)).toEqual({ status: 'done' })
+    expect(processed).toEqual(['p2-1'])
+    expect(await chat()).toEqual([
+      'Turn these videos into an Instagram carousel.',
+      "Processed @dana.cooks's video [done] ready",
+      "Processed @dana.cooks's video [done] ready",
+      'Drafted a carousel [done]',
+      'On it.',
+    ])
+    const headers = (request: unknown) => JSON.stringify(request).match(/Source \d of \d/g)
+    expect(headers((fake.boardRequests as DraftRequest[])[0].messages[0])).toEqual(['Source 1 of 2', 'Source 2 of 2'])
+    const [carousel] = rows(`SELECT id FROM carousel`) as { id: string }[]
+    await drainDrafts()
+    expect(headers((fake.requests as DraftRequest[])[0].messages[0])).toEqual(['Source 1 of 2', 'Source 2 of 2'])
+    expect(rows(`SELECT status FROM carousel WHERE id = '${carousel.id}'`)).toEqual([{ status: 'draft' }])
   })
 
   it('fails not_a_video when the post turns out to be a slideshow', async () => {

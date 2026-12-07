@@ -15,12 +15,13 @@ export const IMAGE_MODEL = 'openai/gpt-image-2.6-flare'
 export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitles. Change nothing else.'
 
 /**
- * A model answer a retry won't change: `script_failed` ends a draft and `edit_failed` ends a caption removal. `detail`
- * is the provider's message, for support.
+ * A model answer a retry won't change: `script_failed` ends a draft and `edit_failed` ends a caption removal.
+ * `context_too_large` is a request past the model's limits, which only fewer sources fix. `detail` is the provider's
+ * message, for support.
  */
 export class AiFailure extends Error {
   constructor(
-    readonly code: 'script_failed' | 'edit_failed',
+    readonly code: 'script_failed' | 'edit_failed' | 'context_too_large',
     readonly detail: string | null,
   ) {
     super(code)
@@ -38,8 +39,19 @@ function final(failure: AiFailure['code'], error: unknown): never {
   const http = Number(status ?? code)
   const transient = Number.isInteger(http) ? http === 429 || http >= 500 : error instanceof TypeError || /connection|timed out/i.test(`${name} ${message}`)
   if (transient) throw error
-  throw new AiFailure(failure, String(message ?? error).slice(0, 500))
+  const detail = String(message ?? error).slice(0, 500)
+  throw new AiFailure(http === 413 || TOO_LONG.test(detail) ? 'context_too_large' : failure, detail)
 }
+
+// Anthropic's answers to a request past its limits: "prompt is too long: 215000 tokens > 200000 maximum", a body over
+// the request cap (413, request_too_large), and more images than a request takes.
+const TOO_LONG = /prompt is too long|request_too_large|request exceeds|too many (images|tokens)|maximum of \d+ (pdf pages|images)/i
+
+// Anthropic refuses a request over 32 MB. A little under, for the headers and the strict tool text.
+export const MAX_REQUEST_BYTES = 30 * 1024 * 1024
+
+/** About how many bytes `request` takes as JSON: its system prompts, tools and messages, images as base64. */
+export const requestBytes = (request: DraftRequest) => JSON.stringify([request.systemPrompts, request.tools, request.messages]).length
 
 // Without either, dev would reach the real providers on the account's credits.
 const NO_GATEWAY = 'set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production'
@@ -88,7 +100,10 @@ async function draftModel() {
 }
 
 type StoryboardSheet = { jpeg: Uint8Array; startMs: number; intervalMs: number; columns: number; rows: number }
-export type DraftInput = { segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number }
+/** One source video as the model reads it: who posted it, its transcript and every storyboard sheet. */
+export type SourceInput = { sourceId: string; account: string | null; caption: string | null; segments: TranscriptSegment[]; sheets: StoryboardSheet[]; durationMs: number }
+/** What the model reads of the board's sources, oldest first. None on a board started from scratch. */
+export type DraftInput = { sources: SourceInput[] }
 
 /** One turn of the draft, as the loop builds it (./draft-agent.ts), in no provider's shape. `threadId` names the conversation. */
 export type DraftRequest = { threadId: string; systemPrompts: string[]; tools: Tool[]; messages: ModelMessage[] }
@@ -104,6 +119,9 @@ export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string
  * one model call, so the Workflow runs the tool calls itself. Any failure is final or transient as `final` decides.
  */
 export async function askDraftModel(request: DraftRequest, watch?: (chunk: StreamChunk) => void): Promise<DraftAnswer> {
+  // Sending it would only come back refused.
+  const bytes = requestBytes(request)
+  if (bytes > MAX_REQUEST_BYTES) throw new AiFailure('context_too_large', `the request is ${Math.round(bytes / 1024 ** 2)} MB, over the ${MAX_REQUEST_BYTES / 1024 ** 2} MB cap`)
   let answer: DraftAnswer | undefined
   try {
     await chat({

@@ -9,7 +9,7 @@ export const Route = createFileRoute('/_app/carousels/$boardId_/$carouselId')({
   loader: async ({ params }) => {
     const result = await fetchCarouselEditor({ data: params })
     if (!result.ok) throw notFound()
-    return { ...result, videoLine: titleLine(result.post) }
+    return { ...result, videoLine: result.post ? titleLine(result.post) : '' }
   },
   gcTime: 0,
   head: ({ loaderData }) => ({ meta: [{ title: loaderData?.carousel.title || 'Carousel' }], links: slideFontLinks }),

@@ -31,11 +31,14 @@ import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, st
 import { runEdit } from './edit-workflow'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
-import { framePhotos, sourceVideo } from './photos'
+import { framePhotos, sourceVideos, type SourceVideo } from './photos'
 import { draftRenderUrl } from './render'
 import { appendTaskMessage, endDraftTask, nextTaskSeq, setTaskLive, type TaskParams } from './tasks'
 
-type Run = { boardId: string; brandId: string; sourceId: string; assetId: string; sourceKey: string; durationMs: number; fps: number | null }
+/** A source video the draft reads and cuts frames from, with its probed length. */
+type Video = SourceVideo & { durationMs: number }
+/** The board the draft is on, and its source videos in order: none on a board started from scratch. */
+type Run = { boardId: string; brandId: string; videos: Video[] }
 type Turn = TaskParams & { run: Run; aspect: Aspect }
 
 /** Matches while this draft attempt runs for its task, and nothing once either is stale, finished or cancelled. */
@@ -57,7 +60,10 @@ function chatOf(t: TaskParams) {
 }
 
 /** A moment of the video, kept inside it and snapped to the start of a frame. */
-const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, run.durationMs - 1), run.fps))
+const momentOf = (timeMs: number, video: Pick<Video, 'durationMs' | 'fps'>) => Math.floor(snapToFrame(clamp(Math.round(timeMs), 0, video.durationMs - 1), video.fps))
+
+/** Each source video's length, in order, which the draft's frame calls are checked against. */
+const durationsOf = (run: Run) => run.videos.map((v) => v.durationMs)
 
 // Turns left when the model is told to wrap up.
 const WRAP_UP_TURNS = 5
@@ -99,7 +105,7 @@ async function takeTurn({ run, carouselId, attempt, taskId, aspect }: Turn, turn
     const [, shown, input] = await Promise.all([
       chat.live({ seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
       images(trimHistory(history)),
-      draftInput(run.assetId, run.durationMs),
+      draftInput(run.videos),
     ])
     const context = contextParts(input, aspect)
     const watch = watchAnswer(seq, aspect, {
@@ -122,7 +128,7 @@ async function takeTurn({ run, carouselId, attempt, taskId, aspect }: Turn, turn
 
   const calls = toolCalls(answer)
   if (calls.length === 0) return { done: true }
-  const replayed = replay(history, aspect, run.durationMs)
+  const replayed = replay(history, aspect, durationsOf(run))
   const { usage } = replayed
   let { state } = replayed
   /** Moves the draft to `next` and mirrors it in the progress. A slide it saves leaves `building` in the same write, so the preview turns into the slide without a gap. */
@@ -144,7 +150,7 @@ async function takeTurn({ run, carouselId, attempt, taskId, aspect }: Turn, turn
   let done = false
   for (const call of calls) {
     await mark(call.id, 'running')
-    const checked = checkCall(state, call, aspect, usage, run.durationMs)
+    const checked = checkCall(state, call, aspect, usage, durationsOf(run))
     const result = (text: string, image?: StoredImage) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }, ...(image ? [image] : [])] })
     const failure = (text: string) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
     /** Screenshots `url` once and keeps the JPEG in R2 under this call, for the conversation to show. */
@@ -201,11 +207,12 @@ async function takeTurn({ run, carouselId, attempt, taskId, aspect }: Turn, turn
         break
       }
       case 'frame': {
-        const moment = momentOf(checked.ms, run)
-        const photoId = (await framePhotos(run, [moment])).get(moment)
+        const video = run.videos[checked.source]
+        const moment = momentOf(checked.ms, video)
+        const photoId = (await framePhotos({ ...run, sourceId: video.sourceId, assetId: video.assetId, sourceKey: video.key }, [moment])).get(moment)
         if (!photoId) throw new Error(`no frame at ${moment} ms`)
         usage.frames++
-        result(`The video at ${moment} ms:`, { type: 'image', source: { type: 'r2', key: photoKey(run, photoId), mimeType: 'image/jpeg' } })
+        result(`Source ${checked.source + 1} at ${moment} ms:`, { type: 'image', source: { type: 'r2', key: photoKey(run, photoId), mimeType: 'image/jpeg' } })
         break
       }
       case 'finish':
@@ -228,14 +235,17 @@ async function endFailed(t: TaskParams, errorCode: CarouselError, errorDetail: s
   await db.batch([failCarousel(t.carouselId, t.attempt, errorCode, errorDetail), endDraftTask(t.taskId, t.carouselId, t.attempt, { errorCode, errorDetail })])
 }
 
-/** Saves what the task's messages built as the draft, and ends the task. False, and both failed, when it built no slide. */
-async function saveDraft(t: Turn) {
+/**
+ * Saves what the task's messages built as the draft, and ends the task. False, and both failed, when it built no slide:
+ * with `failure`, why the model stopped, or else script_failed.
+ */
+async function saveDraft(t: Turn, failure: { code: CarouselError; detail: string | null } | null) {
   const chat = chatOf(t)
   await chat.live(null)
-  const { state } = replay(await chat.history(), t.aspect, t.run.durationMs)
+  const { state } = replay(await chat.history(), t.aspect, durationsOf(t.run))
   const slides = state.slides.filter((s): s is Slide => s !== null)
   if (slides.length === 0) {
-    await endFailed(t, 'script_failed', 'Glendy wrote no slides')
+    await endFailed(t, failure?.code ?? 'script_failed', failure?.detail ?? 'Glendy wrote no slides')
     return false
   }
   // The task ends done in the batch that saves the draft.
@@ -261,27 +271,31 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, TaskParams> {
     try {
       const loaded = await step.do('load', RETRY, () => carouselForRun(carouselId, attempt))
       if (!loaded) return { status: 'skipped' }
-      // The task's turn had the source processed and checked it is a video.
-      const video = await step.do('find-video', RETRY, () => sourceVideo(loaded.boardId).then((v) => v ?? null))
-      if (!video) return fail('not_a_video', 'the board has no source video')
-      if (!video.durationMs) return fail('unknown', 'the video has no probed length')
-      const run: Run = { boardId: loaded.boardId, brandId: loaded.brandId, sourceId: video.sourceId, assetId: video.assetId, sourceKey: video.key, durationMs: video.durationMs, fps: video.fps }
+      // The task's turn had the sources processed and checked each is a video. A board can have none.
+      const videos = await step.do('find-videos', RETRY, () => sourceVideos(loaded.boardId))
+      const unprobed = videos.find((v) => !v.durationMs)
+      if (unprobed) return fail('unknown', `the video of source ${unprobed.sourceId} has no probed length`)
+      const run: Run = { boardId: loaded.boardId, brandId: loaded.brandId, videos: videos as Video[] }
       const aspect = loaded.aspect
 
       await step.do('reading', RETRY, () => saveProgress(carouselId, attempt, { aspect, plan: null, slides: [], slideStatus: [] }))
 
       const turn: Turn = { run, carouselId, attempt, taskId, aspect }
       stage.error = 'script_failed'
+      let failure: { code: CarouselError; detail: string | null } | null = null
       for (let n = 1; n <= MAX_TURNS; n++) {
         const taken = await step.do(`turn-${n}`, RETRY, () => outcome(() => takeTurn(turn, n), AiFailure))
         // A model that fails for good keeps the slides it wrote: the save fails the carousel only when there are none.
-        if (!taken.ok) console.error('Carousel draft turn failed', { carouselId, attempt, turn: n, detail: taken.detail })
+        if (!taken.ok) {
+          console.error('Carousel draft turn failed', { carouselId, attempt, turn: n, detail: taken.detail })
+          failure = { code: taken.code === 'context_too_large' ? taken.code : 'script_failed', detail: taken.detail }
+        }
         if (!taken.ok || taken.value.done) break
       }
 
       stage.error = 'unknown'
-      const saved = await step.do('save', RETRY, () => saveDraft(turn))
-      return saved ? { status: 'draft' } : { status: 'failed', errorCode: 'script_failed' }
+      const saved = await step.do('save', RETRY, () => saveDraft(turn, failure))
+      return saved ? { status: 'draft' } : { status: 'failed', errorCode: failure?.code ?? 'script_failed' }
     } catch (error) {
       return fail(stage.error, error instanceof AiFailure ? error.detail : String(error).slice(0, 500))
     }

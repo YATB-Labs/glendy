@@ -5,7 +5,8 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
 import type { StyleSnapshot } from '#/server/styles/styles'
-import type { DraftInput } from './ai'
+import type { DraftInput, SourceInput } from './ai'
+import type { SourceVideo } from './photos'
 import { SHEET, WHISPER, type TranscriptChunk } from './media'
 import { toSrt } from './srt'
 
@@ -79,10 +80,16 @@ export async function styleReferences(style: StyleSnapshot): Promise<StyleSnapsh
   return kept
 }
 
-/** What the draft model reads: the transcript lines and every storyboard sheet's JPEG with its cell-to-time rule. */
-export async function draftInput(assetId: string, durationMs: number): Promise<DraftInput> {
-  const transcript = await db.select({ segments: videoTranscript.segments }).from(videoTranscript).where(eq(videoTranscript.assetId, assetId)).get()
-  const rows = await db.select().from(storyboardSheet).where(eq(storyboardSheet.assetId, assetId)).orderBy(storyboardSheet.sheet)
+/** What the model reads of each source video, in order: its transcript lines and every storyboard sheet's JPEG. */
+export async function draftInput(videos: Pick<SourceVideo, 'sourceId' | 'assetId' | 'durationMs' | 'handle' | 'caption'>[]): Promise<DraftInput> {
+  return { sources: await Promise.all(videos.map(sourceInput)) }
+}
+
+async function sourceInput(v: Pick<SourceVideo, 'sourceId' | 'assetId' | 'durationMs' | 'handle' | 'caption'>): Promise<SourceInput> {
+  const [transcript, rows] = await Promise.all([
+    db.select({ segments: videoTranscript.segments }).from(videoTranscript).where(eq(videoTranscript.assetId, v.assetId)).get(),
+    db.select().from(storyboardSheet).where(eq(storyboardSheet.assetId, v.assetId)).orderBy(storyboardSheet.sheet),
+  ])
   const sheets = await Promise.all(
     rows.map(async (row) => {
       const object = await env.MEDIA.get(row.r2Key)
@@ -90,5 +97,12 @@ export async function draftInput(assetId: string, durationMs: number): Promise<D
       return { jpeg: new Uint8Array(await object.arrayBuffer()), startMs: row.startMs, intervalMs: row.intervalMs, columns: row.columns, rows: row.rows }
     }),
   )
-  return { segments: transcript?.segments ?? [], sheets, durationMs }
+  return {
+    sourceId: v.sourceId,
+    account: v.handle ? `@${v.handle}` : null,
+    caption: v.caption,
+    segments: transcript?.segments ?? [],
+    sheets,
+    durationMs: v.durationMs ?? 0,
+  }
 }

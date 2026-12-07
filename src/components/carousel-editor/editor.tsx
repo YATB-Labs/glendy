@@ -52,8 +52,8 @@ export type CarouselEditorProps = {
   /** The newest task on the carousel, which drafted or edited it, whose steps the panel shows. */
   task: TaskView | null
   source: EditorSource
-  /** The video's post, whose cover shows while Glendy watches it. */
-  post: PostSummary
+  /** The video's post, whose cover shows while Glendy watches it; null on a board started from scratch. */
+  post: PostSummary | null
   /** The source video's prep, which a draft waits on. */
   prep: Prep
   /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
@@ -135,7 +135,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
 })
 
 function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
-  const { boardId } = useSource()
+  const { boardId, sourceId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
   const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
@@ -327,7 +327,8 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   )
   const adjustPhoto = () => setSelection(adjusting ? NONE : { kind: 'crop' })
   // A photo cut from the video has a moment to move, and a slide with no photo can take one; your own photo has neither.
-  const fromVideo = focused && (photo === null || moment !== null)
+  // A board with no source video has no moments.
+  const fromVideo = sourceId !== null && focused && (photo === null || moment !== null)
 
   return (
     <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}>

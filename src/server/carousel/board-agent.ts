@@ -12,15 +12,17 @@ import { Aspect, MAX_ALTERNATES } from '#/lib/carousel-doc'
 import { plural } from '#/lib/format'
 import type { DraftRequest } from './ai'
 import type { StoredMessage } from './chat'
-import { draftRequest, jsonSchema } from './draft-agent'
+import { draftRequest, FACTS_RULE, jsonSchema } from './draft-agent'
 import type { BoardTags } from './refs'
 
 /** Model turns a turn takes at most: one to start the carousels and one to say so, with room for a retry of a bad call. */
 export const MAX_BOARD_TURNS = 6
 
-export const BOARD_PROMPT = `You are Glendy, a creator's head of content. You work on a board: the creator's source video and the carousels made from it. The creator talks to you here, and this chat holds everything said on the board so far. Answer the creator's newest message; you already answered the ones before it.
+export const BOARD_PROMPT = `You are Glendy, a creator's head of content. You work on a board: the creator's sources, videos they posted, which come first below, each under its own header, and the carousels made from them. A board can have no sources; then the creator's messages are all you have to go on. The creator talks to you here, and this chat holds everything said on the board so far. Answer the creator's newest message; you already answered the ones before it.
 
-When the creator asks for carousels, call ${CREATE_CAROUSEL} once for each carousel they want, all in one answer. Each call starts a designer who sees the video, can look up the creator's styles, and writes the carousel. The designer never sees this chat, so the brief says everything the creator asked for that carousel, in their words where you can. When the creator names styles, make one carousel per style and give each its style's exact title from the creator's styles. Never start a carousel the creator didn't ask for.
+${FACTS_RULE} When the board has no sources and the creator's words give too little to make a carousel from, ask them what it should say instead of starting one.
+
+When the creator asks for carousels, call ${CREATE_CAROUSEL} once for each carousel they want, all in one answer. Each call starts a designer who sees the board's sources, can look up the creator's styles, and writes the carousel. The designer never sees this chat, so the brief says everything the creator asked for that carousel, in their words where you can. When the creator names styles, make one carousel per style and give each its style's exact title from the creator's styles. Never start a carousel the creator didn't ask for.
 
 The creator tags carousels and slides in a message; a line before their words, starting "Tagged:", names each one with its id. When they tag carousels or slides and ask for changes, call ${EDIT_CAROUSEL} once for each carousel to change, all in one answer: each tagged carousel, and the carousel of each tagged slide. Each call starts an editor who sees only that carousel and never this chat, so the brief names what to change in the creator's words where you can, and which slides, by slide id, when they tagged slides. Never edit a carousel the creator didn't tag or name.
 
@@ -31,7 +33,7 @@ Once you have started them, say so in one short line: the creator watches each c
 /** create_carousel's input, which the task keeps as its input. */
 export const CreateCarousel = z.object({
   brief: z.string().trim().describe('What the carousel is and everything the creator asked for it, for a designer who never sees this chat.'),
-  style: z.string().trim().nullable().describe("The exact title of the creator's style it follows, or null to let the designer pick a look that fits the video."),
+  style: z.string().trim().nullable().describe("The exact title of the creator's style it follows, or null to let the designer pick a look that fits the content."),
   aspect: Aspect.nullable().describe('The shape of its slides when the creator asked for one; null for the default, 4:5.'),
 }) satisfies z.ZodType<CreateTaskInput>
 
@@ -55,7 +57,7 @@ export const VarySlide = z.object({
 export const BOARD_TOOLS: Tool[] = [
   {
     name: CREATE_CAROUSEL,
-    description: 'Starts a designer drafting a new carousel on the board, from the video. Answers once it has started.',
+    description: "Starts a designer drafting a new carousel on the board, from the board's sources. Answers once it has started.",
     inputSchema: jsonSchema(CreateCarousel),
   },
   {
@@ -110,13 +112,14 @@ export function carouselsText(carousels: Pick<CarouselListItem, 'id' | 'title' |
 }
 
 /**
- * The request for Glendy's next model turn on a board: the board prompt and tools, then `context` (the creator's styles
- * and the board's carousels as they are now) before the board's first message, then the board's chat up to this turn.
+ * The request for Glendy's next model turn on a board: the board prompt and tools, then the board's sources, then
+ * `context` (the creator's styles and the board's carousels as they are now) before the board's first message, then
+ * the board's chat up to this turn.
  */
-export const boardRequest = (turnId: string, context: string[], history: StoredMessage[]): DraftRequest =>
+export const boardRequest = (turnId: string, sources: ContentPart[], context: string[], history: StoredMessage[]): DraftRequest =>
   draftRequest(
     turnId,
-    context.map((content): ContentPart => ({ type: 'text', content })),
+    [...sources, ...context.map((content): ContentPart => ({ type: 'text', content }))],
     history,
     () => undefined,
     { systemPrompts: [BOARD_PROMPT], tools: BOARD_TOOLS },

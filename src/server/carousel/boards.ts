@@ -1,10 +1,10 @@
 // Boards and their sources (docs/design/carousel-boards.md): the operations behind every client. A board is a brand's
-// workspace; a source is a hub post Glendy reads. A source has no status of its own: it shows its post's processing,
+// workspace; a source is a hub post Glendy reads, and a board has any number of them, none included. A source has no status of its own: it shows its post's processing,
 // which a turn of Glendy's starts and waits for (./turns.ts). functions.ts and the media routes are thin adapters.
 import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { blockReason, carouselRequest, MAX_REQUEST_CHARS, type BlockReason, type PostProcessStatus, type SourceError, type SourceStatus } from '#/lib/carousel'
+import { blockReason, carouselRequest, MAX_BOARD_SOURCES, MAX_REQUEST_CHARS, type BlockReason, type PostProcessStatus, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -315,51 +315,66 @@ export async function getSource(
   return { ok: true, source: toSource(row), assets, transcript: transcript ?? null, sheets }
 }
 
+
 export const createBoardInput = z.object({
   /** The client's id for the board: a retried create returns the same board. */
   boardId: z.uuid().optional(),
   /** Defaults to the actor's first brand. */
   brandId: z.string().min(1).optional(),
-  /** The board's one source for now. */
-  postId: z.string().min(1),
+  /** The board's sources, in the order the creator picked them; a repeat counts once. None starts from scratch. */
+  postIds: z.array(z.string().min(1)).max(MAX_BOARD_SOURCES),
   /**
    * What the creator asks Glendy for: the chat's first message, such as "Turn this video into an Instagram carousel in
-   * my style, Cozy.". Absent is the default request.
+   * my style, Cozy.". Absent is the default request, which needs a source: a board with none needs the creator's words.
    */
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
 })
 
+
 type CreateBoardResult =
   /** `turnId` is the board's first turn: getBoardChat follows it and the carousels its tasks draft. */
   | { ok: true; board: BoardView; created: boolean; turnId: string }
-  | { ok: false; error: 'not_found' | BlockReason }
+  /** `message_required`: a board with no sources needs the creator's words. A post refused refuses the whole create. */
+  | { ok: false; error: 'not_found' | 'message_required' | BlockReason }
 
 /**
- * Makes a board with one post as its source and the creator's message as its chat's first, and starts Glendy's turn
- * on it, which has the post processed and drafts the board's first carousel. Every call makes a new board, unless
- * `boardId` names one already made: then it returns that one and starts its first turn again if a crash stopped it.
- * A post another board uses is never processed again.
+ * Makes a board with these posts as its sources, in order, and the creator's message as its chat's first, and starts
+ * Glendy's turn on it, which has the posts processed and drafts the board's first carousels. With no posts, Glendy
+ * works from the message alone. Every post must be one the brand sees and a video Glendy can read, or nothing is made.
+ * Every call makes a new board, unless `boardId` names one already made: then it returns that one and starts its first
+ * turn again if a crash stopped it. A post another board uses is never processed again.
  */
 export async function createBoard(actor: Actor, input: z.infer<typeof createBoardInput>): Promise<CreateBoardResult> {
   const owned = await ownedBrand(actor.userId, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' }
-  const target = await db
-    .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs })
-    .from(post)
-    .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id))))
-    .get()
-  if (!target) return { ok: false, error: 'not_found' }
-  const blocked = blockReason(target.mediaType, target.durationMs)
-  if (blocked) return { ok: false, error: blocked }
+  const postIds = [...new Set(input.postIds)]
+  if (postIds.length === 0 && !input.message) return { ok: false, error: 'message_required' }
+  const targets = postIds.length
+    ? await db
+        .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs })
+        .from(post)
+        .where(and(inArray(post.id, postIds), inArray(post.socialAccountId, visibleTo(owned.id))))
+    : []
+  const byId = new Map(targets.map((t) => [t.id, t]))
+  for (const id of postIds) {
+    const target = byId.get(id)
+    if (!target) return { ok: false, error: 'not_found' }
+    const blocked = blockReason(target.mediaType, target.durationMs)
+    if (blocked) return { ok: false, error: blocked }
+  }
 
   const boardId = input.boardId ?? crypto.randomUUID()
   let created = true
   try {
-    const first = newTurnWrites({ boardId, messageId: crypto.randomUUID(), text: input.message ?? carouselRequest([]) })
-    // One batch, so a board always has its source and first turn. The board's primary key fails a retry's batch.
+    const first = newTurnWrites({ boardId, messageId: crypto.randomUUID(), text: input.message ?? carouselRequest([], postIds.length) })
+    // Created a millisecond apart, so the sources keep the creator's order.
+    const at = Date.now()
+    // One batch, so a board always has its sources and first turn. The board's primary key fails a retry's batch.
     await db.batch([
       db.insert(board).values({ id: boardId, brandId: owned.id, createdByUserId: actor.userId }),
-      db.insert(boardSource).values({ id: crypto.randomUUID(), boardId, kind: 'post', postId: target.id, addedByUserId: actor.userId }),
+      ...postIds.map((postId, i) =>
+        db.insert(boardSource).values({ id: crypto.randomUUID(), boardId, kind: 'post', postId, addedByUserId: actor.userId, createdAt: new Date(at + i) }),
+      ),
       ...first.writes,
     ])
   } catch (error) {

@@ -34,7 +34,7 @@ vi.mock('./media', async (original) => ({
 
 const { createBoard, deleteBoard, getBoard, getSource, listBoards, listConvertiblePosts, sourceAssetKey, sourceStoryboardKey } = await import('./boards')
 const { getCarouselEditor, getDraftLive } = await import('./editor')
-const { addTasks, claimTasks, startAnswer } = await import('./turns')
+const { addTasks, claimTasks, removeSource, startAnswer } = await import('./turns')
 /** Saves a create task per call, as Glendy's create_carousel calls do. */
 const addCreateTasks = (turn: Parameters<typeof addTasks>[0], calls: ({ key: string } & CreateTaskInput)[]) =>
   addTasks(turn, calls.map(({ key, ...input }) => ({ key, kind: 'create' as const, input })))
@@ -144,7 +144,7 @@ async function prep(postId = 'p1') {
 
 /** A board of Dana's with the post as its source, and the carousel its first turn starts, drafting, as Glendy would. */
 async function made(postId = 'p1', message?: string) {
-  const result = await createBoard(dana, { postId, ...(message && { message }) })
+  const result = await createBoard(dana, { postIds: [postId], ...(message && { message }) })
   if (!result.ok) throw new Error(result.error)
   const { turnId } = result
   await startAnswer(turnId, 1)
@@ -216,7 +216,7 @@ describe('listConvertiblePosts', () => {
 
 describe('createBoard', () => {
   it("makes a board with the post as its source, the creator's message as its chat's first, and the turn on it", async () => {
-    const result = await createBoard(dana, { postId: 'p1' })
+    const result = await createBoard(dana, { postIds: ['p1'] })
     if (!result.ok) throw new Error(result.error)
     expect(result).toMatchObject({ ok: true, created: true, board: { brandId: 'b1', sources: [{ kind: 'post', status: 'queued', post: { id: 'p1' } }] } })
     // Glendy makes the carousels once it answers.
@@ -231,7 +231,7 @@ describe('createBoard', () => {
 
   it('makes one board and starts one run for a retried create with the same board id', async () => {
     const boardId = crypto.randomUUID()
-    const [a, b] = await Promise.all([createBoard(dana, { boardId, postId: 'p1' }), createBoard(dana, { boardId, postId: 'p1' })])
+    const [a, b] = await Promise.all([createBoard(dana, { boardId, postIds: ['p1'] }), createBoard(dana, { boardId, postIds: ['p1'] })])
     expect([a, b].map((r) => r.ok && r.created).sort()).toEqual([false, true])
     expect(a.ok && a.turnId).toBe(b.ok && b.turnId)
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
@@ -245,10 +245,10 @@ describe('createBoard', () => {
       INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
         ('c2', 'b2', 'a1', 'tiktok', 'active', 'video.list', 'u2', 0), ('c3', 'b3', 'a1', 'tiktok', 'active', 'video.list', 'u1', 0);`)
     const boardId = crypto.randomUUID()
-    const mine = await createBoard(dana, { boardId, brandId: 'b1', postId: 'p1' })
+    const mine = await createBoard(dana, { boardId, brandId: 'b1', postIds: ['p1'] })
     expect(mine).toMatchObject({ ok: true, created: true })
-    expect(await createBoard(eve, { boardId, postId: 'p1' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await createBoard(dana, { boardId, brandId: 'b3', postId: 'p1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await createBoard(eve, { boardId, postIds: ['p1'] })).toEqual({ ok: false, error: 'not_found' })
+    expect(await createBoard(dana, { boardId, brandId: 'b3', postIds: ['p1'] })).toEqual({ ok: false, error: 'not_found' })
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 1 }])
     expect(turnRuns).toHaveLength(1)
   })
@@ -258,8 +258,61 @@ describe('createBoard', () => {
     ['a video over 10 minutes', dana, 'p3', 'too_long'],
     ['a post of an account the brand has not connected', eve, 'p1', 'not_found'],
   ])('refuses %s', async (_, actor, postId, error) => {
-    expect(await createBoard(actor, { postId })).toEqual({ ok: false, error })
+    expect(await createBoard(actor, { postIds: [postId] })).toEqual({ ok: false, error })
     expect(rows(`SELECT count(*) AS n FROM board`)).toEqual([{ n: 0 }])
+  })
+
+  describe('with several posts', () => {
+    beforeEach(() => {
+      harness.current.sqlite.exec(`
+        INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) VALUES
+          ('p4', 'tiktok', 'a1', 'v4', 'https://www.tiktok.com/@dana.cooks/video/v4', 'video', 'Sourdough', 30000, 900),
+          ('p5', 'tiktok', 'a1', 'v5', 'https://www.tiktok.com/@dana.cooks/video/v5', 'video', 'Focaccia', 20000, 800);
+        INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'tiktok', 'union-2', 'eve.eats');
+        INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, duration_ms, posted_at) VALUES
+          ('p9', 'tiktok', 'a2', 'v9', 'https://www.tiktok.com/@eve.eats/video/v9', 'video', 10000, 700);`)
+    })
+
+    it('makes a board with every post as a source, in the order given, each once', async () => {
+      const result = await createBoard(dana, { postIds: ['p5', 'p1', 'p4', 'p1'] })
+      if (!result.ok) throw new Error(result.error)
+      expect(result.board.sources.map((s) => s.post.id)).toEqual(['p5', 'p1', 'p4'])
+      expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 3 }])
+      // The default request speaks of the videos.
+      expect(JSON.stringify(rows(`SELECT content FROM chat_message`))).toContain('Turn these videos into an Instagram carousel.')
+      expect(turnRuns).toEqual([`${result.turnId}-1`])
+    })
+
+    it.each([
+      ['a carousel among them', ['p1', 'p2', 'p4'], 'already_carousel'],
+      ['a post of an account the brand has not connected', ['p1', 'p9'], 'not_found'],
+    ])('refuses the whole create for %s', async (_, postIds, error) => {
+      expect(await createBoard(dana, { postIds })).toEqual({ ok: false, error })
+      expect(rows(`SELECT (SELECT count(*) FROM board) AS boards, (SELECT count(*) FROM board_source) AS sources`)).toEqual([{ boards: 0, sources: 0 }])
+      expect(turnRuns).toEqual([])
+    })
+
+    it('makes one board for a retried create with the same board id', async () => {
+      const boardId = crypto.randomUUID()
+      const first = await createBoard(dana, { boardId, postIds: ['p1', 'p4', 'p5'] })
+      const again = await createBoard(dana, { boardId, postIds: ['p1', 'p4', 'p5'] })
+      expect([first, again].map((r) => r.ok && r.created)).toEqual([true, false])
+      expect(again.ok && again.turnId).toBe(first.ok && first.turnId)
+      expect(rows(`SELECT (SELECT count(*) FROM board) AS boards, (SELECT count(*) FROM board_source) AS sources`)).toEqual([{ boards: 1, sources: 3 }])
+    })
+  })
+
+  it("starts from scratch: a board with no sources whose chat starts with the creator's words, which it needs", async () => {
+    expect(await createBoard(dana, { postIds: [] })).toEqual({ ok: false, error: 'message_required' })
+    const result = await createBoard(dana, { postIds: [], message: 'Five sourdough mistakes.\n\nMake an Instagram carousel.' })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.board.sources).toEqual([])
+    expect(JSON.stringify(rows(`SELECT content FROM chat_message`))).toContain('Five sourdough mistakes.')
+    expect(turnRuns).toEqual([`${result.turnId}-1`])
+    // The editor opens a carousel on it with no video to show.
+    const { carouselId } = await made('p1')
+    harness.current.sqlite.exec(`UPDATE carousel SET board_id = '${result.board.id}' WHERE id = '${carouselId}'`)
+    expect(await getCarouselEditor(dana, { boardId: result.board.id, carouselId })).toMatchObject({ ok: true, post: null, prep: { status: 'ready' }, source: { sourceId: null, sheets: [] } })
   })
 
   it("starts the chat with the creator's message, or the default request", async () => {
@@ -280,6 +333,54 @@ describe('createBoard', () => {
     await processPost('p1')
     expect(processed).toEqual(['p1-1'])
     expect({ assets: rows(`SELECT id FROM post_asset ORDER BY id`), post: postRow() }).toEqual(before)
+  })
+})
+
+describe('removeSource', () => {
+  /** A board of Dana's on p1 and p4 whose first turn failed, as a failed source fails it. */
+  async function failedBoard() {
+    harness.current.sqlite.exec(`INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, duration_ms, posted_at) VALUES
+      ('p4', 'tiktok', 'a1', 'v4', 'https://www.tiktok.com/@dana.cooks/video/v4', 'video', 30000, 900)`)
+    const result = await createBoard(dana, { postIds: ['p1', 'p4'] })
+    if (!result.ok) throw new Error(result.error)
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'failed', error_code = 'post_unavailable'`)
+    return { boardId: result.board.id, turnId: result.turnId, sourceId: result.board.sources[1].id }
+  }
+
+  it('takes the source off the board and runs the failed turn again without it, once however often it is asked', async () => {
+    const { boardId, turnId, sourceId } = await failedBoard()
+    const first = await removeSource(dana, { boardId, sourceId, retry: { turnId } })
+    expect(first).toMatchObject({ ok: true, turn: { id: turnId, status: 'queued', attempt: 2 } })
+    const again = await removeSource(dana, { boardId, sourceId, retry: { turnId } })
+    expect(again).toMatchObject({ ok: true, turn: { id: turnId, attempt: 2 } })
+    expect((await getBoard(dana, { boardId })).ok && (await sourceOf(boardId)).post.id).toBe('p1')
+    expect(rows(`SELECT post_id FROM board_source`)).toEqual([{ post_id: 'p1' }])
+    // The post stays on the hub.
+    expect(rows(`SELECT count(*) AS n FROM post WHERE id = 'p4'`)).toEqual([{ n: 1 }])
+    expect(turnRuns).toEqual([`${turnId}-1`, `${turnId}-2`])
+  })
+
+  it('is busy while a turn is under way, and not_found for another user', async () => {
+    const { boardId, sourceId } = await failedBoard()
+    expect(await removeSource(eve, { boardId, sourceId })).toEqual({ ok: false, error: 'not_found' })
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'running'`)
+    expect(await removeSource(dana, { boardId, sourceId })).toEqual({ ok: false, error: 'busy' })
+    expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 2 }])
+  })
+
+  it('is busy while a task runs after its turn ended', async () => {
+    const { boardId, turnId, sourceId } = await failedBoard()
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'done', error_code = NULL;
+      INSERT INTO glendy_task (id, turn_id, board_id, kind, key, input, status) VALUES ('t1', '${turnId}', '${boardId}', 'create', 'k1', '{}', 'running')`)
+    expect(await removeSource(dana, { boardId, sourceId })).toEqual({ ok: false, error: 'busy' })
+    expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 2 }])
+  })
+
+  it('keeps the source when the run to continue is not found', async () => {
+    const { boardId, sourceId } = await failedBoard()
+    expect(await removeSource(dana, { boardId, sourceId, retry: { turnId: 'nope' } })).toEqual({ ok: false, error: 'not_found' })
+    expect(await removeSource(dana, { boardId, sourceId, retry: { taskId: 'nope' } })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 2 }])
   })
 })
 

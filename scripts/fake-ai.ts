@@ -47,6 +47,8 @@ export type FakeAiRequest =
       resultImages: number
       cacheRead: number
       maxTokens: number
+      /** The header of every source the request carries ("Source 1 of 2: a video by @x, …"), oldest first. */
+      sources: string[]
       /** On a board: the creator's messages the request carries, and its list of the board's carousels. */
       asks?: number
       carousels?: string
@@ -197,7 +199,7 @@ const fakeId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('
  */
 function editTurn(turn: number, messages: Message[]): { say: string | null; calls: Call[] } {
   const said = messages.flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.flatMap((b) => (b.text ? [b.text] : []))))
-  const vary = said[0]?.match(/^Make (\d+) new versions of slide .*\(slide id ([^)]+)\)/)
+  const vary = said.map((t) => t.match(/^Make (\d+) new versions of slide .*\(slide id ([^)]+)\)/)).find(Boolean)
   if (turn > 1) return { say: null, calls: [{ name: 'finish', input: { summary: vary ? `Made ${vary[1]} versions.` : 'Marked the title as edited.' } }] }
   const shown = said.find((t) => t.startsWith('The carousel is '))
   const { title, slides = [] } = JSON.parse(shown?.slice(shown.indexOf('\n') + 1) ?? '{}') as { title?: string; slides?: { id: string; layers: { id: string }[] }[] }
@@ -297,7 +299,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const agent = body.tools?.some((t) => t.name === 'create_carousel') ? 'board' : body.tools?.some((t) => t.name === 'apply_ops') ? 'edit' : 'draft'
         const first = body.messages[0]?.content
         const context: Block[] = typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])
-        const info = context.find((b) => b.type === 'text' && b.text?.startsWith('The video is '))?.text ?? ''
+        const sources = context.flatMap((b) => (b.type === 'text' && /^Source \d+ of \d+:/.test(b.text ?? '') ? [b.text ?? ''] : []))
+        const info = sources[0] ?? ''
         const transcript = info.split('\n\nTranscript:\n')[1]?.split('\n\n')[0] ?? ''
         const lines: Line[] = transcript.startsWith('[') ? JSON.parse(transcript) : []
         const height = Number(context.find((b) => b.text?.startsWith('The canvas is '))?.text?.match(/(\d+) px tall/)?.[1] ?? 1350)
@@ -338,6 +341,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           model: body.model,
           agent,
           turn: agent === 'board' ? asked.turn : turn,
+          sources: sources.map((s) => s.split('\n')[0]),
           ...(agent === 'board' && {
             asks: body.messages.filter((m) => m.role === 'user' && (typeof m.content === 'string' || m.content.some((b) => b.type === 'text'))).length,
             carousels: context.find((b) => /^The (carousels on the board|board has no carousels)/.test(b.text ?? ''))?.text,

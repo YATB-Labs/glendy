@@ -91,7 +91,7 @@ const turns: StoredMessage[] = [
         content: null,
         toolCalls: [
           call('toolu_5', 'write_slide', { index: 0, note: 'headline overflowed', layers: [] }),
-          call('toolu_6', 'view_frame', { ms: 12_500 }),
+          call('toolu_6', 'view_frame', { source: 1, ms: 12_500 }),
           call('toolu_7', 'move_slide', { from: 1, to: 0 }),
           call('toolu_8', 'delete_slide', { index: 1 }),
           call('toolu_9', 'finish', { summary: 'Two slides, hook first.' }),

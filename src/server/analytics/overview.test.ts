@@ -70,14 +70,14 @@ describe('brandOverview convert state', () => {
   })
 
   it("links the brand's newest board on a post, and not another brand's", async () => {
-    const first = await createBoard(dana, { postId: 'p1' })
+    const first = await createBoard(dana, { postIds: ['p1'] })
     if (!first.ok) throw new Error(first.error)
     expect(await posts(dana)).toContainEqual({ id: 'p1', blocked: null, boardId: first.board.id })
     expect(await posts(eve)).toContainEqual({ id: 'p1', blocked: null, boardId: null })
 
     // Converting again makes a second board, which the card then opens.
     harness.current.sqlite.exec(`UPDATE board SET created_at = 1000, updated_at = 1000`)
-    const second = await createBoard(dana, { postId: 'p1' })
+    const second = await createBoard(dana, { postIds: ['p1'] })
     if (!second.ok) throw new Error(second.error)
     expect(await posts(dana)).toContainEqual({ id: 'p1', blocked: null, boardId: second.board.id })
     expect(started).toEqual([`${first.turnId}-1`, `${second.turnId}-1`])

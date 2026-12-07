@@ -1,7 +1,8 @@
-// The Convert button for one video, with the Carousel Styles its drafts follow picked right above it: one carousel per
-// style, drafted at once, or one with no style. The pick only words the creator's message to Glendy, who starts a
-// carousel per style named, each finding its style by name. Every Convert makes a new board; a video converted before is
-// not processed again. "New style…" opens the full style editor in a dialog, and the new style is picked once it's used.
+// The Convert button for the picked videos, with the Carousel Styles its drafts follow picked right above it: one
+// carousel per style, drafted at once, or one with no style. The pick only words the creator's message to Glendy, who
+// starts a carousel per style named, each finding its style by name. Every Convert makes a new board with the videos as
+// its sources; a video converted before is not processed again. With no video it starts from scratch, from the
+// creator's words. "New style…" opens the full style editor in a dialog, and the new style is picked once it's used.
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
@@ -9,7 +10,7 @@ import { ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
-import { carouselRequest } from '#/lib/carousel'
+import { carouselRequest, scratchRequest } from '#/lib/carousel'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 import { startBoard } from '#/server/carousel/functions'
@@ -37,7 +38,7 @@ const readStyles = (brandId: string) =>
     () => null,
   )
 
-export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId: string }) {
+export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: string; postIds: string[]; words?: string }) {
   const navigate = useNavigate()
   const start = useServerFn(startBoard)
   const [styles, setStyles] = useState<StyleListItem[]>([])
@@ -95,9 +96,10 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
   async function convert() {
     setPending(true)
     setError(null)
-    const message = carouselRequest(picked.map((s) => s.title))
+    const titles = picked.map((s) => s.title)
+    const message = postIds.length ? carouselRequest(titles, postIds.length) : scratchRequest(words, titles)
     // One id per click, so a submit the network repeats makes one board.
-    const result = await start({ data: { boardId: crypto.randomUUID(), brandId, postId, message } }).catch(() => null)
+    const result = await start({ data: { boardId: crypto.randomUUID(), brandId, postIds, message } }).catch(() => null)
     if (!result?.ok) {
       setPending(false)
       return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
@@ -107,8 +109,9 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
   }
 
   const picked = styles.filter((s) => chosen.includes(s.id) && !s.isEmpty)
-  // None, or at least one style: what Convert asks for.
-  const ready = chosen.includes(NONE) || picked.length > 0
+  // None, or at least one style: what Convert asks for. With no video, the creator's words too.
+  const ready = (chosen.includes(NONE) || picked.length > 0) && (postIds.length > 0 || words.trim().length > 0)
+  const content = postIds.length > 1 ? 'the videos' : postIds.length ? 'the video' : 'what you wrote'
   return (
     <div className="space-y-3">
       <Picker
@@ -118,7 +121,7 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
         placeholder="Pick styles"
         disabled={pending}
         options={[
-          { value: NONE, label: 'None', detail: `${name} picks a look that fits the video`, icon: <Tile /> },
+          { value: NONE, label: 'None', detail: `${name} picks a look that fits ${content}`, icon: <Tile /> },
           ...styles.map((s) => ({
             value: s.id,
             label: s.title,
@@ -130,22 +133,29 @@ export function ConvertWithStyle({ brandId, postId }: { brandId: string; postId:
         action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
       />
       {loadFailed && <p className="text-xs text-zinc-600">{name} couldn't load your styles. Pick None, or try again in a moment.</p>}
-      {ready && (
+      {(chosen.includes(NONE) || picked.length > 0) && (
         <p className="hidden text-xs text-zinc-500 lg:block">
           {picked.length > 1
             ? `${name} drafts ${picked.length} carousels at once, one in each style.`
             : picked.length
               ? `${name} writes the draft in your “${picked[0].title}” style.`
-              : `No style. ${name} picks a look that fits the video.`}
+              : `No style. ${name} picks a look that fits ${content}.`}
         </p>
       )}
       <FormError message={error} />
       <Button type="button" onClick={() => void convert()} disabled={pending || !ready}>
-        {pending ? 'Starting…' : picked.length > 1 ? `Convert to ${picked.length} carousels` : 'Convert to carousel'}
+        {pending ? 'Starting…' : convertLabel(postIds.length, picked.length)}
       </Button>
       {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
     </div>
   )
+}
+
+/** What the button says: how many videos it converts, or else how many carousels it starts, or that it starts from scratch. */
+function convertLabel(videos: number, styles: number) {
+  if (videos === 0) return 'Start from scratch'
+  if (videos > 1) return `Convert ${videos} videos`
+  return styles > 1 ? `Convert to ${styles} carousels` : 'Convert to carousel'
 }
 
 /** The full style editor in a modal: a near-full-screen panel on desktop, the whole screen on phones. */

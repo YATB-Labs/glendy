@@ -4,24 +4,38 @@ import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { newId } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { board, boardSource, brand, photo, postAsset } from '#/server/db/schema'
+import { board, boardSource, brand, photo, post, postAsset, socialAccount } from '#/server/db/schema'
 import { photoKey } from './keys'
 import { cutFrames } from './media'
 
 type Actor = { userId: string }
 
 /**
- * The board's source video as the CAROUSEL Workflow and captureFrame need it, or undefined before it is downloaded.
- * A board has one video source for now: the first one added.
+ * The board's source videos as the CAROUSEL Workflow needs them, oldest first, each with who posted it. A source whose
+ * video isn't downloaded yet is left out.
  */
-export const sourceVideo = (boardId: string) =>
+export const sourceVideos = (boardId: string) =>
   db
-    .select({ sourceId: boardSource.id, assetId: postAsset.id, key: postAsset.r2Key, durationMs: postAsset.durationMs, fps: postAsset.fps })
+    .select({
+      sourceId: boardSource.id,
+      assetId: postAsset.id,
+      key: postAsset.r2Key,
+      durationMs: postAsset.durationMs,
+      fps: postAsset.fps,
+      handle: socialAccount.handle,
+      caption: post.caption,
+    })
     .from(boardSource)
     .innerJoin(postAsset, and(eq(postAsset.postId, boardSource.postId), eq(postAsset.role, 'video'), eq(postAsset.ordinal, 0)))
+    .innerJoin(post, eq(post.id, boardSource.postId))
+    .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
     .where(eq(boardSource.boardId, boardId))
     .orderBy(asc(boardSource.createdAt), asc(boardSource.id))
-    .get()
+
+export type SourceVideo = Awaited<ReturnType<typeof sourceVideos>>[number]
+
+/** The board's first source video, which the editor's timeline shows and captureFrame cuts from, or undefined. */
+export const sourceVideo = async (boardId: string) => (await sourceVideos(boardId))[0]
 
 /** The board and the source video frames are cut from. */
 export type FrameSource = { boardId: string; brandId: string; sourceId: string; assetId: string; sourceKey: string }
