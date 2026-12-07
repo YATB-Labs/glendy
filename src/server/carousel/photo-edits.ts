@@ -12,7 +12,7 @@ import { jpegSize } from '#/lib/jpeg'
 import { AiFailure, IMAGE_MODEL, removeCaptions as askToRemoveCaptions } from './ai'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { owned, ownedDraft, setPhotoIfShowing } from './carousels'
-import { photoKey } from './keys'
+import { photoContentType, photoKey } from './keys'
 import { orphaned } from './photos'
 
 type Actor = { userId: string }
@@ -208,7 +208,7 @@ export async function editPhoto(editId: string, run: Run) {
   if (storedSize) return storedSize
   const original = await env.MEDIA.get(run.originalKey)
   if (!original) throw new Error(`photo ${run.originalId} is missing from R2`)
-  const jpeg = await askToRemoveCaptions(new Uint8Array(await original.arrayBuffer()))
+  const jpeg = await askToRemoveCaptions(new Uint8Array(await original.arrayBuffer()), photoContentType(run.originalKey))
   const size = jpegSize(jpeg)
   if (!size) throw new AiFailure('edit_failed', 'the image model returned something that is not a JPEG')
   await env.MEDIA.put(resultKey(editId, run), jpeg, { httpMetadata: { contentType: 'image/jpeg' } })

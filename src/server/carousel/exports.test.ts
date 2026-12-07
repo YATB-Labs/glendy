@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, fullBleedImage, type CarouselDoc } from '#/lib/carousel-doc'
+import { defaultTextLayer, fittedImage, fullBleedImage, type CarouselDoc } from '#/lib/carousel-doc'
 import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -27,6 +27,7 @@ vi.mock('./browser', () => ({
 const { applyCarouselOps, deleteCarousel, writeDraft } = await import('./carousels')
 const { exportCarousel, exportImage, exportZip, getExport } = await import('./exports')
 const { renderPhotoKey, renderSlide, renderToken } = await import('./render')
+const { uploadPhoto } = await import('./photos')
 const { ExportWorkflow } = await import('./export-workflow')
 
 const dana = { userId: 'u1' }
@@ -191,6 +192,29 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     expect(rendered.photos).toEqual({ ph_frame0001: `/api/render/c1/photos/ph_frame0001?${query}`, ph_frame0002: `/api/render/c1/photos/ph_frame0002?${query}` })
     expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_frame0001', revision, token })).toEqual({ ok: true, key: 'k1', contentType: 'image/jpeg' })
     expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_frame0002', revision, token })).toEqual({ ok: true, key: 'k2', contentType: 'image/jpeg' })
+  })
+
+  it("renders a slide with an uploaded photo as an image layer over its background, served in the upload's own type", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 2, 0, 0, 0, 1, 0, 8, 6, 0, 0, 0])
+    const uploaded = await uploadPhoto(dana, { boardId: 'bd1', photoId: 'ph_upload0001', contentType: 'image/png', bytes: png })
+    if (!uploaded.ok) throw new Error(uploaded.error)
+    const layer = fittedImage(uploaded.photo.id, uploaded.photo, '4:5', 'ly_upload001')
+    expect(layer).toMatchObject({ x: 0.1, w: 0.8, h: 0.4, y: 0.34 })
+    expect(await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'layer.add', slideId: 'sl_slide0001', layer }] })).toMatchObject({ ok: true })
+
+    const started = await exported()
+    await runWorkflow(started.id)
+    const [first] = fake.sessions[0].urls
+    const rendered = await renderSlide({ carouselId: 'c1', ...queryOf(first) })
+    if (!rendered.ok) throw new Error(rendered.error)
+    expect(rendered.slide.layers.map((l) => l.id)).toEqual(['ly_photo0001', 'ly_text0001', 'ly_html0001', 'ly_upload001'])
+    const { revision, token } = queryOf(first)
+    expect(rendered.photos.ph_upload0001).toBe(`/api/render/c1/photos/ph_upload0001?${new URLSearchParams({ revision, token })}`)
+    expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_upload0001', revision, token })).toEqual({
+      ok: true,
+      key: 'brands/b1/boards/bd1/photos/ph_upload0001.png',
+      contentType: 'image/png',
+    })
   })
 
   it('fails with render_failed when a slide will not render, and a new request starts over', async () => {

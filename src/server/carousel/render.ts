@@ -12,7 +12,7 @@ import { carousel, photo } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
 import { attemptRunning } from './carousels'
 import { exportAt } from './exports'
-import { exportDocKey } from './keys'
+import { exportDocKey, photoContentType } from './keys'
 
 const RENDER_PURPOSE = 'glendy render v1'
 const DRAFT_PURPOSE = 'glendy render draft v1'
@@ -138,5 +138,5 @@ export async function renderPhotoKey(input: z.input<typeof renderPhotoInput>) {
       .innerJoin(carousel, eq(carousel.boardId, photo.boardId))
       .where(and(eq(carousel.id, parsed.data.carouselId), eq(photo.id, parsed.data.photoId)))
       .get())
-  return found ? ({ ok: true, key: found.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
+  return found ? ({ ok: true, key: found.key, contentType: photoContentType(found.key) } as const) : ({ ok: false, error: 'not_found' } as const)
 }

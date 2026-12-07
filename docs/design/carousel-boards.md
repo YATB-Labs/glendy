@@ -83,7 +83,7 @@ Replaces `carousel_photo`. Photos belong to the board; boards never share them.
 | `id` | |
 | `board_id` | FK `board`, cascade |
 | `brand_id` | FK `brand`, cascade |
-| `origin` | FK lookup `photo_origin`: `frame`, `edit`; `upload` arrives with photo uploads; `generated` later |
+| `origin` | FK lookup `photo_origin`: `frame`, `edit`, `upload` (a file the creator uploaded, with no source or moment, its bytes at a key ending in its type); `generated` later |
 | `source_id` | FK `board_source`, set null |
 | `asset_id` | FK `post_asset`, set null |
 | `time_ms`, `from_photo_id`, `edit`, `width`, `height` | As on `carousel_photo` today |
@@ -326,7 +326,7 @@ One PR at a time, each merged and deployed before the next starts. Each PR has a
 | 9 | Stitching: copy a slide into a slot as an alternate, or make a new carousel from picked slides. | |
 | 10 | Save as style: `source_carousel_id`; save as a new style or add to an existing one. | Save a carousel as a new style, then add to a style one short of full |
 | 11 | Zero or many sources: start from scratch and attach several videos, on `/carousels/new` and on the board; `context_too_large`. | |
-| 12 | Photo uploads: the `upload` photo origin; upload a photo and place it as an image layer. | |
+| 12 | Photo uploads: the `upload` photo origin; upload a photo and place it as an image layer. Image in the editor's toolbar, or a file dropped on the slide, saves it (`uploadPhoto`, `POST /api/boards/$boardId/photos/$photoId`) and adds it as a new image layer over the slide's background. The photo tools act on it when it is the slide's backmost image layer. Glendy has no tool that lists or places uploads. | Image, or drop a PNG, and the photo lands centered on the slide; Undo takes it off |
 
 A PR too large to prove cleanly splits into two sequential PRs.
 

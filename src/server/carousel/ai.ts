@@ -151,11 +151,11 @@ export async function askDraftModel(request: DraftRequest, watch?: (chunk: Strea
 }
 
 /** Removes the burned-in captions from a photo and returns the edited JPEG. */
-export async function removeCaptions(jpeg: Uint8Array): Promise<Uint8Array> {
+export async function removeCaptions(image: Uint8Array, contentType = 'image/jpeg'): Promise<Uint8Array> {
   try {
     const fake: string = env.AI_GATEWAY_BASE_URL
     if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
-    const input = { prompt: REMOVE_CAPTIONS_PROMPT, images: [`data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`], output_format: 'jpeg' }
+    const input = { prompt: REMOVE_CAPTIONS_PROMPT, images: [`data:${contentType};base64,${Buffer.from(image).toString('base64')}`], output_format: 'jpeg' }
     const result = fake ? await runFake(fake, input) : await env.AI.run(IMAGE_MODEL as never, input as never, { gateway: { id: env.AI_GATEWAY_ID } })
     return await imageBytes(result)
   } catch (error) {
