@@ -1,11 +1,14 @@
 // Slide photos (docs/design/carousel-boards.md, "photo"): frames cut from a board's source video, stored as JPEGs in R2
-// with a photo row each. A moment is cut once per board and every carousel on it reuses the frame.
+// with a photo row each, and photos the creator uploads. A moment is cut once per board and every carousel on it reuses
+// the frame.
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import { newId } from '#/lib/carousel-doc'
+import { z } from 'zod'
+import { Id, newId } from '#/lib/carousel-doc'
+import { imageSize, isImageType, refusal } from '#/lib/styles'
 import { db } from '#/server/db/client'
 import { board, boardSource, brand, photo, post, postAsset, socialAccount } from '#/server/db/schema'
-import { photoKey } from './keys'
+import { photoContentType, photoKey } from './keys'
 import { cutFrames } from './media'
 
 type Actor = { userId: string }
@@ -88,7 +91,58 @@ export async function boardPhotoKey(actor: Actor, input: { boardId: string; phot
     .innerJoin(brand, eq(brand.id, photo.brandId))
     .where(and(eq(photo.id, input.photoId), eq(photo.boardId, input.boardId), eq(brand.ownerUserId, actor.userId)))
     .get()
-  return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
+  return row ? ({ ok: true, key: row.key, contentType: photoContentType(row.key) } as const) : ({ ok: false, error: 'not_found' } as const)
+}
+
+export const uploadPhotoInput = z.object({
+  boardId: z.string().min(1),
+  /** Made by the client before the upload, so a retried upload is the same photo. */
+  photoId: Id,
+  contentType: z.string(),
+  bytes: z.instanceof(Uint8Array),
+})
+
+export type UploadedPhoto = { id: string; width: number; height: number }
+
+const storedPhoto = (photoId: string) => db.select({ id: photo.id, boardId: photo.boardId, width: photo.width, height: photo.height }).from(photo).where(eq(photo.id, photoId)).get()
+
+/**
+ * Saves a JPEG, PNG or WebP the creator uploaded as a photo of their board, which a slide's image layer can then show.
+ * A retry with the same `photoId` returns the photo it saved. Glendy has no tool that lists or places uploads.
+ */
+export async function uploadPhoto(
+  actor: Actor,
+  input: z.infer<typeof uploadPhotoInput>,
+): Promise<{ ok: true; photo: UploadedPhoto; created: boolean } | { ok: false; error: 'not_found' | 'unsupported_type' | 'too_large' }> {
+  const owned = await db
+    .select({ boardId: board.id, brandId: board.brandId })
+    .from(board)
+    .innerJoin(brand, eq(brand.id, board.brandId))
+    .where(and(eq(board.id, input.boardId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  if (!owned) return { ok: false, error: 'not_found' }
+  const existing = await storedPhoto(input.photoId)
+  if (existing) return existing.boardId === owned.boardId ? { ok: true, photo: { id: existing.id, width: existing.width, height: existing.height }, created: false } : { ok: false, error: 'not_found' }
+
+  const type = input.contentType
+  const refused = refusal({ type, size: input.bytes.byteLength })
+  if (refused || !isImageType(type)) return { ok: false, error: refused ?? 'unsupported_type' }
+  const size = imageSize(input.bytes, type)
+  if (!size) return { ok: false, error: 'unsupported_type' }
+
+  const key = photoKey(owned, input.photoId, type)
+  await env.MEDIA.put(key, input.bytes, { httpMetadata: { contentType: type } })
+  const inserted = await db
+    .insert(photo)
+    .values({ id: input.photoId, ...owned, origin: 'upload', r2Key: key, ...size })
+    .onConflictDoNothing()
+    .returning({ id: photo.id })
+    .catch(orphaned(key, owned.boardId))
+  const saved = await storedPhoto(input.photoId)
+  if (saved?.boardId === owned.boardId) return { ok: true, photo: { id: saved.id, width: saved.width, height: saved.height }, created: inserted.length > 0 }
+  // Another board took the id between the read and the insert, so nothing names this file.
+  await env.MEDIA.delete(key)
+  return { ok: false, error: 'not_found' }
 }
 
 /**

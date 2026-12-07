@@ -67,8 +67,8 @@ export const HtmlLayer = z.strictObject({
 })
 export const Crop = z.strictObject({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
 export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5 } as const
-// A photo covering its box, zoomed on the crop's focus point. photoId names a carousel_photo, whose row records the
-// video moment it came from. A full-bleed background is an image layer the size of the slide.
+// A photo covering its box, zoomed on the crop's focus point. photoId names a photo of the board, whose row records the
+// video moment it came from, or none for an upload. A full-bleed background is an image layer the size of the slide.
 export const ImageLayer = z.strictObject({ type: z.literal('image'), ...base, h: z.number().positive(), photoId: Id, crop: Crop })
 export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer, ImageLayer])
 // Layers only: a slide with no image layer draws its layers on a plain background, as a generated draft does.
@@ -314,6 +314,16 @@ export const fullBleedImage = (photoId: string, aspect: Aspect, id = newId('ly')
   photoId,
   crop: DEFAULT_CROP,
 })
+
+/** An image layer showing all of a `width` by `height` photo, centered and as large as fits in 80% of the slide. */
+export function fittedImage(photoId: string, size: { width: number; height: number }, aspect: Aspect, id = newId('ly')): ImageLayer {
+  // Every size is a fraction of the slide's width, so the slide is this many widths tall.
+  const tall = 1 / ASPECT_RATIO[aspect]
+  const ratio = size.height / size.width
+  const w = Math.min(0.8, (0.8 * tall) / ratio)
+  const h = w * ratio
+  return { id, type: 'image', x: round((1 - w) / 2), y: round((tall - h) / 2 / tall), w: round(w), h: round(h), rotation: 0, opacity: 1, photoId, crop: DEFAULT_CROP }
+}
 
 /**
  * The ops that change the slide shape: `doc.setAspect`, then a `layer.update` for each unrotated image layer that

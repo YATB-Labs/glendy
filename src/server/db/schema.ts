@@ -175,8 +175,9 @@ export const carouselStatus = lookupTable('carousel_status', CAROUSEL_STATUSES)
 export const ACTOR_VIAS = ['web', 'system', 'agent'] as const
 export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 
-// Where a slide photo came from. `upload` and `generated` come later.
-export const PHOTO_ORIGINS = ['frame', 'edit'] as const
+// Where a slide photo came from: a frame cut from a source video, an edit of a photo, or a file the creator uploaded.
+// `generated` comes later.
+export const PHOTO_ORIGINS = ['frame', 'edit', 'upload'] as const
 export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
 
 // Who said a board chat message: the creator, or Glendy (with its tool calls).
@@ -943,10 +944,10 @@ export const photo = sqliteTable(
     origin: text('origin', { enum: PHOTO_ORIGINS })
       .notNull()
       .references(() => photoOrigin.code),
-    // The source and video a frame was cut from. An edit copies its source's.
+    // The source and video a frame was cut from. An edit copies its source's. Null on an upload.
     sourceId: text('source_id').references(() => boardSource.id, { onDelete: 'set null' }),
     assetId: text('asset_id').references(() => postAsset.id, { onDelete: 'set null' }),
-    // The video moment. An edit copies its source's.
+    // The video moment. An edit copies its source's. Null on an upload.
     timeMs: integer('time_ms'),
     fromPhotoId: text('from_photo_id'),
     edit: text('edit', { enum: PHOTO_EDITS }),
