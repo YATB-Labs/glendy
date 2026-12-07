@@ -183,6 +183,11 @@ they asked for, using Instagram's private replies (one per comment, within 7 day
 24 hours of the tap. glendy never sends messages the creator didn't write, never messages anyone who didn't comment,
 and never reads or stores other messages in the inbox.
 
+**`pages_manage_metadata`.** Required by Meta's Instagram Messaging Webhooks under Unified Login so glendy receives
+`messages` and `messaging_postbacks` webhook notifications for the creator's connected Instagram professional account
+(specifically the Ask first button tap that triggers the follow-up link DM). glendy does not modify Facebook Page
+settings or metadata.
+
 ### Screencast C: instagram_manage_comments and instagram_manage_messages
 
 Record on production with `COMMENT_AUTO_REPLY_ENABLED` on (see the [go-live checklist](#go-live-checklist): it is one
