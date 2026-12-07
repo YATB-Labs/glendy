@@ -5,7 +5,6 @@ import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, FormError } from '#/components/ui'
 import { completeOnboarding, getConnectStep } from '#/server/onboarding'
-import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/onboarding/connect')({
   validateSearch: parseConnectReturn,
@@ -22,7 +21,6 @@ function ConnectAccounts() {
   const complete = useServerFn(completeOnboarding)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const canFinish = platforms.length === 0 || connections.length > 0
 
   async function finish() {
     setPending(true)
@@ -37,11 +35,7 @@ function ConnectAccounts() {
   }
 
   return (
-    <OnboardingCard
-      step="connect"
-      title={`Connect ${brand.name}'s accounts`}
-      subtitle={platforms.length > 0 ? `${siteConfig.name} reads your posts to learn what works. Connect at least one account.` : undefined}
-    >
+    <OnboardingCard step="connect" title={`Connect ${brand.name}'s accounts`}>
       <div className="space-y-5">
         {platforms.length === 0 ? (
           <p className="rounded-2xl border-2 border-dashed border-zinc-200 p-4 text-sm text-zinc-600">
@@ -66,8 +60,8 @@ function ConnectAccounts() {
           <Button type="button" variant="secondary" onClick={() => navigate({ to: STEP_PATH.brand })} disabled={pending}>
             Back
           </Button>
-          <Button type="button" onClick={finish} disabled={pending || !canFinish}>
-            Continue
+          <Button type="button" onClick={finish} disabled={pending}>
+            {connections.length > 0 ? 'Continue' : 'Skip for now'}
           </Button>
         </div>
       </div>

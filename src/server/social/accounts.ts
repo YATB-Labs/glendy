@@ -40,7 +40,7 @@ export const listAccountsInput = z.object({
   brandId: z.string().min(1).optional(),
 })
 
-/** The brand's live connections with what each needs. `disconnect` says whether disconnecting is allowed. */
+/** The brand's live connections with what each needs. */
 export async function listAccounts(actor: Actor, input: z.input<typeof listAccountsInput>) {
   const { brandId } = listAccountsInput.parse(input)
   const brand = await ownedBrand(actor.userId, brandId)
@@ -64,7 +64,6 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, brand.id), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
-  const tiktoks = rows.filter((r) => r.platform === 'tiktok').length
   const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
   const accounts = rows.map(({ scopes, ...row }) => {
     const granted = scopes.split(' ')
@@ -87,7 +86,6 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
       health:
         row.status !== 'active' ? ('needs_reconnect' as const) : missingScopes.length ? ('missing_scopes' as const) : ('ok' as const),
       missingScopes,
-      disconnect: row.platform === 'tiktok' && tiktoks === 1 ? ('last_tiktok' as const) : ('allowed' as const),
     }
   })
   const options = connectOptions(repliesEnabled)
@@ -226,13 +224,12 @@ export const disconnectAccountInput = connectionInput
 
 /**
  * Disconnects an account from the brand: its posts leave the brand's analytics, its tokens are deleted, and
- * the platform token is revoked when no other connection depends on it. The brand's last TikTok account can't
- * be disconnected. Idempotent: an already disconnected connection returns ok.
+ * the platform token is revoked when no other connection depends on it. Idempotent: an already disconnected connection returns ok.
  */
 export async function disconnectAccount(
   actor: Actor,
   input: z.input<typeof disconnectAccountInput>,
-): Promise<{ ok: true; revoked: boolean } | { ok: false; error: 'not_found' | 'last_tiktok' }> {
+): Promise<{ ok: true; revoked: boolean } | { ok: false; error: 'not_found' }> {
   const ids = disconnectAccountInput.parse(input)
   const connection = await brandConnection(actor, ids)
   if (!connection) return { ok: false, error: 'not_found' }
@@ -245,9 +242,7 @@ export async function disconnectAccount(
   // Read before the status change: the trigger deletes the tokens with it.
   const token = await revocableToken(connectionId)
   if (!(await markDisconnected(ids.brandId, connectionId))) {
-    const now = await brandConnection(actor, ids)
-    if (!now) return { ok: false, error: 'not_found' }
-    if (now.status !== 'disconnected') return { ok: false, error: 'last_tiktok' }
+    // A concurrent disconnect got there first.
     await forgetConnectionReplies(connectionId)
     return { ok: true, revoked: false }
   }

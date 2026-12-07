@@ -15,8 +15,6 @@ import { siteConfig } from '#/lib/site'
 type Account = AccountList['accounts'][number]
 
 const PLATFORMS: Platform[] = ['tiktok', 'instagram', 'facebook']
-const LAST_TIKTOK =
-  `TikTok is ${siteConfig.name}'s home base, so a brand keeps at least one TikTok account. Add another TikTok account first, then disconnect this one.`
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
@@ -135,9 +133,6 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
       {shown.map((platform) => (
         <section key={platform} aria-label={`${LABEL[platform]} accounts`} className="space-y-3">
           <h3 className="text-sm font-semibold text-zinc-600">{LABEL[platform]}</h3>
-          {platform === 'tiktok' && !list.accounts.some((a) => a.platform === 'tiktok') && (
-            <p className="text-sm text-amber-800">{siteConfig.name} works best with TikTok. Connect one to get going.</p>
-          )}
           <ul className="space-y-3">
             {list.accounts
               .filter((a) => a.platform === platform)
@@ -196,18 +191,14 @@ function AccountRow({
 }) {
   const router = useRouter()
   const run = useServerFn(disconnect)
-  const [step, setStep] = useState<'idle' | 'confirm' | 'last_tiktok'>('idle')
+  const [step, setStep] = useState<'idle' | 'confirm'>('idle')
   const [pending, setPending] = useState(false)
   const name = nameOf(account)
 
   async function confirm() {
     setPending(true)
     try {
-      const result = await run({ data: { brandId, connectionId: account.connectionId } })
-      if (!result.ok && result.error === 'last_tiktok') {
-        setStep('last_tiktok')
-        return
-      }
+      await run({ data: { brandId, connectionId: account.connectionId } })
       onNotice({ tone: 'neutral', text: `Disconnected ${name}.` })
       await router.invalidate()
     } catch {
@@ -245,7 +236,7 @@ function AccountRow({
         {step === 'idle' && (
           <button
             type="button"
-            onClick={() => setStep(account.disconnect === 'last_tiktok' ? 'last_tiktok' : 'confirm')}
+            onClick={() => setStep('confirm')}
             className="text-[13px] text-zinc-600 underline hover:text-zinc-900"
           >
             Disconnect
@@ -278,18 +269,6 @@ function AccountRow({
             </Button>
             <Button type="button" variant="danger" size="sm" className="w-auto!" onClick={confirm} disabled={pending}>
               {pending ? 'Disconnecting…' : 'Disconnect'}
-            </Button>
-          </div>
-        </div>
-      )}
-      {step === 'last_tiktok' && (
-        <div className="space-y-3 rounded-xl border border-zinc-200 p-3">
-          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            {LAST_TIKTOK}
-          </p>
-          <div className="flex justify-end">
-            <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setStep('idle')}>
-              Got it
             </Button>
           </div>
         </div>

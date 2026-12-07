@@ -105,18 +105,18 @@ describe('listAccounts', () => {
     expect(result.brand).toEqual({ id: 'b1', name: 'Dana' })
     expect(
       result.accounts
-        .map((a) => [a.handle, a.health, a.missingScopes.join(' '), a.disconnect, a.lastSyncedAt?.getTime() ?? null])
+        .map((a) => [a.handle, a.health, a.missingScopes.join(' '), a.lastSyncedAt?.getTime() ?? null])
         .sort(),
     ).toEqual([
       // A partial replies grant leaves the account healthy: replies show their own state on /replies.
-      ['dana.chats', 'ok', '', 'allowed', null],
-      ['dana.kim', 'ok', '', 'last_tiktok', 1000],
-      ['dana.makes', 'missing_scopes', 'instagram_manage_insights', 'allowed', null],
+      ['dana.chats', 'ok', '', null],
+      ['dana.kim', 'ok', '', 1000],
+      ['dana.makes', 'missing_scopes', 'instagram_manage_insights', null],
       // Picked posting, then turned it off on the consent screen.
-      ['dana.posts', 'missing_scopes', 'instagram_content_publish', 'allowed', null],
-      ['dana.studio', 'needs_reconnect', 'instagram_manage_insights', 'allowed', null],
+      ['dana.posts', 'missing_scopes', 'instagram_content_publish', null],
+      ['dana.studio', 'needs_reconnect', 'instagram_manage_insights', null],
       // View only is healthy.
-      ['dana.views', 'ok', '', 'allowed', null],
+      ['dana.views', 'ok', '', null],
     ])
     expect(result.accounts.map((a) => a.accountId).sort()).toEqual(
       sql(`SELECT id FROM social_account ORDER BY id`).map((r) => (r as { id: string }).id),
@@ -133,32 +133,21 @@ describe('listAccounts', () => {
     expect(result.ok && result.accounts.map((a) => [a.features, a.health])).toEqual([[['view', 'publish'], 'ok']])
   })
 
-  it("lets either TikTok go while the brand has two, and refuses another user's brand", async () => {
-    await connect('dana.kim')
-    await connect('dana.cooks')
-    const result = await listAccounts(dana, { brandId: 'b1' })
-    expect(result.ok && result.accounts.map((a) => a.disconnect)).toEqual(['allowed', 'allowed'])
+  it("refuses another user's brand", async () => {
     expect(await listAccounts(dana, { brandId: 'b3' })).toEqual({ ok: false, error: 'not_found' })
   })
 })
 
 describe('disconnectAccount', () => {
-  it('refuses the brand\'s last TikTok account and keeps it connected', async () => {
+  it("disconnects the brand's only account, leaving it with none", async () => {
     const only = await connect('dana.kim')
-    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: only })).toEqual({ ok: false, error: 'last_tiktok' })
-    expect(sql(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
-    expect(harness.revoked).toEqual([])
+    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: only })).toEqual({ ok: true, revoked: true })
+    expect(sql(`SELECT status FROM social_connection`)).toEqual([{ status: 'disconnected' }])
+    const list = await listAccounts(dana, {})
+    expect(list.ok && list.accounts).toEqual([])
   })
 
-  it('counts a TikTok that needs reconnecting as one the brand keeps', async () => {
-    const healthy = await connect('dana.kim')
-    const broken = await connect('dana.cooks')
-    await markNeedsReauth(broken)
-    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: healthy })).toEqual({ ok: true, revoked: true })
-    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: broken })).toEqual({ ok: false, error: 'last_tiktok' })
-  })
-
-  it('lets one of two TikTok accounts go, deletes its tokens, revokes it, and is idempotent', async () => {
+  it('lets one of two accounts go, deletes its tokens, revokes it, and is idempotent', async () => {
     await connect('dana.kim')
     const second = await connect('dana.cooks')
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: second })).toEqual({ ok: true, revoked: true })
@@ -171,16 +160,15 @@ describe('disconnectAccount', () => {
     expect(list.ok && list.accounts.map((a) => a.handle)).toEqual(['dana.kim'])
   })
 
-  it("lets only one of two concurrent disconnects of the brand's two TikToks through", async () => {
-    const a = await connect('dana.kim')
-    const b = await connect('dana.cooks')
-    const results = await Promise.all([a, b].map((connectionId) => disconnectAccount(dana, { brandId: 'b1', connectionId })))
-    expect(results.filter((r) => r.ok)).toHaveLength(1)
-    expect(sql(`SELECT count(*) AS n FROM social_connection WHERE status = 'active'`)).toEqual([{ n: 1 }])
+  it('disconnects once when two disconnects race, and both report ok', async () => {
+    const only = await connect('dana.kim')
+    const results = await Promise.all([1, 2].map(() => disconnectAccount(dana, { brandId: 'b1', connectionId: only })))
+    expect(results.every((r) => r.ok)).toBe(true)
+    expect(harness.revoked).toEqual(['tok-dana.kim-b1'])
+    expect(sql(`SELECT status FROM social_connection`)).toEqual([{ status: 'disconnected' }])
   })
 
   it('keeps the TikTok grant when another brand still uses the account', async () => {
-    await connect('dana.kim')
     const shared = await connect('dana.cooks')
     await connect('dana.cooks', { brandId: 'b2' })
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: shared })).toEqual({ ok: true, revoked: false })
@@ -188,7 +176,6 @@ describe('disconnectAccount', () => {
   })
 
   it('keeps a Meta login token that another of its accounts still uses, and revokes it with the last one', async () => {
-    await connect('dana.kim')
     const studio = await connect('dana.studio', { platform: 'instagram', token: 'meta-login' })
     const makes = await connect('dana.makes', { platform: 'instagram', token: 'meta-login' })
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: studio })).toEqual({ ok: true, revoked: false })
@@ -197,7 +184,6 @@ describe('disconnectAccount', () => {
   })
 
   it('still disconnects when the platform revoke fails', async () => {
-    await connect('dana.kim')
     const page = await connect('bakery', { platform: 'facebook' })
     harness.failRevoke = true
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: page })).toEqual({ ok: true, revoked: false })
@@ -205,8 +191,6 @@ describe('disconnectAccount', () => {
   })
 
   it('keeps a Meta token the same account still uses in another brand, as after an Allow replies consent', async () => {
-    await connect('dana.kim')
-    await connect('dana.kim', { brandId: 'b2' })
     const inMain = await connect('dana.studio', { platform: 'instagram', token: 'replies-login' })
     const inSide = await connect('dana.studio', { platform: 'instagram', brandId: 'b2', token: 'replies-login' })
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: inMain })).toEqual({ ok: true, revoked: false })
@@ -217,7 +201,6 @@ describe('disconnectAccount', () => {
   })
 
   it('deletes the account’s reply activity and pauses its rules, also on a retried disconnect', async () => {
-    await connect('dana.kim')
     const studio = await connect('dana.studio', { platform: 'instagram' })
     sql(`INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, status, created_by_user_id) VALUES ('r1', 'b1', '${studio}', 'all_posts', 'any_comment', 'active', 'u1')`)
     sql(`INSERT INTO reply_event (id, brand_id, connection_id, rule_id, comment_id, media_id, commenter_id, comment_text, received_at, reply_state)
@@ -230,7 +213,6 @@ describe('disconnectAccount', () => {
   })
 
   it("refuses a connection of another brand or another user's brand", async () => {
-    await connect('dana.kim')
     const other = await connect('dana.cooks', { brandId: 'b2' })
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: other })).toEqual({ ok: false, error: 'not_found' })
     expect(await disconnectAccount({ userId: 'u2' }, { brandId: 'b2', connectionId: other })).toEqual({
@@ -242,7 +224,6 @@ describe('disconnectAccount', () => {
 
 describe('startReconnect', () => {
   it("returns the connection's platform authorize URL, and refuses a disconnected or foreign connection", async () => {
-    await connect('dana.kim')
     const second = await connect('dana.cooks')
     const result = await startReconnect(dana, { brandId: 'b1', connectionId: second })
     expect(result.ok && new URL(result.authorizeUrl).origin).toBe('https://tiktok.test')

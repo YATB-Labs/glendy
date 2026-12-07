@@ -9,6 +9,7 @@ import { commentAutoReplyEnabledForEmail } from './replies/flag'
 import { connectablePlatforms, connectOptions } from './social/connect'
 import type { Platform } from './social/types'
 import { saveBrand, saveBrandInput } from './brands'
+import { finishOnboarding } from './profile'
 
 function firstBrand(userId: string) {
   return db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt)).limit(1).get()
@@ -76,19 +77,8 @@ export const getConnectStep = createServerFn({ method: 'GET' }).handler(async ()
   }
 })
 
-/** Finishing needs a connected account, unless no platform can be connected yet (credentials not set). */
 export const completeOnboarding = createServerFn({ method: 'POST' }).handler(async () => {
-  const user = await requireVerifiedUser()
-  const ownBrand = await firstBrand(user.id)
-  if (!ownBrand) throw new Error('Onboarding is missing a brand')
-  if (enabledPlatforms().length > 0 && (await listLiveConnections(ownBrand.id)).length === 0) {
-    throw new Error('Connect at least one account first')
-  }
-  const updated = await db
-    .update(profile)
-    .set({ onboardingCompletedAt: new Date(), updatedAt: new Date() })
-    .where(eq(profile.userId, user.id))
-    .returning({ userId: profile.userId })
-  if (updated.length === 0) throw new Error('Onboarding is missing a profile')
-  return { ok: true as const }
+  const result = await finishOnboarding({ userId: (await requireVerifiedUser()).id })
+  if (!result.ok) throw new Error(`Onboarding cannot finish: ${result.error}`)
+  return result
 })
