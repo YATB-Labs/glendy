@@ -1989,6 +1989,8 @@ async function main() {
         await page.goto(`${BASE}/carousels/new`)
         await hydrated(page, 'main [role=group] button')
         await filterBy('@dana.kim · TikTok')
+        // The filter's posts load before the toggle, so the filter's navigation can't drop ?multi=1.
+        await unconverted.first().waitFor()
         await selectMultiple.click()
         await page.waitForURL((url) => url.searchParams.get('multi') === '1')
         for (let i = 0; i < n; i++) {
