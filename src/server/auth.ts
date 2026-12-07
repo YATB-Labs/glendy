@@ -3,6 +3,7 @@ import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { captcha, emailOTP } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
+import { SIGN_UP_OPEN } from '#/lib/access'
 import { db } from './db/client'
 import { account, session, user, verification } from './db/schema'
 import { sendOtpEmail } from './email'
@@ -39,9 +40,18 @@ export const auth = betterAuth({
         google: {
           clientId: env.GOOGLE_CLIENT_ID,
           clientSecret: env.GOOGLE_CLIENT_SECRET,
+          disableImplicitSignUp: !SIGN_UP_OPEN,
         },
       }
     : {},
+  // Defense in depth: while sign-ups are closed in production, block new user creation across every auth path.
+  databaseHooks: {
+    user: {
+      create: {
+        before: async () => (SIGN_UP_OPEN ? undefined : false),
+      },
+    },
+  },
   session: {
     cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
@@ -54,6 +64,7 @@ export const auth = betterAuth({
   },
   plugins: [
     emailOTP({
+      disableSignUp: !SIGN_UP_OPEN,
       storeOTP: 'hashed',
       sendVerificationOTP: ({ email, otp, type }) => sendOtpEmail(email, otp, type),
     }),
