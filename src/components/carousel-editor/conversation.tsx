@@ -1,9 +1,7 @@
-// Glendy's panel (docs/design/carousel-boards.md, "Glendy on a board"): a chat, in order: each creator message, then
-// Glendy's replies, its words and each tool call as a step line with its status. On the board it is the board's chat,
-// starting with the sources processed, with each carousel Glendy started as a step; in the editor, the steps Glendy took
-// on that carousel. Live while Glendy works, with the reply in flight last, and kept afterwards.
+// Glendy's panel (docs/design/carousel-editor.md, "Conversations"): the conversation that wrote the carousel as a chat,
+// in order: the creator's message, then Glendy's replies, its words and each tool call as a step line with its
+// status. Live while the draft is written, with the reply in flight last, and kept in the editor afterwards.
 import { useEffect, useRef } from 'react'
-import { ERROR_COPY, STEPS, STEP_OF } from '#/components/carousel'
 import type { ConversationMessageView, ConversationPart, StepStatus } from '#/lib/carousel'
 import { siteConfig } from '#/lib/site'
 
@@ -13,8 +11,6 @@ type ConversationProps = {
   videoLine: string
   /** While Glendy works: what it is doing when no reply of its is live, such as "Thinking". Absent once it is done. */
   waiting?: string
-  /** Keeps the newest line in view as lines arrive. Defaults to while Glendy works. */
-  follow?: boolean
 }
 
 type Tone = 'active' | 'queued' | 'done' | 'failed'
@@ -51,15 +47,9 @@ function StepLine({ label, tone, detail }: { label: string; tone: Tone; detail?:
   )
 }
 
-/** A processing step's line under its label: the stage while the video is prepped, or why it failed. */
-function sourceDetail(source: NonNullable<Extract<ConversationPart, { type: 'step' }>['source']>) {
-  if (source.status === 'failed') return ERROR_COPY[source.errorCode ?? 'unknown']
-  return source.status === 'ready' ? null : STEPS[STEP_OF[source.status]]
-}
-
 function Part({ part }: { part: ConversationPart }) {
   if (part.type === 'text') return <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{part.text}</p>
-  return <StepLine label={part.label} tone={TONE[part.status]} detail={part.source ? sourceDetail(part.source) : part.detail} />
+  return <StepLine label={part.label} tone={TONE[part.status]} detail={part.detail} />
 }
 
 const scrollBox = (el: HTMLElement | null) => {
@@ -85,8 +75,8 @@ function useFollow(following: boolean, content: unknown) {
   return list
 }
 
-export function Conversation({ messages, videoLine, waiting, follow = waiting !== undefined }: ConversationProps) {
-  const list = useFollow(follow, messages)
+export function Conversation({ messages, videoLine, waiting }: ConversationProps) {
+  const list = useFollow(waiting !== undefined, messages)
   const thinking = messages.at(-1)?.thinking
   const under = waiting === undefined ? null : thinking === undefined ? waiting : thinking ? 'Thinking' : null
   return (
@@ -94,15 +84,6 @@ export function Conversation({ messages, videoLine, waiting, follow = waiting !=
       {messages.map((message, i) =>
         message.role === 'user' ? (
           <li key={message.seq} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
-            {message.tags && (
-              <span role="list" aria-label="Tagged" className="mb-1 flex flex-wrap gap-1">
-                {message.tags.map((tag, n) => (
-                  <span key={n} role="listitem" className="max-w-full truncate rounded-full bg-white px-2 py-0.5 text-xs font-medium text-brand-700">
-                    {tag}
-                  </span>
-                ))}
-              </span>
-            )}
             {message.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ')}
             {i === 0 && <span className="mt-0.5 block truncate text-xs text-zinc-500">{videoLine}</span>}
           </li>

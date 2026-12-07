@@ -5,11 +5,11 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
-import { chromium, type Locator, type Page } from 'playwright-core'
+import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
-import { heldInR2, transcript as chatLines, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
+import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -31,7 +31,7 @@ if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 }
 // VERIFY_APIFY_URL: a public TikTok video or Instagram Reel to scrape with real Apify, which costs one actor run.
-// The journey converts a fake post of the same platform pointed at that URL. Without it the processing runs against
+// The journey converts a fake post of the same platform pointed at that URL. Without it the conversion runs against
 // the fake Apify server and the fixture video.
 const LIVE_APIFY_URL = process.env.VERIFY_APIFY_URL
 const LIVE_PLATFORM = LIVE_APIFY_URL && /^https:\/\/www\.instagram\.com\/(reel|p)\//.test(LIVE_APIFY_URL) ? 'instagram' : 'tiktok'
@@ -55,7 +55,7 @@ const fakeMeta = await startFakeMeta(FAKE_META_PORT, { appOrigin: BASE, appSecre
 const fakeApify = await startFakeApify()
 const fakeAi = await startFakeAi()
 const STYLE_MARKER = `Verify style ${Date.now()}: one short line per slide.`
-if (LIVE_APIFY_URL) console.log(`Real Apify: the post processing scrapes ${LIVE_APIFY_URL}`)
+if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
@@ -127,7 +127,7 @@ async function sampleVideo(page: Page) {
 /** get_style's answer in the fake AI's latest draft turn: whether it holds the marker in its instruction tags, and its reference image count. */
 async function lastDraftStyle() {
   const requests = (await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]
-  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic' && r.agent === 'draft').at(-1)
+  const draft = requests.filter((r): r is Extract<FakeAiRequest, { provider: 'anthropic' }> => r.provider === 'anthropic').at(-1)
   const guidance = draft?.style?.includes(`<style_instructions>\n${STYLE_MARKER}\n</style_instructions>`) ? 'guidance' : 'no guidance'
   return `${guidance} + ${draft?.styleImages} image`
 }
@@ -927,14 +927,14 @@ async function main() {
     await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
     const stylePick = page.getByRole('complementary', { name: 'Selected video' }).getByRole('combobox', { name: /^Style/ })
     const pickedLabel = async () => (await stylePick.innerText()).trim()
-    const styleList = page.getByRole('listbox', { name: 'Styles' })
+    const styleList = page.getByRole('listbox', { name: 'Style' })
     await stylePick.waitFor()
-    expectEqual('with no styles yet, the Styles picker asks for some and Convert waits', `${await pickedLabel()} | ${await convert.isDisabled()}`, 'Pick styles | true')
+    expectEqual('with no styles yet, the Style picker asks for one and Convert waits', `${await pickedLabel()} | ${await convert.isDisabled()}`, 'Pick a style | true')
     await stylePick.focus()
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('End')
     expectEqual(
-      'the Styles picker opens from the keyboard, and End reaches New style…',
+      'the Style picker opens from the keyboard, and End reaches New style…',
       (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.endsWith('New style…'),
       true,
     )
@@ -942,24 +942,19 @@ async function main() {
     await styleList.waitFor({ state: 'detached' })
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
-    expectEqual('Enter picks None and enables Convert, with the list still open for more picks', `${await pickedLabel()} | ${await convert.isEnabled()} | ${await styleList.isVisible()}`, 'None | true | true')
-    await page.keyboard.press('Escape')
+    expectEqual('Enter picks None and enables Convert', `${await pickedLabel()} | ${await convert.isEnabled()}`, 'None | true')
     await page.reload()
     await hydrated(page, 'main [role=group] button')
     await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
     ok('the pick lives in ?post=, so a reload keeps it')
     await shots(page, 'picker-video')
 
-    // A verify run stopped midway leaves its boards on this hub post and the post processed, which would skip the download.
+    // A verify run stopped midway leaves its conversion of this hub post and the files, which would skip the download.
     const pickedPost = new URL(page.url()).searchParams.get('post')!
-    d1Rows(`delete from board where id in (select board_id from board_source where post_id = '${pickedPost}')`)
+    d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
     d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
-    d1Rows(`update post set process_status = null, process_attempt = 0 where id = '${pickedPost}'`)
     if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
-    // None stands alone, so picking it clears the style picked for the creator; the new style then joins nothing.
     await stylePick.click()
-    await styleList.getByRole('option', { name: /^None/ }).click()
-    expectEqual('None clears the other picks', await pickedLabel(), 'None')
     await styleList.getByRole('option', { name: 'New style…' }).click()
     const newStyle = page.getByRole('dialog', { name: 'New style' })
     expectEqual(
@@ -979,12 +974,15 @@ async function main() {
     // The eye on a style's row opens a quick look without leaving the page, then every detail, its written guide included.
     const stylePreview = page.getByRole('dialog', { name: 'Verify voice' })
     await stylePick.click()
+    await styleList.getByRole('option', { name: /^None/ }).click()
+    await styleList.waitFor({ state: 'detached' })
+    await stylePick.click()
     await styleList.getByRole('button', { name: 'Preview Verify voice' }).click()
     const toDetails = stylePreview.getByRole('button', { name: 'View all details' })
     await toDetails.waitFor()
     expectEqual(
-      'the eye opens a quick look at the style: its guide, a stack of its slides, and Remove from picks since it is picked',
-      `${await styleList.isVisible()} | ${await stylePreview.getByText(STYLE_MARKER).isVisible()} | ${await stylePreview.getByRole('button', { name: /Style slides · 1\. Showing slide 1 of 1/ }).count()} | ${await stylePreview.getByRole('button', { name: 'Remove from picks' }).isVisible()}`,
+      'the eye opens a quick look at the style: its guide, a stack of its slides, and Use this style since None is picked',
+      `${await styleList.isVisible()} | ${await stylePreview.getByText(STYLE_MARKER).isVisible()} | ${await stylePreview.getByRole('button', { name: /Style slides · 1\. Showing slide 1 of 1/ }).count()} | ${await stylePreview.getByRole('button', { name: 'Use this style' }).isVisible()}`,
       'false | true | 1 | true',
     )
     await shots(page, 'style-quick-look')
@@ -997,15 +995,12 @@ async function main() {
       'true | 1 | true',
     )
     await shots(page, 'style-details')
-    await stylePreview.getByRole('button', { name: 'Remove from picks' }).click()
-    expectEqual('Remove from picks in the preview unpicks the style in the picker', await pickedLabel(), 'Pick styles')
-    await stylePreview.getByRole('button', { name: 'Add to picks' }).click()
-    expectEqual('Add to picks picks it again', await pickedLabel(), 'Verify voice')
     await stylePreview.getByRole('button', { name: 'Back to quick look' }).click()
     await toDetails.waitFor()
     ok('Back returns to the quick look')
-    await stylePreview.getByRole('button', { name: 'Close' }).click()
+    await stylePreview.getByRole('button', { name: 'Use this style' }).click()
     await stylePreview.waitFor({ state: 'detached' })
+    expectEqual('Use this style in the preview picks the style and closes the preview', await pickedLabel(), 'Verify voice')
     // Park the mouse, or the list opens under it and hovering moves the active row.
     await page.mouse.move(0, 0)
     await stylePick.focus()
@@ -1028,82 +1023,46 @@ async function main() {
     await page.keyboard.press('Escape')
     await keyedPreview.waitFor({ state: 'detached' })
     await convert.click()
-    await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
-    const boardId = new URL(page.url()).pathname.split('/').at(-1)!
-    const boardUrl = `${BASE}/carousels/${boardId}`
-    const editorUrl = new RegExp(`^${BASE}/carousels/${boardId}/[^/?]+$`)
-    const glendyPanel = page.getByRole('complementary', { name: 'Glendy' })
-    const carouselsArea = page.getByRole('region', { name: 'Carousels' })
-    const cards = carouselsArea.getByRole('link')
+    await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
+    const conversionId = new URL(page.url()).pathname.split('/').at(-2)!
+    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
+    const chip = page.locator('header [role=status]')
+    const slidesArea = page.getByRole('region', { name: 'Slides' })
     const PREP = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second']
     const prepStep = await until(
-      'the prep step under the cover',
+      'the prep step in the chip and under the cover',
       async () => {
-        const step = ((await carouselsArea.getByRole('status').textContent().catch(() => '')) ?? '').trim().replace(/\.$/, '')
-        return PREP.includes(step) ? step : null
+        const step = (await chip.textContent())?.trim() ?? ''
+        return PREP.includes(step) && (await slidesArea.getByText(`${step}.`, { exact: true }).count()) === 1 ? step : null
       },
       10_000,
     )
     expectEqual(
-      "Convert lands on the board: Glendy's panel holds the request, the board shows the video's cover with its prep step, and no carousel until Glendy drafts one",
-      `${PREP.includes(prepStep)} ${(await glendyPanel.getByText(/Verify voice/).count()) > 0} ${await cards.count()}`,
-      'true true 0',
+      "Convert opens the first carousel's editor at once, Glendy's panel holds the request, and the chip and the line under the cover say the video's prep step",
+      `${PREP.includes(prepStep)} ${(await page.getByRole('complementary', { name: 'Glendy' }).getByText(/Verify voice/).count()) > 0}`,
+      'true true',
     )
-    const processStep = glendyPanel.locator('[data-step]').first()
-    expectEqual(
-      "the turn's first step is the server's: the panel shows the video being processed, with its prep stage under it",
-      await until(
-        'the processing step in the panel',
-        async () => {
-          const [label, detail] = ((await processStep.innerText().catch(() => '')) ?? '').split('\n')
-          return label === `Processing ${picked.handle}'s video…` && PREP.includes(detail) ? `${await processStep.getAttribute('data-step')} ${label}` : null
-        },
-        10_000,
-      ),
-      `active Processing ${picked.handle}'s video…`,
-    )
-    await shots(page, 'board-prep')
+    await shots(page, 'editor-prep')
+    await chip.filter({ hasNotText: PREP[0] }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    await shots(page, 'editor-prep-later')
     // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
     // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
     // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
-    await cards.first().waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    expectEqual(
-      'once the video is processed, the step is done and the carousel Glendy drafts appears on the board as a card',
-      `${await processStep.getAttribute('data-step')} ${await processStep.innerText().then((t) => t.split('\n')[0])} ${await cards.count()}`,
-      `done Processed ${picked.handle}'s video 1`,
-    )
-    // A draft's step is under way until its carousel is written, then done.
-    const drafting = (line: string) => line.replace(/^(active Drafting|done Drafted) (.+?)…?$/, 'draft step: $2')
-    expectEqual(
-      "after the processing step, Glendy's answer: a step for the carousel it started in the style asked for, then one short line",
-      await until(
-        "Glendy's answer",
-        async () => {
-          const lines = (await chatLines(glendyPanel)).slice(1).map(drafting)
-          return lines.at(-1)?.startsWith('text') ? lines.join(' | ') : null
-        },
-        30_000,
-      ),
-      'draft step: a carousel in Verify voice | text On it. Each carousel shows on the board as it starts.',
-    )
-    await shots(page, 'board-drafting')
-    await cards.first().dblclick()
-    await page.waitForURL(editorUrl)
-    await page.locator('[data-canvas]').waitFor({ timeout: 180_000 })
-    ok("the card opens the carousel's editor, which follows the draft live and opens on it")
+    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+    ok('the editor polls through the prep and the draft, then opens on it, on the same URL')
     console.log('\nCarousel editor (on the draft, fake AI server)')
     expectEqual(
       "the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image",
       await lastDraftStyle(),
       'guidance + 1 image',
     )
-    const { carouselId } = await verifyEditor({ page, base: BASE, boardId })
+    const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
-    await verifyExportAndCaptions({ page, base: BASE, boardId, carouselId })
+    await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
     const [converted] = d1Rows(
-      `select s.id as sourceId, s.post_id as postId, p.process_status as postStatus, p.process_attempt as attempt, p.scrape_run_id as runId,
-       p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key, a.size_bytes as size, a.duration_ms as durationMs
-       from board_source s join post p on p.id = s.post_id join post_asset a on a.post_id = s.post_id and a.role = 'video' where s.board_id = '${boardId}'`,
+      `select c.status, p.process_status as postStatus, p.scrape_run_id as runId, p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key,
+       a.size_bytes as size, a.duration_ms as durationMs from video_conversion c join post p on p.id = c.post_id
+       join post_asset a on a.post_id = c.post_id and a.role = 'video' where c.id = '${conversionId}'`,
     )
     const videoBytes = LIVE_APIFY_URL ? Number(converted?.size) : statSync('scripts/fixtures/talking.mp4').size
     const durationMs = Number(converted?.durationMs)
@@ -1112,12 +1071,12 @@ async function main() {
       ok(`Apify run ${String(converted?.runId)} cost usageTotalUsd ${String(converted?.cost)}`)
     }
     expectEqual(
-      "D1 holds the board with the picked post as its source, the post processed once, and a video asset under the post the size of the downloaded file",
-      `${converted?.postId === pickedPost} ${converted?.postStatus} ${converted?.attempt} ${String(converted?.key).startsWith('posts/')} ${converted?.size}`,
-      `true ready 1 true ${videoBytes}`,
+      'D1 holds the ready conversion, its post processed, and a video asset under the post the size of the downloaded file',
+      `${converted?.status} ${converted?.postStatus} ${String(converted?.key).startsWith('posts/')} ${converted?.size}`,
+      `ready ready true ${videoBytes}`,
     )
     expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
-    const assetPath = `/api/boards/${boardId}/sources/${String(converted.sourceId)}/assets/${String(converted.assetId)}`
+    const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`
     await page.getByRole('button', { name: 'Original post' }).click()
     const original = page.locator('#source-video video')
     expectEqual(
@@ -1165,7 +1124,7 @@ async function main() {
     )
     expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
     const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
-    const sheetPath = (sheet: number) => `/api/boards/${boardId}/sources/${String(converted.sourceId)}/storyboards/${sheet}`
+    const sheetPath = (sheet: number) => `/api/conversions/${conversionId}/storyboards/${sheet}`
     expectEqual(
       'the storyboard route serves every sheet at 4 × 4 tiles',
       await page.evaluate(
@@ -1209,63 +1168,56 @@ async function main() {
     }
 
 
-    // A post whose processing fails fails the turn that waited on it with the post's error, before Glendy starts any
-    // carousel. Put the board back in that state: its post failed, and its newest turn failed on it.
-    d1Rows(`update post set process_status = 'failed', process_error_code = 'post_unavailable' where id = '${pickedPost}'`)
-    const failedTurn = crypto.randomUUID()
+    // A conversion that fails leaves the carousel Convert saved waiting for its video. Put one back in that state: the
+    // conversion failed, and a waiting carousel older than the drafts, so it is the first one the ready video writes.
+    d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
+    const waitingId = crypto.randomUUID()
     d1Rows(
-      `insert into chat_message (id, board_id, seq, role, content, turn_id) select '${failedTurn}-ask', '${boardId}', max(seq) + 1, 'user', '[{"role":"user","content":[{"type":"text","content":"Turn this video into an Instagram carousel."}]}]', '${failedTurn}' from chat_message where board_id = '${boardId}'`,
-    )
-    d1Rows(
-      `insert into glendy_turn (id, board_id, trigger_message_id, status, error_code) values ('${failedTurn}', '${boardId}', '${failedTurn}-ask', 'failed', 'post_unavailable')`,
+      `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at, updated_at) select '${waitingId}', conversion_id, brand_id, created_by_user_id, 'generating', 0, 0 from carousel where id = '${carouselId}'`,
     )
     const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
+    await page.goto(`${BASE}/carousels/${conversionId}`)
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    ok('a failed conversion stays on its page, which says what went wrong and what to do')
+    await shots(page, 'failed')
     await page.goto(`${BASE}/carousels`)
     const rows = page.getByRole('main').getByRole('listitem')
     expectEqual(
-      "the list shows the board with its source's status and error",
+      'the list shows the conversion with its status and error',
       /Couldn't convert.*The post looks private or deleted/.test((await rows.allTextContents()).join(' | ')),
       true,
     )
-    await shots(page, 'failed-list')
     await page.getByRole('link', { name: /Couldn't convert/ }).click()
-    await page.waitForURL(boardUrl)
+    await page.waitForURL(`${BASE}/carousels/${conversionId}`)
+    await page.getByRole('alert').getByText(failedCopy).waitFor()
+    ok('the list opens the failed conversion on its own page')
+    await page.goto(`${BASE}/carousels/${conversionId}/${waitingId}`)
     await page.getByRole('alert').getByText(failedCopy).waitFor()
     expectEqual(
-      "the list opens the board, which shows the video's failure with Try again and Pick another video in place of its carousels",
-      `${await carouselsArea.getByRole('button', { name: 'Try again' }).count()} ${await carouselsArea.getByRole('link', { name: 'Pick another video' }).count()} ${await carouselsArea.locator('ul').count()}`,
-      '1 1 0',
+      "the waiting carousel's editor shows the video's failure with Try again, instead of Glendy at work",
+      `${await slidesArea.getByRole('button', { name: 'Try again' }).count()} ${await chip.count()}`,
+      '1 0',
     )
-    await shots(page, 'board-convert-failed')
-    await hydrated(page, 'section[aria-label=Carousels] button')
-    await carouselsArea.getByRole('button', { name: 'Try again' }).click()
-    await carouselsArea.getByRole('status').waitFor()
-    ok('Try again runs the failed turn again, and the board goes back to processing the video')
-    const retriedId = await until('the retried turn to start a carousel', () => (d1Rows(`select carousel_id as id from glendy_task where turn_id = '${failedTurn}'`)[0]?.id as string | undefined) ?? null, LIVE_APIFY_URL ? 900_000 : 180_000)
-    await carouselsArea.locator(`a[href$="/${retriedId}"]`).waitFor({ timeout: 60_000 })
-    await until('the retried draft', () => (d1Rows(`select status from glendy_turn where id = '${failedTurn}'`)[0]?.status === 'done' ? true : null), 180_000)
-    ok('the carousel Glendy starts shows on the board, and the turn ends once its draft is written')
+    await shots(page, 'editor-convert-failed')
+    await hydrated(page, 'section[aria-label=Slides] button')
+    await slidesArea.getByRole('button', { name: 'Try again' }).click()
+    await chip.waitFor()
+    ok('Try again retries the video, and the editor goes back to Glendy at work')
+    // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
+    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
+    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
     expectEqual(
-      "Try again processes the post again under a new attempt, reusing its video, and Glendy drafts a carousel",
+      'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor',
       JSON.stringify([
-        ...d1Rows(`select process_status as status, process_attempt as attempt, process_error_code as error from post where id = '${pickedPost}'`),
-        ...d1Rows(`select count(*) as n from post_asset where post_id = '${pickedPost}' and role = 'video'`),
-        ...d1Rows(`select count(*) as n from carousel where board_id = '${boardId}'`),
-        ...d1Rows(`select status, attempt from carousel where id = '${retriedId}'`),
-        ...d1Rows(`select status, attempt, error_code as error from glendy_turn where id = '${failedTurn}'`),
+        ...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`),
+        ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`),
+        ...d1Rows(`select status from carousel where id = '${waitingId}'`),
       ]),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 1 }, { n: 3 }, { status: 'draft', attempt: 1 }, { status: 'done', attempt: 2, error: null }]),
-    )
-    expectEqual(
-      "Try again is the same turn's next attempt: its request stays, and its processing step is written again after it",
-      JSON.stringify(
-        d1Rows(`select role, content like '%"server":true%' as server from chat_message where turn_id = '${failedTurn}' order by seq limit 3`).map((m) => `${m.role}${Number(m.server) ? ' server' : ''}`),
-      ),
-      JSON.stringify(['user', 'assistant server', 'user server']),
+      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 3 }, { status: 'draft' }]),
     )
     await page.goto(`${BASE}/carousels`)
     await rows.first().getByText('Ready', { exact: true }).waitFor()
-    ok('the list shows the board ready')
+    ok('the list shows the ready conversion')
     await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
     expectEqual(
       'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
@@ -1286,617 +1238,6 @@ async function main() {
     await page.waitForURL(editorUrl)
     ok('a carousel in that list opens in the editor')
 
-    // Convert again on the converted post, in three styles: a second board, where Glendy starts a carousel per style and
-    // all three draft at once, finding the post processed and not processing it again.
-    const processedBefore = JSON.stringify([
-      ...d1Rows(`select process_status as status, process_attempt as attempt from post where id = '${pickedPost}'`),
-      ...d1Rows(`select id from post_asset where post_id = '${pickedPost}' order by id`),
-    ])
-    await page.goBack()
-    await stylePick.waitFor()
-    await until('the styles', async () => ((await pickedLabel()) !== 'Pick styles' ? true : null), 5_000)
-    await stylePick.click()
-    await styleList.getByRole('option', { name: /^None/ }).click()
-    await styleList.getByRole('option', { name: /^Verify voice/ }).click()
-    for (const title of ['Verify bold', 'Verify soft']) {
-      if (!(await styleList.isVisible())) await stylePick.click()
-      await styleList.getByRole('option', { name: 'New style…' }).click()
-      await newStyle.getByLabel('Style name').fill(title)
-      await newStyle.getByRole('textbox', { name: 'Instructions' }).fill(`${title}: one short line per slide.`)
-      await newStyle.getByRole('button', { name: 'Use this style' }).click()
-      await newStyle.waitFor({ state: 'detached' })
-    }
-    const convertMany = page.getByRole('button', { name: 'Convert to 3 carousels' })
-    // The picks read in the list's order, which is the order the request names them in.
-    const three = await until('three picks', async () => ((await pickedLabel()).split(', ').length === 3 ? (await pickedLabel()).split(', ') : null), 5_000)
-    expectEqual(
-      'a style picked in the list and each new style join the picks, and Convert says how many carousels it starts',
-      `${[...three].sort().join(', ')} | ${await convertMany.isEnabled()} | ${await page.getByText('Glendy drafts 3 carousels at once, one in each style.').isVisible()}`,
-      'Verify bold, Verify soft, Verify voice | true | true',
-    )
-    await shots(page, 'convert-three-styles')
-    await convertMany.click()
-    await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname) && url.pathname !== `/carousels/${boardId}`)
-    const secondBoard = new URL(page.url()).pathname.split('/').at(-1)!
-    await until('three cards on the board', async () => ((await cards.count()) === 3 ? true : null), 60_000)
-    expectEqual(
-      'Glendy starts a carousel per style, and all three show on the board drafting at once',
-      `${(await cards.allInnerTexts()).map((t) => t.split('\n').at(-1)).join(', ')} | ${d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}' and status = 'running'`)[0].n}`,
-      'Drafting…, Drafting…, Drafting… | 3',
-    )
-    await shots(page, 'board-three-drafting')
-    await until('the three drafts', () => (d1Rows(`select count(*) as n from carousel where board_id = '${secondBoard}' and status = 'draft'`)[0].n === 3 ? true : null), 180_000)
-    expectEqual(
-      "the board's chat shows a step per carousel, in the order Glendy started them, each done once its draft is written, then Glendy's line",
-      await until(
-        'the steps done',
-        async () => {
-          const lines = (await chatLines(glendyPanel)).slice(1)
-          return lines.filter((l) => l.startsWith('done Drafted')).length === 3 ? lines.join(' | ') : null
-        },
-        15_000,
-      ),
-      [...three.map((t) => `done Drafted a carousel in ${t}`), 'text On it. Each carousel shows on the board as it starts.'].join(' | '),
-    )
-    expectEqual(
-      'the three drafts were written by three tasks of one turn, each with its own style',
-      JSON.stringify(
-        d1Rows(`select json_extract(k.input, '$.style') as style, k.status, c.status as carousel from glendy_task k join carousel c on c.id = k.carousel_id where k.board_id = '${secondBoard}' order by k.rowid`),
-      ),
-      JSON.stringify(three.map((style) => ({ style, status: 'done', carousel: 'draft' }))),
-    )
-    await shots(page, 'board-three-drafted')
-    // The composer: the creator's own words on the board. Each message is a turn, and Glendy reads the board's chat and
-    // carousels with it. Glendy thinks for a few seconds here, so the box shows its busy state.
-    const composer = glendyPanel.getByRole('textbox', { name: 'Message Glendy' })
-    const send = glendyPanel.getByRole('button', { name: 'Send' })
-    const tasksOnBoard = () => d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}'`)[0].n
-    await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=6000`, { method: 'POST' })
-    await composer.fill('Thanks, these look great!')
-    // The drafting turn may still be ending; Enter does nothing until Send is enabled.
-    await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
-    await composer.press('Enter')
-    await glendyPanel.getByText("Glendy is on your last message. Send once it's done.").waitFor()
-    await composer.fill('One more?')
-    expectEqual(
-      "while Glendy answers, the creator can type in the box but not send, the box says why, and the board keeps its carousels with no prep card",
-      `${await composer.inputValue()} | ${await send.isDisabled()} | ${await cards.count()} | ${await carouselsArea.getByRole('status').count()}`,
-      'One more? | true | 3 | 0',
-    )
-    await shots(page, 'composer-busy')
-    await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })
-    const thanks = 'text Happy to help! Ask me for a carousel and I will start one on the board.'
-    await until('Send enabled again', async () => ((await chatLines(glendyPanel)).at(-1) === thanks && (await send.isEnabled()) ? true : null), 30_000)
-    expectEqual(
-      "Enter sends the creator's message, which shows in the chat, and Glendy answers a message that asks for no carousel with a line",
-      `${await glendyPanel.getByRole('listitem').filter({ hasText: /^Thanks, these look great!$/ }).count()} | ${(await chatLines(glendyPanel)).at(-1)} | ${tasksOnBoard()}`,
-      `1 | ${thanks} | 3`,
-    )
-    await composer.fill('One more carousel in "Verify bold", please.')
-    await send.click()
-    await until('a fourth card on the board', async () => ((await cards.count()) === 4 ? true : null), 60_000)
-    await until('the fourth draft', () => (d1Rows(`select count(*) as n from carousel where board_id = '${secondBoard}' and status = 'draft'`)[0].n === 4 ? true : null), 120_000)
-    expectEqual(
-      "Send starts Glendy on the creator's words: it drafts one more carousel in the style named, which shows on the board, and empties the box",
-      await until(
-        'the new step done',
-        async () => {
-          const lines = (await chatLines(glendyPanel)).slice(-2)
-          return lines[0]?.startsWith('done') ? `${lines.join(' | ')} | ${JSON.stringify(d1Rows(`select json_extract(input, '$.style') as style from glendy_task where board_id = '${secondBoard}' order by rowid desc limit 1`)[0].style)} | ${await composer.inputValue()}` : null
-        },
-        15_000,
-      ),
-      'done Drafted a carousel in Verify bold | text On it. Each carousel shows on the board as it starts. | "Verify bold" | ',
-    )
-    const asked = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[])
-      .flatMap((r) => (r.provider === 'anthropic' && r.agent === 'board' && r.turn === 1 ? [r] : []))
-      .at(-1)
-    expectEqual(
-      "Glendy reads the board's chat so far, the three messages, with the board's carousels as they are",
-      `${asked?.asks} | ${asked?.carousels?.match(/"state":"drafted"/g)?.length}`,
-      '3 | 3',
-    )
-    await shots(page, 'board-composer')
-    // The canvas: dragging a carousel moves it and saves its spot without opening it; a double-click opens it.
-    const moving = cards.first()
-    const movingId = (await moving.getAttribute('href'))!.split('/').at(-1)!
-    const worldSpot = () => moving.evaluate((a: HTMLElement) => `${a.style.left} ${a.style.top}`)
-    // Once the turn has ended and the canvas has stopped fitting new carousels, so the carousel holds still under the pointer.
-    await until('the turn to end', () => (d1Rows(`select count(*) as n from glendy_turn where board_id = '${secondBoard}' and status in ('queued', 'waiting_for_sources', 'running')`)[0].n === 0 ? true : null), 30_000)
-    let last = ''
-    const from = await until(
-      'the canvas to settle',
-      async () => {
-        await page.waitForTimeout(300)
-        const box = (await moving.boundingBox())!
-        const now = JSON.stringify(box)
-        const still = now === last
-        last = now
-        return still ? box : null
-      },
-      10_000,
-    )
-    // By its header: dragging a slide copies the slide instead (PR 9). The header is the card's last child.
-    const header = (await moving.locator(':scope > div:last-child').boundingBox())!
-    await page.mouse.move(header.x + header.width / 2, header.y + header.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(header.x + header.width / 2 + 120, header.y + header.height / 2 + 60, { steps: 6 })
-    await page.mouse.up()
-    const saved = await until(
-      'the dropped spot in D1',
-      () => {
-        const row = d1Rows(`select board_x as x, board_y as y from carousel where id = '${movingId}'`)[0]
-        return row?.x != null ? `${row.x}px ${row.y}px` : null
-      },
-      10_000,
-    )
-    const to = (await moving.boundingBox())!
-    expectEqual(
-      'dragging a carousel on the canvas by its header moves it with the pointer and saves its spot in D1, without opening it',
-      `${Math.abs(to.x - from.x - 120) <= 1 && Math.abs(to.y - from.y - 60) <= 1} | ${await worldSpot()} | ${new URL(page.url()).pathname}`,
-      `true | ${saved} | /carousels/${secondBoard}`,
-    )
-    await shots(page, 'board-canvas-moved')
-    await page.reload()
-    await moving.waitFor()
-    expectEqual('the carousel stays where it was dropped after a reload', await worldSpot(), saved)
-    await hydrated(page, 'section[aria-label=Carousels] a')
-    await cards.first().dblclick()
-    await page.waitForURL(`${BASE}/carousels/${secondBoard}/${movingId}`)
-    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
-    ok('a double-click on a carousel on the canvas opens its editor')
-    expectEqual(
-      "a carousel's editor shows only its own task's work: one brief, in one of the three styles",
-      (await Promise.all(['Verify voice', 'Verify bold', 'Verify soft'].map((t) => glendyPanel.getByText(`Use my style "${t}".`).count()))).reduce((a, b) => a + b, 0),
-      1,
-    )
-    expectEqual(
-      'Convert on a converted post makes a second board on the same post, and its drafts are written without processing the post again',
-      JSON.stringify([
-        d1Rows(`select count(*) as n from board_source where post_id = '${pickedPost}'`)[0].n,
-        JSON.stringify([
-          ...d1Rows(`select process_status as status, process_attempt as attempt from post where id = '${pickedPost}'`),
-          ...d1Rows(`select id from post_asset where post_id = '${pickedPost}' order by id`),
-        ]),
-      ]),
-      JSON.stringify([2, processedBefore]),
-    )
-    await shots(page, 'second-board')
-    // Tag and edit: @ in the box lists what the creator can tag, and All carousels tags every drafted carousel. Glendy
-    // edits each in its own task, and each change is a revision the creator undoes in the editor like their own.
-    await page.goto(`${BASE}/carousels/${secondBoard}`)
-    await hydrated(page, 'section[aria-label=Carousels] a')
-    const titlesBefore = d1Rows(`select id, title from carousel where board_id = '${secondBoard}' order by created_at, id`).map((r) => ({ id: String(r.id), title: String(r.title) }))
-    const slidesOnBoard = d1Rows(`select count(*) as n from carousel_slide s join carousel c on c.id = s.carousel_id where c.board_id = '${secondBoard}' and s.selected = 1`)[0].n
-    const tagList = glendyPanel.getByRole('listbox', { name: 'Tag a carousel or slide' })
-    await composer.fill('@')
-    await tagList.waitFor()
-    const listed = await tagList.getByRole('option').count()
-    await tagList.getByRole('option', { name: 'All carousels' }).click()
-    expectEqual(
-      'typing @ lists All carousels, each carousel and each of its slides; a pick shows as a chip and takes the @ out of the box',
-      `${listed} | ${(await glendyPanel.getByRole('list', { name: 'Tagged' }).getByRole('listitem').allInnerTexts()).join(', ')} | ${JSON.stringify(await composer.inputValue())}`,
-      `${1 + titlesBefore.length + Number(slidesOnBoard)} | All carousels | ""`,
-    )
-    await composer.fill('Make the titles punchier')
-    await shots(page, 'board-tagged')
-    await composer.press('Enter')
-    const edited = titlesBefore.map((c) => `${c.title} (edited)`)
-    await until(
-      'every edit task done',
-      () => (d1Rows(`select count(*) as n from glendy_task where board_id = '${secondBoard}' and kind = 'edit' and status = 'done'`)[0].n === titlesBefore.length ? true : null),
-      120_000,
-    )
-    expectEqual(
-      'Send with All carousels starts an edit task per carousel, each saving one agent revision with its task; the chat shows each edit done, and the message its chips',
-      await until(
-        'the edit steps done',
-        async () => {
-          const steps = (await chatLines(glendyPanel)).filter((l) => l.startsWith('done Edited'))
-          if (steps.length < titlesBefore.length) return null
-          const chips = await glendyPanel.getByRole('list', { name: 'Your conversation with Glendy' }).getByRole('list', { name: 'Tagged' }).last().getByRole('listitem').allInnerTexts()
-          const revisions = d1Rows(
-            `select r.carousel_id as id, count(*) as n from carousel_revision r join glendy_task k on k.id = r.task_id where r.actor_via = 'agent' and k.carousel_id = r.carousel_id and k.board_id = '${secondBoard}' group by r.carousel_id`,
-          )
-          return JSON.stringify([
-            titlesBefore.map((c) => revisions.find((r) => r.id === c.id)?.n ?? 0),
-            d1Rows(`select title from carousel where board_id = '${secondBoard}' order by created_at, id`).map((r) => r.title),
-            [...steps].sort(),
-            [...chips].sort(),
-          ])
-        },
-        15_000,
-      ),
-      JSON.stringify([titlesBefore.map(() => 1), edited, edited.map((t) => `done Edited "${t}"`).sort(), [...edited].sort()]),
-    )
-    await shots(page, 'board-edited')
-    const undone = titlesBefore[0]
-    await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
-    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
-    await hydrated(page, 'button[aria-label=Undo]')
-    await page.getByRole('button', { name: 'Undo', exact: true }).click()
-    expectEqual(
-      "Undo in the editor steps back through Glendy's edit like the creator's own: the title is what it was, by a revision that undoes the agent's",
-      await until(
-        'the undo',
-        () => {
-          const [last] = d1Rows(
-            `select r.actor_via as via, (select actor_via from carousel_revision u where u.carousel_id = r.carousel_id and u.revision = r.undoes) as of, c.title from carousel_revision r join carousel c on c.id = r.carousel_id where r.carousel_id = '${undone.id}' order by r.revision desc limit 1`,
-          )
-          return last?.of ? JSON.stringify(last) : null
-        },
-        15_000,
-      ),
-      JSON.stringify({ via: 'web', of: 'agent', title: undone.title }),
-    )
-    // Canvas tags: a click on a slide or a carousel's title tags it in the message box, shift-click adds or removes, a
-    // plain click replaces the canvas's tags but keeps the @ ones, and a click on empty canvas clears the canvas's.
-    await page.goto(`${BASE}/carousels/${secondBoard}`)
-    await hydrated(page, 'section[aria-label=Carousels] a')
-    const chips = () => glendyPanel.locator('form').getByRole('list', { name: 'Tagged' }).getByRole('listitem').allInnerTexts().catch(() => [])
-    const tagCard = async (i: number) => {
-      const card = cards.nth(i)
-      return { card, id: (await card.getAttribute('href'))!.split('/').at(-1)!, title: (await card.getAttribute('aria-label'))!, slide: card.locator('[data-slide]').first() }
-    }
-    const tagA = await tagCard(1)
-    const tagB = await tagCard(2)
-    await tagA.slide.click()
-    expectEqual(
-      "a click on a slide on the canvas tags it in the message box, and shows it selected, without opening the editor",
-      `${(await chips()).join(', ')} | ${await tagA.slide.getAttribute('data-tagged')} | ${new URL(page.url()).pathname}`,
-      `${tagA.title} › Slide 1 | true | /carousels/${secondBoard}`,
-    )
-    // The header is the card's last child; slides hold <p>s of their own.
-    await tagB.card.locator(':scope > div:last-child p').first().click({ modifiers: ['Shift'] })
-    expectEqual(
-      "shift-click on another carousel's title adds it as a second tag, and shows it selected",
-      `${(await chips()).join(', ')} | ${await tagB.card.getAttribute('data-tagged')}`,
-      `${tagA.title} › Slide 1, ${tagB.title} | true`,
-    )
-    await shots(page, 'board-canvas-tagged')
-    await composer.fill('@')
-    // Titles repeat, so pick by place: the list starts with All carousels, then the carousels in canvas order.
-    await tagList.getByRole('option').nth(2).click()
-    await tagB.slide.click()
-    expectEqual(
-      'a plain click replaces the canvas tags with the one clicked, and keeps the carousel tagged with @',
-      `${(await chips()).join(', ')} | ${await tagA.slide.getAttribute('data-tagged')} | ${await tagB.card.getAttribute('data-tagged')}`,
-      `${tagA.title}, ${tagB.title} › Slide 1 | null | null`,
-    )
-    await page.locator('[data-board-canvas]').click({ position: { x: 8, y: 8 } })
-    expectEqual('a click on empty canvas clears the canvas tags and keeps the @ tag', `${(await chips()).join(', ')} | ${await tagB.slide.getAttribute('data-tagged')}`, `${tagA.title} | null`)
-    await tagB.card.locator(':scope > div:last-child p').first().click()
-    await tagB.slide.click({ modifiers: ['Shift'] })
-    // Read before the send, since Glendy's edit may give the slide a new id.
-    const slideB = await tagB.slide.getAttribute('data-slide')
-    await composer.fill('Tighten these up')
-    // Glendy's last turn on the board may still be ending, which keeps Send off for a moment.
-    await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
-    await composer.press('Enter')
-    expectEqual(
-      'Send with canvas tags saves them on the message as refs, next to the @ tag',
-      await until(
-        'the tagged message in D1',
-        () => {
-          const [m] = d1Rows(`select refs from chat_message where board_id = '${secondBoard}' and role = 'user' and refs is not null order by seq desc limit 1`)
-          return m?.refs && JSON.parse(String(m.refs)).slideIds.length ? String(m.refs) : null
-        },
-        10_000,
-      ),
-      JSON.stringify({ carouselIds: [tagA.id, tagB.id], slideIds: [slideB], sourceIds: [] }),
-    )
-    await until('the tagged turn to end', () => (d1Rows(`select count(*) as n from glendy_turn where board_id = '${secondBoard}' and status in ('queued', 'waiting_for_sources', 'running')`)[0].n === 0 ? true : null), 120_000)
-    // Alternates: Add alternate in the editor saves a copy of the slide in its slot. The board's canvas stacks it faded
-    // under its slide, a click tags it, and Use this makes it the slide; Undo in the editor swaps them back, and
-    // deleting the slide makes the alternate the slide.
-    await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
-    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
-    await hydrated(page, 'button[aria-label=Undo]')
-    const inspector = page.getByRole('region', { name: 'Inspector' })
-    const [firstSlide] = d1Rows(
-      `select s.id, s.slot_id as slot from carousel_slide s join carousel_slot t on t.carousel_id = s.carousel_id and t.id = s.slot_id where s.carousel_id = '${undone.id}' and s.selected = 1 order by t.position limit 1`,
-    )
-    const revisionBefore = Number(d1Rows(`select revision from carousel where id = '${undone.id}'`)[0].revision)
-    await inspector.getByRole('button', { name: 'Add alternate' }).click()
-    expectEqual(
-      'Add alternate in the editor saves an unselected slide in the same slot as the slide, as one revision, and lists it with Use this',
-      await until(
-        'the alternate in D1',
-        async () => {
-          const added = d1Rows(`select slot_id as slot, selected from carousel_slide where carousel_id = '${undone.id}' and selected = 0`)
-          const [last] = d1Rows(`select revision, ops from carousel_revision where carousel_id = '${undone.id}' order by revision desc limit 1`)
-          if (!added.length || Number(last.revision) === revisionBefore) return null
-          const ops = (JSON.parse(String(last.ops)) as { op: string }[]).map((o) => o.op)
-          return JSON.stringify([added.length, added[0].slot === firstSlide.slot, added[0].selected, Number(last.revision) - revisionBefore, ops, await inspector.locator('[data-alternate]').count()])
-        },
-        15_000,
-      ),
-      JSON.stringify([1, true, 0, 1, ['slide.addAlternate'], 1]),
-    )
-    const altId = String(d1Rows(`select id from carousel_slide where carousel_id = '${undone.id}' and selected = 0`)[0].id)
-    await shots(page, 'editor-alternates')
-    // The carousel dragged earlier keeps its spot and may sit over the stack; the canvas places the rest by row.
-    d1Rows(`update carousel set board_x = null, board_y = null where board_id = '${secondBoard}'`)
-    await page.goto(`${BASE}/carousels/${secondBoard}`)
-    await hydrated(page, 'section[aria-label=Carousels] a')
-    const altCard = page.locator(`[data-board-canvas] a[href$="/${undone.id}"]`)
-    const altTitle = (await altCard.getAttribute('aria-label'))!
-    const stacked = altCard.locator('[data-alternate]')
-    const slotTop = altCard.locator('[data-slide]').first()
-    expectEqual(
-      'the board canvas stacks the alternate faded under its slide',
-      await until(
-        'the alternate on the canvas',
-        async () => {
-          if ((await stacked.count()) !== 1) return null
-          const [top, under] = [await slotTop.boundingBox(), await stacked.boundingBox()]
-          const below = Boolean(top && under && under.y >= top.y + top.height && Math.abs(under.x - top.x) < 1)
-          // The canvas may still be laying out; wait for it to settle below.
-          if (!below) return null
-          return JSON.stringify([await stacked.getAttribute('data-slide'), await stacked.evaluate((el) => getComputedStyle(el).opacity), below])
-        },
-        15_000,
-      ),
-      JSON.stringify([altId, '0.5', true]),
-    )
-    await stacked.click()
-    expectEqual(
-      'a click on the alternate tags it in the message box as an alternate of its slide',
-      `${(await chips()).join(', ')} | ${await stacked.getAttribute('data-tagged')}`,
-      `${altTitle} › Slide 1 (alternate 1) | true`,
-    )
-    await shots(page, 'board-alternate')
-    await page.locator(`[data-use-alternate="${altId}"]`).click()
-    const flags = () => d1Rows(`select id, selected from carousel_slide where id in ('${firstSlide.id}', '${altId}') order by selected desc, id`).map((r) => [r.id, r.selected])
-    expectEqual(
-      'Use this on the canvas swaps the selected flags in D1, and the canvas shows the alternate as the slide with the old one faded under it',
-      await until(
-        'the swap',
-        async () => {
-          const shown = [await slotTop.getAttribute('data-slide'), await stacked.getAttribute('data-slide')]
-          return shown[0] === altId ? JSON.stringify([flags(), shown]) : null
-        },
-        15_000,
-      ),
-      JSON.stringify([
-        [
-          [altId, 1],
-          [firstSlide.id, 0],
-        ],
-        [altId, firstSlide.id],
-      ]),
-    )
-    await shots(page, 'board-alternate-used')
-    await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
-    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
-    await hydrated(page, 'button[aria-label=Undo]')
-    await page.getByRole('button', { name: 'Undo', exact: true }).click()
-    expectEqual(
-      'Undo in the editor swaps the selected flags back',
-      await until('the undo of Use this', () => (flags()[0]?.[0] === firstSlide.id ? JSON.stringify(flags()) : null), 15_000),
-      JSON.stringify([
-        [firstSlide.id, 1],
-        [altId, 0],
-      ]),
-    )
-    await inspector.getByRole('button', { name: 'Delete slide' }).click()
-    expectEqual(
-      'Delete slide on a slide with an alternate deletes it and makes the alternate the slide, in the same slot',
-      await until(
-        'the promotion',
-        () => {
-          const rows = d1Rows(`select id, slot_id as slot, selected from carousel_slide where id in ('${firstSlide.id}', '${altId}')`)
-          return rows.length === 1 ? JSON.stringify(rows) : null
-        },
-        15_000,
-      ),
-      JSON.stringify([{ id: altId, slot: firstSlide.slot, selected: 1 }]),
-    )
-    // vary_slide: the creator tags a slide and asks for versions; Glendy's vary task adds them as alternates in the
-    // slide's slot, unselected, each change an agent revision with the task, and the canvas stacks them under it.
-    await page.goto(`${BASE}/carousels/${secondBoard}`)
-    await hydrated(page, 'section[aria-label=Carousels] a')
-    await altCard.locator('[data-slide]').first().click()
-    expectEqual('a click on the slide tags it for the ask', (await chips()).join(', '), `${altTitle} › Slide 1`)
-    await composer.fill('Make 2 versions of this slide')
-    await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
-    await composer.press('Enter')
-    await until(
-      'the vary task done',
-      () => (d1Rows(`select status from glendy_task where board_id = '${secondBoard}' and kind = 'vary'`)[0]?.status === 'done' ? true : null),
-      120_000,
-    )
-    const [varyTask] = d1Rows(`select id, input from glendy_task where board_id = '${secondBoard}' and kind = 'vary'`)
-    expectEqual(
-      "Send asking for 2 versions of a tagged slide starts a vary task on it, which adds 2 unselected slides in the slide's slot as agent revisions with its task; the chat shows the step done",
-      await until(
-        'the versions',
-        async () => {
-          const steps = (await chatLines(glendyPanel)).filter((l) => l.startsWith('done Made'))
-          if (!steps.length) return null
-          const added = d1Rows(`select slot_id as slot, selected from carousel_slide where carousel_id = '${undone.id}' and selected = 0`)
-          const ops = d1Rows(`select ops from carousel_revision where carousel_id = '${undone.id}' and actor_via = 'agent' and task_id = '${varyTask.id}'`).flatMap((r) =>
-            (JSON.parse(String(r.ops)) as { op: string }[]).map((o) => o.op),
-          )
-          const { slideId, count } = JSON.parse(String(varyTask.input)) as { slideId: string; count: number }
-          return JSON.stringify([slideId, count, added.map((a) => [a.slot === firstSlide.slot, a.selected]), ops, steps])
-        },
-        15_000,
-      ),
-      JSON.stringify([
-        altId,
-        2,
-        [
-          [true, 0],
-          [true, 0],
-        ],
-        ['slide.addAlternate', 'slide.addAlternate'],
-        [`done Made 2 versions of slide 1 of "${altTitle}"`],
-      ]),
-    )
-    expectEqual(
-      'the board canvas stacks both versions faded under the slide',
-      await until(
-        'the versions on the canvas',
-        async () => {
-          if ((await stacked.count()) !== 2) return null
-          const top = await slotTop.boundingBox()
-          const under = await Promise.all([0, 1].map((i) => stacked.nth(i).boundingBox()))
-          return JSON.stringify(under.map((b) => Boolean(top && b && b.y >= top.y + top.height && Math.abs(b.x - top.x) < 1)))
-        },
-        15_000,
-      ),
-      JSON.stringify([true, true]),
-    )
-    await shots(page, 'board-varied')
-    // Stitching: with slides tagged on the canvas, New carousel makes a carousel of copies of them in the order tagged.
-    // Dragging a slide onto another carousel's slide copies it into that slot as an alternate.
-    const selectedSlides = (carouselId: string) =>
-      d1Rows(
-        `select s.id from carousel_slide s join carousel_slot t on t.carousel_id = s.carousel_id and t.id = s.slot_id where s.carousel_id = '${carouselId}' and s.selected = 1 order by t.position`,
-      ).map((r) => String(r.id))
-    /** A slide's layers without their ids: what a copy keeps. */
-    const layersOf = (slideId: string) =>
-      (JSON.parse(String(d1Rows(`select content from carousel_slide where id = '${slideId}'`)[0].content)) as { id: string }[]).map(({ id: _, ...layer }) => layer)
-    const drafted = d1Rows(`select id, aspect from carousel where board_id = '${secondBoard}' and status = 'draft' order by created_at, id`)
-    const pair = drafted.flatMap((a, i) => drafted.slice(i + 1).flatMap((b) => (a.aspect === b.aspect ? [[String(a.id), String(b.id)]] : []))).at(0)
-    if (!pair) throw new Error('no two drafted carousels of one shape on the board')
-    const picks = [selectedSlides(pair[1]).at(-1)!, selectedSlides(pair[0])[0]]
-    const canvasSlide = (id: string) => page.locator(`[data-board-canvas] [data-slide="${id}"]`)
-    await canvasSlide(picks[0]).click()
-    await canvasSlide(picks[1]).click({ modifiers: ['Shift'] })
-    const stitchButton = page.getByRole('button', { name: 'New carousel from 2 slides' })
-    expectEqual('tagging two slides of two carousels on the canvas offers New carousel from 2 slides', `${(await chips()).length} | ${await stitchButton.count()}`, '2 | 1')
-    await shots(page, 'board-stitch-picked')
-    const carouselsBefore = new Set(d1Rows(`select id from carousel where board_id = '${secondBoard}'`).map((r) => String(r.id)))
-    await stitchButton.click()
-    const stitchedId = await until(
-      'the stitched carousel in D1',
-      () => d1Rows(`select id from carousel where board_id = '${secondBoard}' and status = 'draft'`).map((r) => String(r.id)).find((id) => !carouselsBefore.has(id)) ?? null,
-      15_000,
-    )
-    const stitchedCard = page.locator(`[data-board-canvas] a[href$="/${stitchedId}"]`)
-    const stitchedSlides = selectedSlides(stitchedId)
-    expectEqual(
-      "New carousel makes a drafted carousel on the board titled Stitched carousel, with copies of the picks in the order tagged under new ids, shows it on the canvas and clears the tags",
-      await until(
-        'the stitched carousel on the canvas',
-        async () =>
-          (await stitchedCard.locator('[data-slide]').count()) === 2
-            ? JSON.stringify([
-                d1Rows(`select title, revision from carousel where id = '${stitchedId}'`)[0],
-                stitchedSlides.map(layersOf),
-                stitchedSlides.filter((id) => picks.includes(id)).length,
-                d1Rows(`select count(*) as n from carousel_slide where carousel_id = '${stitchedId}' and selected = 0`)[0].n,
-                (await chips()).length,
-              ])
-            : null,
-        15_000,
-      ),
-      JSON.stringify([{ title: 'Stitched carousel', revision: 1 }, picks.map(layersOf), 0, 0, 0]),
-    )
-    await shots(page, 'board-stitched')
-    // Drag the first pick onto the stitched carousel's first slide, once the canvas has stopped fitting it in.
-    let lastBoxes = ''
-    const [fromBox, toBox] = await until(
-      'the canvas to settle',
-      async () => {
-        await page.waitForTimeout(300)
-        const boxes = [await canvasSlide(picks[0]).boundingBox(), await stitchedCard.locator('[data-slide]').first().boundingBox()]
-        const now = JSON.stringify(boxes)
-        const still = now === lastBoxes
-        lastBoxes = now
-        return still && boxes[0] && boxes[1] ? [boxes[0], boxes[1]] : null
-      },
-      10_000,
-    )
-    const fromSpot = d1Rows(`select board_x as x, board_y as y from carousel where id = '${pair[1]}'`)[0]
-    const revisionBeforeCopy = Number(d1Rows(`select revision from carousel where id = '${stitchedId}'`)[0].revision)
-    await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(toBox.x + toBox.width / 2, toBox.y + toBox.height / 2, { steps: 12 })
-    expectEqual(
-      "dragging a slide over another carousel's slide shows that slide as the drop target",
-      await page.locator('[data-board-canvas] [data-drop-target]').getAttribute('data-slide'),
-      stitchedSlides[0],
-    )
-    await shots(page, 'board-slide-dragging')
-    await page.mouse.up()
-    const stitchedAlternate = stitchedCard.locator('[data-alternate]')
-    expectEqual(
-      "dropping it copies the slide under a new id into that slot as an unselected alternate, as one slide.addAlternate revision, stacked faded under the slide; the slide's own carousel stays put",
-      await until(
-        'the copied alternate',
-        async () => {
-          const [copy] = d1Rows(
-            `select id, selected, slot_id = (select slot_id from carousel_slide where id = '${stitchedSlides[0]}') as same_slot from carousel_slide where carousel_id = '${stitchedId}' and selected = 0`,
-          )
-          if (!copy || (await stitchedAlternate.count()) !== 1) return null
-          const revisions = d1Rows(`select ops from carousel_revision where carousel_id = '${stitchedId}' and revision > ${revisionBeforeCopy}`).map((r) =>
-            (JSON.parse(String(r.ops)) as { op: string }[]).map((o) => o.op),
-          )
-          const [top, under] = [await stitchedCard.locator('[data-slide]').first().boundingBox(), await stitchedAlternate.boundingBox()]
-          return JSON.stringify([
-            copy.id !== picks[0],
-            copy.selected,
-            copy.same_slot,
-            layersOf(String(copy.id)),
-            revisions,
-            await stitchedAlternate.evaluate((el) => getComputedStyle(el).opacity),
-            Boolean(top && under && under.y >= top.y + top.height),
-            d1Rows(`select board_x as x, board_y as y from carousel where id = '${pair[1]}'`)[0],
-            new URL(page.url()).pathname,
-          ])
-        },
-        15_000,
-      ),
-      JSON.stringify([true, 0, 1, layersOf(picks[0]), [['slide.addAlternate']], '0.5', true, fromSpot, `/carousels/${secondBoard}`]),
-    )
-    await shots(page, 'board-slide-copied')
-    await page.goto(`${BASE}/carousels/${secondBoard}/${undone.id}`)
-    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
-    // Deleting its carousels leaves the empty board, with Make slides and Delete; Delete removes the board.
-    for (let left = 5; left > 0; left--) {
-      if (left < 5) {
-        await until(`${left} cards on the board`, async () => ((await cards.count()) === left ? true : null), 10_000)
-        await cards.first().dblclick()
-        await page.locator('[data-canvas]').waitFor()
-      }
-      await page.getByRole('button', { name: 'Carousel menu' }).click()
-      await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
-      await page.getByRole('button', { name: 'Yes, delete' }).click()
-      await page.waitForURL(`${BASE}/carousels/${secondBoard}`)
-    }
-    await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
-    await shots(page, 'board-empty')
-    const secondPrefix = `brands/${String(d1Rows(`select brand_id as b from board where id = '${secondBoard}'`)[0].b)}/boards/${secondBoard}/`
-    // The same board with its source failed shows the failure, with Try again and Delete. Restored after the delete.
-    d1Rows(`update post set process_status = 'failed', process_error_code = 'post_unavailable' where id = '${pickedPost}'`)
-    await page.reload()
-    await page.getByRole('alert').getByText(failedCopy).waitFor()
-    await hydrated(page, 'main button')
-    expectEqual(
-      'an empty board whose source failed shows the failure with Try again, and Delete',
-      `${await page.getByRole('button', { name: 'Try again' }).count()} ${await page.getByRole('button', { name: 'Delete', exact: true }).count()}`,
-      '1 1',
-    )
-    await shots(page, 'board-failed')
-    await page.getByRole('button', { name: 'Delete', exact: true }).click()
-    await page.getByRole('button', { name: 'Yes, delete' }).click()
-    await page.waitForURL(`${BASE}/carousels`)
-    d1Rows(`update post set process_status = 'ready', process_error_code = null where id = '${pickedPost}'`)
-    expectEqual(
-      "Delete on the failed board removes it and its photos, and leaves the first board and the post's files",
-      JSON.stringify([
-        d1Rows(`select count(*) as n from board where id = '${secondBoard}'`)[0].n,
-        d1Rows(`select count(*) as n from photo where board_id = '${secondBoard}'`)[0].n,
-        r2Keys(secondPrefix).length,
-        d1Rows(`select count(*) as n from board where id = '${boardId}'`)[0].n,
-        Number(d1Rows(`select count(*) as n from post_asset where post_id = '${pickedPost}'`)[0].n) > 0,
-      ]),
-      JSON.stringify([0, 0, 0, 1, true]),
-    )
-
     const stranger = await browser.newContext()
     const strangerPage = await stranger.newPage()
     await strangerPage.goto(`${BASE}/signup`)
@@ -1908,275 +1249,46 @@ async function main() {
     await strangerPage.getByRole('button', { name: 'Create account' }).click()
     await strangerPage.waitForURL(`${BASE}/onboarding/you`)
     expectEqual(
-      "another signed-in user, and a request without a session, get 404 for the board's source video",
+      "another signed-in user, and a request without a session, get 404 for the conversion's video",
       `${(await strangerPage.request.get(BASE + assetPath)).status()} ${(await fetch(BASE + assetPath)).status}`,
       '404 404',
     )
     await stranger.close()
 
-    const held = heldInR2(boardId)
-    // Delete every carousel from its editor's title menu, which goes back to the board.
-    await page.goto(boardUrl)
+    const held = heldInR2(conversionId)
+    // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
+    await page.goto(`${BASE}/carousels/${conversionId}`)
     for (let left = 3; left > 0; left--) {
-      await until(`${left} cards on the board`, async () => ((await cards.count()) === left ? true : null), 10_000)
-      await cards.first().dblclick()
       await page.waitForURL(editorUrl)
+      const before = page.url()
       await page.locator('[data-canvas]').waitFor()
       await page.getByRole('button', { name: 'Carousel menu' }).click()
       await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
       await page.getByRole('button', { name: 'Yes, delete' }).click()
-      await page.waitForURL(boardUrl)
+      await page.waitForURL((url) => url.href !== before)
     }
-    await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
-    ok('deleting each carousel from its editor goes back to the board, and the last leaves it with Make slides and Delete')
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
+    ok('deleting the last carousel leaves the prepped video with Make slides and Delete')
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Make slides' }).click()
-    await cards.first().waitFor({ timeout: 60_000 })
-    ok('Make slides stays on the board, where the new carousel shows once Glendy drafts it')
-    const madeId = (await cards.first().getAttribute('href'))!.split('/').at(-1)!
-    await cards.first().dblclick()
     await page.waitForURL(editorUrl)
-    await page.locator('[data-canvas]').waitFor({ timeout: 60_000 })
-    expectEqual(
-      'Make slides writes a new draft on the board from the default request',
-      JSON.stringify(d1Rows(`select m.content from glendy_task k join glendy_turn t on t.id = k.turn_id join chat_message m on m.id = t.trigger_message_id where k.carousel_id = '${madeId}'`)[0]?.content).includes(
-        'Turn this video into an Instagram carousel.',
-      ),
-      true,
-    )
+    await page.locator('[data-canvas]').waitFor()
+    expectEqual("Make slides asks again with the conversion's message, and Glendy fetches the same style", await lastDraftStyle(), 'guidance + 1 image')
     await page.getByRole('button', { name: 'Carousel menu' }).click()
     await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
-    await page.getByRole('heading', { name: 'No carousels here yet' }).waitFor()
+    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
     await hydrated(page, 'main button')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Yes, delete' }).click()
     await page.waitForURL(`${BASE}/carousels`)
     await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
     expectEqual(
-      'Delete asks first, removes the board, and returns to the empty list',
-      d1Rows(`select count(*) as n from board where id = '${boardId}'`)[0].n,
+      'Delete asks first, removes the conversion, and returns to the empty list',
+      d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
       0,
     )
     verifyR2Cleared(held)
-
-    // Zero or many sources: a board from several videos, a board from the creator's words alone, and a failed source
-    // taken off its board. Real Apify would cost a run per video, so only against the fake server.
-    if (!LIVE_APIFY_URL) {
-      console.log('\nZero or many sources (fake Apify server)')
-      type Asked = Extract<FakeAiRequest, { provider: 'anthropic' }>
-      const askedSince = async (from: number) =>
-        ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).slice(from).filter((r): r is Asked => r.provider === 'anthropic')
-      const askedCount = async () => ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).length
-      const turnOf = (board: string) => d1Rows(`select status, attempt, error_code as error from glendy_turn where board_id = '${board}' order by created_at desc limit 1`)[0] ?? {}
-      const aside = page.getByRole('complementary', { name: 'Selected video' })
-      // Videos never converted, newest first. A pick's accessible name keeps its kind first.
-      const unconverted = grid.getByRole('button', { name: /^Video(?!.*Converted)/ })
-      const picks = () => new URL(page.url()).searchParams.get('post')?.split(',') ?? []
-      /** Picks None in a Styles picker, so the request names no style. */
-      async function noStyle(scope: Locator) {
-        await scope.getByRole('combobox', { name: /^Style/ }).click()
-        await page.getByRole('listbox', { name: 'Styles' }).getByRole('option', { name: /^None/ }).click()
-        await page.keyboard.press('Escape')
-      }
-      /** Picks the next `n` unconverted @dana.kim videos, with their processing reset for a rerun, and returns their ids. */
-      async function pickVideos(n: number) {
-        await page.goto(`${BASE}/carousels/new`)
-        await hydrated(page, 'main [role=group] button')
-        await filterBy('@dana.kim · TikTok')
-        for (let i = 0; i < n; i++) {
-          await unconverted.nth(i).click()
-          await page.waitForURL((url) => url.searchParams.get('post')?.split(',').length === i + 1)
-        }
-        for (const id of picks()) {
-          d1Rows(`delete from board where id in (select board_id from board_source where post_id = '${id}')`)
-          d1Rows(`delete from post_asset where post_id = '${id}'`)
-          d1Rows(`update post set process_status = null, process_error_code = null where id = '${id}'`)
-        }
-        return picks()
-      }
-      const boardFromUrl = async () => {
-        await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
-        return new URL(page.url()).pathname.split('/').at(-1)!
-      }
-
-      // Two videos on one board.
-      await pickVideos(3)
-      const picked3 = picks()
-      const pickList = aside.getByRole('list', { name: 'Picked videos' }).getByRole('listitem')
-      expectEqual(
-        'clicking video cards picks each in turn: the panel lists them in pick order and Convert says how many',
-        `${await pickList.count()} | ${await page.getByRole('button', { name: 'Convert 3 videos' }).count()}`,
-        '3 | 1',
-      )
-      await aside.getByRole('button', { name: /^Remove / }).nth(2).click()
-      await page.waitForURL((url) => url.searchParams.get('post')?.split(',').length === 2)
-      const two = picks()
-      expectEqual(
-        "a pick's Remove takes it off the list and out of ?post=, keeping the others in order",
-        `${JSON.stringify(two)} | ${await until('the list drops the pick', async () => ((await pickList.count()) === 2 ? 2 : null), 10_000)}`,
-        `${JSON.stringify(picked3.slice(0, 2))} | 2`,
-      )
-      await noStyle(aside)
-      const convertTwo = page.getByRole('button', { name: 'Convert 2 videos' })
-      await convertTwo.waitFor()
-      await shots(page, 'picker-two-videos')
-      const before = await askedCount()
-      await convertTwo.click()
-      const twoBoard = await boardFromUrl()
-      expectEqual(
-        'Convert 2 videos makes one board with both videos as its sources, in pick order',
-        JSON.stringify(d1Rows(`select post_id as post from board_source where board_id = '${twoBoard}' order by created_at`).map((r) => r.post)),
-        JSON.stringify(two),
-      )
-      await until('the two-video turn', () => (turnOf(twoBoard).status === 'done' ? true : null), 300_000)
-      expectEqual(
-        "the turn processes each video as its own step, then Glendy drafts a carousel",
-        await until(
-          'the steps done',
-          async () => {
-            // The creator's message is no line here, so every step counts.
-            const lines = await chatLines(glendyPanel)
-            return lines.some((l) => l.startsWith('done Drafted')) ? lines.filter((l) => l.startsWith('done')).map((l) => l.replace(/ @\S+/, '')).join(' | ') : null
-          },
-          15_000,
-        ),
-        'done Processed video | done Processed video | done Drafted a carousel',
-      )
-      expectEqual(
-        "Glendy and the draft each read both videos, each under its own header",
-        JSON.stringify([...new Set((await askedSince(before)).filter((r) => r.agent !== 'edit').map((r) => `${r.agent}: ${r.sources.map((s) => s.slice(0, 13)).join(', ')}`))].sort()),
-        JSON.stringify(['board: Source 1 of 2, Source 2 of 2', 'draft: Source 1 of 2, Source 2 of 2']),
-      )
-      await cards.first().waitFor({ timeout: 60_000 })
-      await shots(page, 'board-two-videos')
-
-      // A board from the creator's words alone.
-      await page.goto(`${BASE}/carousels/new`)
-      await hydrated(page, 'main [role=group] button')
-      const scratch = page.getByRole('region', { name: 'Start from scratch' })
-      await scratch.getByRole('button', { name: 'Start from scratch' }).click()
-      const scratchGo = scratch.getByRole('button', { name: 'Start from scratch' })
-      await noStyle(scratch)
-      expectEqual('Start from scratch waits for words', await scratchGo.isDisabled(), true)
-      const words = 'A carousel on three bread myths: crumb, crust and starter.'
-      await scratch.getByLabel('What should the carousel say?').fill(words)
-      await until('Start from scratch enabled', async () => ((await scratchGo.isEnabled()) ? true : null), 5_000)
-      await shots(page, 'picker-from-scratch')
-      await scratchGo.click()
-      const scratchBoard = await boardFromUrl()
-      await page.getByRole('heading', { name: 'From scratch' }).waitFor()
-      await until('the scratch turn', () => (turnOf(scratchBoard).status === 'done' ? true : null), 180_000)
-      await cards.first().waitFor({ timeout: 60_000 })
-      expectEqual(
-        "Start from scratch makes a board with no sources, whose first message is the creator's words, and Glendy drafts from them",
-        JSON.stringify([
-          d1Rows(`select count(*) as n from board_source where board_id = '${scratchBoard}'`)[0].n,
-          String(d1Rows(`select content from chat_message where board_id = '${scratchBoard}' order by seq limit 1`)[0]?.content).includes(words),
-          d1Rows(`select status from carousel where board_id = '${scratchBoard}'`).map((r) => r.status),
-        ]),
-        JSON.stringify([0, true, ['draft']]),
-      )
-      await shots(page, 'board-from-scratch')
-
-      // A second video that fails to download fails the turn; Remove and continue takes it off and finishes without it.
-      const [kept, broken] = await pickVideos(2)
-      const permalink = String(d1Rows(`select permalink from post where id = '${broken}'`)[0].permalink)
-      d1Rows(`update post set permalink = '${permalink}?private' where id = '${broken}'`)
-      await noStyle(aside)
-      await page.getByRole('button', { name: 'Convert 2 videos' }).click()
-      const failBoard = await boardFromUrl()
-      await until('the failed turn', () => (turnOf(failBoard).status === 'failed' ? true : null), 300_000)
-      const removeAndContinue = carouselsArea.getByRole('button', { name: 'Remove and continue' })
-      await removeAndContinue.waitFor({ timeout: 15_000 })
-      expectEqual(
-        "a source that fails fails the turn, and its card offers Remove and continue beside Try again, with no Pick another video while the board has another",
-        `${turnOf(failBoard).error} | ${await removeAndContinue.count()} | ${await carouselsArea.getByRole('button', { name: 'Try again' }).count()} | ${await carouselsArea.getByRole('link', { name: 'Pick another video' }).count()}`,
-        'post_unavailable | 1 | 1 | 0',
-      )
-      await shots(page, 'board-source-failed')
-      await hydrated(page, 'section[aria-label=Carousels] button')
-      await removeAndContinue.click()
-      await until('the turn run again', () => (turnOf(failBoard).status === 'done' ? true : null), 300_000)
-      await cards.first().waitFor({ timeout: 60_000 })
-      expectEqual(
-        'Remove and continue takes the failed video off the board and runs the same turn again, which drafts from the other',
-        JSON.stringify([d1Rows(`select post_id as post from board_source where board_id = '${failBoard}'`).map((r) => r.post), turnOf(failBoard), d1Rows(`select count(*) as n from carousel where board_id = '${failBoard}' and status = 'draft'`)[0].n]),
-        JSON.stringify([[kept], { status: 'done', attempt: 2, error: null }, 1]),
-      )
-      await shots(page, 'board-source-removed')
-      d1Rows(`update post set permalink = '${permalink}', process_status = null, process_error_code = null where id = '${broken}'`)
-
-      // More videos on that board: + Video opens the picker in a sheet, each video added waits as a chip above the
-      // message box, a chip's remove takes its video off, and the next message's turn processes the rest.
-      const addVideo = glendyPanel.getByRole('button', { name: '+ Video' })
-      await until('+ Video enabled', async () => ((await addVideo.isEnabled()) ? true : null), 60_000)
-      await addVideo.click()
-      const sheet = page.getByRole('dialog', { name: 'Add videos' })
-      const danaChip = sheet.getByRole('button', { name: '@dana.kim · TikTok' })
-      await danaChip.click()
-      const onThisBoard = sheet.getByRole('button', { name: /^Video.*On this board/ })
-      await until(
-        "the sheet's grid shows @dana.kim's videos",
-        async () => ((await danaChip.getAttribute('aria-pressed')) === 'true' && !(await sheet.getByText('Loading your videos…').count()) && (await onThisBoard.count()) ? true : null),
-        15_000,
-      )
-      expectEqual(
-        'the Add videos sheet shows the video already on the board picked, and it cannot be clicked',
-        `${await onThisBoard.count()} | ${await onThisBoard.first().getAttribute('aria-pressed')} | ${await onThisBoard.first().isDisabled()}`,
-        '1 | true | true',
-      )
-      const fresh = sheet.getByRole('button', { name: /^Video(?!.*(Converted|On this board))/ })
-      await fresh.nth(0).click()
-      await fresh.nth(1).click()
-      const addTwo = sheet.getByRole('button', { name: 'Add 2 videos' })
-      await addTwo.waitFor()
-      await shots(page, 'board-add-videos')
-      await addTwo.click()
-      await sheet.waitFor({ state: 'hidden' })
-      const unsentChips = glendyPanel.getByRole('list', { name: 'Videos for your next message' }).getByRole('listitem')
-      await until('two chips', async () => ((await unsentChips.count()) === 2 ? true : null), 15_000)
-      const added = d1Rows(`select post_id as post from board_source where board_id = '${failBoard}' and post_id != '${kept}' order by created_at`).map((r) => String(r.post))
-      expectEqual(
-        'Add 2 videos saves both as sources of the board, each a chip above the message box, and starts no turn',
-        JSON.stringify([added.length, await unsentChips.count(), d1Rows(`select count(*) as n from glendy_turn where board_id = '${failBoard}'`)[0].n]),
-        JSON.stringify([2, 2, 1]),
-      )
-      await shots(page, 'board-unsent-videos')
-      await unsentChips.nth(1).getByRole('button', { name: /^Remove / }).click()
-      await until('one chip', async () => ((await unsentChips.count()) === 1 ? true : null), 15_000)
-      expectEqual(
-        "a chip's remove takes its video off the board before the message is sent",
-        JSON.stringify(d1Rows(`select post_id as post from board_source where board_id = '${failBoard}' order by created_at`).map((r) => r.post)),
-        JSON.stringify([kept, added[0]]),
-      )
-      // Processed from scratch, as a video never converted would be.
-      d1Rows(`delete from post_asset where post_id = '${added[0]}'`)
-      d1Rows(`update post set process_status = null, process_error_code = null where id = '${added[0]}'`)
-      const beforeAdded = await askedCount()
-      await composer.fill('One more carousel, from both videos.')
-      await until('Send enabled', async () => ((await send.isEnabled()) ? true : null), 30_000)
-      await composer.press('Enter')
-      await until('the chip goes once the message is sent', async () => ((await unsentChips.count()) === 0 ? true : null), 15_000)
-      const turnsOnFailBoard = () => d1Rows(`select count(*) as n from glendy_turn where board_id = '${failBoard}'`)[0].n
-      await until('the turn with the added video', () => (turnsOnFailBoard() === 2 && turnOf(failBoard).status === 'done' ? true : null), 300_000)
-      expectEqual(
-        "the next message's turn processes the added video as its own step, and Glendy reads both videos under their headers",
-        JSON.stringify([
-          await until(
-            'the steps done',
-            async () => {
-              const done = (await chatLines(glendyPanel)).filter((l) => l.startsWith('done Processed')).length
-              return done === 3 ? done : null
-            },
-            15_000,
-          ),
-          [...new Set((await askedSince(beforeAdded)).filter((r) => r.agent === 'board').map((r) => r.sources.map((s) => s.slice(0, 13)).join(', ')))],
-        ]),
-        JSON.stringify([3, ['Source 1 of 2, Source 2 of 2']]),
-      )
-      for (const board of [twoBoard, scratchBoard, failBoard]) d1Rows(`delete from board where id = '${board}'`)
-    }
 
     await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).click()
     await page.waitForURL(`${BASE}/posts`)

@@ -52,9 +52,9 @@ function Render() {
 }
 
 function RenderSlide({ slide, aspect, width, photos }: Ok<typeof fetchRenderSlide>) {
-  // A slide with no image layer has nothing to wait for but its other layers.
+  // A slide with no photo has nothing to wait for but its layers.
   useEffect(() => {
-    if (!slide.layers.some((l) => l.type === 'image')) void markReady([slide])
+    if (!slide.photo) void markReady([slide])
   }, [slide])
   return <CarouselSlide slide={slide} aspect={aspect} width={width} photoSrc={(id) => photos[id] ?? ''} onPhotoLoad={() => void markReady([slide])} />
 }

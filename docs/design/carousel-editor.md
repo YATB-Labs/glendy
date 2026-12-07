@@ -1,9 +1,5 @@
 # Carousel editor
 
-> **Boards replaced conversions** ([carousel boards](carousel-boards.md), PR 3). A conversion is now a board with one post as its source: `board`, `board_source` and `photo` replace `video_conversion` and `carousel_photo`, and the `CONVERT` Workflow is gone. The `CAROUSEL` Workflow has its board's post processed and waits for it before it drafts. Every Convert makes a new board, and a post already processed is not processed again. Routes are `/carousels/$boardId` and `/carousels/$boardId/$carouselId`. Where this document says conversion, read board and its source.
-
-> **The board's chat replaced conversations** ([carousel boards](carousel-boards.md), PR 4). A board has one chat, `chat_message`, and each creator message starts a `glendy_turn`. The `TURN` Workflow processes the board's sources first, shown in the chat as `process_source` steps the model never sees, then starts the `CAROUSEL` Workflow on the turn's carousel, which drafts it into the same chat. A failed source fails the turn; Try again is the turn's next attempt (`retryTurn`). Convert lands on the board page, which shows the chat and the board's carousels as cards, not in the new carousel's editor. Where this document says a carousel's conversation, read its turn in the board's chat.
-
 Phase 1 of [video to carousel](video-to-carousel.md) prepares a creator's video: Glendy downloads it, transcribes it, and draws one storyboard frame per second. Phase 2 turns that prepared video into a carousel the creator downloads. Glendy writes a first draft on its own, the way a designer would: it finds and studies the style the creator names, plans a story from what the video says, then builds each slide entirely in code (HTML, CSS and SVG layers for backgrounds, headlines, app screens, charts, icons and badges), renders it, looks at it and fixes it. A spot where a photo of the creator belongs is a typed placeholder layer for now. The editor opens on that draft. The creator edits it by hand on a Canva-style infinite canvas, on desktop or phone: they preview other moments of the video and save a better one as a slide's photo, remove captions burned into a photo, add, remove and reorder slides, and add and restyle as many text boxes as they like. Then they download the slides as JPEGs.
 
 Every edit is a typed operation on one document. The editor, a future MCP server and Glendy's built-in agent all send the same operations. So when agentic editing arrives later, an agent can do anything a person can, and a person can undo anything an agent did.
@@ -51,7 +47,7 @@ The creator picked a video to get a carousel, so the first thing they see is one
 - **People.** Where a human belongs, Glendy adds an html layer with `role: 'person'`, named "Person", holding a generic person icon (`PERSON_SVG`), sized and placed as the real photo would be, with the treatment around it in other layers. A later workstream finds these layers by role and puts a photo of the creator there.
 - **Limits.** 40 turns, 3 renders a slide, 3 renders of the whole carousel, 8 slides, 10 frames. Five turns before the end the tool results say how many turns are left. A slide must fit its share of the 256 KB document. A run that reaches a limit, or whose model fails for good (a 4xx other than 429, or a refusal, `finishReason: 'content_filter'`), keeps the slides it wrote; a run with no slide fails as `script_failed`. A 429, a 5xx or a network error retries the step. A failed render is an error result the model can work around. An answer cut off at the output limit may hold a tool call with half its input, so none of it is kept or run: the Anthropic adapter ends it as an error with the code `max_tokens` and no answer, and the next message tells the model to write it again with less markup.
 - **Keeping the requests small.** Each request sends only the newest render of each slide, the newest render of the whole carousel and the last three frames viewed as images; a style's references stay for the whole run. An older one goes out as a line of text in its place, so every tool call keeps its result. Haiku 5.5 binds each thinking block to the history before it, so after the first image that went, the request also leaves out the thinking blocks that follow. That costs the cache and the reasoning after that point, once per stale image.
-- **Saving.** `save` builds the document from the rebuilt draft (the written slides in order, with no image layer) and saves it as revision 1, written by the `system` actor, with the model `claude-haiku-5-5`. Every turn logs its finish reason and token usage, cache reads included.
+- **Saving.** `save` builds the document from the rebuilt draft (the written slides in order, each with `photo: null`) and saves it as revision 1, written by the `system` actor, with the model `claude-haiku-5-5`. Every turn logs its finish reason and token usage, cache reads included.
 - **Silent videos** still get a draft. The model writes from what it sees in the storyboard, and the frame timeline says "No speech here".
 
 ### Conversations
@@ -157,11 +153,11 @@ Many creators burn captions into their videos, so a photo can carry the video's 
 
 - **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Photo row in the layer list, goes back to it from a layer. On phones the Photo tool opens the same panel as a sheet.
 - **Working.** The slide shimmers with "Removing captions…" and the panel says "About 20 seconds" with **Cancel**. The creator keeps editing, or leaves: the job runs on the server and swaps in the clean photo when it is done.
-- **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `layer.update` of its photo layer, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
+- **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `slide.setPhoto`, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
 - **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the slide panel offers Remove captions again. Nothing runs or costs money until they press it.
 
-**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use the draft model's path: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide's photo layer still shows the original photo, the Workflow applies a `layer.update` of its `photoId` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
+**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use the draft model's path: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
 
 The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the slide panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
 
@@ -230,7 +226,7 @@ v1 ends at a download. Hosting the images and publishing carousels to Instagram,
 | 1:1 | 1080 × 1080 | Square grids, Facebook |
 | 9:16 | 1080 × 1920 | TikTok photo posts, Stories |
 
-The shape belongs to the document (`doc.setAspect`) and not to the export, because it changes the layout the creator approves. When the creator switches to 9:16, the layers keep their relative positions and sizes, and the photo re-covers the slide around the same focus point: the editor sends `doc.setAspect` with a `layer.update` of `h` for each unrotated image layer that covered the slide (`aspectOps`), in one batch, so Undo restores every layer exactly. Export never reflows anything behind the creator's back.
+The shape belongs to the document (`doc.setAspect`) and not to the export, because it changes the layout the creator approves. When the creator switches to 9:16, the layers keep their relative positions and sizes, and the photo re-covers the slide around the same focus point. Export never reflows anything behind the creator's back.
 
 - `exportCarousel(actor, { carouselId, revision })` renders each slide from its stored photo to a JPEG (no frame is cut at export), and writes the JPEGs and a zip to R2. A `carousel_export` row records them in order. The same carousel at the same revision exports once, so a double click or a retried call returns the same export. A failed export is not final: asking again deletes it and starts over. Only the latest document is stored, so `revision` returns the export of that revision if there is one, and otherwise exports the latest. `exportCarousel` saves the document as it is at that revision next to the export (`doc.json`), so an edit made while the slides render does not leak into the zip.
 - When the export finishes, the browser starts the zip download, and the sheet turns into the success state: "Your first carousel is ready", the mascot wiggling, then **Download .zip** (again) and **Keep editing**. The first export a brand makes is the milestone, so it may get a confetti burst (`motion-safe:` only). Later exports say "Your carousel is ready" with no confetti.
@@ -240,7 +236,7 @@ The shape belongs to the document (`doc.setAspect`) and not to the export, becau
 
 The canvas, the export preview and the exported JPEG all come from one slide component that draws a document slide at any width. Geometry is stored as fractions of the slide, and text size is a fraction of the slide's width, so a 160px thumbnail and a 1080px export are the same picture. Export loads that component on a render-only route and screenshots it with Cloudflare Browser Rendering, one browser session per export for all slides. Browser Rendering is headless Chrome, the same engine that draws the editor, so outlines, pills that wrap across lines and line breaks come out as the creator saw them. TikTok Sans is a bundled `woff2` file that the editor and the renderer both load, so neither falls back to another font. The other fonts an html layer may use (`FONTS` in `src/lib/fonts.ts`: Inter, Archivo, Archivo Black, Anton, Bebas Neue, Oswald, Montserrat, Poppins, Space Grotesk, DM Sans, Instrument Serif, Newsreader, Playfair Display, DM Serif Display, Caveat) come from one Google Fonts stylesheet that the editor route and the render route link.
 
-An html layer's markup is laid out at its design size, `w × 1080` by `h × 1080` CSS px, and scaled to the slide's width, so its type and graphics keep their proportions at any width. Its `photo:<id>` images resolve through the slide component's `photoSrc`, the same as an image layer's photo, and its SVG ids are scoped to each drawing, so two slides' gradients never mix.
+An html layer's markup is laid out at its design size, `w × 1080` by `h × 1080` CSS px, and scaled to the slide's width, so its type and graphics keep their proportions at any width. Its `photo:<id>` images resolve through the slide component's `photoSrc`, the same as the slide's own photo, and its SVG ids are scoped to each drawing, so two slides' gradients never mix.
 
 The render route is `/render/carousels/$carouselId?revision=N&slide=I&token=T`, with `I` counted from 0. It has no session. `T` is an HMAC over the carousel id, the revision and an expiry 15 minutes out, keyed from `TOKEN_ENCRYPTION_KEY` the way signed media URLs are, and the page loads its slide with `renderSlide`, which checks the token. The page shows one slide at the export size, with no other chrome, and sets `document.body.dataset.ready = '1'` once its photo and fonts have loaded, and for html layers once a frame has laid them out and their fonts and images have loaded too. Every photo the slide shows, its own and its html layers', comes from `/api/render/$carouselId/photos/$photoId` with the same token, which serves any photo of the carousel's conversion. The Workflow drives one page over the Chrome DevTools Protocol: it sets the viewport to the export size, opens each slide's URL, waits for `ready`, and captures a JPEG.
 
@@ -252,7 +248,7 @@ The alternative was Satori, a library that turns JSX into an SVG inside the Work
 
 ### The document
 
-A carousel is one JSON document, checked by zod on every write. It is stored as rows, one per slide (see `carousel_slot` and `carousel_slide` under "Data model"), and readers get the assembled document. Geometry is normalized: `x` and `w` are fractions of the slide's width, and `y` is a fraction of its height. Every size (a text box's width, a shape's or html layer's width and height, the font size) is a fraction of the slide's width, so a circle stays round and text keeps its size when the shape changes.
+A carousel is one JSON document, checked by zod on every write. Geometry is normalized: `x` and `w` are fractions of the slide's width, and `y` is a fraction of its height. Every size (a text box's width, a shape's or html layer's width and height, the font size) is a fraction of the slide's width, so a circle stays round and text keeps its size when the shape changes.
 
 ```ts
 const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/) // made by the client, so retries and optimistic UI agree
@@ -270,24 +266,25 @@ const Layer = z.discriminatedUnion('type', [
 	// Markup Glendy wrote, for a box w × 1080 by h × 1080 CSS px. Photos in it are <img src="photo:ph_…">.
 	// role 'person' marks the placeholder where a photo of the creator goes.
 	z.object({ type: z.literal('html'), ...Base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(16_000), role: z.enum(['person']).optional() }),
-	// A photo covering its box, zoomed on the crop's focus point. photoId names a carousel_photo, whose row records the
-	// video moment it shows. A full-bleed background is an image layer the size of the slide.
-	z.object({ type: z.literal('image'), ...Base, h: z.number().positive(), photoId: Id, crop: Crop }),
+	// later: { type: 'image', ...Base, h, assetId } for stickers and logos
 ])
 const Crop = z.object({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
-// Layers only. A slide with no image layer draws on a plain background, as every generated slide does.
-const Slide = z.object({ id: Id, layers: z.array(Layer).max(100) }) // back to front
+// photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads), kept here so the
+// timeline, "what you said" and agents need no second lookup.
+const Photo = z.object({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
+// A slide with no photo draws its layers on a plain background, as every generated slide does.
+const Slide = z.object({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(100) }) // back to front
 const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1).max(20) })
 ```
 
 Changes from the Phase 1 sketch, and why:
 
 - **Crop is `{ zoom, cx, cy }`, not a box.** The crop names a zoom and a focus point, so it stays valid when the shape changes. A box would need to be recomputed for every shape.
-- **No `slide.script` or `transcriptRange`.** The words live in the text layers, and the slide's "what you said" comes from the transcript at its photo's moment. Two copies of the script would drift apart the first time someone edited one.
+- **No `slide.script` or `transcriptRange`.** The words live in the text layers, and the slide's "what you said" comes from the transcript at `photo.timeMs`. Two copies of the script would drift apart the first time someone edited one.
 - **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
-- **Photos are layers that point at a photo, not at a time.** What an image layer renders is a stored image, and the moment it came from stays on its `photo` row; the editor reads the board's photos with their moments (`getCarouselEditor`'s `photos`). Remove captions, and later uploads and generated images, only point the layer at another photo, so the document never changes shape for them. Photos move, resize, fade and reorder like any layer ([Carousel boards](carousel-boards.md), "Slides are layers only").
-- **The slide's photo.** The photo tools (the frame timeline's Use this moment, Adjust photo and zoom, Remove captions) act on the slide's backmost image layer (`slidePhoto`). Use this moment on a slide with none adds a full-bleed image layer at the back at the default crop, as one `layer.add`, which undoes as a `layer.remove`. A generated slide has no image layer, and Remove captions on it answers `no_photo`. Changing the slide shape keeps an image layer that covered the slide covering it.
+- **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
+- **A slide may have no photo.** A generated slide draws everything in its layers, so `photo` is null. `slide.setPhoto` gives such a slide a photo at the default crop, and a null `photoId` takes it off again, which is how its undo works. `slide.setCrop` on a slide with no photo is `invalid_value`, and Remove captions answers `no_photo`. No document changed version: every older document is still valid.
 - **Html layers.** Glendy draws its slides as html layers: a name ("Headline", "Person") and markup with inline styles. A person placeholder also has `role: 'person'`. Markup is a trust boundary, so `src/server/carousel/html.ts` sanitizes it wherever it enters: the generator's answer, with no img allowed at all, and every `layer.add` and `slide.add` that carries one. It keeps div, span, p, b, strong, i, em, u, br, an img whose `src` is `photo:<id>`, and SVG (g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, gradients, stop, clipPath) with its presentational attributes. It drops scripts, handlers, classes, ids outside SVG, links, `<style>`, and any style declaration that loads or runs something (`url(` except `url(#id)` in an SVG paint, `image-set(`, `expression`, `javascript:`, `@import`, `behavior`, `-moz-binding`, CSS escapes). The photos inside must belong to the conversion, like a slide's own. A `layer.update` can rename, move, resize and fade an html layer, but never rewrites its markup.
 - **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, 16000 characters of markup per html layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
 
@@ -298,6 +295,8 @@ type Op =
 	| { op: 'slide.add'; after: SlideId | null; slide: Slide }
 	| { op: 'slide.remove'; slideId: SlideId }
 	| { op: 'slide.move'; slideId: SlideId; toIndex: number }
+	| { op: 'slide.setPhoto'; slideId: SlideId; photoId: PhotoId; timeMs: number | null }
+	| { op: 'slide.setCrop'; slideId: SlideId; crop: Crop }
 	| { op: 'layer.add'; slideId: SlideId; layer: Layer; index?: number }
 	| { op: 'layer.update'; slideId: SlideId; layerId: LayerId; patch: Partial<Omit<Layer, 'id' | 'type'>> }
 	| { op: 'layer.remove'; slideId: SlideId; layerId: LayerId }
@@ -306,13 +305,13 @@ type Op =
 	| { op: 'doc.setTitle'; title: string }
 ```
 
-Every photo an op shows (an image layer it adds, a `photoId` it patches in, or a `photo:` src in markup) must belong to the carousel's conversion; the server rejects anything else as `photo_not_found`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these nine ops:
+`slide.setPhoto` names a photo that must belong to the carousel's conversion, with the `timeMs` its row records. The server checks both and rejects anything else as `invalid_value`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these eleven ops:
 
 | Person does | Ops |
 | --- | --- |
 | Add, duplicate, delete, move a slide | `slide.add`, `slide.add` with a copy, `slide.remove`, `slide.move` |
-| Use this moment, pick Original or No captions | `layer.update` of the photo layer's `photoId`, or `layer.add` of a full-bleed image layer on a slide with none (after `captureFrame` or `removeCaptions` made the photo) |
-| Adjust photo, zoom | `layer.update` of the photo layer's `crop` |
+| Use this moment, pick Original or No captions | `slide.setPhoto` (after `captureFrame` or `removeCaptions` made the photo) |
+| Adjust photo, zoom | `slide.setCrop` |
 | Text, Box, Circle, ⌘D on a layer | `layer.add` |
 | Move, resize, type, restyle | `layer.update` |
 | Forward, Back, Delete | `layer.move`, `layer.remove` |
@@ -334,7 +333,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 | `duplicateCarousel`, `deleteCarousel` | `carouselId` | `CarouselView`, `{ ok: true }` | `not_found` |
 | `exportCarousel` | `carouselId`, `revision?` | `ExportView` (status `rendering`) | `not_found` |
 | `getExport` | `exportId` | `ExportView` with the zip URL and ordered image URLs once `ready`, and `first` when it is the brand's first ready export | `not_found` |
-| `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, timeMs, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and puts it on the slide's photo layer, or a new full-bleed one, as one revision. `timeMs` is the moment snapped to its frame | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
+| `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and applies `slide.setPhoto` as one revision | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
 | `removeCaptions` | `carouselId`, `slideId` | `PhotoEditView` (status `working`) | `not_found`, `not_draft` |
 | `getPhotoEdit` | `editId` | `PhotoEditView`: status `working`, `ready` (with the new `photoId` and whether it was applied) or `failed` (with `edit_failed`) | `not_found` |
 | `cancelPhotoEdit` | `editId` | `PhotoEditView` (status `cancelled`) | `not_found`, `already_finished` |
@@ -347,7 +346,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 1. Parse the ops with zod. Load the carousel with its `revision`.
 2. If `(carousel_id, batch_id)` already exists in `carousel_revision`, return that revision. A retried request applies once.
 3. Run the reducer over the ops against the **latest** document. Ops name ids, not positions, so a batch made against an older revision still lands on the right slide. An op whose slide or layer is gone fails the whole batch with `invalid_op`.
-4. In one D1 batch, insert the `carousel_revision` row with the ops and their inverse, write `title`, `aspect` and `revision + 1` with `WHERE revision = ?`, and write only the slide rows the new document changes (`slideChanges` in `src/server/carousel/slides.ts`): a new slide gets a slot between its neighbors, a moved slide rewrites its one slot's position, an edited slide its content, and a removed slide's slot is deleted with it. The revision's primary key fails the whole batch when another write won the race; then go back to step 1. Two writers on one carousel are rare, so a retry loop is enough. A new slide may not take another carousel's slide id (`id_taken`): slide ids are global. When another carousel takes the id between the check and the batch, the batch fails on the slide's primary key, and the next pass reports `id_taken`. An undo or redo that would bring back a slide whose id is now taken is a conflict. Readers load the carousel row and its slide rows in one batch, so a document never mixes two revisions.
+4. In one D1 batch, write `doc` and `revision + 1` with `WHERE revision = ?`, and insert the `carousel_revision` row with the ops and their inverse. If another write won the race, go back to step 1. Two writers on one carousel are rare, so a retry loop is enough.
 5. Return the new revision and the whole document. A document is small (a 20-slide carousel is about 30 KB), and returning it lets every client resync in one round trip.
 
 Conflicts resolve last write wins, per field. If the agent changes a text's color while the creator moves it, both changes land.
@@ -377,7 +376,7 @@ The MCP server and the built-in agent call the same operations through thin adap
 
 - `get_carousel`, `list_carousels`, `generate_carousel`, `undo_carousel`, `redo_carousel`, `capture_frame`, `remove_captions`, `get_photo_edit`, `export_carousel`, `get_export`, `preview_slide`.
 - `edit_carousel` takes a batch of ops, for atomic multi-step edits such as "make every slide's text yellow".
-- One tool per op variant (`add_slide`, `add_layer`, `update_layer`, …), generated from the `Op` union. Each one sends a one-op batch. Small tools are easier for a model to call correctly, and the generated list never drifts from the union.
+- One tool per op variant (`set_slide_photo`, `add_slide`, `update_layer`, …), generated from the `Op` union. Each one sends a one-op batch. Small tools are easier for a model to call correctly, and the generated list never drifts from the union.
 
 `get_carousel` for agents adds two derived fields per slide: `said` (the transcript text at the photo's moment) and `photoUrl`. An agent can then reason about "the slide where I talk about users" without loading the transcript itself.
 
@@ -419,26 +418,14 @@ video_conversion 1──* carousel 1──* carousel_revision
 | `status` | text fk `carousel_status` | `generating`, `draft`, `failed` |
 | `attempt` | int | The Workflow instance id is `${id}-${attempt}`, as for conversions |
 | `error_code`, `error_detail` | text null | A `CarouselError`, and the provider's message for support |
-| `title`, `aspect` | text | The document's title and slide shape |
+| `title` | text | A copy of `doc.title`, written in the same statement, for lists |
 | `revision` | int | 0 while generating. The optimistic lock |
+| `doc` | json null | Null until the first draft |
 | `model` | text null | The model that wrote the draft |
 | `progress` | json null | While generating, how far the draft has come (see "States and failures"). Null otherwise |
 | `created_at`, `updated_at` | ms | |
 
 Indexes `(conversion_id, created_at)` and `(brand_id, updated_at)`.
-
-### `carousel_slot` and `carousel_slide`
-
-The document's slides, one row each (docs/design/carousel-boards.md, PR 2). The document is the selected slide of each slot, in slot position order. There are no slides until the first draft is saved.
-
-| Table | Column | Notes |
-| --- | --- | --- |
-| `carousel_slot` | `carousel_id`, `id` | pk `(carousel_id, id)`, fk `carousel` cascade |
-| | `position` | Real, fractional, so a move rewrites one row. Renumbered 1, 2, 3… when two positions get too close to split |
-| `carousel_slide` | `id` | pk: the slide's id in the document. Global, so a copy (`duplicateCarousel`) gives its slides new ids, and a saved draft gives one to any slide whose id another carousel uses |
-| | `carousel_id`, `slot_id` | fk `carousel` cascade, and fk `(carousel_id, slot_id)` → `carousel_slot` cascade. Unique `(carousel_id, id)` for foreign keys that name a carousel's slide |
-| | `content` | json: the slide's layers |
-| | `selected` | One selected slide per slot (a partial unique index). Always true until slide variants |
 
 ### `carousel_revision`
 

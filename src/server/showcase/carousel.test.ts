@@ -1,8 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEMO_CAROUSEL } from '#/lib/landing-demo'
-import { fullBleedImage } from '#/lib/carousel-doc'
-import { boardSql, docRowsSql, migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -26,7 +25,8 @@ const MESSAGES = [
 beforeEach(() => {
   configure('tiktok:dana.cooks', 'k1')
   harness.current = migratedDrizzle()
-  const photo = { ...DEMO_CAROUSEL, title: 'With a photo', slides: [{ id: 'sl_photo0001', layers: [fullBleedImage('ph_abcdefgh', '4:5'), ...DEMO_CAROUSEL.slides[0].layers] }] }
+  const doc = JSON.stringify(DEMO_CAROUSEL).replaceAll("'", "''")
+  const photo = JSON.stringify({ ...DEMO_CAROUSEL, slides: [{ ...DEMO_CAROUSEL.slides[0], photo: { photoId: 'ph_abcdefgh', timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } } }] }).replaceAll("'", "''")
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
@@ -36,29 +36,23 @@ beforeEach(() => {
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at, cover_key) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://t/1', 'video', '3 AI agents', 153000, 1000, 'cover-p1'),
       ('x1', 'tiktok', 'a2', 'w1', 'https://t/x', 'video', 'Someone else', 20000, 2000, 'cover-x1');
-    ${boardSql('bd1', 'b1', 'p1', 'u1')}
-    ${boardSql('bdx', 'b2', 'x1', 'u2')}
-    INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES
-      ('k1', 'bd1', 'b1', 'u1', 'draft'), ('k2', 'bd1', 'b1', 'u1', 'generating'), ('k3', 'bd1', 'b1', 'u1', 'draft'), ('kx', 'bdx', 'b2', 'u2', 'draft');
-    ${docRowsSql('k1', { ...DEMO_CAROUSEL, title: '3 AI agents I use' })}
-    ${docRowsSql('k3', photo)}
-    ${docRowsSql('kx', { ...DEMO_CAROUSEL, title: 'Not ours', slides: [{ id: 'sl_notours01', layers: [] }] })}
+    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('v1', 'b1', 'p1', 'u1', 'ready'), ('vx', 'b2', 'x1', 'u2', 'ready');
+    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, doc) VALUES
+      ('k1', 'v1', 'b1', 'u1', 'draft', '3 AI agents I use', '${doc}'),
+      ('k2', 'v1', 'b1', 'u1', 'generating', '', '${doc}'),
+      ('k3', 'v1', 'b1', 'u1', 'draft', 'With a photo', '${photo}'),
+      ('kx', 'vx', 'b2', 'u2', 'draft', 'Not ours', '${doc}');
+    INSERT INTO carousel_conversation (id, carousel_id, title, created_by_user_id) VALUES ('draft-k1', 'k1', 'Convert to carousel', 'u1');
   `)
-  // The task that drafted k1, with its messages, from the brief Glendy wrote.
-  harness.current.sqlite.exec(`
-    INSERT INTO chat_message (id, board_id, seq, role, content, turn_id) VALUES ('m0', 'bd1', 0, 'user', '[]', 't1');
-    INSERT INTO glendy_turn (id, board_id, trigger_message_id, status) VALUES ('t1', 'bd1', 'm0', 'done');
-    INSERT INTO glendy_task (id, turn_id, board_id, kind, key, carousel_id, input, status) VALUES ('tk1', 't1', 'bd1', 'create', 'c1', 'k1', '{}', 'done');
-  `)
-  const insert = harness.current.sqlite.prepare(`INSERT INTO glendy_task_message (id, task_id, seq, role, content) VALUES (?, 'tk1', ?, ?, ?)`)
-  for (const [seq, role, content] of MESSAGES) insert.run(`tm${seq}`, seq, role, JSON.stringify(content))
+  const insert = harness.current.sqlite.prepare('INSERT INTO carousel_message (id, conversation_id, seq, role, content) VALUES (?, ?, ?, ?, ?)')
+  for (const [seq, role, content] of MESSAGES) insert.run(`m${seq}`, 'draft-k1', seq, role, JSON.stringify(content))
 })
 
 it('returns the showcase draft with its conversation done and under way, part for part', async () => {
   const result = await getShowcaseCarousel()
   if (!result.ok) throw new Error(result.error)
   const { messages, ...rest } = result.carousel
-  expect(rest).toEqual({ title: '3 AI agents I use', doc: { ...DEMO_CAROUSEL, title: '3 AI agents I use' }, postId: 'p1', video: { platform: 'tiktok', handle: 'dana.cooks', caption: '3 AI agents', durationMs: 153000, hasCover: true }, styleTitle: 'yatb' })
+  expect(rest).toEqual({ title: '3 AI agents I use', doc: DEMO_CAROUSEL, postId: 'p1', video: { platform: 'tiktok', handle: 'dana.cooks', caption: '3 AI agents', durationMs: 153000, hasCover: true }, styleTitle: 'yatb' })
   const steps = (views: typeof messages.done) => views.flatMap((m) => m.parts).map((p) => (p.type === 'step' ? [p.label, p.status] : p.text))
   expect(steps(messages.done)).toEqual(['Turn this video into an Instagram carousel in my style, yatb.', 'On it.', ['Read your style: yatb', 'done'], ['Wrote slide 1', 'done']])
   expect(steps(messages.doing)).toEqual(['Turn this video into an Instagram carousel in my style, yatb.', 'On it.', ['Reading your style', 'running'], ['Writing slide 1', 'running']])

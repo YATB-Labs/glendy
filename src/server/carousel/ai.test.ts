@@ -2,8 +2,8 @@ import { env } from 'cloudflare:workers'
 import type { AddressInfo, Server } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
-import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, MAX_REQUEST_BYTES, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
-import type { StoredMessage } from './chat'
+import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
+import type { StoredMessage } from './conversations'
 import { carouselRequest } from '#/lib/carousel'
 import { contextParts, draftRequest, SYSTEM_PROMPT } from './draft-agent'
 
@@ -22,11 +22,11 @@ const recorded = async () => (await (await fetch(`${fake}/__fake/requests`)).jso
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
 const sheet = { jpeg, startMs: 0, intervalMs: 1000, columns: 4, rows: 4 }
 const segments = [0, 1, 2, 3].map((i) => ({ startMs: i * 2000, endMs: i * 2000 + 1500, text: `Line ${i}`, words: [] }))
-const video = { sources: [{ sourceId: 's1', account: '@dana.cooks', caption: 'Four lines', segments, sheets: [sheet], durationMs: 8000 }] }
+const video = { segments, sheets: [sheet], durationMs: 8000 }
 
 const context = contextParts(video, '4:5')
 const request = (history: StoredMessage[]) => draftRequest('draft-c1', context, history, () => '')
-const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest([]) }] }] }
+const opening: StoredMessage = { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] }
 
 type Body = { model: string; max_tokens: number; stream: boolean; system: unknown; tools: { strict?: boolean; input_schema: object }[]; messages: { content: unknown }[] }
 
@@ -57,9 +57,7 @@ describe('askDraftModel', () => {
     expect(bodies).toEqual([expect.objectContaining({ model: DRAFT_MODEL, stream: true, max_tokens: 16_000, system: [{ type: 'text', text: SYSTEM_PROMPT }] })])
     expect(bodies[0].tools.map((t) => [t.strict, t.input_schema])).toEqual(bodies[0].tools.map(() => [true, expect.objectContaining({ type: 'object', additionalProperties: false })]))
     expect(JSON.stringify(bodies[0].messages[0].content).match(/cache_control/g)).toHaveLength(1)
-    expect(await recorded()).toEqual([
-      expect.objectContaining({ provider: 'anthropic', model: DRAFT_MODEL, turn: 1, strict: true, called: ['set_outline'], cacheRead: 0, sources: ['Source 1 of 1: a video by @dana.cooks, captioned "Four lines", 8000 ms long.'] }),
-    ])
+    expect(await recorded()).toEqual([expect.objectContaining({ provider: 'anthropic', model: DRAFT_MODEL, turn: 1, strict: true, called: ['set_outline'], cacheRead: 0 })])
   })
 
   it('sends strict tools on every turn, the same as a body parsed whole', async () => {
@@ -163,33 +161,6 @@ describe('the gateway', () => {
       expect(await recorded()).toEqual([])
     } finally {
       Object.assign(env, { AI_GATEWAY_BASE_URL: fake })
-    }
-  })
-
-  it.each([
-    [413, 'request_too_large', 'Request exceeds the maximum allowed number of bytes.'],
-    [400, 'invalid_request_error', 'prompt is too long: 215000 tokens > 200000 maximum'],
-    [400, 'invalid_request_error', 'messages: A maximum of 100 PDF pages may be provided.'],
-  ])('fails as context_too_large on a %i %s, which only fewer sources fix', async (status, type, message) => {
-    const real = globalThis.fetch
-    globalThis.fetch = async () => Response.json({ type: 'error', error: { type, message } }, { status })
-    try {
-      await expect(askDraftModel(request([opening]))).rejects.toMatchObject({ code: 'context_too_large' })
-    } finally {
-      globalThis.fetch = real
-    }
-  })
-
-  it('fails as context_too_large before the call when the request is over the size cap, and as script_failed on another 400', async () => {
-    const big = { type: 'text' as const, content: 'x'.repeat(MAX_REQUEST_BYTES) }
-    await expect(askDraftModel(draftRequest('draft-c1', [big, ...context], [opening], () => ''))).rejects.toMatchObject({ code: 'context_too_large', detail: expect.stringContaining('MB cap') })
-    expect(await recorded()).toEqual([])
-    const real = globalThis.fetch
-    globalThis.fetch = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'tools.0: bad schema' } }, { status: 400 })
-    try {
-      await expect(askDraftModel(request([opening]))).rejects.toMatchObject({ code: 'script_failed' })
-    } finally {
-      globalThis.fetch = real
     }
   })
 

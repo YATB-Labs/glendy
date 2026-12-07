@@ -7,27 +7,22 @@ import {
   applyCarouselOpsInput,
   captureFrame,
   captureFrameInput,
-  copySlideToSlot,
-  copySlideToSlotInput,
   deleteCarousel,
   deleteCarouselInput,
-  getBoardCanvas,
-  getBoardCanvasInput,
+  generateCarousel,
+  generateCarouselInput,
   getCarousel,
   getCarouselInput,
   listCarouselRevisions,
   listCarouselRevisionsInput,
   listCarousels,
   listCarouselsInput,
-  moveCarousel,
-  moveCarouselInput,
   redoCarousel,
   redoCarouselInput,
-  stitchCarousel,
-  stitchCarouselInput,
   undoCarousel,
   undoCarouselInput,
 } from './carousels'
+import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
 import { renderSheet, renderSheetInput, renderSlide, renderSlideInput } from './render'
@@ -42,61 +37,43 @@ import {
   removeCaptionsInput,
 } from './photo-edits'
 import {
-  createBoard,
-  createBoardInput,
-  deleteBoard,
-  deleteBoardInput,
-  getBoard,
-  getBoardInput,
-  listBoards,
-  listBoardsInput,
+  convertPost,
+  convertPostInput,
+  deleteConversion,
+  deleteConversionInput,
+  getConversion,
+  getConversionInput,
+  listConversions,
+  listConversionsInput,
   listConvertiblePosts,
   listConvertiblePostsInput,
-} from './boards'
-import { retryTask, retryTaskInput } from './tasks'
-import { addSources, addSourcesInput, getBoardChat, getBoardChatInput, removeSource, removeSourceInput, retryTurn, retryTurnInput, sendMessage, sendMessageInput } from './turns'
+} from './conversions'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
-export const fetchBoards = createServerFn({ method: 'GET' })
-  .validator(listBoardsInput)
-  .handler(async ({ data }) => listBoards(await actor(), data))
+export const fetchConversions = createServerFn({ method: 'GET' })
+  .validator(listConversionsInput)
+  .handler(async ({ data }) => listConversions(await actor(), data))
 
 export const fetchConvertiblePosts = createServerFn({ method: 'GET' })
   .validator(listConvertiblePostsInput)
   .handler(async ({ data }) => listConvertiblePosts(await actor(), data))
 
-export const fetchBoard = createServerFn({ method: 'GET' })
-  .validator(getBoardInput)
-  .handler(async ({ data }) => getBoard(await actor(), data))
+export const fetchConversion = createServerFn({ method: 'GET' })
+  .validator(getConversionInput)
+  .handler(async ({ data }) => getConversion(await actor(), data))
 
-export const startBoard = createServerFn({ method: 'POST' })
-  .validator(createBoardInput)
-  .handler(async ({ data }) => createBoard(await actor(), data))
+export const startConversion = createServerFn({ method: 'POST' })
+  .validator(convertPostInput)
+  .handler(async ({ data }) => convertPost(await actor(), data))
 
-export const removeBoard = createServerFn({ method: 'POST' })
-  .validator(deleteBoardInput)
-  .handler(async ({ data }) => deleteBoard(await actor(), data))
+export const removeConversion = createServerFn({ method: 'POST' })
+  .validator(deleteConversionInput)
+  .handler(async ({ data }) => deleteConversion(await actor(), data))
 
 export const fetchCarousels = createServerFn({ method: 'GET' })
   .validator(listCarouselsInput)
   .handler(async ({ data }) => listCarousels(await actor(), data))
-
-export const fetchBoardCanvas = createServerFn({ method: 'GET' })
-  .validator(getBoardCanvasInput)
-  .handler(async ({ data }) => getBoardCanvas(await actor(), data))
-
-export const placeCarousel = createServerFn({ method: 'POST' })
-  .validator(moveCarouselInput)
-  .handler(async ({ data }) => moveCarousel(await actor(), data))
-
-export const stitchSlides = createServerFn({ method: 'POST' })
-  .validator(stitchCarouselInput)
-  .handler(async ({ data }) => stitchCarousel(await actor(), data))
-
-export const copySlideAsAlternate = createServerFn({ method: 'POST' })
-  .validator(copySlideToSlotInput)
-  .handler(async ({ data }) => copySlideToSlot(await actor(), data))
 
 export const fetchCarousel = createServerFn({ method: 'GET' })
   .validator(getCarouselInput)
@@ -114,29 +91,13 @@ export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
   .validator(listCarouselRevisionsInput)
   .handler(async ({ data }) => listCarouselRevisions(await actor(), data))
 
-export const fetchBoardChat = createServerFn({ method: 'GET' })
-  .validator(getBoardChatInput)
-  .handler(async ({ data }) => getBoardChat(await actor(), data))
+export const fetchCarouselConversations = createServerFn({ method: 'GET' })
+  .validator(listCarouselConversationsInput)
+  .handler(async ({ data }) => listCarouselConversations(await actor(), data))
 
-export const sendBoardMessage = createServerFn({ method: 'POST' })
-  .validator(sendMessageInput)
-  .handler(async ({ data }) => sendMessage(await actor(), data))
-
-export const retryBoardTurn = createServerFn({ method: 'POST' })
-  .validator(retryTurnInput)
-  .handler(async ({ data }) => retryTurn(await actor(), data))
-
-export const addBoardSources = createServerFn({ method: 'POST' })
-  .validator(addSourcesInput)
-  .handler(async ({ data }) => addSources(await actor(), data))
-
-export const removeBoardSource = createServerFn({ method: 'POST' })
-  .validator(removeSourceInput)
-  .handler(async ({ data }) => removeSource(await actor(), data))
-
-export const retryBoardTask = createServerFn({ method: 'POST' })
-  .validator(retryTaskInput)
-  .handler(async ({ data }) => retryTask(await actor(), data))
+export const fetchCarouselConversation = createServerFn({ method: 'GET' })
+  .validator(getCarouselConversationInput)
+  .handler(async ({ data }) => getCarouselConversation(await actor(), data))
 
 export const editCarousel = createServerFn({ method: 'POST' })
   .validator(applyCarouselOpsInput)
@@ -153,6 +114,10 @@ export const redoCarouselEdit = createServerFn({ method: 'POST' })
 export const removeCarousel = createServerFn({ method: 'POST' })
   .validator(deleteCarouselInput)
   .handler(async ({ data }) => deleteCarousel(await actor(), data))
+
+export const startCarousel = createServerFn({ method: 'POST' })
+  .validator(generateCarouselInput)
+  .handler(async ({ data }) => generateCarousel(await actor(), data))
 
 export const useThisMoment = createServerFn({ method: 'POST' })
   .validator(captureFrameInput)

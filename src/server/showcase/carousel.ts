@@ -1,14 +1,13 @@
 // The showcase carousel: one finished draft, named by SHOWCASE_CAROUSEL, that the public landing page replays being
 // built and lets visitors swipe. Public with no actor, so it reaches only a draft made from a showcase post (a video
-// of the SHOWCASE_ACCOUNT account, still connected), and only its slides and the messages of the turn that drafted it.
+// of the SHOWCASE_ACCOUNT account, still connected), and only its slides and its draft conversation.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
-import { CarouselDoc, layerPhotos } from '#/lib/carousel-doc'
-import { forModel, messageViews, taskMessages, toolCalls } from '#/server/carousel/chat'
-import { assemble, slideRowsOf } from '#/server/carousel/slides'
+import { CarouselDoc, photoRefs } from '#/lib/carousel-doc'
+import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
 import { db } from '#/server/db/client'
-import { PLATFORMS, boardSource, carousel, glendyTask, post, socialAccount } from '#/server/db/schema'
+import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
 
 export type ShowcaseCarousel = {
@@ -20,7 +19,7 @@ export type ShowcaseCarousel = {
   /** The style the draft used, as its get_style step named it. */
   styleTitle: string | null
   /**
-   * The draft's messages as the editor shows them once done, and the same with every step still under way, part for
+   * The draft conversation as the editor shows it once done, and the same with every step still under way, part for
    * part, so a replay can show each step's "Writing slide 2" before its "Wrote slide 2".
    */
   messages: { done: ConversationMessageView[]; doing: ConversationMessageView[] }
@@ -34,27 +33,20 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   const id = String(env.SHOWCASE_CAROUSEL ?? '')
   const account = showcaseAccount()
   if (!id || !account) return { ok: false, error: 'not_configured' }
-  // One batch, so the carousel row and its slides come from the same revision.
-  const [[row], slides] = await db.batch([
-    db
-      .select({ id: carousel.id, title: carousel.title, aspect: carousel.aspect, postId: sql<string>`${post.id}`.as('post_id'), platform: post.platform, handle: socialAccount.handle, caption: post.caption, postTitle: sql<string | null>`${post.title}`.as('post_title'), durationMs: post.durationMs })
-      .from(carousel)
-      .innerJoin(boardSource, eq(boardSource.boardId, carousel.boardId))
-      .innerJoin(post, eq(post.id, boardSource.postId))
-      .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
-      .where(and(eq(carousel.id, id), eq(carousel.status, 'draft'), showcaseOnly(account)))
-      .limit(1),
-    slideRowsOf(id),
-  ])
-  const stored = row ? assemble(row, slides) : null
-  const doc = stored ? CarouselDoc.safeParse(stored.doc) : null
+  const row = await db
+    .select({ title: carousel.title, doc: carousel.doc, postId: post.id, platform: post.platform, handle: socialAccount.handle, caption: post.caption, postTitle: post.title, durationMs: post.durationMs })
+    .from(carousel)
+    .innerJoin(videoConversion, eq(videoConversion.id, carousel.conversionId))
+    .innerJoin(post, eq(post.id, videoConversion.postId))
+    .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
+    .where(and(eq(carousel.id, id), eq(carousel.status, 'draft'), showcaseOnly(account)))
+    .get()
+  const doc = row?.doc ? CarouselDoc.safeParse(row.doc) : null
   if (!row || !doc?.success) return { ok: false, error: 'not_found' }
   // shortcut: a slide photo needs its own public route; add one if the showcase should ever have photos.
-  if (doc.data.slides.some((s) => layerPhotos(s.layers).length)) return { ok: false, error: 'has_photos' }
+  if (doc.data.slides.some((s) => s.photo || s.layers.some((l) => l.type === 'html' && photoRefs(l.html).length))) return { ok: false, error: 'has_photos' }
 
-  const task = await db.select({ id: glendyTask.id }).from(glendyTask).where(eq(glendyTask.carouselId, id)).orderBy(desc(glendyTask.createdAt)).get()
-  // Glendy's brief and the draft.
-  const rows = task ? forModel(await taskMessages(task.id)) : []
+  const rows = await conversationMessages(draftConversationId(id))
   // Without the calls' results, and with every call under way, the same messages read as the steps being taken.
   const calls = rows.flatMap(toolCalls)
   const pending = rows.map((r) => ({ ...r, content: r.content.filter((m) => m.role !== 'tool') }))

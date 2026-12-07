@@ -3,11 +3,10 @@
 // Every control keeps its value local while it moves and sends one op when it settles.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
-import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_ALTERNATES, MAX_TEXT, round, slidePhoto, type Aspect, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { MAX_TEXT, round, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { siteConfig } from '#/lib/site'
-import { layerLabel, layerSelection, useMoment, useSource, type Selection } from './shared'
+import { layerLabel, layerSelection, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -186,11 +185,6 @@ type InspectorProps = {
   onAdjust: () => void
   onDuplicate: () => void
   onRemove: () => void
-  /** The slide's alternates, oldest first, and the carousel's shape to draw them in. */
-  alternates: Slide[]
-  aspect: Aspect
-  onAddAlternate: () => void
-  onUseAlternate: (alternate: Slide) => void
   onSelect: (selection: Selection) => void
   canRemove: boolean
   /** More cards for the slide's photo, such as Remove captions. */
@@ -216,7 +210,7 @@ export function Inspector(props: InspectorProps) {
               onClick={() => layer && onSelect({ kind: 'none' })}
               className="w-full truncate rounded-xl px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
             >
-              The slide itself
+              {slide.photo ? `Photo${slide.photo.timeMs === null ? '' : ` · ${duration(slide.photo.timeMs)}`}` : 'The slide itself'}
             </button>
           </li>
           {slide.layers.map((l) => (
@@ -264,84 +258,35 @@ function ZoomPhoto({ crop, onCrop }: { crop: Crop } & Pick<InspectorProps, 'onCr
   return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={crop.zoom} onCommit={(zoom) => onCrop({ ...crop, zoom })} />
 }
 
-function SlidePanel(props: InspectorProps & { adjusting: boolean }) {
+function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, photoTools }: InspectorProps & { adjusting: boolean }) {
   return (
     <>
-      <h2 className="font-semibold">Slide {props.index + 1}</h2>
-      <PhotoSection {...props}>
-        <button type="button" onClick={props.onDuplicate} className={buttonClass('secondary', 'sm')}>
-          Duplicate slide
-        </button>
-      </PhotoSection>
-      <Alternates {...props} />
-    </>
-  )
-}
-
-/** Other takes on the slide, which keep their place in the carousel: Add alternate saves a copy of it, Use this swaps one in. */
-function Alternates({ index, alternates, aspect, onAddAlternate, onUseAlternate }: InspectorProps) {
-  const { boardId } = useSource()
-  return (
-    <section aria-labelledby="alternates-heading" className="mt-6">
-      <h3 id="alternates-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-        Alternates
-      </h3>
-      {alternates.length ? (
-        <ul className="mt-2 flex flex-wrap gap-3">
-          {alternates.map((a, k) => (
-            <li key={a.id} data-alternate={a.id} className="flex flex-col items-center gap-1.5">
-              <div className="overflow-hidden rounded-lg opacity-60 shadow-soft">
-                <CarouselSlide slide={a} aspect={aspect} width={72} photoSrc={(id) => photoUrl(boardId, id)} />
-              </div>
-              <button type="button" onClick={() => onUseAlternate(a)} className={buttonClass('secondary', 'sm')}>
-                Use this<span className="sr-only">: alternate {k + 1} of slide {index + 1}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1 text-sm text-zinc-600">Try another take on this slide and keep this one to come back to.</p>
-      )}
-      <button type="button" onClick={onAddAlternate} disabled={alternates.length >= MAX_ALTERNATES} className={`mt-3 ${buttonClass('secondary', 'sm')}`}>
-        Add alternate
-      </button>
-    </section>
-  )
-}
-
-/**
- * The slide's photo, on the slide panel and on its own image layer's panel: the moment it shows, Adjust photo, the
- * more cards (Remove captions) and its zoom. `children` are more buttons for the row with Adjust photo.
- */
-function PhotoSection({ slide, adjusting, onAdjust, onCrop, photoTools, children }: InspectorProps & { adjusting: boolean; children?: ReactNode }) {
-  const photo = slidePhoto(slide)
-  const moment = useMoment(photo?.photoId)
-  return (
-    <>
+      <h2 className="font-semibold">Slide {index + 1}</h2>
       <p className="mt-1 text-sm text-zinc-600">
-        {!photo ? 'Drawn in layers, with no photo. Pick a moment of your video to add one.' : moment === null ? 'Your own photo' : `From your video at ${duration(moment ?? 0)}`}
+        {!slide.photo ? 'Drawn in layers, with no photo. Pick a moment of your video to add one.' : slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        {photo && (
+        {slide.photo && (
           <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
             Adjust photo
           </button>
         )}
-        {children}
+        <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
+          Duplicate slide
+        </button>
       </div>
       {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
       {photoTools && <div className="mt-5 space-y-3">{photoTools}</div>}
-      {photo && (
+      {slide.photo && (
         <div className="mt-5">
-          <ZoomPhoto crop={photo.crop} onCrop={onCrop} />
+          <ZoomPhoto crop={slide.photo.crop} onCrop={onCrop} />
         </div>
       )}
     </>
   )
 }
 
-function LayerPanel(props: InspectorProps & { layer: Layer }) {
-  const { slide, layer, onUpdate, onOrder, onRemoveLayer } = props
+function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer }: InspectorProps & { layer: Layer }) {
   const at = slide.layers.indexOf(layer)
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
@@ -363,15 +308,6 @@ function LayerPanel(props: InspectorProps & { layer: Layer }) {
           <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />
           <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
         </div>
-      )}
-      {layer.type === 'image' && (
-        <>
-          {layer.id === slidePhoto(slide)?.id && <PhotoSection {...props} adjusting={false} />}
-          <div className="mt-4 space-y-4">
-            <p className="text-sm text-zinc-600">Drag the photo to move it, or its corner to resize it.</p>
-            <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
-          </div>
-        </>
       )}
       {layer.type === 'html' && (
         <div className="mt-4 space-y-4">

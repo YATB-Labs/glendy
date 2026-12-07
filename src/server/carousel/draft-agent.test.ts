@@ -1,12 +1,11 @@
 import { parsePartialJSON } from '@tanstack/ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { carouselRequest, type BuildingSlide } from '#/lib/carousel'
-import type { StoredMessage, StoredModelMessage, ToolCall } from './chat'
+import type { StoredMessage, StoredModelMessage, ToolCall } from './conversations'
 import {
   checkCall,
   contextParts,
   draftRequest,
-  FACTS_RULE,
   MAX_DRAFT_SLIDES,
   MAX_FRAME_VIEWS,
   MAX_RENDERS_PER_SLIDE,
@@ -37,7 +36,7 @@ const outline = { title: 'Three things', look, slides: [idea('Hook', true), idea
 const empty: DraftState = { plan: null, slides: [], slideStatus: [] }
 const layer = (name: string, html: string, box = { left: 0, top: 0, width: 1080, height: 1350 }) => ({ name, role: null, ...box, html })
 const fresh = (): Usage => ({ renders: new Map(), frames: 0, sheets: 0 })
-const check = (state: DraftState, call: ToolCall, usage = fresh()) => checkCall(state, call, '4:5', usage, [10_000])
+const check = (state: DraftState, call: ToolCall, usage = fresh()) => checkCall(state, call, '4:5', usage, 10_000)
 const planned = (): DraftState => {
   const done = check(empty, { id: 'toolu_outline', name: 'set_outline', input: outline })
   if (done.kind !== 'edit') throw new Error(done.kind)
@@ -120,6 +119,7 @@ describe('checkCall', () => {
       null,
       {
         id: 'sl_lu01AbCdEfGh',
+        photo: null,
         layers: [
           { id: 'ly_lu01AbCdEfGh00', type: 'html', name: 'Background', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, html: '<div style="width:100%;height:100%;color:#fff">hi</div>' },
           { id: 'ly_lu01AbCdEfGh01', type: 'html', name: 'Person', role: 'person', x: 0, y: Math.round((950 / 1350) * 1e4) / 1e4, w: 0.5, h: Math.round((400 / 1080) * 1e4) / 1e4, rotation: 0, opacity: 1, html: expect.stringContaining('<svg') },
@@ -148,13 +148,9 @@ describe('checkCall', () => {
     expect(check(state, render)).toMatchObject({ kind: 'render', index: 0 })
     expect(check(state, { ...render, input: { index: 1 } })).toMatchObject({ kind: 'error' })
     expect(check(state, render, { ...fresh(), renders: new Map([[0, MAX_RENDERS_PER_SLIDE]]) })).toMatchObject({ kind: 'error', text: expect.stringContaining('Move on') })
-    const frame = { id: 't', name: 'view_frame', input: { source: 1, ms: 5000 } }
-    expect(check(state, frame)).toEqual({ kind: 'frame', source: 0, ms: 5000 })
-    expect(check(state, { ...frame, input: { source: 1, ms: 10_000 } })).toMatchObject({ kind: 'error' })
-    expect(check(state, { ...frame, input: { source: 2, ms: 5000 } })).toMatchObject({ kind: 'error', text: 'Sources are numbered 1 to 1.' })
-    expect(checkCall(state, frame, '4:5', fresh(), [10_000, 20_000])).toEqual({ kind: 'frame', source: 0, ms: 5000 })
-    expect(checkCall(state, { ...frame, input: { source: 2, ms: 15_000 } }, '4:5', fresh(), [10_000, 20_000])).toEqual({ kind: 'frame', source: 1, ms: 15_000 })
-    expect(checkCall(state, frame, '4:5', fresh(), [])).toEqual({ kind: 'error', text: 'The board has no source videos.' })
+    const frame = { id: 't', name: 'view_frame', input: { ms: 5000 } }
+    expect(check(state, frame)).toEqual({ kind: 'frame', ms: 5000 })
+    expect(check(state, { ...frame, input: { ms: 10_000 } })).toMatchObject({ kind: 'error' })
     expect(check(state, frame, { ...fresh(), frames: MAX_FRAME_VIEWS })).toMatchObject({ kind: 'error' })
     const finish = { id: 't', name: 'finish', input: { summary: 'Done.' } }
     expect(check(planned(), finish)).toMatchObject({ kind: 'error' })
@@ -202,12 +198,12 @@ const picture = (id: string, key: string): StoredModelMessage => ({
 
 /** A run's history: outline, slide 0, two renders of it, five frames, a fix of slide 0 that failed, then a pending call. */
 const history: StoredMessage[] = [
-  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest([]) }] }] },
+  { seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: carouselRequest(null) }] }] },
   answer(1, [toolCall('a', 'set_outline', outline)]),
   { seq: 2, role: 'user', content: [text('a', 'Saved.')] },
   answer(3, [toolCall('b', 'write_slide', { index: 0, note: null, layers: [layer('Background', '<div></div>')] }), toolCall('c', 'render_slide', { index: 0 })]),
   { seq: 4, role: 'user', content: [text('b', 'Saved.'), picture('c', 'r1')] },
-  answer(5, [...[1, 2, 3, 4, 5].map((n) => toolCall(`f${n}`, 'view_frame', { source: 1, ms: n * 1000 })), toolCall('d', 'render_slide', { index: 0 })]),
+  answer(5, [...[1, 2, 3, 4, 5].map((n) => toolCall(`f${n}`, 'view_frame', { ms: n * 1000 })), toolCall('d', 'render_slide', { index: 0 })]),
   { seq: 6, role: 'user', content: [...[1, 2, 3, 4, 5].map((n) => picture(`f${n}`, `frame${n}`)), picture('d', 'r2')] },
   answer(7, [toolCall('e', 'write_slide', { index: 0, note: 'bigger', layers: [layer('Background', '<div></div>'), layer('Headline', '<p>Hi</p>')] }), toolCall('g', 'render_slide', { index: 0 })]),
   { seq: 8, role: 'user', content: [text('e', 'Saved.'), text('g', 'Could not render.', true)] },
@@ -317,7 +313,7 @@ describe('watchAnswer', () => {
 
 describe('replay', () => {
   it('rebuilds the draft from the calls the history answered, and counts the renders and frames that worked', () => {
-    const { state, usage } = replay(history, '4:5', [10_000])
+    const { state, usage } = replay(history, '4:5', 10_000)
     expect(state.plan?.title).toBe('Three things')
     // The delete at seq 9 has no answer yet, so it has not happened.
     expect(state.slides.map((s) => s?.layers.map((l) => (l.type === 'html' ? l.name : l.type)) ?? null)).toEqual([['Background', 'Headline'], null, null])
@@ -383,39 +379,8 @@ describe('trimHistory', () => {
   })
 })
 
-describe('contextParts', () => {
-  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
-  const source = (n: number) => ({
-    sourceId: `s${n}`,
-    account: '@dana.cooks',
-    caption: `Video ${n}`,
-    segments: [{ startMs: 0, endMs: 900, text: `Said in ${n}`, words: [] }],
-    sheets: [{ jpeg, startMs: 0, intervalMs: 1000, columns: 4, rows: 4 }],
-    durationMs: n * 1000,
-  })
-  const texts = (parts: ReturnType<typeof contextParts>) => parts.flatMap((p) => (p.type === 'text' ? [p.content] : []))
-
-  it('puts each source under its own header, its transcript and then its sheets, oldest first, before the canvas', () => {
-    const parts = contextParts({ sources: [source(1), source(2)] }, '4:5')
-    expect(parts.map((p) => p.type)).toEqual(['text', 'text', 'text', 'image', 'text', 'text', 'image', 'text'])
-    const [intro, first, firstSheet, , second, secondSheet, , canvas] = parts.map((p) => (p.type === 'text' ? p.content : ''))
-    expect(intro).toMatch(/^The board has 2 sources\. Each transcript/)
-    expect(first).toBe('Source 1 of 2: a video by @dana.cooks, captioned "Video 1", 1000 ms long.\n\nTranscript:\n[{"startMs":0,"endMs":900,"text":"Said in 1"}]')
-    expect(firstSheet).toMatch(/^Source 1, storyboard sheet 1/)
-    expect(second).toMatch(/^Source 2 of 2: a video by @dana.cooks, captioned "Video 2", 2000 ms long\.\n\nTranscript:\n.*Said in 2/)
-    expect(secondSheet).toMatch(/^Source 2, storyboard sheet 1/)
-    expect(canvas).toMatch(/^The canvas is 1080 px wide/)
-  })
-
-  it('says the creator\'s words are all there is on a board with no sources, and never invents', () => {
-    expect(texts(contextParts({ sources: [] }, '4:5'))).toEqual([`The board has no sources. ${FACTS_RULE}`, expect.stringMatching(/^The canvas is/)])
-    expect(FACTS_RULE).toBe("Every fact comes from the sources; with no sources, from the creator's messages; ask rather than invent.")
-    expect(SYSTEM_PROMPT).toContain(FACTS_RULE)
-  })
-})
-
 describe('draftRequest', () => {
-  const video = { sources: [{ sourceId: 's1', account: '@dana.cooks', caption: null, segments: [{ startMs: 0, endMs: 900, text: 'Hi', words: [] }], sheets: [], durationMs: 10_000 }] }
+  const video = { segments: [{ startMs: 0, endMs: 900, text: 'Hi', words: [] }], sheets: [], durationMs: 10_000 }
   const context = contextParts(video, '1:1')
   const request = (h: StoredMessage[]) => draftRequest('draft-c1', context, h, (key) => `base64:${key}`)
   const BREAKPOINT = { cache_control: { type: 'ephemeral' } }

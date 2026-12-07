@@ -106,10 +106,10 @@ function Status({ title, onClose, children }: { title: string; onClose: () => vo
 }
 
 function PickButton({ style, picked, onPick }: { style: StyleView; picked: boolean; onPick: () => void }) {
-  if (style.isEmpty) return null
+  if (style.isEmpty || picked) return null
   return (
-    <Button type="button" variant={picked ? 'dangerSoft' : 'primary'} onClick={onPick}>
-      {picked ? 'Remove from picks' : 'Add to picks'}
+    <Button type="button" onClick={onPick}>
+      Use this style
     </Button>
   )
 }

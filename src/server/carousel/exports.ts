@@ -27,8 +27,6 @@ export type ExportView = {
   zipUrl: string | null
   /** The brand's first ready export: the milestone the success screen celebrates. */
   first: boolean
-  /** Save as style: the style its slides go into, and how many of them the style holds once copied (null until then). */
-  style: { id: string; added: number | null } | null
   createdAt: Date
   finishedAt: Date | null
 }
@@ -37,13 +35,10 @@ const ROW = {
   id: carouselExport.id,
   carouselId: carouselExport.carouselId,
   brandId: carousel.brandId,
-  boardId: carousel.boardId,
   revision: carouselExport.revision,
   aspect: carouselExport.aspect,
   status: carouselExport.status,
   errorCode: carouselExport.errorCode,
-  styleId: carouselExport.styleId,
-  styleAdded: carouselExport.styleAdded,
   createdAt: carouselExport.createdAt,
   finishedAt: carouselExport.finishedAt,
 }
@@ -94,7 +89,6 @@ async function viewOf(row: NonNullable<Awaited<ReturnType<typeof exportAt>>>): P
     images: images.map((image) => ({ ...image, url: `/api/exports/${row.id}/images/${image.ordinal}` })),
     zipUrl: ready ? `/api/exports/${row.id}/zip` : null,
     first: ready && (await firstReady(row.brandId))?.id === row.id,
-    style: row.styleId ? { id: row.styleId, added: row.styleAdded } : null,
     createdAt: row.createdAt,
     finishedAt: row.finishedAt,
   }
@@ -125,7 +119,7 @@ export async function exportCarousel(
   }
   if (!found) {
     // The document as of this revision, so a slide the creator edits during the export still renders as exported.
-    const mine = { id: crypto.randomUUID(), carouselId: row.id, brandId: row.brandId, boardId: row.boardId }
+    const mine = { id: crypto.randomUUID(), carouselId: row.id, brandId: row.brandId }
     await env.MEDIA.put(exportDocKey(mine), JSON.stringify(row.doc), { httpMetadata: { contentType: 'application/json' } })
     await db.insert(carouselExport).values({ id: mine.id, carouselId: row.id, revision: row.revision, aspect: row.doc.aspect, status: 'rendering' }).onConflictDoNothing()
     found = await exportAt(row.id, row.revision)
@@ -180,7 +174,7 @@ export async function exportForRun(exportId: string) {
   const stored = await env.MEDIA.get(exportDocKey(row))
   if (!stored) throw new Error(`export ${exportId} has no document`)
   const doc = CarouselDoc.parse(await stored.json())
-  return { id: row.id, carouselId: row.carouselId, brandId: row.brandId, boardId: row.boardId, revision: row.revision, aspect: row.aspect, slideCount: doc.slides.length }
+  return { id: row.id, carouselId: row.carouselId, brandId: row.brandId, revision: row.revision, aspect: row.aspect, slideCount: doc.slides.length }
 }
 
 export type ExportRun = NonNullable<Awaited<ReturnType<typeof exportForRun>>>

@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, fittedImage, fullBleedImage, type CarouselDoc } from '#/lib/carousel-doc'
-import { boardSql, migratedDrizzle } from '#/server/db/test-db'
+import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -27,7 +27,6 @@ vi.mock('./browser', () => ({
 const { applyCarouselOps, deleteCarousel, writeDraft } = await import('./carousels')
 const { exportCarousel, exportImage, exportZip, getExport } = await import('./exports')
 const { renderPhotoKey, renderSlide, renderToken } = await import('./render')
-const { uploadPhoto } = await import('./photos')
 const { ExportWorkflow } = await import('./export-workflow')
 
 const dana = { userId: 'u1' }
@@ -35,7 +34,6 @@ const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 const runs: string[] = []
-const stopped: string[] = []
 const bucket = new Map<string, Uint8Array>()
 const bytes = (body: Uint8Array | string) => (typeof body === 'string' ? new TextEncoder().encode(body) : body)
 Object.assign(env, {
@@ -46,7 +44,6 @@ Object.assign(env, {
       if (runs.includes(id)) throw new Error('instance.already_exists')
       runs.push(id)
     },
-    get: async (id: string) => ({ terminate: async () => void stopped.push(id) }),
   },
   CAROUSEL: { get: async () => ({ terminate: async () => {} }) },
   MEDIA: {
@@ -66,6 +63,7 @@ function runWorkflow(exportId: string) {
   return new ExportWorkflow({} as never, {} as never).run({ payload: { exportId } } as never, step as never)
 }
 
+const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
 const draft: CarouselDoc = {
   v: 1,
   title: 'Week in the Bay: São Paulo!',
@@ -73,13 +71,13 @@ const draft: CarouselDoc = {
   slides: [
     {
       id: 'sl_slide0001',
+      photo: { photoId: 'ph_frame0001', timeMs: 1000, crop },
       layers: [
-        fullBleedImage('ph_frame0001', '4:5', 'ly_photo0001'),
         defaultTextLayer({ id: 'ly_text0001', text: 'Hook' }),
         { id: 'ly_html0001', type: 'html', x: 0.1, y: 0.1, w: 0.4, h: 0.4, rotation: 0, opacity: 1, name: 'Card', html: '<img src="photo:ph_frame0002" />' },
       ],
     },
-    { id: 'sl_slide0002', layers: [fullBleedImage('ph_frame0002', '4:5', 'ly_photo0002')] },
+    { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
   ],
 }
 
@@ -98,7 +96,6 @@ const queryOf = (url: string) => Object.fromEntries(new URL(url).searchParams) a
 beforeEach(async () => {
   Object.assign(fake, { sessions: [], fail: false })
   runs.length = 0
-  stopped.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -108,13 +105,13 @@ beforeEach(async () => {
     INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES
       ('p1', 'tiktok', 'a1', 'v1', 'https://www.tiktok.com/@dana.cooks/video/v1', 'video', 3000),
       ('p2', 'tiktok', 'a1', 'v2', 'https://www.tiktok.com/@dana.cooks/video/v2', 'video', 2000);
-    ${boardSql('bd1', 'b1', 'p1', 'u1')}
-    ${boardSql('bd2', 'b2', 'p2', 'u2')}
-    INSERT INTO photo (id, board_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
-      ('ph_frame0001', 'bd1', 'b1', 'frame', 1000, 'k1', 1080, 1920),
-      ('ph_frame0002', 'bd1', 'b1', 'frame', 2000, 'k2', 1080, 1920),
-      ('ph_other0001', 'bd2', 'b2', 'frame', 1000, 'k3', 1080, 1920);
-    INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'generating');
+    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES
+      ('vc1', 'b1', 'p1', 'u1', 'ready'), ('vc2', 'b2', 'p2', 'u2', 'ready');
+    INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES
+      ('ph_frame0001', 'vc1', 'b1', 'frame', 1000, 'k1', 1080, 1920),
+      ('ph_frame0002', 'vc1', 'b1', 'frame', 2000, 'k2', 1080, 1920),
+      ('ph_other0001', 'vc2', 'b2', 'frame', 1000, 'k3', 1080, 1920);
+    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
   `)
   await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })
 })
@@ -147,7 +144,7 @@ describe('exportCarousel and the EXPORT Workflow', () => {
         ],
       },
     })
-    const prefix = `brands/b1/boards/bd1/carousels/c1/exports/${started.id}`
+    const prefix = `brands/b1/carousels/c1/exports/${started.id}`
     expect(await exportImage(dana, { exportId: started.id, ordinal: '1' })).toEqual({ ok: true, key: `${prefix}/02.jpg`, contentType: 'image/jpeg' })
     expect(await exportZip(dana, { exportId: started.id })).toEqual({ ok: true, key: `${prefix}/carousel.zip`, contentType: 'application/zip', filename: 'Week in the Bay São Paulo.zip' })
 
@@ -165,7 +162,7 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     expect(await exported(dana, 1)).toMatchObject({ id: a.id })
     expect(runs).toEqual([a.id])
     expect(rows(`SELECT revision, status FROM carousel_export`)).toEqual([{ revision: 1, status: 'rendering' }])
-    expect([...bucket.keys()].filter((k) => k.endsWith('doc.json'))).toEqual([`brands/b1/boards/bd1/carousels/c1/exports/${a.id}/doc.json`])
+    expect([...bucket.keys()].filter((k) => k.endsWith('doc.json'))).toEqual([`brands/b1/carousels/c1/exports/${a.id}/doc.json`])
 
     await setText('Edited')
     const next = await exported()
@@ -185,36 +182,13 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     await runWorkflow(started.id)
     const [first] = fake.sessions[0].urls
     const rendered = await renderSlide({ carouselId: 'c1', ...queryOf(first) })
-    expect(rendered).toMatchObject({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', layers: [{ type: 'image' }, { text: 'Hook' }, { name: 'Card' }] } })
+    expect(rendered).toMatchObject({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', layers: [{ text: 'Hook' }, { name: 'Card' }] } })
     if (!rendered.ok) throw new Error(rendered.error)
     const { revision, token } = queryOf(first)
     const query = new URLSearchParams({ revision, token })
     expect(rendered.photos).toEqual({ ph_frame0001: `/api/render/c1/photos/ph_frame0001?${query}`, ph_frame0002: `/api/render/c1/photos/ph_frame0002?${query}` })
     expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_frame0001', revision, token })).toEqual({ ok: true, key: 'k1', contentType: 'image/jpeg' })
     expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_frame0002', revision, token })).toEqual({ ok: true, key: 'k2', contentType: 'image/jpeg' })
-  })
-
-  it("renders a slide with an uploaded photo as an image layer over its background, served in the upload's own type", async () => {
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 2, 0, 0, 0, 1, 0, 8, 6, 0, 0, 0])
-    const uploaded = await uploadPhoto(dana, { boardId: 'bd1', photoId: 'ph_upload0001', contentType: 'image/png', bytes: png })
-    if (!uploaded.ok) throw new Error(uploaded.error)
-    const layer = fittedImage(uploaded.photo.id, uploaded.photo, '4:5', 'ly_upload001')
-    expect(layer).toMatchObject({ x: 0.1, w: 0.8, h: 0.4, y: 0.34 })
-    expect(await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'layer.add', slideId: 'sl_slide0001', layer }] })).toMatchObject({ ok: true })
-
-    const started = await exported()
-    await runWorkflow(started.id)
-    const [first] = fake.sessions[0].urls
-    const rendered = await renderSlide({ carouselId: 'c1', ...queryOf(first) })
-    if (!rendered.ok) throw new Error(rendered.error)
-    expect(rendered.slide.layers.map((l) => l.id)).toEqual(['ly_photo0001', 'ly_text0001', 'ly_html0001', 'ly_upload001'])
-    const { revision, token } = queryOf(first)
-    expect(rendered.photos.ph_upload0001).toBe(`/api/render/c1/photos/ph_upload0001?${new URLSearchParams({ revision, token })}`)
-    expect(await renderPhotoKey({ carouselId: 'c1', photoId: 'ph_upload0001', revision, token })).toEqual({
-      ok: true,
-      key: 'brands/b1/boards/bd1/photos/ph_upload0001.png',
-      contentType: 'image/png',
-    })
   })
 
   it('fails with render_failed when a slide will not render, and a new request starts over', async () => {
@@ -255,8 +229,6 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     } }
     await new ExportWorkflow({} as never, {} as never).run({ payload: { exportId: started.id } } as never, step as never)
     expect([...bucket.keys()]).toEqual([])
-    // The delete also stops the export's run, which this inline run outlives.
-    expect(stopped).toEqual([started.id])
   })
 
   it('serves an export and its render only to its owner or a valid render token', async () => {

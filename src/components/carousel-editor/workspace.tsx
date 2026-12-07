@@ -3,9 +3,9 @@
 // one op through the editor's callbacks.
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
-import { CarouselSlide, LayerContent, coverBox, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
-import { ASPECT_RATIO, DEFAULT_CROP, MAX_TEXT, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type ImageLayer, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { MiniButton, clamp, layerLabel, layerSelection, useMoment, useSize, useSource, type Selection } from './shared'
+import { CarouselSlide, LayerContent, SlidePhoto, coverBox, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
+import { ASPECT_RATIO, DEFAULT_CROP, MAX_TEXT, round, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { MiniButton, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 
 // Every slide is SLIDE_W world units wide, in one row with GAP between.
@@ -33,7 +33,7 @@ type WorkspaceProps = {
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
 export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent }: WorkspaceProps) {
-  const { boardId } = useSource()
+  const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
   const index = doc.slides.findIndex((s) => s.id === current)
@@ -173,7 +173,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                   aria-current={isCurrent ? 'true' : undefined}
                   className={`truncate text-xs font-semibold tabular-nums ${isCurrent ? 'text-brand-700' : 'text-zinc-500 hover:text-zinc-900'}`}
                 >
-                  Slide {i + 1} <SlideMoment slide={s} />
+                  Slide {i + 1} {s.photo && s.photo.timeMs !== null && <span className="font-normal">· {duration(s.photo.timeMs)}</span>}
                 </button>
               </div>
               <div className="relative">
@@ -186,7 +186,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                     onClick={() => onPick(s.id)}
                     className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
                   >
-                    <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(boardId, id)} />
+                    <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(conversionId, id)} />
                   </button>
                 )}
                 {overlay(s)}
@@ -277,16 +277,10 @@ type CanvasProps = {
   onCrop: (crop: Crop) => void
 }
 
-/** "· 0:12" after a slide's number when its photo is a moment of the video. */
-function SlideMoment({ slide }: { slide: Slide }) {
-  const moment = useMoment(slidePhoto(slide)?.photoId)
-  return typeof moment === 'number' && <span className="font-normal">· {duration(moment)}</span>
-}
-
-/** The editable slide: select, drag with snapping guides, resize, type in place, and pan the slide's photo in crop mode. */
+/** The editable slide: select, drag with snapping guides, resize, type in place, and pan the photo in crop mode. */
 export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, onPatch, onCrop }: CanvasProps) {
-  const { boardId, videoUrl } = useSource()
-  const photoSrc = (id: string) => photoUrl(boardId, id)
+  const { conversionId, videoUrl } = useSource()
+  const photoSrc = (id: string) => photoUrl(conversionId, id)
   const selected = selection.kind === 'layer' ? selection.id : null
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
   const adjusting = selection.kind === 'crop'
@@ -296,8 +290,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
   const [pan, setPan] = useState<{ startX: number; startY: number; crop: Crop; w: number; h: number } | null>(null)
   const [cropPreview, setCropPreview] = useState<Crop | null>(null)
-  // The image layer crop mode pans and a previewed moment replaces: the slide's photo.
-  const photo = slidePhoto(slide)
+  const photoImg = useRef<HTMLDivElement>(null)
   const tap = useRef<{ x: number; y: number } | null>(null)
 
   function start(e: ReactPointerEvent, layer: Layer, mode: Drag['mode']) {
@@ -367,9 +360,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
     setGuides({ x: [], y: [] })
   }
 
-  // A previewed moment, drawn in the photo's box, or over the whole slide when it has no photo yet.
-  const preview =
-    previewMs !== null && videoUrl ? (w: number, h: number) => <PreviewVideo src={videoUrl} timeMs={previewMs} crop={cropPreview ?? photo?.crop ?? DEFAULT_CROP} width={w} height={h} /> : null
+  const crop = cropPreview ?? slide.photo?.crop ?? null
   return (
     <div
       data-canvas
@@ -379,13 +370,13 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
         finishTyping()
         tap.current = { x: e.clientX, y: e.clientY }
         // Outside crop mode the drag falls through to the workspace, which pans.
-        if (!adjusting || !photo) return
+        if (!adjusting || !slide.photo) return
         e.stopPropagation()
         e.currentTarget.setPointerCapture(e.pointerId)
-        const img = e.currentTarget.querySelector<HTMLImageElement>('[data-photo-layer] img')
+        const img = photoImg.current?.querySelector('img')
         const aspect = img?.naturalWidth ? img.naturalWidth / img.naturalHeight : 9 / 16
-        const box = coverBox(photo.crop, aspect, photo.w * width, photo.h * width)
-        setPan({ startX: e.clientX, startY: e.clientY, crop: photo.crop, w: box.w, h: box.h })
+        const box = coverBox(slide.photo.crop, aspect, width, height)
+        setPan({ startX: e.clientX, startY: e.clientY, crop: slide.photo.crop, w: box.w, h: box.h })
       }}
       onPointerMove={(e) => {
         if (drag) return moveDrag(e)
@@ -402,17 +393,18 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
         setCropPreview(null)
       }}
     >
-      <div className="absolute inset-0 overflow-hidden bg-zinc-900">{!photo && preview && preview(width, height)}</div>
+      <div ref={photoImg} className="absolute inset-0 overflow-hidden bg-zinc-900">
+        {slide.photo && crop && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={crop} width={width} height={height} />}
+        {previewMs !== null && videoUrl && <PreviewVideo src={videoUrl} timeMs={previewMs} crop={crop ?? DEFAULT_CROP} width={width} height={height} />}
+      </div>
       {slide.layers.map((l) => {
         const g = moved?.id === l.id ? moved.geometry : null
-        const isPhoto = l.id === photo?.id
-        const shown = { ...l, ...g, ...(isPhoto && cropPreview && { crop: cropPreview }) } as Layer
+        const shown = (g ? { ...l, ...g } : l) as Layer
         const isSelected = selected === l.id
         return (
           <div
             key={l.id}
             data-layer
-            data-photo-layer={isPhoto || undefined}
             role="button"
             tabIndex={adjusting ? -1 : 0}
             aria-label={layerLabel(l)}
@@ -434,7 +426,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
                 }}
               />
             ) : (
-              <LayerContent layer={shown} width={width} photoSrc={photoSrc} photo={isPhoto && preview ? preview(shown.w * width, (shown as ImageLayer).h * width) : undefined} />
+              <LayerContent layer={shown} width={width} photoSrc={photoSrc} />
             )}
             {isSelected && editing !== l.id && (
               <>
