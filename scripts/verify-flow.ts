@@ -1011,13 +1011,18 @@ async function main() {
     ok('Back returns to the quick look')
     await stylePreview.getByRole('button', { name: 'Close' }).click()
     await stylePreview.waitFor({ state: 'detached' })
+    // Park the mouse, or the list opens under it and hovering moves the active row.
+    await page.mouse.move(0, 0)
     await stylePick.focus()
     await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('End')
-    await page.keyboard.press('ArrowUp')
+    await styleList.waitFor()
+    expectEqual(
+      'the list opens on the picked style',
+      (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.slice(0, 12),
+      'Verify voice',
+    )
     await page.keyboard.press('ArrowRight')
-    // End then ArrowUp lands on the list's last style, whichever that is.
-    const keyedPreview = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'View all details' }) })
+    const keyedPreview = page.getByRole('dialog', { name: 'Verify voice' })
     await keyedPreview.waitFor()
     ok('ArrowRight on a style in the open list previews it')
     const desktop = page.viewportSize()!
