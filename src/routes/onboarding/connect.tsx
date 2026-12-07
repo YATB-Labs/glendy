@@ -5,7 +5,6 @@ import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, FormError } from '#/components/ui'
 import { completeOnboarding, getConnectStep } from '#/server/onboarding'
-import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/onboarding/connect')({
   validateSearch: parseConnectReturn,
@@ -36,13 +35,7 @@ function ConnectAccounts() {
   }
 
   return (
-    <OnboardingCard
-      step="connect"
-      title={`Connect ${brand.name}'s accounts`}
-      subtitle={
-        platforms.length > 0 ? `${siteConfig.name} reads your posts to learn what works. Connect one now, or skip and add it later under Accounts.` : undefined
-      }
-    >
+    <OnboardingCard step="connect" title={`Connect ${brand.name}'s accounts`}>
       <div className="space-y-5">
         {platforms.length === 0 ? (
           <p className="rounded-2xl border-2 border-dashed border-zinc-200 p-4 text-sm text-zinc-600">
