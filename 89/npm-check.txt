@@ -1,0 +1,17 @@
+$ npm run check
+> check
+> npm run typecheck && npm run lint && npm test && npm run check:migrations && npm run build
+> typecheck
+> tsc --noEmit
+> lint
+> eslint .
+> test
+> vitest run
+ Test Files  60 passed (60)
+      Tests  807 passed (807)
+> check:migrations
+> node scripts/check-migrations.ts
+> build
+> vite build
+✓ built in 910ms
+✓ built in 917ms
