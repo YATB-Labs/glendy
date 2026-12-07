@@ -30,7 +30,7 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
 /** What the app shell shows for the signed-in user. */
 export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
   const user = await verifiedUser()
-  return { autoReplies: commentAutoReplyEnabledForEmail(user?.email) }
+  return { autoReplies: await commentAutoReplyEnabledForEmail(user?.email, user?.id) }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })
