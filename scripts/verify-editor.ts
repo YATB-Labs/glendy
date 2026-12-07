@@ -3,8 +3,9 @@
 // document in D1.
 import { mkdirSync } from 'node:fs'
 import type { Locator, Page } from 'playwright-core'
-import { slidePhoto, type CarouselDoc } from '../src/lib/carousel-doc.ts'
+import { fittedImage, slidePhoto, type CarouselDoc, type Layer } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
+import { imageSize } from '../src/lib/styles.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
 import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
 
@@ -259,6 +260,81 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
     `${edit.doc.slides[0].layers.find((l) => l.id === added.id)?.text} ${await layer('Rewritten in the panel').count()}`,
     'Rewritten in the panel 1',
   )
+
+  // Photo uploads: Image in the toolbar opens the file picker, and the photo lands on the current slide as a new image
+  // layer on top, whole and centered, over the background it keeps. It is a photo of the board with origin upload.
+  revision = Number(row().revision)
+  const layersOf = (d: Doc) => d.slides[0].layers as unknown as Layer[]
+  const layerIds = (d: Doc) => layersOf(d).map((l) => l.id).join()
+  const layersBefore = layerIds(doc())
+  const png = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 240, height: 320 } })
+  const pngSize = imageSize(png, 'image/png')!
+  const imageButton = page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Image' })
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), imageButton.click()])
+  await chooser.setFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
+  edit = await landed(++revision)
+  const [background] = layersOf(edit.doc)
+  const image = layersOf(edit.doc).at(-1)!
+  const uploadedId = image.type === 'image' ? image.photoId : ''
+  const geometry = (l: Layer) => JSON.stringify(l, ['type', 'photoId', 'x', 'y', 'w', 'h', 'crop', 'zoom', 'cx', 'cy'])
+  expectEqual(
+    'Image opens the file picker, and the photo is one layer.add of a new image layer on top of slide 1, whole and centered in the slide, its full-bleed background kept',
+    `${edit.ops} ${geometry(image)} ${background.type === 'image' && background.photoId === frame?.id}`,
+    `layer.add ${geometry(fittedImage(uploadedId, pngSize, edit.doc.aspect))} true`,
+  )
+  const [uploaded] = d1Rows(`select origin, source_id as source, time_ms as timeMs, width, height, r2_key as key from photo where id = '${uploadedId}'`)
+  expectEqual(
+    'D1 holds the upload as a photo of the board with origin upload, its size and no source or moment, and R2 holds the PNG byte for byte under the board',
+    `${uploaded?.origin} ${uploaded?.source} ${uploaded?.timeMs} ${uploaded?.width}x${uploaded?.height} ${String(uploaded?.key).includes(`/boards/${boardId}/photos/${uploadedId}.png`)} ${r2Object(String(uploaded?.key)).equals(png)}`,
+    `upload null null ${pngSize.width}x${pngSize.height} true true`,
+  )
+  const uploadedImg = canvas.locator(`img[src$="/photos/${uploadedId}"]`)
+  expectEqual(
+    'the canvas draws the upload, selected, and the photo route serves it as a PNG',
+    `${await uploadedImg.evaluate((i: HTMLImageElement) => i.naturalWidth > 0)} ${await canvas.getByRole('button', { name: 'Photo', pressed: true }).count()} ${(await page.request.get(`${base}/api/boards/${boardId}/photos/${uploadedId}`)).headers()['content-type']}`,
+    'true 1 image/png',
+  )
+  await shots(page, 'editor-image')
+  const imageBox = (await canvas.getByRole('button', { name: 'Photo', pressed: true }).boundingBox())!
+  await page.mouse.move(imageBox.x + imageBox.width / 2, imageBox.y + imageBox.height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(imageBox.x + imageBox.width / 2 + i * 6, imageBox.y + imageBox.height / 2 + i * 5)
+  await page.mouse.up()
+  edit = await landed(++revision)
+  const movedImage = layersOf(edit.doc).find((l) => l.id === image.id)!
+  expectEqual(
+    'dragging the upload moves it as one layer.update, at its size',
+    `${edit.ops} ${movedImage.x > image.x} ${movedImage.y > image.y} ${movedImage.w === image.w}`,
+    'layer.update true true true',
+  )
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await landed(++revision)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  edit = await landed(++revision)
+  await until('the upload to leave the canvas', async () => ((await uploadedImg.count()) === 0 ? true : null), 5_000)
+  expectEqual('Undo puts it back, and Undo again takes the upload off the slide, leaving the layers it had', layerIds(edit.doc), layersBefore)
+  // Dropping a file on the canvas does the same as Image.
+  const dropped = await page.evaluateHandle((b64) => {
+    const data = new DataTransfer()
+    data.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dropped.png', { type: 'image/png' }))
+    return data
+  }, png.toString('base64'))
+  const canvasSection = page.getByRole('region', { name: 'Canvas' })
+  await canvasSection.dispatchEvent('dragenter', { dataTransfer: dropped })
+  await canvasSection.dispatchEvent('dragover', { dataTransfer: dropped })
+  await canvasSection.dispatchEvent('drop', { dataTransfer: dropped })
+  edit = await landed(++revision)
+  const droppedLayer = layersOf(edit.doc).at(-1)!
+  const droppedId = droppedLayer.type === 'image' ? droppedLayer.photoId : ''
+  expectEqual(
+    'dropping a PNG on the canvas uploads it as another photo with origin upload and adds it to the slide the same way',
+    `${edit.ops} ${droppedId !== uploadedId} ${d1Rows(`select origin from photo where id = '${droppedId}'`)[0]?.origin} ${geometry(droppedLayer)}`,
+    `layer.add true upload ${geometry(fittedImage(droppedId, pngSize, edit.doc.aspect))}`,
+  )
+  await page.getByRole('button', { name: 'Undo' }).click()
+  edit = await landed(revision + 1)
+  expectEqual('and Undo takes it off', layerIds(edit.doc), layersBefore)
+  await saved()
 
   // A second carousel whose task failed, from a second turn on the board: the state a CAROUSEL run leaves when the model
   // call fails. The UI has no way to send a second message yet, so it goes straight into D1, newer than the first.

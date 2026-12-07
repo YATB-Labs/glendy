@@ -1,8 +1,8 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
-import { use, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { use, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { ASPECT_RATIO, aspectOps, defaultTextLayer, fullBleedImage, newId, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, aspectOps, defaultTextLayer, fittedImage, fullBleedImage, newId, round, slidePhoto, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, TaskView } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -16,6 +16,7 @@ import { SaveAsStyleSheet } from './save-as-style-sheet'
 import { Inspector } from './inspector'
 import { Conversation } from './conversation'
 import { Pending } from './pending'
+import { UPLOAD_ACCEPT, UPLOAD_ERROR_COPY, uploadPhoto } from './upload'
 import { ShortcutSheet } from './shortcut-sheet'
 import { plural } from '#/lib/format'
 import { MomentsContext, NONE, SourceContext, layerSelection, useMoment, useSource, type EditorSource, type Moments, type Selection } from './shared'
@@ -32,7 +33,7 @@ const PROBLEM_COPY: Record<SyncProblem, string> = {
   too_many_slides: 'Instagram takes up to 20 slides, so that is the limit.',
   too_many_layers: 'A slide holds up to 100 layers.',
   id_taken: 'That change was already made.',
-  photo_not_found: "That photo isn't from this video.",
+  photo_not_found: "That photo isn't on this board.",
   invalid_value: `${siteConfig.name} couldn't save that value. Try another.`,
   not_found: 'This carousel is gone. It may have been deleted.',
   not_draft: "This carousel can't be edited right now.",
@@ -136,6 +137,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
 
 function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { boardId, sourceId } = useSource()
+  const { remember } = use(MomentsContext)
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
   const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
@@ -149,6 +151,11 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
   const [savingAsStyle, setSavingAsStyle] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null)
+  // A file dragged over the canvas, which a drop adds to the current slide.
+  const [dropping, setDropping] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const desktop = useIsDesktop()
 
   const focused = slideId !== null
@@ -165,12 +172,17 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
   const adjusting = selection.kind === 'crop'
   const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
-  const notice = problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null
+  const notice = uploadNotice ?? (problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null)
   useEffect(() => {
     if (!problem) return
     const timer = setTimeout(() => setDismissed(problem.id), 6000)
     return () => clearTimeout(timer)
   }, [problem])
+  useEffect(() => {
+    if (!uploadNotice) return
+    const timer = setTimeout(() => setUploadNotice(null), 6000)
+    return () => clearTimeout(timer)
+  }, [uploadNotice])
 
   const dispatch = (...ops: Op[]) => sync.dispatch(ops)
   const selectSlide = (id: string | null) => {
@@ -215,6 +227,32 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
     if (dispatch({ op: 'layer.remove', slideId: slide.id, layerId: target.id })) setSelection(NONE)
   }
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
+
+  // Saves the file as a photo of the board, then adds it to the slide that was current as a new image layer, whole and
+  // centered, over what the slide already has.
+  async function addImage(file: File) {
+    if (uploading) return
+    const target = slide.id
+    setUploading(true)
+    setUploadNotice(null)
+    const result = await uploadPhoto(boardId, newId('ph'), file)
+    if (result.ok) {
+      remember([{ photoId: result.photo.id, timeMs: null }])
+      await preloadPhoto(photoUrl(boardId, result.photo.id))
+      const image = fittedImage(result.photo.id, result.photo, doc.aspect)
+      if (dispatch({ op: 'layer.add', slideId: target, layer: image })) setSelection(layerSelection(image.id))
+    } else setUploadNotice(UPLOAD_ERROR_COPY[result.error])
+    setUploading(false)
+  }
+  const pickImage = () => fileInput.current?.click()
+  const hasFile = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+  function dropImage(e: DragEvent) {
+    if (!hasFile(e)) return
+    e.preventDefault()
+    setDropping(false)
+    const file = e.dataTransfer.files[0]
+    if (file && focused) void addImage(file)
+  }
 
   const setCrop = (crop: Crop) => photo && dispatch({ op: 'layer.update', slideId: slide.id, layerId: photo.id, patch: { crop } })
   const preview = (timeMs: number) => setPreviewMs(timeMs === moment ? null : timeMs)
@@ -344,7 +382,19 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
         />
       </TopBar>
       <div className="flex min-h-0 flex-1">
-        <section aria-label="Canvas" className="relative flex min-w-0 flex-1 flex-col bg-zinc-50">
+        <section
+          aria-label="Canvas"
+          className="relative flex min-w-0 flex-1 flex-col bg-zinc-50"
+          onDragEnter={(e) => hasFile(e) && focused && setDropping(true)}
+          onDragOver={(e) => hasFile(e) && e.preventDefault()}
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
+          onDrop={dropImage}
+        >
+          {dropping && (
+            <div aria-hidden className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-3xl border-2 border-dashed border-brand-500 bg-brand-50/70">
+              <p className="rounded-full bg-white px-4 py-2 text-sm font-medium text-brand-700 shadow-soft">Drop it on slide {slideIndex + 1}</p>
+            </div>
+          )}
           {desktop && (
             <div className="flex justify-center pt-4">
               <CanvasTools
@@ -353,6 +403,8 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
                 adjusting={adjusting}
                 onText={() => addLayer(defaultTextLayer())}
                 onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
+                onImage={pickImage}
+                uploading={uploading}
                 onAdjust={adjustPhoto}
                 onKeys={() => setShowKeys(true)}
               />
@@ -390,7 +442,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
           {notice && (
             <p role="alert" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
               <span className="flex-1">{notice}</span>
-              <button type="button" onClick={() => problem && setDismissed(problem.id)} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
+              <button type="button" onClick={() => (setUploadNotice(null), problem && setDismissed(problem.id))} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
                 ×
               </button>
             </p>
@@ -407,13 +459,26 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
           photo={!layer}
           onText={() => (addLayer(defaultTextLayer()), setSheet('edit'))}
           onShape={(shape) => (addLayer(shapeLayer(shape, doc.aspect)), setSheet('edit'))}
+          onImage={pickImage}
+          uploading={uploading}
           onPhoto={() => (layer && setSelection(NONE), setSheet('edit'))}
         >
           {sheet === 'frame' && fromVideo ? timeline : sheet === 'edit' ? inspector : null}
         </PhoneDock>
       )}
+      <input
+        ref={fileInput}
+        type="file"
+        accept={UPLOAD_ACCEPT}
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void addImage(file)
+        }}
+      />
       <p aria-live="polite" className="sr-only">
-        {announcement}
+        {uploading ? 'Adding your photo…' : announcement}
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
@@ -455,12 +520,14 @@ type DockProps = {
   frame: boolean
   onText: () => void
   onShape: (s: 'rect' | 'ellipse') => void
+  onImage: () => void
+  uploading: boolean
   onPhoto: () => void
   children: ReactNode
 }
 
 /** Phones get every tool: a bar along the bottom, and a sheet above it for the frame timeline or the inspector. */
-function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, onPhoto, children }: DockProps) {
+function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, onImage, uploading, onPhoto, children }: DockProps) {
   const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-xs font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div className="border-t border-zinc-100 bg-white">
@@ -480,6 +547,9 @@ function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, on
         <button type="button" onClick={() => onShape('ellipse')} className={tool}>
           Circle
         </button>
+        <button type="button" onClick={onImage} disabled={uploading} className={tool}>
+          {uploading ? 'Adding…' : 'Image'}
+        </button>
         <button type="button" aria-pressed={photo && sheet === 'edit'} onClick={onPhoto} className={tool}>
           Photo
         </button>
@@ -496,9 +566,19 @@ function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, on
   )
 }
 
-type CanvasToolsProps = { disabled: boolean; canAdjust: boolean; adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }
+type CanvasToolsProps = {
+  disabled: boolean
+  canAdjust: boolean
+  adjusting: boolean
+  uploading: boolean
+  onText: () => void
+  onShape: (s: 'rect' | 'ellipse') => void
+  onImage: () => void
+  onAdjust: () => void
+  onKeys: () => void
+}
 
-function CanvasTools({ disabled, canAdjust, adjusting, onText, onShape, onAdjust, onKeys }: CanvasToolsProps) {
+function CanvasTools({ disabled, canAdjust, adjusting, uploading, onText, onShape, onImage, onAdjust, onKeys }: CanvasToolsProps) {
   const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 not-disabled:hover:bg-zinc-100 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div role="toolbar" aria-label="Add to slide" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
@@ -510,6 +590,9 @@ function CanvasTools({ disabled, canAdjust, adjusting, onText, onShape, onAdjust
       </button>
       <button type="button" disabled={disabled} onClick={() => onShape('ellipse')} className={tool}>
         Circle
+      </button>
+      <button type="button" disabled={disabled || uploading} onClick={onImage} className={tool} title="Add a photo of your own, or drop one on the slide">
+        {uploading ? 'Adding…' : 'Image'}
       </button>
       <span className="mx-1 h-5 w-px bg-zinc-200" />
       <button type="button" disabled={disabled || !canAdjust} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
