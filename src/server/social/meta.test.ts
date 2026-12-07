@@ -309,4 +309,16 @@ describe('publishing', () => {
       permalink: `https://www.facebook.com/61550000000001/videos/${videoId}/`,
     })
   })
+
+  it('passes an AbortSignal timeout on Graph calls and maps aborts to transient errors', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_input, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      return Promise.reject(new DOMException('The operation was aborted', 'TimeoutError'))
+    })
+    try {
+      await expect(metaInstagramAccount('tok', studio)).rejects.toMatchObject({ kind: 'transient' })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
 })

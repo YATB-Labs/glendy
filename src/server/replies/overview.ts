@@ -9,7 +9,7 @@ import { keptFeatures } from '#/server/social/accounts'
 import { accessOf, comboAvailable, connectionFeatures, effectiveScopes } from '#/server/social/features'
 import type { ConnectionId } from '#/server/social/types'
 import { allowRepliesFeatures } from './access'
-import { commentAutoReplyEnabled } from './flag'
+import { commentAutoReplyEnabledForUser } from './flag'
 import { brandRules } from './rules'
 import { repliesState } from './subscription'
 
@@ -21,7 +21,7 @@ export const repliesOverviewInput = z.object({
 /** The brand's live Instagram connections, each with its replies state, what "Allow replies" asks for, and whether
  *  Reconnect can ask for its own selection again. `not_found` while the flag is off, as if the feature didn't exist. */
 export async function getRepliesOverview(actor: Actor, input: z.input<typeof repliesOverviewInput>) {
-  if (!commentAutoReplyEnabled()) return { ok: false as const, error: 'not_found' as const }
+  if (!(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false as const, error: 'not_found' as const }
   const { brandId } = repliesOverviewInput.parse(input)
   const brand = await ownedBrand(actor.userId, brandId)
   if (!brand) return { ok: false as const, error: 'not_found' as const }

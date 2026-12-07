@@ -502,15 +502,35 @@ describe('Ask first', () => {
     expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 0 }])
   })
 
-  it('asks Meta to deliver a tap again when it beats the record of the button message', async () => {
+  it('accepts a valid signed tap when the button DM is still calling, and a late recordPrivateReply is a safe no-op', async () => {
     const { commentId } = await comment('link')
     const id = eventId()
     await recordPublicReply(id, await sendPublicReply(id))
     const outcome = await sendPrivateReply(id)
-    expect(await tap(commentId)).toEqual({ status: 500 })
-    await recordPrivateReply(id, outcome)
     expect(await tap(commentId)).toEqual({ status: 200 })
     expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+    await recordPrivateReply(id, outcome)
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+    // A replayed tap sends nothing.
+    expect(await tap(commentId)).toEqual({ status: 200 })
+    expect(harness.started.filter((x) => x.endsWith('-link'))).toHaveLength(1)
+  })
+
+  it('caps TapTooEarly retries to 2 minutes instead of returning 500 forever', async () => {
+    await comment('link')
+    const id = eventId()
+    const payload = await signReplyPostback(STUDIO, id)
+    const deliver = (timestamp: number) =>
+      receiveInstagramWebhook(
+        signed({
+          object: 'instagram',
+          entry: [{ id: STUDIO, messaging: [{ sender: { id: FAN }, recipient: { id: STUDIO }, timestamp, postback: { mid: 'm_early', payload } }] }],
+        }),
+      )
+    // While dm_state is still 'none', a fresh tap asks Meta to retry (500); one past 2 minutes drops cleanly (200).
+    expect((await deliver(Date.now())).status).toBe(500)
+    expect((await deliver(Date.now() - 3 * 60_000)).status).toBe(200)
+    expect(state()).toEqual([{ dm: 'none', link: null, code: null, tapped: 0 }])
   })
 
   it('sends the link as text in the one private message when Instagram refuses the button', async () => {
@@ -546,13 +566,14 @@ describe('Ask first', () => {
     expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
   })
 
-  it('drops a tap for a button message that ended uncertain, without asking Meta again', async () => {
+  it('treats a valid signed tap for an uncertain button DM as proof it was sent and claims the tap once', async () => {
     const { commentId } = await comment('link')
     const id = eventId()
     await opening(id)
-    harness.current.sqlite.exec(`UPDATE reply_event SET dm_state = 'uncertain'`)
+    harness.current.sqlite.exec(`UPDATE reply_event SET dm_state = 'uncertain', dm_failure_code = 'uncertain', link_state = NULL`)
     expect(await tap(commentId)).toEqual({ status: 200 })
-    expect(state()).toEqual([{ dm: 'uncertain', link: 'none', code: null, tapped: 0 }])
+    expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+    expect(harness.started.filter((x) => x.endsWith('-link'))).toHaveLength(1)
   })
 
   it('waits for the hourly private cap before sending the link', async () => {

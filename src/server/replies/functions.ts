@@ -1,7 +1,7 @@
 // Server functions for auto replies: thin adapters over the operations in this folder, kept in their own module so
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
-import { requireVerifiedUser } from '#/server/session'
+import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
 import { listReplyActivity, listReplyActivityInput } from './activity'
 import {
@@ -17,7 +17,7 @@ import {
   updateReplyRule,
   updateReplyRuleInput,
 } from './rules'
-import { commentAutoReplyEnabled } from './flag'
+import { commentAutoReplyEnabledForEmail } from './flag'
 import { getRepliesOverview, repliesOverviewInput } from './overview'
 
 export const getRepliesPage = createServerFn({ method: 'GET' })
@@ -27,8 +27,11 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
     return getRepliesOverview({ userId: user.id }, data)
   })
 
-/** What the app shell shows. A flag value, so it needs no session. */
-export const getAppNav = createServerFn({ method: 'GET' }).handler(() => ({ autoReplies: commentAutoReplyEnabled() }))
+/** What the app shell shows for the signed-in user. */
+export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
+  const user = await verifiedUser()
+  return { autoReplies: commentAutoReplyEnabledForEmail(user?.email) }
+})
 
 export const retrySubscription = createServerFn({ method: 'POST' })
   .validator(repliesConnectionInput)

@@ -124,6 +124,8 @@ posts one of their replies under the comment, sends that person one private mess
 Done in the Meta App Dashboard: `instagram_manage_comments` and `instagram_manage_messages` added to the Instagram use
 case ("Ready for testing"), and the two comment configurations created (IG View Comments, IG View Publish Comments in
 [Login configurations](#login-configurations)), with their ids in `wrangler.jsonc` (they are `vars`, not secrets).
+Both comment configurations keep Assets Instagram-only so they stay `Instagram Login Compatible`, and request only the
+Instagram scopes (no `pages_manage_metadata` needed under Unified Login).
 Never add a comment or message permission to `META_INSTAGRAM_CONFIG_ID` (`29104111085865103`). Nothing was submitted
 for App Review.
 
@@ -281,7 +283,7 @@ preview builds), so the order matters.
       with Infisical `dev`'s verify token, and check that Meta's verification succeeds. With the flag on locally:
       connect with "Manage comments", comment from a tester, and check the public reply, the private reply and an Ask
       first tap end to end. Settle each item under "Not proven live".
-- [ ] Apply the privacy and terms updates.
+- [x] Apply the privacy and terms updates.
 - [ ] Merge and deploy (the flag is still `"false"`, so production shows nothing new; the token isn't needed for this).
 - [ ] `npm run env:push:prod` (try `-- --dry-run` first), so the deployed Worker has `META_WEBHOOK_VERIFY_TOKEN`.
 - [ ] Point the webhook at `https://glendy.ai/api/webhooks/instagram` with `prod`'s verify token and check the

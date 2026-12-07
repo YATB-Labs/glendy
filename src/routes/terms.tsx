@@ -12,7 +12,7 @@ const { name, company } = siteConfig
 
 function TermsOfService() {
   return (
-    <LegalPage title="Terms of Service" updated="November 14, 2026">
+    <LegalPage title="Terms of Service" updated="December 7, 2026">
       <Section id="acceptance" title="Agreement to these terms">
         <p>
           These Terms of Service ("Terms") are an agreement between you and {company} ("we", "us"), which runs{' '}
@@ -44,12 +44,15 @@ function TermsOfService() {
           You can connect TikTok accounts, Instagram accounts and Facebook Pages that you own or are authorized to
           manage. By connecting one, you allow {name} to read the information described in our{' '}
           <Link to="/privacy">Privacy Policy</Link> and, if you grant posting permissions, to publish on that
-          account's behalf.
+          account's behalf. If you grant comment and message permissions and turn on auto replies, you also allow{' '}
+          {name} to reply to comments and send messages on that account's behalf, as your rules describe.
         </p>
         <p>
           {name} publishes only when you press Post, and only the media, caption and settings you chose, to the account
-          you chose. It never posts on its own. You are responsible for the posts you publish through {name}, just as
-          if you had posted them on the platform directly.
+          you chose. With auto replies on, it also posts the replies and sends the messages you wrote in your rules,
+          when a comment matches one. It never posts or messages on its own otherwise. You are responsible for your
+          posts, replies and messages, including Instagram's rules on messaging, just as if you had sent them on the
+          platform directly.
         </p>
         <p>
           You can disconnect an account in {name} or remove {name}'s access on the platform at any time. See{' '}

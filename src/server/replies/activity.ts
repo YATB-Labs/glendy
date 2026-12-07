@@ -7,7 +7,7 @@ import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
-import { commentAutoReplyEnabled } from './flag'
+import { commentAutoReplyEnabledForUser } from './flag'
 
 
 export const listReplyActivityInput = z.object({
@@ -39,7 +39,7 @@ const outcome = (o: (typeof REPLY_OUTCOMES)[number] | undefined) =>
         : or(eq(replyEvent.replyState, o), eq(replyEvent.dmState, o), eq(replyEvent.linkState, o))
 
 export async function listReplyActivity(actor: Actor, input: z.input<typeof listReplyActivityInput>) {
-  if (!commentAutoReplyEnabled()) return { ok: false as const, error: 'not_found' as const }
+  if (!(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false as const, error: 'not_found' as const }
   const { brandId, connectionId, outcome: o, cursor } = listReplyActivityInput.parse(input)
   const brand = await ownedBrand(actor.userId, brandId)
   if (!brand) return { ok: false as const, error: 'not_found' as const }

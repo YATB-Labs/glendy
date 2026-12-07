@@ -11,7 +11,7 @@ const { name, company } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 2, 2026">
+    <LegalPage title="Privacy Policy" updated="December 7, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           {company} ("we", "us") runs {name} at glendy.ai. {name} helps creators see how their content performs and
@@ -22,7 +22,8 @@ function PrivacyPolicy() {
         <ul>
           <li>We use your data to run {name} for you: to show you your own analytics and to publish posts you submit.</li>
           <li>
-            {name} posts to your accounts only when you press Post. It never posts, comments or messages on its own.
+            {name} posts to your accounts only when you press Post, and replies to comments only by the auto-reply rules
+            you write and turn on. It never posts, comments or messages otherwise.
           </li>
           <li>We do not sell your data, and we do not use it for advertising.</li>
           <li>
@@ -82,6 +83,14 @@ function PrivacyPolicy() {
           </li>
           <li>instagram_manage_insights, to read insights about your posts and account, such as reach and saves.</li>
           <li>instagram_content_publish, to publish photos and Reels you submit.</li>
+          <li>
+            instagram_manage_comments, to receive comments on your posts and post the replies you wrote in your
+            auto-reply rules.
+          </li>
+          <li>
+            instagram_manage_messages, to send the private message you wrote to a person who commented, and, with Ask
+            first, the link after they tap its button.
+          </li>
           <li>pages_show_list, to list the Facebook Pages you shared with {name}.</li>
           <li>
             pages_read_engagement, to read each Page's name, username, link, description, picture and follower count,
@@ -93,10 +102,19 @@ function PrivacyPolicy() {
             your business portfolio.
           </li>
         </ul>
-        <p>{name} does not read or send your direct messages.</p>
+        <p>
+          {name} sends messages only by your auto-reply rules, and only to people who commented on your posts. It does
+          not read your inbox or store any other message.
+        </p>
         <p>
           <strong>Access tokens.</strong> Connecting an account gives {name} access tokens from TikTok or Meta. We
-          store them encrypted and use them only to read the data above and to publish the posts you submit.
+          store them encrypted and use them only to read the data above, to publish the posts you submit, and to send
+          the replies and messages your auto-reply rules describe.
+        </p>
+        <p>
+          <strong>Comments that match your auto-reply rules.</strong> We store the comment's text (up to 300
+          characters), the commenter's username and Instagram id, and what we sent, to show you in Activity. We don't
+          store comments that match no rule.
         </p>
         <p>
           <strong>Cover images.</strong> {name} copies the cover image of each imported post to private storage, so
@@ -123,6 +141,10 @@ function PrivacyPolicy() {
             To publish the posts you submit. {name} sends a post to a platform only after you press Post, and only to
             the account you chose.
           </li>
+          <li>
+            To send the replies and private messages your auto-reply rules describe, when a comment on your Instagram
+            post matches one.
+          </li>
           <li>To sign you in and send you sign-in codes.</li>
           <li>To operate, maintain and secure {name}, including preventing abuse and fixing problems.</li>
           <li>To send you service notices and, unless you opt out, occasional product updates.</li>
@@ -148,7 +170,8 @@ function PrivacyPolicy() {
           </li>
           <li>
             <strong>TikTok and Meta</strong>, only for accounts you connect. {name} calls their official APIs with your
-            access tokens, and sends them the media, caption and settings of each post you submit. A published post is
+            access tokens, and sends them the media, caption and settings of each post you submit, and, for your
+            auto-reply rules, the replies and messages you wrote and the comment they answer. A published post is
             visible on the platform according to the audience you chose.
           </li>
           <li>
@@ -191,6 +214,10 @@ function PrivacyPolicy() {
             leaves your analytics, so reconnecting brings your history back. See{' '}
             <a href="#data-deletion">Data deletion</a> to remove it.
           </li>
+          <li>
+            Auto-reply activity, with the comments and usernames in it, is deleted 30 days after the comment, and at
+            once when you disconnect the account.
+          </li>
           <li>Sign-in codes expire after 5 minutes.</li>
           <li>Server logs and backups are kept for a limited time and then deleted on their normal schedule.</li>
         </ul>
@@ -209,6 +236,7 @@ function PrivacyPolicy() {
             asks TikTok or Meta to revoke {name}'s access, unless another {name} connection still relies on the same
             authorization;
           </li>
+          <li>deletes the account's auto-reply activity and pauses its rules;</li>
           <li>removes the account's posts and stats from your analytics.</li>
         </ul>
         <p>

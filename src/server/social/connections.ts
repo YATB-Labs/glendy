@@ -84,8 +84,9 @@ export async function finishConnect(input: {
   profile: PlatformProfile
   grant: Grant
   features: readonly ConnectFeature[]
+  repliesEnabled?: boolean
 }): Promise<{ outcome: 'connected' | 'already_connected'; accountId: SocialAccountId; connectionId: ConnectionId; turnedOn: ConnectFeature[] }> {
-  const { userId, brandId, platform, profile, grant, features } = input
+  const { userId, brandId, platform, profile, grant, features, repliesEnabled = commentAutoReplyEnabled() } = input
   const now = new Date()
   const existingAccount = await db
     .select({ id: socialAccount.id })
@@ -114,7 +115,7 @@ export async function finishConnect(input: {
   // While the flag is on, the latest grant is the truth: the connection keeps one token, and a permission the person
   // unticked this time must show as off. With it off, the union, as before the picker. Comment replies are never
   // carried over either way: only Meta's latest grant can turn them on.
-  const carried = commentAutoReplyEnabled()
+  const carried = repliesEnabled
     ? []
     : (live?.scopes.split(' ') ?? []).filter((s) => !(FEATURE_SCOPES.instagram.replies as readonly string[]).includes(s))
   const scopes = [...new Set([...carried, ...grant.scopes])].filter(Boolean).join(' ')

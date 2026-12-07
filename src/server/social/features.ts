@@ -73,7 +73,7 @@ export const hasFeature = (platform: Platform, feature: ConnectFeature, scopes: 
  * (posting only while TIKTOK_PUBLISH_ENABLED is on); Instagram needs viewing in every selection and the selection's own
  * login configuration, and replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair.
  */
-export function comboAvailable(platform: Platform, features: readonly ConnectFeature[]) {
+export function comboAvailable(platform: Platform, features: readonly ConnectFeature[], repliesEnabled = commentAutoReplyEnabled()) {
   const picked = ordered(features)
   if (picked.length === 0 || picked.length !== new Set(features).size) return false
   const fixed = FIXED[platform]
@@ -82,32 +82,34 @@ export function comboAvailable(platform: Platform, features: readonly ConnectFea
   const required = REQUIRED[platform]
   if (required && !picked.includes(required)) return false
   if (platform === 'tiktok') return !picked.includes('publish') || tiktokPublishEnabled()
-  if (picked.includes('replies') && !commentAutoReplyEnabled()) return false
+  if (picked.includes('replies') && !repliesEnabled) return false
   return Boolean(metaConfigId('instagram', picked))
 }
 
 /** Every selection glendy can ask for on the platform now, for the picker. */
-export function availableCombos(platform: Platform): ConnectFeature[][] {
+export function availableCombos(platform: Platform, repliesEnabled = commentAutoReplyEnabled()): ConnectFeature[][] {
   const fixed = FIXED[platform]
   const options = PICKABLE[platform]
   const subsets = fixed
     ? [[...fixed]]
     : Array.from({ length: 2 ** options.length - 1 }, (_, i) => options.filter((_, bit) => (i + 1) & (1 << bit)))
-  return subsets.filter((s) => comboAvailable(platform, s)).map(ordered)
+  return subsets.filter((s) => comboAvailable(platform, s, repliesEnabled)).map(ordered)
 }
 
 /** The features that are part of at least one available selection. */
-export const availableFeatures = (platform: Platform): ConnectFeature[] => ordered(availableCombos(platform).flat())
+export const availableFeatures = (platform: Platform, repliesEnabled = commentAutoReplyEnabled()): ConnectFeature[] =>
+  ordered(availableCombos(platform, repliesEnabled).flat())
 
 /** The selection a client that names none gets: viewing and posting, as every connect asked for before the picker, or
  *  failing that the first available one. Never replies. */
 export function defaultCombo(platform: Platform): ConnectFeature[] | null {
-  const combos = availableCombos(platform).filter((c) => !c.includes('replies'))
+  const combos = availableCombos(platform, false).filter((c) => !c.includes('replies'))
   return combos.find((c) => c.join() === 'view,publish') ?? combos[0] ?? null
 }
 
 /** Comment auto-replies can be offered: the flag is on and at least one Instagram combination with replies exists. */
-export const repliesAvailable = () => availableFeatures('instagram').includes('replies')
+export const repliesAvailable = (repliesEnabled = commentAutoReplyEnabled()) =>
+  availableFeatures('instagram', repliesEnabled).includes('replies')
 
 /** What a connection made before features were recorded asked for: what its grant covers, and always viewing, which
  *  every connect asked for then. So an old connection stays as healthy as it was. */

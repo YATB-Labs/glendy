@@ -16,14 +16,14 @@ import { db } from '#/server/db/client'
 import { post, publishJob, replyRule, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { grantedScopes, hasFeature, viewGranted } from '#/server/social/features'
-import { commentAutoReplyEnabled } from './flag'
+import { commentAutoReplyEnabledForUser } from './flag'
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError }
 const fail = (error: ReplyRuleError) => ({ ok: false as const, error })
 
 /** The brand's live Instagram connection, if the actor owns the brand and the flag is on. */
 async function brandConnection(actor: Actor, brandId: string, connectionId: string) {
-  if (!commentAutoReplyEnabled() || !(await requireBrand(actor.userId, brandId))) return undefined
+  if (!(await commentAutoReplyEnabledForUser(actor.userId)) || !(await requireBrand(actor.userId, brandId))) return undefined
   const row = await db
     .select({
       id: socialConnection.id,
@@ -76,7 +76,7 @@ const canReply = (c: { status: string; scopes: string }) => c.status === 'active
 
 /** The actor's rule, while its connection is live. A disconnected one's rules are gone as far as anyone can see. */
 async function ownRule(actor: Actor, ruleId: string) {
-  if (!commentAutoReplyEnabled()) return undefined
+  if (!(await commentAutoReplyEnabledForUser(actor.userId))) return undefined
   const row = await db
     .select({ rule: replyRule, status: socialConnection.status, scopes: socialConnection.scopes, accountId: socialConnection.socialAccountId })
     .from(replyRule)

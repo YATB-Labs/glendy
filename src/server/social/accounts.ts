@@ -9,7 +9,7 @@ import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { OAUTH_RETURN_TOS, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
 import { connectOptions, startConnect, startSync, type Actor } from './connect'
 import { accessOf, availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
-import { commentAutoReplyEnabled } from '#/server/replies/flag'
+import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
 import { markDisconnected } from './connections'
 import { metaRevoke } from './meta'
@@ -22,12 +22,12 @@ import type { ConnectionId, Platform, SocialAccountId } from './types'
  * What Reconnect asks for: the connection's features the platform still offers, or, while the picker is off
  * (COMMENT_AUTO_REPLY_ENABLED, see connectOptions), the platform's default selection, as every reconnect did before it.
  */
-export const reconnectAsk = (platform: Platform, features: readonly ConnectFeature[]) =>
-  commentAutoReplyEnabled() ? keptFeatures(platform, features) : (defaultCombo(platform) ?? [])
+export const reconnectAsk = (platform: Platform, features: readonly ConnectFeature[], repliesEnabled = commentAutoReplyEnabled()) =>
+  repliesEnabled ? keptFeatures(platform, features, true) : (defaultCombo(platform) ?? [])
 
 /** A connection's features that the platform still offers. */
-export const keptFeatures = (platform: Platform, features: readonly ConnectFeature[]) =>
-  features.filter((f) => availableFeatures(platform).includes(f))
+export const keptFeatures = (platform: Platform, features: readonly ConnectFeature[], repliesEnabled = commentAutoReplyEnabled()) =>
+  features.filter((f) => availableFeatures(platform, repliesEnabled).includes(f))
 
 const REVOKE: Record<Platform, (accessToken: string) => Promise<void>> = {
   tiktok: tiktokRevoke,
@@ -65,23 +65,23 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
     .where(and(eq(socialConnection.brandId, brand.id), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
   const tiktoks = rows.filter((r) => r.platform === 'tiktok').length
-  const featuresOf = await connectionFeatures(rows)
+  const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
   const accounts = rows.map(({ scopes, ...row }) => {
     const granted = scopes.split(' ')
     const features = featuresOf.get(row.connectionId) ?? ['view']
     // Replies have their own state on /replies: a partial grant there turns replies off, not the account.
     // A feature no longer offered (TIKTOK_PUBLISH_ENABLED turned off) isn't asked for again, so it can't be missing.
-    const checked = features.filter((f) => f !== 'replies' && availableFeatures(row.platform).includes(f))
+    const checked = features.filter((f) => f !== 'replies' && availableFeatures(row.platform, repliesEnabled).includes(f))
     const missingScopes = neededScopes(row.platform, checked).filter((s) => !granted.includes(s))
     return {
       ...row,
       connectionId: row.connectionId as ConnectionId,
       features,
       /** Each feature's switch while the picker is on (COMMENT_AUTO_REPLY_ENABLED) and the connection active; else null. */
-      access: commentAutoReplyEnabled() && row.status === 'active' ? accessOf(row.platform, features, granted) : null,
+      access: repliesEnabled && row.status === 'active' ? accessOf(row.platform, features, granted) : null,
       /** Whether Reconnect can ask for the same features again. False when that selection has no Meta configuration
        *  any more or a flag turned part of it off: the person picks again instead. */
-      reconnectable: comboAvailable(row.platform, reconnectAsk(row.platform, features)),
+      reconnectable: comboAvailable(row.platform, reconnectAsk(row.platform, features, repliesEnabled), repliesEnabled),
       /** The picked features the grant doesn't cover, so the UI can say which. */
       missingFeatures: checked.filter((f) => neededScopes(row.platform, [f]).some((s) => !granted.includes(s))),
       health:
@@ -90,7 +90,7 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
       disconnect: row.platform === 'tiktok' && tiktoks === 1 ? ('last_tiktok' as const) : ('allowed' as const),
     }
   })
-  const options = connectOptions()
+  const options = connectOptions(repliesEnabled)
   return { ok: true as const, brand: { id: brand.id, name: brand.name }, platforms: options.map((o) => o.platform), options, accounts }
 }
 
@@ -128,8 +128,12 @@ export async function startReconnect(actor: Actor, input: z.input<typeof startRe
   if (!connection || connection.status === 'disconnected') return { ok: false as const, error: 'not_found' as const }
   // A kept feature the platform no longer offers (a flag turned off) is left out; what remains must still be a
   // selection glendy can ask for exactly, or startConnect refuses it.
-  const own = (await connectionFeatures([{ ...connection, connectionId: connection.id }])).get(connection.id)
-  const kept = features ?? (own && reconnectAsk(connection.platform, own))
+  const [ownMap, repliesEnabled] = await Promise.all([
+    connectionFeatures([{ ...connection, connectionId: connection.id }]),
+    commentAutoReplyEnabledForUser(actor.userId),
+  ])
+  const own = ownMap.get(connection.id)
+  const kept = features ?? (own && reconnectAsk(connection.platform, own, repliesEnabled))
   if (!kept?.length) return { ok: false as const, error: 'not_found' as const }
   return startConnect(actor, { platform: connection.platform, brandId: ids.brandId, returnTo, features: kept })
 }
@@ -151,7 +155,7 @@ export async function setFeature(
   input: z.input<typeof setFeatureInput>,
 ): Promise<{ ok: true; authorizeUrl?: string } | { ok: false; error: 'not_found' | 'required' | 'last_feature' | 'unavailable' | 'rate_limited' }> {
   const { feature, on, returnTo, ...ids } = setFeatureInput.parse(input)
-  if (!commentAutoReplyEnabled()) return { ok: false, error: 'not_found' }
+  if (!(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false, error: 'not_found' }
   const connection = await brandConnection(actor, ids)
   if (!connection || connection.status !== 'active') return { ok: false, error: 'not_found' }
   const id = connection.id

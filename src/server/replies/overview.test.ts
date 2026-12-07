@@ -30,14 +30,21 @@ beforeEach(() => {
 
 describe('getRepliesOverview', () => {
   it('is not found while the flag is off or unset', async () => {
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', COMMENT_AUTO_REPLY_ALLOWLIST: '' })
     expect(await getRepliesOverview({ userId: 'u1' }, {})).toEqual({ ok: false, error: 'not_found' })
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: undefined })
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: undefined, COMMENT_AUTO_REPLY_ALLOWLIST: '' })
     expect(await getRepliesOverview({ userId: 'u1' }, {})).toEqual({ ok: false, error: 'not_found' })
   })
 
+  it('enables only allowlisted emails when the global flag is off', async () => {
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', COMMENT_AUTO_REPLY_ALLOWLIST: 'U1@example.com' })
+    const allowed = await getRepliesOverview({ userId: 'u1' }, {})
+    expect(allowed.ok && allowed.accounts.map((a) => a.connectionId)).toEqual(['c1'])
+    expect(await getRepliesOverview({ userId: 'u2' }, {})).toEqual({ ok: false, error: 'not_found' })
+  })
+
   it("lists only the actor's brand's live Instagram accounts", async () => {
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true' })
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true', COMMENT_AUTO_REPLY_ALLOWLIST: '' })
     const result = await getRepliesOverview({ userId: 'u1' }, {})
     expect(result.ok && result.accounts.map((a) => a.connectionId)).toEqual(['c1'])
     expect(await getRepliesOverview({ userId: 'u1' }, { brandId: 'b2' })).toEqual({ ok: false, error: 'not_found' })

@@ -10,7 +10,7 @@ import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
-import { commentAutoReplyEnabled } from '#/server/replies/flag'
+import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
 import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
@@ -60,7 +60,7 @@ export async function listPublishTargets(
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth'])))
     .orderBy(socialConnection.createdAt)
-  const featuresOf = await connectionFeatures(rows)
+  const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
   const targets = rows.map(({ status, scopes, ...row }): PublishTarget => {
     const publisher = PUBLISHERS[row.platform]
     const blocked =
@@ -73,16 +73,16 @@ export async function listPublishTargets(
             : 'missing_scope'
     // Posting on top of what the connection may ask for again; while the picker is off, the default selection.
     const own = featuresOf.get(row.connectionId) ?? []
-    const wanted = commentAutoReplyEnabled() ? [...new Set([...keptFeatures(row.platform, own), 'publish' as const])] : (defaultCombo(row.platform) ?? [])
+    const wanted = repliesEnabled ? [...new Set([...keptFeatures(row.platform, own, true), 'publish' as const])] : (defaultCombo(row.platform) ?? [])
     return {
       ...row,
       connectionId: row.connectionId as ConnectionId,
       accountId: row.accountId as SocialAccountId,
       kinds: publisher.kinds,
       blocked,
-      reconnectFeatures: wanted.includes('publish') && comboAvailable(row.platform, wanted) ? wanted : null,
+      reconnectFeatures: wanted.includes('publish') && comboAvailable(row.platform, wanted, repliesEnabled) ? wanted : null,
       access:
-        commentAutoReplyEnabled() && status === 'active'
+        repliesEnabled && status === 'active'
           ? (accessOf(row.platform, own, scopes.split(' ')).find((a) => a.feature === 'publish') ?? null)
           : null,
     }
@@ -139,12 +139,15 @@ const jobViews = () =>
     )
     .$dynamic()
 
-const toView = ({ handle, displayName, platformPostId, connectionId, ...row }: Awaited<ReturnType<typeof jobViews>>[number]): JobView => ({
+const toView = (
+  { handle, displayName, platformPostId, connectionId, ...row }: Awaited<ReturnType<typeof jobViews>>[number],
+  repliesEnabled: boolean,
+): JobView => ({
   ...row,
   accountId: row.accountId as SocialAccountId,
   accountName: handle ?? displayName,
   replyTo:
-    commentAutoReplyEnabled() && row.platform === 'instagram' && row.status === 'published' && platformPostId && connectionId
+    repliesEnabled && row.platform === 'instagram' && row.status === 'published' && platformPostId && connectionId
       ? { connectionId, mediaId: platformPostId }
       : null,
 })
@@ -156,10 +159,13 @@ export async function getPublishJob(
   actor: Actor,
   input: z.infer<typeof getPublishJobInput>,
 ): Promise<{ ok: true; job: JobView } | { ok: false; error: 'not_found' }> {
-  const row = await jobViews()
-    .where(and(eq(publishJob.id, input.jobId), eq(brand.ownerUserId, actor.userId)))
-    .get()
-  return row ? { ok: true, job: toView(row) } : { ok: false, error: 'not_found' }
+  const [row, repliesEnabled] = await Promise.all([
+    jobViews()
+      .where(and(eq(publishJob.id, input.jobId), eq(brand.ownerUserId, actor.userId)))
+      .get(),
+    commentAutoReplyEnabledForUser(actor.userId),
+  ])
+  return row ? { ok: true, job: toView(row, repliesEnabled) } : { ok: false, error: 'not_found' }
 }
 
 export const listPublishJobsInput = z.object({ brandId: z.string().min(1), limit: z.number().int().min(1).max(100).default(20) })
@@ -171,8 +177,11 @@ export async function listPublishJobs(
 ): Promise<{ ok: true; jobs: JobView[] } | { ok: false; error: 'not_found' }> {
   const { brandId, limit } = listPublishJobsInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
-  const rows = await jobViews().where(eq(publishJob.brandId, brandId)).orderBy(desc(publishJob.createdAt)).limit(limit)
-  return { ok: true, jobs: rows.map(toView) }
+  const [rows, repliesEnabled] = await Promise.all([
+    jobViews().where(eq(publishJob.brandId, brandId)).orderBy(desc(publishJob.createdAt)).limit(limit),
+    commentAutoReplyEnabledForUser(actor.userId),
+  ])
+  return { ok: true, jobs: rows.map((row) => toView(row, repliesEnabled)) }
 }
 
 export const createPublishJobInput = z.object({
