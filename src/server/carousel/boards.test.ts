@@ -367,6 +367,21 @@ describe('removeSource', () => {
     expect(await removeSource(dana, { boardId, sourceId })).toEqual({ ok: false, error: 'busy' })
     expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 2 }])
   })
+
+  it('is busy while a task runs after its turn ended', async () => {
+    const { boardId, turnId, sourceId } = await failedBoard()
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'done', error_code = NULL;
+      INSERT INTO glendy_task (id, turn_id, board_id, kind, key, input, status) VALUES ('t1', '${turnId}', '${boardId}', 'create', 'k1', '{}', 'running')`)
+    expect(await removeSource(dana, { boardId, sourceId })).toEqual({ ok: false, error: 'busy' })
+    expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 2 }])
+  })
+
+  it('keeps the source when the run to continue is not found', async () => {
+    const { boardId, sourceId } = await failedBoard()
+    expect(await removeSource(dana, { boardId, sourceId, retry: { turnId: 'nope' } })).toEqual({ ok: false, error: 'not_found' })
+    expect(await removeSource(dana, { boardId, sourceId, retry: { taskId: 'nope' } })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 2 }])
+  })
 })
 
 describe("PostWorkflow, for a board's source", () => {

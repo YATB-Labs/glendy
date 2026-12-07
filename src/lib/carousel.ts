@@ -247,3 +247,6 @@ export type PhotoEditError = (typeof PHOTO_EDIT_ERRORS)[number]
 /** Why an export failed: a slide didn't render in the browser, or something else on Glendy's side. */
 export const EXPORT_ERRORS = ['render_failed', 'unknown'] as const
 export type ExportError = (typeof EXPORT_ERRORS)[number]
+
+/** The most videos one board create takes, so its batch stays under D1's limits. */
+export const MAX_BOARD_SOURCES = 20

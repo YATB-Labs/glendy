@@ -72,7 +72,8 @@ function BoardPage() {
   const failedSources = active ? [] : sources.filter((s) => s.status === 'failed')
   const failed = failedSources.length > 0
   // More than the model reads at once: Glendy's answer, or a task it started, with what to run again without a source.
-  const tooLarge = active || failed ? null : tooLargeTarget(board.id, newest, tasks)
+  // Not while a run continues, and not on a board with no video to remove: that one shows Try again below.
+  const tooLarge = working || failed || !sources.length ? null : tooLargeTarget(board.id, newest, tasks)
   // Glendy's answer failed before it started a carousel, with the videos ready.
   const turnFailed = !active && !failed && !tooLarge && newest?.status === 'failed' ? newest : null
   // Glendy thinks until it starts a carousel, and while it writes a reply; between replies the turn only waits for its

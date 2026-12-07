@@ -13,7 +13,7 @@ import type { ConvertiblePost } from '#/server/carousel/boards'
 import { fetchCarousels, fetchConvertiblePosts } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
-import { MAX_REQUEST_CHARS } from '#/lib/carousel'
+import { MAX_BOARD_SOURCES, MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
@@ -108,6 +108,8 @@ function Picker({
   function toggle(p: ConvertiblePost) {
     remember(p)
     const usable = ids.filter((id) => !(pages.posts.find((q) => q.id === id) ?? seen.get(id))?.blocked)
+    // A board takes up to MAX_BOARD_SOURCES videos; past that a click adds nothing, and the grid says why.
+    if (!p.blocked && !usable.includes(p.id) && usable.length >= MAX_BOARD_SOURCES) return
     const next = p.blocked ? (ids.includes(p.id) ? [] : [p.id]) : usable.includes(p.id) ? usable.filter((id) => id !== p.id) : [...usable, p.id]
     void navigate({ search: (s) => ({ ...s, post: next.join(',') || undefined }), replace: true, resetScroll: false })
   }
@@ -131,7 +133,11 @@ function Picker({
               key={id ?? 'all'}
               type="button"
               aria-pressed={account === id}
-              onClick={() => void navigate({ search: (s) => ({ ...s, account: id }) })}
+              onClick={() => {
+                // Picks from this filter's posts stay listed after the next one shows others.
+                picked.forEach(remember)
+                void navigate({ search: (s) => ({ ...s, account: id }) })
+              }}
               className="h-9 shrink-0 rounded-full border border-zinc-200 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-100 aria-pressed:bg-brand-50 aria-pressed:font-medium aria-pressed:text-brand-700"
             >
               {label}
@@ -147,6 +153,11 @@ function Picker({
           </Empty>
         ) : (
           <>
+            {ids.length >= MAX_BOARD_SOURCES && (
+              <p role="status" className="mt-4 text-sm text-zinc-600">
+                That's {MAX_BOARD_SOURCES} videos, the most a board takes. Remove one to pick another.
+              </p>
+            )}
             <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-4 sm:gap-x-4 xl:grid-cols-4">
               {pages.posts.map((p) => (
                 <li key={p.id}>

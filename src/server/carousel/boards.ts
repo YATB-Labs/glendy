@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { blockReason, carouselRequest, MAX_REQUEST_CHARS, type BlockReason, type PostProcessStatus, type SourceError, type SourceStatus } from '#/lib/carousel'
+import { blockReason, carouselRequest, MAX_BOARD_SOURCES, MAX_REQUEST_CHARS, type BlockReason, type PostProcessStatus, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -315,8 +315,6 @@ export async function getSource(
   return { ok: true, source: toSource(row), assets, transcript: transcript ?? null, sheets }
 }
 
-/** The most posts one create takes, so its batch stays under D1's limits. */
-export const MAX_BOARD_SOURCES = 20
 
 export const createBoardInput = z.object({
   /** The client's id for the board: a retried create returns the same board. */

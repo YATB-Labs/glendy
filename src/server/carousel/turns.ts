@@ -3,7 +3,7 @@
 // Glendy answers: each create_carousel call starts a task that drafts a carousel, each edit_carousel call one that
 // edits a carousel the creator tagged, and each vary_slide call one that adds versions of a slide (./tasks.ts). The turn runs at most MAX_RUNNING_TASKS tasks at once and ends once
 // they all have. A board runs one turn at a time.
-import { and, asc, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { carouselRequest, MAX_REQUEST_CHARS, PROCESS_SOURCE, type CreateTaskInput, type EditTaskInput, type VaryTaskInput, type SourceError, type TaskView, type TurnError, type TurnView } from '#/lib/carousel'
 import { db } from '#/server/db/client'
@@ -197,18 +197,33 @@ export async function removeSource(
 ): Promise<{ ok: true; turn?: TurnView; task?: TaskView } | { ok: false; error: 'not_found' | 'busy' }> {
   const owned = await ownedBoard(actor, input.boardId)
   if (!owned) return { ok: false, error: 'not_found' }
-  const source = and(eq(boardSource.id, input.sourceId), eq(boardSource.boardId, owned.id))
-  if (await db.select({ id: boardSource.id }).from(boardSource).where(source).get()) {
-    // A turn under way may be processing or reading it.
-    if (await activeTurn(owned.id)) return { ok: false, error: 'busy' }
-    await db.delete(boardSource).where(source)
+  const { retry } = input
+  // The run to continue must be this board's, before anything is removed.
+  if (retry) {
+    const found =
+      'turnId' in retry
+        ? await db.select({ id: glendyTurn.id }).from(glendyTurn).where(and(eq(glendyTurn.id, retry.turnId), eq(glendyTurn.boardId, owned.id))).get()
+        : await db
+            .select({ id: glendyTask.id })
+            .from(glendyTask)
+            .where(and(eq(glendyTask.id, retry.taskId), eq(glendyTask.boardId, owned.id), isNotNull(glendyTask.carouselId)))
+            .get()
+    if (!found) return { ok: false, error: 'not_found' }
   }
-  if (!input.retry) return { ok: true }
-  if ('turnId' in input.retry) {
-    const retried = await retryTurn(actor, { boardId: owned.id, turnId: input.retry.turnId })
+  const source = and(eq(boardSource.id, input.sourceId), eq(boardSource.boardId, owned.id))
+  // A turn or task under way may be processing or reading it. One statement, so two removes can't both pass the check.
+  const idle = and(
+    notExists(db.select({ id: glendyTurn.id }).from(glendyTurn).where(and(eq(glendyTurn.boardId, owned.id), inArray(glendyTurn.status, ACTIVE_TURN_STATUSES)))),
+    notExists(db.select({ id: glendyTask.id }).from(glendyTask).where(and(eq(glendyTask.boardId, owned.id), inArray(glendyTask.status, ACTIVE_TASK_STATUSES)))),
+  )
+  const removed = await db.delete(boardSource).where(and(source, idle)).returning({ id: boardSource.id })
+  if (!removed.length && (await db.select({ id: boardSource.id }).from(boardSource).where(source).get())) return { ok: false, error: 'busy' }
+  if (!retry) return { ok: true }
+  if ('turnId' in retry) {
+    const retried = await retryTurn(actor, { boardId: owned.id, turnId: retry.turnId })
     return retried.ok ? { ok: true, turn: retried.turn } : retried
   }
-  const retried = await retryTask(actor, { boardId: owned.id, taskId: input.retry.taskId })
+  const retried = await retryTask(actor, { boardId: owned.id, taskId: retry.taskId })
   return retried.ok ? { ok: true, task: retried.task } : retried
 }
 
