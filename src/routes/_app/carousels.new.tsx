@@ -17,8 +17,11 @@ import { MAX_BOARD_SOURCES, MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
-/** `post` is the picked posts' ids in pick order, comma-separated; one id is a link from a post card. */
-type Search = { post?: string; account?: string }
+/**
+ * `post` is the picked posts' ids in pick order, comma-separated; one id is a link from a post card. `multi` is Select
+ * multiple, where a click adds a video to the picks instead of showing it alone; several ids in `post` mean it too.
+ */
+type Search = { post?: string; account?: string; multi?: 1 }
 
 /** The picked post ids from ?post=, in order, each once. */
 const pickedIds = (post: string | undefined) => [...new Set((post ?? '').split(',').filter(Boolean))]
@@ -27,6 +30,7 @@ export const Route = createFileRoute('/_app/carousels/new')({
   validateSearch: (search: Record<string, unknown>): Search => ({
     post: typeof search.post === 'string' ? search.post : undefined,
     account: typeof search.account === 'string' ? search.account : undefined,
+    multi: search.multi === 1 || search.multi === '1' ? 1 : undefined,
   }),
   loaderDeps: ({ search }) => ({ account: search.account }),
   loader: async ({ deps }) => {
@@ -52,7 +56,6 @@ function PickerPage() {
         ← Video to carousel
       </Link>
       <h1 className="mt-3 text-2xl font-semibold tracking-tight">Pick videos</h1>
-      <p className="mt-1 text-sm text-zinc-600">Videos from your connected accounts: pick one or several. Carousels and photos are already slides.</p>
       <FromScratch brandId={data.brandId} />
       <Picker {...data} account={account} seen={seen} remember={(p) => setSeen((m) => new Map(m).set(p.id, p))} />
     </main>
@@ -77,23 +80,32 @@ function Picker({
   remember: (post: ConvertiblePost) => void
 }) {
   const navigate = useNavigate({ from: Route.fullPath })
-  const { post } = Route.useSearch()
-  const ids = pickedIds(post)
+  const search = Route.useSearch()
+  const ids = pickedIds(search.post)
+  const multi = search.multi === 1 || ids.length > 1
   const known = (id: string) => seen.get(id) ?? firstPage.find((p) => p.id === id)
   // shortcut: a pick older than the first page, from a link or a reload, shows no preview; fetch it by id if shared links need it.
   const picked = ids.flatMap((id) => known(id) ?? [])
 
+  function show(next: string[], several: boolean) {
+    void navigate({ search: (s) => ({ ...s, post: next.join(',') || undefined, multi: several ? 1 : undefined }), replace: true, resetScroll: false })
+  }
+
   /**
-   * A click on a card adds its post to the picks, or takes it out. A post that can't be converted is shown alone with
-   * why, as before: it never joins other picks, and a pick that can be converted replaces it.
+   * While picking several, a click adds its post to the picks or takes it out. A post that can't be converted is shown
+   * alone with why: it never joins other picks, and a pick that can be converted replaces it.
    */
   function toggle(p: ConvertiblePost) {
     remember(p)
     const usable = ids.filter((id) => !known(id)?.blocked)
     // A board takes up to MAX_BOARD_SOURCES videos; past that a click adds nothing, and the grid says why.
     if (!p.blocked && !usable.includes(p.id) && usable.length >= MAX_BOARD_SOURCES) return
-    const next = p.blocked ? (ids.includes(p.id) ? [] : [p.id]) : usable.includes(p.id) ? usable.filter((id) => id !== p.id) : [...usable, p.id]
-    void navigate({ search: (s) => ({ ...s, post: next.join(',') || undefined }), replace: true, resetScroll: false })
+    show(p.blocked ? (ids.includes(p.id) ? [] : [p.id]) : usable.includes(p.id) ? usable.filter((id) => id !== p.id) : [...usable, p.id], true)
+  }
+
+  /** Select multiple: turned on, the video shown alone is pick 1; turned off, the first pick stays shown. */
+  function setMulti(on: boolean) {
+    show(on ? ids : ids.slice(0, 1), on)
   }
 
   return (
@@ -111,9 +123,19 @@ function Picker({
         first={{ posts: firstPage, next: firstNext }}
         picked={ids}
         full={ids.length >= MAX_BOARD_SOURCES}
-        onToggle={toggle}
+        onToggle={(p) => {
+          if (multi) return toggle(p)
+          remember(p)
+          show([p.id], false)
+        }}
+        multi={{
+          on: multi,
+          onChange: setMulti,
+          // ⌘-click or a long press while one video is shown: pick several, starting with that one and then this.
+          extend: (p) => (ids.includes(p.id) ? setMulti(true) : toggle(p)),
+        }}
       />
-      {accounts.length === 0 ? null : picked.length > 1 ? (
+      {accounts.length === 0 ? null : multi && !picked[0]?.blocked ? (
         <Picks brandId={brandId} posts={picked} onRemove={toggle} />
       ) : (
         <Selection key={picked[0]?.id} brandId={brandId} post={picked[0] ?? null} />
@@ -130,14 +152,12 @@ const ASIDE =
 function Picks({ brandId, posts, onRemove }: { brandId: string; posts: ConvertiblePost[]; onRemove: (post: ConvertiblePost) => void }) {
   return (
     <aside aria-label="Selected video" className={ASIDE}>
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-sm font-semibold text-zinc-700">{plural(posts.length, 'video')} picked</h2>
-        <span className="text-xs text-zinc-500">{siteConfig.name} reads them all</span>
-      </div>
+      <h2 className="px-1 text-sm font-semibold text-zinc-700">{plural(posts.length, 'video')} picked</h2>
+      {posts.length === 0 && <div aria-hidden className="h-14 rounded-2xl border-2 border-dashed border-zinc-200 lg:h-28" />}
       <ol aria-label="Picked videos" className="max-h-40 space-y-1 overflow-y-auto lg:max-h-72">
         {posts.map((p, i) => (
           <li key={p.id} className="flex items-center gap-3 rounded-2xl p-1.5 hover:bg-zinc-50">
-            <span aria-hidden className="w-4 shrink-0 text-center text-xs font-medium text-zinc-400">
+            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">
               {i + 1}
             </span>
             <Cover post={p} className="w-8 rounded-md" />
@@ -152,7 +172,7 @@ function Picks({ brandId, posts, onRemove }: { brandId: string; posts: Convertib
               type="button"
               aria-label={`Remove ${p.caption || 'this video'}`}
               onClick={() => onRemove(p)}
-              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 focus-visible:outline-2 focus-visible:outline-brand-500"
+              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 lg:size-8 hover:bg-zinc-100 hover:text-zinc-800 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
               <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current stroke-2 [stroke-linecap:round]">
                 <path d="m4.5 4.5 7 7m0-7-7 7" />
@@ -161,7 +181,13 @@ function Picks({ brandId, posts, onRemove }: { brandId: string; posts: Convertib
           </li>
         ))}
       </ol>
-      <ConvertWithStyle brandId={brandId} postIds={posts.map((p) => p.id)} />
+      {posts.length ? (
+        <ConvertWithStyle brandId={brandId} postIds={posts.map((p) => p.id)} />
+      ) : (
+        <Button type="button" disabled>
+          Convert to carousel
+        </Button>
+      )}
     </aside>
   )
 }

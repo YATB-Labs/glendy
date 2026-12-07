@@ -23,7 +23,9 @@ function EmptyPosts({ children }: { children: ReactNode }) {
 /**
  * The grid for one account filter: key it by `account`, so a new filter starts from its first page. `first` is that
  * page when the caller loaded it; the grid fetches it otherwise. A post in `fixed` is on the board already: it shows
- * picked and can't be clicked. `full` says the picks reached MAX_BOARD_SOURCES.
+ * picked and can't be clicked. `full` says the picks reached MAX_BOARD_SOURCES. `multi` adds the Select multiple toggle
+ * at the end of the account chips: while it is on, each pick shows its number, and while it is off, `extend` is the
+ * shortcut on a card (⌘-click, long press) that turns it on with that card added.
  */
 export function PostGrid({
   brandId,
@@ -35,6 +37,7 @@ export function PostGrid({
   fixed,
   full,
   onToggle,
+  multi,
   columns = 'xl:grid-cols-4',
 }: {
   brandId: string
@@ -46,6 +49,7 @@ export function PostGrid({
   fixed?: ReadonlySet<string>
   full: boolean
   onToggle: (post: ConvertiblePost) => void
+  multi?: { on: boolean; onChange: (on: boolean) => void; extend: (post: ConvertiblePost) => void }
   columns?: string
 }) {
   const readPosts = useServerFn(fetchConvertiblePosts)
@@ -89,18 +93,34 @@ export function PostGrid({
 
   return (
     <section aria-label="Your posts">
-      <div role="group" aria-label="Account" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {chips.map(([id, label]) => (
+      <div className="flex items-center gap-2">
+        <div role="group" aria-label="Account" className={`-ml-4 flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 pl-4 ${multi ? '' : '-mr-4 pr-4'}`}>
+          {chips.map(([id, label]) => (
+            <button
+              key={id ?? 'all'}
+              type="button"
+              aria-pressed={account === id}
+              onClick={() => onAccount(id)}
+              className="h-9 shrink-0 rounded-full border border-zinc-200 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-100 aria-pressed:bg-brand-50 aria-pressed:font-medium aria-pressed:text-brand-700"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {multi && (
           <button
-            key={id ?? 'all'}
             type="button"
-            aria-pressed={account === id}
-            onClick={() => onAccount(id)}
-            className="h-9 shrink-0 rounded-full border border-zinc-200 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-100 aria-pressed:bg-brand-50 aria-pressed:font-medium aria-pressed:text-brand-700"
+            aria-pressed={multi.on}
+            onClick={() => multi.onChange(!multi.on)}
+            className={`${buttonClass('secondary', 'sm')} mb-1 shrink-0 aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}
           >
-            {label}
+            <svg aria-hidden viewBox="0 0 18 18" className="size-[18px] fill-none stroke-current stroke-[1.6] [stroke-linejoin:round]">
+              <rect x="5.5" y="2.5" width="10" height="10" rx="2.5" />
+              <path d="M12.5 15.5h-7a3 3 0 0 1-3-3v-7" />
+            </svg>
+            Select multiple
           </button>
-        ))}
+        )}
       </div>
       {!pages ? (
         <p role="status" className="mt-8 text-center text-sm text-zinc-500">
@@ -123,7 +143,14 @@ export function PostGrid({
           <ul className={`mt-5 grid grid-cols-3 gap-x-2 gap-y-4 sm:gap-x-4 ${columns}`}>
             {pages.posts.map((p) => (
               <li key={p.id}>
-                <PostCard post={p} selected={picked.includes(p.id) || Boolean(fixed?.has(p.id))} disabled={fixed?.has(p.id)} onSelect={() => onToggle(p)} />
+                <PostCard
+                  post={p}
+                  selected={picked.includes(p.id) || Boolean(fixed?.has(p.id))}
+                  disabled={fixed?.has(p.id)}
+                  order={multi?.on ? picked.indexOf(p.id) + 1 || null : undefined}
+                  onSelect={() => onToggle(p)}
+                  onExtend={multi && !multi.on ? () => multi.extend(p) : undefined}
+                />
               </li>
             ))}
           </ul>

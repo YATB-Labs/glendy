@@ -1973,6 +1973,11 @@ async function main() {
       // Videos never converted, newest first. A pick's accessible name keeps its kind first.
       const unconverted = grid.getByRole('button', { name: /^Video(?!.*Converted)/ })
       const picks = () => new URL(page.url()).searchParams.get('post')?.split(',') ?? []
+      const selectMultiple = page.getByRole('button', { name: 'Select multiple' })
+      const pickList = aside.getByRole('list', { name: 'Picked videos' }).getByRole('listitem')
+      /** Each picked card's number in grid order, `-` for a card with none. */
+      const pickNumbers = async () =>
+        (await grid.getByRole('button', { pressed: true }).allTextContents()).map((t) => /Pick (\d+)/.exec(t)?.[1] ?? '-').join(',')
       /** Picks None in a Styles picker, so the request names no style. */
       async function noStyle(scope: Locator) {
         await scope.getByRole('combobox', { name: /^Style/ }).click()
@@ -1984,6 +1989,8 @@ async function main() {
         await page.goto(`${BASE}/carousels/new`)
         await hydrated(page, 'main [role=group] button')
         await filterBy('@dana.kim · TikTok')
+        await selectMultiple.click()
+        await page.waitForURL((url) => url.searchParams.get('multi') === '1')
         for (let i = 0; i < n; i++) {
           await unconverted.nth(i).click()
           await page.waitForURL((url) => url.searchParams.get('post')?.split(',').length === i + 1)
@@ -2000,12 +2007,77 @@ async function main() {
         return new URL(page.url()).pathname.split('/').at(-1)!
       }
 
+      // One click shows one video; Select multiple picks several, numbered in pick order.
+      await page.goto(`${BASE}/carousels/new`)
+      await hydrated(page, 'main [role=group] button')
+      await filterBy('@dana.kim · TikTok')
+      await unconverted.nth(0).click()
+      await page.waitForURL((url) => url.searchParams.has('post'))
+      const firstShown = picks()[0]
+      await unconverted.nth(1).click()
+      await page.waitForURL((url) => url.searchParams.get('post') !== firstShown)
+      const shown = picks()[0]
+      expectEqual(
+        'a plain click shows one video alone, and a click on another replaces it, with Select multiple off and no numbers',
+        `${picks().length} | ${await grid.getByRole('button', { pressed: true }).count()} | ${await pickNumbers()} | ${await selectMultiple.getAttribute('aria-pressed')} | ${await pickList.count()}`,
+        '1 | 1 | - | false | 0',
+      )
+      await shots(page, 'picker-single')
+      await selectMultiple.click()
+      await page.waitForURL((url) => url.searchParams.get('multi') === '1')
+      await unconverted.nth(2).click()
+      await pickList.nth(1).waitFor()
+      expectEqual(
+        'Select multiple makes the video shown pick 1, a click then adds pick 2, and each picked card shows its number',
+        `${await selectMultiple.getAttribute('aria-pressed')} | ${picks().length} | ${picks()[0] === shown} | ${await pickNumbers()}`,
+        'true | 2 | true | 1,2',
+      )
+      await shots(page, 'picker-multi')
+      await page.reload()
+      await hydrated(page, 'main [role=group] button')
+      await pickList.nth(1).waitFor()
+      expectEqual(
+        'a reload keeps Select multiple on (?multi=1) with the numbered picks',
+        `${await selectMultiple.getAttribute('aria-pressed')} | ${await pickNumbers()}`,
+        'true | 1,2',
+      )
+      await selectMultiple.click()
+      await page.waitForURL((url) => !url.searchParams.has('multi'))
+      expectEqual(
+        'turning Select multiple off keeps only the first pick, shown alone',
+        `${JSON.stringify(picks())} | ${await grid.getByRole('button', { pressed: true }).count()} | ${await pickNumbers()} | ${await pickList.count()}`,
+        `${JSON.stringify([shown])} | 1 | - | 0`,
+      )
+      await unconverted.nth(3).click({ modifiers: ['ControlOrMeta'] })
+      await page.waitForURL((url) => url.searchParams.get('multi') === '1')
+      expectEqual(
+        '⌘-click on another video turns Select multiple on with the shown video as pick 1 and that one as pick 2',
+        `${await selectMultiple.getAttribute('aria-pressed')} | ${picks().length} | ${picks()[0] === shown} | ${await pickNumbers()}`,
+        'true | 2 | true | 1,2',
+      )
+      await selectMultiple.click()
+      await page.waitForURL((url) => !url.searchParams.has('multi'))
+      // A long press on touch, held past 450 ms: the click on release must not take the new pick off again.
+      await unconverted.nth(4).evaluate(async (card) => {
+        const touch = { bubbles: true, pointerType: 'touch', pointerId: 7, isPrimary: true }
+        card.dispatchEvent(new PointerEvent('pointerdown', touch))
+        await new Promise((r) => setTimeout(r, 600))
+        card.dispatchEvent(new PointerEvent('pointerup', touch))
+        ;(card as HTMLButtonElement).click()
+      })
+      await page.waitForURL((url) => url.searchParams.get('multi') === '1')
+      await pickList.nth(1).waitFor()
+      expectEqual(
+        'a long press on touch does the same, and the click on release changes nothing',
+        `${await selectMultiple.getAttribute('aria-pressed')} | ${picks().length} | ${picks()[0] === shown} | ${await pickNumbers()}`,
+        'true | 2 | true | 1,2',
+      )
+
       // Two videos on one board.
       await pickVideos(3)
       const picked3 = picks()
-      const pickList = aside.getByRole('list', { name: 'Picked videos' }).getByRole('listitem')
       expectEqual(
-        'clicking video cards picks each in turn: the panel lists them in pick order and Convert says how many',
+        'with Select multiple on, clicking video cards picks each in turn: the panel lists them in pick order and Convert says how many',
         `${await pickList.count()} | ${await page.getByRole('button', { name: 'Convert 3 videos' }).count()}`,
         '3 | 1',
       )
