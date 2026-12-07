@@ -12,7 +12,7 @@ import { taskBrief } from './board-agent'
 import { getBoard, ownedBoard } from './boards'
 import { isActiveTurn, messageViews, newTurnWrites, nextSeqSql, serverMessage, setTurnLive, startTurnWorkflow, taskStateKey, type StoredModelMessage } from './chat'
 import { boardTags, MessageRefs, resolveRefs, tagLabels } from './refs'
-import { derivedId, MAX_RUNNING_TASKS, startTaskWorkflow, TASK_VIEW, type TaskParams } from './tasks'
+import { derivedId, MAX_RUNNING_TASKS, retryTask, startTaskWorkflow, TASK_VIEW, type TaskParams } from './tasks'
 
 type Actor = { userId: string }
 
@@ -86,7 +86,7 @@ export const sendMessageInput = z.object({
   messageId: z.uuid(),
   /**
    * What the creator asks Glendy for, such as "Turn this video into an Instagram carousel in my style, Cozy.". Glendy
-   * finds a style it names with its tools. Absent is the default request.
+   * finds a style it names with its tools. Absent is the default request for the board's sources.
    */
   text: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
   /**
@@ -113,7 +113,8 @@ export async function sendMessage(actor: Actor, input: z.infer<typeof sendMessag
     const sent = await turnOn(owned.id, eq(glendyTurn.triggerMessageId, input.messageId))
     return sent ? { ok: true, turn: sent } : { ok: false, error: 'not_found' }
   }
-  const { writes } = newTurnWrites({ boardId: owned.id, messageId: input.messageId, text: input.text ?? carouselRequest([]), refs })
+  const text = input.text ?? carouselRequest([], await sourceCount(owned.id))
+  const { writes } = newTurnWrites({ boardId: owned.id, messageId: input.messageId, text, refs })
   try {
     await db.batch(writes)
   } catch (error) {
@@ -172,6 +173,43 @@ export async function retryTurn(actor: Actor, input: z.infer<typeof retryTurnInp
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   if (isActiveTurn(now.status)) await startTurnWorkflow({ turnId: now.id, attempt: now.attempt })
   return { ok: true, turn: now }
+}
+
+const sourceCount = async (boardId: string) =>
+  (await db.select({ n: sql<number>`count(*)` }).from(boardSource).where(eq(boardSource.boardId, boardId)).get())?.n ?? 0
+
+export const removeSourceInput = z.object({
+  boardId: z.string().min(1),
+  sourceId: z.string().min(1),
+  /** What to run again once the source is gone: the turn or the task it failed. Absent removes it alone. */
+  retry: z.union([z.object({ turnId: z.string().min(1) }), z.object({ taskId: z.string().min(1) })]).optional(),
+})
+
+/**
+ * Remove and continue (docs/design/carousel-boards.md, "Sources"): takes a source off the board, such as one that
+ * failed or one too many for the model to read at once, and runs `retry` again without it. The post and its files stay
+ * on the hub; frames cut from it stay on the board's slides. `busy` while a turn is under way and the source is still
+ * on the board. Idempotent: a source already gone is not an error, and a repeated call finds the retry under way.
+ */
+export async function removeSource(
+  actor: Actor,
+  input: z.infer<typeof removeSourceInput>,
+): Promise<{ ok: true; turn?: TurnView; task?: TaskView } | { ok: false; error: 'not_found' | 'busy' }> {
+  const owned = await ownedBoard(actor, input.boardId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const source = and(eq(boardSource.id, input.sourceId), eq(boardSource.boardId, owned.id))
+  if (await db.select({ id: boardSource.id }).from(boardSource).where(source).get()) {
+    // A turn under way may be processing or reading it.
+    if (await activeTurn(owned.id)) return { ok: false, error: 'busy' }
+    await db.delete(boardSource).where(source)
+  }
+  if (!input.retry) return { ok: true }
+  if ('turnId' in input.retry) {
+    const retried = await retryTurn(actor, { boardId: owned.id, turnId: input.retry.turnId })
+    return retried.ok ? { ok: true, turn: retried.turn } : retried
+  }
+  const retried = await retryTask(actor, { boardId: owned.id, taskId: input.retry.taskId })
+  return retried.ok ? { ok: true, task: retried.task } : retried
 }
 
 // Row reads and writes for the TURN Workflow.

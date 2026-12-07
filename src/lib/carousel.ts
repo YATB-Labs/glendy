@@ -99,13 +99,18 @@ export function contactSheet(aspect: Aspect, count: number) {
 /** The longest message a creator can start a draft with. */
 export const MAX_REQUEST_CHARS = 2000
 /**
- * What a creator asks Glendy for: one carousel in one of their styles or none, or one in each of several styles.
- * Glendy starts a carousel per style, and each finds its style by name with its tools.
+ * What a creator asks Glendy for: one carousel in one of their styles or none, or one in each of several styles, from
+ * `videos` source videos (none on a board started from scratch). Glendy starts a carousel per style, and each finds its
+ * style by name with its tools.
  */
-export function carouselRequest(styleTitles: readonly string[]) {
-  if (styleTitles.length > 1) return `Turn this video into Instagram carousels, one in each of my styles: ${styleTitles.map((t) => `"${t}"`).join(', ')}.`
-  return `Turn this video into an Instagram carousel${styleTitles.length ? ` in my style, ${styleTitles[0]}` : ''}.`
+export function carouselRequest(styleTitles: readonly string[], videos = 1) {
+  const turn = videos === 0 ? 'Make' : videos === 1 ? 'Turn this video into' : 'Turn these videos into'
+  if (styleTitles.length > 1) return `${turn} Instagram carousels, one in each of my styles: ${styleTitles.map((t) => `"${t}"`).join(', ')}.`
+  return `${turn} an Instagram carousel${styleTitles.length ? ` in my style, ${styleTitles[0]}` : ''}.`
 }
+
+/** A board started from scratch: the creator's words, then what they ask for in the styles they picked. */
+export const scratchRequest = (words: string, styleTitles: readonly string[]) => `${words.trim()}\n\n${carouselRequest(styleTitles, 0)}`
 
 /**
  * The step a turn starts with, written by the server rather than the model (docs/design/carousel-boards.md, "Sources"):
@@ -191,9 +196,10 @@ export type SourceError = (typeof SOURCE_ERRORS)[number]
 
 /**
  * Why a carousel draft failed (docs/design/carousel-editor.md, "States and failures"): its source failed while the
- * draft waited for it, or the draft itself failed.
+ * draft waited for it, or the draft itself failed. `context_too_large` is a request past the model's limits: the
+ * board's sources together are more than the model reads at once (docs/design/carousel-boards.md, "Sources").
  */
-export const CAROUSEL_ERRORS = [...SOURCE_ERRORS, 'script_failed', 'frames_failed'] as const
+export const CAROUSEL_ERRORS = [...SOURCE_ERRORS, 'script_failed', 'frames_failed', 'context_too_large'] as const
 export type CarouselError = (typeof CAROUSEL_ERRORS)[number]
 
 /** Why a turn or a task failed: a source failed, a draft failed, or its carousel was deleted while it ran. */

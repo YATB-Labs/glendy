@@ -1,12 +1,25 @@
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type Dispatch, type FormEvent, type KeyboardEvent, type SetStateAction } from 'react'
-import { BUSY_COPY, CAROUSEL_ERROR_COPY, Cover, STEPS, STEP_OF, SourceFailedCard, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import {
+  BUSY_COPY,
+  CAROUSEL_ERROR_COPY,
+  Cover,
+  RemoveAndContinue,
+  STEPS,
+  STEP_OF,
+  SourceFailedCard,
+  sourcesLine,
+  titleLine,
+  useRefreshWhile,
+  useStartCarousel,
+  type ContinueTarget,
+} from '#/components/carousel'
 import { BoardCanvas } from '#/components/board-canvas'
 import { Conversation } from '#/components/carousel-editor/conversation'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TurnView } from '#/lib/carousel'
+import { MAX_REQUEST_CHARS, isFinal, isTaskActive, isTurnActive, isTurnBeforeDraft, type TaskView, type TurnView } from '#/lib/carousel'
 import { clickCanvas, slideTagLabel, type TagSource } from '#/lib/board-tags'
 import type { BoardView, SourceView } from '#/server/carousel/boards'
 import type { CanvasCarousel } from '#/server/carousel/carousels'
@@ -31,18 +44,22 @@ const LIVE_MS = 1000
  * The board: Glendy's chat on it, with each source processed as a step and each carousel Glendy started as one, and
  * its carousels on a canvas (BoardCanvas), each appearing once its task starts drafting it and opening to its editor. Under the chat, a
  * message box sends Glendy the creator's words once its last answer is done, with what the creator tagged in the box or
- * on the canvas. A failed source shows its failure with Try again and Pick another video. Polled while Glendy works.
+ * on the canvas. A failed source shows its failure with Try again, and Remove and continue when the board has another
+ * source or Pick another video when it has none; a turn or task that had more to read than the model takes names the
+ * sources with Remove and continue on each. Polled while Glendy works.
  */
 function BoardPage() {
   const { board, messages, turns, tasks, carousels } = Route.useLoaderData()
-  // A board has one source for now.
-  const source = board.sources.at(0)
+  const { sources } = board
+  // The one the board is named after, and the first being processed while any is.
+  const first = sources.at(0)
+  const source = sources.find((s) => s.status !== 'ready') ?? first
   const newest = turns.at(0)
   // An older turn run again is under way too.
   const active = turns.find(isTurnActive) ?? null
   // A task run again outlives its turn.
   const working = Boolean(active) || tasks.some(isTaskActive)
-  useRefreshWhile(working || (source !== undefined && !isFinal(source.status)), LIVE_MS)
+  useRefreshWhile(working || sources.some((s) => !isFinal(s.status)), LIVE_MS)
   // A carousel shows once its task starts drafting it, so the ones past the cap wait in the chat.
   // An edit task's carousel is on the board already, and stays while its edit waits.
   const queued = new Set(tasks.filter((t) => t.kind === 'create' && t.status === 'queued').map((t) => t.carouselId))
@@ -52,9 +69,12 @@ function BoardPage() {
     active &&
     ((source !== undefined && source.status !== 'ready') ||
       (!shown.length && (isTurnBeforeDraft(active) || !tasks.some((t) => t.turnId === active.id && t.status !== 'queued'))))
-  const failed = source?.status === 'failed' && !active
-  // Glendy's answer failed before it started a carousel, with the video ready.
-  const turnFailed = !active && !failed && newest?.status === 'failed' ? newest : null
+  const failedSources = active ? [] : sources.filter((s) => s.status === 'failed')
+  const failed = failedSources.length > 0
+  // More than the model reads at once: Glendy's answer, or a task it started, with what to run again without a source.
+  const tooLarge = active || failed ? null : tooLargeTarget(board.id, newest, tasks)
+  // Glendy's answer failed before it started a carousel, with the videos ready.
+  const turnFailed = !active && !failed && !tooLarge && newest?.status === 'failed' ? newest : null
   // Glendy thinks until it starts a carousel, and while it writes a reply; between replies the turn only waits for its
   // carousels, which show on the board.
   const replying = active && (!tasks.some((t) => t.turnId === active.id) || messages.at(-1)?.thinking !== undefined)
@@ -81,20 +101,20 @@ function BoardPage() {
       </Link>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{board.title || source?.post.caption || 'Untitled video'}</h1>
-          {source && <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(source.post)}</p>}
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{board.title || (first ? first.post.caption || 'Untitled video' : 'From scratch')}</h1>
+          {first && <p className="mt-0.5 truncate text-sm text-zinc-600">{sourcesLine(sources)}</p>}
         </div>
         {!working && <DeleteBoard boardId={board.id} />}
       </div>
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <aside aria-label={siteConfig.name} className={`flex max-h-[70vh] flex-col p-4 ${CARD}`}>
           <div className="mb-3 flex items-center gap-2">
-            <GlendyMark size={32} mood={active ? 'thinking' : failed || turnFailed ? 'error' : 'idle'} />
+            <GlendyMark size={32} mood={active ? 'thinking' : failed || tooLarge || turnFailed ? 'error' : 'idle'} />
             <span className="font-medium">{siteConfig.name}</span>
           </div>
           <div className="min-h-0 overflow-y-auto">
             {messages.length ? (
-              <Conversation messages={messages} videoLine={source ? titleLine(source.post) : ''} waiting={waiting} follow />
+              <Conversation messages={messages} videoLine={sourcesLine(sources)} waiting={waiting} follow />
             ) : (
               <p className="text-sm text-zinc-500">Nothing said here yet.</p>
             )}
@@ -102,11 +122,22 @@ function BoardPage() {
           <Composer key={board.id} boardId={board.id} busy={Boolean(active)} carousels={taggable} tags={tags} setTags={setTags} />
         </aside>
         <section aria-label="Carousels" className="min-w-0">
-          {failed && source ? (
-            <SourceFailedCard retry={{ boardId: board.id, turnId: newest?.status === 'failed' ? newest.id : undefined }} post={source.post} errorCode={source.errorCode} />
+          {failed ? (
+            <div className="space-y-4">
+              {failedSources.map((s) => (
+                <SourceFailedCard
+                  key={s.id}
+                  retry={{ boardId: board.id, turnId: newest?.status === 'failed' ? newest.id : undefined }}
+                  post={s.post}
+                  errorCode={s.errorCode}
+                  removable={sources.length > 1 ? { sourceId: s.id } : undefined}
+                />
+              ))}
+            </div>
           ) : (
             <div className="space-y-4">
-              {starting && source && <Processing source={source} />}
+              {starting && <Processing source={source} />}
+              {tooLarge && <TooLargeCard target={tooLarge} sources={sources} />}
               {turnFailed && <TurnFailedCard boardId={board.id} turn={turnFailed} />}
               {shown.length > 0 && (
                 <BoardCanvas
@@ -119,7 +150,7 @@ function BoardPage() {
                   onStitched={() => setTags((list) => list.filter((t) => t.from !== 'canvas' && t.kind !== 'slide'))}
                 />
               )}
-              {!working && !turnFailed && !shown.length && <Empty board={board} />}
+              {!working && !turnFailed && !tooLarge && !shown.length && <Empty board={board} />}
             </div>
           )}
         </section>
@@ -333,19 +364,61 @@ function Composer({
   )
 }
 
-/** Before Glendy starts a carousel: the video's cover under a scan line, with its prep step. */
-function Processing({ source }: { source: SourceView }) {
-  const step = STEPS[STEP_OF[source.status === 'failed' ? 'queued' : source.status]]
+/**
+ * Before Glendy starts a carousel: the video being prepped, its cover under a scan line with its prep step; on a board
+ * with no sources, Glendy thinking over the creator's words.
+ */
+function Processing({ source }: { source: SourceView | undefined }) {
+  const step = source ? STEPS[STEP_OF[source.status === 'failed' ? 'queued' : source.status]] : 'Reading what you wrote'
   return (
     <div className={`flex flex-col items-center gap-4 p-8 text-center ${CARD}`}>
-      <div className="relative w-40 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
-        <Cover post={source.post} className="w-full opacity-90" />
-        <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
-      </div>
+      {source ? (
+        <div className="relative w-40 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
+          <Cover post={source.post} className="w-full opacity-90" />
+          <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
+        </div>
+      ) : (
+        <GlendyMark size={72} mood="thinking" />
+      )}
       <p role="status" className="text-sm text-zinc-600">
         {step}.
       </p>
       <p className="text-xs text-zinc-500">Your carousels show here once {siteConfig.name} starts drafting them.</p>
+    </div>
+  )
+}
+
+/**
+ * What Remove and continue runs again when the newest turn had more to read than the model takes: the turn, when its
+ * answer was too much, or else a task of it whose draft or edit was.
+ */
+function tooLargeTarget(boardId: string, newest: TurnView | undefined, tasks: TaskView[]): ContinueTarget | null {
+  if (!newest) return null
+  if (newest.status === 'failed' && newest.errorCode === 'context_too_large') return { boardId, turnId: newest.id }
+  const task = tasks.find((t) => t.turnId === newest.id && t.status === 'failed' && t.errorCode === 'context_too_large')
+  return task ? { boardId, taskId: task.id } : null
+}
+
+/** More video than Glendy reads at once: each source, with Remove and continue, which runs the turn or task again without it. */
+function TooLargeCard({ target, sources }: { target: ContinueTarget; sources: SourceView[] }) {
+  return (
+    <div className={`p-6 ${CARD}`}>
+      <div className="flex items-center gap-3">
+        <GlendyMark size={48} mood="error" />
+        <h2 className="text-xl font-semibold tracking-tight">That's a lot of video</h2>
+      </div>
+      <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+        {CAROUSEL_ERROR_COPY.context_too_large}
+      </p>
+      <ul aria-label="Videos on this board" className="mt-4 space-y-2">
+        {sources.map((s) => (
+          <li key={s.id} className="flex flex-wrap items-center gap-3">
+            <Cover post={s.post} className="w-10 rounded-lg" />
+            <p className="min-w-0 flex-1 truncate text-sm text-zinc-800">{titleLine(s.post)}</p>
+            <RemoveAndContinue target={target} sourceId={s.id} size="sm" />
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

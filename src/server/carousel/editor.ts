@@ -15,10 +15,14 @@ export type Prep = { status: SourceStatus; errorCode: SourceError | null }
 
 /**
  * A failed source shows as queued while a draft is generating: its turn has it processed again first (a retry), or
- * fails the draft with the source's error.
+ * fails the draft with the source's error. A board with no source has nothing to prep.
  */
-const prepOf = (carousel: Pick<CarouselView, 'status'>, source: SourceView): Prep =>
-  carousel.status === 'generating' && source.status === 'failed' ? { status: 'queued', errorCode: null } : { status: source.status, errorCode: source.errorCode }
+const prepOf = (carousel: Pick<CarouselView, 'status'>, source: SourceView | undefined): Prep =>
+  !source
+    ? { status: 'ready', errorCode: null }
+    : carousel.status === 'generating' && source.status === 'failed'
+      ? { status: 'queued', errorCode: null }
+      : { status: source.status, errorCode: source.errorCode }
 
 export const getCarouselEditorInput = z.object({ boardId: z.string().min(1), carouselId: z.string().min(1) })
 
@@ -31,30 +35,30 @@ export const getCarouselEditorInput = z.object({ boardId: z.string().min(1), car
 export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getCarouselEditorInput>) {
   const { boardId, carouselId } = input
   const [result, board] = await Promise.all([getCarousel(actor, { carouselId }), getBoard(actor, { boardId })])
-  // A board has one source for now.
+  // The editor's timeline shows the board's first source; a board started from scratch has none.
   const first = board.ok ? board.board.sources[0] : undefined
-  if (!result.ok || result.carousel.boardId !== boardId || !first) return { ok: false, error: 'not_found' } as const
-  const [source, photos, task] = await Promise.all([getSource(actor, { boardId, sourceId: first.id }), boardPhotos(boardId), carouselTask(carouselId)])
-  if (!source.ok) return { ok: false, error: 'not_found' } as const
-  const video = source.assets.find((a) => a.role === 'video' && a.ordinal === 0)
+  if (!result.ok || result.carousel.boardId !== boardId) return { ok: false, error: 'not_found' } as const
+  const [source, photos, task] = await Promise.all([first ? getSource(actor, { boardId, sourceId: first.id }) : null, boardPhotos(boardId), carouselTask(carouselId)])
+  if (source && !source.ok) return { ok: false, error: 'not_found' } as const
+  const video = source?.assets.find((a) => a.role === 'video' && a.ordinal === 0)
   // Before the file is probed, the post's length, or else just past the latest moment a photo was cut at.
   const photoTimes = photos.map((p) => p.timeMs ?? 0)
   return {
     ok: true as const,
     carousel: result.carousel,
     doc: result.doc,
-    post: first.post,
+    post: first?.post ?? null,
     prep: prepOf(result.carousel, first),
     messages: task.messages,
     task: task.task,
     photos,
     source: {
       boardId,
-      sourceId: first.id,
-      videoUrl: video ? `/api/boards/${boardId}/sources/${first.id}/assets/${video.id}` : null,
-      durationMs: video?.durationMs ?? first.post.durationMs ?? Math.max(1000, ...photoTimes.map((t) => t + 1000)),
-      transcript: (source.transcript?.segments ?? []).map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
-      sheets: source.sheets,
+      sourceId: first?.id ?? null,
+      videoUrl: first && video ? `/api/boards/${boardId}/sources/${first.id}/assets/${video.id}` : null,
+      durationMs: video?.durationMs ?? first?.post.durationMs ?? Math.max(1000, ...photoTimes.map((t) => t + 1000)),
+      transcript: (source?.transcript?.segments ?? []).map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
+      sheets: source?.sheets ?? [],
     },
   }
 }
@@ -68,7 +72,7 @@ export const getDraftLiveInput = z.object({ boardId: z.string().min(1), carousel
 export async function getDraftLive(actor: Actor, input: z.infer<typeof getDraftLiveInput>) {
   const [result, board] = await Promise.all([getCarousel(actor, input), getBoard(actor, { boardId: input.boardId })])
   const first = board.ok ? board.board.sources[0] : undefined
-  if (!result.ok || result.carousel.boardId !== input.boardId || !first) return { ok: false, error: 'not_found' } as const
+  if (!result.ok || result.carousel.boardId !== input.boardId) return { ok: false, error: 'not_found' } as const
   const { task, messages } = await carouselTask(input.carouselId)
   return { ok: true as const, carousel: result.carousel, prep: prepOf(result.carousel, first), messages, task }
 }

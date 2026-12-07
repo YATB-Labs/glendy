@@ -8,8 +8,8 @@ import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type SourceError, type SourceStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/boards'
-import { retryBoardTask, retryBoardTurn, sendBoardMessage } from '#/server/carousel/functions'
-import { clock } from '#/lib/format'
+import { removeBoardSource, retryBoardTask, retryBoardTurn, sendBoardMessage } from '#/server/carousel/functions'
+import { clock, plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
 export const BLOCK_COPY: Record<BlockReason, string> = {
@@ -39,10 +39,11 @@ export const ERROR_COPY: Record<SourceError, string> = {
   unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
-/** Why startBoard refused a post. */
-export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
+/** Why startBoard refused the picked posts, or a board started from scratch. */
+export const START_ERROR_COPY: Record<'not_found' | 'message_required' | BlockReason, string> = {
   ...BLOCK_COPY,
-  not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
+  not_found: `${siteConfig.name} can't find one of those posts anymore. Pick another video.`,
+  message_required: `Tell ${siteConfig.name} what the carousel should say, then start.`,
 }
 
 /** The video's prep steps, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
@@ -53,6 +54,7 @@ export const CAROUSEL_ERROR_COPY: Record<CarouselError, string> = {
   ...ERROR_COPY,
   script_failed: `${siteConfig.name} couldn't write a script for this video. Your video is still prepped, so trying again takes about a minute.`,
   frames_failed: `${siteConfig.name} couldn't cut the photos from your video. Try again.`,
+  context_too_large: `That's more video than ${siteConfig.name} can read at once. Remove a video from the board, then carry on.`,
 }
 
 const PILL: Record<'busy' | 'ready' | 'failed', [label: string, tone: string]> = {
@@ -87,6 +89,10 @@ export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>) =>
   [post.caption || 'Untitled video', `${PLATFORM_LABEL[post.platform]}${post.mediaType === 'video' && post.surface === 'reel' ? ' Reel' : ''}`, duration(post.durationMs)]
     .filter(Boolean)
     .join(' · ')
+
+/** A board's sources in a line: the first one's title line, and how many more; nothing for a board started from scratch. */
+export const sourcesLine = (sources: { post: PostLike & Pick<PostSummary, 'caption'> }[]) =>
+  sources.length === 0 ? '' : `${titleLine(sources[0].post)}${sources.length > 1 ? ` + ${plural(sources.length - 1, 'more video')}` : ''}`
 
 // UTC, so the server render and the browser agree.
 export const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -194,19 +200,52 @@ export function CarouselFailedCard({ carousel, taskId, className = '' }: { carou
   )
 }
 
+/** What Remove and continue runs again once the source is gone: the failed turn or task, or nothing. */
+export type ContinueTarget = { boardId: string; turnId?: string; taskId?: string }
+
+/** Remove and continue: takes one source off the board and runs again what it failed (removeSource). */
+export function RemoveAndContinue({ target, sourceId, size }: { target: ContinueTarget; sourceId: string; size?: 'sm' }) {
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function remove() {
+    setPending(true)
+    setError(null)
+    const { boardId, turnId, taskId } = target
+    const retry = turnId ? { turnId } : taskId ? { taskId } : undefined
+    const result = await removeBoardSource({ data: { boardId, sourceId, retry } }).catch(() => null)
+    if (result?.ok) await router.invalidate()
+    else setError(result?.error === 'busy' ? BUSY_COPY : `${siteConfig.name} couldn't remove that video. Try again.`)
+    setPending(false)
+  }
+  return (
+    <>
+      <button type="button" onClick={() => void remove()} disabled={pending} className={buttonClass('secondary', size)}>
+        {pending ? 'Removing…' : 'Remove and continue'}
+      </button>
+      <FormError message={error} />
+    </>
+  )
+}
+
 /**
  * A source video that failed to prep, with Try again: in the editor it runs the failed turn again, which preps the
- * video again first; on a board with no carousel it sends a new message, whose turn does the same.
+ * video again first; on a board with no carousel it sends a new message, whose turn does the same. On a board with
+ * other sources, Remove and continue takes this one off and runs the turn again without it; on a board with only this
+ * one, Pick another video starts over.
  */
 export function SourceFailedCard({
   retry,
   post,
   errorCode,
+  removable,
   className = '',
 }: {
   retry: StartTarget
   post: PostSummary
   errorCode: SourceError | null
+  /** This source, when the board has another one to carry on with. */
+  removable?: { sourceId: string }
   className?: string
 }) {
   const { start, pending, error } = useStartCarousel()
@@ -228,9 +267,13 @@ export function SourceFailedCard({
           <Button type="button" onClick={() => void start(retry)} disabled={pending} className="w-auto!">
             {pending ? 'Starting…' : 'Try again'}
           </Button>
-          <Link to="/carousels/new" className={buttonClass('secondary')}>
-            Pick another video
-          </Link>
+          {removable ? (
+            <RemoveAndContinue target={retry} sourceId={removable.sourceId} />
+          ) : (
+            <Link to="/carousels/new" className={buttonClass('secondary')}>
+              Pick another video
+            </Link>
+          )}
         </div>
         <FormError message={error} />
         <p className="mt-4 text-xs text-zinc-500">Even beans have off days.</p>

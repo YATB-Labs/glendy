@@ -1,18 +1,18 @@
 // Glendy's edit loop, the parts that need no I/O (docs/design/carousel-boards.md, "Board tools"): the system prompt,
 // the tools, the carousel as the model reads it, and the request for one model turn. An edit task changes one drafted
 // carousel as its brief asks, with the editor's own ops. The CAROUSEL Workflow runs one turn per step (./edit-workflow.ts).
-import type { Tool } from '@tanstack/ai'
+import type { ContentPart, Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import { EDIT_TOOLS, type EditTool } from '#/lib/carousel'
 import { ASPECT_RATIO, DESIGN_WIDTH, MAX_HTML, Op, type CarouselDoc } from '#/lib/carousel-doc'
 import { FONTS } from '#/lib/fonts'
 import type { DraftRequest } from './ai'
 import type { StoredMessage } from './chat'
-import { draftRequest, jsonSchema } from './draft-agent'
+import { draftRequest, FACTS_RULE, jsonSchema } from './draft-agent'
 
 export const MAX_EDIT_TURNS = 12
 
-export const EDIT_PROMPT = `You are Glendy, a carousel designer editing one of the creator's Instagram carousels. The creator asked for a change; the first message is the brief, then the carousel as it is now. Make the change with apply_ops, then call finish. Change only what the brief asks for and keep the carousel's look.
+export const EDIT_PROMPT = `You are Glendy, a carousel designer editing one of the creator's Instagram carousels. The creator asked for a change; the first message holds the board's sources and the brief, then comes the carousel as it is now. Make the change with apply_ops, then call finish. Change only what the brief asks for and keep the carousel's look. ${FACTS_RULE}
 
 # The carousel
 
@@ -57,6 +57,6 @@ export function checkEditCall(call: { name: string; input: unknown }): EditCall 
 export const docText = (doc: CarouselDoc) =>
   `The carousel is ${DESIGN_WIDTH} px wide and ${Math.round(DESIGN_WIDTH / ASPECT_RATIO[doc.aspect])} px tall (${doc.aspect}):\n${JSON.stringify(doc)}`
 
-/** The request for the edit's next model turn: the edit prompt and tools, then the task's chat. */
-export const editRequest = (taskId: string, history: StoredMessage[]): DraftRequest =>
-  draftRequest(taskId, [], history, () => undefined, { systemPrompts: [EDIT_PROMPT], tools: EDIT_TOOL_LIST })
+/** The request for the edit's next model turn: the edit prompt and tools, `sources` (the board's), then the task's chat. */
+export const editRequest = (taskId: string, sources: ContentPart[], history: StoredMessage[]): DraftRequest =>
+  draftRequest(taskId, sources, history, () => undefined, { systemPrompts: [EDIT_PROMPT], tools: EDIT_TOOL_LIST })

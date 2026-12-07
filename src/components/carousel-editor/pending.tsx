@@ -6,6 +6,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useNavSlot } from '#/components/app-nav'
 import { CarouselFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
+import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal, type CarouselProgress, type ConversationMessageView, type TaskView } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -22,8 +23,8 @@ type PendingProps = {
   messages: ConversationMessageView[]
   /** The task that drafts the carousel, which Try again runs again. */
   task: TaskView | null
-  /** The video's post, whose cover shows while Glendy watches it. */
-  post: PostSummary
+  /** The video's post, whose cover shows while Glendy watches it; null on a board started from scratch. */
+  post: PostSummary | null
   /** The source video's prep: the draft waits here until its video is ready. */
   prep: Prep
   /** "My video · TikTok · 0:48", in the request. */
@@ -74,16 +75,23 @@ function useDraftLive({ carousel, messages, prep, task }: Pick<PendingProps, 'ca
   return live ?? { progress: carousel.progress, messages, prep, task }
 }
 
-/** Before the outline: the video's cover, once downloaded, with a scan line passing over it, while Glendy preps and watches it. */
-function Reading({ progress, post, step }: { progress: CarouselProgress | null; post: Pick<PostSummary, 'id' | 'hasCover'>; step: string | null }) {
+/**
+ * Before the outline: the video's cover, once downloaded, with a scan line passing over it, while Glendy preps and
+ * watches it; Glendy thinking on a board with no video.
+ */
+function Reading({ progress, post, step }: { progress: CarouselProgress | null; post: Pick<PostSummary, 'id' | 'hasCover'> | null; step: string | null }) {
   return (
     <div className="mx-auto flex max-w-sm flex-col items-center gap-4 text-center">
-      <div className="relative w-56 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
-        <Cover post={post} className="w-full opacity-90" />
-        <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
-      </div>
+      {post ? (
+        <div className="relative w-56 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
+          <Cover post={post} className="w-full opacity-90" />
+          <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
+        </div>
+      ) : (
+        <GlendyMark size={96} mood="thinking" />
+      )}
       <p className="text-sm text-zinc-600">
-        {progress ? 'Planning the story from what you said.' : step ? `${step}.` : 'Watching your video from start to finish.'}
+        {progress ? 'Planning the story from what you said.' : step ? `${step}.` : post ? 'Watching your video from start to finish.' : 'Reading what you wrote.'}
       </p>
     </div>
   )

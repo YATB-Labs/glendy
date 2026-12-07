@@ -54,7 +54,7 @@ import {
   listConvertiblePostsInput,
 } from './boards'
 import { retryTask, retryTaskInput } from './tasks'
-import { getBoardChat, getBoardChatInput, retryTurn, retryTurnInput, sendMessage, sendMessageInput } from './turns'
+import { getBoardChat, getBoardChatInput, removeSource, removeSourceInput, retryTurn, retryTurnInput, sendMessage, sendMessageInput } from './turns'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -125,6 +125,10 @@ export const sendBoardMessage = createServerFn({ method: 'POST' })
 export const retryBoardTurn = createServerFn({ method: 'POST' })
   .validator(retryTurnInput)
   .handler(async ({ data }) => retryTurn(await actor(), data))
+
+export const removeBoardSource = createServerFn({ method: 'POST' })
+  .validator(removeSourceInput)
+  .handler(async ({ data }) => removeSource(await actor(), data))
 
 export const retryBoardTask = createServerFn({ method: 'POST' })
   .validator(retryTaskInput)

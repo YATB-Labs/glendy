@@ -6,7 +6,8 @@ import type { SheetView } from '#/server/carousel/boards'
 export type Segment = { startMs: number; endMs: number; text: string }
 
 /** The prepped video behind the carousel: its file for previews, its length, what was said and its storyboard. */
-export type EditorSource = { boardId: string; sourceId: string; videoUrl: string | null; durationMs: number; transcript: Segment[]; sheets: SheetView[] }
+/** The board's first source video, which the timeline shows; `sourceId` is null on a board started from scratch. */
+export type EditorSource = { boardId: string; sourceId: string | null; videoUrl: string | null; durationMs: number; transcript: Segment[]; sheets: SheetView[] }
 
 export const SourceContext = createContext<EditorSource | null>(null)
 
