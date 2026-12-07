@@ -1,0 +1,11 @@
+$ npm run check
+ Test Files  60 passed (60)
+      Tests  808 passed (808)
+✓ built in 801ms
+✓ built in 971ms
+
+Local Worker: /login and /signup remain open in development.
+Local Worker + Chrome: targeted test user sees Auto replies and opens /replies.
+Local Worker + Chrome: untargeted test user has no sidebar entry and /replies returns 404.
+PostHog SDK: requests use the Glendy ID for targeting and contain no email.
+Production build preview: /login returns 200 and /signup redirects to the landing page.
