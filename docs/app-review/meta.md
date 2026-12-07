@@ -292,7 +292,7 @@ preview builds), so the order matters.
       with Infisical `dev`'s verify token, and check that Meta's verification succeeds. With the flag on locally:
       connect with "Manage comments", comment from a tester, and check the public reply, the private reply and an Ask
       first tap end to end. Settle each item under "Not proven live".
-- [ ] Apply the privacy and terms updates.
+- [x] Apply the privacy and terms updates.
 - [ ] Merge and deploy (the flag is still `"false"`, so production shows nothing new; the token isn't needed for this).
 - [ ] `npm run env:push:prod` (try `-- --dry-run` first), so the deployed Worker has `META_WEBHOOK_VERIFY_TOKEN`.
 - [ ] Point the webhook at `https://glendy.ai/api/webhooks/instagram` with `prod`'s verify token and check the
