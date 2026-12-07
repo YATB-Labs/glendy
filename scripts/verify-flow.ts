@@ -219,7 +219,19 @@ async function main() {
 
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
-    const page = await (await browser.newContext()).newPage()
+    // VERIFY_VIDEO=<dir>: records the main page there as webm, and stamps each line of output with the video's time,
+    // so a PR can cut the clip of the flow it changed.
+    const recording = process.env.VERIFY_VIDEO
+    const page = await (await browser.newContext(recording ? { recordVideo: { dir: recording, size: { width: 1280, height: 720 } } } : {})).newPage()
+    if (recording) {
+      const start = Date.now()
+      const log = console.log
+      // A section's title starts with a blank line, which goes before the stamp.
+      console.log = (first?: unknown, ...rest: unknown[]) => {
+        const gap = typeof first === 'string' && first.startsWith('\n')
+        log(`${gap ? '\n' : ''}[${((Date.now() - start) / 1000).toFixed(1)}s]`, gap ? first.slice(1) : first, ...rest)
+      }
+    }
 
     console.log('\nWaitlist: join from the landing page, twice')
     const waitlister = `waitlist+${run}@example.com`
@@ -635,10 +647,10 @@ async function main() {
     await pickerTab.close()
 
     console.log('\nPublishing: uploading media')
-    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Publish' }).click()
-    await page.waitForURL(`${BASE}/publish`)
+    // The sidebar no longer links Publish (#62), so the page is opened by its URL.
+    await page.goto(`${BASE}/publish`)
     await page.getByText('@dana.kim').waitFor()
-    ok('Publish in the sidebar opens /publish and lists the connected accounts')
+    ok('/publish lists the connected accounts')
     await hydrated(page, 'input[type=file]')
     await shot(page, 'publish-empty')
     const png = await samplePng(page)
@@ -1327,7 +1339,7 @@ async function main() {
     await other.goto(`${BASE}/posts`)
     await openSheet(other)
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
-    await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your analytics/i).waitFor()
+    await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your Posts page/i).waitFor()
     await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
     await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
     ok('disconnecting a TikTok account asks first, then confirms in the sheet')
@@ -1356,7 +1368,8 @@ async function main() {
          where u.email = '${user.email}' and a.handle = 'dana.studio' and c.status = 'active')`,
     )
     await page.reload()
-    await page.getByText('1 needs you').waitFor()
+    // The Accounts button counts the accounts that need attention.
+    await page.getByRole('button', { name: /^Accounts\s*1$/ }).waitFor()
     await openSheet(page)
     await row(page, '@dana.studio').getByText('Glendy lost access. Reconnect to keep syncing.').waitFor()
     await shots(page, 'accounts-lost-access')
