@@ -1,11 +1,11 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { BLOCK_COPY, Cover, ago, day, duration, kindLabel, sourceLabel } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { PhonePreview, PostCard } from '#/components/post-card'
-import { PLATFORM_LABEL } from '#/components/publish'
+import { PhonePreview } from '#/components/post-card'
+import { PostGrid } from '#/components/post-grid'
 import { ConvertWithStyle } from '#/components/style-picker'
 import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import type { CarouselListItem } from '#/server/carousel/carousels'
@@ -54,26 +54,10 @@ function PickerPage() {
       <h1 className="mt-3 text-2xl font-semibold tracking-tight">Pick videos</h1>
       <p className="mt-1 text-sm text-zinc-600">Videos from your connected accounts: pick one or several. Carousels and photos are already slides.</p>
       <FromScratch brandId={data.brandId} />
-      {data.accounts.length === 0 ? (
-        <Empty>
-          No connected accounts yet. Connect one, and its videos show up here.{' '}
-          <Link to="/posts" className="font-medium text-brand-700 hover:underline">
-            Manage accounts
-          </Link>
-        </Empty>
-      ) : (
-        <Picker key={account ?? 'all'} {...data} account={account} seen={seen} remember={(p) => setSeen((m) => new Map(m).set(p.id, p))} />
-      )}
+      <Picker {...data} account={account} seen={seen} remember={(p) => setSeen((m) => new Map(m).set(p.id, p))} />
     </main>
   )
 }
-
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="mt-8 rounded-3xl border-2 border-dashed border-zinc-200 p-8 text-center text-sm text-zinc-600">{children}</p>
-}
-
-type Account = AccountList['accounts'][number]
-const chipName = (a: Account) => `${a.handle ? `@${a.handle}` : (a.displayName ?? PLATFORM_LABEL[a.platform])} · ${PLATFORM_LABEL[a.platform]}`
 
 function Picker({
   brandId,
@@ -87,19 +71,17 @@ function Picker({
   brandId: string
   posts: ConvertiblePost[]
   next: string | null
-  accounts: Account[]
+  accounts: AccountList['accounts']
   account: string | undefined
   seen: ReadonlyMap<string, ConvertiblePost>
   remember: (post: ConvertiblePost) => void
 }) {
   const navigate = useNavigate({ from: Route.fullPath })
   const { post } = Route.useSearch()
-  const readPosts = useServerFn(fetchConvertiblePosts)
-  const [pages, setPages] = useState({ posts: firstPage, next: firstNext })
-  const [loadingMore, setLoadingMore] = useState(false)
   const ids = pickedIds(post)
-  // shortcut: a pick older than the loaded pages, from a link or a reload, shows no preview; fetch it by id if shared links need it.
-  const picked = ids.flatMap((id) => pages.posts.find((p) => p.id === id) ?? seen.get(id) ?? [])
+  const known = (id: string) => seen.get(id) ?? firstPage.find((p) => p.id === id)
+  // shortcut: a pick older than the first page, from a link or a reload, shows no preview; fetch it by id if shared links need it.
+  const picked = ids.flatMap((id) => known(id) ?? [])
 
   /**
    * A click on a card adds its post to the picks, or takes it out. A post that can't be converted is shown alone with
@@ -107,75 +89,31 @@ function Picker({
    */
   function toggle(p: ConvertiblePost) {
     remember(p)
-    const usable = ids.filter((id) => !(pages.posts.find((q) => q.id === id) ?? seen.get(id))?.blocked)
+    const usable = ids.filter((id) => !known(id)?.blocked)
     // A board takes up to MAX_BOARD_SOURCES videos; past that a click adds nothing, and the grid says why.
     if (!p.blocked && !usable.includes(p.id) && usable.length >= MAX_BOARD_SOURCES) return
     const next = p.blocked ? (ids.includes(p.id) ? [] : [p.id]) : usable.includes(p.id) ? usable.filter((id) => id !== p.id) : [...usable, p.id]
     void navigate({ search: (s) => ({ ...s, post: next.join(',') || undefined }), replace: true, resetScroll: false })
   }
 
-  async function showOlder() {
-    if (!pages.next) return
-    setLoadingMore(true)
-    const result = await readPosts({ data: { brandId, accountId: account, before: pages.next } }).catch(() => null)
-    setLoadingMore(false)
-    if (result?.ok) setPages((p) => ({ posts: [...p.posts, ...result.posts], next: result.next }))
-  }
-
-  const chips: Array<[string | undefined, string]> = [[undefined, 'All accounts'], ...accounts.map((a): [string, string] => [a.accountId, chipName(a)])]
-
   return (
     <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-10">
-      <section aria-label="Your posts">
-        <div role="group" aria-label="Account" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-          {chips.map(([id, label]) => (
-            <button
-              key={id ?? 'all'}
-              type="button"
-              aria-pressed={account === id}
-              onClick={() => {
-                // Picks from this filter's posts stay listed after the next one shows others.
-                picked.forEach(remember)
-                void navigate({ search: (s) => ({ ...s, account: id }) })
-              }}
-              className="h-9 shrink-0 rounded-full border border-zinc-200 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-100 aria-pressed:bg-brand-50 aria-pressed:font-medium aria-pressed:text-brand-700"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {pages.posts.length === 0 ? (
-          <Empty>
-            {account ? 'No posts from this account yet.' : 'No posts yet. Once you post a video, it shows up here.'}{' '}
-            <Link to="/publish" className="font-medium text-brand-700 hover:underline">
-              Publish one
-            </Link>
-          </Empty>
-        ) : (
-          <>
-            {ids.length >= MAX_BOARD_SOURCES && (
-              <p role="status" className="mt-4 text-sm text-zinc-600">
-                That's {MAX_BOARD_SOURCES} videos, the most a board takes. Remove one to pick another.
-              </p>
-            )}
-            <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-4 sm:gap-x-4 xl:grid-cols-4">
-              {pages.posts.map((p) => (
-                <li key={p.id}>
-                  <PostCard post={p} selected={ids.includes(p.id)} onSelect={() => toggle(p)} />
-                </li>
-              ))}
-            </ul>
-            {pages.next && (
-              <div className="mt-6 text-center">
-                <button type="button" onClick={showOlder} disabled={loadingMore} className={buttonClass('secondary', 'sm')}>
-                  {loadingMore ? 'Loading…' : 'Show older videos'}
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </section>
-      {picked.length > 1 ? (
+      <PostGrid
+        key={account ?? 'all'}
+        brandId={brandId}
+        accounts={accounts}
+        account={account}
+        onAccount={(id) => {
+          // Picks from this filter's posts stay listed after the next one shows others.
+          picked.forEach(remember)
+          void navigate({ search: (s) => ({ ...s, account: id }) })
+        }}
+        first={{ posts: firstPage, next: firstNext }}
+        picked={ids}
+        full={ids.length >= MAX_BOARD_SOURCES}
+        onToggle={toggle}
+      />
+      {accounts.length === 0 ? null : picked.length > 1 ? (
         <Picks brandId={brandId} posts={picked} onRemove={toggle} />
       ) : (
         <Selection key={picked[0]?.id} brandId={brandId} post={picked[0] ?? null} />

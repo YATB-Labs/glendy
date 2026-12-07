@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { carouselRequest, type CarouselProgress, type ConversationPart, type CreateTaskInput } from '#/lib/carousel'
+import { carouselRequest, unsentSources, type CarouselProgress, type ConversationPart, type CreateTaskInput } from '#/lib/carousel'
 import { boardSql, migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -90,7 +90,7 @@ const { addSources, addTasks, claimTasks, endTurn, getBoardChat, retryTurn, send
 const addCreateTasks = (turn: Parameters<typeof addTasks>[0], calls: ({ key: string } & CreateTaskInput)[]) =>
   addTasks(turn, calls.map(({ key, ...input }) => ({ key, kind: 'create' as const, input })))
 const { carouselTask, retryTask } = await import('./tasks')
-const { deleteBoard } = await import('./boards')
+const { deleteBoard, getBoard } = await import('./boards')
 const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
 const { renderSheet, renderSlide } = await import('./render')
 const { boardPhotoKey, framePhotos } = await import('./photos')
@@ -1174,14 +1174,22 @@ describe("a turn's wait for its source", () => {
     if (!first.ok) throw new Error(first.error)
     expect(await runTurn(first.turn.id)).toEqual({ status: 'done' })
     expect(await addSources(dana, { boardId: 'bd1', postIds: ['p2'] })).toMatchObject({ ok: true, board: { sources: [{ status: 'ready' }, { status: 'queued' }] } })
-    // Adding only saves it.
+    // Adding only saves it, and the board shows it as waiting for the next message.
     expect(processed).toEqual([])
+    const unsent = async () => {
+      const [b, c] = await Promise.all([getBoard(dana, { boardId: 'bd1' }), getBoardChat(dana, { boardId: 'bd1' })])
+      if (!b.ok || !c.ok) throw new Error('not found')
+      return unsentSources(b.board.sources, c.turns).map((s) => s.post.id)
+    }
+    expect(await unsent()).toEqual(['p2'])
 
     const next = await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID(), text: 'One more, from both videos.' })
     if (!next.ok) throw new Error(next.error)
+    expect(await unsent()).toEqual([])
     whileWaiting = processedAs('ready')
     expect(await runTurn(next.turn.id)).toEqual({ status: 'done' })
     expect(processed).toEqual(['p2-1'])
+    expect(await unsent()).toEqual([])
     const read = await getBoardChat(dana, { boardId: 'bd1' })
     if (!read.ok) throw new Error(read.error)
     const steps = read.messages.slice(-4).flatMap((m) => m.parts.flatMap((p) => (p.type === 'step' && p.source ? [`${p.label} [${p.status}]`] : [])))
