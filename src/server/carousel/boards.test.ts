@@ -34,7 +34,8 @@ vi.mock('./media', async (original) => ({
 
 const { createBoard, deleteBoard, getBoard, getSource, listBoards, listConvertiblePosts, sourceAssetKey, sourceStoryboardKey } = await import('./boards')
 const { getCarouselEditor, getDraftLive } = await import('./editor')
-const { addTasks, claimTasks, removeSource, startAnswer } = await import('./turns')
+const { addSources, addTasks, claimTasks, removeSource, startAnswer } = await import('./turns')
+const { MAX_BOARD_SOURCES } = await import('#/lib/carousel')
 /** Saves a create task per call, as Glendy's create_carousel calls do. */
 const addCreateTasks = (turn: Parameters<typeof addTasks>[0], calls: ({ key: string } & CreateTaskInput)[]) =>
   addTasks(turn, calls.map(({ key, ...input }) => ({ key, kind: 'create' as const, input })))
@@ -381,6 +382,85 @@ describe('removeSource', () => {
     expect(await removeSource(dana, { boardId, sourceId, retry: { turnId: 'nope' } })).toEqual({ ok: false, error: 'not_found' })
     expect(await removeSource(dana, { boardId, sourceId, retry: { taskId: 'nope' } })).toEqual({ ok: false, error: 'not_found' })
     expect(rows(`SELECT count(*) AS n FROM board_source`)).toEqual([{ n: 2 }])
+  })
+})
+
+describe('addSources', () => {
+  /** A board of Dana's on p1 whose first turn is done, and more of Dana's videos, and one of Eve's. */
+  async function idleBoard() {
+    harness.current.sqlite.exec(`
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, duration_ms, posted_at) VALUES
+        ('p4', 'tiktok', 'a1', 'v4', 'https://www.tiktok.com/@dana.cooks/video/v4', 'video', 30000, 900),
+        ('p5', 'tiktok', 'a1', 'v5', 'https://www.tiktok.com/@dana.cooks/video/v5', 'video', 20000, 800);
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'tiktok', 'union-2', 'eve.eats');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, duration_ms, posted_at) VALUES
+        ('p9', 'tiktok', 'a2', 'v9', 'https://www.tiktok.com/@eve.eats/video/v9', 'video', 10000, 700);`)
+    const result = await createBoard(dana, { postIds: ['p1'] })
+    if (!result.ok) throw new Error(result.error)
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'done'`)
+    return result.board.id
+  }
+  const sourcePosts = () => rows(`SELECT post_id FROM board_source ORDER BY created_at, id`).map((r) => r.post_id)
+
+  it('adds posts after the board has, in the order given, only saving them, and ignores one already on it', async () => {
+    const boardId = await idleBoard()
+    const result = await addSources(dana, { boardId, postIds: ['p5', 'p1', 'p4', 'p5'] })
+    expect(result).toMatchObject({ ok: true, board: { id: boardId, sources: [{ post: { id: 'p1' } }, { post: { id: 'p5' }, status: 'queued' }, { post: { id: 'p4' }, status: 'queued' }] } })
+    expect(sourcePosts()).toEqual(['p1', 'p5', 'p4'])
+    // The next message's turn processes them.
+    expect(processed).toEqual([])
+    expect(rows(`SELECT count(*) AS n FROM glendy_turn`)).toEqual([{ n: 1 }])
+  })
+
+  it('adds once for a retried or doubled add', async () => {
+    const boardId = await idleBoard()
+    const [a, b] = await Promise.all([addSources(dana, { boardId, postIds: ['p4', 'p5'] }), addSources(dana, { boardId, postIds: ['p4', 'p5'] })])
+    const again = await addSources(dana, { boardId, postIds: ['p4', 'p5'] })
+    for (const r of [a, b, again]) expect(r.ok && r.board.sources.map((s) => s.post.id)).toEqual(['p1', 'p4', 'p5'])
+    expect(sourcePosts()).toEqual(['p1', 'p4', 'p5'])
+  })
+
+  it.each([
+    ['a post of an account the brand has not connected', ['p4', 'p9'], 'not_found'],
+    ['a carousel', ['p4', 'p2'], 'already_carousel'],
+    ['a video over the length cap', ['p3', 'p4'], 'too_long'],
+  ])('refuses the whole add for %s', async (_, postIds, error) => {
+    const boardId = await idleBoard()
+    expect(await addSources(dana, { boardId, postIds })).toEqual({ ok: false, error })
+    expect(sourcePosts()).toEqual(['p1'])
+  })
+
+  it("is not_found on another user's board", async () => {
+    const boardId = await idleBoard()
+    expect(await addSources(eve, { boardId, postIds: ['p4'] })).toEqual({ ok: false, error: 'not_found' })
+    expect(sourcePosts()).toEqual(['p1'])
+  })
+
+  it(`refuses the whole add past ${MAX_BOARD_SOURCES} videos on the board`, async () => {
+    const boardId = await idleBoard()
+    const many = Array.from({ length: MAX_BOARD_SOURCES }, (_, i) => `q${i}`)
+    harness.current.sqlite.exec(
+      `INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, duration_ms, posted_at) VALUES ${many
+        .map((id) => `('${id}', 'tiktok', 'a1', '${id}', 'https://www.tiktok.com/@dana.cooks/video/${id}', 'video', 10000, 100)`)
+        .join(', ')}`,
+    )
+    expect(await addSources(dana, { boardId, postIds: many })).toEqual({ ok: false, error: 'too_many_sources' })
+    expect(sourcePosts()).toEqual(['p1'])
+    // Up to the cap, it takes them; a post already on the board doesn't count twice.
+    expect(await addSources(dana, { boardId, postIds: ['p1', ...many.slice(1)] })).toMatchObject({ ok: true })
+    expect(sourcePosts()).toHaveLength(MAX_BOARD_SOURCES)
+  })
+
+  it('is busy while a turn is under way or a task runs, and adds nothing', async () => {
+    const boardId = await idleBoard()
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'running'`)
+    expect(await addSources(dana, { boardId, postIds: ['p4'] })).toEqual({ ok: false, error: 'busy' })
+    harness.current.sqlite.exec(`UPDATE glendy_turn SET status = 'done';
+      INSERT INTO glendy_task (id, turn_id, board_id, kind, key, input, status) SELECT 't1', id, '${boardId}', 'create', 'k1', '{}', 'running' FROM glendy_turn`)
+    expect(await addSources(dana, { boardId, postIds: ['p4'] })).toEqual({ ok: false, error: 'busy' })
+    expect(sourcePosts()).toEqual(['p1'])
+    // A source already on the board is no change, so a retry that lands after the next send still succeeds.
+    expect(await addSources(dana, { boardId, postIds: ['p1'] })).toMatchObject({ ok: true })
   })
 })
 

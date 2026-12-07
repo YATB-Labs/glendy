@@ -85,7 +85,7 @@ vi.mock('./media', async (original) => ({
 const { applyAgentOps, applyCarouselOps, captureFrame, deleteCarousel, getCarousel, undoCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { TurnWorkflow } = await import('./turn-workflow')
-const { addTasks, claimTasks, endTurn, getBoardChat, retryTurn, sendMessage, startAnswer, startTasks } = await import('./turns')
+const { addSources, addTasks, claimTasks, endTurn, getBoardChat, retryTurn, sendMessage, startAnswer, startTasks } = await import('./turns')
 /** Saves a create task per call, as Glendy's create_carousel calls do. */
 const addCreateTasks = (turn: Parameters<typeof addTasks>[0], calls: ({ key: string } & CreateTaskInput)[]) =>
   addTasks(turn, calls.map(({ key, ...input }) => ({ key, kind: 'create' as const, input })))
@@ -1165,6 +1165,29 @@ describe("a turn's wait for its source", () => {
     await drainDrafts()
     expect(headers((fake.requests as DraftRequest[])[0].messages[0])).toEqual(['Source 1 of 2', 'Source 2 of 2'])
     expect(rows(`SELECT status FROM carousel WHERE id = '${carousel.id}'`)).toEqual([{ status: 'draft' }])
+  })
+
+  it('processes a video added to the board after its first turn on the next send, and Glendy reads it from then on', async () => {
+    harness.current.sqlite.exec(`INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+      VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u1', 0)`)
+    const first = await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID() })
+    if (!first.ok) throw new Error(first.error)
+    expect(await runTurn(first.turn.id)).toEqual({ status: 'done' })
+    expect(await addSources(dana, { boardId: 'bd1', postIds: ['p2'] })).toMatchObject({ ok: true, board: { sources: [{ status: 'ready' }, { status: 'queued' }] } })
+    // Adding only saves it.
+    expect(processed).toEqual([])
+
+    const next = await sendMessage(dana, { boardId: 'bd1', messageId: crypto.randomUUID(), text: 'One more, from both videos.' })
+    if (!next.ok) throw new Error(next.error)
+    whileWaiting = processedAs('ready')
+    expect(await runTurn(next.turn.id)).toEqual({ status: 'done' })
+    expect(processed).toEqual(['p2-1'])
+    const read = await getBoardChat(dana, { boardId: 'bd1' })
+    if (!read.ok) throw new Error(read.error)
+    const steps = read.messages.slice(-4).flatMap((m) => m.parts.flatMap((p) => (p.type === 'step' && p.source ? [`${p.label} [${p.status}]`] : [])))
+    expect(steps).toEqual(["Processed @dana.cooks's video [done]", "Processed @dana.cooks's video [done]"])
+    const headers = (request: unknown) => JSON.stringify(request).match(/Source \d of \d/g)
+    expect(headers((fake.boardRequests as DraftRequest[]).at(-1)!.messages[0])).toEqual(['Source 1 of 2', 'Source 2 of 2'])
   })
 
   it('fails not_a_video when the post turns out to be a slideshow', async () => {

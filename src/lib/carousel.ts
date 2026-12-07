@@ -248,5 +248,5 @@ export type PhotoEditError = (typeof PHOTO_EDIT_ERRORS)[number]
 export const EXPORT_ERRORS = ['render_failed', 'unknown'] as const
 export type ExportError = (typeof EXPORT_ERRORS)[number]
 
-/** The most videos one board create takes, so its batch stays under D1's limits. */
+/** The most videos a board has, so a create's batch stays under D1's limits. */
 export const MAX_BOARD_SOURCES = 20
