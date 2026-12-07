@@ -6,12 +6,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
-import { EXPORT_SIZE, slidePhoto } from '../src/lib/carousel-doc.ts'
+import { EXPORT_SIZE } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
-import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shots, until } from './verify-harness.ts'
+import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
 
-type Ids = { page: Page; base: string; boardId: string; carouselId: string }
+type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
 const BEST_FOR = { '4:5': 'best for Instagram and Facebook', '1:1': 'best for square grids and Facebook', '9:16': 'best for TikTok photo posts and Stories' } as const
 const fakeAi = (path: string) => fetch(`http://localhost:${FAKE_AI_PORT}${path}`, { method: 'POST' })
@@ -22,15 +22,14 @@ const size = (jpeg: Uint8Array) => {
 }
 
 export async function verifyExportAndCaptions(check: Ids) {
-  await check.page.goto(`${check.base}/carousels/${check.boardId}/${check.carouselId}`)
+  await check.page.goto(`${check.base}/carousels/${check.conversionId}/${check.carouselId}`)
   await check.page.locator('[data-canvas]').waitFor()
   await verifyExport(check)
-  await verifySaveAsStyle(check)
   await verifyCaptions(check)
 }
 
-async function verifyExport({ page, boardId, carouselId }: Ids) {
-  const carousel = d1Rows(`select revision, ${CAROUSEL_DOC} as doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
+async function verifyExport({ page, carouselId }: Ids) {
+  const carousel = d1Rows(`select revision, doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
   const doc = JSON.parse(String(carousel.doc)) as Doc
   const [width, height] = EXPORT_SIZE[doc.aspect]
   const exports = () => d1Rows(`select id, revision, aspect, status from carousel_export where carousel_id = '${carouselId}' order by rowid`)
@@ -63,7 +62,7 @@ async function verifyExport({ page, boardId, carouselId }: Ids) {
     `${doc.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'}.zip /api/exports/${String(row?.id)}/zip`,
   )
   await shots(page, 'export-success')
-  const prefix = `brands/${String(carousel.brandId)}/boards/${boardId}/carousels/${carouselId}/exports/${String(row.id)}`
+  const prefix = `brands/${String(carousel.brandId)}/carousels/${carouselId}/exports/${String(row.id)}`
   expectEqual(
     'D1 holds one ready carousel_export of the saved revision, ',
     JSON.stringify(row),
@@ -175,102 +174,8 @@ async function verifyExport({ page, boardId, carouselId }: Ids) {
   ok('Keep editing closes the sheet')
 }
 
-/** Save as style (docs/design/carousel-boards.md, "Save as style"): a new style from the carousel's slides, then a partial add to a style one image short of full. */
-async function verifySaveAsStyle({ page, carouselId }: Ids) {
-  const carousel = () => d1Rows(`select revision, ${CAROUSEL_DOC} as doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
-  const doc = JSON.parse(String(carousel().doc)) as Doc
-  const brandId = String(carousel().brandId)
-  const [width, height] = EXPORT_SIZE[doc.aspect]
-  const slides = doc.slides.length
-  const title = page.getByLabel('Carousel title')
-  /** A rename, so the save renders a revision no export has drawn yet. */
-  const rename = async (suffix: string) => {
-    const before = Number(carousel().revision)
-    await title.fill(`${doc.title} ${suffix}`)
-    await title.press('Enter')
-    await until('the rename to save', () => (Number(carousel().revision) > before ? Number(carousel().revision) : null), 15_000)
-    return Number(carousel().revision)
-  }
-  const openSheet = async () => {
-    await page.getByRole('button', { name: 'Carousel menu' }).click()
-    await page.getByRole('menuitem', { name: 'Save as style…' }).click()
-    return page.getByRole('dialog', { name: 'Save as style' })
-  }
-  const savedKeys = (styleId: string, revision: number, count: number) =>
-    Array.from({ length: count }, (_, i) => `brands/${brandId}/styles/${styleId}/from-${carouselId}-r${revision}-${i}`)
-
-  const revision = await rename('(style)')
-  const name = `Saved from verify ${Date.now() % 100_000}`
-  const sheet = await openSheet()
-  await sheet.getByLabel('Style name').fill(name)
-  await shots(page, 'save-as-style')
-  await sheet.getByRole('button', { name: 'Save as style' }).click()
-  await sheet.getByRole('heading', { name: `Saved to “${name}”` }).waitFor({ timeout: 120_000 })
-  const [style] = d1Rows(`select id from carousel_style where brand_id = '${brandId}' and title = '${name}'`)
-  const styleId = String(style?.id)
-  expectEqual(
-    'Save as style → New style reaches done with a link to the new style and how many slides it holds',
-    `${await sheet.getByRole('status').first().textContent()} | ${await sheet.getByRole('link', { name: 'Open the style' }).getAttribute('href')}`,
-    `Added ${slides} slide${slides === 1 ? '' : 's'}. | /styles/${styleId}`,
-  )
-  await shots(page, 'save-as-style-done')
-  const keys = savedKeys(styleId, revision, slides)
-  expectEqual(
-    'D1 has the new style with one image per slide, in order, at the export size, from this carousel',
-    JSON.stringify(d1Rows(`select ordinal, r2_key as key, source_carousel_id as source, width, height from carousel_style_image where style_id = '${styleId}' order by ordinal`)),
-    JSON.stringify(keys.map((key, ordinal) => ({ ordinal, key, source: carouselId, width, height }))),
-  )
-  expectEqual(
-    "the export of that revision records the style and how many slides it holds",
-    JSON.stringify(d1Rows(`select status, style_id as styleId, style_added as added from carousel_export where carousel_id = '${carouselId}' and revision = ${revision}`)),
-    JSON.stringify([{ status: 'ready', styleId, added: slides }]),
-  )
-  expectEqual(
-    'R2 has each slide under the deterministic key, a JPEG at the export size',
-    r2Keys(`brands/${brandId}/styles/${styleId}/`).sort().map((key) => `${key} ${size(r2Object(key))}`).join(' | '),
-    [...keys].sort().map((key) => `${key} ${width}x${height}`).join(' | '),
-  )
-  await sheet.getByRole('link', { name: 'Open the style' }).click()
-  await page.waitForURL(`**/styles/${styleId}`)
-  const shown = page.locator(`li[data-tile] img[src^="/api/styles/${styleId}/images/"]`)
-  await until('the style page to show the saved slides', async () => ((await shown.count()) >= slides ? true : null))
-  expectEqual('the style page shows the saved slides', await shown.count(), slides)
-  await shots(page, 'save-as-style-style-page')
-  await page.goBack()
-  await page.locator('[data-canvas]').waitFor()
-
-  // One place left: the first slide goes in, the rest don't, and the sheet says so.
-  const seeded = 19 - slides
-  if (seeded < 0) throw new Error(`the partial add needs a carousel of 2 to 19 slides, not ${slides}`)
-  d1Rows(
-    `insert into carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height) values ${Array.from(
-      { length: seeded },
-      (_, i) => `('verify-seed-${styleId}-${i}', '${styleId}', ${slides + i}, 'brands/${brandId}/styles/${styleId}/verify-seed-${i}', 'seed.jpg', 'image/jpeg', 1, ${width}, ${height})`,
-    ).join(', ')}`,
-  )
-  const next = await rename('(style 2)')
-  const again = await openSheet()
-  await again.getByLabel('Add to an existing style').check()
-  await again.getByRole('combobox', { name: /^Style/ }).click()
-  await page.getByRole('listbox', { name: 'Style' }).getByRole('option', { name: new RegExp(`^${name}.*19 of 20 images`) }).click()
-  await again.getByRole('button', { name: 'Save as style' }).click()
-  await again.getByRole('heading', { name: `Saved to “${name}”` }).waitFor({ timeout: 120_000 })
-  expectEqual(
-    'adding to a style one short of full adds the first slide and says the style is full',
-    await again.getByRole('status').first().textContent(),
-    `Added 1 of ${slides} slides; the style is full.`,
-  )
-  await shots(page, 'save-as-style-partial')
-  expectEqual(
-    'D1: the style holds 20 images, the last the first slide of the new revision',
-    JSON.stringify(d1Rows(`select count(*) as n, max(ordinal) as last, (select r2_key from carousel_style_image where style_id = '${styleId}' order by ordinal desc limit 1) as key from carousel_style_image where style_id = '${styleId}'`)),
-    JSON.stringify([{ n: 20, last: 19, key: savedKeys(styleId, next, 1)[0] }]),
-  )
-  await again.getByRole('button', { name: 'Keep editing' }).click()
-}
-
 async function verifyCaptions({ page, carouselId }: Ids) {
-  const row = () => d1Rows(`select revision, ${CAROUSEL_DOC} as doc from carousel where id = '${carouselId}'`)[0]
+  const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
   const doc = () => JSON.parse(String(row().doc)) as Doc
   const newestEdit = (slideId: string) =>
     d1Rows(`select id, status, error_code as error, applied, source_photo_id as source, result_photo_id as result from photo_edit where carousel_id = '${carouselId}' and slide_id = '${slideId}' order by rowid desc limit 1`)[0]
@@ -280,14 +185,11 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const landed = async (revision: number) => {
     await until(`revision ${revision}`, () => (Number(row().revision) >= revision ? true : null), 15_000)
     expectEqual(`one pick, one revision (${revision})`, Number(row().revision), revision)
-    return JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision}`)[0].ops)) as { op: string; patch?: { photoId?: string } }[]
+    return JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision}`)[0].ops)) as { op: string; photoId?: string }[]
   }
   const inspector = page.getByRole('region', { name: 'Inspector' })
   const panel = inspector.getByRole('region', { name: 'Remove captions' })
-  // The slide's photo is an image layer: picking it in the layer list opens its panel with the photo tools.
-  const openPhoto = () => inspector.getByRole('button', { name: 'Photo', exact: true }).click()
-  const photoOf = (index: number) => slidePhoto(doc().slides[index])!.photoId
-  const momentOf = (photoId: string) => Number(d1Rows(`select time_ms as t from photo where id = '${photoId}'`)[0].t)
+  const openPhoto = () => inspector.getByRole('button', { name: /^Photo/ }).click()
   /** The slide panel at 1280 and, through the phone's Photo tool, at 390. */
   const photoShots = async (name: string) => {
     const dir = process.env.VERIFY_SHOTS
@@ -304,14 +206,14 @@ async function verifyCaptions({ page, carouselId }: Ids) {
 
   await fakeAi('/__fake/reset')
   const slide = doc().slides[0]
-  const original = photoOf(0)
+  const original = slide.photo!.photoId
   let revision = Number(row().revision)
   await openPhoto()
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   expectEqual(
     'the slide panel shows the photo\'s moment and the Captions in the photo? card with Remove captions',
     `${await inspector.getByText('From your video at').textContent()} ${await panel.getByRole('button', { name: 'Remove captions' }).count()}`,
-    `From your video at ${clock(momentOf(original))} 1`,
+    `From your video at ${clock(slide.photo!.timeMs ?? 0)} 1`,
   )
   await photoShots('photo-idle')
 
@@ -321,7 +223,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const failed = newestEdit(slide.id)
   expectEqual(
     'a model failure shows the clear copy and Try again; D1 has the edit failed with edit_failed and the photo unchanged',
-    `${await panel.getByRole('alert').textContent()} ${await panel.getByRole('button', { name: 'Try again' }).count()} ${failed.status} ${failed.error} ${failed.applied} ${photoOf(0) === original} ${Number(row().revision) === revision} ${await canvasPhoto()}`,
+    `${await panel.getByRole('alert').textContent()} ${await panel.getByRole('button', { name: 'Try again' }).count()} ${failed.status} ${failed.error} ${failed.applied} ${doc().slides[0].photo!.photoId === original} ${Number(row().revision) === revision} ${await canvasPhoto()}`,
     `Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged. 1 failed edit_failed 0 true true ${original}`,
   )
   await photoShots('photo-failed')
@@ -346,17 +248,17 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   const done = newestEdit(slide.id)
   const shownNow = await canvasPhoto()
   await toast.getByRole('button', { name: 'Undo' }).click()
-  const [photo] = d1Rows(`select origin, from_photo_id as fromId, edit, r2_key as key from photo where id = '${String(done.result)}'`)
+  const [photo] = d1Rows(`select origin, from_photo_id as fromId, edit, r2_key as key from carousel_photo where id = '${String(done.result)}'`)
   const applied = d1Rows(`select revision, ops from carousel_revision where carousel_id = '${carouselId}' and batch_id = 'edit-${String(done.id)}'`)[0]
   expectEqual(
-    'when it finishes the slide shows the No captions photo without a reload: the edit is ready and applied as one layer.update of the photo layer, its photo an edit of the frame in R2 from the fake model',
-    `${shownNow} ${done.status} ${done.applied} ${done.source} ${photo?.origin} ${photo?.fromId} ${photo?.edit} ${r2Object(String(photo?.key)).includes('fake-ai: captions removed')} ${applied?.revision} ${String(applied?.ops).includes('"layer.update"')}`,
+    'when it finishes the slide shows the No captions photo without a reload: the edit is ready and applied as one slide.setPhoto, its photo an edit of the frame in R2 from the fake model',
+    `${shownNow} ${done.status} ${done.applied} ${done.source} ${photo?.origin} ${photo?.fromId} ${photo?.edit} ${r2Object(String(photo?.key)).includes('fake-ai: captions removed')} ${applied?.revision} ${String(applied?.ops).includes('slide.setPhoto')}`,
     `${String(done.result)} ready 1 ${original} edit ${original} remove_captions true ${revision + 1} true`,
   )
   revision++
   let ops = await landed(++revision)
   await showing(original)
-  expectEqual('Undo on the toast puts the original back as one layer.update', `${ops.map((o) => o.op)} ${ops[0]?.patch?.photoId}`, `layer.update ${original}`)
+  expectEqual('Undo on the toast puts the original back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
 
   const show = panel.getByRole('radiogroup', { name: 'Versions' })
   await show.waitFor()
@@ -377,7 +279,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await panel.getByRole('button', { name: 'Use this version' }).click()
   ops = await landed(++revision)
   await showing(String(done.result))
-  expectEqual('Use this version puts No captions on the slide as one layer.update', `${ops.map((o) => o.op)} ${ops[0]?.patch?.photoId}`, `layer.update ${String(done.result)}`)
+  expectEqual('Use this version puts No captions on the slide as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${String(done.result)}`)
   await photoShots('photo-done')
 
   await show.getByRole('radio', { name: 'Original' }).click()
@@ -385,7 +287,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await panel.getByRole('button', { name: 'Use this version' }).click()
   ops = await landed(++revision)
   await showing(original)
-  expectEqual('comparing Original and using it switches back as one layer.update', `${ops.map((o) => o.op)} ${ops[0]?.patch?.photoId}`, `layer.update ${original}`)
+  expectEqual('comparing Original and using it switches back as one slide.setPhoto', `${ops.map((o) => o.op)} ${ops[0]?.photoId}`, `slide.setPhoto ${original}`)
 
   // Page Down makes slide 2 current wherever the canvas is panned; a click on it can land on the inspector.
   await page.keyboard.press('PageDown')
@@ -396,7 +298,6 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await page.getByRole('button', { name: 'Use this moment' }).click()
   await landed(++revision)
   const second = doc().slides[1]
-  const secondPhoto = photoOf(1)
   await openPhoto()
   await fakeAi('/__fake/edit-delay?ms=6000')
   await panel.getByRole('button', { name: 'Remove captions', exact: true }).click()
@@ -407,7 +308,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await page.waitForTimeout(8000)
   expectEqual(
     'Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept',
-    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${photoOf(1) === secondPhoto} ${Number(row().revision) === revision}`,
+    `${cancelled.status} ${newestEdit(second.id).applied} ${d1Rows(`select count(*) as n from carousel_photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${doc().slides[1].photo!.photoId === second.photo!.photoId} ${Number(row().revision) === revision}`,
     'cancelled 0 0 true true',
   )
 
@@ -424,7 +325,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   expectEqual(
     'after Use this moment the slide shows the new frame and the panel offers Remove captions again, with nothing run',
-    `${photoOf(0) !== original} ${await panel.getByRole('button', { name: 'Remove captions' }).count()} ${editCount()}`,
+    `${doc().slides[0].photo!.photoId !== original} ${await panel.getByRole('button', { name: 'Remove captions' }).count()} ${editCount()}`,
     'true 1 3',
   )
 }

@@ -8,8 +8,8 @@ import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS,
 import { clock, plural } from '#/lib/format'
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
-import type { DraftInput, DraftRequest, SourceInput } from './ai'
-import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './chat'
+import type { DraftInput, DraftRequest } from './ai'
+import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { sanitizeHtml } from './html'
 import { throttledSaves } from './throttle'
 
@@ -27,15 +27,12 @@ const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
 export const PERSON_SVG =
   '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" width="100%" height="100%"><rect width="100" height="100" rx="8" fill="#94a3b8" fill-opacity="0.35"></rect><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle><path d="M14 100c3-24 18-37 36-37s33 13 36 37z" fill="#e2e8f0"></path></svg>'
 
-/** Where every word on a slide comes from, the same rule for Glendy on the board and for each designer it starts. */
-export const FACTS_RULE = "Every fact comes from the sources; with no sources, from the creator's messages; ask rather than invent."
-
-export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for one creator. You turn the sources on their board, videos they posted, into an Instagram carousel in their style, using tools, one step at a time. A board can have no sources: then you work from what the creator wrote. The creator watches your steps live.
+export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for one creator. You turn their video into an Instagram carousel in their style, using tools, one step at a time. The creator watches your steps live.
 
 # How you work
 
-1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the content.
-2. Read every source, each under its own header: its transcript is the content, and its storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. ${FACTS_RULE} Nothing comes from the references. Never invent facts, numbers, names or quotes: when the creator's words give too little, keep the slides to what they give.
+1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.
+2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
 3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. For each slide give its idea, its layout in a few words, and its content: the exact lines and numbers that go on it, short and punchy, lines a reader takes in at a glance, not sentences lifted from the transcript. Give the look as design tokens a designer could follow without seeing the other slides: the fonts, a type scale, a color for each role, the margin, the background treatment and the rules for decorations.
 4. Build the first slide or two one at a time, from its outline entry and the look: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on. Once you are confident in how the slides look, work on as many as you can in parallel: in one turn, write several slides with write_slide and render each with render_slide, then check every picture the same way.
 5. When every slide is checked, call render_carousel and compare the slides side by side: the margins, the type sizes, the colors, and whether the layouts vary. Fix what does not match with write_slide, render each slide you changed, and call render_carousel again if you need to, at most ${MAX_SHEETS} times.
@@ -46,7 +43,7 @@ Between tool calls, write at most one short line about what you are doing. The c
 # How a slide is drawn
 
 - A slide is a stack of layers, back to front, on a canvas whose size the request gives. Each layer is a box (left, top, width and height in px) with HTML drawn inside it. The HTML is laid out in a box exactly that many CSS px wide and tall, so make its outer element fill it: width:100%;height:100%;box-sizing:border-box.
-- Everything is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. There are no images: no <img>, no photos, no frames of the video, no emoji. When a video shows something worth showing, such as an app on screen, redraw what matters in code.
+- Everything is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. There are no images: no <img>, no photos, no frames of the video, no emoji. When the video shows something worth showing, such as an app on screen, redraw what matters in code.
 - Inline styles only: no class, no <style>, no scripts or links, no url(...), nothing loaded from outside. Use CSS gradients, or SVG gradients referenced as fill="url(#id)".
 - Tags: div, span, p, b, strong, i, em, u, br, and svg with g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop and clipPath.
 - Fonts: only ${FONTS.join(', ')}, named in font-family. Use the look's display font for headlines and its body font for the rest, and its type sizes, colors and margin on every slide.
@@ -64,9 +61,9 @@ Size and place it as the real photo would be: often large, at an edge or the bot
 - list_styles lists the creator's styles. get_style shows one: its instructions verbatim inside <style_instructions> tags, then its reference carousels as images. Take the look from the references, never the content.
 - Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
 - render_carousel shows every written slide in one picture, in order, each under its index, to compare them. At most ${MAX_SHEETS}.
-- view_frame shows one frame of a source video at full size, for reading what is on screen: name the source by its number and the moment. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
+- view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
 
-const VIDEO_RULE = `Each transcript is a list of lines, each with startMs and endMs. A source's storyboard sheets show its video one frame per second: on a sheet, cell i (left to right, top to bottom) is at startMs + i × intervalMs.`
+const VIDEO_RULE = `The transcript is a list of lines, each with startMs and endMs. The storyboard sheets show the video one frame per second: on a sheet, cell i (left to right, top to bottom) is at startMs + i × intervalMs.`
 
 const px = z.number().int()
 const hex = z.string()
@@ -112,7 +109,7 @@ const INPUTS = {
         z.object({
           idea: z.string().describe('What the slide says or shows, in a sentence.'),
           layout: z.string().describe('Its layout in a few words, such as "big number", "app screen mock", "list", "quote" or "before/after".'),
-          content: z.array(z.string()).describe("The exact lines and numbers that go on it, from the sources (or the creator's words when there are none), in reading order."),
+          content: z.array(z.string()).describe('The exact lines and numbers that go on it, from the video, in reading order.'),
           needsPerson: z.boolean().describe('Whether a photo of the creator belongs on it.'),
         }),
       )
@@ -125,10 +122,7 @@ const INPUTS = {
   }),
   render_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
   render_carousel: z.object({}),
-  view_frame: z.object({
-    source: z.number().int().describe('Which source video, by its number in the sources, 1 for the first.'),
-    ms: z.number().int().describe('The moment of that video, in ms.'),
-  }),
+  view_frame: z.object({ ms: z.number().int().describe('The moment of the video, in ms.') }),
   delete_slide: z.object({ index: z.number().int().describe('Which slide, 0 for the first.') }),
   move_slide: z.object({ from: z.number().int().describe('The slide to move.'), to: z.number().int().describe('Where it goes.') }),
   finish: z.object({ summary: z.string().describe('One or two plain sentences for the creator: what the carousel says and how it looks.') }),
@@ -141,53 +135,34 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
   write_slide: 'Writes one slide as layers of HTML, replacing whatever the slide held. Answers with what was saved, and anything taken out of the markup.',
   render_slide: 'Renders one slide as the creator will see it and shows you the picture, to check it.',
   render_carousel: 'Renders every written slide small, side by side in order with its index, in one picture, to check that the slides match.',
-  view_frame: 'Shows the frame of one source video at one moment, at full size.',
+  view_frame: 'Shows the frame of the video at one moment, at full size.',
   delete_slide: 'Deletes one slide and its place in the outline.',
   move_slide: 'Moves one slide, and its place in the outline, to another position.',
   finish: 'Ends your work on the draft. Call it once every slide is written and checked.',
 }
 
-// Structured outputs take no numeric, length or pattern bounds, no defaults, and anyOf for oneOf; the JSON Schema version
-// is implied. The server checks the input against the zod schema anyway.
-const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'maxItems', 'pattern', 'default'])
-export const jsonSchema = (schema: z.ZodType) =>
-  JSON.parse(JSON.stringify(z.toJSONSchema(schema)).replaceAll('"oneOf":', '"anyOf":'), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
+// Structured outputs take no numeric bounds, and the JSON Schema version is implied.
+const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
+const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
 export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
 
-/** The line that heads a source: its number, who posted it, its caption, and its length. */
-export const sourceHeader = (s: Pick<SourceInput, 'account' | 'caption' | 'durationMs'>, n: number, of: number) =>
-  `Source ${n} of ${of}: a video${s.account ? ` by ${s.account}` : ''}${s.caption ? `, captioned "${s.caption.replace(/\s+/g, ' ').slice(0, 120)}"` : ''}, ${s.durationMs} ms long.`
-
 /**
- * Every source as the model reads it, oldest first: under its header, its transcript and every storyboard sheet. With
- * no sources, a line saying the creator's words are all there is.
+ * What every turn reads first, after the system prompt: the transcript, the storyboard sheets and the canvas. It never
+ * changes during a run, so the cache holds it. A style comes later, when Glendy asks for it with get_style.
  */
-export function sourceParts({ sources }: DraftInput): ContentPart[] {
-  if (sources.length === 0) return [{ type: 'text', content: `The board has no sources. ${FACTS_RULE}` }]
-  return [
-    { type: 'text', content: `The board has ${plural(sources.length, 'source')}. ${VIDEO_RULE}` },
-    ...sources.flatMap((s, i): ContentPart[] => {
-      const transcript = s.segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
-      return [
-        { type: 'text', content: `${sourceHeader(s, i + 1, sources.length)}\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}` },
-        ...s.sheets.flatMap((sheet, k): ContentPart[] => [
-          { type: 'text', content: `Source ${i + 1}, storyboard sheet ${k + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
-          { type: 'image', source: { type: 'data', value: Buffer.from(sheet.jpeg).toString('base64'), mimeType: 'image/jpeg' } },
-        ]),
-      ]
-    }),
-  ]
-}
-
-/**
- * What every turn reads first, after the system prompt: the sources and the canvas. It never changes during a run, so
- * the cache holds it. A style comes later, when Glendy asks for it with get_style.
- */
-export function contextParts(input: DraftInput, aspect: Aspect): ContentPart[] {
+export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect): ContentPart[] {
+  const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
   const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
-  return [...sourceParts(input), { type: 'text', content: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` }]
+  return [
+    { type: 'text', content: `The video is ${durationMs} ms long.\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}\n\n${VIDEO_RULE}` },
+    ...sheets.flatMap((sheet, i): ContentPart[] => [
+      { type: 'text', content: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
+      { type: 'image', source: { type: 'data', value: Buffer.from(sheet.jpeg).toString('base64'), mimeType: 'image/jpeg' } },
+    ]),
+    { type: 'text', content: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
+  ]
 }
 
 /** list_styles' answer: each style's id, title, the start of its instructions, its references, and the day it last changed. */
@@ -229,7 +204,7 @@ export type Checked =
   | { kind: 'edit'; state: DraftState; text: string }
   | { kind: 'render'; state: DraftState; index: number }
   | { kind: 'sheet'; state: DraftState }
-  | { kind: 'frame'; source: number; ms: number }
+  | { kind: 'frame'; ms: number }
   | { kind: 'finish' }
   | { kind: 'error'; text: string }
 
@@ -245,11 +220,8 @@ const HEX = /^#[0-9a-f]{6}$/i
 // Ids from the tool call's id, so replaying a call rebuilds the same slide.
 const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
 
-/**
- * Validates a call and works out what it does. Pure: the same state and call always come to the same thing.
- * `durations` is each source video's length, in order; a frame's `source` is its index there.
- */
-export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durations: readonly number[]): Checked {
+/** Validates a call and works out what it does. Pure: the same state and call always come to the same thing. */
+export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durationMs: number): Checked {
   const name = call.name as DraftTool
   const schema = INPUTS[name] as z.ZodType | undefined
   if (!schema) return { kind: 'error', text: `There is no tool named ${call.name}.` }
@@ -309,13 +281,10 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       return { kind: 'sheet', state: { ...state, slideStatus: turnTo(state.slideStatus, null, 'done') } }
     }
     case 'view_frame': {
-      const { source, ms } = parsed.data as z.infer<typeof INPUTS.view_frame>
+      const { ms } = parsed.data as z.infer<typeof INPUTS.view_frame>
       if (usage.frames >= MAX_FRAME_VIEWS) return { kind: 'error', text: `You viewed ${MAX_FRAME_VIEWS} frames already.` }
-      if (durations.length === 0) return { kind: 'error', text: 'The board has no source videos.' }
-      const durationMs = durations[source - 1]
-      if (durationMs === undefined) return { kind: 'error', text: `Sources are numbered 1 to ${durations.length}.` }
-      if (ms < 0 || ms >= durationMs) return { kind: 'error', text: `Source ${source} runs from 0 to ${durationMs - 1} ms.` }
-      return { kind: 'frame', source: source - 1, ms }
+      if (ms < 0 || ms >= durationMs) return { kind: 'error', text: `The video runs from 0 to ${durationMs - 1} ms.` }
+      return { kind: 'frame', ms }
     }
     case 'delete_slide': {
       const { index } = parsed.data as z.infer<typeof INPUTS.delete_slide>
@@ -371,7 +340,7 @@ function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: As
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   const dropped = new Set<string>()
   const built = layers.slice(0, MAX_LAYERS).flatMap((l, i) => buildLayer(l, i, callId, height, dropped) ?? [])
-  return { slide: { id, layers: built }, dropped: [...dropped] }
+  return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
 }
 
 /** How much of a streaming write_slide call is built: the raw layers read, the valid ones among them, and their layers. */
@@ -394,7 +363,7 @@ export function previewSlide(callId: string, input: unknown, ended: boolean, asp
     const layer = buildLayer(parsed.data, built.valid++, callId, height)
     if (layer) built.layers.push(layer)
   }
-  return { index, slide: { id: idFrom('sl', callId), layers: [...built.layers] } }
+  return { index, slide: { id: idFrom('sl', callId), photo: null, layers: [...built.layers] } }
 }
 
 type StreamedCall = { type: 'call'; id: string; name: string; args: string; ended: boolean; input: unknown; parsedAt: number; built: Built }
@@ -501,11 +470,11 @@ function answered(history: StoredMessage[]) {
 }
 
 /** The draft as the history left it: every answered call that changed it, applied again in order. */
-export function replay(history: StoredMessage[], aspect: Aspect, durations: readonly number[]): { state: DraftState; usage: Usage } {
+export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number): { state: DraftState; usage: Usage } {
   const usage: Usage = { renders: new Map(), frames: 0, sheets: 0 }
   let state: DraftState = { plan: null, slides: [], slideStatus: [] }
   for (const call of answered(history)) {
-    const checked = checkCall(state, call, aspect, usage, durations)
+    const checked = checkCall(state, call, aspect, usage, durationMs)
     if ('state' in checked) state = checked.state
     if (call.failed) continue
     if (checked.kind === 'render') usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
@@ -560,19 +529,13 @@ const BREAKPOINT = { metadata: { cache_control: { type: 'ephemeral' } } }
 const MISSING_IMAGE = '[This reference image is no longer available.]'
 
 /**
- * The request for the next turn: the system prompt and tools (the draft's, or `agent`'s), the context and the
- * creator's request as the first message, then the trimmed history with each image read back as `image(key)` gives it,
- * or a line of text when it is gone. Two cache breakpoints: after the first message, which never changes, and at the
- * end, so the next turn reads this one's whole prefix. They are Anthropic's `cache_control`, in the part metadata that
- * other providers' adapters ignore.
+ * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
+ * message, then the trimmed history with each image read back as `image(key)` gives it, or a line of text when it is
+ * gone. Two cache breakpoints: after
+ * the first message, which never changes, and at the end, so the next turn reads this one's whole prefix. They are
+ * Anthropic's `cache_control`, in the part metadata that other providers' adapters ignore.
  */
-export function draftRequest(
-  threadId: string,
-  context: ContentPart[],
-  history: StoredMessage[],
-  image: (key: string) => string | undefined,
-  agent: Pick<DraftRequest, 'systemPrompts' | 'tools'> = { systemPrompts: [SYSTEM_PROMPT], tools: TOOLS },
-): DraftRequest {
+export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string | undefined): DraftRequest {
   const [request, ...rest] = trimHistory(history).flatMap((r) => r.content)
   const parts = (content: StoredModelMessage['content']): ModelMessage['content'] =>
     Array.isArray(content)
@@ -588,5 +551,5 @@ export function draftRequest(
   }
   mark(messages[0])
   if (messages.length > 1) mark(messages[messages.length - 1])
-  return { threadId, ...agent, messages }
+  return { threadId, systemPrompts: [SYSTEM_PROMPT], tools: TOOLS, messages }
 }

@@ -1,78 +1,59 @@
-// What the carousel editor opens with (docs/design/carousel-editor.md, "The editor"): the carousel, the board's source
-// video it is cut from, and the steps Glendy took on it (its task's chat), in one read; and what it follows while the
-// draft is written. The board's whole chat is on the board page.
+// What the carousel editor opens with (docs/design/carousel-editor.md, "The editor"): the carousel, the source video
+// it is cut from, and Glendy's conversation that wrote it, in one read; and what it follows while the draft is written.
 import { z } from 'zod'
-import type { SourceError, SourceStatus } from '#/lib/carousel'
-import { getBoard, getSource, type SourceView } from './boards'
-import { getCarousel, type CarouselView } from './carousels'
-import { boardPhotos } from './photos'
-import { carouselTask } from './tasks'
+import { getCarousel } from './carousels'
+import { conversionStatus, getConversion } from './conversions'
+import { draftConversationId, getCarouselConversation } from './conversations'
 
 type Actor = { userId: string }
 
-/** The source's prep as the editor shows it. */
-export type Prep = { status: SourceStatus; errorCode: SourceError | null }
+export const getCarouselEditorInput = z.object({ conversionId: z.string().min(1), carouselId: z.string().min(1) })
 
 /**
- * A failed source shows as queued while a draft is generating: its turn has it processed again first (a retry), or
- * fails the draft with the source's error. A board with no source has nothing to prep.
- */
-const prepOf = (carousel: Pick<CarouselView, 'status'>, source: SourceView | undefined): Prep =>
-  !source
-    ? { status: 'ready', errorCode: null }
-    : carousel.status === 'generating' && source.status === 'failed'
-      ? { status: 'queued', errorCode: null }
-      : { status: source.status, errorCode: source.errorCode }
-
-export const getCarouselEditorInput = z.object({ boardId: z.string().min(1), carouselId: z.string().min(1) })
-
-/**
- * The carousel with its document, the post of its board's source, how far that source's prep is (a first carousel is
- * saved at Convert, before the video is ready), the source (the video's URL and length, the transcript lines and the
- * storyboard sheets), the board's photos with the moment each shows, and the task that drafted the carousel with its
- * chat, so a client can retry it.
+ * The carousel with its document, its post, how far the video's prep is (a first carousel is saved at Convert, before
+ * the video is ready), the source (the video's URL and length, the transcript lines and the storyboard sheets), and
+ * the messages of the conversation that wrote the draft, empty before it starts.
  */
 export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getCarouselEditorInput>) {
-  const { boardId, carouselId } = input
-  const [result, board] = await Promise.all([getCarousel(actor, { carouselId }), getBoard(actor, { boardId })])
-  // The editor's timeline shows the board's first source; a board started from scratch has none.
-  const first = board.ok ? board.board.sources[0] : undefined
-  if (!result.ok || result.carousel.boardId !== boardId) return { ok: false, error: 'not_found' } as const
-  const [source, photos, task] = await Promise.all([first ? getSource(actor, { boardId, sourceId: first.id }) : null, boardPhotos(boardId), carouselTask(carouselId)])
-  if (source && !source.ok) return { ok: false, error: 'not_found' } as const
-  const video = source?.assets.find((a) => a.role === 'video' && a.ordinal === 0)
-  // Before the file is probed, the post's length, or else just past the latest moment a photo was cut at.
-  const photoTimes = photos.map((p) => p.timeMs ?? 0)
+  const { conversionId, carouselId } = input
+  const [result, conversion, read] = await Promise.all([
+    getCarousel(actor, { carouselId }),
+    getConversion(actor, { conversionId }),
+    getCarouselConversation(actor, { conversationId: draftConversationId(carouselId) }),
+  ])
+  if (!result.ok || result.carousel.conversionId !== conversionId || !conversion.ok) return { ok: false, error: 'not_found' } as const
+  const video = conversion.assets.find((a) => a.role === 'video' && a.ordinal === 0)
+  // Before the file is probed, the post's length, or else just past the last slide's moment.
+  const photoTimes = result.doc?.slides.map((s) => s.photo?.timeMs ?? 0) ?? []
   return {
     ok: true as const,
     carousel: result.carousel,
     doc: result.doc,
-    post: first?.post ?? null,
-    prep: prepOf(result.carousel, first),
-    messages: task.messages,
-    task: task.task,
-    photos,
+    post: conversion.conversion.post,
+    conversion: { status: conversion.conversion.status, errorCode: conversion.conversion.errorCode },
+    messages: read.ok ? read.messages : [],
     source: {
-      boardId,
-      sourceId: first?.id ?? null,
-      videoUrl: first && video ? `/api/boards/${boardId}/sources/${first.id}/assets/${video.id}` : null,
-      durationMs: video?.durationMs ?? first?.post.durationMs ?? Math.max(1000, ...photoTimes.map((t) => t + 1000)),
-      transcript: (source?.transcript?.segments ?? []).map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
-      sheets: source?.sheets ?? [],
+      conversionId,
+      videoUrl: video ? `/api/conversions/${conversionId}/assets/${video.id}` : null,
+      durationMs: video?.durationMs ?? conversion.conversion.post.durationMs ?? Math.max(1000, ...photoTimes.map((t) => t + 1000)),
+      transcript: (conversion.transcript?.segments ?? []).map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
+      sheets: conversion.sheets,
     },
   }
 }
 
-export const getDraftLiveInput = z.object({ boardId: z.string().min(1), carouselId: z.string().min(1) })
+export const getDraftLiveInput = z.object({ conversionId: z.string().min(1), carouselId: z.string().min(1) })
 
 /**
- * The carousel with its progress, its task's chat with Glendy's live reply, the task, and how far its source's prep
- * is, in one read, for a client that follows the draft while it is written.
+ * The carousel with its progress, the draft's conversation with Glendy's live reply, and how far the video's prep is,
+ * in one read, for a client that follows the draft while the video is prepped and the draft is written.
  */
 export async function getDraftLive(actor: Actor, input: z.infer<typeof getDraftLiveInput>) {
-  const [result, board] = await Promise.all([getCarousel(actor, input), getBoard(actor, { boardId: input.boardId })])
-  const first = board.ok ? board.board.sources[0] : undefined
-  if (!result.ok || result.carousel.boardId !== input.boardId) return { ok: false, error: 'not_found' } as const
-  const { task, messages } = await carouselTask(input.carouselId)
-  return { ok: true as const, carousel: result.carousel, prep: prepOf(result.carousel, first), messages, task }
+  const [result, read, conversion] = await Promise.all([
+    getCarousel(actor, input),
+    getCarouselConversation(actor, { conversationId: draftConversationId(input.carouselId) }),
+    conversionStatus(actor, input.conversionId),
+  ])
+  if (!result.ok || result.carousel.conversionId !== input.conversionId || !conversion) return { ok: false, error: 'not_found' } as const
+  return { ok: true as const, carousel: result.carousel, conversion, messages: read.ok ? read.messages : [] }
 }

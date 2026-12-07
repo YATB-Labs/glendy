@@ -5,7 +5,6 @@ import type { ExportError } from '#/lib/carousel'
 import { EXPORT_SIZE } from '#/lib/carousel-doc'
 import { screenshotPages } from './browser'
 import { RETRY as RETRIES } from '#/server/workflows'
-import { copyToStyle } from '#/server/styles/save-as-style'
 import { exportForRun, failExport, finishExport, type ExportImage, type ExportParams } from './exports'
 import { exportImageKey, exportZipKey } from './keys'
 import { renderToken, renderUrl } from './render'
@@ -50,9 +49,6 @@ export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
       })
 
       await step.do('finish', () => finishExport(run, images))
-      // Save as style: a no-op unless the export records a style. Reads it after `finish`, so a save that set it
-      // before then is copied here, and one that set it after finds the export ready and copies itself.
-      await step.do('style', RETRY, () => copyToStyle(run.id))
       return { status: 'ready' }
     } catch (error) {
       console.error('Export failed', { exportId, error: String(error).slice(0, 500) })

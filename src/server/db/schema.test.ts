@@ -507,3 +507,27 @@ describe('migration 0037', () => {
     ])
   })
 })
+
+describe('migration 0041', () => {
+  it('wipes every board and carousel, keeps styles and their images, and brings back the conversion tables', () => {
+    const { db, pending } = migratedDb({ before: '0041' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO board (id, brand_id, created_by_user_id) VALUES ('bd1', 'b1', 'u1');
+      INSERT INTO carousel (id, board_id, brand_id, created_by_user_id, status) VALUES ('c1', 'bd1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES ('s1', 'b1', 'u1', 'Cozy', '');
+      INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height, source_carousel_id)
+        VALUES ('si1', 's1', 0, 'k1', 'a.png', 'image/png', 1, 1080, 1350, 'c1');
+    `)
+    applyMigrations(db, pending)
+    const rows = (sql: string) => db.prepare(sql).all()
+    expect(rows(`SELECT id FROM carousel`)).toEqual([])
+    expect(rows(`SELECT id FROM carousel_style`)).toEqual([{ id: 's1' }])
+    expect(rows(`SELECT id, r2_key FROM carousel_style_image`)).toEqual([{ id: 'si1', r2_key: 'k1' }])
+    expect(rows(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('board', 'video_conversion', 'carousel_photo') ORDER BY name`)).toEqual([
+      { name: 'carousel_photo' },
+      { name: 'video_conversion' },
+    ])
+  })
+})

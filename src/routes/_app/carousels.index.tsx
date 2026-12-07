@@ -4,20 +4,19 @@ import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
-import { plural } from '#/lib/format'
-import type { BoardListItem, SourceView } from '#/server/carousel/boards'
-import { fetchBoards } from '#/server/carousel/functions'
+import type { ConversionListItem } from '#/server/carousel/conversions'
+import { fetchConversions } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/')({
   head: () => ({ meta: [{ title: 'Video to carousel' }] }),
   loader: async () => {
-    const result = await fetchBoards({ data: {} })
+    const result = await fetchConversions({ data: {} })
     if (!result.ok) throw new Error('No brand')
     return result
   },
   gcTime: 0,
-  component: BoardsPage,
+  component: ConversionsPage,
 })
 
 function ConvertLink() {
@@ -31,10 +30,10 @@ function ConvertLink() {
   )
 }
 
-function BoardsPage() {
-  const { boards } = Route.useLoaderData()
+function ConversionsPage() {
+  const { conversions } = Route.useLoaderData()
   useRefreshWhile(
-    boards.some((b) => b.sources.some((s) => !isFinal(s.status))),
+    conversions.some((c) => !isFinal(c.status)),
     5000,
   )
   return (
@@ -44,9 +43,9 @@ function BoardsPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Video to carousel</h1>
           <p className="mt-1 text-sm text-zinc-600">Turn a video you already posted into a carousel.</p>
         </div>
-        {boards.length > 0 && <ConvertLink />}
+        {conversions.length > 0 && <ConvertLink />}
       </div>
-      {boards.length === 0 ? (
+      {conversions.length === 0 ? (
         <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
           <GlendyMark size={72} className="mx-auto" />
           <h2 className="mt-4 text-lg font-semibold tracking-tight">Your best videos, now swipeable</h2>
@@ -59,8 +58,8 @@ function BoardsPage() {
         </div>
       ) : (
         <ul className="mt-8 space-y-3">
-          {boards.map((b) => (
-            <BoardRow key={b.id} board={b} />
+          {conversions.map((c) => (
+            <ConversionRow key={c.id} conversion={c} />
           ))}
         </ul>
       )}
@@ -68,51 +67,41 @@ function BoardsPage() {
   )
 }
 
-/** The board's line under its title: its carousels once its sources are ready, else the source still prepping or failed. */
-function detail(b: BoardListItem, source: SourceView | undefined) {
-  const versions = b.carouselCount > 0 && plural(b.carouselCount, 'carousel')
-  if (!source) return versions || 'Started from scratch'
-  if (source.status === 'ready') return [b.sources.length === 1 && duration(source.post.durationMs), versions || 'Ready for slides'].filter(Boolean).join(' · ')
-  if (source.status === 'failed') return ERROR_COPY[source.errorCode ?? 'unknown']
-  return `${STEPS[STEP_OF[source.status]]}…`
+function detail(c: ConversionListItem) {
+  if (c.status === 'ready') {
+    const versions = c.carouselCount > 0 && `${c.carouselCount} ${c.carouselCount === 1 ? 'carousel' : 'carousels'}`
+    return [duration(c.post.durationMs), versions || 'Video ready for slides'].filter(Boolean).join(' · ')
+  }
+  if (c.status === 'failed') return ERROR_COPY[c.errorCode ?? 'unknown']
+  return `${STEPS[STEP_OF[c.status]]}…`
 }
 
-function BoardRow({ board: b }: { board: BoardListItem }) {
-  const first = b.sources.at(0)
-  // The board shows its least ready source: a failed one, else one still prepping, else its first.
-  const source = b.sources.find((s) => s.status === 'failed') ?? b.sources.find((s) => !isFinal(s.status)) ?? first
-  const status = source?.status ?? 'ready'
-  const when = isFinal(status) ? ago(new Date(b.updatedAt)) : `Started ${ago(new Date(b.createdAt))}`
+function ConversionRow({ conversion: c }: { conversion: ConversionListItem }) {
+  const when = isFinal(c.status) ? ago(new Date(c.finishedAt ?? c.updatedAt)) : `Started ${ago(new Date(c.createdAt))}`
   return (
     <li>
       <Link
-        to="/carousels/$boardId"
-        params={{ boardId: b.id }}
+        to="/carousels/$conversionId"
+        params={{ conversionId: c.id }}
         className={`flex items-center gap-4 p-3 pr-5 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
       >
-        {b.cover ? (
+        {c.cover ? (
           <div className="w-12 shrink-0 overflow-hidden rounded-xl" aria-hidden>
-            <CarouselSlide slide={b.cover.slide} aspect={b.cover.aspect} width={48} photoSrc={(id) => photoUrl(b.id, id)} />
+            <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={48} photoSrc={(id) => photoUrl(c.id, id)} />
           </div>
-        ) : first ? (
-          <Cover post={first.post} className="w-12 rounded-xl" />
         ) : (
-          <div className="flex aspect-[9/16] w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50">
-            <GlendyMark size={32} mood="idle" />
-          </div>
+          <Cover post={c.post} className="w-12 rounded-xl" />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <StatusPill status={status} />
-            <span className="truncate font-medium text-zinc-900">{b.title || (first ? first.post.caption || 'Untitled video' : 'From scratch')}</span>
+            <StatusPill status={c.status} />
+            <span className="truncate font-medium text-zinc-900">{c.post.caption || 'Untitled video'}</span>
           </div>
-          {first && (
-            <p className="mt-1 truncate text-sm text-zinc-500">
-              {sourceLabel(first.post)}
-              {b.sources.length > 1 ? ` + ${plural(b.sources.length - 1, 'more video')}` : first.post.postedAt && ` · posted ${day.format(new Date(first.post.postedAt))}`}
-            </p>
-          )}
-          <p className={`mt-0.5 truncate text-sm ${status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(b, source)}</p>
+          <p className="mt-1 truncate text-sm text-zinc-500">
+            {sourceLabel(c.post)}
+            {c.post.postedAt && ` · posted ${day.format(new Date(c.post.postedAt))}`}
+          </p>
+          <p className={`mt-0.5 truncate text-sm ${c.status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(c)}</p>
         </div>
         <span suppressHydrationWarning className="hidden shrink-0 text-sm text-zinc-500 sm:block">
           {when}

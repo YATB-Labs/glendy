@@ -2,21 +2,19 @@
 // the post's cover in the given classes; by default it is the stored cover, and the landing page's demo draws its own.
 import type { ReactNode } from 'react'
 import { Cover, accountLabel, day, duration, kindLabel } from '#/components/carousel'
-import type { ConvertiblePost } from '#/server/carousel/boards'
+import type { ConvertiblePost } from '#/server/carousel/conversions'
 
 type DrawCover = (className: string) => ReactNode
 
-/** `disabled` is a post already on the board: picked for good, so a click does nothing. */
-export function PostCard({ post, selected, disabled, onSelect, cover }: { post: ConvertiblePost; selected: boolean; disabled?: boolean; onSelect: () => void; cover?: DrawCover }) {
+export function PostCard({ post, selected, onSelect, cover }: { post: ConvertiblePost; selected: boolean; onSelect: () => void; cover?: DrawCover }) {
   const length = post.mediaType === 'video' ? duration(post.durationMs) : null
-  const coverClass = `w-full ${post.blocked || disabled ? 'opacity-50' : ''}`
+  const coverClass = `w-full ${post.blocked ? 'opacity-50' : ''}`
   return (
     <button
       type="button"
       aria-pressed={selected}
-      disabled={disabled}
       onClick={onSelect}
-      className="block w-full rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500 disabled:cursor-default"
+      className="block w-full rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"
     >
       <div
         className={`relative overflow-hidden rounded-2xl transition-shadow ${selected ? 'ring-3 ring-brand-500 ring-offset-2' : 'hover:ring-2 hover:ring-zinc-200'}`}
@@ -25,8 +23,8 @@ export function PostCard({ post, selected, disabled, onSelect, cover }: { post: 
         <span className="absolute top-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">
           {kindLabel(post)}
         </span>
-        {(disabled || post.boardId) && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">{disabled ? 'On this board' : 'Converted'}</span>
+        {post.conversionId && (
+          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Converted</span>
         )}
       </div>
       <p className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || 'No caption'}</p>

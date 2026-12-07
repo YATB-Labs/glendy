@@ -21,7 +21,7 @@ const RUNNING = new Set(['READY', 'RUNNING'])
 export const runFinished = (status: string) => !RUNNING.has(status)
 
 async function apify(path: string, init?: RequestInit): Promise<unknown> {
-  // A missing or refused token can't pass on retry, so it ends the post's processing at once.
+  // A missing or refused token can't pass on retry, so it ends the conversion at once.
   if (!env.APIFY_API_TOKEN) throw new ProcessFailure('scrape_failed', 'APIFY_API_TOKEN is not set')
   const url = new URL(`/v2${path}`, env.APIFY_API_ORIGIN)
   let response: Response

@@ -1,20 +1,19 @@
-// The Convert button for the picked videos, with the Carousel Styles its drafts follow picked right above it: one
-// carousel per style, drafted at once, or one with no style. The pick only words the creator's message to Glendy, who
-// starts a carousel per style named, each finding its style by name. Every Convert makes a new board with the videos as
-// its sources; a video converted before is not processed again. With no video it starts from scratch, from the
-// creator's words. "New style…" opens the full style editor in a dialog, and the new style is picked once it's used.
+// The Convert button for one video, with the Carousel Style its draft follows picked right above it. The pick only
+// words the creator's message to Glendy, which finds the style by its name. A video converted before gets another
+// carousel; its video is ready already. "New style…" opens the full style
+// editor in a dialog, and the new style is picked once it's used.
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
-import { ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
+import { CAROUSEL_ERROR_COPY, ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StylePreview, type PreviewStep } from '#/components/style-preview'
 import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
-import { carouselRequest, scratchRequest } from '#/lib/carousel'
+import { carouselRequest } from '#/lib/carousel'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
-import { startBoard } from '#/server/carousel/functions'
+import { startCarousel, startConversion } from '#/server/carousel/functions'
 import { fetchStyles } from '#/server/styles/functions'
 import type { StyleListItem } from '#/server/styles/styles'
 
@@ -39,13 +38,14 @@ const readStyles = (brandId: string) =>
     () => null,
   )
 
-export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: string; postIds: string[]; words?: string }) {
+export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: string; postId: string; conversionId: string | null }) {
   const navigate = useNavigate()
-  const start = useServerFn(startBoard)
+  const start = useServerFn(startConversion)
+  const another = useServerFn(startCarousel)
   const [styles, setStyles] = useState<StyleListItem[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
-  // Style ids, or NONE alone for no style; empty until the creator picks. Their first usable style is picked for them.
-  const [chosen, setChosen] = useState<string[]>([])
+  // A style id, NONE for no style, or '' until the creator picks one. Their first usable style is picked for them.
+  const [chosen, setChosen] = useState('')
   // The style the New style dialog is editing, while it's open.
   const [newStyle, setNewStyle] = useState<string | null>(null)
   // The style the preview sheet shows, and how far into it, while it's open.
@@ -53,16 +53,10 @@ export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: st
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  /** The picks still usable in the brand's styles as just read: one deleted or emptied elsewhere drops out. */
-  const prune = (list: StyleListItem[]) => setChosen((c) => c.filter((v) => v === NONE || list.some((s) => s.id === v && !s.isEmpty)))
-
   const load = () =>
     readStyles(brandId).then((list) => {
       setLoadFailed(!list)
-      if (list) {
-        setStyles(list)
-        prune(list)
-      }
+      if (list) setStyles(list)
       return list
     })
 
@@ -73,8 +67,7 @@ export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: st
       setLoadFailed(!list)
       if (!list) return
       setStyles(list)
-      prune(list)
-      setChosen((c) => (c.length ? c : [usable(list)].filter(Boolean)))
+      setChosen((c) => c || usable(list))
     })
     return () => {
       live = false
@@ -89,42 +82,44 @@ export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: st
     if (!use || !made) return
     if (made.isEmpty) return setError(`“${made.title}” is empty. Add a slide or instructions to use it.`)
     setError(null)
-    setChosen((c) => [...c.filter((v) => v !== NONE && v !== made.id), made.id])
+    setChosen(made.id)
   }
-
-  /** None stands alone; a style joins the others, or leaves them when picked again. */
-  const toggle = (value: string) =>
-    setChosen((c) => (value === NONE ? [NONE] : c.includes(value) ? c.filter((v) => v !== value) : [...c.filter((v) => v !== NONE), value]))
 
   async function convert() {
     setPending(true)
     setError(null)
-    const titles = picked.map((s) => s.title)
-    const message = postIds.length ? carouselRequest(titles, postIds.length) : scratchRequest(words, titles)
-    // One id per click, so a submit the network repeats makes one board.
-    const result = await start({ data: { boardId: crypto.randomUUID(), brandId, postIds, message } }).catch(() => null)
+    const message = carouselRequest(styles.find((s) => s.id === chosen)?.title ?? null)
+    if (conversionId) {
+      // One id per click, so a submit the network repeats writes one carousel.
+      const made = await another({ data: { conversionId, message, requestId: crypto.randomUUID() } }).catch(() => null)
+      if (made?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: made.carousel.id } })
+      // Still getting the video ready: its page opens its first carousel, which shows how far along it is.
+      if (made?.error === 'not_ready') return navigate({ to: '/carousels/$conversionId', params: { conversionId } })
+      setPending(false)
+      return setError(CAROUSEL_ERROR_COPY.unknown)
+    }
+    const result = await start({ data: { brandId, postId, message } }).catch(() => null)
     if (!result?.ok) {
       setPending(false)
       return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
     }
-    // The board shows Glendy processing the video in its chat, then the carousel it drafts.
-    await navigate({ to: '/carousels/$boardId', params: { boardId: result.board.id } })
+    const { id } = result.conversion
+    // The first carousel's editor shows the video's prep, then Glendy writing it.
+    if (result.carouselId) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: id, carouselId: result.carouselId } })
+    await navigate({ to: '/carousels/$conversionId', params: { conversionId: id } })
   }
 
-  const picked = styles.filter((s) => chosen.includes(s.id) && !s.isEmpty)
-  // None, or at least one style: what Convert asks for. With no video, the creator's words too.
-  const ready = (chosen.includes(NONE) || picked.length > 0) && (postIds.length > 0 || words.trim().length > 0)
-  const content = postIds.length > 1 ? 'the videos' : postIds.length ? 'the video' : 'what you wrote'
+  const picked = styles.find((s) => s.id === chosen)
   return (
     <div className="space-y-3">
       <Picker
-        label="Styles"
+        label="Style"
         value={chosen}
-        onChange={toggle}
-        placeholder="Pick styles"
+        onChange={setChosen}
+        placeholder="Pick a style"
         disabled={pending}
         options={[
-          { value: NONE, label: 'None', detail: `${name} picks a look that fits ${content}`, icon: <Tile /> },
+          { value: NONE, label: 'None', detail: `${name} picks a look that fits the video`, icon: <Tile /> },
           ...styles.map((s) => ({
             value: s.id,
             label: s.title,
@@ -140,35 +135,27 @@ export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: st
       <StylePreview
         styleId={preview?.styleId ?? null}
         step={preview?.step ?? 'quick'}
-        picked={preview ? chosen.includes(preview.styleId) : false}
+        picked={preview?.styleId === chosen}
         onStep={(step) => setPreview((p) => p && { ...p, step })}
-        onPick={() => preview && toggle(preview.styleId)}
+        onPick={() => {
+          if (preview) setChosen(preview.styleId)
+          setPreview(null)
+        }}
         onClose={() => setPreview(null)}
       />
       {loadFailed && <p className="text-xs text-zinc-600">{name} couldn't load your styles. Pick None, or try again in a moment.</p>}
-      {(chosen.includes(NONE) || picked.length > 0) && (
+      {chosen && (
         <p className="hidden text-xs text-zinc-500 lg:block">
-          {picked.length > 1
-            ? `${name} drafts ${picked.length} carousels at once, one in each style.`
-            : picked.length
-              ? `${name} writes the draft in your “${picked[0].title}” style.`
-              : `No style. ${name} picks a look that fits ${content}.`}
+          {picked ? `${name} writes the draft in your “${picked.title}” style.` : `No style. ${name} picks a look that fits the video.`}
         </p>
       )}
       <FormError message={error} />
-      <Button type="button" onClick={() => void convert()} disabled={pending || !ready}>
-        {pending ? 'Starting…' : convertLabel(postIds.length, picked.length)}
+      <Button type="button" onClick={() => void convert()} disabled={pending || !chosen}>
+        {pending ? 'Starting…' : 'Convert to carousel'}
       </Button>
       {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
     </div>
   )
-}
-
-/** What the button says: how many videos it converts, or else how many carousels it starts, or that it starts from scratch. */
-function convertLabel(videos: number, styles: number) {
-  if (videos === 0) return 'Start from scratch'
-  if (videos > 1) return `Convert ${videos} videos`
-  return styles > 1 ? `Convert to ${styles} carousels` : 'Convert to carousel'
 }
 
 /** The full style editor in a modal: a near-full-screen panel on desktop, the whole screen on phones. */

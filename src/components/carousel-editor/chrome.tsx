@@ -59,21 +59,18 @@ type TopBarProps = {
   onTitle?: (title: string) => void
   /** Waits for queued edits before the title menu leaves for another carousel. */
   whenSaved?: () => Promise<void>
-  /** Opens Save as style. Without it the title menu leaves it out. */
-  onSaveAsStyle?: () => void
   /** The edit controls, after the title. */
   children?: ReactNode
 }
 
-export function TopBar({ carousel, title, onTitle, whenSaved, onSaveAsStyle, children }: TopBarProps) {
+export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBarProps) {
   // Phones: back, title, undo, redo and Export on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
       <Link
-        to="/carousels/$boardId"
-        params={{ boardId: carousel.boardId }}
-        aria-label="Back to the board"
-        title="Back to the board"
+        to="/carousels"
+        aria-label="Back to Video to carousel"
+        title="Back to Video to carousel"
         className="flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
@@ -92,7 +89,7 @@ export function TopBar({ carousel, title, onTitle, whenSaved, onSaveAsStyle, chi
         ) : (
           <p className={`${TITLE} truncate leading-11 sm:leading-9`}>{title}</p>
         )}
-        <TitleMenu carousel={carousel} whenSaved={whenSaved} onSaveAsStyle={onSaveAsStyle} />
+        <TitleMenu carousel={carousel} whenSaved={whenSaved} />
       </div>
       {children}
     </header>
@@ -144,14 +141,14 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onE
   )
 }
 
-/** The title menu: Save as style, and Delete. */
-function TitleMenu({ carousel, whenSaved, onSaveAsStyle }: Pick<TopBarProps, 'carousel' | 'whenSaved' | 'onSaveAsStyle'>) {
+/** The title menu: Delete. */
+function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'whenSaved'>) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const { boardId } = carousel
+  const { conversionId } = carousel
 
   async function remove() {
     setPending(true)
@@ -162,7 +159,7 @@ function TitleMenu({ carousel, whenSaved, onSaveAsStyle }: Pick<TopBarProps, 'ca
       () => true,
       () => false,
     )
-    if (done) await navigate({ to: '/carousels/$boardId', params: { boardId } })
+    if (done) await navigate({ to: '/carousels/$conversionId', params: { conversionId } })
     else setError(`${siteConfig.name} couldn't delete it. Try again.`)
     setPending(false)
   }
@@ -206,16 +203,9 @@ function TitleMenu({ carousel, whenSaved, onSaveAsStyle }: Pick<TopBarProps, 'ca
                 </div>
               </div>
             ) : (
-              <>
-                {onSaveAsStyle && (
-                  <button type="button" role="menuitem" onClick={() => (setOpen(false), onSaveAsStyle())} className={item}>
-                    Save as style…
-                  </button>
-                )}
-                <button type="button" role="menuitem" onClick={() => setConfirming(true)} className={`${item} text-red-700`}>
-                  Delete carousel
-                </button>
-              </>
+              <button type="button" role="menuitem" onClick={() => setConfirming(true)} className={`${item} text-red-700`}>
+                Delete carousel
+              </button>
             )}
             <FormError message={error} />
           </div>
