@@ -2,7 +2,7 @@
 // images, in a new style the creator names or one of the brand's. The export draws them; the sheet polls it until the
 // style holds them, then links to the style.
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Sheet, SheetHeader } from '#/components/sheet'
 import { StyleCover } from '#/components/styles'
@@ -68,6 +68,14 @@ export function SaveAsStyleSheet({ carouselId, brandId, doc, sync, onClose }: { 
   const target = kind === 'new' ? ({ kind, styleId: newId, title } as const) : ({ kind, styleId: picked } as const)
   const targetTitle = kind === 'new' ? title.trim() || UNTITLED : (styles?.find((s) => s.id === picked)?.title ?? '')
   const busy = step.at === 'drawing' || step.at === 'saving'
+  // A closed sheet stops polling and never saves again behind a newer one.
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
 
   async function save() {
     setError(null)
@@ -82,20 +90,23 @@ export function SaveAsStyleSheet({ carouselId, brandId, doc, sync, onClose }: { 
       let current: ExportView = started.export
       while (current.status === 'rendering') {
         await wait(1000)
+        if (!open.current) return
         const polled = await fetchExport({ data: { exportId: current.id } })
         if (!polled.ok) return fail(polled.error)
         current = polled.export
       }
       if (current.status === 'failed') return fail(current.errorCode ?? 'unknown')
-      if (current.style?.added == null) {
-        // Drawn, and the copy not recorded yet: saving again copies it now, or reads the copy the Workflow made.
+      let added = current.style?.id === target.styleId ? current.style.added : null
+      if (added == null) {
+        // Drawn, and no copy recorded for this style: saving again copies it now, or reads the copy the Workflow made.
+        if (!open.current) return
         setStep({ at: 'saving' })
         const again = await saveCarouselAsStyle({ data: input })
         if (!again.ok) return fail(again.error)
         current = again.export
+        added = again.added
       }
-      const added = current.style?.added
-      if (added == null || current.style?.id !== target.styleId) return fail('unknown')
+      if (added == null) return fail('unknown')
       setStep({ at: 'done', styleId: target.styleId, title: targetTitle, added, total: current.images.length })
     } catch {
       fail('unreachable')

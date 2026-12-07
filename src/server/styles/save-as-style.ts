@@ -35,7 +35,7 @@ export type SaveAsStyleError = 'not_found' | 'not_draft' | 'too_many_styles' | '
 export async function saveAsStyle(
   actor: Actor,
   input: z.infer<typeof saveAsStyleInput>,
-): Promise<{ ok: true; styleId: string; export: ExportView } | { ok: false; error: SaveAsStyleError }> {
+): Promise<{ ok: true; styleId: string; added: number | null; export: ExportView } | { ok: false; error: SaveAsStyleError }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { target } = input
@@ -51,23 +51,25 @@ export async function saveAsStyle(
   const exportId = started.export.id
   // Set before the status is read again, so either this call or the Workflow's last step sees both and copies.
   await db.update(carouselExport).set({ styleId: style.id, styleAdded: null }).where(eq(carouselExport.id, exportId))
-  await copyToStyle(exportId)
+  // Copies into this call's style, even if another save has since pointed the export at a different one.
+  const added = await copyToStyle(exportId, style.id)
   const view = await getExport(actor, { exportId })
-  return view.ok ? { ok: true, styleId: style.id, export: view.export } : view
+  return view.ok ? { ok: true, styleId: style.id, added, export: view.export } : view
 }
 
 /**
- * Copies a ready export's slides into the style it records, in order, until the style holds MAX_IMAGES, then records
- * how many of them the style holds. A slide already copied is skipped, so a repeat converges. No-op until ready.
+ * Copies a ready export's slides into `styleId` (default: the style the export records), in order, until the style
+ * holds MAX_IMAGES, and returns how many of them the style holds (null until ready). A slide already copied is skipped,
+ * so a repeat converges. The count is recorded on the export only while it still records that style.
  */
-export async function copyToStyle(exportId: string) {
+export async function copyToStyle(exportId: string, styleId?: string): Promise<number | null> {
   const row = await db
     .select({ status: carouselExport.status, styleId: carouselStyle.id, brandId: carouselStyle.brandId, carouselId: carouselExport.carouselId, revision: carouselExport.revision })
     .from(carouselExport)
-    .innerJoin(carouselStyle, eq(carouselStyle.id, carouselExport.styleId))
+    .innerJoin(carouselStyle, eq(carouselStyle.id, styleId ?? carouselExport.styleId))
     .where(eq(carouselExport.id, exportId))
     .get()
-  if (row?.status !== 'ready') return
+  if (row?.status !== 'ready') return null
   const images = await db
     .select({ ordinal: carouselExportImage.ordinal, key: carouselExportImage.r2Key, width: carouselExportImage.width, height: carouselExportImage.height })
     .from(carouselExportImage)
@@ -99,4 +101,5 @@ export async function copyToStyle(exportId: string) {
     .update(carouselExport)
     .set({ styleAdded: added })
     .where(and(eq(carouselExport.id, exportId), eq(carouselExport.styleId, row.styleId)))
+  return added
 }

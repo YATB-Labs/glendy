@@ -176,6 +176,16 @@ describe('saveAsStyle', () => {
     expect([...bucket.keys()].filter((k) => k.includes(`/styles/${NEW}/`))).toEqual([key(NEW, 0), key(NEW, 1)])
   })
 
+  it('a save to another style while the revision renders does not take the slides from the first', async () => {
+    const first = await saved(await saveNew())
+    await saved(await saveTo(OLD))
+    await runWorkflow(first.export.id)
+    // The Workflow copied into the style the export records last; saving again copies into the first one too.
+    expect(await saveNew()).toMatchObject({ ok: true, styleId: NEW, added: 2 })
+    expect(styleImages(NEW).map((r) => r.r2_key)).toEqual([key(NEW, 0), key(NEW, 1)])
+    expect(styleImages(OLD).map((r) => r.r2_key)).toEqual([key(OLD, 0), key(OLD, 1)])
+  })
+
   it('keeps the saved images when the carousel is deleted, without their source', async () => {
     const started = await saved(await saveTo(OLD))
     await runWorkflow(started.export.id)
