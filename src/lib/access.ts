@@ -10,9 +10,10 @@ export type ViewerStatus = Viewer['status']
 
 export type Area = 'guest-only' | 'onboarding' | 'app'
 
-// shortcut: sign-in and sign-up are closed in production until launch (the waitlist takes their place) but stay open
-// under `vite dev` for local work and verify:flow. To reopen production, set this to true.
-export const SIGN_IN_OPEN = import.meta.env.DEV
+// Existing users can sign in in production (e.g. Meta App Review test account), while new sign-ups stay closed until
+// launch (the waitlist takes their place) and remain open under `vite dev` for local work and verify:flow.
+export const SIGN_IN_OPEN = true
+export const SIGN_UP_OPEN = import.meta.env.DEV
 
 export type Destination = '/login' | '/onboarding' | '/posts'
 
