@@ -1,6 +1,6 @@
 // A carousel shown in full: a side sheet on desktop, a bottom sheet on mobile. Any carousel with image slides can
 // open in it, whatever it came from.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sheet, SheetHeader } from '#/components/sheet'
 
 export type ViewerCarousel = {
@@ -11,6 +11,8 @@ export type ViewerCarousel = {
   /** Where the carousel lives online, with the link's text. */
   link?: { href: string; label: string }
   slides: { id: string; src: string }[]
+  /** The slide to open on, 0 by default. */
+  start?: number
 }
 
 const MAX_DOTS = 10
@@ -37,6 +39,13 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
   const pager = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(0)
   const count = carousel.slides.length
+
+  // After the frame the sheet opens in, when the pager has its width.
+  useEffect(() => {
+    if (!carousel.start) return
+    const frame = requestAnimationFrame(() => pager.current && (pager.current.scrollLeft = carousel.start! * pager.current.clientWidth))
+    return () => cancelAnimationFrame(frame)
+  }, [carousel.start])
 
   function go(to: number) {
     const el = pager.current

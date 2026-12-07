@@ -1,7 +1,7 @@
 // What the verify scripts share: check reporting, polling, signing in, D1 and local R2 reads, screenshots.
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 
 type Slide = CarouselDoc['slides'][number]
@@ -96,6 +96,13 @@ export async function shots(page: Page, name: string) {
   await page.waitForTimeout(300)
   await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}-390.png` })
   if (size) await page.setViewportSize(size)
+}
+
+/** Opens the `Picker` labelled `label` inside `scope` and chooses the option whose name starts with `option`. */
+export async function pickOption(scope: Page | Locator, label: string, option: string) {
+  const startsWith = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i')
+  await scope.getByRole('combobox', { name: startsWith(label) }).click()
+  await scope.getByRole('option', { name: startsWith(option) }).click()
 }
 
 /** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */

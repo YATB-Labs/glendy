@@ -16,6 +16,13 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/server/social/tokens.ts', 'src/server/db/client.ts', 'src/**/*.test.ts'],
     rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXOpeningElement[name.name='select']",
+          message: 'Use Picker from src/components/ui.tsx, not a native <select> (AGENTS.md, Design: Shape).',
+        },
+      ],
       'no-restricted-imports': [
         'error',
         {

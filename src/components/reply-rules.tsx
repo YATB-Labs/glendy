@@ -22,7 +22,7 @@ import { siteConfig } from '#/lib/site'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { createRule, deleteRule, getReplyPosts, setRuleStatus, updateRule } from '#/server/replies/functions'
 import { GlendyMark } from './glendy-mark'
-import { Button, buttonClass, CARD, Field, FormError, INPUT, SELECT, TEXTAREA } from './ui'
+import { Button, buttonClass, CARD, Field, FormError, INPUT, Picker, TEXTAREA } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
 type Rule = Account['rules'][number]
@@ -386,21 +386,16 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
             {editing || accounts.length < 2 ? (
               <p className="text-sm text-zinc-700">{accountHandle ? `@${accountHandle}` : 'Instagram account'}</p>
             ) : (
-              <select
-                aria-label="Account"
-                className={SELECT}
+              <Picker
+                label="Account"
+                hideLabel
                 value={connectionId}
-                onChange={(e) => {
-                  setConnectionId(e.target.value)
+                options={accounts.map((a) => ({ value: a.connectionId, label: a.handle ? `@${a.handle}` : 'Instagram account' }))}
+                onChange={(value) => {
+                  setConnectionId(value)
                   setMediaId(null)
                 }}
-              >
-                {accounts.map((a) => (
-                  <option key={a.connectionId} value={a.connectionId}>
-                    {a.handle ? `@${a.handle}` : 'Instagram account'}
-                  </option>
-                ))}
-              </select>
+              />
             )}
           </Section>
 

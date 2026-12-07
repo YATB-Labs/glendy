@@ -13,7 +13,7 @@ import { type Browser, type BrowserContextOptions, chromium, type Locator, type 
 import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { startFakeApify } from './fake-apify.ts'
 import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
-import { d1Rows, hydrated, until } from './verify-harness.ts'
+import { d1Rows, hydrated, pickOption, until } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
@@ -84,7 +84,7 @@ async function signUpAndConnect(browser: Browser) {
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill('Dana Kim')
   await page.getByRole('radio', { name: /Myself/ }).check()
-  await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+  await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/brand`)
   await hydrated(page, 'input[name=brandName]')
@@ -192,14 +192,14 @@ async function main() {
       await click(page, page.getByRole('button', { name: 'Add slide' }), 1200)
       await page.keyboard.press('Alt+ArrowLeft')
       await beat(page, 1200)
-      await page.getByRole('combobox', { name: 'Slide shape' }).selectOption('1:1')
+      await pickOption(page, 'Slide shape', '1:1')
       await beat(page, 1500)
       await click(page, page.getByRole('button', { name: 'Undo' }), 1500)
       await click(page, page.getByRole('button', { name: 'Redo' }), 1500)
       await page.locator('header [role=status]:visible').filter({ hasText: /^Saved$/ }).waitFor()
       await beat(page)
       await page.reload()
-      await page.locator('select[aria-label="Slide shape"] option[value="1:1"]:checked').waitFor({ state: 'attached' })
+      await page.getByRole('combobox', { name: /^Slide shape 1:1/ }).waitFor()
       await beat(page, 1200)
       await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }))
       await layer(page, 'Ship it').waitFor()

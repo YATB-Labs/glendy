@@ -7,7 +7,7 @@ import { MAX_CAROUSELS, STYLE_ERROR_COPY, type StyleError } from '#/lib/styles'
 import { addCarousel, fetchStyle, removeCarousel, retryCarousel } from '#/server/styles/functions'
 import type { InspirationCarouselView } from '#/server/styles/inspiration'
 
-const PLATFORM = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' } as const
+export const PLATFORM = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' } as const
 
 const PILL: Record<InspirationCarouselView['state'], string> = {
   processing: 'bg-zinc-100 text-zinc-600',
@@ -32,7 +32,7 @@ const load = (styleId: string) =>
     .then((r) => (r.ok ? r.style.inspirationCarousels : null))
     .catch(() => null)
 
-function status(c: InspirationCarouselView) {
+export function status(c: InspirationCarouselView) {
   if (c.state === 'ready') return `${c.slides.length} ${c.slides.length === 1 ? 'slide' : 'slides'}`
   if (c.state === 'processing') return 'Downloading…'
   return c.state === 'failed' ? "Couldn't download" : 'Not a carousel'
@@ -141,10 +141,10 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
   )
 }
 
-const handleOf = (c: InspirationCarouselView) => (c.author ? `@${c.author}` : PLATFORM[c.platform])
+export const handleOf = (c: InspirationCarouselView) => (c.author ? `@${c.author}` : PLATFORM[c.platform])
 export const slideUrl = (styleId: string, assetId: string) => `/api/styles/${styleId}/slides/${assetId}`
 
-const toViewer = (styleId: string, c: InspirationCarouselView): ViewerCarousel => ({
+export const toViewer = (styleId: string, c: InspirationCarouselView): ViewerCarousel => ({
   title: handleOf(c),
   eyebrow: `${PLATFORM[c.platform]} · ${status(c)}`,
   caption: c.caption,

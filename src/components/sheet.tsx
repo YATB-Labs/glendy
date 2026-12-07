@@ -19,7 +19,8 @@ export function useBackdropClose() {
   }
 }
 
-export function Sheet({ open, onClose, labelledBy, children }: { open: boolean; onClose: () => void; labelledBy: string; children: ReactNode }) {
+/** `wide` gives the desktop panel room for a page of detail; on phones it is the same bottom sheet. */
+export function Sheet({ open, onClose, labelledBy, wide = false, children }: { open: boolean; onClose: () => void; labelledBy: string; wide?: boolean; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
 
@@ -35,7 +36,7 @@ export function Sheet({ open, onClose, labelledBy, children }: { open: boolean; 
       aria-labelledby={labelledBy}
       onClose={onClose}
       {...backdropClose}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:left-auto sm:h-[calc(100dvh-1rem)] sm:max-h-none sm:max-w-md sm:rounded-3xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out max-sm:motion-safe:starting:open:translate-y-full sm:motion-safe:starting:open:translate-x-full"
+      className={`fixed inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:left-auto sm:h-[calc(100dvh-1rem)] sm:max-h-none ${wide ? 'sm:max-w-3xl' : 'sm:max-w-md'} sm:rounded-3xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out max-sm:motion-safe:starting:open:translate-y-full sm:motion-safe:starting:open:translate-x-full`}
     >
       {open && (
         // The scroll container takes focus when the dialog opens; it isn't a focus stop, so no ring.

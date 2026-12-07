@@ -5,7 +5,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { useNavSlot } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
-import { CARD, FormError, SELECT, buttonClass } from '#/components/ui'
+import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -125,13 +125,14 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onE
       </button>
       <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
         <SourceVideo />
-        <select aria-label="Slide shape" value={aspect} onChange={(e) => onAspect(e.currentTarget.value as Aspect)} className={`${SELECT} w-auto text-sm font-medium sm:h-9`}>
-          {ASPECTS.map((a) => (
-            <option key={a} value={a}>
-              {a} {ASPECT_NAMES[a]}
-            </option>
-          ))}
-        </select>
+        <Picker
+          label="Slide shape"
+          hideLabel
+          compact
+          value={aspect}
+          options={ASPECTS.map((a) => ({ value: a, label: `${a} ${ASPECT_NAMES[a]}` }))}
+          onChange={(value) => onAspect(value as Aspect)}
+        />
         <span role="status" className="text-xs text-zinc-500 sm:hidden">
           {SAVE_COPY[save]}
         </span>

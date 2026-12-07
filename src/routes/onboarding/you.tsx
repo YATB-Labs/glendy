@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type FormEvent } from 'react'
 import { Choice, OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
-import { Button, Field, FormError, SELECT } from '#/components/ui'
+import { Button, Field, FormError, Picker } from '#/components/ui'
 import type { ReferralSource, UseCase } from '#/server/db/schema'
 import { getOnboardingAnswers, saveAboutYou } from '#/server/onboarding'
 import { siteConfig } from '#/lib/site'
@@ -84,24 +84,13 @@ function AboutYou() {
             />
           ))}
         </fieldset>
-        <label className="block text-sm">
-          <span className="mb-1.5 block font-medium text-zinc-700">How did you hear about {siteConfig.name}?</span>
-          <select
-            name="referralSource"
-            value={referralSource}
-            onChange={(e) => setReferralSource(e.target.value as ReferralSource)}
-            className={SELECT}
-          >
-            <option value="" disabled>
-              Choose one
-            </option>
-            {Object.entries(REFERRAL_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Picker
+          label={`How did you hear about ${siteConfig.name}?`}
+          placeholder="Choose one"
+          value={referralSource}
+          options={Object.entries(REFERRAL_LABELS).map(([value, label]) => ({ value, label }))}
+          onChange={(value) => setReferralSource(value as ReferralSource)}
+        />
         {referralSource === 'other' && (
           <Field
             label="Where? (optional)"
