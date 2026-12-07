@@ -5,7 +5,7 @@ import { db } from './db/client'
 import { brand, profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
 import { requireVerifiedUser } from './session'
 import { listLiveConnections } from './social/connections'
-import { commentAutoReplyEnabledForEmail } from './replies/flag'
+import { commentAutoReplyEnabledForUser } from './replies/flag'
 import { connectablePlatforms, connectOptions } from './social/connect'
 import type { Platform } from './social/types'
 import { saveBrand, saveBrandInput } from './brands'
@@ -72,7 +72,7 @@ export const getConnectStep = createServerFn({ method: 'GET' }).handler(async ()
   return {
     brand: { id: ownBrand.id, name: ownBrand.name },
     platforms: enabledPlatforms(),
-    options: connectOptions(await commentAutoReplyEnabledForEmail(user.email, user.id)),
+    options: connectOptions(await commentAutoReplyEnabledForUser(user.id)),
     connections: await listLiveConnections(ownBrand.id),
   }
 })

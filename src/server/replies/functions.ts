@@ -17,7 +17,7 @@ import {
   updateReplyRule,
   updateReplyRuleInput,
 } from './rules'
-import { commentAutoReplyEnabledForEmail } from './flag'
+import { commentAutoReplyEnabledForUser } from './flag'
 import { getRepliesOverview, repliesOverviewInput } from './overview'
 
 export const getRepliesPage = createServerFn({ method: 'GET' })
@@ -30,7 +30,7 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
 /** What the app shell shows for the signed-in user. */
 export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
   const user = await verifiedUser()
-  return { autoReplies: await commentAutoReplyEnabledForEmail(user?.email, user?.id) }
+  return { autoReplies: await commentAutoReplyEnabledForUser(user?.id) }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })

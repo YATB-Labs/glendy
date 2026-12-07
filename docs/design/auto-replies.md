@@ -9,20 +9,19 @@ without Studio, Connect, organizations, the vault or Flagship.
 
 ## Flag
 
-`COMMENT_AUTO_REPLY_ENABLED` (wrangler var, `src/server/replies/flag.ts`). `"false"` in `wrangler.jsonc` until it is
-time to record for Meta App Review, then on through the review (the go-live checklist in `docs/app-review/meta.md`).
-While it is off:
+Glendy evaluates the server-only PostHog flag `comment-auto-reply` using the signed-in user's internal ID as
+`glendy_user_id`. The Meta App Review account is the only initial match. Set `COMMENT_AUTO_REPLY_ENABLED=true` in
+`.dev.vars` to enable replies for all local test users. For a user whose flag is off or unavailable:
 
 - The sidebar has no "Auto replies" entry, and `/replies` is not found for a signed-in user. Signed out, it redirects
   to `/login` like every other app page, because the `_app` guard runs first; nothing is shown either way.
 - There is no permission picker at all: every connect card is the one "+ Add …" button it was, asking for viewing and
   posting, and account rows have no access switches (`connectOptions`, `listAccounts`). A start that asks for "Manage comments" is
   `not_found`.
-- The webhook POST still checks `x-hub-signature-256` (401 without a valid one), then answers 200 and ignores the
-  delivery. Sends stop at their next check.
-- The five-minute sweep does nothing, retention included: turning the flag off after it was on leaves activity unpruned
-  until it is on again.
 - No comment or message permission is ever requested.
+
+Webhooks, queued sends, and the five-minute sweep continue to service existing connections while PostHog is
+configured or the local override is on. Pause a rule or turn off replies on its connection to stop its sends.
 
 ## Information architecture
 
@@ -110,8 +109,8 @@ on the right shows a comment and the reply under it, and "No reply" when the tes
   `hub.verify_token` equals the secret `META_WEBHOOK_VERIFY_TOKEN` (compared in constant time). Otherwise 403.
 - **POST** reads the raw body once, at most 1 MiB (413 beyond, whatever `content-length` says), and checks
   `x-hub-signature-256` (HMAC-SHA256 with `META_APP_SECRET`, `crypto.subtle.verify`) before parsing: 401 when it is
-  missing or wrong, 400 when the body isn't a delivery. While `COMMENT_AUTO_REPLY_ENABLED` is off it still checks the
-  signature, then answers 200 and ignores the delivery.
+  missing or wrong, 400 when the body isn't a delivery. Without PostHog configuration or the local override, it checks
+  the signature, then answers 200 and ignores the delivery.
 - Unified Login puts the Instagram professional account's id in `entry.id`, which is
   `social_account.platform_account_id`.
 - The comment's own id comes as `value.id` (Instagram Login) or `value.comment_id` (Meta's Unified Login examples).

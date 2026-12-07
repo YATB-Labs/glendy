@@ -8,5 +8,6 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    env: { VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: '', VITE_PUBLIC_POSTHOG_HOST: '' },
   },
 })
