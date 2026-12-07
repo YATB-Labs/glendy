@@ -72,7 +72,8 @@ function BoardPage() {
     active &&
     ((source !== undefined && source.status !== 'ready') ||
       (!shown.length && (isTurnBeforeDraft(active) || !tasks.some((t) => t.turnId === active.id && t.status !== 'queued'))))
-  const failedSources = active ? [] : sources.filter((s) => s.status === 'failed')
+  // A video waiting for the next message hasn't been tried on this board yet, even if it failed on another.
+  const failedSources = active ? [] : sources.filter((s) => s.status === 'failed' && !unsent.includes(s))
   const failed = failedSources.length > 0
   // More than the model reads at once: Glendy's answer, or a task it started, with what to run again without a source.
   // Not while a run continues, and not on a board with no video to remove: that one shows Try again below.
@@ -318,7 +319,8 @@ function Composer({
                   type="button"
                   aria-label={`Remove ${s.post.caption || 'this video'}`}
                   onClick={() => void dropSource(s)}
-                  className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500"
+                  disabled={working}
+                  className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round]">
                     <path d="m4.5 4.5 7 7m0-7-7 7" />

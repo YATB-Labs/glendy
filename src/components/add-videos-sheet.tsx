@@ -58,13 +58,13 @@ function Picker({ boardId, brandId, onBoard, onDone }: { boardId: string; brandI
 
   useEffect(() => {
     let live = true
-    readAccounts({ data: {} })
+    readAccounts({ data: { brandId } })
       .then((r) => live && setAccounts(r.accounts))
       .catch(() => live && setError("Couldn't load your accounts. Close this and try again."))
     return () => {
       live = false
     }
-  }, [readAccounts])
+  }, [brandId, readAccounts])
 
   function toggle(p: ConvertiblePost) {
     setError(p.blocked ? BLOCK_COPY[p.blocked] : null)
