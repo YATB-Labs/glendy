@@ -1,0 +1,3 @@
+Local Worker + Chrome: targeted test user sees Auto replies and opens /replies.
+Local Worker + Chrome: untargeted test user has no sidebar entry and /replies returns 404.
+PostHog SDK: requests use the Glendy ID for targeting and contain no email.

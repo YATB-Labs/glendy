@@ -1,0 +1,3 @@
+PostHog SDK evaluateFlags(comment-auto-reply)
+Meta App Review account: true
+Untargeted account: false
