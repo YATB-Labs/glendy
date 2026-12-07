@@ -38,13 +38,11 @@
 		"META_INSTAGRAM_CONFIG_ID": "29104111085865103",
 		"META_INSTAGRAM_VIEW_CONFIG_ID": "1470668941152140",
 		// The comment and message permissions live only in these two, never in META_INSTAGRAM_CONFIG_ID, so the approved
-		// configuration can go Live without them. They are offered only while COMMENT_AUTO_REPLY_ENABLED is "true".
+		// configuration can go Live without them. The comment-auto-reply flag controls who can choose them.
 		"META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID": "1005688428802412",
 		"META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID": "1158899919987184",
 		"META_PAGES_CONFIG_ID": "2085548838749913",
-		// "true" turns on comment auto-replies: the /replies page, the "Manage comments" choice when connecting Instagram,
-		// the Instagram webhook and its sends. "false" until it is time to record for Meta App Review, then on through the
-		// review (the go-live checklist in docs/app-review/meta.md). .dev.vars sets "true".
+		// Local override for the PostHog comment-auto-reply flag. Production uses PostHog.
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
@@ -61,8 +59,6 @@
 		"SHOWCASE_CAROUSEL": ""
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
-	// Cloudflare Flagship feature flags (per-user rollout for comment auto-replies, etc.).
-	"flagship": [{ "binding": "FLAGS", "app_id": "19968b1a-95da-43ba-81c6-5c7894d7be50" }],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the
 	// media container (containers/media/), run by the MediaProcessor Durable Object. Local dev builds the image with Docker.
 	"ai": { "binding": "AI", "remote": true },

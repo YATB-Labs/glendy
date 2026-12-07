@@ -3,6 +3,7 @@
 // Never log request URLs or bodies: they carry the client secret and tokens.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { TIKTOK_PRIVACY_LEVELS, type TiktokCreator, type TiktokPrivacyLevel } from '#/lib/tiktok-publish'
 import { PlatformError, type Grant, type PlatformProfile, type PostPage, type TokenSet } from './types'
 
@@ -13,7 +14,7 @@ export const TIKTOK_SCOPES = ['user.info.basic', 'user.info.profile', 'user.info
  *  have makes TikTok refuse the whole connect. A creator who unticks it still connects. */
 export const TIKTOK_PUBLISH_SCOPE = 'video.publish'
 // wrangler types the value as the literal in wrangler.jsonc; .dev.vars overrides it.
-export const tiktokPublishEnabled = () => (env.TIKTOK_PUBLISH_ENABLED as string) === 'true'
+export const tiktokPublishEnabled = () => String(env[FEATURE_FLAGS.tiktokPublish.workerVar]) === 'true'
 
 export const tiktokConfigured = () => Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET)
 

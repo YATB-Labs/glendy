@@ -25,7 +25,7 @@ asks for a broader configuration instead. glendy records only the permissions it
 | --- | --- | --- | --- | --- |
 | View | IG View | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | `1470668941152140` |
 | View + Publish | IG View Publish | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | `29104111085865103`. Never add comment or message permissions to it. |
-| View + Manage comments | IG View Comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1005688428802412`; offered only while `COMMENT_AUTO_REPLY_ENABLED` is on |
+| View + Manage comments | IG View Comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1005688428802412`; offered to accounts enabled by `comment-auto-reply` |
 | View + Publish + Manage comments | IG View Publish Comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1158899919987184`; flag on only |
 | Facebook Pages | FB Pages View Publish | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | `2085548838749913`. No picker for Pages yet. |
 
@@ -118,8 +118,8 @@ Meta's requirement for `instagram_content_publish` is to "demonstrate the comple
 A creator writes a rule on `/replies`: when someone comments a keyword (or anything) on their Instagram post, glendy
 posts one of their replies under the comment, sends that person one private message with an optional link, or both.
 "Ask first" sends a message with a button, and the link once the person taps it. How it works:
-[docs/design/auto-replies.md](../design/auto-replies.md). It ships behind `COMMENT_AUTO_REPLY_ENABLED` (`"false"` in
-`wrangler.jsonc`), so nothing below is visible in production until it is flipped.
+[docs/design/auto-replies.md](../design/auto-replies.md). The PostHog flag `comment-auto-reply` limits production access
+to the Meta App Review account.
 
 Done in the Meta App Dashboard: `instagram_manage_comments` and `instagram_manage_messages` added to the Instagram use
 case ("Ready for testing"), and the two comment configurations created (IG View Comments, IG View Publish Comments in
@@ -147,7 +147,7 @@ subscribed. Plain messages are ignored and never stored.
 
 | Name | Kind | Purpose |
 | --- | --- | --- |
-| `COMMENT_AUTO_REPLY_ENABLED` | var | `"true"` turns the feature on, re-checked on the server at every boundary |
+| `COMMENT_AUTO_REPLY_ENABLED` | var | `"true"` enables the feature for local development and tests |
 | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID`, `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | var | The two comment configurations above |
 | `META_WEBHOOK_VERIFY_TOKEN` | secret, optional | The webhook's verify token. Not in `secrets.required`, so deploys never wait for it; while it is unset the webhook's verification answers 403. **Add it to Infisical `dev` and `prod` and run `npm run env:push:prod` before the webhook is pointed at production or `COMMENT_AUTO_REPLY_ENABLED` is turned on**. It never blocks a merge |
 | `META_APP_SECRET` | secret, existing | Verifies each delivery's signature |
@@ -181,9 +181,8 @@ and never reads or stores other messages in the inbox.
 
 ### Screencast C: instagram_manage_comments and instagram_manage_messages
 
-Record on production with `COMMENT_AUTO_REPLY_ENABLED` on (see the [go-live checklist](#go-live-checklist): it is one
-global flag, so it stays on through Meta's review), at 1080p with the address bar visible and captions naming each
-permission as it is used. Use the creator's professional account and three commenter accounts (A, B and C).
+Record on production as the account targeted by `comment-auto-reply`. Record at 1080p with the address bar visible
+and captions naming each permission as it is used. Use the creator's professional account and three commenter accounts (A, B and C).
 
 1. **Connect with comments.** Open "Auto replies" in the sidebar and press "Allow replies" on the Instagram account
    (or tick "Manage comments" when adding the account). Show Meta's dialog listing the comment and message
@@ -274,8 +273,7 @@ Terms (`src/routes/terms.tsx`), **Connected accounts and posting**:
 
 ### Go-live checklist
 
-The Meta app has one Instagram webhook callback, and `COMMENT_AUTO_REPLY_ENABLED` is one global flag (there are no
-preview builds), so the order matters.
+The Meta app has one Instagram webhook callback. Verify it before recording the production walkthrough.
 
 - [x] Create the comment configurations and set their variables in `wrangler.jsonc`.
 - [ ] Add `META_WEBHOOK_VERIFY_TOKEN` to Infisical `dev` (done) and `prod` (`npm run env:pull` brings `dev`'s into `.dev.vars`).
@@ -284,18 +282,15 @@ preview builds), so the order matters.
       connect with "Manage comments", comment from a tester, and check the public reply, the private reply and an Ask
       first tap end to end. Settle each item under "Not proven live".
 - [x] Apply the privacy and terms updates.
-- [ ] Merge and deploy (the flag is still `"false"`, so production shows nothing new; the token isn't needed for this).
+- [ ] Merge and deploy with the PostHog flag scoped to the App Review account.
 - [ ] `npm run env:push:prod` (try `-- --dry-run` first), so the deployed Worker has `META_WEBHOOK_VERIFY_TOKEN`.
 - [ ] Point the webhook at `https://glendy.ai/api/webhooks/instagram` with `prod`'s verify token and check the
       verification succeeds.
-- [ ] Set `COMMENT_AUTO_REPLY_ENABLED` to `"true"` in `wrangler.jsonc` and deploy. Leave it on through Meta's review:
-      the reviewer tests on `https://glendy.ai`. Until the permissions are approved, Meta should grant them only to
-      people with a role on the app, so for everyone else "Manage comments" would end in a partial grant with replies
-      off (expected from Meta's access levels, not proven). If that's not acceptable while the app is Live, add a
-      per-brand allowlist before this step.
+- [ ] Confirm the App Review account can open Auto replies at `https://glendy.ai`. Keep that account targeted through
+      Meta's review.
 - [ ] Record Screencast C and submit `instagram_manage_comments` and `instagram_manage_messages` with the use-case
       text and the reviewer credentials.
-- [ ] If Meta refuses, set the flag back to `"false"` and deploy.
+- [ ] If Meta refuses, pause the review rules and disable `comment-auto-reply` in PostHog.
 - [ ] Open questions to decide: a permission picker for Facebook Pages (today fixed to view and publish), and whether a
       second brand connecting the same Instagram account should ever answer its comments (today it can't while another
       brand has an active rule).

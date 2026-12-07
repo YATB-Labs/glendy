@@ -113,16 +113,20 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `TIKTOK_PUBLISH_ENABLED` | `vars` | `"true"` adds `video.publish` (Direct Post) and `video.upload` to TikTok connects. Only for a TikTok app with the Content Posting API, because TikTok refuses a connect that asks for a scope the app lacks. `"true"` in `wrangler.jsonc` and `.dev.vars`: until TikTok approves Glendy, Infisical `prod` holds the Glendy Dev sandbox key, which has it. See [docs/app-review/tiktok.md](docs/app-review/tiktok.md). |
 | `TIKTOK_AUTH_ORIGIN`, `TIKTOK_API_ORIGIN` | `vars` | TikTok's origins, set in `wrangler.jsonc`. `.dev.vars` overrides them to `http://localhost:3101` for the fake TikTok server, because TikTok only redirects to registered https URLs. |
 | `META_AUTH_ORIGIN`, `META_GRAPH_ORIGIN`, `META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` | `vars` | Meta's origins and the two login configurations, set in `wrangler.jsonc`. `.dev.vars` overrides them to the fake Meta server on `http://localhost:3102`. |
-| `META_INSTAGRAM_VIEW_CONFIG_ID`, `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID`, `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `vars` | One Instagram login configuration per selection in the connect picker (`META_INSTAGRAM_CONFIG_ID` is view and publish); every Instagram selection includes viewing. An empty one makes its selection unavailable in the picker; glendy never asks for a broader configuration instead. The two with comments are offered only while `COMMENT_AUTO_REPLY_ENABLED` is `"true"`. See [docs/app-review/meta.md](docs/app-review/meta.md). |
-| `COMMENT_AUTO_REPLY_ENABLED` | `vars` | `"true"` turns on comment auto-replies: the `/replies` page and its sidebar entry, the connect permission picker (with "Manage comments" for Instagram) and Change access, the Instagram webhook, every send and the five-minute sweep. Each of those checks it on the server. `"false"` in `wrangler.jsonc` until the comment configurations and the webhook are set up and it is time to record for Meta App Review; it stays on through the review (go-live checklist in docs/app-review/meta.md). `"true"` in `.dev.vars`. See [docs/app-review/meta.md](docs/app-review/meta.md). |
+| `META_INSTAGRAM_VIEW_CONFIG_ID`, `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID`, `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `vars` | One Instagram login configuration per selection in the connect picker (`META_INSTAGRAM_CONFIG_ID` is view and publish). An empty value makes that selection unavailable. The comment configurations are offered to users enabled by `comment-auto-reply`. See [docs/app-review/meta.md](docs/app-review/meta.md). |
+| `COMMENT_AUTO_REPLY_ENABLED` | `vars` | `"true"` enables auto-replies for local development and the end-to-end tests. The production default is `"false"`, so signed-in access follows the PostHog flag. |
 
 ## PostHog
 
 Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the public SDK values for your PostHog project. Set the same names in **Workers Builds** for production. Vite reads them at build time. The SDKs stay idle when either value is empty.
 
+The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret.
+
 The browser captures pageviews, waitlist form success, onboarding completion, and exceptions. Signed-in analytics use the Glendy user ID. The Worker reports exceptions thrown by server functions and request handlers.
 
-Create flag and experiment definitions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
+Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
+
+The server evaluates `comment-auto-reply` against `glendy_user_id`. The flag currently grants access to the Meta App Review account. See [the auto-replies flag behavior](docs/design/auto-replies.md#flag).
 
 ## Deployments
 
@@ -166,7 +170,7 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 After any successful sign-in, the client navigates to `/analytics`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
 
-Until launch, sign-in is closed in production builds: `SIGN_IN_OPEN` in `src/lib/access.ts` is only true under `vite dev`. In production, `/login` and `/signup` redirect to `/`, and `/api/auth` answers 404 to everything except `get-session` and `sign-out`, so existing sessions keep working but nobody new can sign in or sign up. Set `SIGN_IN_OPEN` to `true` to reopen.
+Existing users can sign in on `/login` in production. New users can sign up under `vite dev` only, and `/signup` redirects to the landing page in production. Both switches live in `src/lib/feature-flags.ts`.
 
 Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the current step. Earlier steps stay open for Back, and later steps redirect to the current one.
 

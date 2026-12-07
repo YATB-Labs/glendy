@@ -1,6 +1,7 @@
 # Comment auto-replies
 
-Behind `COMMENT_AUTO_REPLY_ENABLED` (`"true"` in `.dev.vars`, `"false"` in `wrangler.jsonc`). On `/replies` a creator
+Behind the server-side PostHog flag `comment-auto-reply`. The end-to-end harness enables it with
+`COMMENT_AUTO_REPLY_ENABLED=true` in `.dev.vars`. On `/replies` a creator
 allows replies on an Instagram account, writes rules (all posts or one post, keywords or any comment), and sees what
 each matched comment got on `/replies/activity`. A matched comment gets one public reply, one private message with an
 optional link, or "Ask first": a message with a button, then the link after the tap. Design:
@@ -23,9 +24,8 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Recovery and retention (`recover.ts`, Cron Trigger every five minutes): settles stuck calls as `uncertain`,
   restarts lost starts, deletes activity after 30 days; disconnecting deletes the account's activity (`forget.ts`).
 - Activity (`activity.ts`, `src/routes/_app/replies.activity.tsx`): filters by account and outcome, pages back.
-- The flag off hides the sidebar entry and `/replies`, shows no permission picker (one "+ Add …" button per card, no
-  access switches), refuses "Manage comments" at connect, stops the five-minute sweep, and makes the webhook POST check
-  the signature, then answer 200 and ignore the delivery.
+- The flag off for a user hides the sidebar entry and `/replies`, removes the permission picker and access switches,
+  and refuses "Manage comments" at connect. System work continues while PostHog is configured.
 
 ## How to get to it (user POV)
 
@@ -53,9 +53,10 @@ private message with a link, the hourly cap, Ask first, and Reply to comments fr
 D1 lookup there is scoped to the run's user, and the run empties `reply_rate` for the fake account first: the fake's
 comment ids and its Instagram account repeat across runs.
 
-To check the flag off by hand: set `COMMENT_AUTO_REPLY_ENABLED=false` in `.dev.vars`, restart the dev server, and see
-that the sidebar has no "Auto replies", `/replies` is not found, every connect card is a single "+ Add …" button with no
-permission picker, and account rows have no access switches. `npm run record:replies` films this as `e-flag-off`.
+To check the rollout, set `COMMENT_AUTO_REPLY_ENABLED=false` in `.dev.vars` and configure a test PostHog project in
+`.env.local`. Set `comment-auto-reply` to match one test user's `glendy_user_id`. In the local Worker, sign in with that
+user and open Auto replies. Sign in with another user and confirm the sidebar has no Auto replies and `/replies` is
+unavailable. For a local test without PostHog, leave both PostHog variables blank to disable the feature for every user.
 
 ## Driving it against real Meta (manual, needs the human)
 

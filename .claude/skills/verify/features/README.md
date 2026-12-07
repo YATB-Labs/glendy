@@ -11,7 +11,7 @@
 | Analytics page: accounts, newest posts with metrics, covers from R2, managing connected accounts, and the app sidebar around it | [analytics.md](analytics.md) | `npm run verify:flow`, manual run through `dev.glendy.ai` |
 | PostHog pageviews, identity, and browser and Worker errors | [posthog.md](posthog.md) | Local Worker and Chrome |
 | Publishing: media upload, publish jobs, the PUBLISH Workflow | [publish.md](publish.md) | `npm run verify:flow` |
-| Comment auto-replies (behind `COMMENT_AUTO_REPLY_ENABLED`): allow replies, rules, the Instagram webhook, public and private replies, Ask first, caps, Activity | [replies.md](replies.md) | `npm run verify:flow` (fake Meta signs and delivers webhooks) |
+| Comment auto-replies (PostHog `comment-auto-reply`): access, rules, signed webhooks, public and private replies, caps, activity | [replies.md](replies.md) | `npm run verify:flow` and a local Worker with PostHog |
 | Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes, the first draft, and the carousel editor | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
