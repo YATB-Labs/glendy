@@ -2813,7 +2813,7 @@ async function main() {
     await hydrated(page, 'input[name=displayName]')
     await page.getByLabel('Your name').fill('Skip Person')
     await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
-    await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+    await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/onboarding/brand`)
     await hydrated(page, 'input[name=brandName]')
