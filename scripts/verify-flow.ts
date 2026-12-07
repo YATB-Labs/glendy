@@ -2043,6 +2043,8 @@ async function main() {
       )
       await selectMultiple.click()
       await page.waitForURL((url) => !url.searchParams.has('multi'))
+      // The URL changes before the page renders it, so wait for the picks list to empty.
+      await pickList.first().waitFor({ state: 'detached' })
       expectEqual(
         'turning Select multiple off keeps only the first pick, shown alone',
         `${JSON.stringify(picks())} | ${await grid.getByRole('button', { pressed: true }).count()} | ${await pickNumbers()} | ${await pickList.count()}`,
@@ -2050,6 +2052,7 @@ async function main() {
       )
       await unconverted.nth(3).click({ modifiers: ['ControlOrMeta'] })
       await page.waitForURL((url) => url.searchParams.get('multi') === '1')
+      await pickList.nth(1).waitFor()
       expectEqual(
         '⌘-click on another video turns Select multiple on with the shown video as pick 1 and that one as pick 2',
         `${await selectMultiple.getAttribute('aria-pressed')} | ${picks().length} | ${picks()[0] === shown} | ${await pickNumbers()}`,
@@ -2057,6 +2060,8 @@ async function main() {
       )
       await selectMultiple.click()
       await page.waitForURL((url) => !url.searchParams.has('multi'))
+      // The URL changes before the page renders it, so wait for the picks list to empty.
+      await pickList.first().waitFor({ state: 'detached' })
       // A long press on touch, held past 450 ms: the click on release must not take the new pick off again.
       await unconverted.nth(4).evaluate(async (card) => {
         const touch = { bubbles: true, pointerType: 'touch', pointerId: 7, isPrimary: true }
