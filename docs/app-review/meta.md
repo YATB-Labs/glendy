@@ -25,8 +25,8 @@ asks for a broader configuration instead. glendy records only the permissions it
 | --- | --- | --- | --- | --- |
 | View | IG View | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | `1470668941152140` |
 | View + Publish | IG View Publish | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | `29104111085865103`. Never add comment or message permissions to it. |
-| View + Manage comments | IG View Comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1005688428802412`; offered only while `COMMENT_AUTO_REPLY_ENABLED` is on |
-| View + Publish + Manage comments | IG View Publish Comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1158899919987184`; flag on only |
+| View + Manage comments | IG View Comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_manage_metadata`, `pages_show_list` | `1005688428802412`; offered only while `COMMENT_AUTO_REPLY_ENABLED` is on |
+| View + Publish + Manage comments | IG View Publish Comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_manage_metadata`, `pages_show_list` | `1158899919987184`; flag on only |
 | Facebook Pages | FB Pages View Publish | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | `2085548838749913`. No picker for Pages yet. |
 
 All of them: login variation General, a system-user access token that never expires, and (Instagram) the Instagram
@@ -122,8 +122,13 @@ posts one of their replies under the comment, sends that person one private mess
 `wrangler.jsonc`), so nothing below is visible in production until it is flipped.
 
 Done in the Meta App Dashboard: `instagram_manage_comments` and `instagram_manage_messages` added to the Instagram use
-case ("Ready for testing"), and the two comment configurations created (IG View Comments, IG View Publish Comments in
+case ("Ready for testing"), `pages_manage_metadata` added to the Pages use case ("Ready for testing"), and the two
+comment configurations created (IG View Comments, IG View Publish Comments in
 [Login configurations](#login-configurations)), with their ids in `wrangler.jsonc` (they are `vars`, not secrets).
+Both comment configurations include `pages_manage_metadata` (and its auto-selected dependency `pages_show_list`) in
+Permissions while keeping Assets Instagram-only so they stay `Instagram Login Compatible`; without
+`pages_manage_metadata`, Meta's Unified Login backend delivers `comments` webhooks but silently drops `messages`,
+`is_echo`, and `messaging_postbacks` webhooks.
 Never add a comment or message permission to `META_INSTAGRAM_CONFIG_ID` (`29104111085865103`). Nothing was submitted
 for App Review.
 
@@ -159,8 +164,9 @@ Bindings: Workflow `REPLY` (`glendy-reply`) and the five-minute Cron Trigger, bo
 | --- | --- | --- |
 | `instagram_manage_comments` | Advanced | Receive the `comments` webhook for the creator's posts and post the creator's reply under a matching comment (`POST /{comment-id}/replies`). |
 | `instagram_manage_messages` | Advanced | Send one private reply to the comment's author (`POST /{ig-id}/messages` with `recipient={"comment_id": …}`), receive the button tap (`messaging_postbacks`), and send the link in the conversation the tap opened (`recipient={"id": …}`). |
+| `pages_manage_metadata` | Advanced | Required by Meta's Instagram Messaging Webhooks under Unified Login so Meta dispatches `messages` and `messaging_postbacks` events for Ask first button taps (auto-selects `pages_show_list`, which is already approved). |
 
-`instagram_basic` is already requested. Both permissions need Business Verification, which publishing needs too.
+`instagram_basic` and `pages_show_list` are already requested. All three permissions need Business Verification, which publishing needs too.
 
 ### Use-case text for the submission
 
