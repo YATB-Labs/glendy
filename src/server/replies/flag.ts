@@ -1,9 +1,10 @@
 import { env } from 'cloudflare:workers'
+import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { getServerPostHog } from '#/server/posthog'
 
-const FLAG_KEY = 'comment-auto-reply'
+const { posthogKey, workerVar } = FEATURE_FLAGS.commentAutoReply
 
-const localOverride = () => String(env.COMMENT_AUTO_REPLY_ENABLED) === 'true'
+const localOverride = () => String(env[workerVar]) === 'true'
 
 // System work has no viewer. Keep processing existing connections when the flag provider is configured.
 export const commentAutoReplyEnabled = () => localOverride() || Boolean(getServerPostHog())
@@ -13,10 +14,10 @@ export async function commentAutoReplyEnabledForUser(userId: string | undefined)
   if (!userId) return false
   try {
     const flags = await getServerPostHog()?.evaluateFlags(userId, {
-      flagKeys: [FLAG_KEY],
+      flagKeys: [posthogKey],
       personProperties: { glendy_user_id: userId },
     })
-    return flags?.getFlag(FLAG_KEY, { sendFeatureFlagEvents: false }) === true
+    return flags?.getFlag(posthogKey, { sendFeatureFlagEvents: false }) === true
   } catch {
     return false
   }

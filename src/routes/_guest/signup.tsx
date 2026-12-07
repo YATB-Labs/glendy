@@ -3,13 +3,13 @@ import { useServerFn } from '@tanstack/react-start'
 import { useRef, useState } from 'react'
 import { CodeForm, GoogleButton, SendCodeForm, useGoHome } from '#/components/auth-forms'
 import { AuthCard, Field } from '#/components/ui'
-import { SIGN_UP_OPEN } from '#/lib/access'
+import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { setInitialPassword } from '#/server/viewer'
 
 export const Route = createFileRoute('/_guest/signup')({
   beforeLoad: () => {
-    if (!SIGN_UP_OPEN) throw redirect({ to: '/' })
+    if (!FEATURE_FLAGS.signUp) throw redirect({ to: '/' })
   },
   head: () => ({ meta: [{ title: 'Create account' }] }),
   component: SignupPage,

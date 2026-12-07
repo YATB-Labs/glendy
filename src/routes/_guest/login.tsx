@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { CodeForm, GoogleButton, SendCodeForm, useGoHome, usePublicConfig } from '#/components/auth-forms'
 import { useTurnstile } from '#/components/turnstile'
 import { AuthCard, Button, Field, FormError } from '#/components/ui'
-import { SIGN_UP_OPEN } from '#/lib/access'
+import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 
 export const Route = createFileRoute('/_guest/login')({
@@ -40,7 +40,7 @@ function LoginPage() {
     <AuthCard
       title="Log in"
       subtitle={
-        SIGN_UP_OPEN ? (
+        FEATURE_FLAGS.signUp ? (
           <>
             New here?{' '}
             <Link to="/signup" className="font-medium text-brand-600 hover:text-brand-700">

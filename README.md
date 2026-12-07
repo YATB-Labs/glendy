@@ -120,9 +120,11 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 
 Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the public SDK values for your PostHog project. Set the same names in **Workers Builds** for production. Vite reads them at build time. The SDKs stay idle when either value is empty.
 
+The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret.
+
 The browser captures pageviews, waitlist form success, onboarding completion, and exceptions. Signed-in analytics use the Glendy user ID. The Worker reports exceptions thrown by server functions and request handlers.
 
-Create flag and experiment definitions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
+Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
 The server evaluates `comment-auto-reply` against `glendy_user_id`. The flag currently grants access to the Meta App Review account. See [the auto-replies flag behavior](docs/design/auto-replies.md#flag).
 
@@ -168,7 +170,7 @@ Every merge to `main` deploys automatically through [Workers Builds](https://dev
 
 After any successful sign-in, the client navigates to `/analytics`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
 
-Until launch, sign-in is closed in production builds: `SIGN_IN_OPEN` in `src/lib/access.ts` is only true under `vite dev`. In production, `/login` and `/signup` redirect to `/`, and `/api/auth` answers 404 to everything except `get-session` and `sign-out`, so existing sessions keep working but nobody new can sign in or sign up. Set `SIGN_IN_OPEN` to `true` to reopen.
+Existing users can sign in on `/login` in production. New users can sign up under `vite dev` only, and `/signup` redirects to the landing page in production. Both switches live in `src/lib/feature-flags.ts`.
 
 Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the current step. Earlier steps stay open for Back, and later steps redirect to the current one.
 
