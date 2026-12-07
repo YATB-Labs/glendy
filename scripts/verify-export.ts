@@ -9,7 +9,7 @@ import type { Page } from 'playwright-core'
 import { EXPORT_SIZE, slidePhoto } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
-import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
+import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shots, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; boardId: string; carouselId: string }
 
@@ -25,6 +25,7 @@ export async function verifyExportAndCaptions(check: Ids) {
   await check.page.goto(`${check.base}/carousels/${check.boardId}/${check.carouselId}`)
   await check.page.locator('[data-canvas]').waitFor()
   await verifyExport(check)
+  await verifySaveAsStyle(check)
   await verifyCaptions(check)
 }
 
@@ -172,6 +173,100 @@ async function verifyExport({ page, boardId, carouselId }: Ids) {
   await page.getByRole('button', { name: 'Keep editing' }).click()
   await until('the sheet to close', async () => ((await sheet.count()) === 0 ? true : null))
   ok('Keep editing closes the sheet')
+}
+
+/** Save as style (docs/design/carousel-boards.md, "Save as style"): a new style from the carousel's slides, then a partial add to a style one image short of full. */
+async function verifySaveAsStyle({ page, carouselId }: Ids) {
+  const carousel = () => d1Rows(`select revision, ${CAROUSEL_DOC} as doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
+  const doc = JSON.parse(String(carousel().doc)) as Doc
+  const brandId = String(carousel().brandId)
+  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const slides = doc.slides.length
+  const title = page.getByLabel('Carousel title')
+  /** A rename, so the save renders a revision no export has drawn yet. */
+  const rename = async (suffix: string) => {
+    const before = Number(carousel().revision)
+    await title.fill(`${doc.title} ${suffix}`)
+    await title.press('Enter')
+    await until('the rename to save', () => (Number(carousel().revision) > before ? Number(carousel().revision) : null), 15_000)
+    return Number(carousel().revision)
+  }
+  const openSheet = async () => {
+    await page.getByRole('button', { name: 'Carousel menu' }).click()
+    await page.getByRole('menuitem', { name: 'Save as style…' }).click()
+    return page.getByRole('dialog', { name: 'Save as style' })
+  }
+  const savedKeys = (styleId: string, revision: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `brands/${brandId}/styles/${styleId}/from-${carouselId}-r${revision}-${i}`)
+
+  const revision = await rename('(style)')
+  const name = `Saved from verify ${Date.now() % 100_000}`
+  const sheet = await openSheet()
+  await sheet.getByLabel('Style name').fill(name)
+  await shots(page, 'save-as-style')
+  await sheet.getByRole('button', { name: 'Save as style' }).click()
+  await sheet.getByRole('heading', { name: `Saved to “${name}”` }).waitFor({ timeout: 120_000 })
+  const [style] = d1Rows(`select id from carousel_style where brand_id = '${brandId}' and title = '${name}'`)
+  const styleId = String(style?.id)
+  expectEqual(
+    'Save as style → New style reaches done with a link to the new style and how many slides it holds',
+    `${await sheet.getByRole('status').first().textContent()} | ${await sheet.getByRole('link', { name: 'Open the style' }).getAttribute('href')}`,
+    `Added ${slides} slide${slides === 1 ? '' : 's'}. | /styles/${styleId}`,
+  )
+  await shots(page, 'save-as-style-done')
+  const keys = savedKeys(styleId, revision, slides)
+  expectEqual(
+    'D1 has the new style with one image per slide, in order, at the export size, from this carousel',
+    JSON.stringify(d1Rows(`select ordinal, r2_key as key, source_carousel_id as source, width, height from carousel_style_image where style_id = '${styleId}' order by ordinal`)),
+    JSON.stringify(keys.map((key, ordinal) => ({ ordinal, key, source: carouselId, width, height }))),
+  )
+  expectEqual(
+    "the export of that revision records the style and how many slides it holds",
+    JSON.stringify(d1Rows(`select status, style_id as styleId, style_added as added from carousel_export where carousel_id = '${carouselId}' and revision = ${revision}`)),
+    JSON.stringify([{ status: 'ready', styleId, added: slides }]),
+  )
+  expectEqual(
+    'R2 has each slide under the deterministic key, a JPEG at the export size',
+    r2Keys(`brands/${brandId}/styles/${styleId}/`).sort().map((key) => `${key} ${size(r2Object(key))}`).join(' | '),
+    [...keys].sort().map((key) => `${key} ${width}x${height}`).join(' | '),
+  )
+  await sheet.getByRole('link', { name: 'Open the style' }).click()
+  await page.waitForURL(`**/styles/${styleId}`)
+  const shown = page.locator(`li[data-tile] img[src^="/api/styles/${styleId}/images/"]`)
+  await until('the style page to show the saved slides', async () => ((await shown.count()) >= slides ? true : null))
+  expectEqual('the style page shows the saved slides', await shown.count(), slides)
+  await shots(page, 'save-as-style-style-page')
+  await page.goBack()
+  await page.locator('[data-canvas]').waitFor()
+
+  // One place left: the first slide goes in, the rest don't, and the sheet says so.
+  const seeded = 19 - slides
+  if (seeded < 0) throw new Error(`the partial add needs a carousel of 2 to 19 slides, not ${slides}`)
+  d1Rows(
+    `insert into carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height) values ${Array.from(
+      { length: seeded },
+      (_, i) => `('verify-seed-${styleId}-${i}', '${styleId}', ${slides + i}, 'brands/${brandId}/styles/${styleId}/verify-seed-${i}', 'seed.jpg', 'image/jpeg', 1, ${width}, ${height})`,
+    ).join(', ')}`,
+  )
+  const next = await rename('(style 2)')
+  const again = await openSheet()
+  await again.getByLabel('Add to an existing style').check()
+  await again.getByRole('combobox', { name: /^Style/ }).click()
+  await page.getByRole('listbox', { name: 'Style' }).getByRole('option', { name: new RegExp(`^${name}.*19 of 20 images`) }).click()
+  await again.getByRole('button', { name: 'Save as style' }).click()
+  await again.getByRole('heading', { name: `Saved to “${name}”` }).waitFor({ timeout: 120_000 })
+  expectEqual(
+    'adding to a style one short of full adds the first slide and says the style is full',
+    await again.getByRole('status').first().textContent(),
+    `Added 1 of ${slides} slides; the style is full.`,
+  )
+  await shots(page, 'save-as-style-partial')
+  expectEqual(
+    'D1: the style holds 20 images, the last the first slide of the new revision',
+    JSON.stringify(d1Rows(`select count(*) as n, max(ordinal) as last, (select r2_key from carousel_style_image where style_id = '${styleId}' order by ordinal desc limit 1) as key from carousel_style_image where style_id = '${styleId}'`)),
+    JSON.stringify([{ n: 20, last: 19, key: savedKeys(styleId, next, 1)[0] }]),
+  )
+  await again.getByRole('button', { name: 'Keep editing' }).click()
 }
 
 async function verifyCaptions({ page, carouselId }: Ids) {

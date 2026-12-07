@@ -282,6 +282,7 @@ Everything a board owns lives under `brands/{brandId}/boards/{boardId}/`, so del
 - The R2 keys are deterministic, `…/styles/{styleId}/from-{carouselId}-r{revision}-{i}`, so a retry is safe through the unique `r2_key`.
 - The images count toward the style's 20-image limit.
 - The creator saves as a new style or adds to an existing one.
+- As built in PR 10: `saveAsStyle` starts or reuses the export of the revision and records the target on it (`carousel_export.style_id`). The EXPORT Workflow's last step copies the slides in, or the operation copies at once when the export is already ready, and `style_added` records how many of the slides the style holds. Slides go in order until the style has 20, so the creator reads "Added 6 of 9 slides; the style is full".
 
 ## Routes
 
@@ -322,7 +323,7 @@ One PR at a time, each merged and deployed before the next starts. Each PR has a
 | 7b | Canvas selection: click and shift-click carousels and slides on the canvas to add them as tags. | |
 | 8 | Slide variants: alternates per slot, `slide.select`, `vary_slide`, alternates stacked under their slot, click to select. | |
 | 9 | Stitching: copy a slide into a slot as an alternate, or make a new carousel from picked slides. | |
-| 10 | Save as style: `source_carousel_id`; save as a new style or add to an existing one. | |
+| 10 | Save as style: `source_carousel_id`; save as a new style or add to an existing one. | Save a carousel as a new style, then add to a style one short of full |
 | 11 | Zero or many sources: start from scratch and attach several videos, on `/carousels/new` and on the board; `context_too_large`. | |
 | 12 | Photo uploads: the `upload` photo origin; upload a photo and place it as an image layer. | |
 

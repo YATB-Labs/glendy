@@ -27,6 +27,8 @@ export type ExportView = {
   zipUrl: string | null
   /** The brand's first ready export: the milestone the success screen celebrates. */
   first: boolean
+  /** Save as style: the style its slides go into, and how many of them the style holds once copied (null until then). */
+  style: { id: string; added: number | null } | null
   createdAt: Date
   finishedAt: Date | null
 }
@@ -40,6 +42,8 @@ const ROW = {
   aspect: carouselExport.aspect,
   status: carouselExport.status,
   errorCode: carouselExport.errorCode,
+  styleId: carouselExport.styleId,
+  styleAdded: carouselExport.styleAdded,
   createdAt: carouselExport.createdAt,
   finishedAt: carouselExport.finishedAt,
 }
@@ -90,6 +94,7 @@ async function viewOf(row: NonNullable<Awaited<ReturnType<typeof exportAt>>>): P
     images: images.map((image) => ({ ...image, url: `/api/exports/${row.id}/images/${image.ordinal}` })),
     zipUrl: ready ? `/api/exports/${row.id}/zip` : null,
     first: ready && (await firstReady(row.brandId))?.id === row.id,
+    style: row.styleId ? { id: row.styleId, added: row.styleAdded } : null,
     createdAt: row.createdAt,
     finishedAt: row.finishedAt,
   }

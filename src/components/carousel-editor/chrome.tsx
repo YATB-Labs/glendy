@@ -59,11 +59,13 @@ type TopBarProps = {
   onTitle?: (title: string) => void
   /** Waits for queued edits before the title menu leaves for another carousel. */
   whenSaved?: () => Promise<void>
+  /** Opens Save as style. Without it the title menu leaves it out. */
+  onSaveAsStyle?: () => void
   /** The edit controls, after the title. */
   children?: ReactNode
 }
 
-export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBarProps) {
+export function TopBar({ carousel, title, onTitle, whenSaved, onSaveAsStyle, children }: TopBarProps) {
   // Phones: back, title, undo, redo and Export on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
@@ -90,7 +92,7 @@ export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBar
         ) : (
           <p className={`${TITLE} truncate leading-11 sm:leading-9`}>{title}</p>
         )}
-        <TitleMenu carousel={carousel} whenSaved={whenSaved} />
+        <TitleMenu carousel={carousel} whenSaved={whenSaved} onSaveAsStyle={onSaveAsStyle} />
       </div>
       {children}
     </header>
@@ -141,8 +143,8 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onE
   )
 }
 
-/** The title menu: Delete. */
-function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'whenSaved'>) {
+/** The title menu: Save as style, and Delete. */
+function TitleMenu({ carousel, whenSaved, onSaveAsStyle }: Pick<TopBarProps, 'carousel' | 'whenSaved' | 'onSaveAsStyle'>) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -203,9 +205,16 @@ function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'when
                 </div>
               </div>
             ) : (
-              <button type="button" role="menuitem" onClick={() => setConfirming(true)} className={`${item} text-red-700`}>
-                Delete carousel
-              </button>
+              <>
+                {onSaveAsStyle && (
+                  <button type="button" role="menuitem" onClick={() => (setOpen(false), onSaveAsStyle())} className={item}>
+                    Save as style…
+                  </button>
+                )}
+                <button type="button" role="menuitem" onClick={() => setConfirming(true)} className={`${item} text-red-700`}>
+                  Delete carousel
+                </button>
+              </>
             )}
             <FormError message={error} />
           </div>

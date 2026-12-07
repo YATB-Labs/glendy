@@ -1575,6 +1575,8 @@ async function main() {
           if ((await stacked.count()) !== 1) return null
           const [top, under] = [await slotTop.boundingBox(), await stacked.boundingBox()]
           const below = Boolean(top && under && under.y >= top.y + top.height && Math.abs(under.x - top.x) < 1)
+          // The canvas may still be laying out; wait for it to settle below.
+          if (!below) return null
           return JSON.stringify([await stacked.getAttribute('data-slide'), await stacked.evaluate((el) => getComputedStyle(el).opacity), below])
         },
         15_000,

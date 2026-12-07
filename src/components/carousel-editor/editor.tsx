@@ -12,6 +12,7 @@ import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as capt
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
+import { SaveAsStyleSheet } from './save-as-style-sheet'
 import { Inspector } from './inspector'
 import { Conversation } from './conversation'
 import { Pending } from './pending'
@@ -147,6 +148,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
+  const [savingAsStyle, setSavingAsStyle] = useState(false)
   const desktop = useIsDesktop()
 
   const focused = slideId !== null
@@ -230,7 +232,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (exporting) return
+    if (exporting || savingAsStyle) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
@@ -329,7 +331,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
 
   return (
     <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}>
-      <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
+      <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved} onSaveAsStyle={() => setSavingAsStyle(true)}>
         <EditControls
           save={save}
           busy={busy}
@@ -414,6 +416,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
+      {savingAsStyle && <SaveAsStyleSheet carouselId={carousel.id} brandId={carousel.brandId} doc={doc} sync={sync} onClose={() => setSavingAsStyle(false)} />}
     </EditorPage>
   )
 }

@@ -26,6 +26,8 @@ import {
   retryInspirationCarousel,
 } from './inspiration'
 
+import { saveAsStyle, saveAsStyleInput } from './save-as-style'
+
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
 export const fetchStyles = createServerFn({ method: 'GET' })
@@ -71,3 +73,7 @@ export const retryCarousel = createServerFn({ method: 'POST' })
 export const addStarters = createServerFn({ method: 'POST' })
   .validator(restoreStartersInput)
   .handler(async ({ data }) => restoreStarters(await actor(), data))
+
+export const saveCarouselAsStyle = createServerFn({ method: 'POST' })
+  .validator(saveAsStyleInput)
+  .handler(async ({ data }) => saveAsStyle(await actor(), data))
