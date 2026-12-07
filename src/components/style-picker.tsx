@@ -8,6 +8,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
 import { ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
+import { StylePreview, type PreviewStep } from '#/components/style-preview'
 import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
 import { carouselRequest, scratchRequest } from '#/lib/carousel'
@@ -47,6 +48,8 @@ export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: st
   const [chosen, setChosen] = useState<string[]>([])
   // The style the New style dialog is editing, while it's open.
   const [newStyle, setNewStyle] = useState<string | null>(null)
+  // The style the preview sheet shows, and how far into it, while it's open.
+  const [preview, setPreview] = useState<{ styleId: string; step: PreviewStep } | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -127,10 +130,20 @@ export function ConvertWithStyle({ brandId, postIds, words = '' }: { brandId: st
             label: s.title,
             detail: detail(s),
             disabled: s.isEmpty,
+            preview: true,
             icon: s.fan[0] ? <StyleCover styleId={s.id} tile={s.fan[0]} /> : <Tile />,
           })),
         ]}
         action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
+        onPreview={(styleId) => setPreview({ styleId, step: 'quick' })}
+      />
+      <StylePreview
+        styleId={preview?.styleId ?? null}
+        step={preview?.step ?? 'quick'}
+        picked={preview ? chosen.includes(preview.styleId) : false}
+        onStep={(step) => setPreview((p) => p && { ...p, step })}
+        onPick={() => preview && toggle(preview.styleId)}
+        onClose={() => setPreview(null)}
       />
       {loadFailed && <p className="text-xs text-zinc-600">{name} couldn't load your styles. Pick None, or try again in a moment.</p>}
       {(chosen.includes(NONE) || picked.length > 0) && (

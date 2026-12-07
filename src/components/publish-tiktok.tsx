@@ -13,7 +13,7 @@ import {
 } from '#/lib/tiktok-publish'
 import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import { ERROR_MESSAGE, type SettingsFormProps } from './publish'
-import { SELECT, SWITCH } from './ui'
+import { Picker, SWITCH } from './ui'
 
 const BRANDED_PRIVATE = 'Branded content visibility cannot be set to private.'
 const DISCLOSE_HINT = 'You need to indicate if your content promotes yourself, a third party, or both.'
@@ -129,34 +129,21 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
         </p>
       )}
 
-      <label className="block text-sm">
-        <span className="mb-1.5 block font-medium text-zinc-700">Who can view this video</span>
-        <select
-          value={privacy}
-          onChange={(e) => {
-            const level = e.target.value as TiktokPrivacyLevel
-            setPrivacy(level)
-            // Branded content can't be private, so choosing "Only me" turns it off rather than leaving it stuck.
-            if (level === 'SELF_ONLY') setBrandedContent(false)
-          }}
-          className={`${SELECT} ${privacy ? 'text-zinc-900' : 'text-zinc-500'}`}
-        >
-          <option value="" disabled>
-            Choose who can view
-          </option>
-          {creator.privacyLevels.map((level) => (
-            <option
-              key={level}
-              value={level}
-              disabled={level === 'SELF_ONLY' && disclose && brandedContent}
-              title={level === 'SELF_ONLY' && disclose && brandedContent ? BRANDED_PRIVATE : undefined}
-            >
-              {PRIVACY_LABEL[level]}
-              {level === 'SELF_ONLY' && disclose && brandedContent ? ` (${BRANDED_PRIVATE})` : ''}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Picker
+        label="Who can view this video"
+        placeholder="Choose who can view"
+        value={privacy}
+        options={creator.privacyLevels.map((level) => {
+          const blocked = level === 'SELF_ONLY' && disclose && brandedContent
+          return { value: level, label: PRIVACY_LABEL[level], disabled: blocked, detail: blocked ? BRANDED_PRIVATE : undefined }
+        })}
+        onChange={(value) => {
+          const level = value as TiktokPrivacyLevel
+          setPrivacy(level)
+          // Branded content can't be private, so choosing "Only me" turns it off rather than leaving it stuck.
+          if (level === 'SELF_ONLY') setBrandedContent(false)
+        }}
+      />
 
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-zinc-700">Allow users to</legend>

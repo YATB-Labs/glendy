@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright-core'
 import { fittedImage, slidePhoto, type CarouselDoc, type Layer } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
-import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
+import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
 
 /** Glendy's replies in its panel, in order: each note as its text, each step as its tone and text, a fix's note after a colon. */
 export const transcript = async (panel: Locator) =>
@@ -213,7 +213,7 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   edit = await landed(++revision)
   expectEqual('Delete removes it', `${edit.ops} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.remove ${[a.id, fresh.id, ...start.slides.slice(1).map((s) => s.id)].join()}`)
 
-  await page.getByRole('combobox', { name: 'Slide shape' }).selectOption('1:1')
+  await pickOption(page, 'Slide shape', '1:1')
   edit = await landed(++revision)
   expectEqual(
     'the slide shape control sets the aspect and refits both full-bleed photo layers to the new shape, in one batch',
@@ -238,7 +238,7 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   expectEqual(
     'after a reload the editor shows every change: the shape, the words, the moved yellow text',
     [
-      await page.getByRole('combobox', { name: 'Slide shape' }).inputValue(),
+      (await page.getByRole('combobox', { name: /^Slide shape/ }).textContent())?.split(' ')[0],
       await layer('Rewritten in the panel').evaluate((el) => getComputedStyle(el.querySelector('div')!).color),
     ].join(' '),
     '1:1 rgb(250, 204, 21)',

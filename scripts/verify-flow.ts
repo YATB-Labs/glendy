@@ -9,7 +9,7 @@ import { chromium, type Locator, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, transcript as chatLines, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
@@ -274,7 +274,7 @@ async function main() {
     await shots(page, 'onboarding-you')
     await page.getByLabel('Your name').fill(user.name)
     await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
-    await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+    await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/onboarding/brand`)
     ok('About you saves and moves to the brand step')
@@ -695,12 +695,17 @@ async function main() {
     const tiktokForm = page.getByRole('region', { name: 'TikTok settings' })
     await tiktokForm.getByText('Posting to TikTok as Dana Kim').waitFor()
     ok('choosing a TikTok account queries creator_info and shows the creator nickname')
-    const privacy = tiktokForm.getByLabel('Who can view this video')
+    const privacy = tiktokForm.getByRole('combobox', { name: /^Who can view this video/ })
     const postButton = page.getByRole('button', { name: 'Post to TikTok' })
     expectEqual(
       'privacy has no default, and lists exactly the levels creator_info returned',
-      JSON.stringify([await privacy.inputValue(), await privacy.locator('option:not([disabled])').allTextContents()]),
-      JSON.stringify(['', ['Everyone', 'Friends', 'Only me']]),
+      JSON.stringify([await privacy.textContent(), await (async () => {
+        await privacy.click()
+        const names = await tiktokForm.getByRole('option').allTextContents()
+        await page.keyboard.press('Escape')
+        return names
+      })()]),
+      JSON.stringify(['Choose who can view', ['Everyone', 'Friends', 'Only me']]),
     )
     expectEqual('Post stays disabled until a privacy level is chosen', await postButton.isDisabled(), true)
     const interactions = ['Comment', 'Duet', 'Stitch'].map((name) => tiktokForm.getByRole('checkbox', { name: new RegExp(`^${name}`) }))
@@ -711,7 +716,7 @@ async function main() {
     )
     const disclose = tiktokForm.getByRole('switch', { name: 'Disclose video content' })
     expectEqual('the content disclosure switch starts off', await disclose.isChecked(), false)
-    await privacy.selectOption('SELF_ONLY')
+    await pickOption(tiktokForm, 'Who can view this video', 'Only me')
     await disclose.check()
     await tiktokForm.getByText('You need to indicate if your content promotes yourself, a third party, or both.').waitFor()
     // The form reports its settings after it renders, so give the button a moment to follow.
@@ -719,12 +724,14 @@ async function main() {
     expectEqual('with disclosure on and nothing chosen, Post is disabled', await disabledSoon(postButton), true)
     const brandedContent = tiktokForm.getByRole('checkbox', { name: /^Branded content/ })
     expectEqual('Branded content is disabled while only the creator can view', await brandedContent.isDisabled(), true)
-    await privacy.selectOption('PUBLIC_TO_EVERYONE')
+    await pickOption(tiktokForm, 'Who can view this video', 'Everyone')
     await brandedContent.check()
     await tiktokForm.getByText("Your video will be labeled as 'Paid partnership'").waitFor()
     await tiktokForm.getByRole('link', { name: 'Branded Content Policy' }).waitFor()
     await shot(page, 'tiktok-branded-content')
-    expectEqual("with Branded content on, 'Only me' can't be chosen", await privacy.locator('option[value=SELF_ONLY]').isDisabled(), true)
+    await privacy.click()
+    expectEqual("with Branded content on, 'Only me' can't be chosen", await tiktokForm.getByRole('option', { name: /^Only me/ }).getAttribute('aria-disabled'), 'true')
+    await page.keyboard.press('Escape')
     await brandedContent.uncheck()
     await tiktokForm.getByRole('checkbox', { name: 'Your brand' }).check()
     await tiktokForm.getByText("Your video will be labeled as 'Promotional content'").waitFor()
@@ -968,6 +975,58 @@ async function main() {
     expectEqual('Use this style closes the dialog with the new style picked', await until('the new style to be picked', async () => ((await pickedLabel()) === 'Verify voice' ? true : null), 5_000), true)
     expectEqual('the dialog saved the style before handing it back', d1Rows(`select title from carousel_style where instructions = '${STYLE_MARKER}'`)[0]?.title, 'Verify voice')
     await shots(page, 'convert-style-picked')
+
+    // The eye on a style's row opens a quick look without leaving the page, then every detail, its written guide included.
+    const stylePreview = page.getByRole('dialog', { name: 'Verify voice' })
+    await stylePick.click()
+    await styleList.getByRole('button', { name: 'Preview Verify voice' }).click()
+    const toDetails = stylePreview.getByRole('button', { name: 'View all details' })
+    await toDetails.waitFor()
+    expectEqual(
+      'the eye opens a quick look at the style: its guide, a stack of its slides, and Remove from picks since it is picked',
+      `${await styleList.isVisible()} | ${await stylePreview.getByText(STYLE_MARKER).isVisible()} | ${await stylePreview.getByRole('button', { name: /Style slides · 1\. Showing slide 1 of 1/ }).count()} | ${await stylePreview.getByRole('button', { name: 'Remove from picks' }).isVisible()}`,
+      'false | true | 1 | true',
+    )
+    await shots(page, 'style-quick-look')
+    await toDetails.click()
+    const guide = stylePreview.getByRole('region', { name: 'Style guide' })
+    await guide.waitFor()
+    expectEqual(
+      'View all details shows the written style guide in full and the style slides, with a way back',
+      `${(await guide.innerText()).includes(STYLE_MARKER)} | ${await stylePreview.getByRole('list', { name: 'Style slides' }).getByRole('button').count()} | ${await stylePreview.getByRole('link', { name: 'Edit style' }).isVisible()}`,
+      'true | 1 | true',
+    )
+    await shots(page, 'style-details')
+    await stylePreview.getByRole('button', { name: 'Remove from picks' }).click()
+    expectEqual('Remove from picks in the preview unpicks the style in the picker', await pickedLabel(), 'Pick styles')
+    await stylePreview.getByRole('button', { name: 'Add to picks' }).click()
+    expectEqual('Add to picks picks it again', await pickedLabel(), 'Verify voice')
+    await stylePreview.getByRole('button', { name: 'Back to quick look' }).click()
+    await toDetails.waitFor()
+    ok('Back returns to the quick look')
+    await stylePreview.getByRole('button', { name: 'Close' }).click()
+    await stylePreview.waitFor({ state: 'detached' })
+    // Park the mouse, or the list opens under it and hovering moves the active row.
+    await page.mouse.move(0, 0)
+    await stylePick.focus()
+    await page.keyboard.press('ArrowDown')
+    await styleList.waitFor()
+    expectEqual(
+      'the list opens on the picked style',
+      (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.slice(0, 12),
+      'Verify voice',
+    )
+    await page.keyboard.press('ArrowRight')
+    const keyedPreview = page.getByRole('dialog', { name: 'Verify voice' })
+    await keyedPreview.waitFor()
+    ok('ArrowRight on a style in the open list previews it')
+    const desktop = page.viewportSize()!
+    await page.setViewportSize({ width: 390, height: 844 })
+    const sheetBox = (await keyedPreview.boundingBox())!
+    expectEqual('on a phone the preview is a bottom sheet', `${Math.round(sheetBox.width)} ${Math.round(sheetBox.y + sheetBox.height)}`, '390 844')
+    await page.setViewportSize(desktop)
+    await page.keyboard.press('Escape')
+    await keyedPreview.waitFor({ state: 'detached' })
     await convert.click()
     await page.waitForURL((url) => /^\/carousels\/(?!new$)[^/]+$/.test(url.pathname))
     const boardId = new URL(page.url()).pathname.split('/').at(-1)!
@@ -2651,8 +2710,8 @@ async function main() {
     await until('the event to read sent as text', () => (d1Rows(`select link_failure_code as code from reply_event where brand_id in (${thisBrand}) and comment_id = '${ben.commentId}'`)[0]?.code === 'sent_as_text' ? true : null))
     await page.goto(`${BASE}/replies/activity`)
     // A change on server-rendered markup before hydration is lost.
-    await hydrated(page, 'main select')
-    await page.getByLabel('Outcome').selectOption({ label: 'Link sent as text' })
+    await hydrated(page, 'main [role=combobox]')
+    await pickOption(page, 'Outcome', 'Link sent as text')
     await page.waitForURL((url) => url.searchParams.get('outcome') === 'sent_as_text')
     const filtered = page.getByRole('list', { name: 'Activity' }).getByRole('listitem')
     await page.getByRole('listitem', { name: 'Comment by ana.p' }).waitFor({ state: 'detached' })
@@ -2754,7 +2813,7 @@ async function main() {
     await hydrated(page, 'input[name=displayName]')
     await page.getByLabel('Your name').fill('Skip Person')
     await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
-    await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+    await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(`${BASE}/onboarding/brand`)
     await hydrated(page, 'input[name=brandName]')

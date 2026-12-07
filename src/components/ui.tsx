@@ -46,7 +46,6 @@ const CONTROL =
   'block w-full border border-zinc-200 bg-white px-4 placeholder:text-zinc-400 transition-shadow focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none'
 /** Pill text input. */
 export const INPUT = `${CONTROL} h-11 rounded-full`
-export const SELECT = `${INPUT} select-chevron pr-10`
 export const TEXTAREA = `${CONTROL} rounded-3xl py-3`
 /** An on/off switch: a checkbox with `role="switch"` and an `aria-label`. */
 export const SWITCH =
@@ -54,7 +53,7 @@ export const SWITCH =
 /** A soft raised panel. Callers add padding. */
 export const CARD = 'rounded-3xl border border-zinc-100 bg-white shadow-soft'
 
-export type PickerOption = { value: string; label: string; detail?: string; icon?: ReactNode; disabled?: boolean }
+export type PickerOption = { value: string; label: string; detail?: string; icon?: ReactNode; disabled?: boolean; preview?: boolean }
 
 const pickerIcon = (icon: ReactNode) => (
   <span aria-hidden className="flex w-7 flex-none items-center justify-center">
@@ -66,6 +65,10 @@ const pickerIcon = (icon: ReactNode) => (
  * A select in the house style: options can carry an icon and a detail line, and an optional action ends the list (such
  * as "New style…"). A select-only combobox per the WAI-ARIA APG: focus stays on the button, arrows move, Enter picks.
  * Given a list of values, it picks several: the list stays open, and `onChange` gets the option toggled.
+ * `compact` fits its width to the choice and matches `buttonClass(_, 'sm')`, for toolbars and filters; `hideLabel`
+ * keeps the label for screen readers only. Use it for every dropdown: there is no native `<select>` in the app.
+ * `onPreview` adds an eye button to each option marked `preview` (Right arrow on the keyboard) that closes the list
+ * and hands that option's value over, for a look at it before picking.
  */
 export function Picker({
   label,
@@ -75,6 +78,9 @@ export function Picker({
   placeholder = 'Pick one',
   action,
   disabled,
+  compact,
+  hideLabel,
+  onPreview,
 }: {
   label: string
   value: string | readonly string[]
@@ -83,6 +89,9 @@ export function Picker({
   placeholder?: string
   action?: { label: string; icon?: ReactNode; onSelect: () => void }
   disabled?: boolean
+  compact?: boolean
+  hideLabel?: boolean
+  onPreview?: (value: string) => void
 }) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
@@ -120,6 +129,11 @@ export function Picker({
     else onChange(options[i].value)
   }
 
+  function preview(i: number) {
+    setOpen(false)
+    onPreview?.(options[i].value)
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (!open) {
       // Space too: its keyup click is held back below.
@@ -133,6 +147,7 @@ export function Picker({
     else if (e.key === 'Home') setActive(step(-1, 1))
     else if (e.key === 'End') setActive(step(rows, -1))
     else if (e.key === 'Enter' || e.key === ' ') choose(active)
+    else if (e.key === 'ArrowRight' && onPreview && options[active]?.preview) preview(active)
     else if (e.key === 'Escape') {
       // Stopped, so a dialog around the picker stays open.
       e.stopPropagation()
@@ -144,8 +159,8 @@ export function Picker({
   const row = (i: number) =>
     `flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-3 py-1.5 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${i === active ? 'bg-zinc-100' : ''}`
   return (
-    <div className="relative">
-      <span id={`${id}-label`} className="mb-1.5 block text-sm font-medium text-zinc-700">
+    <div className={`relative ${compact ? 'inline-block' : ''}`}>
+      <span id={`${id}-label`} className={hideLabel ? 'sr-only' : 'mb-1.5 block text-sm font-medium text-zinc-700'}>
         {label}
       </span>
       <button
@@ -163,7 +178,7 @@ export function Picker({
         onKeyDown={onKeyDown}
         // Firefox clicks on Space's keyup; a pick made on keydown must not reopen the list.
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
-        className={`${CONTROL} flex h-12 cursor-pointer items-center gap-3 rounded-full pr-3 pl-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60`}
+        className={`${CONTROL} flex ${compact ? 'h-11 sm:h-9' : 'h-12'} cursor-pointer items-center gap-3 rounded-full pr-3 pl-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60`}
       >
         {selected[0]?.icon && pickerIcon(selected[0].icon)}
         <span className={`min-w-0 flex-1 truncate ${selected.length ? 'font-medium text-zinc-900' : 'pl-1 text-zinc-400'}`}>
@@ -181,7 +196,7 @@ export function Picker({
             role="listbox"
             aria-labelledby={`${id}-label`}
             aria-multiselectable={multiple || undefined}
-            className={`absolute inset-x-0 z-40 max-h-80 overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:scale-95 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top'} ${CARD}`}
+            className={`absolute inset-x-0 z-40 max-h-80 ${compact ? 'min-w-max' : ''} overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:scale-95 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top'} ${CARD}`}
           >
             {options.map((o, i) => (
               <li
@@ -205,6 +220,24 @@ export function Picker({
                   <svg aria-hidden viewBox="0 0 16 16" className="size-4 flex-none fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
                     <path d="m3.5 8.5 3 3 6-7" />
                   </svg>
+                )}
+                {onPreview && o.preview && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={`Preview ${o.label}`}
+                    title="Preview (→)"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      preview(i)
+                    }}
+                    className="-mr-1.5 flex size-8 flex-none cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white hover:text-brand-700 max-sm:size-11"
+                  >
+                    <svg aria-hidden viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.6]">
+                      <path d="M1.5 10s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6S1.5 10 1.5 10Z" />
+                      <circle cx="10" cy="10" r="2.6" />
+                    </svg>
+                  </button>
                 )}
               </li>
             ))}

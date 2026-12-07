@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const authUrl = devVars.BETTER_AUTH_URL?.trim()
@@ -223,7 +223,7 @@ async function signUp(page: Page) {
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill(user.name)
   await page.getByRole('radio', { name: /Myself/ }).check()
-  await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+  await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/brand`)
   await hydrated(page, 'input[name=brandName]')

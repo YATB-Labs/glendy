@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 import { ActivityList, RepliesTabs } from '#/components/replies'
-import { buttonClass, SELECT } from '#/components/ui'
+import { buttonClass, Picker } from '#/components/ui'
 import { REPLY_OUTCOMES, type ReplyOutcome } from '#/lib/replies'
 import { getActivity, getRepliesPage } from '#/server/replies/functions'
 
@@ -52,28 +52,26 @@ function ActivityPage() {
       <RepliesTabs current="activity" />
       <div className="mt-6 flex flex-wrap gap-3">
         {accounts.length > 1 && (
-          <select aria-label="Account" className={`${SELECT} w-auto!`} value={account ?? ''} onChange={(e) => filter({ account: e.target.value || undefined })}>
-            <option value="">All accounts</option>
-            {accounts.map((a) => (
-              <option key={a.connectionId} value={a.connectionId}>
-                {a.handle ? `@${a.handle}` : 'Instagram account'}
-              </option>
-            ))}
-          </select>
+          <Picker
+            label="Account"
+            hideLabel
+            compact
+            value={account ?? ''}
+            options={[
+              { value: '', label: 'All accounts' },
+              ...accounts.map((a) => ({ value: a.connectionId, label: a.handle ? `@${a.handle}` : 'Instagram account' })),
+            ]}
+            onChange={(value) => filter({ account: value || undefined })}
+          />
         )}
-        <select
-          aria-label="Outcome"
-          className={`${SELECT} w-auto!`}
+        <Picker
+          label="Outcome"
+          hideLabel
+          compact
           value={outcome ?? ''}
-          onChange={(e) => filter({ outcome: (e.target.value || undefined) as ReplyOutcome | undefined })}
-        >
-          <option value="">Every outcome</option>
-          {REPLY_OUTCOMES.map((o) => (
-            <option key={o} value={o}>
-              {OUTCOME_LABEL[o]}
-            </option>
-          ))}
-        </select>
+          options={[{ value: '', label: 'Every outcome' }, ...REPLY_OUTCOMES.map((o) => ({ value: o, label: OUTCOME_LABEL[o] }))]}
+          onChange={(value) => filter({ outcome: (value || undefined) as ReplyOutcome | undefined })}
+        />
       </div>
       <ActivityList events={events} filtered={Boolean(account || outcome || cursor)} />
       {(cursor || next) && (

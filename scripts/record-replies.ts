@@ -13,7 +13,7 @@ import { parseEnv } from 'node:util'
 import { type Browser, type BrowserContextOptions, chromium, type Locator, type Page } from 'playwright-core'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, fakeInstagramMedia, startFakeMeta } from './fake-meta.ts'
 import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
-import { d1Rows, hydrated, until } from './verify-harness.ts'
+import { d1Rows, hydrated, pickOption, until } from './verify-harness.ts'
 
 const DEV_VARS = '.dev.vars'
 const devVars = parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>
@@ -166,7 +166,7 @@ async function signUp(browser: Browser) {
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill('Dana Kim')
   await page.getByRole('radio', { name: /Myself/ }).check()
-  await page.getByLabel('How did you hear about Glendy?').selectOption('friend')
+  await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/brand`)
   await hydrated(page, 'input[name=brandName]')
