@@ -93,10 +93,6 @@ function PrivacyPolicy() {
           </li>
           <li>pages_show_list, to list the Facebook Pages you shared with {name}.</li>
           <li>
-            pages_manage_metadata, required by Meta's Instagram Messaging Webhooks so {name} receives Ask first button
-            taps for your connected Instagram account.
-          </li>
-          <li>
             pages_read_engagement, to read each Page's name, username, link, description, picture and follower count,
             and its posts (text, link, image, type, posting time and share count).
           </li>
