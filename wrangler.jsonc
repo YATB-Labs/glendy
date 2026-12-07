@@ -46,8 +46,6 @@
 		// the Instagram webhook and its sends. "false" until it is time to record for Meta App Review, then on through the
 		// review (the go-live checklist in docs/app-review/meta.md). .dev.vars sets "true".
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
-		// Comma-separated emails that get comment auto-replies while COMMENT_AUTO_REPLY_ENABLED is "false" (e.g. Meta App Review test account).
-		"COMMENT_AUTO_REPLY_ALLOWLIST": "thomas@yorby.ai",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
 		// Cloudflare AI Gateway that carries every model call (src/server/carousel/ai.ts). It holds the Anthropic and
@@ -63,6 +61,8 @@
 		"SHOWCASE_CAROUSEL": ""
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
+	// Cloudflare Flagship feature flags (per-user rollout for comment auto-replies, etc.).
+	"flagship": [{ "binding": "FLAGS", "app_id": "19968b1a-95da-43ba-81c6-5c7894d7be50" }],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the
 	// media container (containers/media/), run by the MediaProcessor Durable Object. Local dev builds the image with Docker.
 	"ai": { "binding": "AI", "remote": true },

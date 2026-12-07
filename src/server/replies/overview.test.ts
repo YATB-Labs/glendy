@@ -30,21 +30,24 @@ beforeEach(() => {
 
 describe('getRepliesOverview', () => {
   it('is not found while the flag is off or unset', async () => {
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', COMMENT_AUTO_REPLY_ALLOWLIST: '' })
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', FLAGS: undefined })
     expect(await getRepliesOverview({ userId: 'u1' }, {})).toEqual({ ok: false, error: 'not_found' })
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: undefined, COMMENT_AUTO_REPLY_ALLOWLIST: '' })
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: undefined, FLAGS: undefined })
     expect(await getRepliesOverview({ userId: 'u1' }, {})).toEqual({ ok: false, error: 'not_found' })
   })
 
-  it('enables only allowlisted emails when the global flag is off', async () => {
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', COMMENT_AUTO_REPLY_ALLOWLIST: 'U1@example.com' })
+  it('evaluates Cloudflare Flagship per user email when the global flag is off', async () => {
+    const getBooleanValue = vi.fn(async (_key: string, _def: boolean, ctx?: { email?: string }) => ctx?.email === 'u1@example.com')
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false', FLAGS: { getBooleanValue } })
     const allowed = await getRepliesOverview({ userId: 'u1' }, {})
     expect(allowed.ok && allowed.accounts.map((a) => a.connectionId)).toEqual(['c1'])
     expect(await getRepliesOverview({ userId: 'u2' }, {})).toEqual({ ok: false, error: 'not_found' })
+    expect(getBooleanValue).toHaveBeenCalledWith('comment-auto-reply', false, { targetingKey: 'u1', email: 'u1@example.com' })
+    expect(getBooleanValue).toHaveBeenCalledWith('comment-auto-reply', false, { targetingKey: 'u2', email: 'u2@example.com' })
   })
 
   it("lists only the actor's brand's live Instagram accounts", async () => {
-    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true', COMMENT_AUTO_REPLY_ALLOWLIST: '' })
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true', FLAGS: undefined })
     const result = await getRepliesOverview({ userId: 'u1' }, {})
     expect(result.ok && result.accounts.map((a) => a.connectionId)).toEqual(['c1'])
     expect(await getRepliesOverview({ userId: 'u1' }, { brandId: 'b2' })).toEqual({ ok: false, error: 'not_found' })

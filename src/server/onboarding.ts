@@ -71,7 +71,7 @@ export const getConnectStep = createServerFn({ method: 'GET' }).handler(async ()
   return {
     brand: { id: ownBrand.id, name: ownBrand.name },
     platforms: enabledPlatforms(),
-    options: connectOptions(commentAutoReplyEnabledForEmail(user.email)),
+    options: connectOptions(await commentAutoReplyEnabledForEmail(user.email, user.id)),
     connections: await listLiveConnections(ownBrand.id),
   }
 })
