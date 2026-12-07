@@ -5,7 +5,6 @@ import { mkdirSync } from 'node:fs'
 import type { Locator, Page } from 'playwright-core'
 import { fittedImage, slidePhoto, type CarouselDoc, type Layer } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
-import { imageSize } from '../src/lib/styles.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
 import { type Doc, CAROUSEL_DOC, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, until } from './verify-harness.ts'
 
@@ -268,7 +267,9 @@ export async function verifyEditor({ page, base, boardId }: { page: Page; base: 
   const layerIds = (d: Doc) => layersOf(d).map((l) => l.id).join()
   const layersBefore = layerIds(doc())
   const png = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 240, height: 320 } })
-  const pngSize = imageSize(png, 'image/png')!
+  // A PNG's IHDR holds its width and height, big-endian, at bytes 16 and 20.
+  const ihdr = new DataView(png.buffer, png.byteOffset, png.byteLength)
+  const pngSize = { width: ihdr.getUint32(16), height: ihdr.getUint32(20) }
   const imageButton = page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Image' })
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), imageButton.click()])
   await chooser.setFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
