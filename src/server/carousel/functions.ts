@@ -36,6 +36,7 @@ import {
   removeCaptions,
   removeCaptionsInput,
 } from './photo-edits'
+import { askForTakes, askForTakesInput, getSlideTakes, getSlideTakesInput, retryTake, retryTakeInput, useTake, useTakeInput } from './takes'
 import {
   convertPost,
   convertPostInput,
@@ -146,6 +147,22 @@ export const startExport = createServerFn({ method: 'POST' })
 export const fetchExport = createServerFn({ method: 'GET' })
   .validator(getExportInput)
   .handler(async ({ data }) => getExport(await actor(), data))
+
+export const fetchSlideTakes = createServerFn({ method: 'GET' })
+  .validator(getSlideTakesInput)
+  .handler(async ({ data }) => getSlideTakes(await actor(), data))
+
+export const askTakes = createServerFn({ method: 'POST' })
+  .validator(askForTakesInput)
+  .handler(async ({ data }) => askForTakes(await actor(), data))
+
+export const retrySlideTake = createServerFn({ method: 'POST' })
+  .validator(retryTakeInput)
+  .handler(async ({ data }) => retryTake(await actor(), data))
+
+export const applyTake = createServerFn({ method: 'POST' })
+  .validator(useTakeInput)
+  .handler(async ({ data }) => useTake(await actor(), data))
 
 // The render route has no session: Browser Run opens it with a render token, which renderSlide, renderSheet and
 // renderTake check.

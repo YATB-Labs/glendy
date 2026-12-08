@@ -257,13 +257,12 @@ export async function applyCarouselOps(
 
 const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...layer, html: sanitizeHtml(layer.html) } : layer)
 
-/** The op with any html layer it adds cut down to what an html layer may hold (./html.ts). */
+/** The slide with its html layers cut down to what an html layer may hold (./html.ts). */
+export const sanitizeSlide = (slide: Slide): Slide => ({ ...slide, layers: slide.layers.map(sanitizeLayer) })
+
+/** The op with any html layer it adds sanitized. */
 export const sanitizeOp = (op: Op): Op =>
-  op.op === 'layer.add'
-    ? { ...op, layer: sanitizeLayer(op.layer) }
-    : op.op === 'slide.add' || op.op === 'slide.replace'
-      ? { ...op, slide: { ...op.slide, layers: op.slide.layers.map(sanitizeLayer) } }
-      : op
+  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' || op.op === 'slide.replace' ? { ...op, slide: sanitizeSlide(op.slide) } : op
 
 type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 
