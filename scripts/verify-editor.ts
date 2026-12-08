@@ -116,11 +116,12 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     ].join(' | '),
   )
   await shots(page, 'editor')
-  await glendy.getByRole('button', { name: 'Back to the app menu' }).click()
+  const rail = page.getByRole('navigation', { name: 'Editor tools' })
+  await rail.getByRole('button', { name: 'Back to the app menu' }).click()
   await page.getByRole('navigation', { name: 'App' }).waitFor()
-  await page.getByRole('button', { name: 'Back to Glendy' }).click()
+  await rail.getByRole('button', { name: 'Glendy', exact: false }).click()
   await glendy.waitFor()
-  ok("Back swaps the app's nav into the panel's place, and Back to Glendy swaps it back")
+  ok("the rail's Back swaps the app's nav into the panel's place, and Glendy on the rail swaps it back")
 
   const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
   await handle.focus()
@@ -159,7 +160,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
   expectEqual('a request without a session gets 404 for a photo', (await fetch(base + photoPath)).status, 404)
 
-  await page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Text' }).click()
+  await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Text' }).click()
+  await page.getByRole('button', { name: 'Add a heading' }).click()
   edit = await landed(++revision)
   expectEqual('Text adds a text layer to the current slide as one layer.add', `${edit.ops} ${edit.doc.slides[0].layers.at(-1)?.text}`, 'layer.add Your words here')
   const added = edit.doc.slides[0].layers.at(-1)!

@@ -531,3 +531,45 @@ describe('migration 0041', () => {
     ])
   })
 })
+
+describe('migration 0042', () => {
+  it('keeps every carousel and cascades a brand asset with its brand', () => {
+    const { db, pending } = migratedDb({ before: '0042' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES ('ph1', 'vc1', 'b1', 'frame', 3000, 'k', 1080, 1920);
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft');
+    `)
+    applyMigrations(db, pending)
+    const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
+    expect([count('carousel'), count('video_conversion'), count('carousel_photo')]).toEqual([1, 1, 1])
+    db.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key)
+        VALUES ('as_1', 'b1', 'u1', 'photo', 'upload', 'ready', 'a.png', 'image/png', 1, 'brands/b1/library/as_1');
+      DELETE FROM brand WHERE id = 'b1';
+    `)
+    expect(count('brand_asset')).toBe(0)
+  })
+})
+
+describe('migration 0043', () => {
+  it('names existing assets by their file name, and cascades an analysis with its asset', () => {
+    const { db, pending } = migratedDb({ before: '0043' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key)
+        VALUES ('as_1', 'b1', 'u1', 'photo', 'upload', 'ready', 'a.png', 'image/png', 1, 'brands/b1/library/as_1');
+    `)
+    applyMigrations(db, pending)
+    expect(db.prepare(`SELECT name, name_source FROM brand_asset`).all()).toEqual([{ name: null, name_source: null }])
+    db.exec(`INSERT INTO brand_asset_analysis (asset_id, status) VALUES ('as_1', 'queued')`)
+    expect(() => db.exec(`UPDATE brand_asset SET name_source = 'glendy'`)).toThrow(/FOREIGN KEY/)
+    db.exec(`DELETE FROM brand_asset`)
+    expect(db.prepare(`SELECT count(*) AS n FROM brand_asset_analysis`).get()).toEqual({ n: 0 })
+  })
+})

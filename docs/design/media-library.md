@@ -1,0 +1,53 @@
+# Media library
+
+A brand keeps the images it wants to reuse in its media library, uploaded once and found again by searching. This first version holds images only. Putting a library image on a slide comes with the photo layer rework.
+
+## Uploads, in the editor
+
+The carousel editor's rail has an **Uploads** tab, after Glendy, Text and Elements. Its panel shows:
+
+- **Upload files.** Picks several images at once. Dropping files anywhere on the panel uploads them too. Each upload shows its own picture, faded and pulsing, until it is stored. A file that isn't an image is skipped, with a message.
+- **Search your uploads.** Finds images by meaning, after a short pause in typing (see "Search"). An empty search shows the whole library. "Nothing matches" when no image is close enough.
+- **The grid.** Two masonry columns of small copies, newest first, a page of 50 at a time with **Show more**. Under each picture are its name, cut to one line, and when it was uploaded ("45 minutes ago"). While Glendy is naming a new upload its caption says "Glendy's naming this…", and the panel checks back every 2.5 seconds until the new name arrives. A file still uploading shows its file name and "Uploading…".
+- **The ⋯ menu.** Hovering a tile shows a ⋯ button, as in Canva. Its menu shows the name, which you edit in place to rename the image (Enter or clicking away saves, Escape undoes), and when it was uploaded. **Download** saves the original file. **Delete…** asks once, then deletes the image for good (see "Delete"). There are no folders yet.
+
+## What Glendy does with an upload
+
+`uploadBrandAsset` stores the file in R2 (`brands/{brandId}/library/{assetId}`) and the `brand_asset` row as `ready`, so the image is usable at once. It then queues a `brand_asset_analysis` row and starts the `ASSET_ANALYZE` Workflow (`AssetAnalyzeWorkflow`, instance `{assetId}-{attempt}`). A failed analysis leaves the asset as uploaded, named by its file. The steps:
+
+1. **Small copy.** The Images binding scales the picture down to at most 1024 px on its longer side, as WebP, stored beside the original (`….small.webp`, `thumbnail_r2_key`). The grid shows it (`?size=small` on the file route), and the model sees only it, so a huge upload costs the same as a small one. The Images binding's `info` fills in the size when the upload didn't send one.
+2. **Describe.** One call to `claude-haiku-5-5` through AI Gateway, with the small copy and the file name, forced to the `describe_image` tool. It returns a short `title`, `nameIsDescriptive`, a one or two sentence `description`, `tags`, `colors` and the `visibleText` in the picture. A model error that a retry won't fix fails the analysis (`describe_failed`) without retrying.
+3. **Name.** When the model finds the file name says nothing (a camera, screenshot, download or random name), the asset is named after its `title` (`name_source = 'generated'`). `Screenshot 2026-12-07 at 9.30.41 PM.png` becomes "GitHub contributions 2024"; `fall-moodboard.png` keeps its name. A name the creator gave (`name_source = 'user'`) is never replaced. The original `file_name` never changes.
+4. **Index.** The asset's name, description, tags, colors and visible text, one per line, are embedded with `@cf/baai/bge-m3` (Workers AI, 1024 dimensions) and upserted into the `glendy-brand-assets` Vectorize index under the asset's id, in the brand's namespace. The analysis is then `ready`.
+
+`renameBrandAsset` names an asset as the creator chose and embeds it again, so the new name finds it.
+
+## Delete
+
+`deleteBrandAsset` deletes an asset for good: its vector in the index, the picture and its small copy in R2, then its `brand_asset` row and analysis. The vector and files go first, so a failure leaves the asset listed for another try. Vectorize applies the vector's deletion asynchronously, like an upsert; search never shows it meanwhile, since it loads results from D1. An analysis still running when its asset is deleted can write a small copy or vector afterwards; nothing reaches them.
+
+## Search
+
+`searchBrandAssets` embeds the query with the same model and asks Vectorize for the nearest assets in the brand's namespace. It keeps matches scoring at least 0.45, then loads them from D1, best first. The analysis is ready a few seconds after upload, but Vectorize spreads a new vector to its query replicas over several minutes, so until then a search can miss the asset some of the time. Nothing waits on that: the asset is usable at once and shows its name as soon as the analysis is ready.
+
+## Data
+
+| Table | Holds |
+| --- | --- |
+| `brand_asset` | The upload, plus `name` (null shows the file name without its extension) and `name_source` (`generated` or `user`, lookup `asset_name_source`). |
+| `brand_asset_analysis` | One row per asset: the Workflow's `status` (`queued`, `working`, `ready`, `failed`, lookup `asset_analysis_status`), `attempt` and `error_code`, what the model saw (`title`, `description`, `tags`, `colors`, `visible_text`, `name_was_descriptive`, `model`), and the index's `embedding_model` and `indexed_at`. |
+
+Migration 0043 adds both. Assets uploaded before it have no analysis row and show their file name.
+
+## Headless
+
+| Operation | Web adapter | API |
+| --- | --- | --- |
+| `listBrandAssets` | `listBrandAssetsFn` | `GET /api/brands/{brandId}/assets` |
+| `searchBrandAssets` | `searchBrandAssetsFn` | `GET /api/brands/{brandId}/assets?q=…` |
+| `uploadBrandAsset` | — | `POST /api/brands/{brandId}/assets` (multipart `file`) |
+| `renameBrandAsset` | `renameBrandAssetFn` | `PATCH /api/brands/{brandId}/assets/{assetId}` (`{ "name" }`) |
+| `deleteBrandAsset` | `deleteBrandAssetFn` | `DELETE /api/brands/{brandId}/assets/{assetId}` |
+| `brandAssetFile` | — | `GET /api/brands/{brandId}/assets/{assetId}/file[?size=small]` |
+
+Each view carries `name`, `analysis` (the status, or null) and `thumbnailUrl`, so a client can show progress and the new name.

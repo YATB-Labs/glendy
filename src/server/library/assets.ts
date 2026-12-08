@@ -1,0 +1,218 @@
+// The brand media library: pictures a brand keeps to put on slides. Every function is an operation that takes the actor
+// and checks the brand's ownership itself; the server functions, API routes and a future MCP tool are adapters.
+import { env } from 'cloudflare:workers'
+import { and, desc, eq, inArray, lt, or } from 'drizzle-orm'
+import { z } from 'zod'
+import { newId } from '#/lib/carousel-doc'
+import { requireBrand } from '#/server/brands'
+import { cursor, cursorOf, decode } from '#/server/carousel/cursor'
+import { db } from '#/server/db/client'
+import { embedTexts } from '#/server/carousel/ai'
+import { BRAND_ASSET_KINDS, brandAsset, brandAssetAnalysis } from '#/server/db/schema'
+import { displayName, indexAsset, smallKey, startAnalysis } from './analysis'
+
+type Actor = { userId: string }
+
+/** Where a brand's library asset is served, for the signed-in owner. `small` serves its small copy once there is one. */
+export const brandAssetUrl = (brandId: string, assetId: string, small = false) => `/api/brands/${brandId}/assets/${assetId}/file${small ? '?size=small' : ''}`
+
+const libraryKey = (brandId: string, assetId: string) => `brands/${brandId}/library/${assetId}`
+
+const VIEW = {
+  id: brandAsset.id,
+  brandId: brandAsset.brandId,
+  kind: brandAsset.kind,
+  name: brandAsset.name,
+  nameSource: brandAsset.nameSource,
+  fileName: brandAsset.fileName,
+  contentType: brandAsset.contentType,
+  sizeBytes: brandAsset.sizeBytes,
+  width: brandAsset.width,
+  height: brandAsset.height,
+  createdAt: brandAsset.createdAt,
+  hasSmallCopy: brandAsset.thumbnailR2Key,
+  // Null for an asset uploaded before analysis existed.
+  analysis: brandAssetAnalysis.status,
+}
+const selectView = () => db.select(VIEW).from(brandAsset).leftJoin(brandAssetAnalysis, eq(brandAssetAnalysis.assetId, brandAsset.id))
+type Row = NonNullable<Awaited<ReturnType<ReturnType<typeof selectView>['get']>>>
+/**
+ * An asset as clients see it. `name` is what to show (see `displayName`), `analysis` whether Glendy is still naming and
+ * indexing it (`queued`, `working`) or done (`ready`, `failed`), and `thumbnailUrl` its small copy, or the picture itself.
+ */
+export type BrandAssetView = Omit<Row, 'hasSmallCopy' | 'name'> & { name: string; url: string; thumbnailUrl: string }
+const view = ({ hasSmallCopy, ...row }: Row): BrandAssetView => ({
+  ...row,
+  name: displayName(row.name, row.fileName),
+  url: brandAssetUrl(row.brandId, row.id),
+  thumbnailUrl: brandAssetUrl(row.brandId, row.id, Boolean(hasSmallCopy)),
+})
+
+export const listBrandAssetsInput = z.object({
+  brandId: z.string().min(1),
+  kind: z.enum(BRAND_ASSET_KINDS).optional(),
+  cursor: cursor.optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+})
+
+/** The brand's ready assets, newest first, a page at a time. `next` is the cursor for the page after. */
+export async function listBrandAssets(
+  actor: Actor,
+  input: z.input<typeof listBrandAssetsInput>,
+): Promise<{ ok: true; assets: BrandAssetView[]; next: string | null } | { ok: false; error: 'not_found' }> {
+  const { brandId, kind, cursor: after, limit } = listBrandAssetsInput.parse(input)
+  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const before = after ? decode(after) : undefined
+  const rows = await selectView()
+    .where(
+      and(
+        eq(brandAsset.brandId, brandId),
+        eq(brandAsset.status, 'ready'),
+        kind ? eq(brandAsset.kind, kind) : undefined,
+        before ? or(lt(brandAsset.createdAt, before.at), and(eq(brandAsset.createdAt, before.at), lt(brandAsset.id, before.id))) : undefined,
+      ),
+    )
+    .orderBy(desc(brandAsset.createdAt), desc(brandAsset.id))
+    .limit(limit + 1)
+  const page = rows.slice(0, limit)
+  const last = page.at(-1)
+  return { ok: true, assets: page.map(view), next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
+}
+
+export const uploadBrandAssetInput = z.object({
+  brandId: z.string().min(1),
+  fileName: z.string().trim().min(1).max(255),
+  contentType: z.string().min(1),
+  bytes: z.instanceof(Uint8Array),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+})
+
+/**
+ * Adds a picture to the brand's library, ready at once, and starts Glendy's analysis of it, which names it when its file
+ * name says nothing and makes it searchable. Any image type is accepted; there is no size cap yet.
+ */
+export async function uploadBrandAsset(
+  actor: Actor,
+  input: z.infer<typeof uploadBrandAssetInput>,
+): Promise<{ ok: true; asset: BrandAssetView } | { ok: false; error: 'not_found' | 'unsupported_type' | 'empty_file' }> {
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  const contentType = input.contentType.split(';')[0].trim().toLowerCase()
+  if (!/^image\/[a-z0-9.+-]+$/.test(contentType)) return { ok: false, error: 'unsupported_type' }
+  if (input.bytes.byteLength === 0) return { ok: false, error: 'empty_file' }
+  const id = newId('as')
+  const r2Key = libraryKey(input.brandId, id)
+  await env.MEDIA.put(r2Key, input.bytes, { httpMetadata: { contentType } })
+  try {
+    await db
+      .insert(brandAsset)
+      .values({
+        id,
+        brandId: input.brandId,
+        uploadedByUserId: actor.userId,
+        kind: 'photo',
+        origin: 'upload',
+        status: 'ready',
+        fileName: input.fileName,
+        contentType,
+        sizeBytes: input.bytes.byteLength,
+        r2Key,
+        width: input.width,
+        height: input.height,
+      })
+  } catch (error) {
+    await env.MEDIA.delete(r2Key).catch(() => {})
+    throw error
+  }
+  await startAnalysis(id)
+  const row = await selectView().where(eq(brandAsset.id, id)).get()
+  if (!row) throw new Error(`the asset just added is missing: ${id}`)
+  return { ok: true, asset: view(row) }
+}
+
+// shortcut: a fixed cut-off for bge-m3 cosine scores. A related query scored 0.57 and an unrelated one 0.33 on a real
+// screenshot; tune it on real libraries, or rerank instead.
+const MIN_SCORE = 0.45
+
+export const searchBrandAssetsInput = z.object({
+  brandId: z.string().min(1),
+  query: z.string().trim().min(1).max(200),
+  limit: z.number().int().min(1).max(50).default(30),
+})
+
+/**
+ * The brand's library assets that best match a search, by meaning, best first: the query is embedded and compared with
+ * each analyzed asset's name and what Glendy saw in it. Assets not analyzed yet aren't found.
+ */
+export async function searchBrandAssets(
+  actor: Actor,
+  input: z.input<typeof searchBrandAssetsInput>,
+): Promise<{ ok: true; assets: BrandAssetView[] } | { ok: false; error: 'not_found' }> {
+  const { brandId, query, limit } = searchBrandAssetsInput.parse(input)
+  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const [vector] = await embedTexts([query])
+  const { matches } = await env.ASSET_INDEX.query(vector, { topK: limit, namespace: brandId })
+  const scores = new Map(matches.filter((m) => m.score >= MIN_SCORE).map((m) => [m.id, m.score]))
+  if (scores.size === 0) return { ok: true, assets: [] }
+  const rows = await selectView().where(
+    and(eq(brandAsset.brandId, brandId), inArray(brandAsset.id, [...scores.keys()]), eq(brandAsset.status, 'ready')),
+  )
+  const score = (id: string) => scores.get(id) ?? 0
+  return { ok: true, assets: rows.sort((a, b) => score(b.id) - score(a.id)).map(view) }
+}
+
+export const brandAssetInput = z.object({ brandId: z.string().min(1), assetId: z.string().min(1) })
+
+const owned = (brandId: string, assetId: string) =>
+  db
+    .select({ id: brandAsset.id })
+    .from(brandAsset)
+    .where(and(eq(brandAsset.id, assetId), eq(brandAsset.brandId, brandId)))
+    .get()
+
+export const renameBrandAssetInput = brandAssetInput.extend({ name: z.string().trim().min(1).max(120) })
+
+/** Names an asset as the creator chose. Glendy never renames it after this, and search finds it by the new name. */
+export async function renameBrandAsset(actor: Actor, raw: z.input<typeof renameBrandAssetInput>): Promise<{ ok: true } | { ok: false; error: 'not_found' }> {
+  const input = renameBrandAssetInput.parse(raw)
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  if (!(await owned(input.brandId, input.assetId))) return { ok: false, error: 'not_found' }
+  await db
+    .update(brandAsset)
+    .set({ name: input.name, nameSource: 'user' })
+    .where(and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId)))
+  // The name is saved either way; a vector that keeps the old name still finds the asset by what it shows.
+  await indexAsset(input.assetId).catch((error: unknown) => console.error('Indexing a renamed asset failed', { assetId: input.assetId, detail: String(error).slice(0, 500) }))
+  return { ok: true }
+}
+
+/**
+ * Deletes an asset for good: its search vector, its picture and small copy in R2, and its row with the analysis. The
+ * vector and files go first, so a failure leaves the asset listed for another try instead of orphaned.
+ */
+export async function deleteBrandAsset(actor: Actor, input: z.infer<typeof brandAssetInput>): Promise<{ ok: true } | { ok: false; error: 'not_found' }> {
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  const where = and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId))
+  const row = await db.select({ r2Key: brandAsset.r2Key }).from(brandAsset).where(where).get()
+  if (!row) return { ok: false, error: 'not_found' }
+  // shortcut: an analysis still running when the asset is deleted can write its small copy or vector afterwards. Both
+  // are unreachable (search loads rows from D1); sweep them if storage cost ever matters.
+  await env.ASSET_INDEX.deleteByIds([input.assetId])
+  await env.MEDIA.delete([row.r2Key, smallKey(row.r2Key)])
+  await db.batch([db.delete(brandAssetAnalysis).where(eq(brandAssetAnalysis.assetId, input.assetId)), db.delete(brandAsset).where(where)])
+  return { ok: true }
+}
+
+/**
+ * Where a ready asset lives in R2, or its small copy with `small` once there is one.
+ */
+export async function brandAssetFile(actor: Actor, input: z.infer<typeof brandAssetInput> & { small?: boolean }) {
+  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' } as const
+  const row = await db
+    .select({ key: brandAsset.r2Key, contentType: brandAsset.contentType, smallKey: brandAsset.thumbnailR2Key })
+    .from(brandAsset)
+    .where(and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId), eq(brandAsset.status, 'ready')))
+    .get()
+  if (!row) return { ok: false, error: 'not_found' } as const
+  return input.small && row.smallKey ? ({ ok: true, key: row.smallKey, contentType: 'image/webp' } as const) : ({ ok: true, key: row.key, contentType: row.contentType } as const)
+}

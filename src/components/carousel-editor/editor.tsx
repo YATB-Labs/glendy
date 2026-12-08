@@ -2,7 +2,7 @@
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -13,6 +13,7 @@ import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
 import { Inspector } from './inspector'
 import { Conversation } from './conversation'
+import { UploadsPanel } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { plural } from '#/lib/format'
@@ -289,7 +290,15 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
 
   return (
-    <EditorPage mood="happy" panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}>
+    <EditorPage
+      mood="happy"
+      panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}
+      tools={[
+        { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
+        { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
+        { label: 'Uploads', icon: <UploadsIcon />, panel: <UploadsPanel brandId={carousel.brandId} /> },
+      ]}
+    >
       <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
@@ -305,15 +314,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
         <section aria-label="Canvas" className="relative flex min-w-0 flex-1 flex-col bg-zinc-50">
           {desktop && (
             <div className="flex justify-center pt-4">
-              <CanvasTools
-                disabled={!focused}
-                canAdjust={Boolean(slide.photo)}
-                adjusting={adjusting}
-                onText={() => addLayer(defaultTextLayer())}
-                onShape={(shape) => addLayer(shapeLayer(shape, doc.aspect))}
-                onAdjust={adjustPhoto}
-                onKeys={() => setShowKeys(true)}
-              />
+              <CanvasTools disabled={!focused} canAdjust={Boolean(slide.photo)} adjusting={adjusting} onAdjust={adjustPhoto} onKeys={() => setShowKeys(true)} />
             </div>
           )}
           <Workspace
@@ -453,22 +454,12 @@ function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, on
   )
 }
 
-type CanvasToolsProps = { disabled: boolean; canAdjust: boolean; adjusting: boolean; onText: () => void; onShape: (s: 'rect' | 'ellipse') => void; onAdjust: () => void; onKeys: () => void }
+type CanvasToolsProps = { disabled: boolean; canAdjust: boolean; adjusting: boolean; onAdjust: () => void; onKeys: () => void }
 
-function CanvasTools({ disabled, canAdjust, adjusting, onText, onShape, onAdjust, onKeys }: CanvasToolsProps) {
+function CanvasTools({ disabled, canAdjust, adjusting, onAdjust, onKeys }: CanvasToolsProps) {
   const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 not-disabled:hover:bg-zinc-100 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
-    <div role="toolbar" aria-label="Add to slide" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
-      <button type="button" disabled={disabled} onClick={onText} className={tool} title="Add text (T)">
-        Text
-      </button>
-      <button type="button" disabled={disabled} onClick={() => onShape('rect')} className={tool}>
-        Box
-      </button>
-      <button type="button" disabled={disabled} onClick={() => onShape('ellipse')} className={tool}>
-        Circle
-      </button>
-      <span className="mx-1 h-5 w-px bg-zinc-200" />
+    <div role="toolbar" aria-label="Photo" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
       <button type="button" disabled={disabled || !canAdjust} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
         Adjust photo
       </button>
@@ -476,5 +467,92 @@ function CanvasTools({ disabled, canAdjust, adjusting, onText, onShape, onAdjust
         ?
       </button>
     </div>
+  )
+}
+
+// Canva-style presets: each adds a text layer in the default style at a heading, subheading or body size.
+const TEXT_PRESETS: { label: string; className: string; patch: Partial<TextLayer> }[] = [
+  { label: 'Add a heading', className: 'text-xl font-extrabold', patch: {} },
+  { label: 'Add a subheading', className: 'text-base font-bold', patch: { text: 'Your subheading', size: 0.045, weight: 700 } },
+  { label: 'Add a little body text', className: 'text-sm', patch: { text: 'Your body text', size: 0.032, weight: 400 } },
+]
+
+function TextPanel({ disabled, onAdd }: { disabled: boolean; onAdd: (patch: Partial<TextLayer>) => void }) {
+  return (
+    <div className="space-y-2">
+      {TEXT_PRESETS.map((p) => (
+        <button
+          key={p.label}
+          type="button"
+          disabled={disabled}
+          onClick={() => onAdd(p.patch)}
+          className={`block w-full rounded-2xl border border-zinc-200 px-4 py-3 text-left text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 ${p.className}`}
+        >
+          {p.label}
+        </button>
+      ))}
+      {disabled && <p className="px-1 pt-1 text-sm text-zinc-600">Pick a slide to add text to it.</p>}
+    </div>
+  )
+}
+
+const SHAPES = [
+  { shape: 'rect', label: 'Box' },
+  { shape: 'ellipse', label: 'Circle' },
+] as const
+
+function ElementsPanel({ disabled, onAdd }: { disabled: boolean; onAdd: (shape: 'rect' | 'ellipse') => void }) {
+  return (
+    <div>
+      <div className="grid grid-cols-3 gap-2">
+        {SHAPES.map(({ shape, label }) => (
+          <button
+            key={shape}
+            type="button"
+            disabled={disabled}
+            onClick={() => onAdd(shape)}
+            aria-label={`Add a ${label.toLowerCase()}`}
+            title={label}
+            className="flex aspect-square items-center justify-center rounded-2xl border border-zinc-200 text-zinc-700 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            <span className={`size-12 bg-current ${shape === 'rect' ? 'rounded-lg' : 'rounded-full'}`} />
+          </button>
+        ))}
+      </div>
+      {disabled && <p className="px-1 pt-3 text-sm text-zinc-600">Pick a slide to add a shape to it.</p>}
+    </div>
+  )
+}
+
+function ElementsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className={ICON}>
+      <rect x="3" y="3" width="8" height="8" rx="2" />
+      <circle cx="17" cy="7" r="4" />
+      <path d="M7 14l4 7H3z" />
+      <rect x="13" y="13" width="8" height="8" rx="4" />
+    </svg>
+  )
+}
+
+const ICON = 'size-6 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
+
+function UploadsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className={ICON}>
+      <path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1-1 6.9" />
+      <path d="M12 12v8" />
+      <path d="m9 15 3-3 3 3" />
+    </svg>
+  )
+}
+
+function TextIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className={ICON}>
+      <path d="M5 6V4h14v2" />
+      <path d="M12 4v16" />
+      <path d="M9 20h6" />
+    </svg>
   )
 }

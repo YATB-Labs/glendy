@@ -182,6 +182,19 @@ export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
 export const MESSAGE_ROLES = ['user', 'assistant'] as const
 export const messageRole = lookupTable('message_role', MESSAGE_ROLES)
 
+// The brand media library: pictures a brand keeps to put on slides. `upload` is the only origin so far.
+export const BRAND_ASSET_KINDS = ['photo'] as const
+export const brandAssetKind = lookupTable('brand_asset_kind', BRAND_ASSET_KINDS)
+export const BRAND_ASSET_ORIGINS = ['upload'] as const
+export const brandAssetOrigin = lookupTable('brand_asset_origin', BRAND_ASSET_ORIGINS)
+export const BRAND_ASSET_STATUSES = ['uploading', 'processing', 'ready', 'failed'] as const
+export const brandAssetStatus = lookupTable('brand_asset_status', BRAND_ASSET_STATUSES)
+// Who named a library asset when it no longer shows its file name: Glendy, from the picture, or the creator.
+export const ASSET_NAME_SOURCES = ['generated', 'user'] as const
+export const assetNameSource = lookupTable('asset_name_source', ASSET_NAME_SOURCES)
+export const ASSET_ANALYSIS_STATUSES = ['queued', 'working', 'ready', 'failed'] as const
+export const assetAnalysisStatus = lookupTable('asset_analysis_status', ASSET_ANALYSIS_STATUSES)
+
 export const PHOTO_EDIT_STATUSES = ['working', 'ready', 'failed', 'cancelled'] as const
 export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATUSES)
 
@@ -217,6 +230,11 @@ export const LOOKUP_TABLES = [
   [photoEditStatus, PHOTO_EDIT_STATUSES],
   [carouselExportStatus, CAROUSEL_EXPORT_STATUSES],
   [messageRole, MESSAGE_ROLES],
+  [brandAssetKind, BRAND_ASSET_KINDS],
+  [brandAssetOrigin, BRAND_ASSET_ORIGINS],
+  [brandAssetStatus, BRAND_ASSET_STATUSES],
+  [assetNameSource, ASSET_NAME_SOURCES],
+  [assetAnalysisStatus, ASSET_ANALYSIS_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -808,6 +826,75 @@ export const carouselPhoto = sqliteTable(
   // A moment is cut once.
   (t) => [uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`)],
 )
+
+// A picture in a brand's media library, at `brands/${brandId}/library/${id}` in R2. Deleting one deletes its row.
+export const brandAsset = sqliteTable(
+  'brand_asset',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    uploadedByUserId: text('uploaded_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    kind: text('kind', { enum: BRAND_ASSET_KINDS })
+      .notNull()
+      .references(() => brandAssetKind.code),
+    origin: text('origin', { enum: BRAND_ASSET_ORIGINS })
+      .notNull()
+      .references(() => brandAssetOrigin.code),
+    status: text('status', { enum: BRAND_ASSET_STATUSES })
+      .notNull()
+      .references(() => brandAssetStatus.code),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    r2Key: text('r2_key').notNull().unique(),
+    thumbnailR2Key: text('thumbnail_r2_key').unique(),
+    width: integer('width'),
+    height: integer('height'),
+    durationMs: integer('duration_ms'),
+    fps: real('fps'),
+    uploadId: text('upload_id'),
+    errorCode: text('error_code'),
+    // The name shown for the asset. Null shows its file name; `nameSource` says who set it, and Glendy never renames
+    // one the creator named.
+    name: text('name'),
+    nameSource: text('name_source', { enum: ASSET_NAME_SOURCES }).references(() => assetNameSource.code),
+    ...timestamps,
+  },
+  (t) => [
+    index('brand_asset_library_idx').on(t.brandId, t.createdAt),
+    index('brand_asset_kind_idx').on(t.brandId, t.kind, t.createdAt),
+  ],
+)
+
+// What Glendy saw in a library asset, for its name and for search: one row per asset, written by the ASSET_ANALYZE
+// Workflow (instance `${assetId}-${attempt}`). The asset is usable whatever this says. Search embeds the asset's name and
+// these fields into the Vectorize index, in the brand's namespace, under the asset's id.
+export const brandAssetAnalysis = sqliteTable('brand_asset_analysis', {
+  assetId: text('asset_id')
+    .primaryKey()
+    .references(() => brandAsset.id, { onDelete: 'cascade' }),
+  status: text('status', { enum: ASSET_ANALYSIS_STATUSES })
+    .notNull()
+    .references(() => assetAnalysisStatus.code),
+  attempt: integer('attempt').notNull().default(1),
+  errorCode: text('error_code'),
+  // The vision model that wrote the fields below.
+  model: text('model'),
+  title: text('title'),
+  description: text('description'),
+  tags: text('tags', { mode: 'json' }).$type<string[]>(),
+  colors: text('colors', { mode: 'json' }).$type<string[]>(),
+  visibleText: text('visible_text'),
+  nameWasDescriptive: integer('name_was_descriptive', { mode: 'boolean' }),
+  // The model that embedded the asset, so a new one can find what to embed again.
+  embeddingModel: text('embedding_model'),
+  indexedAt: ms('indexed_at'),
+  ...timestamps,
+})
 
 // A background edit of one slide's photo, such as Remove captions. The PHOTO_EDIT Workflow instance id is `${id}-${attempt}`.
 export const photoEdit = sqliteTable(
