@@ -24,11 +24,11 @@ function useRoomLive(busy: boolean) {
   }, [busy, router])
 }
 
-/** `take` opens the room with that take picked, as a version card in the chat does. */
-export function FocusRoom({ room, view, take }: { room: SlideTakes; view: 'rounds' | 'tree'; take?: string }) {
+/** `initialTake` opens the room with that take picked, as a version card in the chat does. */
+export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view: 'rounds' | 'tree'; initialTake?: string }) {
   const router = useRouter()
   const { carousel } = room
-  const [selected, setSelected] = useState<string[]>(() => (take && room.takes.some((t) => t.id === take) ? [take] : []))
+  const [selected, setSelected] = useState<string[]>(() => (initialTake && room.takes.some((t) => t.id === initialTake) ? [initialTake] : []))
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; revision: number } | null>(null)
   const [using, setUsing] = useState(false)

@@ -21,6 +21,5 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 function FocusRoomPage() {
   const room = Route.useLoaderData()
   const { view, take } = Route.useSearch()
-  // A fresh room per slide, so a selection never carries over to another slide's takes, and per take a chat card opens.
-  return <FocusRoom key={`${room.slideId}.${take ?? ''}`} room={room} view={view ?? 'rounds'} take={take} />
+  return <FocusRoom key={`${room.slideId}.${take ?? ''}`} room={room} view={view ?? 'rounds'} initialTake={take} />
 }

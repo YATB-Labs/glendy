@@ -15,8 +15,9 @@
 // them. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
 // Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_slides sends an ask from the
 // editor to the slides its text numbers ("slide 1", "slides 1 and 3") with 1 take each, and asks which slide when it
-// numbers none; plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take draws a background in a color from the take's name,
-// keeps the parent's first layer and adds the name as a headline; check_take finds nothing wrong.
+// numbers none; plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
+// draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
+// check_take finds nothing wrong.
 // A forced tool asked to stream answers in 48-character input_json_delta pieces, as the API sends them.
 // POST /__fake/fail-next-take makes the next write_take fail the way a refusal does, and
 // POST /__fake/take-delay?ms=N spreads each streamed write_take over N ms (holds an unstreamed one N ms), so takes

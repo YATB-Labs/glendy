@@ -395,16 +395,15 @@ function EditorChat({ carousel, doc, initial, videoLine, sync }: EditorChatProps
   const navigate = useNavigate()
   const [chat, setChat] = useState(initial)
   const [error, setError] = useState<string | null>(null)
-  // The ask whose first slide opens once Glendy has worked out its slides.
-  const opening = useRef<string | null>(null)
+  const askToOpen = useRef<string | null>(null)
 
   const poll = async () => {
     const result = await fetchCarouselChat({ data: { carouselId: carousel.id } }).catch(() => null)
     if (!result?.ok) return
     setChat(result.chat)
-    const turn = result.chat.turns.find((t) => t.id === opening.current)
+    const turn = result.chat.turns.find((t) => t.id === askToOpen.current)
     if (!turn || turn.status === 'planning') return
-    opening.current = null
+    askToOpen.current = null
     const first = turn.rounds.at(0)
     if (!first) return
     await sync.whenSaved()
@@ -424,7 +423,7 @@ function EditorChat({ carousel, doc, initial, videoLine, sync }: EditorChatProps
       setError(chatError(result?.error ?? 'unreachable'))
       return false
     }
-    opening.current = result.askId
+    askToOpen.current = result.askId
     await poll()
     return true
   }

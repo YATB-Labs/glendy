@@ -156,7 +156,7 @@ export async function askGlendy(
 
 type OwnedCarousel = { id: string; conversionId: string; revision: number; doc: CarouselDoc }
 
-/** The carousel's chat, and every take of it with its slide id and hash, for getSlideTakes and getCarouselChat. */
+/** The carousel's chat, and every take of it with its slide id and hash. */
 async function readChat(actor: Actor, row: OwnedCarousel) {
   const [takeRows, requests, asks, conversation, hashes] = await Promise.all([
     db

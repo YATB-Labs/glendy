@@ -1,9 +1,9 @@
 // The slide takes Workflows (docs/design/slide-takes.md). CarouselAskWorkflow plans an ask from the editor's chat:
 // Glendy's answer and the slides it means, then starts a TakeRequestWorkflow for each slide, planned already.
 // TakeRequestWorkflow plans one ask on one slide: Glendy's answer and the takes it makes, then starts a TakeWorkflow
-// for each. TakeWorkflow writes one attempt of one take: write, render,
-// one check, and a second render only when the check rewrote the slide, so the stored picture is always of the saved
-// slide. Model failures are returned, not thrown, so a step doesn't pay for them again.
+// for each. TakeWorkflow writes one attempt of one take: write, render, one check, and a second render only when the
+// check rewrote the slide, so the stored picture is always of the saved slide. Model failures are returned, not
+// thrown, so a step doesn't pay for them again.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { TakeError } from '#/lib/carousel'
 import { outcome, RETRY, unwrap } from '#/server/workflows'

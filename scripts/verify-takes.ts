@@ -1,7 +1,7 @@
 // Slide takes for verify:flow (docs/design/slide-takes.md), on the carousel the editor journey edited: open slide 1's
 // focus room, ask for takes, see a failed take written again, use a take and undo it; then ask from the editor's chat
-// for one slide and for two, and once naming no slide. The fake AI server plans and
-// writes the takes, and a local Chrome stands in for Browser Run to render each one.
+// for one slide and for two, and once naming no slide. The fake AI server plans and writes the takes, and a local
+// Chrome stands in for Browser Run to render each one.
 import type { Page } from 'playwright-core'
 import { FAKE_AI_PORT } from './fake-ai.ts'
 import { type Doc, d1Rows, expectEqual, ok, shots, until } from './verify-harness.ts'
