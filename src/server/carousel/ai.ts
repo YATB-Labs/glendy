@@ -22,13 +22,13 @@ export const EMBEDDING_MODEL = '@cf/baai/bge-m3'
 export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitles. Change nothing else.'
 
 /**
- * A model answer a retry won't change: `script_failed` ends a draft, `edit_failed` a caption removal and
- * `describe_failed` a library picture's analysis. `detail`
- * is the provider's message, for support.
+ * A model answer a retry won't change: `script_failed` ends a draft, `edit_failed` a caption removal,
+ * `describe_failed` a library picture's analysis and `takes_failed` a slide take or its plan. `detail` is the
+ * provider's message, for support.
  */
 export class AiFailure extends Error {
   constructor(
-    readonly code: 'script_failed' | 'edit_failed' | 'describe_failed',
+    readonly code: 'script_failed' | 'edit_failed' | 'describe_failed' | 'takes_failed',
     readonly detail: string | null,
   ) {
     super(code)
@@ -192,7 +192,6 @@ export type ImageDescription = z.infer<typeof ImageDescription>
 const DESCRIBE_TOOL = {
   name: 'describe_image',
   description: "Names and describes the picture, so the creator can find it again by searching their media library.",
-  strict: true,
   input_schema: {
     type: 'object',
     additionalProperties: false,
@@ -212,8 +211,22 @@ const DESCRIBE_TOOL = {
   },
 } as const
 
-/** Names and describes a picture, given a small copy of it and its file name. Any failure is final or transient as `final` decides. */
-export async function describeImage(image: { bytes: Uint8Array; contentType: string }, fileName: string): Promise<ImageDescription> {
+/** One Anthropic content block: text, or a base64 image. */
+export type ToolContent = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+
+/**
+ * One call to `model` that must answer with `tool`, and that tool's input parsed by `schema`. Any failure, an input
+ * that breaks the schema included, is final or transient as `final` decides, final ones as `failure`.
+ */
+export async function askTool<T>(req: {
+  model: string
+  tool: { name: string; description: string; input_schema: object }
+  schema: z.ZodType<T>
+  system?: string
+  content: ToolContent[]
+  maxTokens: number
+  failure: AiFailure['code']
+}): Promise<T> {
   try {
     const { baseURL, defaultHeaders } = await gateway('anthropic')
     // No x-api-key: the gateway forwards any key it is sent instead of using its own credentials.
@@ -221,29 +234,36 @@ export async function describeImage(image: { bytes: Uint8Array; contentType: str
       method: 'POST',
       headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...(defaultHeaders && { 'cf-aig-authorization': defaultHeaders['cf-aig-authorization'] }) },
       body: JSON.stringify({
-        model: DESCRIBE_MODEL,
-        max_tokens: 1024,
-        tools: [DESCRIBE_TOOL],
-        tool_choice: { type: 'tool', name: DESCRIBE_TOOL.name },
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'image', source: { type: 'base64', media_type: image.contentType, data: Buffer.from(image.bytes).toString('base64') } },
-              { type: 'text', text: `The file name is ${JSON.stringify(fileName)}.` },
-            ],
-          },
-        ],
+        model: req.model,
+        max_tokens: req.maxTokens,
+        ...(req.system && { system: req.system }),
+        tools: [{ ...req.tool, strict: true }],
+        tool_choice: { type: 'tool', name: req.tool.name },
+        messages: [{ role: 'user', content: req.content }],
       }),
     })
     if (!response.ok) throw Object.assign(new Error(`${response.status} ${(await response.text()).slice(0, 400)}`), { status: response.status })
     const answer = (await response.json()) as { content?: { type: string; input?: unknown }[] }
     const call = answer.content?.find((block) => block.type === 'tool_use')
-    return ImageDescription.parse(call?.input)
+    return req.schema.parse(call?.input)
   } catch (error) {
-    final('describe_failed', error)
+    final(req.failure, error)
   }
 }
+
+/** Names and describes a picture, given a small copy of it and its file name. Any failure is final or transient as `final` decides. */
+export const describeImage = (image: { bytes: Uint8Array; contentType: string }, fileName: string): Promise<ImageDescription> =>
+  askTool({
+    model: DESCRIBE_MODEL,
+    tool: DESCRIBE_TOOL,
+    schema: ImageDescription,
+    maxTokens: 1024,
+    failure: 'describe_failed',
+    content: [
+      { type: 'image', source: { type: 'base64', media_type: image.contentType, data: Buffer.from(image.bytes).toString('base64') } },
+      { type: 'text', text: `The file name is ${JSON.stringify(fileName)}.` },
+    ],
+  })
 
 /** Embeds each text with EMBEDDING_MODEL, in order. Any failure throws as it is, so a Workflow step retries it. */
 export async function embedTexts(texts: string[]): Promise<number[][]> {

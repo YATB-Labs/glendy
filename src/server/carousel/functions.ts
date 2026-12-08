@@ -25,7 +25,7 @@ import {
 import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
-import { renderSheet, renderSheetInput, renderSlide, renderSlideInput } from './render'
+import { renderSheet, renderSheetInput, renderSlide, renderSlideInput, renderTake, renderTakeInput } from './render'
 import {
   cancelPhotoEdit,
   cancelPhotoEditInput,
@@ -147,7 +147,8 @@ export const fetchExport = createServerFn({ method: 'GET' })
   .validator(getExportInput)
   .handler(async ({ data }) => getExport(await actor(), data))
 
-// The render route has no session: Browser Run opens it with a render token, which renderSlide and renderSheet check.
+// The render route has no session: Browser Run opens it with a render token, which renderSlide, renderSheet and
+// renderTake check.
 export const fetchRenderSlide = createServerFn({ method: 'GET' })
   .validator(renderSlideInput)
   .handler(async ({ data }) => renderSlide(data))
@@ -155,3 +156,7 @@ export const fetchRenderSlide = createServerFn({ method: 'GET' })
 export const fetchRenderSheet = createServerFn({ method: 'GET' })
   .validator(renderSheetInput)
   .handler(async ({ data }) => renderSheet(data))
+
+export const fetchRenderTake = createServerFn({ method: 'GET' })
+  .validator(renderTakeInput)
+  .handler(async ({ data }) => renderTake(data))

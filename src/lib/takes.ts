@@ -54,8 +54,6 @@ export type SlideTakes = {
   turns: TurnView[]
   /** The take that equals the slide as it is in the carousel; null after a hand edit no take matches. */
   inUseTakeId: string | null
-  /** Photo URLs for every photo a take or a strip slide shows. */
-  photos: Record<string, string>
   /** True while a request is planning or a take is writing: keep polling. */
   busy: boolean
 }
@@ -135,8 +133,9 @@ const sortedJson = (value: unknown): unknown =>
 /** JSON with every object's keys in order, so equal values give equal text. */
 export const canonicalJson = (value: unknown) => JSON.stringify(sortedJson(value))
 
+/** The SHA-256 of `text`, in hex. */
+export const sha256 = async (text: string) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('')
+
 /** What "in use" and "already saved" compare: the slide's photo and layers, not its id. */
-export async function slideHash(slide: Slide): Promise<string> {
-  const bytes = new TextEncoder().encode(canonicalJson({ photo: slide.photo, layers: slide.layers }))
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('')
-}
+export const slideHash = (slide: Slide) => sha256(canonicalJson({ photo: slide.photo, layers: slide.layers }))

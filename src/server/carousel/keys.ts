@@ -28,3 +28,6 @@ export async function deleteAll(prefix: string) {
 
 /** A picture of a draft's slide that Glendy rendered to check it, kept with the conversation that shows it. */
 export const draftRenderKey = (brandId: string, carouselId: string, attempt: number, callId: string) => `${carouselPrefix(brandId, carouselId)}drafts/${attempt}/${callId}.jpg`
+
+/** The render of a slide take that Glendy checked it with, which the next round's writer sees as its parent. */
+export const takeImageKey = (brandId: string, carouselId: string, takeId: string) => `${carouselPrefix(brandId, carouselId)}takes/${takeId}.jpg`

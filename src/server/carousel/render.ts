@@ -1,14 +1,15 @@
 // The render route (docs/design/carousel-editor.md, "One renderer"): a page with no session that Browser Run loads,
 // one slide at the export size. A token signed for one carousel revision stands in for the session, for a few minutes.
 // While Glendy writes a draft, a token signed for one slide of one attempt shows that slide as it stands in the progress,
-// and one signed for the attempt's sheet shows every written slide tiled in one picture.
+// and one signed for the attempt's sheet shows every written slide tiled in one picture. One signed for an attempt of a
+// slide take (./takes.ts) shows that take.
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contactSheet } from '#/lib/carousel'
 import { CarouselDoc, EXPORT_SIZE, photoRefs, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { carousel, carouselPhoto } from '#/server/db/schema'
+import { carousel, carouselPhoto, slideTake } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
 import { attemptRunning } from './conversations'
 import { exportAt } from './exports'
@@ -16,6 +17,7 @@ import { exportDocKey } from './keys'
 
 const RENDER_PURPOSE = 'glendy render v1'
 const DRAFT_PURPOSE = 'glendy render draft v1'
+const TAKE_PURPOSE = 'glendy render take v1'
 const RENDER_TTL_S = 15 * 60
 
 const sign = async (purpose: string, message: string, now: number) => {
@@ -54,6 +56,41 @@ export async function draftRenderUrl(carouselId: string, attempt: number, view: 
 async function draftProgress(carouselId: string, attempt: number, view: DraftView, token: string) {
   if (!(await verify(DRAFT_PURPOSE, `${carouselId}.${attempt}.${view}`, token))) return null
   return (await db.select({ progress: carousel.progress }).from(carousel).where(attemptRunning(carouselId, attempt)).get())?.progress ?? null
+}
+
+/** The page Browser Run screenshots for one attempt of a slide take. */
+export async function takeRenderUrl(carouselId: string, takeId: string, attempt: number, now = Date.now()) {
+  const token = await sign(TAKE_PURPOSE, `${carouselId}.${takeId}.${attempt}`, now)
+  return new URL(`/render/carousels/${carouselId}?${new URLSearchParams({ take: takeId, attempt: String(attempt), token })}`, env.BETTER_AUTH_URL).toString()
+}
+
+const photoIds = (slide: Slide) => [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
+
+export const renderTakeInput = z.object({
+  carouselId: z.string().min(1),
+  take: z.string().min(1),
+  attempt: z.coerce.number().int().min(1),
+  token: z.string().min(1),
+})
+
+/** What the render route's take mode draws: the take's slide as written at this attempt, with signed photo URLs. */
+export async function renderTake(input: z.input<typeof renderTakeInput>): Promise<Awaited<ReturnType<typeof renderSlide>>> {
+  const parsed = renderTakeInput.safeParse(input)
+  if (!parsed.success) return { ok: false, error: 'not_found' }
+  const { carouselId, take, attempt, token } = parsed.data
+  if (!(await verify(TAKE_PURPOSE, `${carouselId}.${take}.${attempt}`, token))) return { ok: false, error: 'not_found' }
+  const row = await db
+    .select({ slide: slideTake.slide, doc: carousel.doc })
+    .from(slideTake)
+    .innerJoin(carousel, eq(carousel.id, slideTake.carouselId))
+    .where(and(eq(slideTake.id, take), eq(slideTake.carouselId, carouselId), eq(slideTake.attempt, attempt)))
+    .get()
+  if (!row?.slide || !row.doc) return { ok: false, error: 'not_found' }
+  const { aspect } = row.doc
+  const [width, height] = EXPORT_SIZE[aspect]
+  const query = new URLSearchParams({ take, attempt: String(attempt), token })
+  const photos = Object.fromEntries(photoIds(row.slide).map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  return { ok: true, aspect, width, height, slide: row.slide, photos }
 }
 
 export const renderSheetInput = z.object({
@@ -115,29 +152,36 @@ export async function renderSlide(
   if (!row || !slide) return { ok: false, error: 'not_found' }
   const [width, height] = EXPORT_SIZE[row.aspect]
   const query = new URLSearchParams({ revision: String(revision), token })
-  const ids = [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
-  const photos = Object.fromEntries(ids.map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  const photos = Object.fromEntries(photoIds(slide).map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
 
 export const renderPhotoInput = z.object({
   carouselId: z.string().min(1),
   photoId: z.string().min(1),
-  revision: z.coerce.number().int().min(1),
+  /** An exported revision's token, or a take attempt's. */
+  revision: z.coerce.number().int().min(1).optional(),
+  take: z.string().min(1).optional(),
+  attempt: z.coerce.number().int().min(1).optional(),
   token: z.string().min(1),
 })
 
 /** Where a photo of the carousel's conversion lives in R2, for the render route's photo URL. */
 export async function renderPhotoKey(input: z.input<typeof renderPhotoInput>) {
   const parsed = renderPhotoInput.safeParse(input)
-  const valid = parsed.success && (await verifyRenderToken(parsed.data.token, parsed.data.carouselId, parsed.data.revision))
+  const p = parsed.data
+  const valid =
+    p &&
+    (p.take && p.attempt
+      ? await verify(TAKE_PURPOSE, `${p.carouselId}.${p.take}.${p.attempt}`, p.token)
+      : p.revision !== undefined && (await verifyRenderToken(p.token, p.carouselId, p.revision)))
   const photo =
     valid &&
     (await db
       .select({ key: carouselPhoto.r2Key })
       .from(carouselPhoto)
       .innerJoin(carousel, eq(carousel.conversionId, carouselPhoto.conversionId))
-      .where(and(eq(carousel.id, parsed.data.carouselId), eq(carouselPhoto.id, parsed.data.photoId)))
+      .where(and(eq(carousel.id, p.carouselId), eq(carouselPhoto.id, p.photoId)))
       .get())
   return photo ? ({ ok: true, key: photo.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }
