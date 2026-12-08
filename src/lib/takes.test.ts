@@ -71,11 +71,11 @@ describe('roundsOf', () => {
 })
 
 describe('slideHash', () => {
-  const slide: Slide = { id: 'sl_slide0001', photo: null, layers: [{ id: 'ly_shape001', type: 'shape', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, shape: 'rect', fill: '#000000' }] }
+  const slide: Slide = { id: 'sl_slide0001', layers: [{ id: 'ly_shape001', type: 'shape', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, shape: 'rect', fill: '#000000' }] }
 
   it('ignores key order and the slide id, and sees a changed layer', async () => {
     expect(canonicalJson({ b: 1, a: [{ d: 1, c: 2 }] })).toBe('{"a":[{"c":2,"d":1}],"b":1}')
-    const reordered = { layers: slide.layers.map((l) => Object.fromEntries(Object.entries(l).reverse())), photo: null, id: 'sl_other001' } as Slide
+    const reordered = { layers: slide.layers.map((l) => Object.fromEntries(Object.entries(l).reverse())), id: 'sl_other001' } as Slide
     expect(await slideHash(reordered)).toBe(await slideHash(slide))
     expect(await slideHash({ ...slide, layers: [{ ...slide.layers[0], x: 0.1 }] })).not.toBe(await slideHash(slide))
   })

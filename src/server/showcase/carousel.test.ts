@@ -26,7 +26,7 @@ beforeEach(() => {
   configure('tiktok:dana.cooks', 'k1')
   harness.current = migratedDrizzle()
   const doc = JSON.stringify(DEMO_CAROUSEL).replaceAll("'", "''")
-  const photo = JSON.stringify({ ...DEMO_CAROUSEL, slides: [{ ...DEMO_CAROUSEL.slides[0], photo: { photoId: 'ph_abcdefgh', timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } } }] }).replaceAll("'", "''")
+  const photo = JSON.stringify({ ...DEMO_CAROUSEL, slides: [{ ...DEMO_CAROUSEL.slides[0], layers: [{ id: 'ly_photo001', type: 'photo', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, photoId: 'ph_abcdefgh', crop: { zoom: 1, cx: 0.5, cy: 0.5 } }] }] }).replaceAll("'", "''")
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');

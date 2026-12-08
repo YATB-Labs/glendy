@@ -72,7 +72,7 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { applyCarouselOps, captureFrame, cutFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
+const { applyCarouselOps, cutFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
 const { MAX_TURNS } = await import('./draft-agent')
@@ -214,7 +214,7 @@ const FULL_RUN = '0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u'
 const said = (p: ConversationPart) => (p.type === 'text' ? p.text : p.label)
 
 describe('the CAROUSEL Workflow', () => {
-  it('writes the draft as a tool loop: outline, slides drawn in layers with no photo, a render and a frame it looked at, the whole carousel, then finish', async () => {
+  it('writes the draft as a tool loop: outline, slides drawn in layers, a render and a frame it looked at, the whole carousel, then finish', async () => {
     const id = await generated()
     expect(await runWorkflow(id)).toEqual({ status: 'draft' })
     expect(askedTurns()).toEqual([1, 2, 3, 4, 5, 6])
@@ -223,7 +223,6 @@ describe('the CAROUSEL Workflow', () => {
     if (!result.ok || !result.doc) throw new Error('expected a draft')
     expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-haiku-5-5', progress: null })
     const { doc } = result
-    expect(doc.slides.map((s) => s.photo)).toEqual([null, null])
     expect(doc.slides[0].layers).toEqual([
       expect.objectContaining({ type: 'html', name: 'Background', html: '<div style="width:100%;height:100%;background:#000"></div>' }),
       expect.objectContaining({ type: 'html', name: 'Badge', x: 0.5, y: round(700 / 1350), w: 0.5, h: round(650 / 1080) }),
@@ -385,8 +384,8 @@ describe('the CAROUSEL Workflow', () => {
     const query = { attempt, slide, token }
     // Saved: the progress is gone.
     expect(await renderSlide({ carouselId: id, ...query })).toEqual({ ok: false, error: 'not_found' })
-    harness.current.sqlite.exec(`UPDATE carousel SET status = 'generating', progress = '{"aspect":"4:5","slides":[{"id":"sl_slide0001","photo":null,"layers":[]},{"id":"sl_slide0002","photo":null,"layers":[]}]}'`)
-    expect(await renderSlide({ carouselId: id, ...query })).toEqual({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', photo: null, layers: [] }, photos: {} })
+    harness.current.sqlite.exec(`UPDATE carousel SET status = 'generating', progress = '{"aspect":"4:5","slides":[{"id":"sl_slide0001","layers":[]},{"id":"sl_slide0002","layers":[]}]}'`)
+    expect(await renderSlide({ carouselId: id, ...query })).toEqual({ ok: true, aspect: '4:5', width: 1080, height: 1350, slide: { id: 'sl_slide0001', layers: [] }, photos: {} })
     expect(await renderSlide({ carouselId: id, ...query, slide: '1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await renderSlide({ carouselId: id, ...query, attempt: '2' })).toEqual({ ok: false, error: 'not_found' })
 
@@ -564,63 +563,47 @@ describe('the CAROUSEL Workflow', () => {
   })
 })
 
-describe('captureFrame', () => {
-  it('puts a frame on a slide with no photo, reusing the stored frame, as one revision', async () => {
+describe('cutFrame', () => {
+  it('returns the snapped frame as a photo for a photo layer, reusing a stored frame, without touching the document', async () => {
     const { id, doc } = await drafted()
     // 7010 ms is in the frame that starts at 7000 ms, which the draft viewed.
-    const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 7010 })
-    if (!result.ok) throw new Error(result.error)
-    expect(result.doc.slides[0].photo).toEqual({ photoId: result.photoId, timeMs: 7000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    const frame = await cutFrame(dana, { carouselId: id, timeMs: 7010 })
+    expect(frame).toEqual({ ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 7000 })
     expect(fake.cuts).toEqual([[7000]])
-    expect(rows(`SELECT revision, actor_via, json_array_length(ops) AS ops FROM carousel_revision ORDER BY revision`)).toEqual([
-      { revision: 1, actor_via: 'system', ops: 0 },
-      { revision: 2, actor_via: 'web', ops: 1 },
-    ])
-  })
-
-  it('cuts a new moment once and serves it only to the owner', async () => {
-    const { id, doc } = await drafted()
-    const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 5000 })
-    if (!result.ok) throw new Error(result.error)
-    expect(fake.cuts).toEqual([[7000], [5000]])
-    expect(result.doc.slides[1].photo?.timeMs).toBe(5000)
-    expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: result.photoId })).toEqual({
-      ok: true,
-      key: `brands/b1/conversions/vc1/photos/${result.photoId}.jpg`,
-      contentType: 'image/jpeg',
-    })
-    expect(await conversionPhotoKey(eve, { conversionId: 'vc1', photoId: result.photoId })).toEqual({ ok: false, error: 'not_found' })
-  })
-
-  it('refuses a moment outside the video, a missing slide, a carousel still generating and someone else’s', async () => {
-    const { id, doc } = await drafted()
-    const slideId = doc.slides[0].id
-    expect(await captureFrame(dana, { carouselId: id, slideId, timeMs: 10_000 })).toEqual({ ok: false, error: 'out_of_range' })
-    expect(await captureFrame(dana, { carouselId: id, slideId, timeMs: -1 })).toEqual({ ok: false, error: 'out_of_range' })
-    expect(await captureFrame(dana, { carouselId: id, slideId: 'sl_missing01', timeMs: 0 })).toEqual({ ok: false, error: 'not_found' })
-    expect(await captureFrame(eve, { carouselId: id, slideId, timeMs: 0 })).toEqual({ ok: false, error: 'not_found' })
-    const generating = await generated()
-    expect(await captureFrame(dana, { carouselId: generating, slideId, timeMs: 0 })).toEqual({ ok: false, error: 'not_draft' })
-  })
-
-  it('reports frame_failed when the cut fails', async () => {
-    const { id, doc } = await drafted()
-    fake.failCut = true
-    expect(await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 5000 })).toEqual({ ok: false, error: 'frame_failed' })
-  })
-})
-
-describe('cutFrame', () => {
-  it('returns the snapped frame as a photo for a photo layer, without touching the document', async () => {
-    const { id, doc } = await drafted()
-    const frame = await cutFrame(dana, { carouselId: id, timeMs: 5010 })
-    expect(frame).toEqual({ ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 5000 })
     expect(rows(`SELECT count(*) AS n FROM carousel_revision WHERE carousel_id = '${id}'`)).toEqual([{ n: 1 }])
     if (!frame.ok) return
     const layer = photoLayer({ ...frame, mediaAspect: 9 / 16 }, '4:5')
     expect(await applyCarouselOps(dana, { carouselId: id, batchId: crypto.randomUUID(), ops: [{ op: 'layer.add', slideId: doc.slides[0].id, layer }] })).toMatchObject({ ok: true })
-    expect(await cutFrame(eve, { carouselId: id, timeMs: 0 })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('cuts a new moment once and serves it only to the owner', async () => {
+    const { id } = await drafted()
+    const frame = await cutFrame(dana, { carouselId: id, timeMs: 5000 })
+    if (!frame.ok) throw new Error(frame.error)
+    expect(await cutFrame(dana, { carouselId: id, timeMs: 5000 })).toEqual(frame)
+    expect(fake.cuts).toEqual([[7000], [5000]])
+    expect(rows(`SELECT time_ms FROM carousel_photo WHERE id = '${frame.photoId}'`)).toEqual([{ time_ms: 5000 }])
+    expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: frame.photoId })).toEqual({
+      ok: true,
+      key: `brands/b1/conversions/vc1/photos/${frame.photoId}.jpg`,
+      contentType: 'image/jpeg',
+    })
+    expect(await conversionPhotoKey(eve, { conversionId: 'vc1', photoId: frame.photoId })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('refuses a moment outside the video, a carousel still generating and someone else’s', async () => {
+    const { id } = await drafted()
     expect(await cutFrame(dana, { carouselId: id, timeMs: 10_000 })).toEqual({ ok: false, error: 'out_of_range' })
+    expect(await cutFrame(dana, { carouselId: id, timeMs: -1 })).toEqual({ ok: false, error: 'out_of_range' })
+    expect(await cutFrame(eve, { carouselId: id, timeMs: 0 })).toEqual({ ok: false, error: 'not_found' })
+    const generating = await generated()
+    expect(await cutFrame(dana, { carouselId: generating, timeMs: 0 })).toEqual({ ok: false, error: 'not_draft' })
+  })
+
+  it('reports frame_failed when the cut fails', async () => {
+    const { id } = await drafted()
+    fake.failCut = true
+    expect(await cutFrame(dana, { carouselId: id, timeMs: 5000 })).toEqual({ ok: false, error: 'frame_failed' })
   })
 })
 

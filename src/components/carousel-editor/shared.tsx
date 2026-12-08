@@ -25,14 +25,24 @@ export const segmentAt = (transcript: Segment[], ms: number | null) =>
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
-/** The names of the uploads the carousel's photo layers show, by photo id. */
-export const PhotoNames = createContext<Record<string, string>>({})
+/** A photo's video moment (a frame, or an edit made from one), or null for an upload, and the upload's name. */
+export type PhotoInfo = { timeMs: number | null; name: string | null }
+export type PhotoInfos = Record<string, PhotoInfo>
+
+/** What the editor knows of the carousel's photos, by photo id. The video moment lives on the photo, not the layer. */
+export const Photos = createContext<PhotoInfos>({})
+
+/** The video moment a photo layer shows, or null for a photo from Uploads. */
+export const momentOf = (layer: PhotoLayer, photos: PhotoInfos) => photos[layer.photoId]?.timeMs ?? null
 
 /** Where a photo layer's picture came from: its video moment, such as "0:12", or its upload's name. */
-export const photoSource = (layer: PhotoLayer, names: Record<string, string>) => (layer.timeMs !== null ? duration(layer.timeMs) : (names[layer.photoId] ?? null))
+export const photoSource = (layer: PhotoLayer, photos: PhotoInfos) => {
+  const at = momentOf(layer, photos)
+  return at !== null ? duration(at) : (photos[layer.photoId]?.name ?? null)
+}
 
 /** A row in the layer stack: its icon says the type, so the label is just the words, the name, "Box", "Circle" or "Photo · 0:12". */
-export const layerRowLabel = (layer: Layer, names: Record<string, string> = {}) => {
+export const layerRowLabel = (layer: Layer, photos: PhotoInfos = {}) => {
   switch (layer.type) {
     case 'text':
       return layer.text.trim() || 'Text'
@@ -41,17 +51,17 @@ export const layerRowLabel = (layer: Layer, names: Record<string, string> = {}) 
     case 'shape':
       return layer.shape === 'rect' ? 'Box' : 'Circle'
     case 'photo': {
-      const from = photoSource(layer, names)
+      const from = photoSource(layer, photos)
       return from ? `Photo · ${from}` : 'Photo'
     }
   }
 }
 
 /** What the editor calls a layer: "Text · Ship it", an html layer's name, "Box", "Circle" or "Photo · 0:12". */
-export const layerLabel = (layer: Layer, names: Record<string, string> = {}) => (layer.type === 'text' ? `Text · ${layer.text}` : layerRowLabel(layer, names))
+export const layerLabel = (layer: Layer, photos: PhotoInfos = {}) => (layer.type === 'text' ? `Text · ${layer.text}` : layerRowLabel(layer, photos))
 
-/** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or its photo in crop mode. */
-export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'crop' }
+/** What the canvas and the inspector act on within the current slide: the slide itself, or a layer (maybe being typed in). */
+export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean }
 
 export const NONE: Selection = { kind: 'none' }
 export const layerSelection = (id: string): Selection => ({ kind: 'layer', id, editing: false })

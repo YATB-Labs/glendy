@@ -34,8 +34,8 @@ export async function preloadPhoto(src: string) {
   return img.naturalWidth / img.naturalHeight
 }
 
-/** The slide's photo, covering the slide. Hidden until its shape is known, so it never jumps into place. */
-export function SlidePhoto({ src, crop, width, height, onLoad }: { src: string; crop: Crop; width: number; height: number; onLoad?: () => void }) {
+/** A photo covering a box as `crop` says. Hidden until its shape is known, so it never jumps into place. */
+export function CoverPhoto({ src, crop, width, height, onLoad }: { src: string; crop: Crop; width: number; height: number; onLoad?: () => void }) {
   const [aspect, setAspect] = useState(() => aspectOf.get(src) ?? null)
   const [shown, setShown] = useState(src)
   if (shown !== src) {
@@ -73,7 +73,7 @@ export function SlidePhoto({ src, crop, width, height, onLoad }: { src: string; 
 /** A photo layer's picture, covering its box. */
 export const PhotoFrame = (props: { src: string; crop: Crop; width: number; height: number }) => (
   <div className="relative size-full overflow-hidden">
-    <SlidePhoto {...props} />
+    <CoverPhoto {...props} />
   </div>
 )
 
@@ -156,20 +156,17 @@ type CarouselSlideProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those its layers show. */
+  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}, for the photos its layers show. */
   photoSrc: (photoId: string) => string
-  /** Called once the photo has loaded and is in place. A slide with no photo never calls it. */
-  onPhotoLoad?: () => void
-  /** Drawn between the photo and the layers, such as a video previewing another moment. */
+  /** Drawn under the layers, such as another version of the slide. */
   under?: ReactNode
 }
 
-/** A document slide at any width: the photo covering it, if it has one, then the layers back to front. */
-export function CarouselSlide({ slide, aspect, width, photoSrc, onPhotoLoad, under }: CarouselSlideProps) {
+/** A document slide at any width: its layers back to front. */
+export function CarouselSlide({ slide, aspect, width, photoSrc, under }: CarouselSlideProps) {
   const height = width / ASPECT_RATIO[aspect]
   return (
     <div className="relative overflow-hidden bg-zinc-900" style={{ width, height }}>
-      {slide.photo && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={slide.photo.crop} width={width} height={height} onLoad={onPhotoLoad} />}
       {under}
       {slide.layers.map((l) => (
         <div key={l.id} data-layer-box style={layerBox(l, width, height)}>

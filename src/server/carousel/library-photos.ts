@@ -62,19 +62,27 @@ export async function usePhotoForCarousel(
   return { ok: true, photoId: stored.id }
 }
 
-export const listLibraryPhotosInput = z.object({ carouselId: z.string().min(1) })
+export const listCarouselPhotosInput = z.object({ carouselId: z.string().min(1) })
 
-/** The carousel's copies of uploads, each with its upload's name as it is now, or null once the upload is deleted. */
-export async function listLibraryPhotos(
+export type CarouselPhotoView = {
+  photoId: string
+  /** The video moment of a frame, or of an edit made from one. Null for a photo from Uploads. */
+  timeMs: number | null
+  /** The upload's name as it is now, for a photo from Uploads that still has its upload. */
+  name: string | null
+}
+
+/** The photos a carousel's layers can show: every photo of its video, frames, edits and upload copies alike. */
+export async function listCarouselPhotos(
   actor: Actor,
-  input: z.infer<typeof listLibraryPhotosInput>,
-): Promise<{ ok: true; photos: { photoId: string; assetId: string | null; name: string | null }[] } | { ok: false; error: 'not_found' }> {
+  input: z.infer<typeof listCarouselPhotosInput>,
+): Promise<{ ok: true; photos: CarouselPhotoView[] } | { ok: false; error: 'not_found' }> {
   const row = await owned(actor, input.carouselId)
   if (!row) return { ok: false, error: 'not_found' }
   const photos = await db
-    .select({ photoId: carouselPhoto.id, assetId: carouselPhoto.assetId, name: brandAsset.name, fileName: brandAsset.fileName })
+    .select({ photoId: carouselPhoto.id, timeMs: carouselPhoto.timeMs, name: brandAsset.name, fileName: brandAsset.fileName })
     .from(carouselPhoto)
     .leftJoin(brandAsset, eq(brandAsset.id, carouselPhoto.assetId))
-    .where(and(eq(carouselPhoto.conversionId, row.conversionId), eq(carouselPhoto.origin, 'library')))
+    .where(eq(carouselPhoto.conversionId, row.conversionId))
   return { ok: true, photos: photos.map(({ fileName, name, ...p }) => ({ ...p, name: fileName === null ? null : displayName(name, fileName) })) }
 }

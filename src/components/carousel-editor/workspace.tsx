@@ -2,11 +2,10 @@
 // world units, pan and zoom, and the current slide drawn editable. Gestures stay local until release and then send
 // one op through the editor's callbacks.
 import { use, useEffect, useEffectEvent, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { duration } from '#/components/carousel'
-import { CarouselSlide, LayerContent, SlidePhoto, coverBox, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
+import { CarouselSlide, LayerContent, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
 import { ASSET_DRAG } from './uploads'
-import { ASPECT_RATIO, DEFAULT_CROP, MAX_TEXT, round, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { MiniButton, PhotoNames, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
+import { ASPECT_RATIO, MAX_TEXT, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 
 // Every slide is SLIDE_W world units wide, in one row with GAP between.
@@ -181,7 +180,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                   aria-current={isCurrent ? 'true' : undefined}
                   className={`truncate text-xs font-semibold tabular-nums ${isCurrent ? 'text-brand-700' : 'text-zinc-500 hover:text-zinc-900'}`}
                 >
-                  Slide {i + 1} {s.photo && s.photo.timeMs !== null && <span className="font-normal">· {duration(s.photo.timeMs)}</span>}
+                  Slide {i + 1}
                 </button>
                 {isCurrent && currentAction}
               </div>
@@ -291,33 +290,28 @@ type CanvasProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** A moment previewed from the timeline, drawn from the source video under the layers, or in `previewLayer`. */
+  /** A moment previewed from the timeline, drawn from the source video in `previewLayer`. */
   previewMs: number | null
-  /** The photo layer the previewed moment is for, or null for the slide's photo. */
-  previewLayer?: string | null
+  /** The photo layer the previewed moment is for. */
+  previewLayer: string | null
   selection: Selection
   onSelect: (selection: Selection) => void
   /** A tap on a layer that did not move it. Phones open the layer stack here. */
   onTap?: () => void
   onPatch: (layer: Layer, patch: LayerPatch) => void
-  onCrop: (crop: Crop) => void
 }
 
-/** The editable slide: select, drag with snapping guides, resize, type in place, and pan the photo in crop mode. */
-export function Canvas({ slide, aspect, width, previewMs, previewLayer = null, selection, onSelect, onTap, onPatch, onCrop }: CanvasProps) {
+/** The editable slide: select, drag with snapping guides, resize, and type in place. */
+export function Canvas({ slide, aspect, width, previewMs, previewLayer, selection, onSelect, onTap, onPatch }: CanvasProps) {
   const { conversionId, videoUrl } = useSource()
-  const names = use(PhotoNames)
+  const photos = use(Photos)
   const photoSrc = (id: string) => photoUrl(conversionId, id)
   const selected = selection.kind === 'layer' ? selection.id : null
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
-  const adjusting = selection.kind === 'crop'
   const height = width / ASPECT_RATIO[aspect]
   const [drag, setDrag] = useState<Drag | null>(null)
   const [moved, setMoved] = useState<{ id: string; geometry: Geometry } | null>(null)
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
-  const [pan, setPan] = useState<{ startX: number; startY: number; crop: Crop; w: number; h: number } | null>(null)
-  const [cropPreview, setCropPreview] = useState<Crop | null>(null)
-  const photoImg = useRef<HTMLDivElement>(null)
   const tap = useRef<{ x: number; y: number } | null>(null)
 
   function start(e: ReactPointerEvent, layer: Layer, mode: Drag['mode']) {
@@ -391,43 +385,25 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer = null, s
     setGuides({ x: [], y: [] })
   }
 
-  const crop = cropPreview ?? slide.photo?.crop ?? null
   return (
     <div
       data-canvas
-      className={`relative shadow-soft ring-2 ring-brand-500 select-none ${adjusting ? 'cursor-grab' : ''}`}
+      className="relative shadow-soft ring-2 ring-brand-500 select-none"
       style={{ width, height, borderRadius: 12, overflow: 'hidden' }}
       onPointerDown={(e) => {
+        // The drag falls through to the workspace, which pans.
         finishTyping()
         tap.current = { x: e.clientX, y: e.clientY }
-        // Outside crop mode the drag falls through to the workspace, which pans.
-        if (!adjusting || !slide.photo) return
-        e.stopPropagation()
-        e.currentTarget.setPointerCapture(e.pointerId)
-        const img = photoImg.current?.querySelector('img')
-        const aspect = img?.naturalWidth ? img.naturalWidth / img.naturalHeight : 9 / 16
-        const box = coverBox(slide.photo.crop, aspect, width, height)
-        setPan({ startX: e.clientX, startY: e.clientY, crop: slide.photo.crop, w: box.w, h: box.h })
       }}
-      onPointerMove={(e) => {
-        if (drag) return moveDrag(e)
-        if (!pan) return
-        setCropPreview({ ...pan.crop, cx: round(clamp(pan.crop.cx - (e.clientX - pan.startX) / pan.w)), cy: round(clamp(pan.crop.cy - (e.clientY - pan.startY) / pan.h)) })
-      }}
+      onPointerMove={(e) => drag && moveDrag(e)}
       onPointerUp={(e) => {
         if (drag) return endDrag()
-        if (pan && cropPreview) onCrop(cropPreview)
         // A tap on the slide off any layer goes back to the slide itself.
-        else if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind === 'layer') onSelect({ kind: 'none' })
+        if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind === 'layer') onSelect({ kind: 'none' })
         tap.current = null
-        setPan(null)
-        setCropPreview(null)
       }}
     >
-      <div ref={photoImg} className="absolute inset-0 overflow-hidden bg-zinc-900">
-        {slide.photo && crop && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={crop} width={width} height={height} />}
-        {previewMs !== null && previewLayer === null && videoUrl && <PreviewVideo src={videoUrl} timeMs={previewMs} crop={crop ?? DEFAULT_CROP} width={width} height={height} />}
-      </div>
+      <div className="absolute inset-0 bg-zinc-900" />
       {slide.layers.map((l) => {
         const g = moved?.id === l.id ? moved.geometry : null
         const shown = (g ? { ...l, ...g } : l) as Layer
@@ -437,14 +413,14 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer = null, s
             key={l.id}
             data-layer
             role="button"
-            tabIndex={adjusting ? -1 : 0}
-            aria-label={layerLabel(l, names)}
+            tabIndex={0}
+            aria-label={layerLabel(l, photos)}
             aria-pressed={isSelected}
             onFocus={() => selected !== l.id && onSelect(layerSelection(l.id))}
             onPointerDown={(e) => start(e, l, 'move')}
             onDoubleClick={() => editText(l)}
             onKeyDown={(e) => e.key === 'Enter' && l.type === 'text' && editing !== l.id && (e.preventDefault(), e.stopPropagation(), editText(l))}
-            className={`touch-none outline-none ${adjusting ? 'pointer-events-none' : 'cursor-move'} ${isSelected ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'}`}
+            className={`touch-none cursor-move outline-none ${isSelected ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'}`}
             style={{ ...layerBox(shown, width, height), borderRadius: 6 }}
           >
             {shown.type === 'text' && editing === l.id ? (
@@ -490,11 +466,6 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer = null, s
       {guides.y.map((g) => (
         <span key={`y${g}`} aria-hidden className="pointer-events-none absolute right-0 left-0 h-px bg-brand-500" style={{ top: g * height }} />
       ))}
-      {adjusting && (
-        <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-zinc-900/80 px-3 py-1 text-xs font-medium whitespace-nowrap text-white">
-          Drag to move the photo. Zoom in the panel.
-        </span>
-      )}
     </div>
   )
 }

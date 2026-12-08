@@ -5,8 +5,6 @@ import { requireVerifiedUser } from '#/server/session'
 import {
   applyCarouselOps,
   applyCarouselOpsInput,
-  captureFrame,
-  captureFrameInput,
   cutFrame,
   cutFrameInput,
   deleteCarousel,
@@ -25,7 +23,7 @@ import {
   undoCarouselInput,
 } from './carousels'
 import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
-import { usePhotoForCarousel, usePhotoForCarouselInput } from './library-photos'
+import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel, usePhotoForCarouselInput } from './library-photos'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
 import { renderSheet, renderSheetInput, renderSlide, renderSlideInput, renderTake, renderTakeInput } from './render'
@@ -123,13 +121,13 @@ export const startCarousel = createServerFn({ method: 'POST' })
   .validator(generateCarouselInput)
   .handler(async ({ data }) => generateCarousel(await actor(), data))
 
-export const useThisMoment = createServerFn({ method: 'POST' })
-  .validator(captureFrameInput)
-  .handler(async ({ data }) => captureFrame(await actor(), data))
-
 export const cutMoment = createServerFn({ method: 'POST' })
   .validator(cutFrameInput)
   .handler(async ({ data }) => cutFrame(await actor(), data))
+
+export const fetchCarouselPhotos = createServerFn({ method: 'GET' })
+  .validator(listCarouselPhotosInput)
+  .handler(async ({ data }) => listCarouselPhotos(await actor(), data))
 
 export const pickUpload = createServerFn({ method: 'POST' })
   .validator(usePhotoForCarouselInput)

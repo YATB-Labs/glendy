@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import type { CarouselDoc, PhotoLayer } from '../src/lib/carousel-doc.ts'
-import { clock, d1Rows, expectEqual, ok, shot, until } from './verify-harness.ts'
+import { clock, d1Rows, expectEqual, ok, r2Object, shot, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
@@ -54,6 +54,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
     expectEqual(`one gesture, one revision (${revision})`, Number(row().revision), revision)
     return lastOps()
   }
+  const momentOf = (photoId: string) => d1Rows(`select time_ms as timeMs from carousel_photo where id = '${photoId}'`)[0]?.timeMs ?? null
   const copyOf = (assetId: string) => d1Rows(`select id from carousel_photo where conversion_id = '${conversionId}' and origin = 'library' and asset_id = '${assetId}'`).map((r) => String(r.id))
   const { brandId, userId } = d1Rows(`select c.brand_id as brandId, b.owner_user_id as userId from carousel c join brand b on b.id = c.brand_id where c.id = '${carouselId}'`)[0] as {
     brandId: string
@@ -79,7 +80,6 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
     '1 1 1',
   )
   let revision = Number(row().revision)
-  const slidePhoto = JSON.stringify(slide3().photo)
 
   await tile('Add', 'magenta').click()
   let ops = await landed(++revision)
@@ -87,7 +87,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   const [added] = photos()
   expectEqual(
     'a click on an upload copies it into the carousel’s photos and adds it to the selected slide as one layer.add of a photo layer from Uploads, centered, at the photo’s shape',
-    `${ops.map((o) => o.op).join(',')} ${added?.photoId === magentaCopy} ${added?.timeMs} ${added?.x} ${Math.abs((added?.w ?? 0) / (added?.h ?? 1) - 4 / 3) < 0.01}`,
+    `${ops.map((o) => o.op).join(',')} ${added?.photoId === magentaCopy} ${momentOf(added.photoId)} ${added?.x} ${Math.abs((added?.w ?? 0) / (added?.h ?? 1) - 4 / 3) < 0.01}`,
     `layer.add true null 0.2 true`,
   )
   await page.getByRole('status').filter({ hasText: 'Added to Slide 3' }).waitFor()
@@ -142,17 +142,18 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   await uploads.getByRole('button', { name: /^Pick a moment/ }).click()
   ops = await landed(++revision)
   const frameLayer = photos().at(-1)!
-  const [cut] = d1Rows(`select time_ms as timeMs from carousel_photo where id = '${frameLayer.photoId}' and origin = 'frame'`)
+  const [cut] = d1Rows(`select time_ms as timeMs, r2_key as key from carousel_photo where id = '${frameLayer.photoId}' and origin = 'frame'`)
+  const cutAt = Number(cut?.timeMs)
   const timeline = page.getByRole('slider', { name: 'Frame for the photo on slide 3' })
   await timeline.waitFor()
   expectEqual(
-    'Pick a moment cuts a frame at the slide’s place in the video and adds it as a photo layer with that moment, selected, with the frame timeline docked for it and no toast over it',
-    `${ops[0].op} ${frameLayer.timeMs !== null && frameLayer.timeMs === Number(cut?.timeMs)} ${await inspector.getByRole('button', { name: `Photo · ${clock(frameLayer.timeMs ?? 0)}`, exact: true }).getAttribute('aria-current')} ${await inspector.getByText('From the video').count()} ${await page.getByRole('status').filter({ hasText: 'Added to' }).count()}`,
+    'Pick a moment cuts a frame at the slide’s place in the video, its moment on the photo’s row, and adds it as a photo layer, selected, with the frame timeline docked for it and no toast over it',
+    `${ops[0].op} ${Number.isFinite(cutAt)} ${await inspector.getByRole('button', { name: `Photo · ${clock(cutAt)}`, exact: true }).getAttribute('aria-current')} ${await inspector.getByText('From the video').count()} ${await page.getByRole('status').filter({ hasText: 'Added to' }).count()}`,
     'layer.add true true 1 0',
   )
   await timeline.focus()
   for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowLeft')
-  const target = (frameLayer.timeMs ?? 0) - 2000
+  const target = cutAt - 2000
   await page.getByText(`Previewing ${clock(target)}`).waitFor()
   expectEqual(
     'dragging the handle previews the moment inside the photo layer, not under the slide, says it is not saved yet, and saves nothing',
@@ -165,10 +166,19 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   const moved = photos().find((p) => p.id === frameLayer.id)!
   const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where id = '${moved.photoId}'`)
   expectEqual(
-    'Use this moment cuts that frame and puts it in the layer as one layer.update of photoId and timeMs; the slide’s own photo is untouched',
-    `${ops.map((o) => `${o.op}:${Object.keys(o.patch ?? {}).sort().join('+')}`).join(',')} ${Number(frame?.timeMs) === moved.timeMs && Math.abs(target - (moved.timeMs ?? 0)) < 200} ${JSON.stringify(slide3().photo) === slidePhoto}`,
-    'layer.update:crop+photoId+timeMs true true',
+    'Use this moment cuts that frame, with its moment on its row, and puts it in the layer as one layer.update of the photo',
+    `${ops.map((o) => `${o.op}:${Object.keys(o.patch ?? {}).sort().join('+')}`).join(',')} ${Math.abs(target - Number(frame?.timeMs)) < 200}`,
+    'layer.update:crop+photoId true',
   )
+  expectEqual(
+    'the frame is a JPEG in the local R2 bucket under the conversion',
+    `${String(cut?.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(cut?.key)).subarray(0, 2).toString('hex')}`,
+    'true ffd8',
+  )
+  const photoPath = `/api/conversions/${conversionId}/photos/${String(frame?.id)}`
+  const served = await page.request.get(base + photoPath)
+  expectEqual('the photo route serves the JPEG with a long private cache', `${served.status()} ${served.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
+  expectEqual('a request without a session gets 404 for a photo', (await fetch(base + photoPath)).status, 404)
   await page.keyboard.press('Delete')
   await landed(++revision)
 
@@ -209,7 +219,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   await page.getByRole('slider', { name: 'Frame for the photo on slide 3' }).waitFor()
   expectEqual(
     'Replace → From the video turns an upload into a frame, and the frame timeline docks for it',
-    `${ops[0].op} ${photos().at(-1)?.id === dropped.id} ${photos().at(-1)?.timeMs !== null}`,
+    `${ops[0].op} ${photos().at(-1)?.id === dropped.id} ${momentOf(photos().at(-1)!.photoId) !== null}`,
     'layer.update true true',
   )
   await page.keyboard.press('Delete')

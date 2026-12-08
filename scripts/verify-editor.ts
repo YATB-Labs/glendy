@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
-import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
+import { type Doc, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
 
 /** Glendy's replies in its panel, in order: each note as its text, each step as its tone and text, a fix's note after a colon. */
 const transcript = async (panel: Locator) =>
@@ -39,9 +39,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const designed = JSON.parse(String(row().doc)) as CarouselDoc
   expectEqual(
-    'the draft is three slides with no photo, each drawn in html layers',
-    designed.slides.map((s) => `${s.photo} ${s.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join('+')}`).join(' | '),
-    'null Background+Headline+Sticker | null Background+Headline+Badge | null Background+Headline+Sticker',
+    'the draft is three slides, each drawn in html layers',
+    designed.slides.map((s) => s.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join('+')).join(' | '),
+    'Background+Headline+Sticker | Background+Headline+Badge | Background+Headline+Sticker',
   )
   const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
   const messages = d1Rows(
@@ -122,46 +122,11 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await glendy.waitFor()
   ok("the rail's Back swaps the app's nav into the panel's place, and Glendy on the rail swaps it back")
 
-  const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
-  await handle.focus()
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
-  const target = 3000
-  await page.getByText(`Previewing ${clock(target)}`).waitFor()
-  expectEqual(
-    'a slide with no photo still has the frame timeline: arrow keys preview a moment from the source video inside the slide, and save nothing',
-    `${await canvas.locator('video[data-preview]').count()} ${Number(row().revision)} ${(await handle.getAttribute('aria-valuetext'))?.startsWith(`${clock(target)}: `)}`,
-    `1 ${revision} true`,
-  )
-  await shots(page, 'editor-preview')
-  await page.getByRole('button', { name: 'Use this moment' }).click()
-  let edit = await landed(++revision)
-  const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
-  expectEqual(
-    'Use this moment cuts that frame into a carousel_photo row and adds it to the slide as one slide.setPhoto',
-    `${edit.ops} ${edit.doc.slides[0].photo?.photoId === frame?.id} ${edit.doc.slides[0].photo?.timeMs === frame?.timeMs}`,
-    'slide.setPhoto true true',
-  )
-  await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
-  expectEqual(
-    'the preview gives way to the new photo once it has loaded',
-    await canvas.locator('img').evaluate((i: HTMLImageElement) => `${new URL(i.src).pathname.split('/').at(-1)} ${i.naturalWidth > 0} ${getComputedStyle(i).visibility}`),
-    `${String(frame?.id)} true visible`,
-  )
-  await shots(page, 'editor-new-frame')
-  const photos = d1Rows(`select id, r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`)
-  expectEqual(
-    'the slide photo is a JPEG frame in the local R2 bucket under the conversion',
-    photos.map((p) => `${String(p.key).startsWith(`brands/`) && String(p.key).includes(`/conversions/${conversionId}/photos/`)} ${r2Object(String(p.key)).subarray(0, 2).toString('hex')}`).join(' '),
-    'true ffd8',
-  )
-  const photoPath = `/api/conversions/${conversionId}/photos/${String(photos[0]?.id)}`
-  const photo = await page.request.get(base + photoPath)
-  expectEqual('the photo route serves the JPEG with a long private cache', `${photo.status()} ${photo.headers()['cache-control']}`, '200 private, max-age=31536000, immutable')
-  expectEqual('a request without a session gets 404 for a photo', (await fetch(base + photoPath)).status, 404)
+  expectEqual('with no photo from the video selected there is no frame timeline', await page.getByRole('slider', { name: /^Frame for/ }).count(), 0)
 
   await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Text' }).click()
   await page.getByRole('button', { name: 'Add a heading' }).click()
-  edit = await landed(++revision)
+  let edit = await landed(++revision)
   expectEqual('Text adds a text layer to the current slide as one layer.add', `${edit.ops} ${edit.doc.slides[0].layers.at(-1)?.text}`, 'layer.add Your words here')
   const added = edit.doc.slides[0].layers.at(-1)!
 
@@ -192,9 +157,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   edit = await landed(++revision)
   const [a, fresh] = edit.doc.slides
   expectEqual(
-    'Add slide puts a slide after the current one, on its photo, with "Your words here"',
-    `${edit.ops} ${edit.doc.slides.length} ${fresh.photo?.photoId === a.photo?.photoId && Boolean(fresh.photo)} ${fresh.layers[0]?.text}`,
-    `slide.add ${start.slides.length + 1} true Your words here`,
+    'Add slide puts a slide after the current one with just "Your words here"',
+    `${edit.ops} ${edit.doc.slides.length} ${fresh.layers.length} ${fresh.layers[0]?.text}`,
+    `slide.add ${start.slides.length + 1} 1 Your words here`,
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
   const inspector = page.getByRole('region', { name: 'Inspector' })
@@ -398,13 +363,10 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.setViewportSize({ width: 390, height: 844 })
   const tools = page.getByRole('toolbar', { name: 'Tools' })
   await tools.waitFor()
-  await tools.getByRole('button', { name: 'Frame' }).click()
-  await page.getByRole('region', { name: 'Frame' }).getByRole('slider', { name: 'Frame for slide 1' }).waitFor()
-  ok('at 390px the bottom tool bar opens the Frame sheet with the timeline')
-  await shots(page, 'editor-phone-frame')
+  expectEqual('at 390px the bottom tool bar has no Frame tool with no photo from the video selected', await tools.getByRole('button', { name: 'Frame' }).count(), 0)
   await tools.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' }).waitFor()
-  ok('and the Edit sheet with the inspector')
+  ok('and its Edit tool opens the Edit sheet with the inspector')
   await shots(page, 'editor-phone-edit')
   await tools.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('region', { name: 'Edit' }).waitFor({ state: 'detached' })

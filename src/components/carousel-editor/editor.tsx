@@ -27,7 +27,7 @@ import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView } from '#/lib/takes'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselChat, pickUpload, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
+import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
@@ -39,14 +39,14 @@ import { UploadsPanel, type Incoming } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { plural } from '#/lib/format'
-import { NONE, PhotoNames, SourceContext, layerSelection, useSource, type EditorSource, type Selection } from './shared'
+import { NONE, Photos, SourceContext, layerSelection, momentOf, useSource, type EditorSource, type PhotoInfos, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
 import { siteConfig } from '#/lib/site'
 
 export type { EditorSource } from './shared'
 
-const PROBLEM_COPY: Record<SyncProblem, string> = {
+const PROBLEM_COPY: Record<SyncProblem | 'out_of_range' | 'frame_failed', string> = {
   slide_not_found: 'That slide is gone. It may have been removed somewhere else.',
   layer_not_found: 'That layer is gone. It may have been removed somewhere else.',
   last_slide: 'A carousel needs at least one slide.',
@@ -82,8 +82,8 @@ export type CarouselEditorProps = {
   conversion: { status: ConversionStatus; errorCode: ConversionError | null }
   /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
   videoLine: string
-  /** The uploads the carousel's photo layers show, named. */
-  libraryPhotos?: { photoId: string; name: string | null }[]
+  /** The photos the carousel's layers can show, each with its video moment or upload name. */
+  photos?: { photoId: string; timeMs: number | null; name: string | null }[]
 }
 
 export function CarouselEditor(props: CarouselEditorProps) {
@@ -116,7 +116,6 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
       edit: (batch) => editCarousel({ data: { carouselId, ...batch } }),
       undo: () => undoCarouselEdit({ data: { carouselId } }),
       redo: () => redoCarouselEdit({ data: { carouselId } }),
-      capture: (moment) => captureMoment({ data: { carouselId, ...moment } }),
     }),
   )
   const state = useSyncExternalStore(sync.subscribe, sync.getState, sync.getState)
@@ -152,7 +151,7 @@ const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }
 
 type Placing = { kind: 'asset'; asset: BrandAssetView } | { kind: 'moment' }
 
-function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, libraryPhotos = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId, durationMs } = useSource()
   const { hideNav } = useNavSlot()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
@@ -171,7 +170,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
   const [exporting, setExporting] = useState(false)
   // The rail's open panel, so Replace can open Uploads.
   const [rail, setRail] = useState<string | null>(siteConfig.name)
-  const [photoNames, setPhotoNames] = useState(() => Object.fromEntries(libraryPhotos.flatMap((p) => (p.name ? [[p.photoId, p.name]] : []))))
+  // Each photo's video moment or upload name, which a photo layer shows but doesn't hold.
+  const [photoInfos, setPhotoInfos] = useState<PhotoInfos>(() => Object.fromEntries(known.map(({ photoId, ...info }) => [photoId, info])))
+  const learn = (photoId: string, info: PhotoInfos[string]) => setPhotoInfos((all) => ({ ...all, [photoId]: info }))
   // The photo layer a click in Uploads swaps, after Replace's From your uploads or Upload new.
   const [swapTarget, setSwapTarget] = useState<{ slideId: string; layerId: string } | null>(null)
   const [incoming, setIncoming] = useState<Incoming | null>(null)
@@ -190,10 +191,22 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
   const slideIndex = doc.slides.indexOf(slide)
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
   const photo = layer?.type === 'photo' ? layer : null
-  // The timeline picks the selected photo layer's moment when it has one, else the slide's.
-  const framePhoto = photo && photo.timeMs !== null ? photo : null
-  const adjusting = selection.kind === 'crop'
-  const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
+  // A photo from the video has a moment, which the frame timeline moves. A photo from Uploads has none.
+  const frameMoment = photo && momentOf(photo, photoInfos)
+  const framePhoto = frameMoment === null ? null : photo
+  const edits = usePhotoEdits({ carouselId: carousel.id, slide, layer: framePhoto, sync })
+  // A photo this editor hasn't heard of, such as one Remove captions made, is read with the rest.
+  const unknown = doc.slides.some((s) => s.layers.some((l) => l.type === 'photo' && !(l.photoId in photoInfos)))
+  useEffect(() => {
+    if (!unknown) return
+    let live = true
+    void fetchCarouselPhotos({ data: { carouselId: carousel.id } }).then((r) => {
+      if (live && r.ok) setPhotoInfos((all) => ({ ...all, ...Object.fromEntries(r.photos.map(({ photoId, ...info }) => [photoId, info])) }))
+    }, () => {})
+    return () => {
+      live = false
+    }
+  }, [unknown, carousel.id])
   const notice = flash?.text ?? (problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null)
   useEffect(() => {
     if (!problem) return
@@ -225,7 +238,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
   }
 
   function addSlide() {
-    const fresh: Slide = { id: newId('sl'), photo: slide.photo && { ...slide.photo, crop: DEFAULT_CROP }, layers: [defaultTextLayer()] }
+    const fresh: Slide = { id: newId('sl'), layers: [defaultTextLayer()] }
     if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
   }
   function duplicateSlide(target: Slide) {
@@ -253,12 +266,14 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
   const duplicateLayer = (target: Layer) => addLayer({ ...target, id: newId('ly'), x: target.x + 0.03, y: target.y + 0.03 })
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
-  /** The photo of slide `s`'s moment: its frame, or one cut where it sits in the video, as the timeline starts it. */
-  async function momentOf(s: Slide) {
-    if (s.photo && s.photo.timeMs !== null) return { photoId: s.photo.photoId, timeMs: s.photo.timeMs }
+  /** A frame cut where slide `s` sits in the video, as the timeline starts it. */
+  async function slideFrame(s: Slide) {
     const index = sync.getState().doc.slides.indexOf(s)
     const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: Math.floor((durationMs * (index + 0.5)) / sync.getState().doc.slides.length) } }).catch(() => null)
-    if (frame?.ok) return { photoId: frame.photoId, timeMs: frame.timeMs }
+    if (frame?.ok) {
+      learn(frame.photoId, { timeMs: frame.timeMs, name: null })
+      return { photoId: frame.photoId, timeMs: frame.timeMs }
+    }
     say(PROBLEM_COPY[frame?.error ?? 'unreachable'])
     return null
   }
@@ -267,7 +282,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
   async function addPhoto(slideId: string, p: { photoId: string; timeMs: number | null }, at?: { x: number; y: number }) {
     const mediaAspect = (await preloadPhoto(photoUrl(conversionId, p.photoId))) ?? 1
     const now = sync.getState().doc
-    const next = photoLayer({ ...p, mediaAspect }, now.aspect, at)
+    const next = photoLayer({ photoId: p.photoId, mediaAspect }, now.aspect, at)
     if (!sync.dispatch([{ op: 'layer.add', slideId, layer: next }])) return
     selectSlide(slideId)
     setSelection(layerSelection(next.id))
@@ -276,16 +291,16 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
   }
 
   /** Swaps what a photo layer shows, keeping its box and its place in the stack. */
-  async function swapPhoto(target: { slideId: string; layerId: string }, p: { photoId: string; timeMs: number | null }) {
+  async function swapPhoto(target: { slideId: string; layerId: string }, p: { photoId: string }) {
     await preloadPhoto(photoUrl(conversionId, p.photoId))
-    sync.dispatch([{ op: 'layer.update', ...target, patch: { photoId: p.photoId, timeMs: p.timeMs, crop: DEFAULT_CROP } }])
+    sync.dispatch([{ op: 'layer.update', ...target, patch: { photoId: p.photoId, crop: DEFAULT_CROP } }])
   }
 
   /** Puts an upload on a slide: in the photo layer `swap` names, or as a new one. */
   async function putUpload(asset: BrandAssetView, place: { slideId: string; at?: { x: number; y: number }; swap?: string }) {
     const picked = await pickUpload({ data: { carouselId: carousel.id, assetId: asset.id } }).catch(() => null)
     if (!picked?.ok) return say(picked ? PICK_COPY[picked.error] : PROBLEM_COPY.unreachable)
-    setPhotoNames((names) => ({ ...names, [picked.photoId]: asset.name }))
+    learn(picked.photoId, { timeMs: null, name: asset.name })
     const p = { photoId: picked.photoId, timeMs: null }
     if (place.swap) await swapPhoto({ slideId: place.slideId, layerId: place.swap }, p)
     else await addPhoto(place.slideId, p, place.at)
@@ -293,7 +308,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
 
   async function addMoment(slideId: string) {
     const s = sync.getState().doc.slides.find((x) => x.id === slideId)
-    const p = s && (await momentOf(s))
+    const p = s && (await slideFrame(s))
     if (p) await addPhoto(slideId, p)
   }
 
@@ -323,9 +338,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
 
   const replace = photo && {
     fromVideo: async () => {
-      if (photo.timeMs !== null) return
+      if (framePhoto) return
       const target = { slideId: slide.id, layerId: photo.id }
-      const p = await momentOf(slide)
+      const p = await slideFrame(slide)
       if (p) await swapPhoto(target, p)
     },
     fromUploads: () => {
@@ -341,24 +356,19 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
     },
   }
 
-  const preview = (timeMs: number) => setPreviewMs(timeMs === (framePhoto ? framePhoto.timeMs : slide.photo?.timeMs) ? null : timeMs)
+  const preview = (timeMs: number) => setPreviewMs(timeMs === frameMoment ? null : timeMs)
   // The preview stays on screen until the new photo has loaded, so nothing flashes.
   async function saveMoment() {
-    if (previewMs === null || capturing) return
+    if (previewMs === null || capturing || !framePhoto) return
     setCapturing(true)
-    if (framePhoto) {
-      const target = { slideId: slide.id, layerId: framePhoto.id }
-      const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: previewMs } }).catch(() => null)
-      if (frame?.ok) await swapPhoto(target, frame)
-      else say(PROBLEM_COPY[frame?.error ?? 'unreachable'])
-      setCapturing(false)
-      if (frame?.ok) setPreviewMs(null)
-      return
-    }
-    const photoId = await sync.capture(slide.id, previewMs)
-    if (photoId) await preloadPhoto(photoUrl(conversionId, photoId))
+    const target = { slideId: slide.id, layerId: framePhoto.id }
+    const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: previewMs } }).catch(() => null)
+    if (frame?.ok) {
+      learn(frame.photoId, { timeMs: frame.timeMs, name: null })
+      await swapPhoto(target, frame)
+    } else say(PROBLEM_COPY[frame?.error ?? 'unreachable'])
     setCapturing(false)
-    if (photoId) setPreviewMs(null)
+    if (frame?.ok) setPreviewMs(null)
   }
   const undo = () => void sync.undo()
   const redo = () => void sync.redo()
@@ -434,28 +444,24 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
     <Properties
       slide={slide}
       index={slideIndex}
-      adjusting={adjusting}
       layer={layer}
       onUpdate={updateLayer}
       onLive={(l, patch) => setLive(patch && { id: l.id, patch })}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onDuplicateLayer={duplicateLayer}
-      onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
-      onAdjust={() => setSelection(adjusting ? NONE : { kind: 'crop' })}
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
       canRemove={doc.slides.length > 1}
       previewMs={previewMs}
       replace={replace ?? undefined}
-      photoTools={<CaptionTools key={slide.id} edits={edits} slide={slide} slides={doc.slides} aspect={doc.aspect} dispatch={(op) => dispatch(op)} />}
+      photoTools={framePhoto && <CaptionTools key={framePhoto.id} edits={edits} slide={slide} layer={framePhoto} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
     />
   )
-  const timeline = (
+  const timeline = frameMoment !== null && (
     <FrameTimeline
-      doc={doc}
-      slide={slide}
-      photo={framePhoto}
+      slideNumber={slideIndex + 1}
+      momentMs={frameMoment}
       previewMs={previewMs}
       saving={capturing}
       onPreview={preview}
@@ -463,12 +469,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
       onSave={saveMoment}
     />
   )
-  // A photo cut from the video has a moment to move, and a slide with no photo can take one; your own photo has neither.
-  // With a photo layer selected, the timeline is that layer's, so it shows only for one from the video.
-  const fromVideo = focused && (photo ? framePhoto !== null : slide.photo === null || slide.photo.timeMs !== null)
+  // The timeline shows only while a photo from the video is selected: the moment belongs to the photo.
+  const fromVideo = focused && framePhoto !== null
 
   return (
-    <PhotoNames value={photoNames}>
+    <Photos value={photoInfos}>
     <EditorPage
       open={rail}
       onOpen={setRail}
@@ -536,7 +541,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
                 onSelect={select}
                 onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
                 onPatch={updateLayer}
-                onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
               />
             )}
           />
@@ -635,7 +639,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
     </EditorPage>
-    </PhotoNames>
+    </Photos>
   )
 }
 

@@ -921,6 +921,8 @@ export const photoEdit = sqliteTable(
       .notNull()
       .references(() => carousel.id, { onDelete: 'cascade' }),
     slideId: text('slide_id').notNull(),
+    // The photo layer the edit is for. Its result goes in that layer.
+    layerId: text('layer_id').notNull(),
     sourcePhotoId: text('source_photo_id')
       .notNull()
       .references(() => carouselPhoto.id, { onDelete: 'cascade' }),
@@ -929,7 +931,7 @@ export const photoEdit = sqliteTable(
       .notNull()
       .references(() => photoEditStatus.code),
     resultPhotoId: text('result_photo_id').references(() => carouselPhoto.id, { onDelete: 'cascade' }),
-    // Whether the result was put on the slide. False when the slide moved on to another photo meanwhile.
+    // Whether the result was put in the layer. False when the layer moved on to another photo meanwhile.
     applied: integer('applied', { mode: 'boolean' }).notNull().default(false),
     errorCode: text('error_code').$type<PhotoEditError>(),
     model: text('model'),
@@ -937,8 +939,8 @@ export const photoEdit = sqliteTable(
     createdAt: timestamps.createdAt,
     finishedAt: ms('finished_at'),
   },
-  // One working edit per slide at a time.
-  (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.slideId).where(sql`${t.status} = 'working'`)],
+  // One working edit per photo layer at a time.
+  (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.layerId).where(sql`${t.status} = 'working'`)],
 )
 
 // One thing the creator said to Glendy in the editor's chat with no slide open (docs/design/slide-takes.md). Glendy

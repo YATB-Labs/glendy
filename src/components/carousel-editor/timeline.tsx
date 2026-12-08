@@ -1,17 +1,17 @@
-// Pick a frame (docs/design/carousel-editor.md, "Pick a frame: the timeline"): the source video as one track with
-// a handle for the current slide's moment, or the selected photo layer's. Moving it only previews; Use this moment cuts
-// the frame on the server and saves it as the slide's photo or the layer's.
+// Pick a frame (docs/design/carousel-editor.md, "Pick a frame: the timeline"): the source video as one track with a
+// handle at the selected photo layer's moment. Moving it only previews; Use this moment cuts the frame on the server
+// and puts it in the layer.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { duration } from '#/components/carousel'
 import { coverBox } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
-import type { CarouselDoc, Crop, PhotoLayer, Slide } from '#/lib/carousel-doc'
+import type { Crop } from '#/lib/carousel-doc'
 import { clamp, segmentAt, useSize, useSource } from './shared'
 
 /** Longer videos show a window of this much around the handle, so each line is wide enough to read. */
 const WINDOW_MS = 30_000
 
-/** The source video paused at a moment, covering the slide the way its photo would. */
+/** The source video paused at a moment, covering a photo layer's box the way its photo would. */
 export function PreviewVideo({ src, timeMs, crop, width, height }: { src: string; timeMs: number; crop: Crop; width: number; height: number }) {
   const video = useRef<HTMLVideoElement>(null)
   const [aspect, setAspect] = useState<number | null>(null)
@@ -98,10 +98,10 @@ function Filmstrip({ from, to, width }: { from: number; to: number; width: numbe
 }
 
 type TimelineProps = {
-  doc: CarouselDoc
-  slide: Slide
-  /** A photo layer of the slide from the video, which the timeline picks the frame for instead of the slide's photo. */
-  photo?: PhotoLayer | null
+  /** The number of the slide the photo layer is on. */
+  slideNumber: number
+  /** The video moment the layer's photo shows. */
+  momentMs: number
   previewMs: number | null
   saving: boolean
   onPreview: (ms: number) => void
@@ -109,11 +109,11 @@ type TimelineProps = {
   onSave: () => void
 }
 
-export function FrameTimeline({ doc, slide, photo, previewMs, saving, onPreview, onCancel, onSave }: TimelineProps) {
+export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPreview, onCancel, onSave }: TimelineProps) {
   const { durationMs, transcript } = useSource()
   const [track, { width }] = useSize<HTMLDivElement>()
   const [dragging, setDragging] = useState(false)
-  const timeMs = previewMs ?? (photo ? photo.timeMs : slide.photo?.timeMs) ?? 0
+  const timeMs = previewMs ?? momentMs
   const windowed = durationMs > WINDOW_MS
   const around = (ms: number) => (windowed ? clamp(ms - WINDOW_MS / 2, 0, durationMs - WINDOW_MS) : 0)
   const [from, setFrom] = useState(() => around(timeMs))
@@ -153,8 +153,7 @@ export function FrameTimeline({ doc, slide, photo, previewMs, saving, onPreview,
   }
   const pct = (ms: number) => `${((ms - from) / (to - from)) * 100}%`
   const inside = (ms: number) => ms >= from && ms <= to
-  const index = doc.slides.indexOf(slide)
-  const label = photo ? `Frame for the photo on slide ${index + 1}` : `Frame for slide ${index + 1}`
+  const label = `Frame for the photo on slide ${slideNumber}`
   const said = segmentAt(transcript, timeMs)
   return (
     <section aria-labelledby="frame-heading" className={`w-full max-w-2xl p-4 ${CARD}`}>
@@ -211,7 +210,7 @@ export function FrameTimeline({ doc, slide, photo, previewMs, saving, onPreview,
           className="absolute -top-1.5 -bottom-1.5 w-1.5 -translate-x-1/2 rounded-full bg-brand-600 outline-none after:absolute after:-inset-x-4 after:inset-y-0 focus-visible:ring-4 focus-visible:ring-brand-100"
           style={{ left: pct(timeMs), visibility: inside(timeMs) ? undefined : 'hidden' }}
         >
-          <span className="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">{index + 1}</span>
+          <span className="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">{slideNumber}</span>
         </div>
       </div>
       </div>

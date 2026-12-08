@@ -534,7 +534,7 @@ describe('listConversions and deleteConversion', () => {
     if (!result.ok) throw new Error('expected ok')
     const id = result.conversion.id
     expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 1, cover: null }] })
-    const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, photo: { photoId, timeMs: 0, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] })
+    const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, layers: [{ id: `ly_${photoId.slice(3)}`, type: 'photo', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, photoId, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }] })
     const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
     harness.current.sqlite.exec(`
       INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc, created_at, updated_at) VALUES
@@ -542,7 +542,7 @@ describe('listConversions and deleteConversion', () => {
         ('k2', '${id}', 'b1', 'u1', 'draft', 'T', 1, '${doc('1:1', 'ph_newer001')}', 2000, 2000),
         ('k3', '${id}', 'b1', 'u1', 'generating', '', 0, NULL, 3000, 3000);`)
     expect(await listConversions(dana, {})).toMatchObject({
-      conversions: [{ carouselCount: 4, cover: { aspect: '1:1', slide: { id: 'sl_newer001', photo: { photoId: 'ph_newer001' } } } }],
+      conversions: [{ carouselCount: 4, cover: { aspect: '1:1', slide: { id: 'sl_newer001', layers: [{ photoId: 'ph_newer001' }] } } }],
     })
   })
 
@@ -557,7 +557,7 @@ describe('listConversions and deleteConversion', () => {
     harness.current.sqlite.exec(`
       INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height)
         VALUES ('ph_frame0001', '${result.conversion.id}', 'b1', 'frame', 0, 'k', 1, 1);
-      INSERT INTO photo_edit (id, carousel_id, slide_id, source_photo_id, edit, status) VALUES ('e1', '${first.id}', 'sl_slide0001', 'ph_frame0001', 'remove_captions', 'working');`)
+      INSERT INTO photo_edit (id, carousel_id, slide_id, layer_id, source_photo_id, edit, status) VALUES ('e1', '${first.id}', 'sl_slide0001', 'ly_photo001', 'ph_frame0001', 'remove_captions', 'working');`)
     const exportFiles = ['01.jpg', 'doc.json', 'carousel.zip'].map((f) => `brands/b1/carousels/${first.id}/exports/x1/${f}`)
     for (const key of exportFiles) bucket.set(key, 1)
 

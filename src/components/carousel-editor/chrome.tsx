@@ -142,7 +142,7 @@ export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBar
 
 type EditControlsProps = {
   save: SyncState['save']
-  /** An undo, redo or capture is waiting for the server. */
+  /** An undo or redo is waiting for the server. */
   busy: boolean
   aspect: Aspect
   onAspect: (aspect: Aspect) => void

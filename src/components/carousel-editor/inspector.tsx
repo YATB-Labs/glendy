@@ -1,13 +1,13 @@
-// The properties panel (docs/design/carousel-editor.md, "Layout", "The layer panel", "The slide panel: Remove captions"):
-// the slide's panel, with everything for the slide and its photo, or a layer's, in sections under a header. The layer
+// The properties panel (docs/design/carousel-editor.md, "Layout", "The layer panel", "Remove captions"):
+// the slide's panel, or a layer's, in sections under a header. The layer
 // stack sits above it. Every control keeps its value local while it moves and sends one op when it settles.
 import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_TEXT, round, type Crop, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { LayerIcon } from './layer-stack'
-import { PhotoNames, layerRowLabel, photoSource, useSource } from './shared'
+import { Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -200,20 +200,16 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
 type PanelProps = {
   slide: Slide
   index: number
-  /** The slide's photo is in crop mode. */
-  adjusting: boolean
   /** The selected layer, or null for the slide's own panel. */
   layer: Layer | null
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
   onDuplicateLayer: (layer: Layer) => void
-  onCrop: (crop: Crop) => void
-  onAdjust: () => void
   onDuplicate: () => void
   onRemove: () => void
   canRemove: boolean
-  /** More cards for the slide's photo, such as Remove captions. */
+  /** More cards for the selected photo layer, such as Remove captions. */
   photoTools?: ReactNode
   /** A moment previewed on the timeline for the selected photo layer, not saved yet. */
   previewMs?: number | null
@@ -289,11 +285,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function ZoomPhoto({ crop, onCrop }: { crop: Crop } & Pick<PanelProps, 'onCrop'>) {
-  return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={crop.zoom} onCommit={(zoom) => onCrop({ ...crop, zoom })} />
-}
-
-function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, onRemove, canRemove, photoTools }: PanelProps) {
+function SlidePanel({ index, onDuplicate, onRemove, canRemove }: PanelProps) {
   return (
     <div>
       <PanelHeader of="slide" title={`Slide ${index + 1}`}>
@@ -309,17 +301,6 @@ function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, on
         <p id="delete-slide-hint" className="pb-1 text-xs text-zinc-500">
           A carousel needs at least one slide.
         </p>
-      )}
-      {slide.photo && (
-        <Section title="Photo">
-          <p className="text-sm text-zinc-600">{slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}</p>
-          <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
-            Adjust photo
-          </button>
-          {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
-          {photoTools}
-          <ZoomPhoto crop={slide.photo.crop} onCrop={onCrop} />
-        </Section>
       )}
     </div>
   )
@@ -476,34 +457,39 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
   )
 }
 
-/** Where a photo layer's picture came from, Replace, and its zoom. */
+/** Where a photo layer's picture came from, Replace, Remove captions for a photo from the video, and its zoom. */
 function PhotoSection({
   layer,
   previewMs,
   replace,
+  tools,
   onUpdate,
   onLive,
 }: {
   layer: PhotoLayer
   previewMs: number | null
   replace?: ReplaceActions
+  tools?: ReactNode
   onUpdate: (patch: LayerPatch) => void
   onLive: (patch: LayerPatch | null) => void
 }) {
   const { conversionId } = useSource()
-  const names = use(PhotoNames)
-  const from = photoSource(layer, names)
-  const moved = layer.timeMs !== null && previewMs !== null && previewMs !== layer.timeMs ? ` · moved to ${duration(previewMs)}, not saved yet` : ''
+  const photos = use(Photos)
+  const from = photoSource(layer, photos)
+  const moment = momentOf(layer, photos)
+  const moved = moment !== null && previewMs !== null && previewMs !== moment ? ` · moved to ${duration(previewMs)}, not saved yet` : ''
   return (
     <Section title="Photo">
       <div className="flex items-center gap-3">
         <img src={photoUrl(conversionId, layer.photoId)} alt="" className="size-14 shrink-0 rounded-xl bg-zinc-100 object-cover" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{layer.timeMs === null ? 'From your uploads' : 'From the video'}</p>
+          <p className="text-sm font-semibold">{moment === null ? 'From your uploads' : 'From the video'}</p>
           <p className="truncate text-xs text-zinc-600">{`${from ?? 'Your photo'}${moved}`}</p>
         </div>
         {replace && <ReplaceMenu actions={replace} />}
       </div>
+      {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
+      {tools}
       <CommitRange
         label="Zoom"
         min={1}
@@ -517,7 +503,7 @@ function PhotoSection({
   )
 }
 
-function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, previewMs = null, replace, onLive }: PanelProps & { layer: Layer }) {
+function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, previewMs = null, replace, photoTools, onLive }: PanelProps & { layer: Layer }) {
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <div>
@@ -549,7 +535,9 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
           </Section>
         </>
       )}
-      {layer.type === 'photo' && <PhotoSection layer={layer} previewMs={previewMs} replace={replace} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />}
+      {layer.type === 'photo' && (
+        <PhotoSection layer={layer} previewMs={previewMs} replace={replace} tools={photoTools} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
+      )}
       {layer.type === 'shape' && (
         <Section title="Fill">
           <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />
