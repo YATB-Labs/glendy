@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers, and video to carousel through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), styles (`/styles`, `src/server/styles/`), routing guards, TikTok or Meta connect, TikTok sync, publishing (`/publish`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, `scripts/env.ts`, or `scripts/cloudflare-migration.ts`.
+description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof. Covers the web auth and onboarding flow and TikTok connect, import and covers, and video to carousel through `npm run verify:flow` (headless Chrome against a fake TikTok), a manual live TikTok run through the dev.glendy.ai tunnel, and the Infisical env CLI (`npm run env:*`). Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), styles (`/styles`, `src/server/styles/`), the media library (Uploads, `src/server/library/`), routing guards, TikTok or Meta connect, TikTok sync, publishing (`/publish`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, `scripts/env.ts`, or `scripts/cloudflare-migration.ts`.
 ---
 
 # Verify Glendy
