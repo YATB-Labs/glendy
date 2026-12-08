@@ -309,6 +309,13 @@
       "when": 1796698506030,
       "tag": "0043_brand_asset_analysis",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1796743687852,
+      "tag": "0044_slide_takes",
+      "breakpoints": true
     }
   ]
 }
