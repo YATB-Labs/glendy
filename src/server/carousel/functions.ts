@@ -7,6 +7,8 @@ import {
   applyCarouselOpsInput,
   captureFrame,
   captureFrameInput,
+  cutFrame,
+  cutFrameInput,
   deleteCarousel,
   deleteCarouselInput,
   generateCarousel,
@@ -23,6 +25,7 @@ import {
   undoCarouselInput,
 } from './carousels'
 import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
+import { usePhotoForCarousel, usePhotoForCarouselInput } from './library-photos'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
 import { renderSheet, renderSheetInput, renderSlide, renderSlideInput, renderTake, renderTakeInput } from './render'
@@ -123,6 +126,14 @@ export const startCarousel = createServerFn({ method: 'POST' })
 export const useThisMoment = createServerFn({ method: 'POST' })
   .validator(captureFrameInput)
   .handler(async ({ data }) => captureFrame(await actor(), data))
+
+export const cutMoment = createServerFn({ method: 'POST' })
+  .validator(cutFrameInput)
+  .handler(async ({ data }) => cutFrame(await actor(), data))
+
+export const pickUpload = createServerFn({ method: 'POST' })
+  .validator(usePhotoForCarouselInput)
+  .handler(async ({ data }) => usePhotoForCarousel(await actor(), data))
 
 export const removeSlideCaptions = createServerFn({ method: 'POST' })
   .validator(removeCaptionsInput)

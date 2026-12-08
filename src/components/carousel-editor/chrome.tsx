@@ -27,6 +27,9 @@ type EditorPageProps = {
   tools?: RailItem[]
   /** Below lg, shows the open panel under the page instead of hiding it, as a slide's room does with Glendy's chat. */
   phonePanel?: boolean
+  /** The open panel's label, for a page that opens a panel itself, as Replace opens Uploads. */
+  open?: string | null
+  onOpen?: (label: string | null) => void
   children: ReactNode
 }
 
@@ -38,9 +41,11 @@ const RAIL_ITEM =
  * it, Glendy's first; picking the open tool again closes its panel. Back hands the place to the nav, and a rail panel
  * takes it back. Below md the app bar is a top strip, so the editor covers it and keeps its own back link.
  */
-export function EditorPage({ panel, mood, tools = [], phonePanel = false, children }: EditorPageProps) {
+export function EditorPage({ panel, mood, tools = [], phonePanel = false, open: controlled, onOpen, children }: EditorPageProps) {
   const { navShown, showNav, hideNav } = useNavSlot()
-  const [open, setOpen] = useState<string | null>(siteConfig.name)
+  const [uncontrolled, setUncontrolled] = useState<string | null>(siteConfig.name)
+  const open = controlled === undefined ? uncontrolled : controlled
+  const setOpen = onOpen ?? setUncontrolled
   const items: RailItem[] = [{ label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} />, panel }, ...tools]
   const current = navShown ? undefined : items.find((item) => item.onClick === undefined && item.label === open)
   const pick = (item: RailItem) => {

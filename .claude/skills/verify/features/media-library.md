@@ -7,6 +7,7 @@ A brand's images, uploaded once and found again by searching, in the carousel ed
 - Operations in `src/server/library/assets.ts`: `uploadBrandAsset`, `listBrandAssets`, `searchBrandAssets`, `renameBrandAsset`, `deleteBrandAsset` (permanent: vector, R2 picture and small copy, row and analysis), `brandAssetFile`. `functions.ts` holds the server functions; the API routes are `src/routes/api/brands/$brandId.assets.ts` (GET list or `?q=` search, POST multipart upload), `$brandId.assets.$assetId.ts` (PATCH rename, DELETE) and `$brandId.assets.$assetId.file.ts` (the picture, `?size=small` for the small copy).
 - The `ASSET_ANALYZE` Workflow (`analyze-workflow.ts`, steps in `analysis.ts`): a 1024 px WebP small copy through the `IMAGES` binding, one describe call through AI Gateway (`describeImage` in `src/server/carousel/ai.ts`), a generated name when the file name says nothing, then a `@cf/baai/bge-m3` vector upserted into `glendy-brand-assets` in the brand's namespace.
 - The panel: `src/components/carousel-editor/uploads.tsx` (`UploadsPanel`, `AssetMenu`). Tiles in two masonry columns with the name and upload time under each; "Glendy's naming this…" while analysis is queued or working (polls every 2.5 s); the ⋯ menu with the name to edit in place, Download, and Delete… with a confirmation. The menu renders on `document.body` through a portal, so the canvas can't cover it.
+- On slides: `src/server/carousel/library-photos.ts` (`usePhotoForCarousel` copies an upload into `carousel_photo` with origin `library`, once per conversion; `listLibraryPhotos` names those copies for the layer stack), the `pickUpload` server function, and the photo layer wiring in `src/components/carousel-editor/editor.tsx` (click, drag, the which-slide dialog, Replace).
 
 ## How to get to it (user POV)
 
@@ -14,7 +15,7 @@ Open any carousel in the editor (`/carousels/{conversionId}/{carouselId}`) and c
 
 ## Driving it
 
-`verify:flow` doesn't cover it yet: the fake AI server has no `describe_image` answer. Drive it by hand against a local Worker with the real AI Gateway (each upload is one Haiku call, a fraction of a cent):
+`verify:flow` covers putting uploads on slides (see `features/carousels.md`, "Photo layers"), with uploads seeded in D1 and R2. It doesn't cover uploading or naming: the fake AI server has no `describe_image` answer. Drive it by hand against a local Worker with the real AI Gateway (each upload is one Haiku call, a fraction of a cent):
 
 1. `npm run dev` (Docker running for the media container). Vectorize and Workers AI are `remote: true`, so dev writes to the real `glendy-brand-assets` index, separated by brand namespace.
 2. Sign in, or skip Turnstile by inserting a `session` row and setting the `__Secure-better-auth.session_token` cookie on `localhost` to `encodeURIComponent(token + '.' + base64(HMAC-SHA256(BETTER_AUTH_SECRET, token)))`. Delete the row afterwards.

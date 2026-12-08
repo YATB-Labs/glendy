@@ -1,6 +1,7 @@
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
 import { describe, expect, it } from 'vitest'
 import { LOOKUP_TABLES } from './schema'
+import { applyAll, CarouselDoc } from '#/lib/carousel-doc'
 import { applyMigrations, migratedDb } from './test-db'
 
 function fresh() {
@@ -571,5 +572,62 @@ describe('migration 0043', () => {
     expect(() => db.exec(`UPDATE brand_asset SET name_source = 'glendy'`)).toThrow(/FOREIGN KEY/)
     db.exec(`DELETE FROM brand_asset`)
     expect(db.prepare(`SELECT count(*) AS n FROM brand_asset_analysis`).get()).toEqual({ n: 0 })
+  })
+})
+
+describe('migration 0047', () => {
+  it('deletes every person placeholder from docs, drafts, takes and revisions, and undo still walks back to the draft', () => {
+    const { db, pending } = migratedDb({ before: '0047' })
+    const html = (id: string, name: string, role?: 'person') => ({ id, type: 'html', x: 0, y: 0, w: 1, rotation: 0, opacity: 1, h: 1.25, name, html: '<div></div>', ...(role && { role }) })
+    const [bg, head, text] = [html('ly_bg000001', 'Background'), html('ly_head0001', 'Headline'), html('ly_text0001', 'Text')]
+    const [person1, person2, person3] = ['ly_person01', 'ly_person02', 'ly_person03'].map((id) => html(id, 'Person', 'person'))
+    const slide = (...layers: object[]) => ({ id: 'sl_slide0001', photo: null, layers })
+    const doc = (...layers: object[]) => ({ v: 1, title: 'T', aspect: '4:5', slides: [slide(...layers)] })
+    const revisions: [object[], object[]][] = [
+      [[{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_person01', patch: { x: 0.1 } }], [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_person01', patch: { x: 0 } }]],
+      [[{ op: 'layer.add', slideId: 'sl_slide0001', layer: text }], [{ op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_text0001' }]],
+      [
+        [{ op: 'slide.replace', slideId: 'sl_slide0001', slide: slide(bg, person2, head) }],
+        [{ op: 'slide.replace', slideId: 'sl_slide0001', slide: slide(bg, { ...person1, x: 0.1 }, head, text) }],
+      ],
+      [[{ op: 'layer.add', slideId: 'sl_slide0001', layer: person3 }], [{ op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_person03' }]],
+    ]
+    const json = (v: unknown) => `'${JSON.stringify(v)}'`
+    const progress = { aspect: '4:5', plan: null, slides: [null, slide(bg, person2)], slideStatus: ['queued', 'designing'], building: [{ index: 1, slide: slide(person1, head) }] }
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, revision, doc, progress)
+        VALUES ('c1', 'vc1', 'b1', 'u1', 'draft', 5, ${json(doc(bg, person2, head, person3))}, ${json(progress)});
+      INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse) VALUES ('c1', 1, 'draft-1', 'system', 'u1', '[]', '[]');
+      ${revisions.map(([ops, inverse], i) => `INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse) VALUES ('c1', ${i + 2}, 'b${i + 2}', 'web', 'u1', ${json(ops)}, ${json(inverse)});`).join('\n')}
+      INSERT INTO slide_take (id, carousel_id, slide_id, ordinal, origin, name, status, slide, preview, content_hash)
+        VALUES ('tk_1', 'c1', 'sl_slide0001', 0, 'original', 'Original', 'ready', ${json(slide(bg, person2, head))}, ${json(slide(person1))}, 'h');
+    `)
+    applyMigrations(db, pending.slice(0, 1))
+    const read = () => {
+      const row = db.prepare(`SELECT doc, progress FROM carousel`).get() as { doc: string; progress: string }
+      const take = db.prepare(`SELECT slide, preview FROM slide_take`).get() as { slide: string; preview: string }
+      const log = db.prepare(`SELECT ops, inverse FROM carousel_revision ORDER BY revision`).all() as { ops: string; inverse: string }[]
+      return { row, take, log }
+    }
+    const after = read()
+    expect(JSON.stringify(after)).not.toContain('person')
+    const migrated = CarouselDoc.parse(JSON.parse(after.row.doc))
+    expect(migrated).toEqual(doc(bg, head))
+    expect(JSON.parse(after.row.progress)).toEqual({ ...progress, slides: [null, slide(bg)], building: [{ index: 1, slide: slide(head) }] })
+    expect([JSON.parse(after.take.slide), JSON.parse(after.take.preview)]).toEqual([slide(bg, head), slide()])
+    expect(after.log.map((r) => [JSON.parse(r.ops).length, JSON.parse(r.inverse).length])).toEqual([[0, 0], [0, 0], [1, 1], [1, 1], [0, 0]])
+    const undone = [...after.log].reverse().reduce<CarouselDoc>((d, r) => {
+      const applied = applyAll(d, JSON.parse(r.inverse))
+      if ('error' in applied) throw new Error(applied.error)
+      return applied.doc
+    }, migrated)
+    expect(undone).toEqual(doc(bg, head))
+    applyMigrations(db, pending.slice(0, 1))
+    expect(read()).toEqual(after)
   })
 })

@@ -25,8 +25,8 @@ export type DraftLook = {
   background: string
   decoration: string
 }
-/** One slide of the outline: what it says, how it is laid out ("big number", "list"), its exact lines, and whether the creator is on it. */
-export type DraftOutlineSlide = { idea: string; layout: string; content: string[]; needsPerson: boolean }
+/** One slide of the outline: what it says, how it is laid out ("big number", "list") and its exact lines. */
+export type DraftOutlineSlide = { idea: string; layout: string; content: string[] }
 /** A draft's outline: its title, its look, and each slide, in order. */
 export type DraftPlan = { title: string; look: DraftLook; slides: DraftOutlineSlide[] }
 

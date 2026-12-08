@@ -1,0 +1,85 @@
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { photoLayer } from '#/lib/carousel-doc'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return harness.current.db
+  },
+}))
+vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
+
+const { usePhotoForCarousel, listLibraryPhotos } = await import('./library-photos')
+const { applyCarouselOps } = await import('./carousels')
+
+const dana = { userId: 'u1' }
+const eve = { userId: 'u2' }
+const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
+const bucket = new Map<string, { bytes: ArrayBuffer | Uint8Array; contentType?: string }>()
+Object.assign(env, {
+  MEDIA: {
+    get: async (key: string) => {
+      const file = bucket.get(key)
+      return file ? { arrayBuffer: async () => file.bytes } : null
+    },
+    put: async (key: string, bytes: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }) => {
+      // Lets two concurrent picks both reach the insert before either lands.
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      bucket.set(key, { bytes, contentType: options?.httpMetadata?.contentType })
+    },
+    delete: async (keys: string | string[]) => [keys].flat().forEach((key) => bucket.delete(key)),
+  },
+})
+
+const doc = { v: 1, title: 'Bay', aspect: '4:5', slides: [{ id: 'sl_slide0001', photo: null, layers: [] }] }
+
+beforeEach(() => {
+  bucket.clear()
+  harness.current = migratedDrizzle()
+  harness.current.sqlite.exec(`
+    INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
+    INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana.cooks');
+    INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, revision, doc) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft', 1, '${JSON.stringify(doc)}');
+    INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse) VALUES ('c1', 1, 'draft-1', 'system', 'u1', '[]', '[]');
+    INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key, width, height, name) VALUES
+      ('as_receipt01', 'b1', 'u1', 'photo', 'upload', 'ready', 'IMG_2231.png', 'image/png', 3, 'brands/b1/library/as_receipt01', 800, 600, 'receipt-close-up'),
+      ('as_pending01', 'b1', 'u1', 'photo', 'upload', 'processing', 'b.png', 'image/png', 3, 'brands/b1/library/as_pending01', null, null, null),
+      ('as_evesown01', 'b2', 'u2', 'photo', 'upload', 'ready', 'c.png', 'image/png', 3, 'brands/b2/library/as_evesown01', 10, 10, null);
+  `)
+  bucket.set('brands/b1/library/as_receipt01', { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/png' })
+})
+
+describe('usePhotoForCarousel', () => {
+  it('copies a ready upload into the conversion’s photos once, even for two picks at once', async () => {
+    const [a, b] = await Promise.all([usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_receipt01' }), usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_receipt01' })])
+    expect(a).toEqual({ ok: true, photoId: expect.stringMatching(/^ph_/) })
+    expect(b).toEqual(a)
+    expect(await usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_receipt01' })).toEqual(a)
+    expect(rows(`SELECT origin, asset_id, time_ms, from_photo_id, width, height FROM carousel_photo`)).toEqual([
+      { origin: 'library', asset_id: 'as_receipt01', time_ms: null, from_photo_id: null, width: 800, height: 600 },
+    ])
+    expect([...bucket.keys()].sort()).toEqual(['brands/b1/conversions/vc1/photos/' + (a.ok && a.photoId) + '.jpg', 'brands/b1/library/as_receipt01'])
+  })
+
+  it('refuses someone else’s carousel or upload, and an upload that is not ready', async () => {
+    expect(await usePhotoForCarousel(eve, { carouselId: 'c1', assetId: 'as_receipt01' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_evesown01' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_pending01' })).toEqual({ ok: false, error: 'not_ready' })
+  })
+
+  it('keeps the copy on the slide after the upload is deleted, with no name left to show', async () => {
+    const picked = await usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_receipt01' })
+    if (!picked.ok) throw new Error(picked.error)
+    const layer = photoLayer({ photoId: picked.photoId, timeMs: null, mediaAspect: 4 / 3 }, '4:5')
+    expect(await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'layer.add', slideId: 'sl_slide0001', layer }] })).toMatchObject({ ok: true })
+    expect(await listLibraryPhotos(dana, { carouselId: 'c1' })).toEqual({ ok: true, photos: [{ photoId: picked.photoId, assetId: 'as_receipt01', name: 'receipt-close-up' }] })
+    harness.current.sqlite.exec(`DELETE FROM brand_asset WHERE id = 'as_receipt01'`)
+    expect(await listLibraryPhotos(dana, { carouselId: 'c1' })).toEqual({ ok: true, photos: [{ photoId: picked.photoId, assetId: null, name: null }] })
+    expect(await listLibraryPhotos(eve, { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
+  })
+})

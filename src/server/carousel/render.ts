@@ -7,7 +7,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contactSheet } from '#/lib/carousel'
-import { CarouselDoc, EXPORT_SIZE, photoRefs, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { CarouselDoc, EXPORT_SIZE, slidePhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carousel, carouselPhoto, slideTake } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
@@ -67,7 +67,7 @@ export async function takeRenderUrl(carouselId: string, takeId: string, attempt:
 /** The render route's URL for each photo on the slide, signed by `query`. */
 const photoUrls = (carouselId: string, slide: Slide, query: URLSearchParams) =>
   Object.fromEntries(
-    [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))].map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]),
+    slidePhotos(slide).map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]),
   )
 
 export const renderTakeInput = z.object({

@@ -10,6 +10,7 @@ import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyTakes } from './verify-takes.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
+import { verifyPhotoLayers } from './verify-photo-layers.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
@@ -1058,6 +1059,8 @@ async function main() {
       'guidance + 1 image',
     )
     const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
+    console.log('\nPhoto layers (Uploads seeded in D1 and local R2)')
+    await verifyPhotoLayers({ page, base: BASE, conversionId, carouselId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
     await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
     console.log('\nSlide takes (a local Chrome as Browser Run, fake AI server)')

@@ -53,23 +53,25 @@ const shapeFields = { h: z.number().positive(), shape: z.enum(['rect', 'ellipse'
 export const TextLayer = z.strictObject({ type: z.literal('text'), ...base, ...textFields }) // height follows the text
 export const ShapeLayer = z.strictObject({ type: z.literal('shape'), ...base, ...shapeFields })
 // Markup Glendy wrote, sanitized on the server (src/server/carousel/html.ts). Photos in it are <img src="photo:ph_…">.
-// `person` marks a placeholder where a photo of the creator goes, so a later step can find it.
-export const LAYER_ROLES = ['person'] as const
 export const HtmlLayer = z.strictObject({
   type: z.literal('html'),
   ...base,
   h: z.number().positive(),
   name: z.string().max(80),
   html: z.string().max(MAX_HTML),
-  role: z.enum(LAYER_ROLES).optional(),
 })
-export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer])
 export const Crop = z.strictObject({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
 export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5 } as const
+const VideoMoment = z.number().int().min(0).nullable()
+// A carousel_photo filling its box as `crop` says. timeMs is the video moment, as on a slide's photo: null for a photo from Uploads.
+export const PhotoLayer = z.strictObject({ type: z.literal('photo'), ...base, h: z.number().positive(), photoId: Id, crop: Crop, timeMs: VideoMoment })
+export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer, PhotoLayer])
 // photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads).
-export const Photo = z.strictObject({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
+export const Photo = z.strictObject({ photoId: Id, timeMs: VideoMoment, crop: Crop })
 // A slide with no photo draws its layers on a plain background, as a generated draft does.
-export const Slide = z.strictObject({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(MAX_LAYERS) }) // back to front
+// Old code wrote person placeholders (role "person") until migration 0047 deleted them; one written during that deploy is dropped.
+const layers = z.preprocess((v) => (Array.isArray(v) ? v.filter((l) => l?.role !== 'person') : v), z.array(Layer).max(MAX_LAYERS))
+export const Slide = z.strictObject({ id: Id, photo: Photo.nullable(), layers }) // back to front
 export const CarouselDoc = z.strictObject({
   v: z.literal(1),
   title: z.string().max(120),
@@ -78,8 +80,11 @@ export const CarouselDoc = z.strictObject({
 })
 
 // No default on rotation here: a patch must name only the fields it changes. No html: a client can't rewrite markup.
+// A photo layer's photoId and timeMs change together, which the server checks against the photo's row.
 const { id: _id, ...patchable } = base
-export const LayerPatch = z.strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80) }).partial()
+export const LayerPatch = z
+  .strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80), photoId: Id, crop: Crop, timeMs: VideoMoment })
+  .partial()
 
 export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide }),
@@ -103,6 +108,7 @@ export type Photo = z.infer<typeof Photo>
 export type TextLayer = z.infer<typeof TextLayer>
 export type ShapeLayer = z.infer<typeof ShapeLayer>
 export type HtmlLayer = z.infer<typeof HtmlLayer>
+export type PhotoLayer = z.infer<typeof PhotoLayer>
 export type Layer = z.infer<typeof Layer>
 export type LayerPatch = z.infer<typeof LayerPatch>
 export type Slide = z.infer<typeof Slide>
@@ -233,6 +239,11 @@ export const PHOTO_REF = /photo:([a-z]{2}_[A-Za-z0-9]{8,})/
 /** The photo ids an html layer's markup shows, in order, each once. */
 export const photoRefs = (html: string) => [...new Set(Array.from(html.matchAll(new RegExp(`src="${PHOTO_REF.source}"`, 'g')), (m) => m[1]))]
 
+/** Every photo a slide shows, each once: its own, its photo layers', and those its html layers name. */
+export const slidePhotos = (slide: Slide) => [
+  ...new Set([...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'photo' ? [l.photoId] : l.type === 'html' ? photoRefs(l.html) : []))]),
+]
+
 /** A fresh id such as `sl_3f9a0c1b2d4e`: `sl` slides, `ly` layers, `ph` photos. */
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
 
@@ -255,3 +266,27 @@ export const defaultTextLayer = (patch: Partial<Omit<TextLayer, 'type'>> = {}): 
   background: null,
   ...patch,
 })
+
+/**
+ * A photo layer for a photo `mediaAspect` wide over tall, 60% of the slide's width (less if that is too tall), centered
+ * on `at` (fractions of the slide's width and height) and kept on the slide.
+ */
+export function photoLayer(photo: { photoId: string; timeMs: number | null; mediaAspect: number }, aspect: Aspect, at = { x: 0.5, y: 0.5 }): PhotoLayer {
+  const slideH = 1 / ASPECT_RATIO[aspect]
+  const w = Math.min(0.6, (0.8 * slideH) * photo.mediaAspect)
+  const h = w / photo.mediaAspect
+  const hFrac = h / slideH
+  return {
+    id: newId('ly'),
+    type: 'photo',
+    x: round(clamp(at.x - w / 2, 0, 1 - w)),
+    y: round(clamp(at.y - hFrac / 2, 0, 1 - hFrac)),
+    w: round(w),
+    h: round(h),
+    rotation: 0,
+    opacity: 1,
+    photoId: photo.photoId,
+    timeMs: photo.timeMs,
+    crop: DEFAULT_CROP,
+  }
+}

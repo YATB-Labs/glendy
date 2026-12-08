@@ -1,6 +1,7 @@
 // Pieces every part of the carousel editor shares: the prepped video it works on, transcript lookups, and sizing.
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Layer } from '#/lib/carousel-doc'
+import { duration } from '#/components/carousel'
+import type { Layer, PhotoLayer } from '#/lib/carousel-doc'
 import type { SheetView } from '#/server/carousel/conversions'
 
 export type Segment = { startMs: number; endMs: number; text: string }
@@ -24,19 +25,30 @@ export const segmentAt = (transcript: Segment[], ms: number | null) =>
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
-/** What the editor calls a layer: "Text · Ship it", an html layer's name ("Person · a spot for your photo" for a person placeholder), "Box" or "Circle". */
-export const layerLabel = (layer: Layer) =>
-  layer.type === 'text'
-    ? `Text · ${layer.text}`
-    : layer.type === 'html'
-      ? `${layer.name || 'Layer'}${layer.role === 'person' ? ' · a spot for your photo' : ''}`
-      : layer.shape === 'rect'
-        ? 'Box'
-        : 'Circle'
+/** The names of the uploads the carousel's photo layers show, by photo id. */
+export const PhotoNames = createContext<Record<string, string>>({})
 
-/** A row in the layer stack: its icon says the type, so the label is just the words, the name, "Box" or "Circle". */
-export const layerRowLabel = (layer: Layer) =>
-  layer.type === 'text' ? layer.text.trim() || 'Text' : layer.type === 'html' ? layer.name || 'Layer' : layer.shape === 'rect' ? 'Box' : 'Circle'
+/** Where a photo layer's picture came from: its video moment, such as "0:12", or its upload's name. */
+export const photoSource = (layer: PhotoLayer, names: Record<string, string>) => (layer.timeMs !== null ? duration(layer.timeMs) : (names[layer.photoId] ?? null))
+
+/** A row in the layer stack: its icon says the type, so the label is just the words, the name, "Box", "Circle" or "Photo · 0:12". */
+export const layerRowLabel = (layer: Layer, names: Record<string, string> = {}) => {
+  switch (layer.type) {
+    case 'text':
+      return layer.text.trim() || 'Text'
+    case 'html':
+      return layer.name || 'Layer'
+    case 'shape':
+      return layer.shape === 'rect' ? 'Box' : 'Circle'
+    case 'photo': {
+      const from = photoSource(layer, names)
+      return from ? `Photo · ${from}` : 'Photo'
+    }
+  }
+}
+
+/** What the editor calls a layer: "Text · Ship it", an html layer's name, "Box", "Circle" or "Photo · 0:12". */
+export const layerLabel = (layer: Layer, names: Record<string, string> = {}) => (layer.type === 'text' ? `Text · ${layer.text}` : layerRowLabel(layer, names))
 
 /** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or its photo in crop mode. */
 export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'crop' }

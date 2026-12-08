@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CarouselProgress, ConversationPart } from '#/lib/carousel'
+import { photoLayer } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -71,10 +72,10 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
+const { applyCarouselOps, captureFrame, cutFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
-const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
+const { MAX_TURNS } = await import('./draft-agent')
 const { renderSheet, renderSlide } = await import('./render')
 const { conversionPhotoKey, framePhotos } = await import('./photos')
 
@@ -147,19 +148,19 @@ const outline = {
     decoration: 'None.',
   },
   slides: [
-    { idea: 'Hook', layout: 'big statement', content: ['Three things I learned'], needsPerson: true },
-    { idea: 'The end', layout: 'quote', content: ['The end'], needsPerson: false },
+    { idea: 'Hook', layout: 'big statement', content: ['Three things I learned'] },
+    { idea: 'The end', layout: 'quote', content: ['The end'] },
   ],
 }
 const hook = {
   index: 0,
   note: null,
   layers: [
-    { name: 'Background', role: null, left: 0, top: 0, width: 1080, height: 1350, html: '<div style="width:100%;height:100%;background:#000"><img src="photo:ph_abc12345"></div>' },
-    { name: 'Me', role: 'person', left: 540, top: 700, width: 540, height: 650, html: PERSON_SVG },
+    { name: 'Background', left: 0, top: 0, width: 1080, height: 1350, html: '<div style="width:100%;height:100%;background:#000"><img src="photo:ph_abc12345"></div>' },
+    { name: 'Badge', left: 540, top: 700, width: 540, height: 650, html: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"></circle></svg>' },
   ],
 }
-const end = { index: 1, note: null, layers: [{ name: 'Headline', role: null, left: 72, top: 900, width: 936, height: 200, html: '<p>The end</p>' }] }
+const end = { index: 1, note: null, layers: [{ name: 'Headline', left: 72, top: 900, width: 936, height: 200, html: '<p>The end</p>' }] }
 
 /** Outline, slide 0, a render and a frame, slide 1, the whole carousel, finish. */
 const story: Script = (turn) =>
@@ -225,7 +226,7 @@ describe('the CAROUSEL Workflow', () => {
     expect(doc.slides.map((s) => s.photo)).toEqual([null, null])
     expect(doc.slides[0].layers).toEqual([
       expect.objectContaining({ type: 'html', name: 'Background', html: '<div style="width:100%;height:100%;background:#000"></div>' }),
-      expect.objectContaining({ type: 'html', name: 'Person', role: 'person', x: 0.5, y: round(700 / 1350), w: 0.5, h: round(650 / 1080) }),
+      expect.objectContaining({ type: 'html', name: 'Badge', x: 0.5, y: round(700 / 1350), w: 0.5, h: round(650 / 1080) }),
     ])
     expect(rows(`SELECT revision, actor_via FROM carousel_revision`)).toEqual([{ revision: 1, actor_via: 'system' }])
 
@@ -340,9 +341,9 @@ describe('the CAROUSEL Workflow', () => {
       expect(await runWorkflow(id)).toEqual({ status: 'draft' })
       expect(seen).toEqual([
         '0 streaming: 0:Background | -,-',
-        '0 written: 0:Background,Person | -,-',
-        '1 streaming: 0:Background,Person 1: | -,-',
-        '1 written: 0:Background,Person 1:Headline | -,-',
+        '0 written: 0:Background,Badge | -,-',
+        '1 streaming: 0:Background,Badge 1: | -,-',
+        '1 written: 0:Background,Badge 1:Headline | -,-',
       ])
       // Both writes ran before the render, each taking its own slide out of the preview.
       const atRender = fake.renders[0].progress as CarouselProgress
@@ -361,7 +362,7 @@ describe('the CAROUSEL Workflow', () => {
       fake.onStream = watching(seen)
       const id = await generated()
       await runWorkflow(id)
-      expect(seen.at(-1)).toBe('0 written: 0:Background,Person | -,-')
+      expect(seen.at(-1)).toBe('0 written: 0:Background,Badge | -,-')
       expect(afterFailure).toBe(' | -,-')
     })
 
@@ -606,6 +607,20 @@ describe('captureFrame', () => {
     const { id, doc } = await drafted()
     fake.failCut = true
     expect(await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 5000 })).toEqual({ ok: false, error: 'frame_failed' })
+  })
+})
+
+describe('cutFrame', () => {
+  it('returns the snapped frame as a photo for a photo layer, without touching the document', async () => {
+    const { id, doc } = await drafted()
+    const frame = await cutFrame(dana, { carouselId: id, timeMs: 5010 })
+    expect(frame).toEqual({ ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 5000 })
+    expect(rows(`SELECT count(*) AS n FROM carousel_revision WHERE carousel_id = '${id}'`)).toEqual([{ n: 1 }])
+    if (!frame.ok) return
+    const layer = photoLayer({ ...frame, mediaAspect: 9 / 16 }, '4:5')
+    expect(await applyCarouselOps(dana, { carouselId: id, batchId: crypto.randomUUID(), ops: [{ op: 'layer.add', slideId: doc.slides[0].id, layer }] })).toMatchObject({ ok: true })
+    expect(await cutFrame(eve, { carouselId: id, timeMs: 0 })).toEqual({ ok: false, error: 'not_found' })
+    expect(await cutFrame(dana, { carouselId: id, timeMs: 10_000 })).toEqual({ ok: false, error: 'out_of_range' })
   })
 })
 

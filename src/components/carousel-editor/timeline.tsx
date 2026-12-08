@@ -1,11 +1,11 @@
 // Pick a frame (docs/design/carousel-editor.md, "Pick a frame: the timeline"): the source video as one track with
-// a handle for the current slide's moment. Moving it only previews; Use this moment cuts the frame on the server and
-// saves it as the slide's photo.
+// a handle for the current slide's moment, or the selected photo layer's. Moving it only previews; Use this moment cuts
+// the frame on the server and saves it as the slide's photo or the layer's.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { duration } from '#/components/carousel'
 import { coverBox } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
-import type { CarouselDoc, Crop, Slide } from '#/lib/carousel-doc'
+import type { CarouselDoc, Crop, PhotoLayer, Slide } from '#/lib/carousel-doc'
 import { clamp, segmentAt, useSize, useSource } from './shared'
 
 /** Longer videos show a window of this much around the handle, so each line is wide enough to read. */
@@ -100,6 +100,8 @@ function Filmstrip({ from, to, width }: { from: number; to: number; width: numbe
 type TimelineProps = {
   doc: CarouselDoc
   slide: Slide
+  /** A photo layer of the slide from the video, which the timeline picks the frame for instead of the slide's photo. */
+  photo?: PhotoLayer | null
   previewMs: number | null
   saving: boolean
   onPreview: (ms: number) => void
@@ -107,11 +109,11 @@ type TimelineProps = {
   onSave: () => void
 }
 
-export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCancel, onSave }: TimelineProps) {
+export function FrameTimeline({ doc, slide, photo, previewMs, saving, onPreview, onCancel, onSave }: TimelineProps) {
   const { durationMs, transcript } = useSource()
   const [track, { width }] = useSize<HTMLDivElement>()
   const [dragging, setDragging] = useState(false)
-  const timeMs = previewMs ?? slide.photo?.timeMs ?? 0
+  const timeMs = previewMs ?? (photo ? photo.timeMs : slide.photo?.timeMs) ?? 0
   const windowed = durationMs > WINDOW_MS
   const around = (ms: number) => (windowed ? clamp(ms - WINDOW_MS / 2, 0, durationMs - WINDOW_MS) : 0)
   const [from, setFrom] = useState(() => around(timeMs))
@@ -152,11 +154,12 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
   const pct = (ms: number) => `${((ms - from) / (to - from)) * 100}%`
   const inside = (ms: number) => ms >= from && ms <= to
   const index = doc.slides.indexOf(slide)
+  const label = photo ? `Frame for the photo on slide ${index + 1}` : `Frame for slide ${index + 1}`
   const said = segmentAt(transcript, timeMs)
   return (
     <section aria-labelledby="frame-heading" className={`w-full max-w-2xl p-4 ${CARD}`}>
       <h2 id="frame-heading" className="text-sm font-semibold">
-        Frame for slide {index + 1} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
+        {label} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
       </h2>
       <div ref={scroller}>
       {windowed && (
@@ -192,7 +195,7 @@ export function FrameTimeline({ doc, slide, previewMs, saving, onPreview, onCanc
         <div
           role="slider"
           tabIndex={0}
-          aria-label={`Frame for slide ${index + 1}`}
+          aria-label={label}
           aria-valuemin={0}
           aria-valuemax={Math.round(durationMs / 100) / 10}
           aria-valuenow={Math.round(timeMs / 100) / 10}

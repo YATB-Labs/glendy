@@ -217,7 +217,7 @@ export function replayFrames(doc: CarouselDoc, { done, doing }: ReplayMessages):
   const plan: DraftPlan = {
     title: doc.title,
     look: { displayFont: '', bodyFont: '', sizes: { headline: 0, subhead: 0, body: 0, label: 0 }, colors: { background: '', text: '', muted: '', accent: '', highlight: '' }, margin: 0, background: '', decoration: '' },
-    slides: doc.slides.map((s, i) => ({ idea: ideaOf(s, i), layout: '', content: [], needsPerson: false })),
+    slides: doc.slides.map((s, i) => ({ idea: ideaOf(s, i), layout: '', content: [] })),
   }
   const frames: DemoFrame[] = []
   const shown: ConversationMessageView[] = []

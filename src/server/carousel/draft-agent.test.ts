@@ -10,7 +10,6 @@ import {
   MAX_FRAME_VIEWS,
   MAX_RENDERS_PER_SLIDE,
   MAX_SHEETS,
-  PERSON_SVG,
   previewSlide,
   replay,
   SYSTEM_PROMPT,
@@ -31,10 +30,10 @@ const look = {
   background: 'Flat black.',
   decoration: 'A blue underline under the key word.',
 }
-const idea = (text: string, needsPerson = false) => ({ idea: text, layout: 'big statement', content: [text], needsPerson })
-const outline = { title: 'Three things', look, slides: [idea('Hook', true), idea('Two'), idea('End')] }
+const idea = (text: string) => ({ idea: text, layout: 'big statement', content: [text] })
+const outline = { title: 'Three things', look, slides: [idea('Hook'), idea('Two'), idea('End')] }
 const empty: DraftState = { plan: null, slides: [], slideStatus: [] }
-const layer = (name: string, html: string, box = { left: 0, top: 0, width: 1080, height: 1350 }) => ({ name, role: null, ...box, html })
+const layer = (name: string, html: string, box = { left: 0, top: 0, width: 1080, height: 1350 }) => ({ name, ...box, html })
 const fresh = (): Usage => ({ renders: new Map(), frames: 0, sheets: 0 })
 const check = (state: DraftState, call: ToolCall, usage = fresh()) => checkCall(state, call, '4:5', usage, 10_000)
 const planned = (): DraftState => {
@@ -108,7 +107,7 @@ describe('checkCall', () => {
         note: null,
         layers: [
           layer('Background', '<div class="bg" style="width:100%;height:100%;background:url(https://evil.co/x.png);color:#fff">hi<img src="photo:ph_abc12345"></div>'),
-          { name: 'Me', role: 'person', left: -100, top: 1200, width: 540, height: 400, html: PERSON_SVG },
+          { name: 'Badge', left: -100, top: 1200, width: 540, height: 400, html: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"></circle></svg>' },
         ],
       },
     }
@@ -122,12 +121,12 @@ describe('checkCall', () => {
         photo: null,
         layers: [
           { id: 'ly_lu01AbCdEfGh00', type: 'html', name: 'Background', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, html: '<div style="width:100%;height:100%;color:#fff">hi</div>' },
-          { id: 'ly_lu01AbCdEfGh01', type: 'html', name: 'Person', role: 'person', x: 0, y: Math.round((950 / 1350) * 1e4) / 1e4, w: 0.5, h: Math.round((400 / 1080) * 1e4) / 1e4, rotation: 0, opacity: 1, html: expect.stringContaining('<svg') },
+          { id: 'ly_lu01AbCdEfGh01', type: 'html', name: 'Badge', x: 0, y: Math.round((950 / 1350) * 1e4) / 1e4, w: 0.5, h: Math.round((400 / 1080) * 1e4) / 1e4, rotation: 0, opacity: 1, html: expect.stringContaining('<svg') },
         ],
       },
       null,
     ])
-    expect(done.text).toBe('Saved slide 1: 2 layers, 1 person placeholder. The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style. Only the allowed tags, inline styles and no images.')
+    expect(done.text).toBe('Saved slide 1: 2 layers. The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style. Only the allowed tags, inline styles and no images.')
     // The same call on the same draft comes to the same slide, ids included.
     expect(check(planned(), call)).toEqual(done)
   })
@@ -216,7 +215,7 @@ describe('previewSlide', () => {
     note: null,
     layers: [
       layer('Background', '<div style="width:100%;height:100%;background:#000"><img src="https://evil.co/x.png"></div>'),
-      { name: 'Broken', role: null, left: 0, top: 0, width: 'wide', height: 10, html: '<p>?</p>' },
+      { name: 'Broken', left: 0, top: 0, width: 'wide', height: 10, html: '<p>?</p>' },
       layer('Headline', '<p style="color:#fff">Ship it</p>', { left: 72, top: 900, width: 936, height: 200 }),
     ],
   }

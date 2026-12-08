@@ -21,7 +21,7 @@ export function coverBox(crop: Crop, mediaAspect: number, width: number, height:
 // Photos never change after they are saved, so a slide that mounts again draws at once instead of waiting for onLoad.
 const aspectOf = new Map<string, number>()
 
-/** Loads and decodes a photo before it is shown, so swapping it in draws at once. False when it failed to load. */
+/** Loads and decodes a photo before it is shown, so swapping it in draws at once. Its width over height, or null when it failed to load. */
 export async function preloadPhoto(src: string) {
   const img = new Image()
   img.src = src
@@ -29,8 +29,9 @@ export async function preloadPhoto(src: string) {
     () => true,
     () => false,
   )
-  if (loaded) aspectOf.set(src, img.naturalWidth / img.naturalHeight)
-  return loaded
+  if (!loaded) return null
+  aspectOf.set(src, img.naturalWidth / img.naturalHeight)
+  return img.naturalWidth / img.naturalHeight
 }
 
 /** The slide's photo, covering the slide. Hidden until its shape is known, so it never jumps into place. */
@@ -68,6 +69,13 @@ export function SlidePhoto({ src, crop, width, height, onLoad }: { src: string; 
     />
   )
 }
+
+/** A photo layer's picture, covering its box. */
+export const PhotoFrame = (props: { src: string; crop: Crop; width: number; height: number }) => (
+  <div className="relative size-full overflow-hidden">
+    <SlidePhoto {...props} />
+  </div>
+)
 
 /** The positioned box of a layer: x and w are fractions of the slide's width, y of its height, and an h of its width. */
 export function layerBox(layer: Layer, width: number, height: number): CSSProperties {
@@ -134,6 +142,7 @@ function HtmlContent({ layer, width, photoSrc }: { layer: HtmlLayer; width: numb
 /** A layer's content inside its box. */
 export function LayerContent({ layer, width, photoSrc }: { layer: Layer; width: number; photoSrc: (photoId: string) => string }) {
   if (layer.type === 'html') return <HtmlContent layer={layer} width={width} photoSrc={photoSrc} />
+  if (layer.type === 'photo') return <PhotoFrame src={photoSrc(layer.photoId)} crop={layer.crop} width={layer.w * width} height={layer.h * width} />
   if (layer.type === 'shape') return <div className="size-full" style={{ background: layer.fill, borderRadius: layer.shape === 'ellipse' ? '50%' : width * 0.03 }} />
   const { block, span } = textStyles(layer, width)
   return (
@@ -147,7 +156,7 @@ type CarouselSlideProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those html layers show. */
+  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those its layers show. */
   photoSrc: (photoId: string) => string
   /** Called once the photo has loaded and is in place. A slide with no photo never calls it. */
   onPhotoLoad?: () => void

@@ -39,9 +39,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const designed = JSON.parse(String(row().doc)) as CarouselDoc
   expectEqual(
-    'the draft is three slides with no photo, each drawn in html layers, slides 1 and 3 with a person placeholder',
-    designed.slides.map((s) => `${s.photo} ${s.layers.map((l) => (l.type === 'html' ? `${l.name}${l.role ? `(${l.role})` : ''}` : l.type)).join('+')}`).join(' | '),
-    'null Background+Headline+Person(person) | null Background+Headline+Badge | null Background+Headline+Person(person)',
+    'the draft is three slides with no photo, each drawn in html layers',
+    designed.slides.map((s) => `${s.photo} ${s.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join('+')}`).join(' | '),
+    'null Background+Headline+Sticker | null Background+Headline+Badge | null Background+Headline+Sticker',
   )
   const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
   const messages = d1Rows(
@@ -85,14 +85,13 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place with the creator's message, the slides with a person placeholder, and no app nav",
+    "Glendy's panel takes the nav's place with the creator's message and the draft's note, and no app nav",
     [
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
       await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
-      await glendy.getByText('Slides 1 and 3 have a person placeholder for your photo.').count(),
       await page.getByRole('navigation', { name: 'App' }).isVisible(),
     ].join(' '),
-    '1 1 1 false',
+    '1 1 false',
   )
   expectEqual(
     "and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary",
@@ -112,7 +111,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
       'done Wrote slide 3',
       'text Checking the slides side by side.',
       'done Looked at the whole carousel',
-      'text Three slides: a hook with you on it, the point, and a closer. Big Anton type on dark.',
+      'text Three slides: a hook, the point, and a closer. Big Anton type on dark.',
     ].join(' | '),
   )
   await shots(page, 'editor')
@@ -259,7 +258,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   expectEqual(
     "the Inspector lists slide 1's layers front to back, the text added last on top, with the slide itself as the last row",
     await stackOrder(),
-    'Rewritten in the panel | Person | Headline | Background | Slide 1',
+    'Rewritten in the panel | Sticker | Headline | Background | Slide 1',
   )
   const grip = inspector.getByRole('button', { name: 'Reorder Rewritten in the panel' })
   const gripBox = (await grip.boundingBox())!
@@ -271,12 +270,12 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   expectEqual(
     "dragging a layer's grip one row down is one layer.move, and the stack shows the new order",
     `${edit.ops} ${edit.doc.slides[0].layers.map((l) => l.id === added.id).indexOf(true)} ${await stackOrder()}`,
-    'layer.move 2 Person | Rewritten in the panel | Headline | Background | Slide 1',
+    'layer.move 2 Sticker | Rewritten in the panel | Headline | Background | Slide 1',
   )
   await grip.focus()
   await page.keyboard.press('ArrowUp')
   edit = await landed(++revision)
-  expectEqual('ArrowUp on the grip brings the layer forward again as one layer.move', `${edit.ops} ${await stackOrder()}`, 'layer.move Rewritten in the panel | Person | Headline | Background | Slide 1')
+  expectEqual('ArrowUp on the grip brings the layer forward again as one layer.move', `${edit.ops} ${await stackOrder()}`, 'layer.move Rewritten in the panel | Sticker | Headline | Background | Slide 1')
 
   await inspector.getByRole('button', { name: 'Rewritten in the panel', exact: true }).click()
   expectEqual(
@@ -409,20 +408,20 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await shots(page, 'editor-phone-edit')
   await tools.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('region', { name: 'Edit' }).waitFor({ state: 'detached' })
-  await page.locator('[data-canvas]').getByRole('button', { name: /^Person/ }).click()
+  await page.locator('[data-canvas]').getByRole('button', { name: 'Sticker' }).click()
   const layersSheet = page.getByRole('region', { name: 'Layers' })
-  const personRow = layersSheet.getByRole('button', { name: 'Person', exact: true })
-  await personRow.waitFor()
-  const [rowBox, sheetBox] = [(await personRow.boundingBox())!, (await layersSheet.boundingBox())!]
+  const stickerRow = layersSheet.getByRole('button', { name: 'Sticker', exact: true })
+  await stickerRow.waitFor()
+  const [rowBox, sheetBox] = [(await stickerRow.boundingBox())!, (await layersSheet.boundingBox())!]
   expectEqual(
     "at 390px a tap on a canvas layer with no sheet open opens the Layers sheet, with that layer's row current and visible in it",
-    `${await personRow.getAttribute('aria-current')} ${rowBox.y >= sheetBox.y && rowBox.y + rowBox.height <= sheetBox.y + sheetBox.height}`,
+    `${await stickerRow.getAttribute('aria-current')} ${rowBox.y >= sheetBox.y && rowBox.y + rowBox.height <= sheetBox.y + sheetBox.height}`,
     'true true',
   )
   await shots(page, 'editor-phone-layers')
-  await personRow.click()
+  await stickerRow.click()
   const editor = page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' })
-  expectEqual("picking the row opens the Edit sheet on that layer's properties", await editor.getByRole('heading', { name: 'Person', exact: true }).count(), 1)
+  expectEqual("picking the row opens the Edit sheet on that layer's properties", await editor.getByRole('heading', { name: 'Sticker', exact: true }).count(), 1)
   await editor.getByRole('button', { name: 'Layers', exact: true }).click()
   await page.getByRole('region', { name: 'Layers' }).waitFor()
   ok("the Edit sheet's Layers button goes back to the Layers sheet")
@@ -435,7 +434,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
 
 /** The conversion's slide photos and its carousels' R2 prefixes, taken before Delete removes the rows that name them. */
 export function heldInR2(conversionId: string) {
-  const photoKeys = d1Rows(`select r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`).map((p) => String(p.key))
+  const photoKeys = d1Rows(`select r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin in ('frame', 'library')`).map((p) => String(p.key))
   const prefixes = d1Rows(`select id, brand_id as brandId from carousel where conversion_id = '${conversionId}'`).map((c) => `brands/${String(c.brandId)}/carousels/${String(c.id)}/`)
   expectEqual('before Delete the carousels hold files in R2 (exports, zip, doc)', prefixes.flatMap(r2Keys).length > 0, true)
   return { photoKeys, prefixes }
@@ -451,6 +450,6 @@ const gone = (key: string) => {
 }
 
 export function verifyR2Cleared({ photoKeys, prefixes }: ReturnType<typeof heldInR2>) {
-  expectEqual('Delete also removes the slide photos from R2', photoKeys.every(gone), true)
+  expectEqual('Delete also removes the slide photos from R2, frames and copies of uploads', photoKeys.every(gone), true)
   expectEqual('Delete also removes every carousel export, zip and doc from R2', JSON.stringify(prefixes.flatMap(r2Keys)), '[]')
 }

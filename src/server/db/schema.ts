@@ -175,7 +175,7 @@ export const ACTOR_VIAS = ['web', 'system'] as const
 export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 
 // Where a slide photo came from. `upload` and `generated` come later.
-export const PHOTO_ORIGINS = ['frame', 'edit'] as const
+export const PHOTO_ORIGINS = ['frame', 'edit', 'library'] as const
 export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
 
 // Who said a carousel conversation message: the creator, or Glendy (with its tool calls).
@@ -809,8 +809,9 @@ export const carouselMessage = sqliteTable(
   (t) => [unique('carousel_message_seq_unique').on(t.conversationId, t.seq)],
 )
 
-// A slide photo: a frame cut from the video or an edit of another photo. Belongs to the conversion, so every
-// carousel of it, duplicates and undos included, shares one image per moment.
+// A slide photo: a frame cut from the video, an edit of another photo, or a copy of a photo from the brand's Uploads.
+// Belongs to the conversion, so every carousel of it, duplicates and undos included, shares one image per moment and
+// one copy per upload. A copy outlives its upload, so deleting the upload never breaks a slide.
 export const carouselPhoto = sqliteTable(
   'carousel_photo',
   {
@@ -828,13 +829,18 @@ export const carouselPhoto = sqliteTable(
     timeMs: integer('time_ms'),
     fromPhotoId: text('from_photo_id'),
     edit: text('edit', { enum: PHOTO_EDITS }),
+    // The upload a library copy came from.
+    assetId: text('asset_id').references(() => brandAsset.id, { onDelete: 'set null' }),
     r2Key: text('r2_key').notNull().unique(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     createdAt: timestamps.createdAt,
   },
-  // A moment is cut once.
-  (t) => [uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`)],
+  // A moment is cut once, and an upload copied once.
+  (t) => [
+    uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`),
+    uniqueIndex('carousel_photo_library_unique').on(t.conversionId, t.assetId).where(sql`${t.origin} = 'library'`),
+  ],
 )
 
 // A picture in a brand's media library, at `brands/${brandId}/library/${id}` in R2. Deleting one deletes its row.

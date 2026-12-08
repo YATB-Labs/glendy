@@ -23,11 +23,7 @@ const KEPT_FRAME_VIEWS = 3
 // A slide's share of the document, so a full draft always fits.
 const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
 
-/** A generic person, for the slot where a photo of the creator goes later. Never a picture of a real person. */
-export const PERSON_SVG =
-  '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" width="100%" height="100%"><rect width="100" height="100" rx="8" fill="#94a3b8" fill-opacity="0.35"></rect><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle><path d="M14 100c3-24 18-37 36-37s33 13 36 37z" fill="#e2e8f0"></path></svg>'
-
-/** How Glendy draws one slide and where a person goes. The draft and slide takes (./take-agent.ts) both follow it. */
+/** How Glendy draws one slide. The draft and slide takes (./take-agent.ts) both follow it. */
 export const SLIDE_RULES = `# How a slide is drawn
 
 - A slide is a stack of layers, back to front, on a canvas whose size the request gives. Each layer is a box (left, top, width and height in px) with HTML drawn inside it. The HTML is laid out in a box exactly that many CSS px wide and tall, so make its outer element fill it: width:100%;height:100%;box-sizing:border-box.
@@ -37,12 +33,7 @@ export const SLIDE_RULES = `# How a slide is drawn
 - Fonts: only ${FONTS.join(', ')}, named in font-family. Use the look's display font for headlines and its body font for the rest, and its type sizes, colors and margin on every slide.
 - Keep text at least 60 px from every edge. Size it for a phone: headlines 80 px or more, body text 36 px or more, small labels 28 px or more. The look's margin and sizes follow these rules. Give text room: a line of 80 px type needs about 100 px of height, and long words wrap.
 - Vary the layouts across the slides the way the references do: a big statement, a list, an app screen, a number, a quote, a before and after. The look (fonts, colors, margins, background treatment) holds the slides together; repeating one layout does not.
-
-# People
-
-Where a person belongs, such as the creator on the hook or the closer, or beside a quote, add a placeholder layer with role "person", named "Person", whose html is exactly this generic icon:
-${PERSON_SVG}
-Size and place it as the real photo would be: often large, at an edge or the bottom, cut off by the slide's edge. Draw the treatment around it in other layers, such as a fade into the background or a shape behind it. A later step puts a photo of the creator there. Never draw a person any other way.`
+- Never draw a person: no figures, faces, silhouettes, avatars or person icons. Let the words, the layout and the graphics carry the slide.`
 
 export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for one creator. You turn their video into an Instagram carousel in their style, using tools, one step at a time. The creator watches your steps live.
 
@@ -72,8 +63,7 @@ const px = z.number().int()
 const hex = z.string()
 
 export const layerInput = z.object({
-  name: z.string().describe('What the layer is, such as "Background", "Headline", "Inbox" or "Arrow". "Person" for a person placeholder.'),
-  role: z.enum(['person']).nullable().describe('"person" for the placeholder where a photo of the creator goes; null for every other layer.'),
+  name: z.string().describe('What the layer is, such as "Background", "Headline", "Inbox" or "Arrow".'),
   left: z.number().describe('px from the left edge of the canvas.'),
   top: z.number().describe('px from the top edge of the canvas.'),
   width: z.number().describe('px.'),
@@ -113,7 +103,6 @@ const INPUTS = {
           idea: z.string().describe('What the slide says or shows, in a sentence.'),
           layout: z.string().describe('Its layout in a few words, such as "big number", "app screen mock", "list", "quote" or "before/after".'),
           content: z.array(z.string()).describe('The exact lines and numbers that go on it, from the video, in reading order.'),
-          needsPerson: z.boolean().describe('Whether a photo of the creator belongs on it.'),
         }),
       )
       .describe(`In order: a hook, the beats, a closer. 5 to ${MAX_DRAFT_SLIDES} slides.`),
@@ -249,7 +238,7 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       const plan: DraftPlan = {
         title: input.title.slice(0, 120),
         look: { ...look, background: look.background.slice(0, 300), decoration: look.decoration.slice(0, 500) },
-        slides: input.slides.map((s) => ({ idea: s.idea.slice(0, 300), layout: s.layout.slice(0, 60), content: s.content.slice(0, 12).map((line) => line.slice(0, 200)), needsPerson: s.needsPerson })),
+        slides: input.slides.map((s) => ({ idea: s.idea.slice(0, 300), layout: s.layout.slice(0, 60), content: s.content.slice(0, 12).map((line) => line.slice(0, 200)) })),
       }
       // Every planned slide gets a place, so each can later be written alone.
       const count = Math.max(plan.slides.length, state.slides.length)
@@ -265,9 +254,8 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       const slides = pad(state.slides, index, null)
       slides[index] = slide
       const slideStatus = turnTo(pad(state.slideStatus, index + 1, 'queued'), index, 'designing')
-      const people = slide.layers.filter((l) => l.type === 'html' && l.role === 'person').length
       const text = [
-        `Saved slide ${index}: ${plural(slide.layers.length, 'layer')}${people ? `, ${plural(people, 'person placeholder')}` : ''}.`,
+        `Saved slide ${index}: ${plural(slide.layers.length, 'layer')}.`,
         ...(dropped.length ? [`The sanitizer took out ${dropped.join(', ')}. Only the allowed tags, inline styles and no images.`] : []),
       ].join(' ')
       return { kind: 'edit', state: { ...state, slides, slideStatus }, text }
@@ -299,7 +287,7 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       const { from, to } = parsed.data as z.infer<typeof INPUTS.move_slide>
       const count = Math.max(state.slides.length, state.plan?.slides.length ?? 0)
       if (from < 0 || from >= count || to < 0 || to >= count) return { kind: 'error', text: `Slides are numbered 0 to ${count - 1}.` }
-      const plan = state.plan && { ...state.plan, slides: moved(pad(state.plan.slides, count, { idea: '', layout: '', content: [], needsPerson: false }), from, to) }
+      const plan = state.plan && { ...state.plan, slides: moved(pad(state.plan.slides, count, { idea: '', layout: '', content: [] }), from, to) }
       const next = { plan, slides: moved(pad(state.slides, count, null), from, to), slideStatus: moved(pad(state.slideStatus, count, 'queued'), from, to) }
       return { kind: 'edit', state: next, text: `Moved slide ${from} to ${to}.` }
     }
@@ -322,7 +310,6 @@ export function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: str
   }
   const w = clamp(l.width, 1, DESIGN_WIDTH)
   const h = clamp(l.height, 1, height)
-  const person = l.role === 'person'
   return {
     id: idFrom('ly', callId, String(i).padStart(2, '0')),
     type: 'html',
@@ -332,9 +319,8 @@ export function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: str
     h: round(h / DESIGN_WIDTH),
     rotation: 0,
     opacity: 1,
-    name: person ? 'Person' : l.name.slice(0, 80) || 'Layer',
+    name: l.name.slice(0, 80) || 'Layer',
     html,
-    ...(person && { role: 'person' as const }),
   }
 }
 

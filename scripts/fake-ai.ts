@@ -58,11 +58,10 @@ type Block = { type: string; text?: string; content?: Block[]; cache_control?: u
 type Message = { role: string; content: string | Block[] }
 type Call = { name: string; input: object }
 
-const PERSON = '<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle></svg>'
-const background = (height: number, fill = '#0f172a') => ({ name: 'Background', role: null, left: 0, top: 0, width: 1080, height, html: `<div style="width:100%;height:100%;background:${fill}"></div>` })
+const STICKER = '<svg viewBox="0 0 100 100" width="100%" height="100%"><polygon points="50,4 62,38 98,38 69,60 80,96 50,74 20,96 31,60 2,38 38,38" fill="#facc15"></polygon></svg>'
+const background = (height: number, fill = '#0f172a') => ({ name: 'Background', left: 0, top: 0, width: 1080, height, html: `<div style="width:100%;height:100%;background:${fill}"></div>` })
 const headline = (words: string, top: number) => ({
   name: 'Headline',
-  role: null,
   left: 72,
   top,
   width: 936,
@@ -99,7 +98,7 @@ function fakeTakeSlide(text: string) {
   return {
     layers: [
       { ...background(height, fill), keep: null },
-      ...(keep ? [{ name: 'Kept', role: null, keep, left: 72, top: 72, width: 936, height: 200, html: '' }] : []),
+      ...(keep ? [{ name: 'Kept', keep, left: 72, top: 72, width: 936, height: 200, html: '' }] : []),
       { ...headline(name, height - 420), keep: null },
     ],
   }
@@ -127,9 +126,9 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
                 decoration: 'One blue badge with the slide number, bottom left.',
               },
               slides: [
-                { idea: line(0), layout: 'big statement over the creator', content: [line(0)], needsPerson: true },
-                { idea: line(1), layout: 'big number', content: [line(1), '2'], needsPerson: false },
-                { idea: line(2), layout: 'quote', content: [line(2)], needsPerson: true },
+                { idea: line(0), layout: 'big statement', content: [line(0)] },
+                { idea: line(1), layout: 'big number', content: [line(1), '2'] },
+                { idea: line(2), layout: 'quote', content: [line(2)] },
               ],
             },
           },
@@ -148,7 +147,7 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
                 background(height),
                 // An image, a class and a url() for the sanitizer to take out.
                 { ...headline(line(0), height - 520), html: `<p class="big" style="margin:0;font-family:'Anton';font-size:84px;color:#fff;background:url(https://evil.co/x.png)">${line(0)}<img src="https://evil.co/me.png"></p>` },
-                { name: 'Person', role: 'person', left: 540, top: 80, width: 480, height: 560, html: PERSON },
+                { name: 'Sticker', left: 540, top: 80, width: 480, height: 560, html: STICKER },
               ],
             },
           },
@@ -160,7 +159,7 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
       return {
         say: 'The headline ran long. Fixing it, then slide 2.',
         calls: [
-          { name: 'write_slide', input: { index: 0, note: 'headline overflowed', layers: [background(height), headline(line(0), height - 420), { name: 'Person', role: 'person', left: 540, top: 80, width: 480, height: 560, html: PERSON }] } },
+          { name: 'write_slide', input: { index: 0, note: 'headline overflowed', layers: [background(height), headline(line(0), height - 420), { name: 'Sticker', left: 540, top: 80, width: 480, height: 560, html: STICKER }] } },
           {
             name: 'write_slide',
             input: {
@@ -171,8 +170,7 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
                 headline(line(1), 120),
                 {
                   name: 'Badge',
-                  role: null,
-                  left: 72,
+                                  left: 72,
                   top: height - 220,
                   width: 120,
                   height: 120,
@@ -184,11 +182,11 @@ function fakeTurn(turn: number, lines: Line[], height: number): { say: string | 
         ],
       }
     case 5:
-      return { say: null, calls: [{ name: 'write_slide', input: { index: 2, note: null, layers: [background(height), headline(line(2), 700), { name: 'Person', role: 'person', left: 300, top: 120, width: 480, height: 520, html: PERSON }] } }] }
+      return { say: null, calls: [{ name: 'write_slide', input: { index: 2, note: null, layers: [background(height), headline(line(2), 700), { name: 'Sticker', left: 300, top: 120, width: 480, height: 520, html: STICKER }] } }] }
     case 6:
       return { say: 'Checking the slides side by side.', calls: [{ name: 'render_carousel', input: {} }] }
     default:
-      return { say: null, calls: [{ name: 'finish', input: { summary: 'Three slides: a hook with you on it, the point, and a closer. Big Anton type on dark.' } }] }
+      return { say: null, calls: [{ name: 'finish', input: { summary: 'Three slides: a hook, the point, and a closer. Big Anton type on dark.' } }] }
   }
 }
 

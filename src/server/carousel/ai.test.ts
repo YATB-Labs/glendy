@@ -53,7 +53,7 @@ describe('askDraftModel', () => {
       const answer = await askDraftModel(request([opening]))
       expect(answer.finishReason).toBe('tool_calls')
       expect(answer.messages).toEqual([expect.objectContaining({ role: 'assistant', content: expect.any(String), toolCalls: [expect.objectContaining({ function: expect.objectContaining({ name: 'set_outline' }) })] })])
-      expect(JSON.parse(answer.messages[0].toolCalls?.[0].function.arguments ?? '')).toMatchObject({ slides: [{ idea: 'Line 0', needsPerson: true }, expect.anything(), expect.anything()] })
+      expect(JSON.parse(answer.messages[0].toolCalls?.[0].function.arguments ?? '')).toMatchObject({ slides: [{ idea: 'Line 0' }, expect.anything(), expect.anything()] })
     })
     expect(bodies).toEqual([expect.objectContaining({ model: DRAFT_MODEL, stream: true, max_tokens: 16_000, system: [{ type: 'text', text: SYSTEM_PROMPT }] })])
     expect(bodies[0].tools.map((t) => [t.strict, t.input_schema])).toEqual(bodies[0].tools.map(() => [true, expect.objectContaining({ type: 'object', additionalProperties: false })]))
