@@ -2,6 +2,7 @@
 // from here and found by meaning. While Glendy names and indexes a new upload its tile says so; a search finds it once
 // that is done.
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { ago } from '#/components/carousel'
 import { Button, buttonClass, CARD, FormError, INPUT } from '#/components/ui'
 import type { BrandAssetView } from '#/server/library/assets'
@@ -262,9 +263,11 @@ function AssetMenu({ asset, onRenamed, onDeleted }: { asset: BrandAssetView; onR
           <circle cx="16" cy="10" r="1.75" />
         </svg>
       </button>
-      {at && (
-        <>
-          <div aria-hidden className="fixed inset-0 z-40" onClick={close} />
+      {/* On the body, so the panel's scroll and the canvas beside it can't clip or cover it. */}
+      {at &&
+        createPortal(
+          <>
+            <div aria-hidden className="fixed inset-0 z-40" onClick={close} />
           <div role="menu" aria-label={asset.name} style={{ ...at, width: MENU_WIDTH }} className={`fixed z-50 p-2 ${CARD}`}>
             <div className="border-b border-zinc-100 px-2 pt-1 pb-3">
               <input
@@ -286,7 +289,7 @@ function AssetMenu({ asset, onRenamed, onDeleted }: { asset: BrandAssetView; onR
             </div>
             {step === 'menu' ? (
               <div className="pt-2">
-                <button type="button" role="menuitem" className={ITEM} onClick={() => nameInput.current?.select()}>
+                <button type="button" role="menuitem" autoFocus className={ITEM} onClick={() => nameInput.current?.select()}>
                   <MenuIcon d="M4 16h3l9-9-3-3-9 9v3Z" />
                   Rename
                 </button>
@@ -318,8 +321,9 @@ function AssetMenu({ asset, onRenamed, onDeleted }: { asset: BrandAssetView; onR
               </div>
             )}
           </div>
-        </>
-      )}
+          </>,
+          document.body,
+        )}
     </div>
   )
 }
