@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   apply,
   applyAll,
+  ASPECT_RATIO,
   aspectOps,
   CarouselDoc,
   defaultTextLayer,
+  emptyPhotoLayer,
   EXPORT_SIZE,
   Layer,
   MAX_DOC_BYTES,
@@ -224,5 +226,17 @@ describe('schemas', () => {
 
   it('exports 1080 pixels wide at every aspect', () => {
     expect(EXPORT_SIZE).toEqual({ '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] })
+  })
+})
+
+describe('emptyPhotoLayer', () => {
+  it.each(['4:5', '1:1', '9:16'] as const)('is a valid, square, centered, empty photo slot on a %s slide', (aspect) => {
+    const slot = emptyPhotoLayer(aspect, 'ly_slot00001')
+    expect(Layer.parse(slot)).toEqual(slot)
+    expect(slot).toMatchObject({ source: null, w: 0.5, h: 0.5, radius: 0, fit: 'cover', crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    // Centered both ways: h is a fraction of the width, y of the height.
+    expect(slot.x + slot.w / 2).toBeCloseTo(0.5, 4)
+    expect(slot.y + (slot.h * ASPECT_RATIO[aspect]) / 2).toBeCloseTo(0.5, 3)
+    expect(isBackgroundLayer(slot, aspect)).toBe(false)
   })
 })

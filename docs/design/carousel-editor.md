@@ -108,15 +108,15 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
 │ ←  A week in the Bay   Saved      ↶ ↷  ▶ Original post  [4:5 Portrait ▾]          Export │
 ├────────────────────────────────────────────────────────────────────┬─────────────────┤
-│               ( Text  Box  Circle │ Adjust photo  ? )               │ Slide 1          │
-│                                                                     │ Zoom photo ──●── │
-│                 Slide 1 · 0:02              Slide 2 · 0:05          │ Duplicate Delete │
+│                   ( Text  Box  Circle  Photo │ ? )                  │ Photo · 0:02     │
+│                                                                     │ Crop  Zoom ──●── │
+│                 Slide 1 · 0:02              Slide 2 · 0:05          │ Fit  Corners     │
 │                 ┌───────────────────────┐   ┌──────────────┐        │                  │
 │                 │   the current slide   │   │  next slide  │        │ Layers on slide 1│
 │                 │   (editable)          │   │              │        │  Text · I spent… │
 │                 └───────────────────────┘   └──────────────┘        │  Photo · 0:02    │
 │                                              [ − 104% + Fit ]       │                  │
-│  ┌ Frame for slide 1 · 0:02                                   ┐     │                  │
+│  ┌ Photo · slide 1          ( Video | Library )  [ Upload ]  ┐     │                  │
 │  │ [▒▒▒▒▒▒▒▒▒▒▮▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒]      │     │                  │
 │  └ At 0:02 you said: "I spent a week in the Bay meeting…"      ┘     │                  │
 └────────────────────────────────────────────────────────────────────┴─────────────────┘
@@ -126,20 +126,32 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 The editor fills the window below the app bar, and the page never scrolls.
 
 - **Top bar.** A back arrow, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo as icon buttons, **Original post**, the slide shape as a dropdown (4:5 Portrait, 1:1 Square, 9:16 Tall), and **Export** as the one primary button.
-- **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
+- **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Photo** (`P`), and `?` for shortcuts. Tools act on the current slide. **Photo** adds an empty photo slot, a centered square half the slide wide, selects it and opens the source card.
 - **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. The header's time is the moment in the source video its photo was cut from (`photo.timeMs`). Duplicate and Delete live in the slide panel, and ⌥← and ⌥→ move the slide. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
 - **Original post, from the top bar.** An **Original post** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
-- **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
-- **Inspector, right, only while a slide is current.** It shows the **slide panel**: the photo's moment, Adjust photo, Duplicate and Delete, Remove captions (below), and photo zoom. With a layer selected it shows the **layer panel** (below) instead. Both end with the slide's layer list, front to back, with the photo at the bottom.
+- **Source card, under the canvas.** It shows while a photo layer is selected, whether it is empty, from the library, from a frame of the video or a full-bleed background. See the next section.
+- **Inspector, right, only while a slide is current.** It shows the **slide panel** (Duplicate and Delete), or with a layer selected the **layer panel** (below). Both end with the slide's layer list, front to back, a photo's row with a 24px thumbnail (a dashed box while it is empty).
+
+### Photo slots and the source card
+
+A photo is an image layer. It starts as an **empty slot**, which the editor draws as a dashed box and an export leaves out, so an export is never blocked by an empty slot. A slot gets its picture from a moment of the source video or from the brand's media library (`layer.setSource`); the crop, fit, corners and opacity are the layer's own.
+
+- **The card** is a fixed height, so switching tabs never moves the canvas. Its header reads "Photo · slide 2", then a **Video | Library** toggle (no Video with no source video) and **Upload**. It opens on the tab that matches the picture's source: Video for a frame, Library for a library photo; an empty slot opens on Library when the brand has photos, else Video. On phones it is the **Source** sheet, opened by the Photo button.
+- **Library tab.** A grid of the brand's photos, newest first, 8 across on desktop and 4 on phones, loaded a page at a time. The first tile is a dashed **Upload** tile. Clicking a photo sets it on the slot at once, as one `layer.setSource`; the one on the slot has a `brand-500` ring and a check. Hovering or focusing a tile shows **×**, which takes it out of the library (`removeBrandAsset`, a soft delete) with the toast "Removed from your library. Slides using it keep it." and **Undo**. An empty library shows one wide drop tile, "Add photos once, use them on any slide." It is a `listbox`: arrows move, Enter or Space picks, Delete removes, and one tile is in the tab order.
+- **Upload.** Several files at once. Each shows as a tile from the file itself, shimmering until it is stored, and the browser sends its natural size. The first one fills the selected slot when it is ready; the rest join the library. A failure says which file and why, in a `role="alert"`.
+- **Drop and paste.** A file dropped on a photo slot uploads and fills it ("Drop to fill"). Dropped on the open slide, or pasted with ⌘V, it uploads and adds a new slot ("Drop to add"), or fills the selected empty one. Dropped on the library grid it only joins the library. A photo that covers the slide is its background: a drop on it adds a slot instead.
+- **On the canvas.** A selected empty slot has an **Upload photo** pill in its middle. A background photo selects on a click, pans the canvas on a drag, and enters crop mode on a double-click.
+- **Inspector header.** "Photo · 0:08", "Photo · Library", "Photo · empty" or "Photo · removed from library" (a person placeholder says "Person"). Under it: **Remove captions** for the slide's photo from the video, **Crop** and **Zoom** (a cover fit), **Fit** (Fill or Fit), **Corners** (0 to half the shorter side, a pill or circle at the end), **Opacity**, the order buttons and a quiet **Remove photo**, which empties the slot but keeps it.
+- **Person placeholders.** The slide numbers in Glendy's panel ("Slides 1 and 6 have a person placeholder") jump to the slide and open the source card on it. A placeholder Glendy drew is an html layer, so it becomes an empty photo slot of the same size and place, as one undoable batch.
 
 ### Pick a frame: the timeline
 
 Thomas asked for a per-slide scrubber with the transcript alongside. Glendy shows the whole source video as one horizontal track, because a timeline answers two questions at once. It shows where this slide sits, and it shows how the whole carousel maps onto the video.
 
-- **Only for a frame.** The timeline shows only while the current slide's photo was cut from the video (`photo.timeMs` is set). A slide whose photo came from elsewhere has no moment, so it gets no timeline, and on phones no Frame tool.
+- **The Video tab** of the source card, for the selected photo slot. A carousel with no source video has no Video tab.
 - **The track** is the video's length, drawn as its storyboard frames. It carries no transcript text and no other slide's moment: slides needn't follow the video's order, so the track shows the current slide's handle alone.
-- **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
+- **The handle** is the slot's moment. Dragging it **previews**: the source `<video>` plays live inside the slot, clipped to its box and crop, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame` with the slot's `layerId`, which cuts that frame, stores it as a photo and sets it on the slot as one `layer.setSource` revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc, switching tab or picking another layer drops the preview. On phones the same bar floats over the canvas when the Source sheet is closed.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
 - **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and the handle's dot. Scrolling over the timeline (a trackpad swipe or the mouse wheel) moves the window through the whole video, and dragging or clicking the overview jumps it there, so the creator can browse the video without moving the handle. The window returns to the handle when the handle moves. Videos of 30 seconds or less show whole.
 - **Fine control:** on the focused handle, ← and → step 1 second, and with Shift they step 0.1 second. Both preview, like dragging.
@@ -151,7 +163,7 @@ The handle is a real `role="slider"` with `aria-valuetext` set to the time and t
 
 Many creators burn captions into their videos, so a photo can carry the video's own subtitles under the slide's text. **Remove captions** erases them from one slide's photo. It never runs on its own: some creators want those captions, a podcast clip for example. Screens F1 to F6 on the [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP) canvas show every state.
 
-- **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Photo row in the layer list, goes back to it from a layer. On phones the Photo tool opens the same panel as a sheet.
+- **Where.** The panel of the slide's photo from the video (its backmost frame or edit image layer) says "Photo · 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. Select the photo or its row in the layer list. On phones the Edit sheet holds the same panel.
 - **Working.** The slide shimmers with "Removing captions…" and the panel says "About 20 seconds" with **Cancel**. The creator keeps editing, or leaves: the job runs on the server and swaps in the clean photo when it is done.
 - **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `layer.setSource` of its photo layer, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
@@ -180,7 +192,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 - **Follow.** Picking a slide that is off screen (with Page Down, for example) pans it into view. A slide already on screen stays where it is, so the canvas never jumps under the pointer.
 - Click selects: a slide, then a layer on it. Drag moves. A right-edge handle sets a text box's width, so the text rewraps. A corner handle scales a text layer (box and font size together) or a shape.
 - A click or tap on text that is already selected, a double-click, or Enter edits the text in place. Esc or a click outside commits it as one `layer.update`.
-- **Adjust photo** puts the slide in crop mode with a `brand-500` ring and the hint "Drag to move the photo. Zoom in the panel." Dragging pans `crop.cx` and `crop.cy`. The zoom slider sets `crop.zoom` from 1 to 3. The photo always covers the slide, so no gaps appear.
+- **Crop** (a double-click, Enter on a selected photo, or the Crop button) puts the photo in crop mode with a `brand-500` ring and the hint "Drag to move the photo. Zoom in the panel." Dragging pans `crop.cx` and `crop.cy`, and Esc leaves it. The zoom slider sets `crop.zoom` from 1 to 3. The photo always covers its box, so no gaps appear.
 - **Snapping guides:** while a layer moves, its left edge, center and right edge snap to the slide's center line and to a 6% safe margin, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Layer-to-layer snapping and equal spacing come later.
 - Drags, resizes and slider moves stay local until release and send one op. Typing sends one op on blur or after 1 second idle. One gesture is one undo step.
 
@@ -191,7 +203,8 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 | Keys | Does |
 | --- | --- |
 | T | Add text |
-| Enter, double-click | Edit the selected text |
+| P | Add a photo |
+| Enter, double-click | Edit the selected text, or crop the selected photo |
 | Arrows, Shift+arrows | Nudge the selected layer 0.5% or 5% |
 | ⌘D | Duplicate the layer, or the slide when nothing is selected |
 | ⌘] and ⌘[ | Bring forward, send back |

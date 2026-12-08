@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyAll, CarouselDoc, defaultTextLayer, fullBleedImage, slidePhoto, type Op } from './carousel-doc'
+import { applyAll, CarouselDoc, defaultTextLayer, emptyPhotoLayer, fullBleedImage, slidePhoto, type Op } from './carousel-doc'
 import { createCarouselSync, type Transport } from './carousel-sync'
 
 const doc: CarouselDoc = CarouselDoc.parse({
@@ -33,8 +33,8 @@ function fakeServer() {
     },
     undo: async () => ({ ok: false, error: 'nothing_to_undo' }),
     redo: async () => ({ ok: false, error: 'nothing_to_redo' }),
-    capture: async ({ slideId, timeMs }) => {
-      const result = apply([{ op: 'layer.setSource', slideId, layerId: 'ly_photo0002', source: { kind: 'frame', photoId: 'ph_newframe1', timeMs } }])
+    capture: async ({ slideId, timeMs, layerId }) => {
+      const result = apply([{ op: 'layer.setSource', slideId, layerId: layerId ?? 'ly_photo0002', source: { kind: 'frame', photoId: 'ph_newframe1', timeMs } }])
       return result.ok ? { ...result, photoId: 'ph_newframe1', timeMs } : result
     },
   }
@@ -160,5 +160,14 @@ describe('createCarouselSync', () => {
     expect(await photo).toEqual({ photoId: 'ph_newframe1', timeMs: 5000 })
     expect(sync.getState()).toMatchObject({ busy: false, revision: 3, doc: { title: 'First' } })
     expect(slidePhoto(sync.getState().doc.slides[1])?.source.photoId).toBe('ph_newframe1')
+  })
+
+  it('captures into the photo slot it names, behind the edit that added the slot', async () => {
+    const server = fakeServer()
+    const sync = createCarouselSync({ doc, revision: 1 }, server.transport)
+    const slot = emptyPhotoLayer('4:5', 'ly_slot00001')
+    sync.dispatch([{ op: 'layer.add', slideId: 'sl_slide0001', layer: slot }])
+    expect(await sync.capture('sl_slide0001', 4000, slot.id)).toEqual({ photoId: 'ph_newframe1', timeMs: 4000 })
+    expect(sync.getState().doc.slides[0].layers.at(-1)).toMatchObject({ id: slot.id, source: { kind: 'frame', photoId: 'ph_newframe1', timeMs: 4000 } })
   })
 })

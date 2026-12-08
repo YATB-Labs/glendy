@@ -290,11 +290,9 @@ async function main() {
         await target.tap()
         await beat(page, after)
       }
-      await tap(tools.getByRole('button', { name: 'Frame' }))
-      await page.getByRole('region', { name: 'Frame' }).getByRole('slider', { name: 'Frame for slide 1' }).waitFor()
-      await tap(tools.getByRole('button', { name: 'Edit' }))
       await tap(tools.getByRole('button', { name: 'Photo' }))
-      await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Remove captions' }).scrollIntoViewIfNeeded()
+      await page.getByRole('region', { name: 'Source' }).getByRole('slider', { name: 'Frame for slide 1' }).waitFor()
+      await tap(tools.getByRole('button', { name: 'Edit' }))
       await beat(page, 2200)
     })
     console.log(`recordings in ${OUT}`)

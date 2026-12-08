@@ -1,12 +1,14 @@
 // The inspector (docs/design/carousel-editor.md, "Layout", "The layer panel", "The slide panel: Remove captions"): the
-// slide panel, with everything for the slide and its photo, or the layer panel for a layer, and the layer list under each.
+// slide panel, or the layer panel for a layer (a photo's has its crop, fit, corners and Remove captions), and the layer
+// list under each.
 // Every control keeps its value local while it moves and sends one op when it settles.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
-import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_TEXT, round, slidePhoto, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { siteConfig } from '#/lib/site'
-import { layerLabel, layerSelection, useMoment, type Selection } from './shared'
+import { photoUrl, sourceId } from '#/components/carousel-slide'
+import { INPUT, Segmented, TEXTAREA, buttonClass } from '#/components/ui'
+import { MAX_TEXT, round, type Crop, type ImageLayer, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import type { BrandLibrary } from './library'
+import { clamp, imageName, layerLabel, layerSelection, selectedId, useLayerMoment, useSource, type Selection } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -105,28 +107,6 @@ function SizeField({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch: La
   )
 }
 
-function Segmented({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="text-sm">
-      <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>
-      <div className="flex rounded-full bg-zinc-100 p-1">
-        {options.map(([v, l]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={value === v}
-            onClick={() => value !== v && onChange(v)}
-            className="h-9 flex-1 rounded-full text-sm font-medium text-zinc-600 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm"
-          >
-            {l}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function Swatches({ label, value, onChange, allowNone }: { label: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean }) {
   const [hex, setHex] = useState<string | null>(null)
   const pick = (next: string | null) => next !== value && onChange(next)
@@ -181,23 +161,27 @@ type InspectorProps = {
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
-  onCrop: (crop: Crop) => void
-  onAdjust: () => void
+  onCrop: (layer: ImageLayer, crop: Crop) => void
+  /** Turns crop mode on or off for a photo. */
+  onCropMode: (layerId: string) => void
+  /** Empties a photo slot, keeping the slot. */
+  onRemovePhoto: (layer: ImageLayer) => void
+  library: BrandLibrary
   onDuplicate: () => void
   onRemove: () => void
   onSelect: (selection: Selection) => void
   canRemove: boolean
-  /** More cards for the slide's photo, such as Remove captions. */
+  /** Remove captions, for the slide's photo from the video. */
   photoTools?: ReactNode
 }
 
 export function Inspector(props: InspectorProps) {
   const { slide, index, selection, onSelect } = props
-  const selected = selection.kind === 'layer' ? selection.id : null
+  const selected = selectedId(selection)
   const layer = slide.layers.find((l) => l.id === selected)
   return (
     <div aria-label="Inspector" role="region">
-      {layer ? <LayerPanel {...props} layer={layer} /> : <SlidePanel {...props} adjusting={selection.kind === 'crop'} />}
+      {layer ? <LayerPanel {...props} layer={layer} /> : <SlidePanel {...props} />}
       <section aria-labelledby="layers-heading" className="mt-6">
         <h3 id="layers-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
           Layers on slide {index + 1}
@@ -219,9 +203,10 @@ export function Inspector(props: InspectorProps) {
                 type="button"
                 aria-current={l.id === selected ? 'true' : undefined}
                 onClick={() => onSelect(layerSelection(l.id))}
-                className="w-full truncate rounded-xl px-3 py-2 text-left text-sm hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
               >
-                {layerLabel(l)}
+                {l.type === 'image' && <Thumb layer={l} />}
+                <span className="truncate">{layerLabel(l)}</span>
               </button>
             </li>
           ))}
@@ -254,61 +239,76 @@ function DeleteSlide({ onRemove, canRemove }: Pick<InspectorProps, 'onRemove' | 
   )
 }
 
-function ZoomPhoto({ crop, onCrop }: { crop: Crop } & Pick<InspectorProps, 'onCrop'>) {
-  return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={crop.zoom} onCommit={(zoom) => onCrop({ ...crop, zoom })} />
+/** A photo row's 24px picture, or a dashed box while its slot is empty. */
+function Thumb({ layer }: { layer: ImageLayer }) {
+  const { conversionId, brandId } = useSource()
+  const id = sourceId(layer.source)
+  return id ? (
+    <img src={photoUrl(conversionId, id, brandId)} alt="" draggable={false} className="size-6 shrink-0 rounded-lg bg-zinc-100 object-cover" />
+  ) : (
+    <span aria-hidden className="size-6 shrink-0 rounded-lg border border-dashed border-zinc-300" />
+  )
 }
 
-function SlidePanel(props: InspectorProps & { adjusting: boolean }) {
+function SlidePanel(props: InspectorProps) {
   return (
     <>
       <h2 className="font-semibold">Slide {props.index + 1}</h2>
-      <PhotoSection {...props}>
+      <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={props.onDuplicate} className={buttonClass('secondary', 'sm')}>
           Duplicate slide
         </button>
-      </PhotoSection>
+      </div>
     </>
   )
 }
 
-/**
- * The slide's photo, on the slide panel and on its own image layer's panel: the moment it shows, Adjust photo, the
- * more cards (Remove captions) and its zoom. `children` are more buttons for the row with Adjust photo.
- */
-function PhotoSection({ slide, adjusting, onAdjust, onCrop, photoTools, children }: InspectorProps & { adjusting: boolean; children?: ReactNode }) {
-  const photo = slidePhoto(slide)
-  const moment = useMoment(photo?.source.photoId)
+/** Where a photo comes from, after its name: "0:08" for a moment of the video, "Library", "empty" or "removed from library". */
+function useSourceNote(layer: ImageLayer, library: BrandLibrary) {
+  const moment = useLayerMoment(layer)
+  const { source } = layer
+  if (!source) return 'empty'
+  if (source.kind === 'library') return library.isRemoved(source.assetId) ? 'removed from library' : 'Library'
+  return moment === null ? 'Photo' : duration(moment)
+}
+
+function PhotoPanel({ layer, library, selection, onUpdate, onCrop, onCropMode, photoTools }: InspectorProps & { layer: ImageLayer }) {
+  const note = useSourceNote(layer, library)
+  const cropping = selection.kind === 'crop'
+  const update = (patch: LayerPatch) => onUpdate(layer, patch)
+  const shorter = Math.min(layer.w, layer.h)
   return (
     <>
-      <p className="mt-1 text-sm text-zinc-600">
-        {!photo ? 'Drawn in layers, with no photo. Pick a moment of your video to add one.' : moment === null ? 'Your own photo' : `From your video at ${duration(moment ?? 0)}`}
-      </p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {photo && (
-          <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
-            Adjust photo
-          </button>
+      <h2 className="font-semibold">
+        {imageName(layer)} <span className="font-normal text-zinc-500">· {note}</span>
+      </h2>
+      {/* Remove captions works on the slide's photo from the video, so it is on that photo's panel. */}
+      {photoTools && <div className="mt-4 space-y-3">{photoTools}</div>}
+      <div className="mt-4 space-y-4">
+        {layer.source && layer.fit === 'cover' && (
+          <>
+            <button type="button" aria-pressed={cropping} onClick={() => onCropMode(layer.id)} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
+              Crop
+            </button>
+            <CommitRange label="Zoom" min={1} max={3} step={0.05} value={layer.crop.zoom} onCommit={(zoom) => onCrop(layer, { ...layer.crop, zoom })} />
+          </>
         )}
-        {children}
+        <Segmented label="Fit" value={layer.fit} options={[['cover', 'Fill'], ['contain', 'Fit']]} onChange={(fit) => update({ fit: fit as ImageLayer['fit'] })} />
+        {/* Half the shorter side is a pill, or a circle on a square. */}
+        <CommitRange label="Corners" min={0} max={0.5} step={0.01} value={clamp(layer.radius / shorter, 0, 0.5)} onCommit={(v) => update({ radius: round(v * shorter) })} />
+        <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
       </div>
-      {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
-      {photoTools && <div className="mt-5 space-y-3">{photoTools}</div>}
-      {photo && (
-        <div className="mt-5">
-          <ZoomPhoto crop={photo.crop} onCrop={onCrop} />
-        </div>
-      )}
     </>
   )
 }
 
 function LayerPanel(props: InspectorProps & { layer: Layer }) {
-  const { slide, layer, onUpdate, onOrder, onRemoveLayer } = props
+  const { slide, layer, onUpdate, onOrder, onRemoveLayer, onRemovePhoto } = props
   const at = slide.layers.indexOf(layer)
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <>
-      <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : layerLabel(layer)}</h2>
+      {layer.type === 'image' ? <PhotoPanel {...props} layer={layer} /> : <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : layerLabel(layer)}</h2>}
       {layer.type === 'text' && (
         <div className="mt-4 space-y-4">
           <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
@@ -326,18 +326,8 @@ function LayerPanel(props: InspectorProps & { layer: Layer }) {
           <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
         </div>
       )}
-      {layer.type === 'image' && (
-        <>
-          {layer.id === slidePhoto(slide)?.id && <PhotoSection {...props} adjusting={false} />}
-          <div className="mt-4 space-y-4">
-            <p className="text-sm text-zinc-600">Drag the photo to move it, or its corner to resize it.</p>
-            <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
-          </div>
-        </>
-      )}
       {layer.type === 'html' && (
         <div className="mt-4 space-y-4">
-          <p className="text-sm text-zinc-600">{siteConfig.name} drew this layer. Drag it to move it, or its corner to resize it.</p>
           <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
         </div>
       )}
@@ -352,6 +342,11 @@ function LayerPanel(props: InspectorProps & { layer: Layer }) {
           Delete
         </button>
       </div>
+      {layer.type === 'image' && layer.source && (
+        <button type="button" onClick={() => onRemovePhoto(layer)} className="mt-3 text-sm font-medium text-zinc-500 hover:text-zinc-900 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+          Remove photo
+        </button>
+      )}
     </>
   )
 }

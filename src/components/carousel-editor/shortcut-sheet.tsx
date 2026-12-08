@@ -4,7 +4,8 @@ import { CARD, buttonClass } from '#/components/ui'
 export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
     ['T', 'Add text'],
-    ['Enter / double-click', 'Edit the selected text'],
+    ['P', 'Add a photo'],
+    ['Enter / double-click', 'Edit the selected text, or crop the selected photo'],
     ['Arrows (Shift for more)', 'Nudge the selected layer'],
     ['⌘D', 'Duplicate the layer, or the slide when nothing is selected'],
     ['⌘] / ⌘[', 'Bring forward / send back'],

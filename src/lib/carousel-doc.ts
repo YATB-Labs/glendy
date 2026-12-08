@@ -305,6 +305,16 @@ export const fullBleedImage = (source: ImageSource | null, aspect: Aspect, id = 
   source,
 })
 
+/** An empty photo slot: a square half the slide's width, centered, with no source yet. */
+export const emptyPhotoLayer = (aspect: Aspect, id = newId('ly')): ImageLayer => ({
+  ...fullBleedImage(null, aspect, id),
+  x: 0.25,
+  // h is a fraction of the width, y of the height, so the box is h * ASPECT_RATIO of the height tall.
+  y: round(0.5 - 0.25 * ASPECT_RATIO[aspect]),
+  w: 0.5,
+  h: 0.5,
+})
+
 /**
  * The ops that change the slide shape: `doc.setAspect`, then a `layer.update` for each unrotated image layer that
  * covers the slide, so a background keeps covering it in the new shape. Each op undoes exactly, as one batch.

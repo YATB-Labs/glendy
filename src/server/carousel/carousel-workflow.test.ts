@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CarouselProgress, ConversationPart } from '#/lib/carousel'
+import { emptyPhotoLayer } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -71,7 +72,7 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
+const { applyCarouselOps, captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
 const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
@@ -577,6 +578,18 @@ describe('captureFrame', () => {
       { revision: 1, actor_via: 'system', ops: 0 },
       { revision: 2, actor_via: 'web', ops: 1 },
     ])
+  })
+
+  it('puts the frame in the named photo slot, leaving the slide’s other layers alone', async () => {
+    const { id, doc } = await drafted()
+    const slot = emptyPhotoLayer('4:5')
+    const added = await applyCarouselOps(dana, { carouselId: id, batchId: crypto.randomUUID(), baseRevision: 1, ops: [{ op: 'layer.add', slideId: doc.slides[0].id, layer: slot }] })
+    if (!added.ok) throw new Error(added.error)
+    const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, layerId: slot.id, timeMs: 7010 })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.doc.slides[0].layers).toHaveLength(doc.slides[0].layers.length + 1)
+    expect(result.doc.slides[0].layers.at(-1)).toMatchObject({ id: slot.id, source: { kind: 'frame', photoId: result.photoId, timeMs: 7000 } })
+    expect(await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, layerId: 'ly_missing001', timeMs: 7010 })).toMatchObject({ ok: false, error: 'invalid_op', reason: 'layer_not_found' })
   })
 
   it('cuts a new moment once and serves it only to the owner', async () => {

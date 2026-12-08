@@ -579,10 +579,12 @@ export const captureFrameInput = z.object({
   slideId: z.string().min(1),
   /** The moment of the video, in ms. Glendy snaps it to the start of the frame on screen then. */
   timeMs: z.number(),
+  /** The image layer to show it, such as the selected photo slot. Without one, the slide's photo takes it. */
+  layerId: z.string().min(1).optional(),
 })
 
 /**
- * Saves the frame at a moment of the video as the slide's photo (its backmost image layer, or a new full-bleed one):
+ * Saves the frame at a moment of the video as an image layer's picture (`layerId`, else the slide's photo: its backmost one, or a new full-bleed one):
  * cuts it, or reuses the stored one, in one revision. Returns the moment the frame starts at.
  */
 export async function captureFrame(
@@ -609,7 +611,7 @@ export async function captureFrame(
     console.error('Frame cut failed', { carouselId: row.id, timeMs, error: String(error) })
   }
   if (!photoId) return { ok: false, error: 'frame_failed' }
-  const set = await setSlidePhoto(actor, row.id, { slideId: input.slideId, source: { kind: 'frame', photoId, timeMs }, batchId: crypto.randomUUID(), via: 'web' })
+  const set = await setSlidePhoto(actor, row.id, { slideId: input.slideId, layerId: input.layerId, source: { kind: 'frame', photoId, timeMs }, batchId: crypto.randomUUID(), via: 'web' })
   if (set.ok) return { ...set, photoId, timeMs }
   return set.error === 'moved' ? { ok: false, error: 'not_found' } : set
 }
@@ -632,7 +634,7 @@ export async function setPhotoIfShowing(input: { carouselId: string; slideId: st
 function setSlidePhoto(
   actor: Actor,
   carouselId: string,
-  p: { slideId: string; source: ImageSource; batchId: string; onlyIfShowing?: string; via: ActorVia },
+  p: { slideId: string; layerId?: string; source: ImageSource; batchId: string; onlyIfShowing?: string; via: ActorVia },
 ) {
   return edit<InvalidOp | { ok: false; error: 'moved' }>(
     actor,
@@ -643,7 +645,9 @@ function setSlidePhoto(
       const photo = slide ? slidePhoto(slide) : null
       if (p.onlyIfShowing && photo?.source.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
       const ops: Op[] = [
-        photo
+        p.layerId
+          ? { op: 'layer.setSource', slideId: p.slideId, layerId: p.layerId, source: p.source }
+          : photo
           ? { op: 'layer.setSource', slideId: p.slideId, layerId: photo.id, source: p.source }
           : { op: 'layer.add', slideId: p.slideId, layer: fullBleedImage(p.source, row.doc.aspect), index: 0 },
       ]

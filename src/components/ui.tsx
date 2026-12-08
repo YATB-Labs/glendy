@@ -53,6 +53,29 @@ export const SWITCH =
 /** A soft raised panel. Callers add padding. */
 export const CARD = 'rounded-3xl border border-zinc-100 bg-white shadow-soft'
 
+/** A pill toggle between a few options, as a radio group. `hideLabel` keeps the label for screen readers only. */
+export function Segmented({ label, value, options, onChange, hideLabel }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; hideLabel?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="text-sm">
+      <span className={hideLabel ? 'sr-only' : 'mb-1.5 block font-medium text-zinc-700'}>{label}</span>
+      <div className="flex rounded-full bg-zinc-100 p-1">
+        {options.map(([v, l]) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={value === v}
+            onClick={() => value !== v && onChange(v)}
+            className="h-9 flex-1 rounded-full px-3 text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm"
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export type PickerOption = { value: string; label: string; detail?: string; icon?: ReactNode; disabled?: boolean; preview?: boolean }
 
 const pickerIcon = (icon: ReactNode) => (
