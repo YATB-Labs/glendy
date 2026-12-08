@@ -1,16 +1,18 @@
 // Glendy's panel (docs/design/carousel-editor.md, "Conversations"): the conversation that wrote the carousel as a chat,
 // in order: the creator's message, then Glendy's replies, its words and each tool call as a step line with its
 // status. Live while the draft is written, with the reply in flight last, and kept in the editor afterwards.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { ConversationMessageView, ConversationPart, StepStatus } from '#/lib/carousel'
 import { siteConfig } from '#/lib/site'
 
 type ConversationProps = {
   messages: ConversationMessageView[]
   /** "My video · TikTok · 0:48", under the creator's first message. */
-  videoLine: string
+  videoLine?: string
   /** While Glendy works: what it is doing when no reply of its is live, such as "Thinking". Absent once it is done. */
   waiting?: string
+  /** More of the chat after the conversation, as list items. */
+  children?: ReactNode
 }
 
 type Tone = 'active' | 'queued' | 'done' | 'failed'
@@ -57,26 +59,31 @@ const scrollBox = (el: HTMLElement | null) => {
   return null
 }
 
-/** Keeps the panel scrolled to its newest line while `following`, unless the creator scrolled up from it. */
-function useFollow(following: boolean, content: unknown) {
+/** Keeps the panel scrolled to its newest line as the chat grows, unless the creator scrolled up from it. */
+function useFollow() {
   const list = useRef<HTMLOListElement>(null)
-  const pinned = useRef(true)
   useEffect(() => {
     const box = scrollBox(list.current)
-    if (!following || !box) return
-    const onScroll = () => (pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48)
+    if (!box || !list.current) return
+    let pinned = true
+    const follow = () => {
+      if (pinned) box.scrollTop = box.scrollHeight
+    }
+    const onScroll = () => (pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 48)
+    const observer = new ResizeObserver(follow)
+    observer.observe(list.current)
+    observer.observe(box)
     box.addEventListener('scroll', onScroll, { passive: true })
-    return () => box.removeEventListener('scroll', onScroll)
-  }, [following])
-  useEffect(() => {
-    const box = scrollBox(list.current)
-    if (following && box && pinned.current) box.scrollTop = box.scrollHeight
-  }, [following, content])
+    return () => {
+      observer.disconnect()
+      box.removeEventListener('scroll', onScroll)
+    }
+  }, [])
   return list
 }
 
-export function Conversation({ messages, videoLine, waiting }: ConversationProps) {
-  const list = useFollow(waiting !== undefined, messages)
+export function Conversation({ messages, videoLine, waiting, children }: ConversationProps) {
+  const list = useFollow()
   const thinking = messages.at(-1)?.thinking
   const under = waiting === undefined ? null : thinking === undefined ? waiting : thinking ? 'Thinking' : null
   return (
@@ -85,7 +92,7 @@ export function Conversation({ messages, videoLine, waiting }: ConversationProps
         message.role === 'user' ? (
           <li key={message.seq} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
             {message.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ')}
-            {i === 0 && <span className="mt-0.5 block truncate text-xs text-zinc-500">{videoLine}</span>}
+            {i === 0 && videoLine && <span className="mt-0.5 block truncate text-xs text-zinc-500">{videoLine}</span>}
           </li>
         ) : (
           <li key={message.seq} className="space-y-2">
@@ -100,6 +107,7 @@ export function Conversation({ messages, videoLine, waiting }: ConversationProps
           <StepLine label={under} tone="active" />
         </li>
       )}
+      {children}
     </ol>
   )
 }

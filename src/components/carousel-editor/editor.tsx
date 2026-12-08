@@ -1,20 +1,22 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
-import { Link } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
 import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
+import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
+import type { ChatTake, ChatView, TurnView } from '#/lib/takes'
+import { applyTake, askGlendyInChat, editCarousel, fetchCarouselChat, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
 import { Inspector } from './inspector'
-import { Conversation } from './conversation'
+import { chatError, GlendyChat } from './glendy-chat'
+import { LIVE_MS } from './live-slots'
 import { UploadsPanel } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
@@ -50,6 +52,8 @@ export type CarouselEditorProps = {
   doc: CarouselDoc | null
   /** The conversation that wrote the draft, so far; empty before it starts. */
   messages: ConversationMessageView[]
+  /** Glendy's chat once there is a draft: that conversation, then every ask since. */
+  chat: ChatView | null
   source: EditorSource
   /** The video's post, whose cover shows while Glendy watches it. */
   post: PostSummary
@@ -117,7 +121,7 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   fill: '#548cff',
 })
 
-function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId } = useSource()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
@@ -293,7 +297,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   return (
     <EditorPage
       mood="happy"
-      panel={<DraftSummary doc={doc} messages={messages} videoLine={videoLine} />}
+      panel={<EditorChat carousel={carousel} doc={doc} initial={chat ?? { messages, turns: [], writing: [], busy: false }} videoLine={videoLine} sync={sync} />}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
@@ -381,16 +385,77 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   )
 }
 
+type EditorChatProps = { carousel: CarouselView; doc: CarouselDoc; initial: ChatView; videoLine: string; sync: CarouselSync }
+
 /**
- * Glendy's panel once the draft is ready: the conversation that wrote it, then how many slides it made and which hold a
- * person placeholder for a photo of the creator.
+ * Glendy's panel in the editor: the chat, and a composer that asks Glendy about the slides a message names. Once Glendy
+ * has worked them out, the first one's room opens.
  */
-function DraftSummary({ doc, messages, videoLine }: { doc: CarouselDoc; messages: ConversationMessageView[]; videoLine: string }) {
+function EditorChat({ carousel, doc, initial, videoLine, sync }: EditorChatProps) {
+  const navigate = useNavigate()
+  const [chat, setChat] = useState(initial)
+  const [error, setError] = useState<string | null>(null)
+  // The ask whose first slide opens once Glendy has worked out its slides.
+  const opening = useRef<string | null>(null)
+
+  const poll = async () => {
+    const result = await fetchCarouselChat({ data: { carouselId: carousel.id } }).catch(() => null)
+    if (!result?.ok) return
+    setChat(result.chat)
+    const turn = result.chat.turns.find((t) => t.id === opening.current)
+    if (!turn || turn.status === 'planning') return
+    opening.current = null
+    const first = turn.rounds.at(0)
+    if (!first) return
+    await sync.whenSaved()
+    await navigate({ to: '/carousels/$conversionId/$carouselId/slides/$slideId', params: { conversionId: carousel.conversionId, carouselId: carousel.id, slideId: first.slideId } })
+  }
+  const tick = useEffectEvent(() => void poll())
+  useEffect(() => {
+    if (!chat.busy) return
+    const timer = setInterval(tick, LIVE_MS)
+    return () => clearInterval(timer)
+  }, [chat.busy])
+
+  const send = async (text: string) => {
+    setError(null)
+    const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey: crypto.randomUUID(), text } }).catch(() => null)
+    if (!result?.ok) {
+      setError(chatError(result?.error ?? 'unreachable'))
+      return false
+    }
+    opening.current = result.askId
+    await poll()
+    return true
+  }
+  const use = async (take: ChatTake) => {
+    setError(null)
+    const result = await applyTake({ data: { takeId: take.id, batchId: crypto.randomUUID() } }).catch(() => null)
+    if (!result?.ok) return setError(chatError(result?.error ?? 'unreachable'))
+    sync.resync({ doc: result.doc, revision: result.revision })
+    await poll()
+  }
+  return (
+    <GlendyChat
+      chat={chat}
+      carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: doc.aspect, slides: doc.slides }}
+      videoLine={videoLine}
+      summary={<DraftNote doc={doc} />}
+      placeholder={`Ask ${siteConfig.name}…`}
+      error={error}
+      onSend={send}
+      retry={(turn: TurnView) => (turn.slideId === null ? () => void send(turn.text) : null)}
+      onUse={(take) => void use(take)}
+    />
+  )
+}
+
+/** Glendy's note once the draft is ready: how many slides it made, and which hold a person placeholder for a photo of the creator. */
+function DraftNote({ doc }: { doc: CarouselDoc }) {
   const people = doc.slides.flatMap((s, i) => (s.layers.some((l) => l.type === 'html' && l.role === 'person') ? [`${i + 1}`] : []))
   const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(people)
   return (
     <div className="space-y-3 text-sm">
-      {messages.length > 0 && <Conversation messages={messages} videoLine={videoLine} />}
       <p className="rounded-2xl bg-zinc-50 p-4">
         Your draft is ready: {plural(doc.slides.length, 'slide')}, each built from layers you can change.
       </p>

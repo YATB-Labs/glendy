@@ -1,6 +1,7 @@
-// A slide's focus room (docs/design/slide-takes.md): Glendy's chat on the left; across the top the slide strip and the
-// Rounds | Tree toggle; then the large preview with Use this take, and the takes. A click picks one take, ⌘-click
-// picks more, and the next ask starts from the picked takes, or from the slide as it is when none is picked.
+// A slide's focus room (docs/design/slide-takes.md): Glendy's chat on the left, in the editor's panel; across the top
+// the slide strip and the Rounds | Tree toggle; then the large preview with Use this take, and the takes. A click picks
+// one take, ⌘-click picks more, and the next ask starts from the picked takes, or from the slide as it is when none is
+// picked.
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
@@ -8,23 +9,11 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import type { SlideTakes } from '#/lib/takes'
-import { LIVE_MS } from '../live-slots'
 import { applyTake, askTakes, retrySlideTake, undoCarouselEdit } from '#/server/carousel/functions'
-import { TakesChat } from './takes-chat'
+import { EditorPage } from '../chrome'
+import { chatError, CHIP, GlendyChat } from '../glendy-chat'
+import { LIVE_MS } from '../live-slots'
 import { LiveTake, roundOf, RoundsView, TreeView, type TakesProps } from './takes-views'
-
-
-const ERRORS: Record<string, string> = {
-  not_found: 'That slide or version is gone. It may have been deleted.',
-  not_draft: "This carousel can't be changed right now.",
-  take_not_ready: 'That version is still being written. Pick it once it is done.',
-  not_failed: 'That version is already done.',
-  invalid_op: `${siteConfig.name} couldn't put that version in. The slide may have changed.`,
-  nothing_to_undo: 'Nothing to undo.',
-  conflict: `The slide changed since, so ${siteConfig.name} can't undo it.`,
-  unreachable: `${siteConfig.name} couldn't reach the server. Try again.`,
-}
-const message = (error: string) => ERRORS[error] ?? ERRORS.unreachable
 
 function useRoomLive(busy: boolean) {
   const router = useRouter()
@@ -35,26 +24,27 @@ function useRoomLive(busy: boolean) {
   }, [busy, router])
 }
 
-export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | 'tree' }) {
+/** `take` opens the room with that take picked, as a version card in the chat does. */
+export function FocusRoom({ room, view, take }: { room: SlideTakes; view: 'rounds' | 'tree'; take?: string }) {
   const router = useRouter()
   const { carousel } = room
-  const [selected, setSelected] = useState<string[]>([])
+  const [selected, setSelected] = useState<string[]>(() => (take && room.takes.some((t) => t.id === take) ? [take] : []))
   const [error, setError] = useState<string | null>(null)
-  const [toast, setToast] = useState<{ name: string; revision: number } | null>(null)
+  const [toast, setToast] = useState<{ text: string; revision: number } | null>(null)
   const [using, setUsing] = useState(false)
   useRoomLive(room.chat.busy)
 
   const byId = new Map(room.takes.map((t) => [t.id, t]))
-  const slideNumber = room.strip.findIndex((s) => s.slideId === room.slideId) + 1
+  const numberOf = (slideId: string) => room.strip.findIndex((s) => s.slideId === slideId) + 1
+  const slideNumber = numberOf(room.slideId)
   const current = room.strip[slideNumber - 1].slide
   const label = (takeId: string, slideId: string) => {
     const take = byId.get(takeId)
     const round = take && roundOf(room, take)
-    return take && round ? `R${round} · ${take.name}` : `Slide ${room.strip.findIndex((s) => s.slideId === slideId) + 1}`
+    return take && round ? `R${round} · ${take.name}` : `Slide ${numberOf(slideId)}`
   }
   const picked = selected.flatMap((id) => byId.get(id) ?? [])
   const one = picked.length === 1 ? picked[0] : null
-  const chips = picked.length ? picked.map((t) => ({ id: t.id, label: label(t.id, room.slideId) })) : [{ id: null, label: `Slide ${slideNumber}` }]
 
   const pick = (takeId: string, add: boolean) =>
     setSelected((now) => (add ? (now.includes(takeId) ? now.filter((id) => id !== takeId) : [...now, takeId]) : now.length === 1 && now[0] === takeId ? [] : [takeId]))
@@ -63,7 +53,7 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
     setError(null)
     const result = await askTakes({ data: { carouselId: carousel.id, slideId: room.slideId, requestKey: crypto.randomUUID(), text, parentTakeIds } }).catch(() => null)
     if (!result?.ok) {
-      setError(message(result?.error ?? 'unreachable'))
+      setError(chatError(result?.error ?? 'unreachable'))
       return false
     }
     setSelected([])
@@ -73,18 +63,17 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
 
   const retry = async (takeId: string) => {
     const result = await retrySlideTake({ data: { takeId } }).catch(() => null)
-    if (!result?.ok) setError(message(result?.error ?? 'unreachable'))
+    if (!result?.ok) setError(chatError(result?.error ?? 'unreachable'))
     await router.invalidate()
   }
 
-  const use = async () => {
-    if (!one) return
+  const use = async (target: { id: string; name: string; slideId: string }) => {
     setUsing(true)
     setError(null)
-    const result = await applyTake({ data: { takeId: one.id, batchId: crypto.randomUUID() } }).catch(() => null)
+    const result = await applyTake({ data: { takeId: target.id, batchId: crypto.randomUUID() } }).catch(() => null)
     setUsing(false)
-    if (!result?.ok) return setError(message(result?.error ?? 'unreachable'))
-    setToast({ name: one.name, revision: result.revision })
+    if (!result?.ok) return setError(chatError(result?.error ?? 'unreachable'))
+    setToast({ text: `Slide ${numberOf(target.slideId)} now uses ${target.name}`, revision: result.revision })
     await router.invalidate()
   }
 
@@ -92,7 +81,7 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
     if (!toast) return
     setToast(null)
     const result = await undoCarouselEdit({ data: { carouselId: carousel.id, revision: toast.revision } }).catch(() => null)
-    if (!result?.ok) setError(message(result?.error ?? 'unreachable'))
+    if (!result?.ok) setError(chatError(result?.error ?? 'unreachable'))
     await router.invalidate()
   }
 
@@ -112,31 +101,58 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
     : (live?.name ?? (room.inUseTakeId && byId.get(room.inUseTakeId)?.name)) || null
   const editor = { to: '/carousels/$conversionId/$carouselId', params: { conversionId: carousel.conversionId, carouselId: carousel.id } } as const
 
+  const asked = room.chat.turns.some((t) => t.slideId === room.slideId || t.rounds.some((r) => r.slideId === room.slideId))
+  const chat = (
+    <GlendyChat
+      chat={room.chat}
+      carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: carousel.aspect, slides: room.strip.map((s) => s.slide) }}
+      room={{ slideId: room.slideId, label: (takeId) => label(takeId, room.slideId) }}
+      composerChips={
+        <div className="flex flex-wrap gap-1.5">
+          {picked.length ? (
+            picked.map((t) => (
+              <button key={t.id} type="button" onClick={() => setSelected((now) => now.filter((s) => s !== t.id))} aria-label={`Remove ${label(t.id, room.slideId)}`} className={`${CHIP} hover:bg-brand-100`}>
+                {label(t.id, room.slideId)} ×
+              </button>
+            ))
+          ) : (
+            <span className={CHIP}>Slide {slideNumber}</span>
+          )}
+        </div>
+      }
+      starter={asked ? undefined : 'Show me new versions'}
+      placeholder={picked.length ? 'Ask for versions on this version…' : `Ask for versions on slide ${slideNumber}…`}
+      error={error}
+      onSend={send}
+      retry={(turn) => (turn.slideId === room.slideId ? () => void send(turn.text, turn.parentTakeIds) : null)}
+      onUse={(t) => void use(t)}
+    />
+  )
+
   return (
-    <div className="relative flex h-dvh flex-col-reverse overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 lg:flex-row">
-      <aside aria-label={siteConfig.name} className="flex max-h-[45dvh] shrink-0 flex-col border-t border-zinc-100 lg:max-h-none lg:w-80 lg:border-t-0 lg:border-r">
-        <h2 className="px-4 pt-4 pb-2 font-semibold">{siteConfig.name}</h2>
-        <TakesChat room={room} label={label} chips={chips} onUnselect={(id) => setSelected((now) => now.filter((s) => s !== id))} onSend={send} error={error} />
-      </aside>
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-zinc-50">
+    <EditorPage panel={chat} mood={room.chat.busy ? 'thinking' : 'happy'} phonePanel>
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-zinc-50">
         <header className="flex h-16 shrink-0 items-center gap-3 overflow-x-auto border-b border-zinc-100 bg-white px-5">
           <Link {...editor} className={buttonClass('secondary', 'sm')}>
             ← All slides
           </Link>
           <nav aria-label="Slides" className="flex gap-1.5">
-            {room.strip.map((s, i) => (
-              <Link
-                key={s.slideId}
-                to="/carousels/$conversionId/$carouselId/slides/$slideId"
-                params={{ ...editor.params, slideId: s.slideId }}
-                search={{ view }}
-                aria-label={`Slide ${i + 1}`}
-                aria-current={s.slideId === room.slideId ? 'page' : undefined}
-                className="flex h-9 w-7 items-center justify-center rounded-md bg-zinc-100 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-200 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700 aria-[current=page]:ring-2 aria-[current=page]:ring-brand-500"
-              >
-                {i + 1}
-              </Link>
-            ))}
+            {room.strip.map((s, i) => {
+              const writing = s.slideId !== room.slideId && room.chat.writing.includes(s.slideId)
+              return (
+                <Link
+                  key={s.slideId}
+                  to="/carousels/$conversionId/$carouselId/slides/$slideId"
+                  params={{ ...editor.params, slideId: s.slideId }}
+                  search={{ view }}
+                  aria-label={`Slide ${i + 1}${writing ? ', writing' : ''}`}
+                  aria-current={s.slideId === room.slideId ? 'page' : undefined}
+                  className={`flex h-9 w-7 items-center justify-center rounded-md bg-zinc-100 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-200 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700 aria-[current=page]:ring-2 aria-[current=page]:ring-brand-500 ${writing ? 'outline-2 outline-offset-1 outline-brand-500 outline-dashed' : ''}`}
+                >
+                  {i + 1}
+                </Link>
+              )
+            })}
           </nav>
           <div className="flex-1" />
           <div role="group" aria-label="View" className="flex rounded-full bg-zinc-100 p-1">
@@ -144,7 +160,7 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
               <Link
                 key={v}
                 to="."
-                search={{ view: v }}
+                search={(s) => ({ ...s, view: v })}
                 aria-pressed={view === v}
                 className="rounded-full px-3.5 py-1.5 text-sm text-zinc-600 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-zinc-900 aria-pressed:shadow-sm"
               >
@@ -169,7 +185,7 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
             )}
             {caption && <p className="text-xs text-zinc-500">{caption}</p>}
             {one?.status === 'ready' && one.id !== room.inUseTakeId && (
-              <button type="button" disabled={using} onClick={() => void use()} className={buttonClass('primary')}>
+              <button type="button" disabled={using} onClick={() => void use({ ...one, slideId: room.slideId })} className={buttonClass('primary')}>
                 Use this version
               </button>
             )}
@@ -189,15 +205,15 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
             )}
           </section>
         </div>
+        {toast && (
+          <p role="status" className="absolute inset-x-4 bottom-7 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+            {toast.text}
+            <button type="button" onClick={() => void undo()} className="h-9 rounded-full px-3 font-semibold text-brand-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-500">
+              Undo
+            </button>
+          </p>
+        )}
       </main>
-      {toast && (
-        <p role="status" className="absolute inset-x-4 bottom-7 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
-          Slide {slideNumber} now uses {toast.name}
-          <button type="button" onClick={() => void undo()} className="h-9 rounded-full px-3 font-semibold text-brand-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-500">
-            Undo
-          </button>
-        </p>
-      )}
-    </div>
+    </EditorPage>
   )
 }

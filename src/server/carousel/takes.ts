@@ -278,7 +278,7 @@ export async function useTake(actor: Actor, input: z.infer<typeof useTakeInput>)
   if (!take) return { ok: false, error: 'not_found' } as const
   if (take.status !== 'ready' || !take.slide) return { ok: false, error: 'take_not_ready' } as const
   const result = await applyCarouselOps(actor, { carouselId: take.carouselId, batchId: input.batchId, ops: [{ op: 'slide.replace', slideId: take.slideId, slide: take.slide }] })
-  return result.ok ? ({ ok: true, revision: result.revision } as const) : result
+  return result.ok ? ({ ok: true, revision: result.revision, doc: result.doc } as const) : result
 }
 
 export type CarouselAskParams = { askId: string }
