@@ -346,6 +346,9 @@ function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: As
   return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
 }
 
+/** The items of an array in a streaming tool input that are complete: every one once the input ended, else all but the last, which may still grow. */
+export const completeItems = (items: unknown, ended: boolean): unknown[] => (Array.isArray(items) ? items.slice(0, ended ? undefined : -1) : [])
+
 /** How much of a streaming write_slide call is built: the raw layers read, the valid ones among them, and their layers. */
 export type Built = { read: number; valid: number; layers: HtmlLayer[] }
 
@@ -358,7 +361,7 @@ export type Built = { read: number; valid: number; layers: HtmlLayer[] }
 export function previewSlide(callId: string, input: unknown, ended: boolean, aspect: Aspect, built: Built = { read: 0, valid: 0, layers: [] }): BuildingSlide | null {
   const { index, layers } = (input ?? {}) as { index?: unknown; layers?: unknown }
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_DRAFT_SLIDES) return null
-  const complete = Array.isArray(layers) ? layers.slice(0, ended ? undefined : -1) : []
+  const complete = completeItems(layers, ended)
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   for (; built.read < complete.length && built.valid < MAX_LAYERS; built.read++) {
     const parsed = layerInput.safeParse(complete[built.read])

@@ -12,6 +12,8 @@ const take = (id: string, parentId: string | null, requestId: string | null = pa
   attempt: 1,
   errorCode: null,
   slide: null,
+  preview: null,
+  doing: null,
   createdAt: new Date(0),
 })
 const turn = (requestId: string, parentTakeIds: string[], slideId = 'sl_slide0001'): TurnView => ({

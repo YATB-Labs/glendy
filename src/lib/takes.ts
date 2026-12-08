@@ -12,8 +12,17 @@ export type TakeView = {
   attempt: number
   errorCode: TakeError | null
   slide: Slide | null
+  /** The layers the model has written so far, while `doing` is writing. */
+  preview: Slide | null
+  /** What Glendy is doing on the take, or null unless it is being written. */
+  doing: TakeWork | null
   createdAt: Date
 }
+
+/** Writing the take's layers, then checking a render of the saved slide. */
+export type TakeWork = 'writing' | 'checking'
+
+export const takeWork = (take: { status: TakeStatus; slide: Slide | null }): TakeWork | null => (take.status !== 'writing' ? null : take.slide ? 'checking' : 'writing')
 
 /** One ask as the chat shows it. It is a round once it has takes. */
 export type TurnView = {

@@ -988,6 +988,8 @@ export const slideTake = sqliteTable(
       .references(() => takeStatus.code),
     attempt: integer('attempt').notNull().default(1),
     slide: text('slide', { mode: 'json' }).$type<Slide>(),
+    // The layers written so far while the model streams the slide; cleared in the write that saves the slide.
+    preview: text('preview', { mode: 'json' }).$type<Slide>(),
     // slideHash of the slide: what "in use" and "already saved" compare.
     contentHash: text('content_hash'),
     errorCode: text('error_code').$type<TakeError>(),

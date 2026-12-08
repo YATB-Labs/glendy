@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_LAYERS, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import type { RawPlan } from '#/lib/takes'
 import type { ToolContent } from './ai'
-import { buildLayer, jsonSchema, layerInput, SLIDE_RULES } from './draft-agent'
+import { buildLayer, completeItems, jsonSchema, layerInput, SLIDE_RULES } from './draft-agent'
 
 const takeLayer = layerInput.extend({
   keep: z.string().nullable().describe("A layer id of the slide you start from, to keep that layer as it is and only move or resize it; its html is then ignored, so send an empty string. Null for a layer you draw."),
@@ -36,6 +36,13 @@ const CheckSchema = z.object({
 })
 
 export type TakeLayers = z.infer<typeof WriteSchema>['layers']
+
+/** The layers of a write_take input as it streams that are complete and valid, back to front. */
+export const streamedLayers = (input: unknown): TakeLayers =>
+  completeItems((input as { layers?: unknown } | null | undefined)?.layers, false).flatMap((l) => {
+    const parsed = takeLayer.safeParse(l)
+    return parsed.success ? [parsed.data] : []
+  })
 
 export const PLAN_TOOL = {
   tool: { name: 'plan_takes', description: 'Answers the creator and plans the versions to make, if any.', input_schema: jsonSchema(RawPlanSchema) },

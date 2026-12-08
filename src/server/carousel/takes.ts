@@ -2,12 +2,13 @@
 // of the slide) and writes each one, and the creator puts one in the carousel. A take_request row is one ask and its
 // answer; the chat and the rounds are both read from these rows. The TAKE_REQUEST Workflow plans an ask, and one TAKE
 // Workflow instance writes each attempt of a take (./take-workflows.ts).
+import { parsePartialJSON } from '@tanstack/ai'
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_TAKE_PARENTS, type TakeError } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type Slide } from '#/lib/carousel-doc'
-import { clampPlan, roundsOf, sha256, slideHash, type RoundPlan, type SlideTakes, type TakeView, type TurnView } from '#/lib/takes'
+import { clampPlan, roundsOf, sha256, slideHash, takeWork, type RoundPlan, type SlideTakes, type TakeView, type TurnView } from '#/lib/takes'
 import { db } from '#/server/db/client'
 import { brand, carousel, slideTake, takeRequest } from '#/server/db/schema'
 import { instanceId, startOnce } from '#/server/workflows'
@@ -16,7 +17,8 @@ import { screenshotPages } from './browser'
 import { applyCarouselOps, owned, ownedDraft, sanitizeSlide } from './carousels'
 import { takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
-import { buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, WRITE_SYSTEM, WRITE_TOOL, writeContent } from './take-agent'
+import { buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
+import { throttledSaves } from './throttle'
 
 type Actor = { userId: string }
 
@@ -30,8 +32,11 @@ const TAKE_VIEW = {
   attempt: slideTake.attempt,
   errorCode: slideTake.errorCode,
   slide: slideTake.slide,
+  preview: slideTake.preview,
   createdAt: slideTake.createdAt,
 }
+
+const takeView = <T extends Omit<TakeView, 'doing'>>(take: T) => ({ ...take, doing: takeWork(take) })
 
 const turnView = (r: typeof takeRequest.$inferSelect): TurnView => ({
   requestId: r.id,
@@ -130,7 +135,7 @@ export async function getSlideTakes(actor: Actor, input: z.infer<typeof getSlide
     requestsOf(row.id),
     slideHash(slide),
   ])
-  const takes: TakeView[] = takeRows.map(({ hash: _hash, ...t }) => t)
+  const takes: TakeView[] = takeRows.map(({ hash: _hash, ...t }) => takeView(t))
   const turns = requests.map(turnView)
   return {
     ok: true,
@@ -168,14 +173,14 @@ export async function retryTake(
   if (take.status === 'failed') {
     await db
       .update(slideTake)
-      .set({ status: 'writing', attempt: take.attempt + 1, slide: null, contentHash: null, errorCode: null })
+      .set({ status: 'writing', attempt: take.attempt + 1, slide: null, preview: null, contentHash: null, errorCode: null })
       .where(and(eq(slideTake.id, take.id), eq(slideTake.status, 'failed'), eq(slideTake.attempt, take.attempt)))
   }
   const now = await ownedTake(actor, input.takeId)
   if (!now) return { ok: false, error: 'not_found' }
   if (now.status === 'writing') await startOnce(env.TAKE, instanceId(now.id, now.attempt), { takeId: now.id, attempt: now.attempt })
   const { carouselId: _c, slideId: _s, carouselStatus: _st, ...view } = now
-  return { ok: true, take: view }
+  return { ok: true, take: takeView(view) }
 }
 
 export const useTakeInput = z.object({ takeId: z.string().min(1), batchId: z.uuid() })
@@ -312,10 +317,28 @@ const storedImage = async (key: string) => {
   return object ? new Uint8Array(await object.arrayBuffer()) : null
 }
 
-/** Has the model write the take from its parent. A slide this attempt already saved is kept instead of paying again. */
+// How often the layers written so far are saved while the model streams them, at most.
+const PREVIEW_MS = 300
+
+/**
+ * Has the model write the take from its parent, saving the layers written so far as `preview` while it streams, at
+ * most every PREVIEW_MS. The slide replaces the preview in one write. A slide this attempt already saved is kept
+ * instead of paying again.
+ */
 export async function writeTakeSlide(run: TakeRun) {
   if (await savedSlide(run)) return
   const parentImage = await storedImage(takeImageKey(run.brandId, run.carouselId, run.parentId))
+  const build = (layers: TakeLayers) => sanitizeSlide(buildTake(run.parent, layers, run.aspect, `${run.takeId}${run.attempt}w`))
+  const unsaved = and(writing(run.takeId, run.attempt), isNull(slideTake.slide))
+  // A failed save leaves the preview as it was; the write goes on.
+  const previews = throttledSaves(
+    (preview: Slide) =>
+      db.update(slideTake).set({ preview }).where(unsaved).then(
+        () => undefined,
+        (error: unknown) => console.error('Take preview save failed', { takeId: run.takeId, error: String(error) }),
+      ),
+    PREVIEW_MS,
+  )
   const { layers } = await askTool({
     model: DRAFT_MODEL,
     ...WRITE_TOOL,
@@ -323,10 +346,15 @@ export async function writeTakeSlide(run: TakeRun) {
     maxTokens: 16_000,
     failure: 'takes_failed',
     content: writeContent({ aspect: run.aspect, parent: run.parent, parentImage, ask: run.ask, name: run.name, direction: run.direction, siblings: run.siblings }),
-  })
-  const slide = sanitizeSlide(buildTake(run.parent, layers, run.aspect, `${run.takeId}${run.attempt}w`))
+    onArgs: (json) =>
+      previews.check(false, () => {
+        const value = build(streamedLayers(parsePartialJSON(json)))
+        return { value, key: String(value.layers.length) }
+      }),
+  }).finally(previews.done)
+  const slide = build(layers)
   if (slide.layers.length === 0) throw new AiFailure('takes_failed', 'the take has no layers')
-  await db.update(slideTake).set({ slide }).where(and(writing(run.takeId, run.attempt), isNull(slideTake.slide)))
+  await db.update(slideTake).set({ slide, preview: null }).where(unsaved)
 }
 
 /** Screenshots the take as saved and stores the JPEG, for the check and for the next round's writer. */
@@ -357,5 +385,5 @@ export async function finishTake(run: TakeRun): Promise<'ready' | 'skipped'> {
 
 /** Ends a writing attempt as failed. */
 export async function failTake(takeId: string, attempt: number, code: TakeError) {
-  await db.update(slideTake).set({ status: 'failed', errorCode: code }).where(writing(takeId, attempt))
+  await db.update(slideTake).set({ status: 'failed', errorCode: code, preview: null }).where(writing(takeId, attempt))
 }

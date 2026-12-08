@@ -1,0 +1,1 @@
+ALTER TABLE `slide_take` ADD `preview` text;

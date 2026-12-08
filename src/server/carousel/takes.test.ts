@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { defaultTextLayer, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import type { RawPlan } from '#/lib/takes'
 import { migratedDrizzle } from '#/server/db/test-db'
 
@@ -12,18 +12,24 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 // The model is faked at the ai module's boundary, by tool. `plan` is what plan_takes answers; `failWrite` fails write_take.
-const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[] }))
+// A watched write_take streams its first layer and the start of the next, and `previews` keeps the preview row saved then.
+const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[] }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', role: null, keep, left: 0, top: 0, width: 1080, height: 1350, html })
   return {
     ...ai,
-    askTool: async (req: { tool: { name: string }; content: { type: string; text?: string }[] }) => {
+    askTool: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => {
       fake.calls.push({ tool: req.tool.name, text: req.content.flatMap((c) => c.text ?? []).join('\n') })
       if (req.tool.name === 'plan_takes') return fake.plan
       if (req.tool.name === 'write_take') {
         if (fake.failWrite) throw new ai.AiFailure('takes_failed', 'refused')
-        return { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001')] }
+        const answer = { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001')] }
+        const json = JSON.stringify(answer)
+        req.onArgs?.(json.slice(0, json.indexOf('},{') + 10))
+        const saved = () => harness.current.sqlite.prepare("SELECT status, slide, preview FROM slide_take WHERE preview IS NOT NULL").get() as { preview: string } | undefined
+        if (req.onArgs) fake.previews.push(await vi.waitFor(() => saved() ?? Promise.reject(new Error('no preview yet'))))
+        return answer
       }
       return fake.rewrite ? { problem: 'too close to the edge', layers: [layer(null, '<div style="width:100%;height:100%;background:#654321"></div>')] } : { problem: null, layers: null }
     },
@@ -106,7 +112,7 @@ const room = async () => {
 const brief = (name: string) => ({ name, direction: `Do ${name}` })
 
 beforeEach(async () => {
-  Object.assign(fake, { plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [] })
+  Object.assign(fake, { plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [], previews: [] })
   runs.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
@@ -165,6 +171,18 @@ describe('the Workflows', () => {
     expect(r.inUseTakeId).toBe(original.id)
     expect([...bucket.keys()]).toHaveLength(3)
     expect(fake.calls.map((c) => c.tool)).toEqual(['plan_takes', 'write_take', 'check_take', 'write_take', 'check_take', 'write_take', 'check_take'])
+  })
+
+  it('save the layers written so far while a take streams, and replace them with the slide in one write', async () => {
+    fake.plan = { reply: 'One take.', groups: [{ parent: 1, takes: [brief('Big number')] }] }
+    await ask('Show me new takes')
+    await drain()
+    expect(fake.previews).toEqual([{ status: 'writing', slide: null, preview: expect.any(String) }])
+    const preview = JSON.parse((fake.previews[0] as { preview: string }).preview) as Slide
+    expect(preview).toMatchObject({ id: 'sl_slide0001', photo: { photoId: 'ph_frame0001' }, layers: [{ type: 'html', html: expect.stringContaining('#123456') }] })
+    const take = (await room()).takes[1]
+    expect(take).toMatchObject({ status: 'ready', preview: null, doing: null })
+    expect(take.slide?.layers[0]).toEqual(preview.layers[0])
   })
 
   it('pay for nothing twice when a run repeats, and a rewrite at the check is saved and rendered again', async () => {
