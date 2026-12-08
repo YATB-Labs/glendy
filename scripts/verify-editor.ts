@@ -247,12 +247,51 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     `${revision - 1} Ship it 1`,
   )
   await page.getByRole('button', { name: 'Redo' }).click()
-  edit = await landed(revision + 1)
+  edit = await landed(++revision)
   expectEqual(
     'Redo undoes the undo: the words come back',
     `${edit.doc.slides[0].layers.find((l) => l.id === added.id)?.text} ${await layer('Rewritten in the panel').count()}`,
     'Rewritten in the panel 1',
   )
+
+  const stack = inspector.getByRole('list', { name: 'Layers, front to back' })
+  const stackOrder = async () => (await stack.getByRole('listitem').allInnerTexts()).join(' | ')
+  expectEqual(
+    "the Inspector lists slide 1's layers front to back, the text added last on top, with the slide itself as the last row",
+    await stackOrder(),
+    'Rewritten in the panel | Person | Headline | Background | Slide 1',
+  )
+  const grip = inspector.getByRole('button', { name: 'Reorder Rewritten in the panel' })
+  const gripBox = (await grip.boundingBox())!
+  await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2 + 48, { steps: 8 })
+  await page.mouse.up()
+  edit = await landed(++revision)
+  expectEqual(
+    "dragging a layer's grip one row down is one layer.move, and the stack shows the new order",
+    `${edit.ops} ${edit.doc.slides[0].layers.map((l) => l.id === added.id).indexOf(true)} ${await stackOrder()}`,
+    'layer.move 2 Person | Rewritten in the panel | Headline | Background | Slide 1',
+  )
+  await grip.focus()
+  await page.keyboard.press('ArrowUp')
+  edit = await landed(++revision)
+  expectEqual('ArrowUp on the grip brings the layer forward again as one layer.move', `${edit.ops} ${await stackOrder()}`, 'layer.move Rewritten in the panel | Person | Headline | Background | Slide 1')
+
+  await inspector.getByRole('button', { name: 'Rewritten in the panel', exact: true }).click()
+  expectEqual(
+    "selecting a text layer in the stack shows its Text, Color and Arrange sections",
+    (await inspector.locator('summary').allInnerTexts()).join(' | '),
+    'Text | Color | Arrange',
+  )
+  await inspector.getByRole('radio', { name: 'Pill', exact: true }).click()
+  edit = await landed(++revision)
+  const pilled = edit.doc.slides[0].layers.find((l) => l.id === added.id)!
+  expectEqual('picking the Pill preset is one layer.update: a black pill and no outline', `${edit.ops} ${pilled.background} ${pilled.outline}`, 'layer.update #000000 null')
+  await inspector.getByRole('radio', { name: 'Outline', exact: true }).click()
+  edit = await landed(revision + 1)
+  const outlined = edit.doc.slides[0].layers.find((l) => l.id === added.id)!
+  expectEqual('and the Outline preset puts the black outline back with no pill', `${edit.ops} ${outlined.background} ${outlined.outline}`, 'layer.update null #000000')
 
   // A second carousel whose draft failed: the state a CAROUSEL run leaves when the model call fails. The UI has no way to
   // start a second carousel, so it goes straight into D1, newer than the first.
@@ -368,6 +407,28 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' }).waitFor()
   ok('and the Edit sheet with the inspector')
   await shots(page, 'editor-phone-edit')
+  await tools.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('region', { name: 'Edit' }).waitFor({ state: 'detached' })
+  await page.locator('[data-canvas]').getByRole('button', { name: /^Person/ }).click()
+  const layersSheet = page.getByRole('region', { name: 'Layers' })
+  const personRow = layersSheet.getByRole('button', { name: 'Person', exact: true })
+  await personRow.waitFor()
+  const [rowBox, sheetBox] = [(await personRow.boundingBox())!, (await layersSheet.boundingBox())!]
+  expectEqual(
+    "at 390px a tap on a canvas layer with no sheet open opens the Layers sheet, with that layer's row current and visible in it",
+    `${await personRow.getAttribute('aria-current')} ${rowBox.y >= sheetBox.y && rowBox.y + rowBox.height <= sheetBox.y + sheetBox.height}`,
+    'true true',
+  )
+  await shots(page, 'editor-phone-layers')
+  await personRow.click()
+  const editor = page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' })
+  expectEqual("picking the row opens the Edit sheet on that layer's properties", await editor.getByRole('heading', { name: 'Person', exact: true }).count(), 1)
+  await editor.getByRole('button', { name: 'Layers', exact: true }).click()
+  await page.getByRole('region', { name: 'Layers' }).waitFor()
+  ok("the Edit sheet's Layers button goes back to the Layers sheet")
+  await tools.getByRole('button', { name: 'Layers' }).click()
+  await page.getByRole('region', { name: 'Layers' }).waitFor({ state: 'detached' })
+  ok('and the Layers tool closes the sheet')
   if (size) await page.setViewportSize(size)
   return { carouselId, versionId }
 }

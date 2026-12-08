@@ -34,6 +34,10 @@ export const layerLabel = (layer: Layer) =>
         ? 'Box'
         : 'Circle'
 
+/** A row in the layer stack: its icon says the type, so the label is just the words, the name, "Box" or "Circle". */
+export const layerRowLabel = (layer: Layer) =>
+  layer.type === 'text' ? layer.text.trim() || 'Text' : layer.type === 'html' ? layer.name || 'Layer' : layer.shape === 'rect' ? 'Box' : 'Circle'
+
 /** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or its photo in crop mode. */
 export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'crop' }
 

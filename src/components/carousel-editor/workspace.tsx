@@ -276,12 +276,14 @@ type CanvasProps = {
   previewMs: number | null
   selection: Selection
   onSelect: (selection: Selection) => void
+  /** A tap on a layer that did not move it. Phones open the layer stack here. */
+  onTap?: () => void
   onPatch: (layer: Layer, patch: LayerPatch) => void
   onCrop: (crop: Crop) => void
 }
 
 /** The editable slide: select, drag with snapping guides, resize, type in place, and pan the photo in crop mode. */
-export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, onPatch, onCrop }: CanvasProps) {
+export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, onTap, onPatch, onCrop }: CanvasProps) {
   const { conversionId, videoUrl } = useSource()
   const photoSrc = (id: string) => photoUrl(conversionId, id)
   const selected = selection.kind === 'layer' ? selection.id : null
@@ -314,6 +316,8 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
 
   function moveDrag(e: ReactPointerEvent) {
     if (!drag) return
+    // A finger that jitters is still a tap, so a move under 4px is not a drag (the workspace pans at the same distance).
+    if (!moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return
     const { from } = drag
     const dx = (e.clientX - drag.startX) / width
     const dy = (e.clientY - drag.startY) / height
@@ -357,6 +361,8 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
     } else if (layer?.type === 'text' && drag?.mode === 'move' && drag.wasSelected) {
       // A tap on text that is already selected edits it, which is the only way in on a phone.
       editText(layer)
+    } else if (drag?.mode === 'move') {
+      onTap?.()
     }
     setDrag(null)
     setMoved(null)

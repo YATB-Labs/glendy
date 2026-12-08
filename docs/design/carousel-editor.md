@@ -108,30 +108,30 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
 │ ←  A week in the Bay   Saved      ↶ ↷  ▶ Original post  [4:5 Portrait ▾]          Export │
 ├────────────────────────────────────────────────────────────────────┬─────────────────┤
-│                                                                     │ Slide 1          │
-│                                                                     │ Zoom photo ──●── │
-│                 Slide 1 · 0:02              Slide 2 · 0:05          │ Duplicate Delete │
-│                 ┌───────────────────────┐   ┌──────────────┐        │                  │
-│                 │   the current slide   │   │  next slide  │        │ Layers on slide 1│
-│                 │   (editable)          │   │              │        │  Text · I spent… │
-│                 └───────────────────────┘   └──────────────┘        │  Photo · 0:02    │
-│                                              [ − 104% + Fit ]       │                  │
-│  ┌ Frame for slide 1 · 0:02                                   ┐     │                  │
-│  │ [▒▒▒▒▒▒▒▒▒▒▮▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒]      │     │                  │
-│  └ At 0:02 you said: "I spent a week in the Bay meeting…"      ┘     │                  │
+│                                                                     │ Layers  3        │
+│                                                                     │ ⠿ T I spent…     │
+│                 Slide 1 · 0:02              Slide 2 · 0:05          │ ⠿ ▢ Box          │
+│                 ┌───────────────────────┐   ┌──────────────┐        │ ⠿ ✦ Headline     │
+│                 │   the current slide   │   │  next slide  │        │ ──────────────── │
+│                 │   (editable)          │   │              │        │ ▣ Slide 1        │
+│                 └───────────────────────┘   └──────────────┘        │ ──────────────── │
+│                                              [ − 104% + Fit ]       │ T Text    ⧉  🗑  │
+│  ┌ Frame for slide 1 · 0:02                                   ┐     │ ▾ Text           │
+│  │ [▒▒▒▒▒▒▒▒▒▒▮▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒]      │     │ ▾ Color          │
+│  └ At 0:02 you said: "I spent a week in the Bay meeting…"      ┘     │ ▾ Arrange        │
 └────────────────────────────────────────────────────────────────────┴─────────────────┘
-                         canvas (zinc-50)                                   20rem
+                         canvas (zinc-50)                                   340px
 ```
 
 The editor fills the window below the app bar, and the page never scrolls.
 
 - **Top bar.** A back arrow, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo as icon buttons, **Original post**, the slide shape as a dropdown (4:5 Portrait, 1:1 Square, 9:16 Tall), and **Export** as the one primary button.
 - **Tools, on the rail.** Text opens a panel of three presets, **Add a heading**, **Add a subheading** and **Add a little body text**, each a text layer in the default style at its size. Elements opens a full-width list of shapes, a box and a circle, each drawn as an outline with its name and a short note, and added at once on a click. Each acts on the current slide and is disabled with none. **Adjust photo** lives in the slide panel, and `?` opens the shortcuts.
-- **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. The header's time is the moment in the source video its photo was cut from (`photo.timeMs`). Duplicate and Delete live in the slide panel, and ⌥← and ⌥→ move the slide. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
+- **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. The header's time is the moment in the source video its photo was cut from (`photo.timeMs`). Duplicate and Delete are icon buttons in the slide panel's header, and ⌥← and ⌥→ move the slide. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
 - **Original post, from the top bar.** An **Original post** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
 - **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
-- **Inspector, right, only while a slide is current.** It shows the **slide panel**: the photo's moment, Adjust photo, Duplicate and Delete, Remove captions (below), and photo zoom. With a layer selected it shows the **layer panel** (below) instead. Both end with the slide's layer list, front to back, with the photo at the bottom.
+- **Inspector, right, only while a slide is current.** Two parts, one above the other. The **layer stack** lists the slide's layers, front to back, with the slide itself last (see "The layer stack"). Under it, the **properties** of what is selected: the **slide panel** when the slide is (the photo's moment, Adjust photo, Remove captions below, and photo zoom), or the **layer panel** (below) when a layer is. Both open with a header of the type icon and the title, with Duplicate and Delete as icon buttons on the right (Duplicate slide and Delete slide on the slide).
 
 ### Pick a frame: the timeline
 
@@ -151,7 +151,7 @@ The handle is a real `role="slider"` with `aria-valuetext` set to the time and t
 
 Many creators burn captions into their videos, so a photo can carry the video's own subtitles under the slide's text. **Remove captions** erases them from one slide's photo. It never runs on its own: some creators want those captions, a podcast clip for example. Screens F1 to F6 on the [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP) canvas show every state.
 
-- **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Photo row in the layer list, goes back to it from a layer. On phones the Photo tool opens the same panel as a sheet.
+- **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Slide row at the bottom of the layer stack, goes back to it from a layer. On phones the Slide row in the Layers sheet opens the same panel as the Edit sheet.
 - **Working.** The slide shimmers with "Removing captions…" and the panel says "About 20 seconds" with **Cancel**. The creator keeps editing, or leaves: the job runs on the server and swaps in the clean photo when it is done.
 - **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `slide.setPhoto`, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
@@ -161,13 +161,23 @@ Many creators burn captions into their videos, so a photo can carry the video's 
 
 The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the slide panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
 
+### The layer stack
+
+The top of the inspector, like the layers list in Figma or Procreate.
+
+- **Rows.** The heading "Layers" has the count beside it. Below, one row per layer, front to back, each with a type icon (a T for text, a rounded square or a circle for a shape, a person for the person placeholder, a sparkle for any other layer Glendy drew) and its name: the words of a text layer, the name of an html layer, "Box" or "Circle". The selected row is `brand-50`. The last row, under a hairline and always in view, is the slide itself, "Slide 3", with an image icon. Picking a row selects that layer, or the slide, on the canvas, and picking on the canvas selects its row, scrolled into view.
+- **Reorder.** Each layer row has a grip. Drag it with a pointer and the row follows, with the rows it passes making room. Releasing sends one `layer.move`, and only if the row ended somewhere new. With the grip focused, ↑ and ↓ move the layer one step forward or back. The grip is the only part that blocks touch scrolling, so the list still scrolls under a finger.
+
 ### The layer panel
 
-| Section | Controls |
-| --- | --- |
-| Text | The words (a textarea mirrors the inline edit), size in px at 1080 wide, weight (Regular, Bold, Heavy), align (Left, Center, Right), text color, outline (None or a color), pill behind text (None or a color). No font picker in v1: every layer is TikTok Sans |
-| Shape | Fill, opacity |
-| Order | Forward, Back, Delete |
+Each section is a native disclosure under a hairline, open to start with.
+
+| Layer | Section | Controls |
+| --- | --- | --- |
+| Text | Text | The words (a textarea mirrors the inline edit), a style preset (Plain, Outline or Pill, each shown as "Aa" on a dark tile and set as one patch of outline and pill), weight (Regular, Bold, Heavy), size in px at 1080 wide, align (Left, Center, Right). No font picker in v1: every layer is TikTok Sans |
+| Text | Color | Text color, outline (None or a color), pill behind text (None or a color) |
+| Shape | Fill | Fill |
+| Any | Arrange | Opacity, then Forward and Back |
 
 **Default text style.** TikTok Sans, white, with a black outline and no pill, the look of TikTok's classic caption text. The outline is `-webkit-text-stroke` at 14% of the font size with `paint-order: stroke fill`, so it grows outward and the letters keep their weight. The pill stays one click away for the boxed look.
 
@@ -210,8 +220,9 @@ Phones get the whole editor, on the same infinite canvas.
 
 - **Top bar** in two rows: back, title, Undo, Redo and Export on the first, then Original post, the slide shape and the save state.
 - **The canvas** fills the rest of the screen and opens with the current slide fitted to the width (about 340px at 390px). One finger pans and two fingers pinch to zoom, so the creator can zoom into a text box to place it exactly.
-- **A tool bar along the bottom:** Text, Box, Circle, Photo (the slide panel), Frame and Edit. Text, Box and Circle add a layer and open the Edit sheet. With no slide current, the tools are disabled until a tap on a slide.
-- **Sheets.** Frame and Edit open a sheet above the tool bar, up to 38% of the screen. Frame holds the timeline. Edit holds the inspector: the layer panel when a layer is selected, the slide panel otherwise. While a sheet is open, the canvas refits to the space above it, so the slide being edited stays in view. Tapping the same tool again closes the sheet.
+- **A tool bar along the bottom:** Text, Box, Circle, Frame (when the video has a moment to pick), Layers and Edit. Text, Box and Circle add a layer and open the Edit sheet. With no slide current, the tools are disabled until a tap on a slide.
+- **Sheets.** Frame, Layers and Edit open a sheet above the tool bar, up to 38% of the screen. Frame holds the timeline. Layers holds the layer stack, and picking a row, the Slide row included, goes to the Edit sheet. Edit holds the properties of the selection: a layer's panel, or the slide panel when no layer is selected, under a "Layers" button that goes back. While a sheet is open, the canvas refits to the space above it, so the slide being edited stays in view. Tapping the same tool again closes the sheet.
+- **Tap to open.** A tap on a layer on the canvas, with no sheet open, selects it and opens the Layers sheet on its row. A finger that moves under 4px still counts as a tap. A drag moves the layer and opens nothing, and a second tap on selected text edits it in place. With a sheet already open, a tap only changes the selection: Layers highlights that row, Edit shows that layer's properties.
 - Every gesture is touch-sized: the resize handles and the timeline handle. Shortcuts and the `?` button are hidden.
 
 ## Export and download

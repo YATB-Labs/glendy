@@ -189,15 +189,16 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   }
   const inspector = page.getByRole('region', { name: 'Inspector' })
   const panel = inspector.getByRole('region', { name: 'Remove captions' })
-  const openPhoto = () => inspector.getByRole('button', { name: /^Photo/ }).click()
-  /** The slide panel at 1280 and, through the phone's Photo tool, at 390. */
+  const openPhoto = () => inspector.getByRole('button', { name: /^Slide \d+$/ }).click()
+  /** The slide panel at 1280 and, through the phone's Layers tool and the Slide row, at 390. */
   const photoShots = async (name: string) => {
     const dir = process.env.VERIFY_SHOTS
     if (!dir) return
     await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true })
     const size = page.viewportSize()
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Photo' }).click()
+    await page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Layers' }).click()
+    await page.getByRole('region', { name: 'Layers' }).getByRole('button', { name: /^Slide \d+$/ }).click()
     await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Remove captions' }).scrollIntoViewIfNeeded()
     await page.waitForTimeout(300)
     await page.screenshot({ path: `${dir}/${name}-390.png` })

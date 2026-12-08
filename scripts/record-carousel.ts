@@ -64,6 +64,13 @@ async function click(page: Page, target: Locator, after = 900) {
   await beat(page, after)
 }
 
+/** Page Down to slide n. A click on the next slide can land on the inspector, which covers it at 1:1. */
+async function pageDownTo(page: Page, n: number, after = 900) {
+  await page.keyboard.press('PageDown')
+  await page.getByRole('region', { name: 'Inspector' }).getByRole('heading', { name: `Slide ${n}`, exact: true }).waitFor()
+  await beat(page, after)
+}
+
 async function signUpAndConnect(browser: Browser) {
   const context = await browser.newContext({ viewport: DESKTOP })
   const page = await context.newPage()
@@ -92,7 +99,8 @@ async function signUpAndConnect(browser: Browser) {
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/connect`)
   const tiktok = page.getByRole('region', { name: 'TikTok' })
-  await tiktok.getByRole('link', { name: '+ Add a TikTok account' }).click()
+  await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
+  await tiktok.getByRole('button', { name: 'Continue to TikTok' }).click()
   await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
   await page.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
   await tiktok.getByText('@dana.kim is connected.').waitFor()
@@ -157,10 +165,9 @@ async function main() {
       await click(page, page.getByRole('combobox', { name: /^Style/ }))
       await click(page, page.getByRole('option', { name: /^None/ }))
       await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
-      await page.getByRole('heading', { name: 'Getting your video ready' }).waitFor()
-      await page.waitForURL(/\/carousels\/[^/]+\/[^/?]+$/, { timeout: 240_000 })
+      await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
       editor = page.url()
-      await page.locator('[data-canvas]').waitFor()
+      await page.locator('[data-canvas]').waitFor({ timeout: 240_000 })
       await beat(page, 3000)
     })
 
@@ -195,7 +202,7 @@ async function main() {
       await page.reload()
       await page.getByRole('combobox', { name: /^Slide shape 1:1/ }).waitFor()
       await beat(page, 1200)
-      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }))
+      await pageDownTo(page, 2)
       await layer(page, 'Ship it').waitFor()
       await beat(page, 2000)
     })
@@ -224,8 +231,8 @@ async function main() {
 
     await record(browser, storageState, 'd-panel', desktop, async (page) => {
       await openEditor(page)
-      // One click on another slide opens everything for it; a click on the empty canvas closes the panel.
-      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }), 2000)
+      // Page Down opens the next slide with its panel; a click on the empty canvas closes the panel.
+      await pageDownTo(page, 2, 2000)
       // The gap just right of the current slide is empty canvas.
       const slide = (await canvas(page).boundingBox())!
       const [x, y] = [slide.x + slide.width + 20, slide.y + slide.height / 2]
@@ -233,7 +240,9 @@ async function main() {
       await page.mouse.click(x, y)
       await page.getByRole('region', { name: 'Inspector' }).waitFor({ state: 'detached' })
       await beat(page, 2000)
-      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }), 1500)
+      // With no slide focused, the first Page Down focuses slide 1.
+      await pageDownTo(page, 1, 300)
+      await pageDownTo(page, 2, 1500)
       // Original post opens the source video in a popover from the top bar.
       await click(page, page.getByRole('button', { name: 'Original post' }), 800)
       const video = page.locator('#source-video video')
@@ -267,7 +276,7 @@ async function main() {
       await openEditor(page)
       const inspector = page.getByRole('region', { name: 'Inspector' })
       const panel = inspector.getByRole('region', { name: 'Remove captions' })
-      await click(page, inspector.getByRole('button', { name: /^Photo/ }), 1500)
+      await click(page, inspector.getByRole('button', { name: /^Slide \d+$/ }), 1500)
       await click(page, panel.getByRole('button', { name: 'Remove captions' }), 0)
       await panel.getByText('Removing captions…').waitFor()
       await page.getByRole('status').filter({ hasText: 'Captions removed from slide 1' }).waitFor({ timeout: 60_000 })
@@ -277,11 +286,38 @@ async function main() {
       await click(page, show.getByRole('radio', { name: 'No captions' }), 1800)
       await fakeAi('/__fake/reset')
       await fakeAi('/__fake/fail-next-edit')
-      await click(page, page.getByRole('button', { name: 'Slide 2', exact: true }))
-      await click(page, inspector.getByRole('button', { name: /^Photo/ }), 1200)
+      await pageDownTo(page, 2)
+      // Slide 2 is drawn in layers with no photo; a moment of the video gives it one to clean.
+      await page.getByRole('slider', { name: 'Frame for slide 2' }).focus()
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+      await click(page, page.getByRole('button', { name: 'Use this moment' }), 1200)
+      await click(page, inspector.getByRole('button', { name: /^Slide \d+$/ }), 1200)
       await click(page, panel.getByRole('button', { name: 'Remove captions' }), 0)
       await panel.getByRole('alert').waitFor({ timeout: 60_000 })
       await beat(page, 3500)
+    })
+
+    await record(browser, storageState, 'h-layers', desktop, async (page) => {
+      await openEditor(page)
+      const inspector = page.getByRole('region', { name: 'Inspector' })
+      await click(page, page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Text' }))
+      await click(page, page.getByRole('button', { name: 'Add a heading' }), 1500)
+      await click(page, inspector.getByRole('radio', { name: 'Pill', exact: true }), 1500)
+      await click(page, inspector.getByRole('radio', { name: 'Outline', exact: true }), 1500)
+      const row = inspector.getByRole('button', { name: 'Your words here', exact: true }).first()
+      await glide(page, row)
+      const grip = inspector.getByRole('button', { name: 'Reorder Your words here' }).first()
+      const box = (await grip.boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 })
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 80, { steps: 30 })
+      await beat(page, 400)
+      await page.mouse.up()
+      await beat(page, 1500)
+      await click(page, inspector.getByRole('button', { name: /^Slide \d+$/ }), 1500)
+      await click(page, row, 1500)
+      await click(page, page.getByRole('button', { name: 'Undo' }), 1200)
+      await click(page, page.getByRole('button', { name: 'Undo' }), 1500)
     })
 
     await record(browser, storageState, 'g-phone', { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, async (page) => {
@@ -293,8 +329,13 @@ async function main() {
       }
       await tap(tools.getByRole('button', { name: 'Frame' }))
       await page.getByRole('region', { name: 'Frame' }).getByRole('slider', { name: 'Frame for slide 1' }).waitFor()
-      await tap(tools.getByRole('button', { name: 'Edit' }))
-      await tap(tools.getByRole('button', { name: 'Photo' }))
+      await tap(tools.getByRole('button', { name: 'Frame' }), 1200)
+      // h-layers left two of these on slide 1; the last in the DOM is the one in front.
+      await tap(layer(page, 'Your words here').last())
+      const layers = page.getByRole('region', { name: 'Layers' })
+      await tap(layers.getByRole('button', { name: 'Your words here', exact: true }).first())
+      await tap(page.getByRole('region', { name: 'Edit' }).getByRole('button', { name: 'Layers', exact: true }))
+      await tap(layers.getByRole('button', { name: /^Slide \d+$/ }))
       await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Remove captions' }).scrollIntoViewIfNeeded()
       await beat(page, 2200)
     })
