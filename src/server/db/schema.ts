@@ -935,6 +935,32 @@ export const photoEdit = sqliteTable(
   (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.slideId).where(sql`${t.status} = 'working'`)],
 )
 
+// One thing the creator said to Glendy in the editor's chat with no slide open (docs/design/slide-takes.md). Glendy
+// works out which slides it means and stores them in `plan`; each slide then gets a take_request with this `ask_id`.
+// The CAROUSEL_ASK Workflow instance id is its id.
+export const carouselAsk = sqliteTable(
+  'carousel_ask',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    requestKey: text('request_key').notNull(),
+    text: text('text').notNull(),
+    status: text('status', { enum: TAKE_REQUEST_STATUSES })
+      .notNull()
+      .references(() => takeRequestStatus.code),
+    plan: text('plan', { mode: 'json' }).$type<{ reply: string; slides: { slideId: string; takes: { name: string; direction: string }[] }[] }>(),
+    errorCode: text('error_code').$type<TakeError>(),
+    model: text('model'),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [unique('carousel_ask_key_unique').on(t.carouselId, t.requestKey), index('carousel_ask_carousel_idx').on(t.carouselId, t.createdAt)],
+)
+
 // One thing the creator said to Glendy in a slide's focus room (docs/design/slide-takes.md). The chat is these rows:
 // `text` is the creator's turn and `plan.reply` is Glendy's. It is a round once it has takes. The TAKE_REQUEST
 // Workflow instance id is its id.
@@ -946,6 +972,8 @@ export const takeRequest = sqliteTable(
       .notNull()
       .references(() => carousel.id, { onDelete: 'cascade' }),
     slideId: text('slide_id').notNull(),
+    // The ask from the editor's chat this request is one slide of; null for an ask made in the slide's room.
+    askId: text('ask_id'),
     requestKey: text('request_key').notNull(),
     text: text('text').notNull(),
     parentTakeIds: text('parent_take_ids', { mode: 'json' }).$type<string[]>().notNull(),

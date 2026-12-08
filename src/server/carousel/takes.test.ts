@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultTextLayer, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import type { RawPlan } from '#/lib/takes'
+import type { RawAskPlan } from './take-agent'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -12,7 +13,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 // The model is faked at the ai module's boundary, by tool. `plan` is what plan_takes answers; `failWrite` fails write_take.
-const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[] }))
+const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, askPlan: null as RawAskPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[] }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', role: null, keep, left: 0, top: 0, width: 1080, height: 1350, html })
@@ -21,6 +22,7 @@ vi.mock('./ai', async (original) => {
     askTool: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => {
       fake.calls.push({ tool: req.tool.name, text: req.content.flatMap((c) => c.text ?? []).join('\n') })
       if (req.tool.name === 'plan_takes') return fake.plan
+      if (req.tool.name === 'plan_slides') return fake.askPlan
       if (req.tool.name === 'write_take') {
         if (fake.failWrite) throw new ai.AiFailure('takes_failed', 'refused')
         const answer = { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001')] }
@@ -38,8 +40,8 @@ vi.mock('./ai', async (original) => {
 vi.mock('./browser', () => ({ screenshotPages: async (urls: string[]) => urls.map(() => new Uint8Array([0xff, 0xd8, 9])) }))
 
 const { getCarousel, undoCarousel, writeDraft, applyCarouselOps } = await import('./carousels')
-const { askForTakes, getSlideTakes, retryTake, useTake } = await import('./takes')
-const { TakeRequestWorkflow, TakeWorkflow } = await import('./take-workflows')
+const { askForTakes, askGlendy, getCarouselChat, getSlideTakes, retryTake, useTake } = await import('./takes')
+const { CarouselAskWorkflow, TakeRequestWorkflow, TakeWorkflow } = await import('./take-workflows')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -56,6 +58,7 @@ const binding = {
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
   BETTER_AUTH_URL: 'http://localhost:3100',
+  CAROUSEL_ASK: binding,
   TAKE_REQUEST: binding,
   TAKE: binding,
   MEDIA: {
@@ -77,6 +80,7 @@ const step = {
   },
 }
 const planRun = (requestId: string) => new TakeRequestWorkflow({} as never, {} as never).run({ payload: { requestId } } as never, step as never)
+const askRun = (askId: string) => new CarouselAskWorkflow({} as never, {} as never).run({ payload: { askId } } as never, step as never)
 const takeRun = (takeId: string, attempt = 1) => new TakeWorkflow({} as never, {} as never).run({ payload: { takeId, attempt } } as never, step as never)
 
 /** Runs every Workflow instance started so far that has not run, until none is left. */
@@ -84,7 +88,7 @@ async function drain() {
   for (let done = 0; done < runs.length; done++) {
     const id = runs[done]
     const take = id.match(/^(tk_.+)-(\d+)$/)
-    await (take ? takeRun(take[1], Number(take[2])) : planRun(id))
+    await (take ? takeRun(take[1], Number(take[2])) : id.startsWith('ca_') ? askRun(id) : planRun(id))
   }
 }
 
@@ -102,7 +106,7 @@ const draft: CarouselDoc = {
 const ask = async (text: string, parentTakeIds: string[] = [], requestKey: string = crypto.randomUUID()) => {
   const result = await askForTakes(dana, { carouselId: 'c1', slideId: 'sl_slide0001', requestKey, text, parentTakeIds })
   if (!result.ok) throw new Error(result.error)
-  return result.request
+  return result
 }
 const room = async () => {
   const result = await getSlideTakes(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })
@@ -154,11 +158,11 @@ describe('askForTakes', () => {
 describe('the Workflows', () => {
   it('plan a round, write each take from its parent keeping its photo and text, and read back as rounds and a tree', async () => {
     const request = await ask('Show me new takes')
-    expect((await room()).busy).toBe(true)
+    expect((await room()).chat.busy).toBe(true)
     await drain()
     const r = await room()
-    expect(r.busy).toBe(false)
-    expect(r.turns).toMatchObject([{ requestId: request.requestId, status: 'planned', reply: 'Three takes.' }])
+    expect(r.chat.busy).toBe(false)
+    expect(r.chat.turns).toMatchObject([{ id: request.requestId, slideId: 'sl_slide0001', status: 'planned', reply: 'Three takes.', rounds: [{ number: 1, takes: [{ name: 'Big number', status: 'ready' }, {}, {}] }] }])
     const [original, ...made] = r.takes
     expect(original).toMatchObject({ origin: 'original', parentId: null })
     expect(made.map((t) => [t.name, t.status, t.parentId])).toEqual([
@@ -206,7 +210,7 @@ describe('the Workflows', () => {
     await drain()
     const r = await room()
     expect(r.rounds).toEqual([])
-    expect(r.turns.map((t) => [t.status, t.reply, t.errorCode])).toEqual([
+    expect(r.chat.turns.map((t) => [t.status, t.reply, t.errorCode])).toEqual([
       ['planned', 'Glad you like it.', null],
       ['failed', null, 'takes_failed'],
     ])
@@ -227,6 +231,74 @@ describe('the Workflows', () => {
     await takeRun(failed.id, 2)
     expect((await room()).takes[1]).toMatchObject({ status: 'ready', attempt: 2 })
     expect(await retryTake(dana, { takeId: failed.id })).toEqual({ ok: false, error: 'not_failed' })
+  })
+})
+
+describe('askGlendy', () => {
+  const askAll = async (text: string, requestKey: string = crypto.randomUUID()) => {
+    const result = await askGlendy(dana, { carouselId: 'c1', requestKey, text })
+    if (!result.ok) throw new Error(result.error)
+    return result
+  }
+  const chat = async () => {
+    const result = await getCarouselChat(dana, { carouselId: 'c1' })
+    if (!result.ok) throw new Error(result.error)
+    return result.chat
+  }
+
+  it('sends an ask from the editor to the slides Glendy names, one round on each from the slide as it is', async () => {
+    fake.askPlan = { reply: 'One light version of slides 1 and 2.', slides: [{ slide: 2, takes: [brief('Light')] }, { slide: 1, takes: [brief('Light')] }, { slide: 9, takes: [brief('Ghost')] }] }
+    const key = crypto.randomUUID()
+    const first = await askAll('Make slides 1 and 2 light mode', key)
+    expect(await askAll('Make slides 1 and 2 light mode', key)).toEqual(first)
+    expect(first).toMatchObject({ status: 'planning', slideIds: [] })
+    expect((await chat()).turns).toMatchObject([{ id: first.askId, slideId: null, status: 'planning', rounds: [] }])
+    await drain()
+    expect(await askAll('Make slides 1 and 2 light mode', key)).toMatchObject({ status: 'planned', slideIds: ['sl_slide0002', 'sl_slide0001'] })
+    const c = await chat()
+    expect(c.busy).toBe(false)
+    expect(c.turns).toMatchObject([
+      {
+        id: first.askId,
+        slideId: null,
+        text: 'Make slides 1 and 2 light mode',
+        reply: 'One light version of slides 1 and 2.',
+        rounds: [
+          { slideId: 'sl_slide0002', number: 1, takes: [{ name: 'Light', status: 'ready', slide: { id: 'sl_slide0002' }, inUse: false }] },
+          { slideId: 'sl_slide0001', number: 1, takes: [{ name: 'Light', status: 'ready', slide: { id: 'sl_slide0001' }, inUse: false }] },
+        ],
+      },
+    ])
+    expect(fake.calls.map((c) => c.tool).filter((t) => t.startsWith('plan'))).toEqual(['plan_slides'])
+    expect(fake.calls[0].text).toContain('1. Not enough salt\n2. (no words)')
+    expect(rows("SELECT slide_id, name FROM slide_take WHERE origin = 'original' ORDER BY slide_id")).toEqual([
+      { slide_id: 'sl_slide0001', name: 'Original' },
+      { slide_id: 'sl_slide0002', name: 'Original' },
+    ])
+    const r = await room()
+    expect(r.rounds).toMatchObject([{ number: 1, text: 'Make slides 1 and 2 light mode' }])
+    expect(r.chat.turns).toEqual(c.turns)
+  })
+
+  it('answers without opening anything when it cannot tell which slide, and the next ask sees that turn', async () => {
+    fake.askPlan = { reply: 'Two slides have numbers. Which one?', slides: [] }
+    const asked = await askAll('Make the number huge')
+    await drain()
+    expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Two slides have numbers. Which one?', rounds: [] }])
+    expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 0 }])
+    fake.askPlan = { reply: 'On it.', slides: [{ slide: 1, takes: [brief('Huge')] }] }
+    await askAll('slide 1')
+    await drain()
+    expect(fake.calls.filter((c) => c.tool === 'plan_slides')[1].text).toContain('Creator: Make the number huge\nGlendy: Two slides have numbers. Which one?')
+    expect((await chat()).turns.map((t) => t.rounds.length)).toEqual([0, 1])
+  })
+
+  it('refuses another creator, and fails the ask when the plan names no slide of the carousel', async () => {
+    expect(await askGlendy(eve, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'slide 1' })).toEqual({ ok: false, error: 'not_found' })
+    fake.askPlan = { reply: 'Sure.', slides: [{ slide: 7, takes: [brief('Ghost')] }] }
+    await askAll('slide 7')
+    await drain()
+    expect((await chat()).turns).toMatchObject([{ status: 'failed', errorCode: 'takes_failed', rounds: [] }])
   })
 })
 

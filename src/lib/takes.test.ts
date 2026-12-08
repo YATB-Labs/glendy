@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Slide } from './carousel-doc'
-import { canonicalJson, childrenOf, clampPlan, pathTo, roundsOf, slideHash, type TakeView, type TurnView } from './takes'
+import { canonicalJson, childrenOf, clampPlan, pathTo, roundsOf, slideHash, type SlideAsk, type TakeView } from './takes'
 
 const take = (id: string, parentId: string | null, requestId: string | null = parentId && 'r1'): TakeView => ({
   id,
@@ -16,16 +16,7 @@ const take = (id: string, parentId: string | null, requestId: string | null = pa
   doing: null,
   createdAt: new Date(0),
 })
-const turn = (requestId: string, parentTakeIds: string[], slideId = 'sl_slide0001'): TurnView => ({
-  requestId,
-  slideId,
-  text: requestId,
-  parentTakeIds,
-  status: 'planned',
-  reply: 'ok',
-  errorCode: null,
-  createdAt: new Date(0),
-})
+const turn = (requestId: string, parentTakeIds: string[], slideId = 'sl_slide0001'): SlideAsk => ({ requestId, slideId, text: requestId, parentTakeIds, createdAt: new Date(0) })
 const briefs = (n: number) => Array.from({ length: n }, (_, i) => ({ name: ` Take ${i} `, direction: 'd' }))
 
 describe('clampPlan', () => {

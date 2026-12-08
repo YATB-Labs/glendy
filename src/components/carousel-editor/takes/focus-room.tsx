@@ -42,7 +42,7 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ name: string; revision: number } | null>(null)
   const [using, setUsing] = useState(false)
-  useRoomLive(room.busy)
+  useRoomLive(room.chat.busy)
 
   const byId = new Map(room.takes.map((t) => [t.id, t]))
   const slideNumber = room.strip.findIndex((s) => s.slideId === room.slideId) + 1

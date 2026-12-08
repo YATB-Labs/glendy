@@ -36,7 +36,7 @@ import {
   removeCaptions,
   removeCaptionsInput,
 } from './photo-edits'
-import { askForTakes, askForTakesInput, getSlideTakes, getSlideTakesInput, retryTake, retryTakeInput, useTake, useTakeInput } from './takes'
+import { askForTakes, askForTakesInput, askGlendy, askGlendyInput, getCarouselChat, getCarouselChatInput, getSlideTakes, getSlideTakesInput, retryTake, retryTakeInput, useTake, useTakeInput } from './takes'
 import {
   convertPost,
   convertPostInput,
@@ -151,6 +151,14 @@ export const fetchExport = createServerFn({ method: 'GET' })
 export const fetchSlideTakes = createServerFn({ method: 'GET' })
   .validator(getSlideTakesInput)
   .handler(async ({ data }) => getSlideTakes(await actor(), data))
+
+export const fetchCarouselChat = createServerFn({ method: 'GET' })
+  .validator(getCarouselChatInput)
+  .handler(async ({ data }) => getCarouselChat(await actor(), data))
+
+export const askGlendyInChat = createServerFn({ method: 'POST' })
+  .validator(askGlendyInput)
+  .handler(async ({ data }) => askGlendy(await actor(), data))
 
 export const askTakes = createServerFn({ method: 'POST' })
   .validator(askForTakesInput)

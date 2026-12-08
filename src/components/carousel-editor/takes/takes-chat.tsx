@@ -24,9 +24,9 @@ type ChatProps = {
   error: string | null
 }
 
-function progress(room: SlideTakes, turn: TurnView) {
-  const takes = room.takes.filter((t) => t.requestId === turn.requestId)
-  const round = room.rounds.find((r) => r.requestId === turn.requestId)
+function progress(turn: TurnView) {
+  const round = turn.rounds[0]
+  const takes = round?.takes ?? []
   if (!takes.length || !round) return null
   const count = (status: string) => takes.filter((t) => t.status === status).length
   if (count('ready') === takes.length) return { busy: false, text: `✓ ${plural(takes.length, 'version')} in Round ${round.number}` }
@@ -35,14 +35,14 @@ function progress(room: SlideTakes, turn: TurnView) {
 }
 
 function Turn({ room, turn, label, onSend }: Pick<ChatProps, 'room' | 'label' | 'onSend'> & { turn: TurnView }) {
-  const status = progress(room, turn)
+  const status = progress(turn)
   return (
     <>
       <li className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1">
         <span className="flex flex-wrap justify-end gap-1">
           {turn.parentTakeIds.map((id) => (
             <span key={id} className={CHIP}>
-              {label(id, turn.slideId)}
+              {label(id, turn.slideId ?? room.slideId)}
             </span>
           ))}
         </span>
@@ -79,9 +79,9 @@ function Thinking() {
 export function TakesChat({ room, label, chips, onUnselect, onSend, error }: ChatProps) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const planning = room.turns.at(-1)?.status === 'planning'
+  const planning = room.chat.turns.at(-1)?.status === 'planning'
   const slideNumber = room.strip.findIndex((s) => s.slideId === room.slideId) + 1
-  const empty = !room.turns.some((t) => t.slideId === room.slideId)
+  const empty = !room.chat.turns.some((t) => t.slideId === room.slideId)
   const send = async (text: string) => {
     if (!text.trim() || sending || planning) return
     setSending(true)
@@ -98,8 +98,8 @@ export function TakesChat({ room, label, chips, onUnselect, onSend, error }: Cha
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ol aria-label={`Your conversation with ${siteConfig.name}`} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4">
-        {room.turns.map((turn) => (
-          <Turn key={turn.requestId} room={room} turn={turn} label={label} onSend={onSend} />
+        {room.chat.turns.map((turn) => (
+          <Turn key={turn.id} room={room} turn={turn} label={label} onSend={onSend} />
         ))}
       </ol>
       <form onSubmit={submit} className="space-y-2 px-4 pt-3 pb-4">

@@ -13,8 +13,9 @@
 // shows layers arriving as the model writes them, the model thinks for a quarter of that before it writes, and its
 // words arrive 150 ms apart. A write_slide input and Glendy's words always stream in small pieces, as the API sends
 // them. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
-// Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_takes plans as many takes as the
-// ask names, 1 for a refinement of one take, else 3; write_take draws a background in a color from the take's name,
+// Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_slides sends an ask from the
+// editor to the slides its text numbers ("slide 1", "slides 1 and 3") with 1 take each, and asks which slide when it
+// numbers none; plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take draws a background in a color from the take's name,
 // keeps the parent's first layer and adds the name as a headline; check_take finds nothing wrong.
 // A forced tool asked to stream answers in 48-character input_json_delta pieces, as the API sends them.
 // POST /__fake/fail-next-take makes the next write_take fail the way a refusal does, and
@@ -49,7 +50,7 @@ export type FakeAiRequest =
       maxTokens: number
     }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
-  | { provider: 'anthropic-tool'; kind: 'plan' | 'take' | 'check'; model: string; failed: boolean }
+  | { provider: 'anthropic-tool'; kind: 'ask' | 'plan' | 'take' | 'check'; model: string; failed: boolean }
 
 type Line = { startMs: number; endMs: number; text: string }
 type Block = { type: string; text?: string; content?: Block[]; cache_control?: unknown; name?: string; input?: unknown; id?: string; source?: unknown }
@@ -69,7 +70,15 @@ const headline = (words: string, top: number) => ({
 })
 
 const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
-const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
+const TAKE_KIND = { plan_slides: 'ask', plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
+
+function fakeAskPlan(text: string) {
+  const ask = text.split('The creator says: ')[1] ?? ''
+  const numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
+  if (!numbers.length) return { reply: 'Which slide do you mean?', slides: [] }
+  const list = new Intl.ListFormat('en').format(numbers.map(String))
+  return { reply: `One version of slide${numbers.length > 1 ? 's' : ''} ${list}.`, slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) }
+}
 
 function fakePlan(text: string) {
   const ask = text.split('The creator says: ')[1] ?? ''
@@ -279,14 +288,14 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
         const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
         const forced = body.tool_choice?.name
-        if (forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take') {
+        if (forced === 'plan_slides' || forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take') {
           const kind = TAKE_KIND[forced]
           const said = (typeof body.messages[0]?.content === 'string' ? [{ type: 'text', text: body.messages[0].content }] : (body.messages[0]?.content ?? [])).map((b) => b.text ?? '').join('\n')
           const failed = kind === 'take' && failNextTake
           if (failed) failNextTake = false
           requests.push({ provider: 'anthropic-tool', kind, model: body.model, failed })
           if (failed) return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'fake AI: the model refused this take' } })
-          const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
+          const input = kind === 'ask' ? fakeAskPlan(said) : kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
           const id = `msg_fake_${requests.length}`
           const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
           if (!body.stream) {

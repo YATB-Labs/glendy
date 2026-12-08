@@ -1,5 +1,5 @@
 // Slide takes (docs/design/slide-takes.md): the views the focus room draws and the pure rules behind them. No db, no env.
-import { MAX_TAKES_PER_PARENT, MAX_TAKES_PER_ROUND, type TakeError, type TakeOrigin, type TakeRequestStatus, type TakeStatus } from './carousel'
+import { MAX_TAKES_PER_PARENT, MAX_TAKES_PER_ROUND, type ConversationMessageView, type TakeError, type TakeOrigin, type TakeRequestStatus, type TakeStatus } from './carousel'
 import type { Aspect, Slide } from './carousel-doc'
 
 export type TakeView = {
@@ -24,16 +24,41 @@ export type TakeWork = 'writing' | 'checking'
 
 export const takeWork = (take: { status: TakeStatus; slide: Slide | null }): TakeWork | null => (take.status !== 'writing' ? null : take.slide ? 'checking' : 'writing')
 
-/** One ask as the chat shows it. It is a round once it has takes. */
+/** One ask on one slide (a take_request). It is a round once it has takes. */
+export type SlideAsk = { requestId: string; slideId: string; text: string; parentTakeIds: string[]; createdAt: Date }
+
+/** A version under the ask that made it in the chat. `slide` is set once it is ready. */
+export type ChatTake = { id: string; slideId: string; name: string; status: TakeStatus; slide: Slide | null; inUse: boolean }
+
+/** What an ask became on one slide. `number` is its round on that slide, null while it has no takes. */
+export type AskRound = { requestId: string; slideId: string; number: number | null; takes: ChatTake[] }
+
+/** One ask as the chat shows it: from a slide's room, or from the editor, which Glendy sends to the slides it names. */
 export type TurnView = {
-  requestId: string
-  slideId: string
+  /** The take_request id for an ask in a room, the carousel_ask id for one from the editor. */
+  id: string
+  /** The slide a room's ask is about; null for an ask from the editor. */
+  slideId: string | null
   text: string
   parentTakeIds: string[]
   status: TakeRequestStatus
   reply: string | null
   errorCode: TakeError | null
   createdAt: Date
+  /** One per slide the ask went to, in order. Empty while an ask from the editor plans, and when Glendy only answered. */
+  rounds: AskRound[]
+}
+
+/** The carousel's one chat with Glendy, the same in the editor and in every slide's room. */
+export type ChatView = {
+  /** The conversation that wrote the draft. */
+  messages: ConversationMessageView[]
+  /** Every ask since, oldest first. */
+  turns: TurnView[]
+  /** The slides with an ask planning or a take being written. */
+  writing: string[]
+  /** True while anything plans or writes: keep polling. */
+  busy: boolean
 }
 
 export type RoundView = {
@@ -54,13 +79,13 @@ export type SlideTakes = {
   takes: TakeView[]
   /** This slide's rounds, newest first. */
   rounds: RoundView[]
-  /** The whole carousel's chat, oldest first, every slide's asks included. */
-  turns: TurnView[]
+  chat: ChatView
   /** The take that equals the slide as it is in the carousel; null after a hand edit no take matches. */
   inUseTakeId: string | null
-  /** True while a request is planning or a take is writing: keep polling. */
-  busy: boolean
 }
+
+/** What Glendy plans for an ask from the editor: its words, and the takes to write on each slide it means. */
+export type AskPlan = { reply: string; slides: { slideId: string; takes: { name: string; direction: string }[] }[] }
 
 /** Glendy's answer to an ask: what it says, and the takes to write from each parent. */
 export type RoundPlan = { reply: string; groups: { parentId: string; takes: { name: string; direction: string }[] }[] }
@@ -110,21 +135,36 @@ export function pathTo(takes: readonly TakeView[], takeId: string | null): strin
   return path
 }
 
+/** Each ask's round number on its slide: its place among that slide's asks with takes, by age. */
+export function roundNumbers(asks: readonly Pick<SlideAsk, 'requestId' | 'slideId'>[], takes: readonly { requestId: string | null }[]): Map<string, number> {
+  const made = new Set(takes.map((t) => t.requestId))
+  const counts = new Map<string, number>()
+  const numbers = new Map<string, number>()
+  for (const ask of asks) {
+    if (!made.has(ask.requestId)) continue
+    const n = (counts.get(ask.slideId) ?? 0) + 1
+    counts.set(ask.slideId, n)
+    numbers.set(ask.requestId, n)
+  }
+  return numbers
+}
+
 /**
  * This slide's rounds, newest first: the asks that have takes, numbered by age so a chat-only turn takes no number.
  * A group's takes keep their order in the plan.
  */
-export function roundsOf(slideId: string, turns: readonly TurnView[], takes: readonly TakeView[]): RoundView[] {
-  const rounds = turns
-    .filter((turn) => turn.slideId === slideId && takes.some((t) => t.requestId === turn.requestId))
-    .map((turn, index): RoundView => {
-      const made = takes.filter((t) => t.requestId === turn.requestId)
-      const groups = turn.parentTakeIds
+export function roundsOf(slideId: string, asks: readonly SlideAsk[], takes: readonly TakeView[]): RoundView[] {
+  const numbers = roundNumbers(asks, takes)
+  return asks
+    .filter((ask) => ask.slideId === slideId && numbers.has(ask.requestId))
+    .map((ask): RoundView => {
+      const made = takes.filter((t) => t.requestId === ask.requestId)
+      const groups = ask.parentTakeIds
         .map((parentId) => ({ parentId, takeIds: made.filter((t) => t.parentId === parentId).map((t) => t.id) }))
         .filter((g) => g.takeIds.length > 0)
-      return { requestId: turn.requestId, number: index + 1, text: turn.text, createdAt: turn.createdAt, groups }
+      return { requestId: ask.requestId, number: numbers.get(ask.requestId)!, text: ask.text, createdAt: ask.createdAt, groups }
     })
-  return rounds.reverse()
+    .reverse()
 }
 
 const sortedJson = (value: unknown): unknown =>
