@@ -69,6 +69,13 @@ export function SlidePhoto({ src, crop, width, height, onLoad }: { src: string; 
   )
 }
 
+/** A photo layer's picture, covering its box. */
+export const PhotoFrame = (props: { src: string; crop: Crop; width: number; height: number }) => (
+  <div className="relative size-full overflow-hidden">
+    <SlidePhoto {...props} />
+  </div>
+)
+
 /** The positioned box of a layer: x and w are fractions of the slide's width, y of its height, and an h of its width. */
 export function layerBox(layer: Layer, width: number, height: number): CSSProperties {
   return {
@@ -134,6 +141,7 @@ function HtmlContent({ layer, width, photoSrc }: { layer: HtmlLayer; width: numb
 /** A layer's content inside its box. */
 export function LayerContent({ layer, width, photoSrc }: { layer: Layer; width: number; photoSrc: (photoId: string) => string }) {
   if (layer.type === 'html') return <HtmlContent layer={layer} width={width} photoSrc={photoSrc} />
+  if (layer.type === 'photo') return <PhotoFrame src={photoSrc(layer.photoId)} crop={layer.crop} width={layer.w * width} height={layer.h * width} />
   if (layer.type === 'shape') return <div className="size-full" style={{ background: layer.fill, borderRadius: layer.shape === 'ellipse' ? '50%' : width * 0.03 }} />
   const { block, span } = textStyles(layer, width)
   return (
@@ -147,7 +155,7 @@ type CarouselSlideProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those html layers show. */
+  /** A photo's URL, such as /api/conversions/{conversionId}/photos/{photoId}: the slide's own, and those its layers show. */
   photoSrc: (photoId: string) => string
   /** Called once the photo has loaded and is in place. A slide with no photo never calls it. */
   onPhotoLoad?: () => void

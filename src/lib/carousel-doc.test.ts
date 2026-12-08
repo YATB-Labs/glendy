@@ -11,7 +11,9 @@ import {
   MAX_SLIDES,
   newId,
   Op,
+  photoLayer,
   photoRefs,
+  slidePhotos,
   type HtmlLayer,
   type ShapeLayer,
   Slide,
@@ -161,6 +163,29 @@ describe('schemas', () => {
 
   it('finds the photos an html layer shows, each once', () => {
     expect(photoRefs('<img src="photo:ph_abc12345"><img src="photo:ph_abc12345" /><p>photo:ph_notasrc1</p><img src="photo:ph_def67890">')).toEqual(['ph_abc12345', 'ph_def67890'])
+  })
+
+  it('fills, replaces and zooms a photo layer as one undoable layer.update each, and never gives another layer a photo', () => {
+    const framed = photoLayer({ photoId: 'ph_frame0001', timeMs: 12_000, mediaAspect: 9 / 16 }, '4:5')
+    const d = applied({ ...doc, slides: [slide(1, [framed])] }, { op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_upload001', timeMs: null, crop: { zoom: 2, cx: 0.4, cy: 0.5 } } })
+    expect(d.doc.slides[0].layers[0]).toMatchObject({ x: framed.x, w: framed.w, photoId: 'ph_upload001', timeMs: null, crop: { zoom: 2 } })
+    expect(d.inverse).toEqual({ op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_frame0001', timeMs: 12_000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } } })
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { photoId: 'ph_upload001' } })).toEqual({ error: 'invalid_value' })
+  })
+
+  it('places a new photo layer inside the slide at its shape, centered where it is dropped', () => {
+    const tall = photoLayer({ photoId: 'ph_frame0001', timeMs: 0, mediaAspect: 9 / 16 }, '1:1')
+    expect(tall.y + tall.h).toBeLessThanOrEqual(1)
+    expect(Math.abs(tall.w / tall.h - 9 / 16)).toBeLessThan(0.01)
+    const wide = photoLayer({ photoId: 'ph_frame0001', timeMs: null, mediaAspect: 2 }, '4:5', { x: 0.95, y: 0.1 })
+    expect(wide).toMatchObject({ x: 0.4, y: 0, w: 0.6, h: 0.3 })
+    expect(Layer.parse(wide)).toEqual(wide)
+  })
+
+  it('lists every photo a slide shows: its own, its photo layers and its html layers', () => {
+    const card: HtmlLayer = { id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, name: 'Card', html: '<img src="photo:ph_photo0001"><img src="photo:ph_inhtml01">' }
+    const framed = photoLayer({ photoId: 'ph_layer001', timeMs: null, mediaAspect: 1 }, '4:5')
+    expect(slidePhotos(slide(1, [card, framed]))).toEqual(['ph_photo0001', 'ph_inhtml01', 'ph_layer001'])
   })
 
   it('exports 1080 pixels wide at every aspect', () => {

@@ -132,6 +132,7 @@ export function layersToPx(slide: Slide, aspect: Aspect): string {
   const layers = slide.layers.map((l) => {
     const box = { id: l.id, left: px(l.x * DESIGN_WIDTH), top: px(l.y * h), width: px(l.w * DESIGN_WIDTH) }
     if (l.type === 'html') return { ...box, height: px(l.h * DESIGN_WIDTH), name: l.name, html: l.html }
+    if (l.type === 'photo') return { ...box, height: px(l.h * DESIGN_WIDTH), name: 'Photo' }
     if (l.type === 'shape') return { ...box, height: px(l.h * DESIGN_WIDTH), name: 'Shape', html: `<div style="width:100%;height:100%;background:${l.fill}${l.shape === 'ellipse' ? ';border-radius:50%' : ''}"></div>` }
     return { ...box, name: 'Text', text: l.text, fontSize: px(l.size * DESIGN_WIDTH), color: l.color }
   })
@@ -224,7 +225,8 @@ export function checkContent(aspect: Aspect, written: Slide, render: Uint8Array)
 
 /**
  * The model's layers as a take of `base`: a layer with `keep` is that layer of `base`, moved to the new box; every
- * other layer is drawn (sanitized, no images, ids from `seed`). The slide keeps `base`'s id and photo.
+ * other layer is drawn (sanitized, no images, ids from `seed`). The slide keeps `base`'s id and photo, and every photo
+ * layer: one the model left out goes back at its place in the stack, as it was.
  */
 export function buildTake(base: Slide, layers: TakeLayers, aspect: Aspect, seed: string): Slide {
   const h = height(aspect)
@@ -241,5 +243,8 @@ export function buildTake(base: Slide, layers: TakeLayers, aspect: Aspect, seed:
     const drawn = l.keep || !l.html.trim() ? null : buildLayer(l, i, seed, h)
     return drawn ? [drawn] : []
   })
-  return { id: base.id, photo: base.photo, layers: built }
+  base.layers.forEach((l, i) => {
+    if (l.type === 'photo' && kept.has(l.id)) built.splice(Math.min(i, built.length), 0, l)
+  })
+  return { id: base.id, photo: base.photo, layers: built.slice(0, MAX_LAYERS) }
 }
