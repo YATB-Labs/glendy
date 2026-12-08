@@ -153,11 +153,11 @@ Many creators burn captions into their videos, so a photo can carry the video's 
 
 - **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Photo row in the layer list, goes back to it from a layer. On phones the Photo tool opens the same panel as a sheet.
 - **Working.** The slide shimmers with "Removing captions…" and the panel says "About 20 seconds" with **Cancel**. The creator keeps editing, or leaves: the job runs on the server and swaps in the clean photo when it is done.
-- **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `slide.setPhoto`, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
+- **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `layer.setSource` of its photo layer, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
 - **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the slide panel offers Remove captions again. Nothing runs or costs money until they press it.
 
-**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use the draft model's path: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
+**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use the draft model's path: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies a `layer.setSource` of its photo layer (an `edit` source) as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
 
 The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the slide panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
 
@@ -266,14 +266,25 @@ const Layer = z.discriminatedUnion('type', [
 	// Markup Glendy wrote, for a box w × 1080 by h × 1080 CSS px. Photos in it are <img src="photo:ph_…">.
 	// role 'person' marks the placeholder where a photo of the creator goes.
 	z.object({ type: z.literal('html'), ...Base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(16_000), role: z.enum(['person']).optional() }),
-	// later: { type: 'image', ...Base, h, assetId } for stickers and logos
+	// A picture in its box. `cover` fills the box zoomed on the crop's focus point, `contain` fits it whole. radius rounds
+	// the corners, as a fraction of the slide's width. A null source is an empty placeholder: the editor draws it, an
+	// export leaves it out. A full-bleed background is an image layer the size of the slide.
+	z.object({
+		type: z.literal('image'), ...Base, h: z.number().positive(), radius: z.number().min(0).default(0), fit: z.enum(['cover', 'contain']).default('cover'),
+		crop: Crop.default(DEFAULT_CROP), source: ImageSource.nullable(), role: z.enum(['person']).optional(), name: z.string().max(80).optional(),
+	}),
 ])
 const Crop = z.object({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
-// photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads), kept here so the
-// timeline, "what you said" and agents need no second lookup.
-const Photo = z.object({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
-// A slide with no photo draws its layers on a plain background, as every generated slide does.
-const Slide = z.object({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(100) }) // back to front
+// Where a picture comes from. `frame`: a carousel_photo cut from the video at timeMs. `library`: a brand_asset of the
+// brand's media library (a removed asset still renders). `edit`: a carousel_photo Glendy made from another, such as
+// Remove captions, which shows the moment its source does.
+const ImageSource = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('frame'), photoId: Id, timeMs: z.number().int().min(0) }),
+	z.object({ kind: z.literal('library'), assetId: Id }),
+	z.object({ kind: z.literal('edit'), photoId: Id }),
+])
+// Layers only. A slide with no image layer draws on a plain background, as every generated slide does.
+const Slide = z.object({ id: Id, layers: z.array(Layer).max(100) }) // back to front
 const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1).max(20) })
 ```
 
@@ -283,8 +294,8 @@ Changes from the Phase 1 sketch, and why:
 - **No `slide.script` or `transcriptRange`.** The words live in the text layers, and the slide's "what you said" comes from the transcript at `photo.timeMs`. Two copies of the script would drift apart the first time someone edited one.
 - **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
-- **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
-- **A slide may have no photo.** A generated slide draws everything in its layers, so `photo` is null. `slide.setPhoto` gives such a slide a photo at the default crop, and a null `photoId` takes it off again, which is how its undo works. `slide.setCrop` on a slide with no photo is `invalid_value`, and Remove captions answers `no_photo`. No document changed version: every older document is still valid.
+- **An image layer points at a picture, not at a time.** What a layer renders is a stored image: a frame of the video, a picture from the brand's media library, or an edit of a frame. Remove captions, and later generated images, only point the layer at another source, so the document never changes shape for them. A slide's photo is its backmost image layer that shows a carousel_photo; a background is any image layer that covers the slide (`isBackgroundLayer`, by geometry); the moment a slide shows is its bottom-most frame source's `timeMs` (`slideMomentMs`).
+- **A slide may have no image layer.** A generated slide draws everything in its other layers. `layer.setSource` fills an image layer or, with `null`, empties it, which is how its undo works. `layer.setSource` and `layer.setCrop` on a layer that is not an image are `invalid_value`, and Remove captions answers `no_photo` on a slide with no photo layer. No document changed version, but migration 0042 deleted the carousels saved with `Slide.photo` (the feature was unreleased).
 - **Html layers.** Glendy draws its slides as html layers: a name ("Headline", "Person") and markup with inline styles. A person placeholder also has `role: 'person'`. Markup is a trust boundary, so `src/server/carousel/html.ts` sanitizes it wherever it enters: the generator's answer, with no img allowed at all, and every `layer.add` and `slide.add` that carries one. It keeps div, span, p, b, strong, i, em, u, br, an img whose `src` is `photo:<id>`, and SVG (g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, gradients, stop, clipPath) with its presentational attributes. It drops scripts, handlers, classes, ids outside SVG, links, `<style>`, and any style declaration that loads or runs something (`url(` except `url(#id)` in an SVG paint, `image-set(`, `expression`, `javascript:`, `@import`, `behavior`, `-moz-binding`, CSS escapes). The photos inside must belong to the conversion, like a slide's own. A `layer.update` can rename, move, resize and fade an html layer, but never rewrites its markup.
 - **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, 16000 characters of markup per html layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
 
@@ -295,23 +306,23 @@ type Op =
 	| { op: 'slide.add'; after: SlideId | null; slide: Slide }
 	| { op: 'slide.remove'; slideId: SlideId }
 	| { op: 'slide.move'; slideId: SlideId; toIndex: number }
-	| { op: 'slide.setPhoto'; slideId: SlideId; photoId: PhotoId; timeMs: number | null }
-	| { op: 'slide.setCrop'; slideId: SlideId; crop: Crop }
 	| { op: 'layer.add'; slideId: SlideId; layer: Layer; index?: number }
 	| { op: 'layer.update'; slideId: SlideId; layerId: LayerId; patch: Partial<Omit<Layer, 'id' | 'type'>> }
+	| { op: 'layer.setSource'; slideId: SlideId; layerId: LayerId; source: ImageSource | null }
+	| { op: 'layer.setCrop'; slideId: SlideId; layerId: LayerId; crop: Crop }
 	| { op: 'layer.remove'; slideId: SlideId; layerId: LayerId }
 	| { op: 'layer.move'; slideId: SlideId; layerId: LayerId; toIndex: number }
 	| { op: 'doc.setAspect'; aspect: Aspect }
 	| { op: 'doc.setTitle'; title: string }
 ```
 
-`slide.setPhoto` names a photo that must belong to the carousel's conversion, with the `timeMs` its row records. The server checks both and rejects anything else as `invalid_value`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these eleven ops:
+A `frame` or `edit` source names a photo that must belong to the carousel's conversion (`photo_not_found`), and a `library` source an asset of the carousel's brand (`asset_not_found`); a removed asset still counts, so an undo can put one back. The server checks every op that shows a picture and rejects anything else as `invalid_op`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these ops:
 
 | Person does | Ops |
 | --- | --- |
 | Add, duplicate, delete, move a slide | `slide.add`, `slide.add` with a copy, `slide.remove`, `slide.move` |
-| Use this moment, pick Original or No captions | `slide.setPhoto` (after `captureFrame` or `removeCaptions` made the photo) |
-| Adjust photo, zoom | `slide.setCrop` |
+| Use this moment, pick Original or No captions | `layer.setSource` (after `captureFrame` or `removeCaptions` made the photo) |
+| Adjust photo, zoom | `layer.setCrop` |
 | Text, Box, Circle, ⌘D on a layer | `layer.add` |
 | Move, resize, type, restyle | `layer.update` |
 | Forward, Back, Delete | `layer.move`, `layer.remove` |
@@ -333,7 +344,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 | `duplicateCarousel`, `deleteCarousel` | `carouselId` | `CarouselView`, `{ ok: true }` | `not_found` |
 | `exportCarousel` | `carouselId`, `revision?` | `ExportView` (status `rendering`) | `not_found` |
 | `getExport` | `exportId` | `ExportView` with the zip URL and ordered image URLs once `ready`, and `first` when it is the brand's first ready export | `not_found` |
-| `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and applies `slide.setPhoto` as one revision | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
+| `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, timeMs, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and applies a `layer.setSource` of the slide's photo layer (or a `layer.add` of a full-bleed one at the back) as one revision | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
 | `removeCaptions` | `carouselId`, `slideId` | `PhotoEditView` (status `working`) | `not_found`, `not_draft` |
 | `getPhotoEdit` | `editId` | `PhotoEditView`: status `working`, `ready` (with the new `photoId` and whether it was applied) or `failed` (with `edit_failed`) | `not_found` |
 | `cancelPhotoEdit` | `editId` | `PhotoEditView` (status `cancelled`) | `not_found`, `already_finished` |

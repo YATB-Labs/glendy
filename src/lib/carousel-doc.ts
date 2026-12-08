@@ -63,13 +63,34 @@ export const HtmlLayer = z.strictObject({
   html: z.string().max(MAX_HTML),
   role: z.enum(LAYER_ROLES).optional(),
 })
-export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer])
 export const Crop = z.strictObject({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
 export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5 } as const
-// photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads).
-export const Photo = z.strictObject({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
-// A slide with no photo draws its layers on a plain background, as a generated draft does.
-export const Slide = z.strictObject({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(MAX_LAYERS) }) // back to front
+// Where an image layer's picture comes from. `frame` is a moment of the carousel's video (photoId names a carousel_photo),
+// `library` a brand_asset in the brand's media library, `edit` a carousel_photo Glendy made from another one (such as
+// Remove captions), which shows the moment its source does.
+export const ImageSource = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('frame'), photoId: Id, timeMs: z.number().int().min(0) }),
+  z.strictObject({ kind: z.literal('library'), assetId: Id }),
+  z.strictObject({ kind: z.literal('edit'), photoId: Id }),
+])
+export const IMAGE_FITS = ['cover', 'contain'] as const
+// A picture in its box: `cover` fills the box and is zoomed on the crop's focus point, `contain` fits whole inside it.
+// `radius` rounds the corners, as a fraction of the slide's width. A null source is an empty placeholder: the editor
+// draws it, an export leaves it out. A full-bleed background is an image layer the size of the slide.
+export const ImageLayer = z.strictObject({
+  type: z.literal('image'),
+  ...base,
+  h: z.number().positive(),
+  radius: z.number().min(0).default(0),
+  fit: z.enum(IMAGE_FITS).default('cover'),
+  crop: Crop.default(DEFAULT_CROP),
+  source: ImageSource.nullable(),
+  role: z.enum(LAYER_ROLES).optional(),
+  name: z.string().max(80).optional(),
+})
+export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer, ImageLayer])
+// Layers only: a slide with no image layer draws its layers on a plain background, as a generated draft does.
+export const Slide = z.strictObject({ id: Id, layers: z.array(Layer).max(MAX_LAYERS) }) // back to front
 export const CarouselDoc = z.strictObject({
   v: z.literal(1),
   title: z.string().max(120),
@@ -79,17 +100,19 @@ export const CarouselDoc = z.strictObject({
 
 // No default on rotation here: a patch must name only the fields it changes. No html: a client can't rewrite markup.
 const { id: _id, ...patchable } = base
-export const LayerPatch = z.strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80) }).partial()
+export const LayerPatch = z
+  .strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80), radius: z.number().min(0), fit: z.enum(IMAGE_FITS) })
+  .partial()
 
 export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide }),
   z.strictObject({ op: z.literal('slide.remove'), slideId: Id }),
   z.strictObject({ op: z.literal('slide.move'), slideId: Id, toIndex: z.number().int().min(0) }),
-  // A null photoId takes the photo off; a photo on a slide without one comes in at the default crop.
-  z.strictObject({ op: z.literal('slide.setPhoto'), slideId: Id, photoId: Id.nullable(), timeMs: z.number().int().min(0).nullable() }),
-  z.strictObject({ op: z.literal('slide.setCrop'), slideId: Id, crop: Crop }),
   z.strictObject({ op: z.literal('layer.add'), slideId: Id, layer: Layer, index: z.number().int().min(0).optional() }),
   z.strictObject({ op: z.literal('layer.update'), slideId: Id, layerId: Id, patch: LayerPatch }),
+  // Only on an image layer. A null source empties it; a new source resets nothing else, the crop included.
+  z.strictObject({ op: z.literal('layer.setSource'), slideId: Id, layerId: Id, source: ImageSource.nullable() }),
+  z.strictObject({ op: z.literal('layer.setCrop'), slideId: Id, layerId: Id, crop: Crop }),
   z.strictObject({ op: z.literal('layer.remove'), slideId: Id, layerId: Id }),
   z.strictObject({ op: z.literal('layer.move'), slideId: Id, layerId: Id, toIndex: z.number().int().min(0) }),
   z.strictObject({ op: z.literal('doc.setAspect'), aspect: Aspect }),
@@ -97,7 +120,8 @@ export const Op = z.discriminatedUnion('op', [
 ])
 
 export type Crop = z.infer<typeof Crop>
-export type Photo = z.infer<typeof Photo>
+export type ImageSource = z.infer<typeof ImageSource>
+export type ImageLayer = z.infer<typeof ImageLayer>
 export type TextLayer = z.infer<typeof TextLayer>
 export type ShapeLayer = z.infer<typeof ShapeLayer>
 export type HtmlLayer = z.infer<typeof HtmlLayer>
@@ -107,7 +131,7 @@ export type Slide = z.infer<typeof Slide>
 export type CarouselDoc = z.infer<typeof CarouselDoc>
 export type Op = z.infer<typeof Op>
 
-/** Why an op was rejected. `photo_not_found` comes from the server, which knows the conversion's photos. */
+/** Why an op was rejected. `photo_not_found` and `asset_not_found` come from the server, which knows the conversion's photos and the brand's library. */
 export const INVALID_OP_REASONS = [
   'slide_not_found',
   'layer_not_found',
@@ -116,6 +140,7 @@ export const INVALID_OP_REASONS = [
   'too_many_layers',
   'id_taken',
   'photo_not_found',
+  'asset_not_found',
   'invalid_value',
 ] as const
 export type InvalidOpReason = (typeof INVALID_OP_REASONS)[number]
@@ -167,14 +192,6 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       }
     case 'slide.move':
       return { doc: { ...doc, slides: moved(doc.slides, index, op.toIndex) }, inverse: { op: 'slide.move', slideId: slide.id, toIndex: index } }
-    case 'slide.setPhoto': {
-      const inverse: Op = { op: 'slide.setPhoto', slideId: slide.id, photoId: slide.photo?.photoId ?? null, timeMs: slide.photo?.timeMs ?? null }
-      if (op.photoId === null) return slide.photo ? withSlide({ ...slide, photo: null }, inverse) : { error: 'invalid_value' }
-      return withSlide({ ...slide, photo: { crop: DEFAULT_CROP, ...slide.photo, photoId: op.photoId, timeMs: op.timeMs } }, inverse)
-    }
-    case 'slide.setCrop':
-      if (!slide.photo) return { error: 'invalid_value' }
-      return withSlide({ ...slide, photo: { ...slide.photo, crop: op.crop } }, { op: 'slide.setCrop', slideId: slide.id, crop: slide.photo.crop })
     case 'layer.add':
       if (slide.layers.length >= MAX_LAYERS) return { error: 'too_many_layers' }
       if (slide.layers.some((l) => l.id === op.layer.id)) return { error: 'id_taken' }
@@ -194,6 +211,18 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       const before = Object.fromEntries(Object.keys(op.patch).map((k) => [k, layer[k as keyof Layer]])) as LayerPatch
       return withSlide({ ...slide, layers: spliced(slide.layers, at, 1, next.data) }, { op: 'layer.update', slideId: slide.id, layerId: layer.id, patch: before })
     }
+    case 'layer.setSource':
+      if (layer.type !== 'image') return { error: 'invalid_value' }
+      return withSlide(
+        { ...slide, layers: spliced(slide.layers, at, 1, { ...layer, source: op.source }) },
+        { op: 'layer.setSource', slideId: slide.id, layerId: layer.id, source: layer.source },
+      )
+    case 'layer.setCrop':
+      if (layer.type !== 'image') return { error: 'invalid_value' }
+      return withSlide(
+        { ...slide, layers: spliced(slide.layers, at, 1, { ...layer, crop: op.crop }) },
+        { op: 'layer.setCrop', slideId: slide.id, layerId: layer.id, crop: layer.crop },
+      )
     case 'layer.remove':
       return withSlide({ ...slide, layers: spliced(slide.layers, at, 1) }, { op: 'layer.add', slideId: slide.id, layer, index: at })
     case 'layer.move':
@@ -223,6 +252,72 @@ export const PHOTO_REF = /photo:([a-z]{2}_[A-Za-z0-9]{8,})/
 
 /** The photo ids an html layer's markup shows, in order, each once. */
 export const photoRefs = (html: string) => [...new Set(Array.from(html.matchAll(new RegExp(`src="${PHOTO_REF.source}"`, 'g')), (m) => m[1]))]
+
+/** A library asset's id starts `as_`, a photo's `ph_`: a picture URL is built from the id alone. */
+export const isAssetId = (id: string) => id.startsWith('as_')
+
+/** The carousel_photo an image source shows, or null for no source or a library asset. */
+export const sourcePhotoId = (source: ImageSource | null) => (source && source.kind !== 'library' ? source.photoId : null)
+
+/** The photo ids layers show, as image layers and in html markup, each once. */
+export const layerPhotos = (layers: readonly Layer[]) => [
+  ...new Set(layers.flatMap((l) => (l.type === 'image' ? (sourcePhotoId(l.source) ?? []) : l.type === 'html' ? photoRefs(l.html) : []))),
+]
+
+/** The library assets image layers show, each once. */
+export const layerAssets = (layers: readonly Layer[]) => [
+  ...new Set(layers.flatMap((l) => (l.type === 'image' && l.source?.kind === 'library' ? [l.source.assetId] : []))),
+]
+
+/** An image layer that has a picture from a carousel_photo (a frame or an edit of one). */
+export type PhotoLayer = ImageLayer & { source: Exclude<ImageSource, { kind: 'library' }> }
+
+/**
+ * The slide's photo, which the photo tools (a moment of the video, Adjust photo, Remove captions) act on: its backmost
+ * image layer that shows a carousel_photo, such as a full-bleed background. Null on a slide with none.
+ */
+export const slidePhoto = (slide: Slide) =>
+  slide.layers.find((l): l is PhotoLayer => l.type === 'image' && sourcePhotoId(l.source) !== null) ?? null
+
+/** True for an image layer that covers the whole slide (to a thousandth), which the editor treats as the slide's background. */
+export const isBackgroundLayer = (layer: Layer, aspect: Aspect) =>
+  layer.type === 'image' && layer.x <= 0.001 && layer.y <= 0.001 && layer.w >= 0.999 && layer.h >= 1 / ASPECT_RATIO[aspect] - 0.001
+
+/** The video moment the slide shows: the bottom-most image layer that is a frame of the video, or null with none. */
+export const slideMomentMs = (slide: Slide) => {
+  for (const l of slide.layers) if (l.type === 'image' && l.source?.kind === 'frame') return l.source.timeMs
+  return null
+}
+
+/** An image layer covering the whole slide, at the default crop. */
+export const fullBleedImage = (source: ImageSource | null, aspect: Aspect, id = newId('ly')): ImageLayer => ({
+  id,
+  type: 'image',
+  x: 0,
+  y: 0,
+  w: 1,
+  h: round(1 / ASPECT_RATIO[aspect]),
+  rotation: 0,
+  opacity: 1,
+  radius: 0,
+  fit: 'cover',
+  crop: DEFAULT_CROP,
+  source,
+})
+
+/**
+ * The ops that change the slide shape: `doc.setAspect`, then a `layer.update` for each unrotated image layer that
+ * covers the slide, so a background keeps covering it in the new shape. Each op undoes exactly, as one batch.
+ */
+export function aspectOps(doc: CarouselDoc, aspect: Aspect): Op[] {
+  const h = round(1 / ASPECT_RATIO[aspect])
+  return [
+    { op: 'doc.setAspect', aspect },
+    ...doc.slides.flatMap((s) =>
+      s.layers.filter((l) => isBackgroundLayer(l, doc.aspect) && l.rotation === 0).map((l): Op => ({ op: 'layer.update', slideId: s.id, layerId: l.id, patch: { h } })),
+    ),
+  ]
+}
 
 /** A fresh id such as `sl_3f9a0c1b2d4e`: `sl` slides, `ly` layers, `ph` photos. */
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`

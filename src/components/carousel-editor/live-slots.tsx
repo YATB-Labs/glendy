@@ -88,7 +88,7 @@ type Work = 'build' | 'check' | null
  * layer shows as it arrives, with the cursor on the newest.
  */
 function SlideSlot({ slide, under, preview, work, index, aspect }: { slide: Slide; under: Slide | null; preview: boolean; work: Work; index: number; aspect: Aspect }) {
-  const { conversionId } = useSource()
+  const { conversionId, brandId } = useSource()
   const [ref, { width }] = useSize<HTMLDivElement>()
   const height = width / ASPECT_RATIO[aspect]
   const still = useReducedMotion()
@@ -104,7 +104,7 @@ function SlideSlot({ slide, under, preview, work, index, aspect }: { slide: Slid
     return () => clearTimeout(next)
   }, [drawing, drawn])
 
-  const photoSrc = (id: string) => photoUrl(conversionId, id)
+  const photoSrc = (id: string) => photoUrl(conversionId, id, brandId)
   const size = { width, height }
   let cursor = null
   if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} />

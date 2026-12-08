@@ -222,7 +222,7 @@ describe('the CAROUSEL Workflow', () => {
     if (!result.ok || !result.doc) throw new Error('expected a draft')
     expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-haiku-5-5', progress: null })
     const { doc } = result
-    expect(doc.slides.map((s) => s.photo)).toEqual([null, null])
+    expect(doc.slides.map((s) => s.layers.some((l) => l.type === 'image'))).toEqual([false, false])
     expect(doc.slides[0].layers).toEqual([
       expect.objectContaining({ type: 'html', name: 'Background', html: '<div style="width:100%;height:100%;background:#000"></div>' }),
       expect.objectContaining({ type: 'html', name: 'Person', role: 'person', x: 0.5, y: round(700 / 1350), w: 0.5, h: round(650 / 1080) }),
@@ -564,12 +564,14 @@ describe('the CAROUSEL Workflow', () => {
 })
 
 describe('captureFrame', () => {
-  it('puts a frame on a slide with no photo, reusing the stored frame, as one revision', async () => {
+  it('puts a frame on a slide with no photo as a full-bleed image layer at the back, reusing the stored frame, as one revision', async () => {
     const { id, doc } = await drafted()
     // 7010 ms is in the frame that starts at 7000 ms, which the draft viewed.
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 7010 })
     if (!result.ok) throw new Error(result.error)
-    expect(result.doc.slides[0].photo).toEqual({ photoId: result.photoId, timeMs: 7000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    expect(result.timeMs).toBe(7000)
+    expect(result.doc.slides[0].layers.length).toBe(doc.slides[0].layers.length + 1)
+    expect(result.doc.slides[0].layers[0]).toMatchObject({ type: 'image', x: 0, y: 0, w: 1, h: 1.25, source: { kind: 'frame', photoId: result.photoId, timeMs: result.timeMs }, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
     expect(fake.cuts).toEqual([[7000]])
     expect(rows(`SELECT revision, actor_via, json_array_length(ops) AS ops FROM carousel_revision ORDER BY revision`)).toEqual([
       { revision: 1, actor_via: 'system', ops: 0 },
@@ -582,7 +584,12 @@ describe('captureFrame', () => {
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 5000 })
     if (!result.ok) throw new Error(result.error)
     expect(fake.cuts).toEqual([[7000], [5000]])
-    expect(result.doc.slides[1].photo?.timeMs).toBe(5000)
+    expect(result.timeMs).toBe(5000)
+    // Another moment on the same slide replaces the photo in its layer rather than adding one.
+    const again = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 7010 })
+    if (!again.ok) throw new Error(again.error)
+    expect(again.doc.slides[1].layers.filter((l) => l.type === 'image')).toEqual([expect.objectContaining({ source: { kind: 'frame', photoId: again.photoId, timeMs: again.timeMs } })])
+    expect(again.photoId).not.toBe(result.photoId)
     expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: result.photoId })).toEqual({
       ok: true,
       key: `brands/b1/conversions/vc1/photos/${result.photoId}.jpg`,

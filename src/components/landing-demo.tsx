@@ -126,7 +126,7 @@ export function PickerDemo({ label, showcase, carousel }: { label: string; showc
   )
 }
 
-const DEMO_SOURCE: EditorSource = { conversionId: 'demo', videoUrl: null, durationMs: 0, transcript: [], sheets: [] }
+const DEMO_SOURCE: EditorSource = { conversionId: 'demo', brandId: 'demo', videoUrl: null, durationMs: 0, transcript: [], sheets: [] }
 
 /** Whether the element is on screen, so a demo only plays while someone can see it. */
 function useOnScreen<T extends HTMLElement>() {

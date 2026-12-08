@@ -224,7 +224,7 @@ function FromThisVideo({ conversionId, carousels }: { conversionId: string; caro
             >
               <div className="w-10 shrink-0 overflow-hidden rounded-md bg-zinc-100" aria-hidden>
                 {c.cover ? (
-                  <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={40} photoSrc={(id) => photoUrl(conversionId, id)} />
+                  <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={40} photoSrc={(id) => photoUrl(conversionId, id, c.brandId)} />
                 ) : (
                   <div className={`aspect-[4/5] ${c.status === 'generating' ? 'motion-safe:animate-pulse' : ''}`} />
                 )}

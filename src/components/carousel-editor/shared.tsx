@@ -6,7 +6,7 @@ import type { SheetView } from '#/server/carousel/conversions'
 export type Segment = { startMs: number; endMs: number; text: string }
 
 /** The prepped video behind the carousel: its file for previews, its length, what was said and its storyboard. */
-export type EditorSource = { conversionId: string; videoUrl: string | null; durationMs: number; transcript: Segment[]; sheets: SheetView[] }
+export type EditorSource = { conversionId: string; brandId: string; videoUrl: string | null; durationMs: number; transcript: Segment[]; sheets: SheetView[] }
 
 export const SourceContext = createContext<EditorSource | null>(null)
 
@@ -24,17 +24,33 @@ export const segmentAt = (transcript: Segment[], ms: number | null) =>
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
-/** What the editor calls a layer: "Text · Ship it", an html layer's name ("Person · a spot for your photo" for a person placeholder), "Box" or "Circle". */
+/** The video moment each photo shows, as far as the editor knows: null for a photo not from the video. */
+export type Moments = ReadonlyMap<string, number | null>
+
+export const MomentsContext = createContext<{ moments: Moments; remember: (photos: { photoId: string; timeMs: number | null }[]) => void }>({
+  moments: new Map(),
+  remember: () => {},
+})
+
+/** The moment a photo shows: a number for a frame of the video or an edit of one, null otherwise, undefined for no photo. */
+export function useMoment(photoId: string | null | undefined) {
+  const { moments } = use(MomentsContext)
+  return photoId ? (moments.get(photoId) ?? null) : undefined
+}
+
+/** What the editor calls a layer: "Text · Ship it", an html layer's name ("Person · a spot for your photo" for a person placeholder), "Photo", "Box" or "Circle". */
 export const layerLabel = (layer: Layer) =>
   layer.type === 'text'
     ? `Text · ${layer.text}`
     : layer.type === 'html'
       ? `${layer.name || 'Layer'}${layer.role === 'person' ? ' · a spot for your photo' : ''}`
-      : layer.shape === 'rect'
-        ? 'Box'
-        : 'Circle'
+      : layer.type === 'image'
+        ? 'Photo'
+        : layer.shape === 'rect'
+          ? 'Box'
+          : 'Circle'
 
-/** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or its photo in crop mode. */
+/** What the canvas and the inspector act on within the current slide: the slide itself, a layer (maybe being typed in), or the slide's photo in crop mode. */
 export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean } | { kind: 'crop' }
 
 export const NONE: Selection = { kind: 'none' }

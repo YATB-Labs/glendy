@@ -4,10 +4,10 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, Slide, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, applyAll, CarouselDoc, docBytes, fullBleedImage, layerAssets, layerPhotos, MAX_DOC_BYTES, Op, Slide, slidePhoto, sourcePhotoId, type ImageSource, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { brand, brandAsset, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { attemptRunning, openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
@@ -197,31 +197,39 @@ const landed = (carouselId: string, batchId: string) =>
     .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
     .get()
 
-/** The photos an op's html layers show. Their moments are not checked: an html layer shows a photo, not a slide's moment. */
-const htmlPhotos = (index: number, layers: readonly Layer[]) => layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html).map((photoId) => ({ index, photoId })) : []))
+/** The pictures an op shows: carousel_photo ids and brand_asset ids, from image layers, html markup and setSource. */
+function shown(op: Op) {
+  const layers = op.op === 'slide.add' ? op.slide.layers : op.op === 'layer.add' ? [op.layer] : []
+  const source = op.op === 'layer.setSource' ? op.source : null
+  const photoId = sourcePhotoId(source)
+  return { photos: [...layerPhotos(layers), ...(photoId ? [photoId] : [])], assets: [...layerAssets(layers), ...(source?.kind === 'library' ? [source.assetId] : [])] }
+}
 
-/** The first op that names a photo outside the conversion, or a slide photo with another moment than its row records. */
-async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
-  const refs: { index: number; photoId: string; timeMs?: number | null }[] = ops.flatMap((op, index) =>
-    op.op === 'slide.setPhoto'
-      ? op.photoId === null
-        ? []
-        : [{ index, photoId: op.photoId, timeMs: op.timeMs }]
-      : op.op === 'slide.add'
-        ? [...(op.slide.photo ? [{ index, photoId: op.slide.photo.photoId, timeMs: op.slide.photo.timeMs }] : []), ...htmlPhotos(index, op.slide.layers)]
-        : op.op === 'layer.add'
-          ? htmlPhotos(index, [op.layer])
-          : [],
-  )
-  if (refs.length === 0) return null
-  const rows = await db
-    .select({ id: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
-    .from(carouselPhoto)
-    .where(and(eq(carouselPhoto.conversionId, conversionId), inArray(carouselPhoto.id, [...new Set(refs.map((r) => r.photoId))])))
-  const timeOf = new Map(rows.map((r) => [r.id, r.timeMs]))
+/** D1 binds at most 100 values in a query. */
+const BIND_CHUNK = 90
+
+/**
+ * The first op that shows a photo from outside the conversion or a library asset from outside the brand. A removed
+ * asset still counts as the brand's, so a carousel that shows one can be edited and an undo can put one back.
+ */
+async function photoProblem(conversionId: string, brandId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
+  const refs = ops.map((op, index) => ({ index, ...shown(op) }))
+  const photoIds = [...new Set(refs.flatMap((r) => r.photos))]
+  const assetIds = [...new Set(refs.flatMap((r) => r.assets))]
+  if (photoIds.length === 0 && assetIds.length === 0) return null
+  // Every photo of the conversion, in one bind: a batch can name more photos than D1 binds in one query.
+  const knownPhotos = photoIds.length ? new Set((await db.select({ id: carouselPhoto.id }).from(carouselPhoto).where(eq(carouselPhoto.conversionId, conversionId))).map((r) => r.id)) : new Set<string>()
+  const knownAssets = new Set<string>()
+  for (let i = 0; i < assetIds.length; i += BIND_CHUNK) {
+    const rows = await db
+      .select({ id: brandAsset.id })
+      .from(brandAsset)
+      .where(and(eq(brandAsset.brandId, brandId), inArray(brandAsset.id, assetIds.slice(i, i + BIND_CHUNK))))
+    for (const r of rows) knownAssets.add(r.id)
+  }
   for (const ref of refs) {
-    if (!timeOf.has(ref.photoId)) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'photo_not_found' }
-    if ('timeMs' in ref && timeOf.get(ref.photoId) !== ref.timeMs) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'invalid_value' }
+    if (ref.photos.some((id) => !knownPhotos.has(id))) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'photo_not_found' }
+    if (ref.assets.some((id) => !knownAssets.has(id))) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'asset_not_found' }
   }
   return null
 }
@@ -247,7 +255,7 @@ export async function applyCarouselOps(
     // Already applied: the latest document includes it.
     if (await landed(row.id, batchId)) return { done: true }
     // Report the first bad op: a photo problem only counts if every op before it applies.
-    const photo = await photoProblem(row.conversionId, ops)
+    const photo = await photoProblem(row.conversionId, row.brandId, ops)
     const applied = applyAll(row.doc, photo ? ops.slice(0, photo.index) : ops)
     if ('error' in applied) return { ok: false, error: 'invalid_op', index: applied.index, reason: applied.error }
     if (photo) return photo
@@ -573,12 +581,15 @@ export const captureFrameInput = z.object({
   timeMs: z.number(),
 })
 
-/** Saves the frame at a moment of the video as a slide's photo: cuts it, or reuses the stored one, in one revision. */
+/**
+ * Saves the frame at a moment of the video as the slide's photo (its backmost image layer, or a new full-bleed one):
+ * cuts it, or reuses the stored one, in one revision. Returns the moment the frame starts at.
+ */
 export async function captureFrame(
   actor: Actor,
   input: z.infer<typeof captureFrameInput>,
 ): Promise<
-  | { ok: true; photoId: string; revision: number; doc: CarouselDoc }
+  | { ok: true; photoId: string; timeMs: number; revision: number; doc: CarouselDoc }
   | { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
   | InvalidOp
 > {
@@ -598,8 +609,8 @@ export async function captureFrame(
     console.error('Frame cut failed', { carouselId: row.id, timeMs, error: String(error) })
   }
   if (!photoId) return { ok: false, error: 'frame_failed' }
-  const set = await setSlidePhoto(actor, row.id, { slideId: input.slideId, photoId, timeMs, batchId: crypto.randomUUID(), via: 'web' })
-  if (set.ok) return { ...set, photoId }
+  const set = await setSlidePhoto(actor, row.id, { slideId: input.slideId, source: { kind: 'frame', photoId, timeMs }, batchId: crypto.randomUUID(), via: 'web' })
+  if (set.ok) return { ...set, photoId, timeMs }
   return set.error === 'moved' ? { ok: false, error: 'not_found' } : set
 }
 
@@ -607,26 +618,35 @@ export async function captureFrame(
  * Puts a photo on a slide as one revision by the brand's owner, made by Glendy, only while the slide still shows
  * `fromPhotoId`, for the PHOTO_EDIT Workflow. True when the photo is on the slide. `batchId` makes a retry apply once.
  */
-export async function setPhotoIfShowing(input: { carouselId: string; slideId: string; fromPhotoId: string; photoId: string; timeMs: number | null; batchId: string }) {
+export async function setPhotoIfShowing(input: { carouselId: string; slideId: string; fromPhotoId: string; photoId: string; batchId: string }) {
   const owner = await db.select({ userId: brand.ownerUserId }).from(carousel).innerJoin(brand, eq(brand.id, carousel.brandId)).where(eq(carousel.id, input.carouselId)).get()
   if (!owner) return false
-  const { carouselId, fromPhotoId, ...photo } = input
-  return (await setSlidePhoto(owner, carouselId, { ...photo, onlyIfShowing: fromPhotoId, via: 'system' })).ok
+  const { carouselId, fromPhotoId, photoId, ...rest } = input
+  return (await setSlidePhoto(owner, carouselId, { ...rest, source: { kind: 'edit', photoId }, onlyIfShowing: fromPhotoId, via: 'system' })).ok
 }
 
-/** One slide.setPhoto as its own revision, for a photo the caller just made, so it needs no photo check. */
+/**
+ * Shows a photo the caller just made as the slide's photo, as its own revision, so it needs no photo check: one
+ * layer.setSource of its backmost photo layer, or a layer.add of a full-bleed one at the back when it has none.
+ */
 function setSlidePhoto(
   actor: Actor,
   carouselId: string,
-  p: { slideId: string; photoId: string; timeMs: number | null; batchId: string; onlyIfShowing?: string; via: ActorVia },
+  p: { slideId: string; source: ImageSource; batchId: string; onlyIfShowing?: string; via: ActorVia },
 ) {
   return edit<InvalidOp | { ok: false; error: 'moved' }>(
     actor,
     carouselId,
     async (row) => {
       if (await landed(row.id, p.batchId)) return { done: true }
-      if (p.onlyIfShowing && row.doc.slides.find((s) => s.id === p.slideId)?.photo?.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
-      const ops: Op[] = [{ op: 'slide.setPhoto', slideId: p.slideId, photoId: p.photoId, timeMs: p.timeMs }]
+      const slide = row.doc.slides.find((s) => s.id === p.slideId)
+      const photo = slide ? slidePhoto(slide) : null
+      if (p.onlyIfShowing && photo?.source.photoId !== p.onlyIfShowing) return { ok: false, error: 'moved' }
+      const ops: Op[] = [
+        photo
+          ? { op: 'layer.setSource', slideId: p.slideId, layerId: photo.id, source: p.source }
+          : { op: 'layer.add', slideId: p.slideId, layer: fullBleedImage(p.source, row.doc.aspect), index: 0 },
+      ]
       const applied = applyAll(row.doc, ops)
       if ('error' in applied) return { ok: false, error: 'invalid_op', index: applied.index, reason: applied.error }
       return { batchId: p.batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }

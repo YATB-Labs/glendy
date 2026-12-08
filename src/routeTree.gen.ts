@@ -44,6 +44,7 @@ import { Route as AppCarouselsConversionIdCarouselIdRouteImport } from './routes
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
+import { Route as ApiBrandsBrandIdAssetsRouteImport } from './routes/api/brands/$brandId.assets'
 import { Route as ApiExportsExportIdZipRouteImport } from './routes/api/exports/$exportId.zip'
 import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
@@ -56,6 +57,7 @@ import { Route as ApiMediaMediaIdPartsPartNumberRouteImport } from './routes/api
 import { Route as ApiRenderCarouselIdPhotosPhotoIdRouteImport } from './routes/api/render/$carouselId.photos.$photoId'
 import { Route as ApiStylesStyleIdImagesImageIdRouteImport } from './routes/api/styles/$styleId.images.$imageId'
 import { Route as ApiStylesStyleIdSlidesAssetIdRouteImport } from './routes/api/styles/$styleId.slides.$assetId'
+import { Route as ApiBrandsBrandIdAssetsAssetIdFileRouteImport } from './routes/api/brands/$brandId.assets.$assetId.file'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -234,6 +236,11 @@ const ApiAuthTiktokCallbackRoute = ApiAuthTiktokCallbackRouteImport.update({
   path: '/callback',
   getParentRoute: () => ApiAuthTiktokRoute,
 } as any)
+const ApiBrandsBrandIdAssetsRoute = ApiBrandsBrandIdAssetsRouteImport.update({
+  id: '/api/brands/$brandId/assets',
+  path: '/api/brands/$brandId/assets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiExportsExportIdZipRoute = ApiExportsExportIdZipRouteImport.update({
   id: '/api/exports/$exportId/zip',
   path: '/api/exports/$exportId/zip',
@@ -302,6 +309,12 @@ const ApiStylesStyleIdSlidesAssetIdRoute =
     path: '/api/styles/$styleId/slides/$assetId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiBrandsBrandIdAssetsAssetIdFileRoute =
+  ApiBrandsBrandIdAssetsAssetIdFileRouteImport.update({
+    id: '/$assetId/file',
+    path: '/$assetId/file',
+    getParentRoute: () => ApiBrandsBrandIdAssetsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -337,6 +350,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
@@ -349,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -383,6 +398,7 @@ export interface FileRoutesByTo {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
@@ -395,6 +411,7 @@ export interface FileRoutesByTo {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -433,6 +450,7 @@ export interface FileRoutesById {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
@@ -445,6 +463,7 @@ export interface FileRoutesById {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -482,6 +501,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/brands/$brandId/assets'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
@@ -494,6 +514,7 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/brands/$brandId/assets/$assetId/file'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -528,6 +549,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/brands/$brandId/assets'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
@@ -540,6 +562,7 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/brands/$brandId/assets/$assetId/file'
   id:
     | '__root__'
     | '/'
@@ -577,6 +600,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/brands/$brandId/assets'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
@@ -589,6 +613,7 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/brands/$brandId/assets/$assetId/file'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -605,6 +630,7 @@ export interface RootRouteChildren {
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
   ApiWebhooksInstagramRoute: typeof ApiWebhooksInstagramRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
+  ApiBrandsBrandIdAssetsRoute: typeof ApiBrandsBrandIdAssetsRouteWithChildren
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
@@ -866,6 +892,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthTiktokCallbackRouteImport
       parentRoute: typeof ApiAuthTiktokRoute
     }
+    '/api/brands/$brandId/assets': {
+      id: '/api/brands/$brandId/assets'
+      path: '/api/brands/$brandId/assets'
+      fullPath: '/api/brands/$brandId/assets'
+      preLoaderRoute: typeof ApiBrandsBrandIdAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/exports/$exportId/zip': {
       id: '/api/exports/$exportId/zip'
       path: '/api/exports/$exportId/zip'
@@ -949,6 +982,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/styles/$styleId/slides/$assetId'
       preLoaderRoute: typeof ApiStylesStyleIdSlidesAssetIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/brands/$brandId/assets/$assetId/file': {
+      id: '/api/brands/$brandId/assets/$assetId/file'
+      path: '/$assetId/file'
+      fullPath: '/api/brands/$brandId/assets/$assetId/file'
+      preLoaderRoute: typeof ApiBrandsBrandIdAssetsAssetIdFileRouteImport
+      parentRoute: typeof ApiBrandsBrandIdAssetsRoute
     }
   }
 }
@@ -1053,6 +1093,21 @@ const ApiAuthTiktokRouteWithChildren = ApiAuthTiktokRoute._addFileChildren(
   ApiAuthTiktokRouteChildren,
 )
 
+interface ApiBrandsBrandIdAssetsRouteChildren {
+  ApiBrandsBrandIdAssetsAssetIdFileRoute: typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
+}
+
+const ApiBrandsBrandIdAssetsRouteChildren: ApiBrandsBrandIdAssetsRouteChildren =
+  {
+    ApiBrandsBrandIdAssetsAssetIdFileRoute:
+      ApiBrandsBrandIdAssetsAssetIdFileRoute,
+  }
+
+const ApiBrandsBrandIdAssetsRouteWithChildren =
+  ApiBrandsBrandIdAssetsRoute._addFileChildren(
+    ApiBrandsBrandIdAssetsRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OnboardingRouteRoute: OnboardingRouteRouteWithChildren,
@@ -1067,6 +1122,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
   ApiWebhooksInstagramRoute: ApiWebhooksInstagramRoute,
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
+  ApiBrandsBrandIdAssetsRoute: ApiBrandsBrandIdAssetsRouteWithChildren,
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,
   ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
