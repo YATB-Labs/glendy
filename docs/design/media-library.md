@@ -23,7 +23,7 @@ The carousel editor's rail has an **Uploads** tab, after Glendy, Text and Elemen
 
 ## Search
 
-`searchBrandAssets` embeds the query with the same model and asks Vectorize for the nearest assets in the brand's namespace. It keeps matches scoring at least 0.45, then loads them from D1, best first, leaving out removed assets. A removed asset keeps its vector, so restoring it needs nothing more. An asset is found once its analysis is ready, a few seconds after upload.
+`searchBrandAssets` embeds the query with the same model and asks Vectorize for the nearest assets in the brand's namespace. It keeps matches scoring at least 0.45, then loads them from D1, best first, leaving out removed assets. A removed asset keeps its vector, so restoring it needs nothing more. The analysis is ready a few seconds after upload, but Vectorize spreads a new vector to its query replicas over several minutes, so until then a search can miss the asset some of the time. Nothing waits on that: the asset is usable at once and shows its name as soon as the analysis is ready.
 
 ## Data
 
