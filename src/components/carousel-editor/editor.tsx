@@ -285,7 +285,6 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
       onSave={saveMoment}
     />
   )
-  const adjustPhoto = () => setSelection(adjusting ? NONE : { kind: 'crop' })
   // A photo cut from the video has a moment to move, and a slide with no photo can take one; your own photo has neither.
   const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
 
@@ -312,11 +311,6 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
       </TopBar>
       <div className="flex min-h-0 flex-1">
         <section aria-label="Canvas" className="relative flex min-w-0 flex-1 flex-col bg-zinc-50">
-          {desktop && (
-            <div className="flex justify-center pt-4">
-              <CanvasTools disabled={!focused} canAdjust={Boolean(slide.photo)} adjusting={adjusting} onAdjust={adjustPhoto} onKeys={() => setShowKeys(true)} />
-            </div>
-          )}
           <Workspace
             doc={doc}
             current={focused ? slide.id : null}
@@ -454,22 +448,6 @@ function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, on
   )
 }
 
-type CanvasToolsProps = { disabled: boolean; canAdjust: boolean; adjusting: boolean; onAdjust: () => void; onKeys: () => void }
-
-function CanvasTools({ disabled, canAdjust, adjusting, onAdjust, onKeys }: CanvasToolsProps) {
-  const tool = 'h-11 rounded-full px-4 text-sm font-medium text-zinc-700 not-disabled:hover:bg-zinc-100 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
-  return (
-    <div role="toolbar" aria-label="Photo" className="flex flex-wrap items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
-      <button type="button" disabled={disabled || !canAdjust} aria-pressed={adjusting} onClick={onAdjust} className={tool}>
-        Adjust photo
-      </button>
-      <button type="button" onClick={onKeys} className={tool} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
-        ?
-      </button>
-    </div>
-  )
-}
-
 // Canva-style presets: each adds a text layer in the default style at a heading, subheading or body size.
 const TEXT_PRESETS: { label: string; className: string; patch: Partial<TextLayer> }[] = [
   { label: 'Add a heading', className: 'text-xl font-extrabold', patch: {} },
@@ -497,29 +475,30 @@ function TextPanel({ disabled, onAdd }: { disabled: boolean; onAdd: (patch: Part
 }
 
 const SHAPES = [
-  { shape: 'rect', label: 'Box' },
-  { shape: 'ellipse', label: 'Circle' },
+  { shape: 'rect', label: 'Box', hint: 'A rectangle to frame or sit behind text' },
+  { shape: 'ellipse', label: 'Circle', hint: 'A round shape for badges and accents' },
 ] as const
 
 function ElementsPanel({ disabled, onAdd }: { disabled: boolean; onAdd: (shape: 'rect' | 'ellipse') => void }) {
   return (
-    <div>
-      <div className="grid grid-cols-3 gap-2">
-        {SHAPES.map(({ shape, label }) => (
-          <button
-            key={shape}
-            type="button"
-            disabled={disabled}
-            onClick={() => onAdd(shape)}
-            aria-label={`Add a ${label.toLowerCase()}`}
-            title={label}
-            className="flex aspect-square items-center justify-center rounded-2xl border border-zinc-200 text-zinc-700 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
-          >
-            <span className={`size-12 bg-current ${shape === 'rect' ? 'rounded-lg' : 'rounded-full'}`} />
-          </button>
-        ))}
-      </div>
-      {disabled && <p className="px-1 pt-3 text-sm text-zinc-600">Pick a slide to add a shape to it.</p>}
+    <div className="space-y-2">
+      {SHAPES.map(({ shape, label, hint }) => (
+        <button
+          key={shape}
+          type="button"
+          disabled={disabled}
+          onClick={() => onAdd(shape)}
+          aria-label={`Add a ${label.toLowerCase()}`}
+          className="flex w-full items-center gap-4 rounded-2xl border border-zinc-200 px-4 py-3 text-left text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
+        >
+          <span aria-hidden className={`size-10 shrink-0 border-2 border-current ${shape === 'rect' ? 'rounded-lg' : 'rounded-full'}`} />
+          <span>
+            <span className="block text-sm font-semibold">{label}</span>
+            <span className={`block text-xs ${disabled ? '' : 'text-zinc-600'}`}>{hint}</span>
+          </span>
+        </button>
+      ))}
+      {disabled && <p className="px-1 pt-1 text-sm text-zinc-600">Pick a slide to add a shape to it.</p>}
     </div>
   )
 }
