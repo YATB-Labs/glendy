@@ -827,8 +827,7 @@ export const carouselPhoto = sqliteTable(
   (t) => [uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`)],
 )
 
-// A picture in a brand's media library, at `brands/${brandId}/library/${id}` in R2. A removed asset keeps its row and
-// file (`deletedAt`), so a carousel that shows it still renders.
+// A picture in a brand's media library, at `brands/${brandId}/library/${id}` in R2. Deleting one deletes its row.
 export const brandAsset = sqliteTable(
   'brand_asset',
   {
@@ -859,7 +858,6 @@ export const brandAsset = sqliteTable(
     fps: real('fps'),
     uploadId: text('upload_id'),
     errorCode: text('error_code'),
-    deletedAt: ms('deleted_at'),
     // The name shown for the asset. Null shows its file name; `nameSource` says who set it, and Glendy never renames
     // one the creator named.
     name: text('name'),
@@ -867,8 +865,8 @@ export const brandAsset = sqliteTable(
     ...timestamps,
   },
   (t) => [
-    index('brand_asset_library_idx').on(t.brandId, t.deletedAt, t.createdAt),
-    index('brand_asset_kind_idx').on(t.brandId, t.kind, t.deletedAt, t.createdAt),
+    index('brand_asset_library_idx').on(t.brandId, t.createdAt),
+    index('brand_asset_kind_idx').on(t.brandId, t.kind, t.createdAt),
   ],
 )
 

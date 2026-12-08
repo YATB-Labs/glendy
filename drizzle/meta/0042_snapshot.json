@@ -434,13 +434,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -477,7 +470,6 @@
           "name": "brand_asset_library_idx",
           "columns": [
             "brand_id",
-            "deleted_at",
             "created_at"
           ],
           "isUnique": false
@@ -487,7 +479,6 @@
           "columns": [
             "brand_id",
             "kind",
-            "deleted_at",
             "created_at"
           ],
           "isUnique": false

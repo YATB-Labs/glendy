@@ -76,8 +76,8 @@ describe('uploadBrandAsset', () => {
     expect(asset.url).toBe(`/api/brands/b1/assets/${asset.id}/file`)
     expect([...bucket.keys()]).toEqual([`brands/b1/library/${asset.id}`])
     expect(bucket.get(`brands/b1/library/${asset.id}`)?.contentType).toBe('image/png')
-    expect(rows(`SELECT origin, status, uploaded_by_user_id, r2_key, deleted_at FROM brand_asset`)).toEqual([
-      { origin: 'upload', status: 'ready', uploaded_by_user_id: 'u1', r2_key: `brands/b1/library/${asset.id}`, deleted_at: null },
+    expect(rows(`SELECT origin, status, uploaded_by_user_id, r2_key FROM brand_asset`)).toEqual([
+      { origin: 'upload', status: 'ready', uploaded_by_user_id: 'u1', r2_key: `brands/b1/library/${asset.id}` },
     ])
   })
 

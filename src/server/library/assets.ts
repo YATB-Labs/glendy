@@ -1,7 +1,7 @@
 // The brand media library: pictures a brand keeps to put on slides. Every function is an operation that takes the actor
 // and checks the brand's ownership itself; the server functions, API routes and a future MCP tool are adapters.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { newId } from '#/lib/carousel-doc'
 import { requireBrand } from '#/server/brands'
@@ -55,7 +55,7 @@ export const listBrandAssetsInput = z.object({
   limit: z.number().int().min(1).max(100).default(50),
 })
 
-/** The brand's ready, not removed assets, newest first, a page at a time. `next` is the cursor for the page after. */
+/** The brand's ready assets, newest first, a page at a time. `next` is the cursor for the page after. */
 export async function listBrandAssets(
   actor: Actor,
   input: z.input<typeof listBrandAssetsInput>,
@@ -67,7 +67,6 @@ export async function listBrandAssets(
     .where(
       and(
         eq(brandAsset.brandId, brandId),
-        isNull(brandAsset.deletedAt),
         eq(brandAsset.status, 'ready'),
         kind ? eq(brandAsset.kind, kind) : undefined,
         before ? or(lt(brandAsset.createdAt, before.at), and(eq(brandAsset.createdAt, before.at), lt(brandAsset.id, before.id))) : undefined,
@@ -143,7 +142,7 @@ export const searchBrandAssetsInput = z.object({
 
 /**
  * The brand's library assets that best match a search, by meaning, best first: the query is embedded and compared with
- * each analyzed asset's name and what Glendy saw in it. Removed assets and ones not analyzed yet aren't found.
+ * each analyzed asset's name and what Glendy saw in it. Assets not analyzed yet aren't found.
  */
 export async function searchBrandAssets(
   actor: Actor,
@@ -156,7 +155,7 @@ export async function searchBrandAssets(
   const scores = new Map(matches.filter((m) => m.score >= MIN_SCORE).map((m) => [m.id, m.score]))
   if (scores.size === 0) return { ok: true, assets: [] }
   const rows = await selectView().where(
-    and(eq(brandAsset.brandId, brandId), inArray(brandAsset.id, [...scores.keys()]), isNull(brandAsset.deletedAt), eq(brandAsset.status, 'ready')),
+    and(eq(brandAsset.brandId, brandId), inArray(brandAsset.id, [...scores.keys()]), eq(brandAsset.status, 'ready')),
   )
   const score = (id: string) => scores.get(id) ?? 0
   return { ok: true, assets: rows.sort((a, b) => score(b.id) - score(a.id)).map(view) }
@@ -166,7 +165,7 @@ export const brandAssetInput = z.object({ brandId: z.string().min(1), assetId: z
 
 const owned = (brandId: string, assetId: string) =>
   db
-    .select({ deletedAt: brandAsset.deletedAt })
+    .select({ id: brandAsset.id })
     .from(brandAsset)
     .where(and(eq(brandAsset.id, assetId), eq(brandAsset.brandId, brandId)))
     .get()

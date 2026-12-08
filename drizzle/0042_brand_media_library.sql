@@ -16,7 +16,6 @@ CREATE TABLE `brand_asset` (
 	`fps` real,
 	`upload_id` text,
 	`error_code` text,
-	`deleted_at` integer,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	FOREIGN KEY (`brand_id`) REFERENCES `brand`(`id`) ON UPDATE no action ON DELETE cascade,
@@ -28,8 +27,8 @@ CREATE TABLE `brand_asset` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `brand_asset_r2_key_unique` ON `brand_asset` (`r2_key`);--> statement-breakpoint
 CREATE UNIQUE INDEX `brand_asset_thumbnail_r2_key_unique` ON `brand_asset` (`thumbnail_r2_key`);--> statement-breakpoint
-CREATE INDEX `brand_asset_library_idx` ON `brand_asset` (`brand_id`,`deleted_at`,`created_at`);--> statement-breakpoint
-CREATE INDEX `brand_asset_kind_idx` ON `brand_asset` (`brand_id`,`kind`,`deleted_at`,`created_at`);--> statement-breakpoint
+CREATE INDEX `brand_asset_library_idx` ON `brand_asset` (`brand_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `brand_asset_kind_idx` ON `brand_asset` (`brand_id`,`kind`,`created_at`);--> statement-breakpoint
 CREATE TABLE `brand_asset_kind` (
 	`code` text PRIMARY KEY NOT NULL
 );
