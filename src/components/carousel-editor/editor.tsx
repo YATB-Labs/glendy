@@ -1,7 +1,9 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
+import { Link } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
+import { buttonClass } from '#/components/ui'
 import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
@@ -320,6 +322,11 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
             onBackground={() => selectSlide(null)}
             onAdd={addSlide}
             overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
+            currentAction={
+              <Link to="/carousels/$conversionId/$carouselId/slides/$slideId" params={{ conversionId, carouselId: carousel.id, slideId: slide.id }} className={`${buttonClass('primary', 'sm')} shrink-0`}>
+                Explore takes
+              </Link>
+            }
             renderCurrent={(width) => (
               <Canvas
                 slide={edits.shown}

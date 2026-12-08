@@ -29,10 +29,12 @@ type WorkspaceProps = {
   /** Drawn over each slide, such as the shimmer while its captions come off. */
   overlay: (slide: Slide) => ReactNode
   renderCurrent: (width: number) => ReactNode
+  /** Beside the focused slide's label, such as Explore takes. */
+  currentAction?: ReactNode
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
-export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent }: WorkspaceProps) {
+export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent, currentAction }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
@@ -166,7 +168,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
           const isCurrent = s.id === current
           return (
             <div key={s.id} data-slide={i + 1} className="absolute" style={{ left, top: sy(0) - HEADER, width: w }}>
-              <div className="flex h-12 items-center pb-2">
+              <div className="flex h-12 items-center gap-2 pb-2">
                 <button
                   type="button"
                   onClick={() => onPick(s.id)}
@@ -175,6 +177,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                 >
                   Slide {i + 1} {s.photo && s.photo.timeMs !== null && <span className="font-normal">· {duration(s.photo.timeMs)}</span>}
                 </button>
+                {isCurrent && currentAction}
               </div>
               <div className="relative">
                 {isCurrent ? (

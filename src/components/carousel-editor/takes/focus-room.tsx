@@ -1,0 +1,193 @@
+// A slide's focus room (docs/design/slide-takes.md): Glendy's chat on the left; across the top the slide strip and the
+// Rounds | Tree toggle; then the large preview with Use this take, and the takes. A click picks one take, ⌘-click
+// picks more, and the next ask starts from the picked takes, or from the slide as it is when none is picked.
+import { Link, useRouter } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
+import { GlendyMark } from '#/components/glendy-mark'
+import { buttonClass } from '#/components/ui'
+import { siteConfig } from '#/lib/site'
+import type { SlideTakes } from '#/lib/takes'
+import { applyTake, askTakes, retrySlideTake, undoCarouselEdit } from '#/server/carousel/functions'
+import { TakesChat } from './takes-chat'
+import { roundOf, RoundsView, TreeView, type TakesProps } from './takes-views'
+
+const LIVE_MS = 1500
+
+const ERRORS: Record<string, string> = {
+  not_found: 'That slide or take is gone. It may have been deleted.',
+  not_draft: "This carousel can't be changed right now.",
+  take_not_ready: 'That take is still being written. Pick it once it is done.',
+  not_failed: 'That take is already done.',
+  invalid_op: `${siteConfig.name} couldn't put that take in. The slide may have changed.`,
+  nothing_to_undo: 'Nothing to undo.',
+  conflict: `The slide changed since, so ${siteConfig.name} can't undo it.`,
+  unreachable: `${siteConfig.name} couldn't reach the server. Try again.`,
+}
+const message = (error: string) => ERRORS[error] ?? ERRORS.unreachable
+
+/** Reads the room again every LIVE_MS while Glendy is planning or writing. */
+function useRoomLive(busy: boolean) {
+  const router = useRouter()
+  useEffect(() => {
+    if (!busy) return
+    const timer = setInterval(() => void router.invalidate(), LIVE_MS)
+    return () => clearInterval(timer)
+  }, [busy, router])
+}
+
+export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | 'tree' }) {
+  const router = useRouter()
+  const { carousel } = room
+  const [selected, setSelected] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ name: string; revision: number } | null>(null)
+  const [using, setUsing] = useState(false)
+  useRoomLive(room.busy)
+
+  const byId = new Map(room.takes.map((t) => [t.id, t]))
+  const slideNumber = room.strip.findIndex((s) => s.slideId === room.slideId) + 1
+  const current = room.strip[slideNumber - 1].slide
+  const label = (takeId: string, slideId: string) => {
+    const take = byId.get(takeId)
+    const round = take && roundOf(room, take)
+    return take && round ? `R${round} · ${take.name}` : `Slide ${room.strip.findIndex((s) => s.slideId === slideId) + 1}`
+  }
+  const picked = selected.flatMap((id) => byId.get(id) ?? [])
+  const one = picked.length === 1 ? picked[0] : null
+  const chips = picked.length ? picked.map((t) => ({ id: t.id, label: label(t.id, room.slideId) })) : [{ id: null, label: `Slide ${slideNumber}` }]
+
+  const pick = (takeId: string, add: boolean) =>
+    setSelected((now) => (add ? (now.includes(takeId) ? now.filter((id) => id !== takeId) : [...now, takeId]) : now.length === 1 && now[0] === takeId ? [] : [takeId]))
+
+  const send = async (text: string, parentTakeIds = picked.map((t) => t.id)) => {
+    setError(null)
+    const result = await askTakes({ data: { carouselId: carousel.id, slideId: room.slideId, requestKey: crypto.randomUUID(), text, parentTakeIds } }).catch(() => null)
+    if (!result?.ok) {
+      setError(message(result?.error ?? 'unreachable'))
+      return false
+    }
+    setSelected([])
+    await router.invalidate()
+    return true
+  }
+
+  const retry = async (takeId: string) => {
+    const result = await retrySlideTake({ data: { takeId } }).catch(() => null)
+    if (!result?.ok) setError(message(result?.error ?? 'unreachable'))
+    await router.invalidate()
+  }
+
+  const use = async () => {
+    if (!one) return
+    setUsing(true)
+    setError(null)
+    const result = await applyTake({ data: { takeId: one.id, batchId: crypto.randomUUID() } }).catch(() => null)
+    setUsing(false)
+    if (!result?.ok) return setError(message(result?.error ?? 'unreachable'))
+    setToast({ name: one.name, revision: result.revision })
+    await router.invalidate()
+  }
+
+  const undo = async () => {
+    if (!toast) return
+    setToast(null)
+    const result = await undoCarouselEdit({ data: { carouselId: carousel.id, revision: toast.revision } }).catch(() => null)
+    if (!result?.ok) setError(message(result?.error ?? 'unreachable'))
+    await router.invalidate()
+  }
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 8000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  const props: TakesProps = { room, selected, onPick: pick, onRetry: (id) => void retry(id) }
+  const shown = one?.slide ?? current
+  const round = one && roundOf(room, one)
+  const parent = one?.parentId ? byId.get(one.parentId) : undefined
+  const caption = one ? [one.name, round && `Round ${round}${parent ? `, from ${parent.name}` : ''}`].filter(Boolean).join(' · ') : (room.inUseTakeId && byId.get(room.inUseTakeId)?.name) || null
+  const editor = { to: '/carousels/$conversionId/$carouselId', params: { conversionId: carousel.conversionId, carouselId: carousel.id } } as const
+
+  return (
+    <div className="relative flex h-dvh flex-col-reverse overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 lg:flex-row">
+      <aside aria-label={siteConfig.name} className="flex max-h-[45dvh] shrink-0 flex-col border-t border-zinc-100 lg:max-h-none lg:w-80 lg:border-t-0 lg:border-r">
+        <h2 className="px-4 pt-4 pb-2 font-semibold">{siteConfig.name}</h2>
+        <TakesChat room={room} label={label} chips={chips} onUnselect={(id) => setSelected((now) => now.filter((s) => s !== id))} onSend={send} error={error} />
+      </aside>
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-zinc-50">
+        <header className="flex h-16 shrink-0 items-center gap-3 overflow-x-auto border-b border-zinc-100 bg-white px-5">
+          <Link {...editor} className={buttonClass('secondary', 'sm')}>
+            ← All slides
+          </Link>
+          <nav aria-label="Slides" className="flex gap-1.5">
+            {room.strip.map((s, i) => (
+              <Link
+                key={s.slideId}
+                to="/carousels/$conversionId/$carouselId/slides/$slideId"
+                params={{ ...editor.params, slideId: s.slideId }}
+                search={{ view }}
+                aria-label={`Slide ${i + 1}`}
+                aria-current={s.slideId === room.slideId ? 'page' : undefined}
+                className="flex h-9 w-7 items-center justify-center rounded-md bg-zinc-100 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-200 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700 aria-[current=page]:ring-2 aria-[current=page]:ring-brand-500"
+              >
+                {i + 1}
+              </Link>
+            ))}
+          </nav>
+          <div className="flex-1" />
+          <div role="group" aria-label="View" className="flex rounded-full bg-zinc-100 p-1">
+            {(['rounds', 'tree'] as const).map((v) => (
+              <Link
+                key={v}
+                to="."
+                search={{ view: v }}
+                aria-pressed={view === v}
+                className="rounded-full px-3.5 py-1.5 text-sm text-zinc-600 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-zinc-900 aria-pressed:shadow-sm"
+              >
+                {v === 'rounds' ? 'Rounds' : 'Tree'}
+              </Link>
+            ))}
+          </div>
+        </header>
+        <div className="flex min-h-0 flex-1 gap-7 overflow-auto px-7 py-6">
+          <section aria-label="Preview" className="flex w-[300px] shrink-0 flex-col gap-2.5">
+            <h2 className="text-sm font-semibold text-zinc-600">{one ? 'Selected' : picked.length > 1 ? `Selected · ${picked.length} takes` : 'In the carousel'}</h2>
+            <span className={`block w-fit overflow-hidden rounded-2xl ${one && one.id !== room.inUseTakeId ? 'ring-2 ring-brand-600 ring-offset-2' : 'ring-2 ring-brand-500'}`}>
+              <CarouselSlide slide={shown} aspect={carousel.aspect} width={300} photoSrc={(id) => photoUrl(carousel.conversionId, id)} />
+            </span>
+            {caption && <p className="text-xs text-zinc-500">{caption}</p>}
+            {one?.status === 'ready' && one.id !== room.inUseTakeId && (
+              <button type="button" disabled={using} onClick={() => void use()} className={buttonClass('primary')}>
+                Use this take
+              </button>
+            )}
+          </section>
+          <section aria-label="Takes" className="min-w-0 flex-1 space-y-4">
+            {picked.length > 0 && <p className="text-xs text-zinc-500">⌘-click to pick more than one</p>}
+            {room.rounds.length === 0 ? (
+              <div className="flex max-h-90 min-h-64 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-zinc-300 p-6 text-center">
+                <GlendyMark size={56} mood="idle" />
+                <p className="font-semibold">No takes on this slide yet</p>
+                <p className="max-w-80 text-sm text-zinc-600">Ask {siteConfig.name} for new takes in the chat.</p>
+              </div>
+            ) : view === 'tree' ? (
+              <TreeView {...props} />
+            ) : (
+              <RoundsView {...props} />
+            )}
+          </section>
+        </div>
+      </main>
+      {toast && (
+        <p role="status" className="absolute inset-x-4 bottom-7 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+          Slide {slideNumber} now uses {toast.name}
+          <button type="button" onClick={() => void undo()} className="h-9 rounded-full px-3 font-semibold text-brand-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-500">
+            Undo
+          </button>
+        </p>
+      )}
+    </div>
+  )
+}
