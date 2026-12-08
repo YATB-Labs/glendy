@@ -1,12 +1,12 @@
-// The inspector (docs/design/carousel-editor.md, "Layout", "The layer panel", "The slide panel: Remove captions"): the
-// slide panel, with everything for the slide and its photo, or the layer panel for a layer, and the layer list under each.
-// Every control keeps its value local while it moves and sends one op when it settles.
+// The properties panel (docs/design/carousel-editor.md, "Layout", "The layer panel", "The slide panel: Remove captions"):
+// the slide's panel, with everything for the slide and its photo, or a layer's, in sections under a header. The layer
+// stack sits above it. Every control keeps its value local while it moves and sends one op when it settles.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
 import { MAX_TEXT, round, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { siteConfig } from '#/lib/site'
-import { layerLabel, layerSelection, type Selection } from './shared'
+import { LayerIcon } from './layer-stack'
+import { layerRowLabel } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -174,158 +174,222 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
   )
 }
 
-type InspectorProps = {
+type PanelProps = {
   slide: Slide
   index: number
-  selection: Selection
+  /** The slide's photo is in crop mode. */
+  adjusting: boolean
+  /** The selected layer, or null for the slide's own panel. */
+  layer: Layer | null
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
+  onDuplicateLayer: (layer: Layer) => void
   onCrop: (crop: Crop) => void
   onAdjust: () => void
   onDuplicate: () => void
   onRemove: () => void
-  onSelect: (selection: Selection) => void
   canRemove: boolean
   /** More cards for the slide's photo, such as Remove captions. */
   photoTools?: ReactNode
 }
 
-export function Inspector(props: InspectorProps) {
-  const { slide, index, selection, onSelect } = props
-  const selected = selection.kind === 'layer' ? selection.id : null
-  const layer = slide.layers.find((l) => l.id === selected)
+export function Properties(props: PanelProps) {
+  return props.layer ? <LayerPanel {...props} layer={props.layer} /> : <SlidePanel {...props} />
+}
+
+const ICON = 'size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
+
+function IconButton({ label, title, onClick, disabled, describedBy, danger, children }: { label: string; title?: string; onClick: () => void; disabled?: boolean; describedBy?: string; danger?: boolean; children: ReactNode }) {
   return (
-    <div aria-label="Inspector" role="region">
-      {layer ? <LayerPanel {...props} layer={layer} /> : <SlidePanel {...props} adjusting={selection.kind === 'crop'} />}
-      <section aria-labelledby="layers-heading" className="mt-6">
-        <h3 id="layers-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-          Layers on slide {index + 1}
-        </h3>
-        <ol className="mt-2 flex flex-col-reverse gap-1">
-          <li>
-            <button
-              type="button"
-              aria-current={layer ? undefined : 'true'}
-              onClick={() => layer && onSelect({ kind: 'none' })}
-              className="w-full truncate rounded-xl px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
-            >
-              {slide.photo ? `Photo${slide.photo.timeMs === null ? '' : ` · ${duration(slide.photo.timeMs)}`}` : 'The slide itself'}
-            </button>
-          </li>
-          {slide.layers.map((l) => (
-            <li key={l.id}>
-              <button
-                type="button"
-                aria-current={l.id === selected ? 'true' : undefined}
-                onClick={() => onSelect(layerSelection(l.id))}
-                className="w-full truncate rounded-xl px-3 py-2 text-left text-sm hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700"
-              >
-                {layerLabel(l)}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
-      {!layer && <DeleteSlide onRemove={props.onRemove} canRemove={props.canRemove} />}
+    <button
+      type="button"
+      aria-label={label}
+      title={title ?? label}
+      aria-describedby={describedBy}
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-500 disabled:text-zinc-300 lg:size-8 ${danger ? 'text-red-700 not-disabled:hover:bg-red-50' : 'text-zinc-600 not-disabled:hover:bg-zinc-100'}`}
+    >
+      <svg aria-hidden viewBox="0 0 24 24" className={ICON}>
+        {children}
+      </svg>
+    </button>
+  )
+}
+
+const DuplicateIcon = (
+  <>
+    <rect x="9" y="9" width="11" height="11" rx="3" />
+    <path d="M5 15V7a3 3 0 0 1 3-3h8" />
+  </>
+)
+const TrashIcon = (
+  <>
+    <path d="M4 7h16" />
+    <path d="M10 11v6M14 11v6" />
+    <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+    <path d="M9 7V4h6v3" />
+  </>
+)
+
+function PanelHeader({ of, title, children }: { of: Layer | 'slide'; title: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2 pb-1">
+      <LayerIcon of={of} active />
+      <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
+      {children}
     </div>
   )
 }
 
-/** Last in the slide panel, apart from the everyday tools. Undo brings the slide back, so there is no confirm step. */
-function DeleteSlide({ onRemove, canRemove }: Pick<InspectorProps, 'onRemove' | 'canRemove'>) {
+/** A native disclosure under a hairline: the controls for one part of the layer. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mt-6 border-t border-zinc-100 pt-4">
-      <button type="button" onClick={onRemove} disabled={!canRemove} aria-describedby={canRemove ? undefined : 'delete-slide-hint'} className={`w-full ${buttonClass('dangerSoft', 'sm')}`}>
-        <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
-          <path d="M4 7h16" />
-          <path d="M10 11v6M14 11v6" />
-          <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
-          <path d="M9 7V4h6v3" />
+    <details open className="group border-b border-zinc-100 py-3 last:border-b-0">
+      <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+        {title}
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4 -rotate-90 fill-none stroke-zinc-400 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] group-open:rotate-0 motion-safe:transition-transform">
+          <path d="m6 9 6 6 6-6" />
         </svg>
-        Delete slide
-      </button>
-      {!canRemove && (
-        <p id="delete-slide-hint" className="mt-1.5 text-center text-xs text-zinc-500">
-          A carousel needs at least one slide.
-        </p>
-      )}
-    </div>
+      </summary>
+      <div className="mt-3 space-y-4">{children}</div>
+    </details>
   )
 }
 
-function ZoomPhoto({ crop, onCrop }: { crop: Crop } & Pick<InspectorProps, 'onCrop'>) {
+function ZoomPhoto({ crop, onCrop }: { crop: Crop } & Pick<PanelProps, 'onCrop'>) {
   return <CommitRange label="Zoom photo" min={1} max={3} step={0.05} value={crop.zoom} onCommit={(zoom) => onCrop({ ...crop, zoom })} />
 }
 
-function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, photoTools }: InspectorProps & { adjusting: boolean }) {
+function SlidePanel({ slide, index, adjusting, onAdjust, onCrop, onDuplicate, onRemove, canRemove, photoTools }: PanelProps) {
   return (
-    <>
-      <h2 className="font-semibold">Slide {index + 1}</h2>
-      <p className="mt-1 text-sm text-zinc-600">
-        {!slide.photo ? 'Drawn in layers, with no photo. Pick a moment of your video to add one.' : slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}
-      </p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {slide.photo && (
+    <div>
+      <PanelHeader of="slide" title={`Slide ${index + 1}`}>
+        <IconButton label="Duplicate slide" title="Duplicate slide ⌘D" onClick={onDuplicate}>
+          {DuplicateIcon}
+        </IconButton>
+        {/* Undo brings a deleted slide back, so there is no confirm step. */}
+        <IconButton label="Delete slide" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
+          {TrashIcon}
+        </IconButton>
+      </PanelHeader>
+      {!canRemove && (
+        <p id="delete-slide-hint" className="pb-1 text-xs text-zinc-500">
+          A carousel needs at least one slide.
+        </p>
+      )}
+      {slide.photo && (
+        <Section title="Photo">
+          <p className="text-sm text-zinc-600">{slide.photo.timeMs === null ? 'Your own photo' : `From your video at ${duration(slide.photo.timeMs)}`}</p>
           <button type="button" aria-pressed={adjusting} onClick={onAdjust} className={`${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}>
             Adjust photo
           </button>
-        )}
-        <button type="button" onClick={onDuplicate} className={buttonClass('secondary', 'sm')}>
-          Duplicate slide
-        </button>
-      </div>
-      {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
-      {photoTools && <div className="mt-5 space-y-3">{photoTools}</div>}
-      {slide.photo && (
-        <div className="mt-5">
+          {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
+          {photoTools}
           <ZoomPhoto crop={slide.photo.crop} onCrop={onCrop} />
-        </div>
+        </Section>
       )}
-    </>
+    </div>
   )
 }
 
-function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer }: InspectorProps & { layer: Layer }) {
-  const at = slide.layers.indexOf(layer)
-  const update = (patch: LayerPatch) => onUpdate(layer, patch)
+/** Plain, Outline and Pill: the three looks a caption usually takes, each one patch of outline and background. */
+const TEXT_STYLES = [
+  { id: 'plain', label: 'Plain', patch: { outline: null, background: null } },
+  { id: 'outline', label: 'Outline', patch: { outline: '#000000', background: null } },
+  { id: 'pill', label: 'Pill', patch: { outline: null, background: '#000000' } },
+] as const
+
+const textStyleOf = (layer: TextLayer) => (layer.background ? 'pill' : layer.outline ? 'outline' : 'plain')
+
+function StylePresets({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch: LayerPatch) => void }) {
+  const current = textStyleOf(layer)
   return (
-    <>
-      <h2 className="font-semibold">{layer.type === 'text' ? 'Text' : layerLabel(layer)}</h2>
-      {layer.type === 'text' && (
-        <div className="mt-4 space-y-4">
-          <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
-          <SizeField key={`${layer.id}-size`} layer={layer} onUpdate={update} />
-          <Segmented label="Weight" value={String(layer.weight)} options={[['400', 'Regular'], ['700', 'Bold'], ['800', 'Heavy']]} onChange={(v) => update({ weight: Number(v) as TextLayer['weight'] })} />
-          <Segmented label="Align" value={layer.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(v) => update({ align: v as TextLayer['align'] })} />
-          <Swatches key={`${layer.id}-color`} label="Text color" value={layer.color} onChange={(color) => color && update({ color })} />
-          <Swatches key={`${layer.id}-outline`} label="Outline" value={layer.outline} onChange={(outline) => update({ outline })} allowNone />
-          <Swatches key={`${layer.id}-pill`} label="Pill behind text" value={layer.background} onChange={(background) => update({ background })} allowNone />
-        </div>
-      )}
-      {layer.type === 'shape' && (
-        <div className="mt-4 space-y-4">
-          <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />
-          <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
-        </div>
-      )}
-      {layer.type === 'html' && (
-        <div className="mt-4 space-y-4">
-          <p className="text-sm text-zinc-600">{siteConfig.name} drew this layer. Drag it to move it, or its corner to resize it.</p>
-          <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => update({ opacity })} />
-        </div>
-      )}
-      <div className="mt-5 flex flex-wrap gap-2">
-        <button type="button" onClick={() => onOrder(layer, at + 1)} disabled={at === slide.layers.length - 1} className={buttonClass('secondary', 'sm')} title="⌘]">
+    <div role="radiogroup" aria-label="Style" className="grid grid-cols-3 gap-2">
+      {TEXT_STYLES.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          role="radio"
+          aria-checked={current === s.id}
+          aria-label={s.label}
+          title={s.label}
+          onClick={() => current !== s.id && onUpdate(s.patch)}
+          className="flex h-14 items-center justify-center rounded-2xl bg-zinc-600 ring-offset-2 aria-checked:ring-2 aria-checked:ring-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500"
+        >
+          <span
+            className="px-2 text-2xl leading-tight font-extrabold"
+            style={{
+              fontFamily: "'TikTok Sans', ui-sans-serif, system-ui",
+              color: layer.color,
+              ...(s.id === 'outline' && { WebkitTextStroke: '0.14em #000000', paintOrder: 'stroke fill' }),
+              ...(s.id === 'pill' && { background: '#000000', borderRadius: 999 }),
+            }}
+          >
+            Aa
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function ArrangeSection({ slide, layer, onUpdate, onOrder }: Pick<PanelProps, 'slide' | 'onUpdate' | 'onOrder'> & { layer: Layer }) {
+  const at = slide.layers.indexOf(layer)
+  return (
+    <Section title="Arrange">
+      <CommitRange label="Opacity" min={0.1} max={1} step={0.05} value={layer.opacity} onCommit={(opacity) => onUpdate(layer, { opacity })} />
+      <div className="flex gap-2">
+        <button type="button" onClick={() => onOrder(layer, at + 1)} disabled={at === slide.layers.length - 1} className={`flex-1 ${buttonClass('secondary', 'sm')}`} title="⌘]">
           Forward
         </button>
-        <button type="button" onClick={() => onOrder(layer, at - 1)} disabled={at === 0} className={buttonClass('secondary', 'sm')} title="⌘[">
+        <button type="button" onClick={() => onOrder(layer, at - 1)} disabled={at === 0} className={`flex-1 ${buttonClass('secondary', 'sm')}`} title="⌘[">
           Back
         </button>
-        <button type="button" onClick={() => onRemoveLayer(layer)} className={buttonClass('secondary', 'sm')} title="Delete">
-          Delete
-        </button>
       </div>
-    </>
+    </Section>
+  )
+}
+
+function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer }: PanelProps & { layer: Layer }) {
+  const update = (patch: LayerPatch) => onUpdate(layer, patch)
+  return (
+    <div>
+      <PanelHeader of={layer} title={layer.type === 'text' ? 'Text' : layerRowLabel(layer)}>
+        <IconButton label="Duplicate" title="Duplicate ⌘D" onClick={() => onDuplicateLayer(layer)}>
+          {DuplicateIcon}
+        </IconButton>
+        <IconButton label="Delete" onClick={() => onRemoveLayer(layer)} danger>
+          {TrashIcon}
+        </IconButton>
+      </PanelHeader>
+      {layer.type === 'text' && (
+        <>
+          <Section title="Text">
+            <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
+            <StylePresets layer={layer} onUpdate={update} />
+            <Segmented label="Weight" value={String(layer.weight)} options={[['400', 'Regular'], ['700', 'Bold'], ['800', 'Heavy']]} onChange={(v) => update({ weight: Number(v) as TextLayer['weight'] })} />
+            <div className="flex items-end gap-3">
+              <SizeField key={`${layer.id}-size`} layer={layer} onUpdate={update} />
+              <div className="min-w-0 flex-1">
+                <Segmented label="Align" value={layer.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(v) => update({ align: v as TextLayer['align'] })} />
+              </div>
+            </div>
+          </Section>
+          <Section title="Color">
+            <Swatches key={`${layer.id}-color`} label="Text color" value={layer.color} onChange={(color) => color && update({ color })} />
+            <Swatches key={`${layer.id}-outline`} label="Outline" value={layer.outline} onChange={(outline) => update({ outline })} allowNone />
+            <Swatches key={`${layer.id}-pill`} label="Pill behind text" value={layer.background} onChange={(background) => update({ background })} allowNone />
+          </Section>
+        </>
+      )}
+      {layer.type === 'shape' && (
+        <Section title="Fill">
+          <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />
+        </Section>
+      )}
+      <ArrangeSection slide={slide} layer={layer} onUpdate={onUpdate} onOrder={onOrder} />
+    </div>
   )
 }

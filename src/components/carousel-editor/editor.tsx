@@ -11,7 +11,8 @@ import { editCarousel, redoCarouselEdit, undoCarouselEdit, useThisMoment as capt
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
-import { Inspector } from './inspector'
+import { LayerStack } from './layer-stack'
+import { Properties } from './inspector'
 import { Conversation } from './conversation'
 import { UploadsPanel } from './uploads'
 import { Pending } from './pending'
@@ -64,6 +65,8 @@ export function CarouselEditor(props: CarouselEditorProps) {
     </SourceContext>
   )
 }
+
+type Sheet = 'frame' | 'layers' | 'edit'
 
 const DESKTOP = '(min-width: 1024px)'
 /** Desktop docks the timeline and the inspector beside the canvas. Phones put them in bottom sheets. */
@@ -125,7 +128,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const [previewMs, setPreviewMs] = useState<number | null>(null)
   const [capturing, setCapturing] = useState(false)
   const [showKeys, setShowKeys] = useState(false)
-  const [sheet, setSheet] = useState<'frame' | 'edit' | null>(null)
+  const [sheet, setSheet] = useState<Sheet | null>(null)
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -179,6 +182,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
   const removeLayer = (target: Layer) => {
     if (dispatch({ op: 'layer.remove', slideId: slide.id, layerId: target.id })) setSelection(NONE)
   }
+  const duplicateLayer = (target: Layer) => addLayer({ ...target, id: newId('ly'), x: target.x + 0.03, y: target.y + 0.03 })
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
   const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo?.timeMs ? null : timeMs)
@@ -224,7 +228,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
       else undo()
     } else if (mod && e.key.toLowerCase() === 'd') {
       e.preventDefault()
-      if (layer) addLayer({ ...layer, id: newId('ly'), x: layer.x + 0.03, y: layer.y + 0.03 })
+      if (layer) duplicateLayer(layer)
       else duplicateSlide(slide)
     } else if (mod && (e.key === ']' || e.key === '[')) {
       e.preventDefault()
@@ -257,19 +261,23 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const inspector = (
-    <Inspector
+  const stack = (onOpen?: () => void) => (
+    <LayerStack slide={slide} index={slideIndex} selection={selection} onSelect={setSelection} onOrder={orderLayer} onOpen={onOpen} />
+  )
+  const properties = (
+    <Properties
       slide={slide}
       index={slideIndex}
-      selection={selection}
+      adjusting={adjusting}
+      layer={layer}
       onUpdate={updateLayer}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
+      onDuplicateLayer={duplicateLayer}
       onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
       onAdjust={() => setSelection(adjusting ? NONE : { kind: 'crop' })}
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
-      onSelect={setSelection}
       canRemove={doc.slides.length > 1}
       photoTools={<CaptionTools key={slide.id} edits={edits} slide={slide} slides={doc.slides} aspect={doc.aspect} dispatch={(op) => dispatch(op)} />}
     />
@@ -328,6 +336,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
                 previewMs={previewMs}
                 selection={selection}
                 onSelect={setSelection}
+                onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
                 onPatch={updateLayer}
                 onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
               />
@@ -349,7 +358,14 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
             </p>
           )}
         </section>
-        {desktop && focused && <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4">{inspector}</aside>}
+        {desktop && focused && (
+          <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4">
+            <div role="region" aria-label="Inspector">
+              {stack()}
+              <div className="mt-4 border-t border-zinc-100 pt-4">{properties}</div>
+            </div>
+          </aside>
+        )}
       </div>
       {!desktop && (
         <PhoneDock
@@ -357,12 +373,26 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
           disabled={!focused}
           frame={fromVideo}
           onSheet={(next) => setSheet((v) => (v === next ? null : next))}
-          photo={!layer}
           onText={() => (addLayer(defaultTextLayer()), setSheet('edit'))}
           onShape={(shape) => (addLayer(shapeLayer(shape, doc.aspect)), setSheet('edit'))}
-          onPhoto={() => (layer && setSelection(NONE), setSheet('edit'))}
         >
-          {sheet === 'frame' && fromVideo ? timeline : sheet === 'edit' ? inspector : null}
+          {sheet === 'frame' && fromVideo ? (
+            timeline
+          ) : sheet === 'layers' ? (
+            <div role="region" aria-label="Inspector">
+              {stack(() => setSheet('edit'))}
+            </div>
+          ) : sheet === 'edit' ? (
+            <div role="region" aria-label="Inspector">
+              <button type="button" onClick={() => setSheet('layers')} className="mb-2 -ml-2 inline-flex h-11 items-center gap-1 rounded-full pr-3 pl-1 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+                  <path d="m15 6-6 6 6 6" />
+                </svg>
+                Layers
+              </button>
+              {properties}
+            </div>
+          ) : null}
         </PhoneDock>
       )}
       <p aria-live="polite" className="sr-only">
@@ -398,26 +428,25 @@ function DraftSummary({ doc, messages, videoLine }: { doc: CarouselDoc; messages
 }
 
 type DockProps = {
-  sheet: 'frame' | 'edit' | null
-  onSheet: (s: 'frame' | 'edit') => void
+  sheet: Sheet | null
+  onSheet: (s: Sheet) => void
   /** No slide is focused, so no tool has a slide to act on. */
   disabled: boolean
-  /** The Edit sheet shows the slide panel rather than a layer's. */
-  photo: boolean
   frame: boolean
   onText: () => void
   onShape: (s: 'rect' | 'ellipse') => void
-  onPhoto: () => void
   children: ReactNode
 }
 
-/** Phones get every tool: a bar along the bottom, and a sheet above it for the frame timeline or the inspector. */
-function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, onPhoto, children }: DockProps) {
+const SHEET_LABEL: Record<Sheet, string> = { frame: 'Frame', layers: 'Layers', edit: 'Edit' }
+
+/** Phones get every tool: a bar along the bottom, and a sheet above it for the frame timeline, the layer stack or a layer's properties. */
+function PhoneDock({ sheet, onSheet, disabled, frame, onText, onShape, children }: DockProps) {
   const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-xs font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
   return (
     <div className="border-t border-zinc-100 bg-white">
       {children && (
-        <section aria-label={sheet === 'frame' ? 'Frame' : 'Edit'} className="max-h-[38dvh] overflow-y-auto rounded-t-3xl px-4 pt-2 pb-4 shadow-[0_-8px_24px_-12px_rgb(49_87_208/0.3)]">
+        <section aria-label={sheet ? SHEET_LABEL[sheet] : undefined} className="max-h-[38dvh] overflow-y-auto rounded-t-3xl px-4 pt-2 pb-4 shadow-[0_-8px_24px_-12px_rgb(49_87_208/0.3)]">
           <span aria-hidden className="mx-auto mb-3 block h-1 w-10 rounded-full bg-zinc-200" />
           {children}
         </section>
@@ -432,15 +461,15 @@ function PhoneDock({ sheet, onSheet, disabled, photo, frame, onText, onShape, on
         <button type="button" onClick={() => onShape('ellipse')} className={tool}>
           Circle
         </button>
-        <button type="button" aria-pressed={photo && sheet === 'edit'} onClick={onPhoto} className={tool}>
-          Photo
-        </button>
         {frame && (
           <button type="button" aria-pressed={sheet === 'frame'} onClick={() => onSheet('frame')} className={tool}>
             Frame
           </button>
         )}
-        <button type="button" aria-pressed={!photo && sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
+        <button type="button" aria-pressed={sheet === 'layers'} onClick={() => onSheet('layers')} className={tool}>
+          Layers
+        </button>
+        <button type="button" aria-pressed={sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
           Edit
         </button>
       </fieldset>
