@@ -64,7 +64,11 @@ export async function takeRenderUrl(carouselId: string, takeId: string, attempt:
   return new URL(`/render/carousels/${carouselId}?${new URLSearchParams({ take: takeId, attempt: String(attempt), token })}`, env.BETTER_AUTH_URL).toString()
 }
 
-const photoIds = (slide: Slide) => [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
+/** The render route's URL for each photo on the slide, signed by `query`. */
+const photoUrls = (carouselId: string, slide: Slide, query: URLSearchParams) =>
+  Object.fromEntries(
+    [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))].map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]),
+  )
 
 export const renderTakeInput = z.object({
   carouselId: z.string().min(1),
@@ -88,8 +92,7 @@ export async function renderTake(input: z.input<typeof renderTakeInput>): Promis
   if (!row?.slide || !row.doc) return { ok: false, error: 'not_found' }
   const { aspect } = row.doc
   const [width, height] = EXPORT_SIZE[aspect]
-  const query = new URLSearchParams({ take, attempt: String(attempt), token })
-  const photos = Object.fromEntries(photoIds(row.slide).map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  const photos = photoUrls(carouselId, row.slide, new URLSearchParams({ take, attempt: String(attempt), token }))
   return { ok: true, aspect, width, height, slide: row.slide, photos }
 }
 
@@ -151,8 +154,7 @@ export async function renderSlide(
   const slide = stored ? CarouselDoc.parse(await stored.json()).slides[index] : undefined
   if (!row || !slide) return { ok: false, error: 'not_found' }
   const [width, height] = EXPORT_SIZE[row.aspect]
-  const query = new URLSearchParams({ revision: String(revision), token })
-  const photos = Object.fromEntries(photoIds(slide).map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  const photos = photoUrls(carouselId, slide, new URLSearchParams({ revision: String(revision), token }))
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
 

@@ -221,7 +221,7 @@ const without = <T>(list: readonly T[], at: number) => list.filter((_, i) => i !
 const pad = <T>(list: readonly T[], length: number, fill: T) => [...list, ...Array<T>(Math.max(0, length - list.length)).fill(fill)]
 const HEX = /^#[0-9a-f]{6}$/i
 // Ids from the tool call's id, so replaying a call rebuilds the same slide.
-export const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
+const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
 
 /** Validates a call and works out what it does. Pure: the same state and call always come to the same thing. */
 export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durationMs: number): Checked {

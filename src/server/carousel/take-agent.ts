@@ -141,9 +141,17 @@ export function layersToPx(slide: Slide, aspect: Aspect): string {
 
 const image = (jpeg: Uint8Array): ToolContent => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') } })
 
+/** The carousel's earlier turns, oldest first. */
+type Turns = { text: string; reply: string | null }[]
+
+/** The last ten turns as the request's first block, or none before the first turn. */
+const conversationSoFar = (turns: Turns) => {
+  const earlier = turns.slice(-10).map((t) => `Creator: ${t.text}\nGlendy: ${t.reply ?? '(no answer)'}`)
+  return earlier.length ? [`The conversation so far:\n${earlier.join('\n\n')}`] : []
+}
+
 export type PlanContext = {
-  /** The carousel's earlier turns, oldest first. */
-  turns: { text: string; reply: string | null }[]
+  turns: Turns
   slideNumber: number
   slideCount: number
   parents: { name: string; slide: Slide }[]
@@ -151,13 +159,12 @@ export type PlanContext = {
 }
 
 export function planContent(c: PlanContext): ToolContent[] {
-  const earlier = c.turns.slice(-10).map((t) => `Creator: ${t.text}\nGlendy: ${t.reply ?? '(no answer)'}`)
   const parents = c.parents.map((p, i) => `${i + 1}. "${p.name}": ${slideWords(p.slide)}`)
   return [
     {
       type: 'text',
       text: [
-        ...(earlier.length ? [`The conversation so far:\n${earlier.join('\n\n')}`] : []),
+        ...conversationSoFar(c.turns),
         `This is slide ${c.slideNumber} of ${c.slideCount}. The versions to start from:\n${parents.join('\n')}`,
         `The creator says: ${c.ask}`,
       ].join('\n\n'),
@@ -166,20 +173,18 @@ export function planContent(c: PlanContext): ToolContent[] {
 }
 
 export type AskContext = {
-  /** The carousel's earlier turns, oldest first. */
-  turns: { text: string; reply: string | null }[]
+  turns: Turns
   slides: Slide[]
   ask: string
 }
 
 export function askContent(c: AskContext): ToolContent[] {
-  const earlier = c.turns.slice(-10).map((t) => `Creator: ${t.text}\nGlendy: ${t.reply ?? '(no answer)'}`)
   const slides = c.slides.map((s, i) => `${i + 1}. ${slideWords(s)}`)
   return [
     {
       type: 'text',
       text: [
-        ...(earlier.length ? [`The conversation so far:\n${earlier.join('\n\n')}`] : []),
+        ...conversationSoFar(c.turns),
         `The carousel's ${c.slides.length} slides, in order:\n${slides.join('\n')}`,
         `The creator says: ${c.ask}`,
       ].join('\n\n'),

@@ -154,22 +154,20 @@ export async function askGlendy(
   return { ok: true, askId: ask.id, status: ask.status, slideIds: ask.plan?.slides.map((s) => s.slideId) ?? [] }
 }
 
-type OwnedCarousel = { id: string; conversionId: string; revision: number; doc: CarouselDoc }
-
 /** The carousel's chat, and every take of it with its slide id and hash. */
-async function readChat(actor: Actor, row: OwnedCarousel) {
+async function readChat(actor: Actor, carouselId: string, doc: CarouselDoc) {
   const [takeRows, requests, asks, conversation, hashes] = await Promise.all([
     db
       .select({ ...TAKE_VIEW, slideId: slideTake.slideId, hash: slideTake.contentHash })
       .from(slideTake)
-      .where(eq(slideTake.carouselId, row.id))
+      .where(eq(slideTake.carouselId, carouselId))
       .orderBy(asc(slideTake.createdAt), OLDEST_ROW),
-    requestsOf(row.id),
-    asksOf(row.id),
-    getCarouselConversation(actor, { conversationId: draftConversationId(row.id) }),
-    Promise.all(row.doc.slides.map(slideHash)),
+    requestsOf(carouselId),
+    asksOf(carouselId),
+    getCarouselConversation(actor, { conversationId: draftConversationId(carouselId) }),
+    Promise.all(doc.slides.map(slideHash)),
   ])
-  const inUseIds = new Set(row.doc.slides.map((s, i) => inUse(takeRows.filter((t) => t.slideId === s.id), hashes[i])))
+  const inUseIds = new Set(doc.slides.map((s, i) => inUse(takeRows.filter((t) => t.slideId === s.id), hashes[i])))
   const slideAsks = requests.map((r) => ({ requestId: r.id, slideId: r.slideId, text: r.text, parentTakeIds: r.parentTakeIds, createdAt: r.createdAt }))
   const numbers = roundNumbers(slideAsks, takeRows)
   const roundOf = (r: (typeof requests)[number]) => ({
@@ -199,7 +197,7 @@ async function readChat(actor: Actor, row: OwnedCarousel) {
   const chat: ChatView = {
     messages: conversation.ok ? conversation.messages : [],
     turns,
-    writing: row.doc.slides.flatMap((s) => (writing.has(s.id) ? [s.id] : [])),
+    writing: doc.slides.flatMap((s) => (writing.has(s.id) ? [s.id] : [])),
     busy: asks.some((a) => a.status === 'planning') || writing.size > 0,
   }
   return { chat, takeRows, slideAsks, hashes }
@@ -211,7 +209,7 @@ export const getCarouselChatInput = z.object({ carouselId: z.string().min(1) })
 export async function getCarouselChat(actor: Actor, input: z.infer<typeof getCarouselChatInput>): Promise<{ ok: true; chat: ChatView } | { ok: false; error: 'not_found' }> {
   const row = await owned(actor, input.carouselId)
   if (!row?.doc) return { ok: false, error: 'not_found' }
-  return { ok: true, chat: (await readChat(actor, { ...row, doc: row.doc })).chat }
+  return { ok: true, chat: (await readChat(actor, row.id, row.doc)).chat }
 }
 
 export const getSlideTakesInput = z.object({ carouselId: z.string().min(1), slideId: Id })
@@ -222,7 +220,7 @@ export async function getSlideTakes(actor: Actor, input: z.infer<typeof getSlide
   const at = row?.doc?.slides.findIndex((s) => s.id === input.slideId) ?? -1
   if (!row?.doc || at < 0) return { ok: false, error: 'not_found' }
   const slide = row.doc.slides[at]
-  const { chat, takeRows, slideAsks, hashes } = await readChat(actor, { ...row, doc: row.doc })
+  const { chat, takeRows, slideAsks, hashes } = await readChat(actor, row.id, row.doc)
   const mine = takeRows.filter((t) => t.slideId === slide.id)
   const takes: TakeView[] = mine.map(({ hash: _hash, slideId: _slideId, ...t }) => takeView(t))
   return {
@@ -319,26 +317,26 @@ export async function planAsk(run: AskRun): Promise<AskPlan> {
  */
 export async function commitAsk(run: AskRun, plan: AskPlan): Promise<string[]> {
   const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
+  const slides = plan.slides.flatMap(({ slideId, takes }) => {
+    const slide = row?.doc?.slides.find((s) => s.id === slideId)
+    return slide ? [{ slide, takes }] : []
+  })
   const rows = await Promise.all(
-    plan.slides.flatMap(({ slideId, takes }) => {
-      const slide = row?.doc?.slides.find((s) => s.id === slideId)
-      if (!slide) return []
-      return (async () => {
-        const parentId = await ensureCurrentTake(run.carouselId, slide)
-        return {
-          id: `tr_${(await sha256(`${run.id}.${slideId}`)).slice(0, 20)}`,
-          carouselId: run.carouselId,
-          slideId,
-          askId: run.id,
-          requestKey: `${run.requestKey}.${slideId}`,
-          text: run.text,
-          parentTakeIds: [parentId],
-          status: 'planning' as const,
-          plan: { reply: '', groups: [{ parentId, takes }] },
-          model: DRAFT_MODEL,
-          createdByUserId: run.userId,
-        }
-      })()
+    slides.map(async ({ slide, takes }) => {
+      const parentId = await ensureCurrentTake(run.carouselId, slide)
+      return {
+        id: `tr_${(await sha256(`${run.id}.${slide.id}`)).slice(0, 20)}`,
+        carouselId: run.carouselId,
+        slideId: slide.id,
+        askId: run.id,
+        requestKey: `${run.requestKey}.${slide.id}`,
+        text: run.text,
+        parentTakeIds: [parentId],
+        status: 'planning' as const,
+        plan: { reply: '', groups: [{ parentId, takes }] },
+        model: DRAFT_MODEL,
+        createdByUserId: run.userId,
+      }
     }),
   )
   await db.batch([
@@ -383,7 +381,10 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
     db.select({ id: slideTake.id, name: slideTake.name, slide: slideTake.slide }).from(slideTake).where(inArray(slideTake.id, run.parentTakeIds)),
     chatHistory(run.carouselId, run.id),
   ])
-  const ordered = run.parentTakeIds.flatMap((id) => parents.find((p) => p.id === id && p.slide) ?? [])
+  const ordered = run.parentTakeIds.flatMap((id) => {
+    const parent = parents.find((p) => p.id === id)
+    return parent?.slide ? [{ ...parent, slide: parent.slide }] : []
+  })
   const raw = await askTool({
     model: DRAFT_MODEL,
     ...PLAN_TOOL,
@@ -394,7 +395,7 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
       turns: earlier,
       slideNumber: run.slideNumber,
       slideCount: run.slideCount,
-      parents: ordered.map((p) => ({ name: p.name, slide: p.slide as Slide })),
+      parents: ordered,
       ask: run.text,
     }),
   })

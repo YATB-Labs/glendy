@@ -9,7 +9,7 @@ import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import type { ChatView, TurnView } from '#/lib/takes'
+import type { ChatView } from '#/lib/takes'
 import { askGlendyInChat, editCarousel, fetchCarouselChat, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
@@ -452,7 +452,7 @@ function EditorChat({ carousel, doc, initial, videoLine }: EditorChatProps) {
       placeholder={`Ask ${siteConfig.name}…`}
       error={error}
       onSend={send}
-      retry={(turn: TurnView) => (turn.slideId === null ? () => void send(turn.text) : null)}
+      retry={(turn) => (turn.slideId === null ? () => void send(turn.text) : null)}
     />
   )
 }
