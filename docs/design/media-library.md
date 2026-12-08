@@ -8,7 +8,7 @@ The carousel editor's rail has an **Uploads** tab, after Glendy, Text and Elemen
 
 - **Upload files.** Picks several images at once. Dropping files anywhere on the panel uploads them too. Each upload shows its own picture, faded and pulsing, until it is stored. A file that isn't an image is skipped, with a message.
 - **Search your uploads.** Finds images by meaning, after a short pause in typing (see "Search"). An empty search shows the whole library. "Nothing matches" when no image is close enough.
-- **The grid.** Two masonry columns of small copies, newest first, a page of 50 at a time with **Show more**. Hovering a tile shows its name. While Glendy is naming a new upload its tile says "Glendy's naming this…", and the panel checks back every 2.5 seconds until the new name arrives.
+- **The grid.** Two masonry columns of small copies, newest first, a page of 50 at a time with **Show more**. Under each picture are its name, cut to one line, and when it was uploaded ("45 minutes ago"). While Glendy is naming a new upload its caption says "Glendy's naming this…", and the panel checks back every 2.5 seconds until the new name arrives. A file still uploading shows its file name and "Uploading…".
 - **The ⋯ menu.** Hovering a tile shows a ⋯ button, as in Canva. Its menu shows the name, which you edit in place to rename the image (Enter or clicking away saves, Escape undoes), and when it was uploaded. **Download** saves the original file. **Delete…** asks once, then deletes the image for good (see "Delete"). There are no folders yet.
 
 ## What Glendy does with an upload

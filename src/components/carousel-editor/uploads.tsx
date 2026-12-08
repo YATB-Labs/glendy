@@ -153,29 +153,29 @@ export function UploadsPanel({ brandId }: { brandId: string }) {
         <ul aria-label={results ? 'Search results' : 'Your uploads'} className="mt-1 columns-2 gap-2">
           {!searching &&
             pending.map((p) => (
-              <li key={p.key} className="mb-2 break-inside-avoid overflow-hidden rounded-2xl">
-                <img src={p.preview} alt="" className="w-full opacity-60 motion-safe:animate-pulse" />
-                <span className="sr-only">Uploading {p.name}</span>
+              <li key={p.key} className="mb-3 break-inside-avoid">
+                <img src={p.preview} alt="" className="w-full rounded-2xl opacity-60 outline-1 -outline-offset-1 outline-black/5 motion-safe:animate-pulse" />
+                <p className="mx-0.5 mt-1.5 truncate text-xs font-medium text-zinc-800">{p.name}</p>
+                <p className="mx-0.5 text-[11px] text-zinc-500">Uploading…</p>
               </li>
             ))}
           {shown.map((a) => (
-            <li key={a.id} title={a.name} className="group relative mb-2 break-inside-avoid overflow-hidden rounded-2xl bg-zinc-100">
-              <img
-                src={a.thumbnailUrl}
-                alt={a.name}
-                loading="lazy"
-                width={a.width ?? undefined}
-                height={a.height ?? undefined}
-                className="h-auto w-full"
-              />
-              <span
-                className={`absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-xs font-medium text-white transition-opacity ${
-                  ANALYZING.has(a.analysis) ? '' : 'opacity-0 group-hover:opacity-100'
-                }`}
-              >
-                {ANALYZING.has(a.analysis) ? <span className="motion-safe:animate-pulse">Glendy’s naming this…</span> : a.name}
-              </span>
-              <AssetMenu asset={a} onRenamed={(name) => patch(a.id, (x) => ({ ...x, name }))} onDeleted={() => patch(a.id, () => null)} />
+            <li key={a.id} className="group mb-3 break-inside-avoid">
+              <div className="relative overflow-hidden rounded-2xl bg-zinc-100 outline-1 -outline-offset-1 outline-black/5">
+                <img
+                  src={a.thumbnailUrl}
+                  alt=""
+                  loading="lazy"
+                  width={a.width ?? undefined}
+                  height={a.height ?? undefined}
+                  className={`h-auto w-full ${ANALYZING.has(a.analysis) ? 'opacity-60' : ''}`}
+                />
+                <AssetMenu asset={a} onRenamed={(name) => patch(a.id, (x) => ({ ...x, name }))} onDeleted={() => patch(a.id, () => null)} />
+              </div>
+              <p title={a.name} className="mx-0.5 mt-1.5 truncate text-xs font-medium text-zinc-800">
+                {ANALYZING.has(a.analysis) ? <span className="text-brand-700 motion-safe:animate-pulse">Glendy’s naming this…</span> : a.name}
+              </p>
+              <p className="mx-0.5 text-[11px] text-zinc-500">{ago(new Date(a.createdAt))}</p>
             </li>
           ))}
         </ul>
