@@ -6,10 +6,9 @@ import {
   brandAssetInput,
   listBrandAssets,
   listBrandAssetsInput,
-  removeBrandAsset,
+  deleteBrandAsset,
   renameBrandAsset,
   renameBrandAssetInput,
-  restoreBrandAsset,
   searchBrandAssets,
   searchBrandAssetsInput,
 } from './assets'
@@ -20,13 +19,9 @@ export const listBrandAssetsFn = createServerFn({ method: 'GET' })
   .validator(listBrandAssetsInput)
   .handler(async ({ data }) => listBrandAssets(await actor(), data))
 
-export const removeBrandAssetFn = createServerFn({ method: 'POST' })
+export const deleteBrandAssetFn = createServerFn({ method: 'POST' })
   .validator(brandAssetInput)
-  .handler(async ({ data }) => removeBrandAsset(await actor(), data))
-
-export const restoreBrandAssetFn = createServerFn({ method: 'POST' })
-  .validator(brandAssetInput)
-  .handler(async ({ data }) => restoreBrandAsset(await actor(), data))
+  .handler(async ({ data }) => deleteBrandAsset(await actor(), data))
 
 export const searchBrandAssetsFn = createServerFn({ method: 'GET' })
   .validator(searchBrandAssetsInput)

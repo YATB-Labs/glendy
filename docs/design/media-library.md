@@ -9,6 +9,7 @@ The carousel editor's rail has an **Uploads** tab, after Glendy, Text and Elemen
 - **Upload files.** Picks several images at once. Dropping files anywhere on the panel uploads them too. Each upload shows its own picture, faded and pulsing, until it is stored. A file that isn't an image is skipped, with a message.
 - **Search your uploads.** Finds images by meaning, after a short pause in typing (see "Search"). An empty search shows the whole library. "Nothing matches" when no image is close enough.
 - **The grid.** Two masonry columns of small copies, newest first, a page of 50 at a time with **Show more**. Hovering a tile shows its name. While Glendy is naming a new upload its tile says "Glendy's naming this…", and the panel checks back every 2.5 seconds until the new name arrives.
+- **The ⋯ menu.** Hovering a tile shows a ⋯ button, as in Canva. Its menu shows the name, which you edit in place to rename the image (Enter or clicking away saves, Escape undoes), and when it was uploaded. **Download** saves the original file. **Delete…** asks once, then deletes the image for good (see "Delete"). There are no folders yet.
 
 ## What Glendy does with an upload
 
@@ -21,9 +22,13 @@ The carousel editor's rail has an **Uploads** tab, after Glendy, Text and Elemen
 
 `renameBrandAsset` names an asset as the creator chose and embeds it again, so the new name finds it.
 
+## Delete
+
+`deleteBrandAsset` deletes an asset for good: its vector in the index, the picture and its small copy in R2, then its `brand_asset` row and analysis. The vector and files go first, so a failure leaves the asset listed for another try. Vectorize applies the vector's deletion asynchronously, like an upsert; search never shows it meanwhile, since it loads results from D1. An analysis still running when its asset is deleted can write a small copy or vector afterwards; nothing reaches them.
+
 ## Search
 
-`searchBrandAssets` embeds the query with the same model and asks Vectorize for the nearest assets in the brand's namespace. It keeps matches scoring at least 0.45, then loads them from D1, best first, leaving out removed assets. A removed asset keeps its vector, so restoring it needs nothing more. The analysis is ready a few seconds after upload, but Vectorize spreads a new vector to its query replicas over several minutes, so until then a search can miss the asset some of the time. Nothing waits on that: the asset is usable at once and shows its name as soon as the analysis is ready.
+`searchBrandAssets` embeds the query with the same model and asks Vectorize for the nearest assets in the brand's namespace. It keeps matches scoring at least 0.45, then loads them from D1, best first. The analysis is ready a few seconds after upload, but Vectorize spreads a new vector to its query replicas over several minutes, so until then a search can miss the asset some of the time. Nothing waits on that: the asset is usable at once and shows its name as soon as the analysis is ready.
 
 ## Data
 
@@ -42,7 +47,7 @@ Migration 0043 adds both. Assets uploaded before it have no analysis row and sho
 | `searchBrandAssets` | `searchBrandAssetsFn` | `GET /api/brands/{brandId}/assets?q=…` |
 | `uploadBrandAsset` | — | `POST /api/brands/{brandId}/assets` (multipart `file`) |
 | `renameBrandAsset` | `renameBrandAssetFn` | `PATCH /api/brands/{brandId}/assets/{assetId}` (`{ "name" }`) |
-| `removeBrandAsset`, `restoreBrandAsset` | `removeBrandAssetFn`, `restoreBrandAssetFn` | — |
+| `deleteBrandAsset` | `deleteBrandAssetFn` | `DELETE /api/brands/{brandId}/assets/{assetId}` |
 | `brandAssetFile` | — | `GET /api/brands/{brandId}/assets/{assetId}/file[?size=small]` |
 
 Each view carries `name`, `analysis` (the status, or null) and `thumbnailUrl`, so a client can show progress and the new name.

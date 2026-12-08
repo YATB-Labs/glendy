@@ -13,6 +13,9 @@ export type AnalyzeParams = { assetId: string; attempt: number }
 /** The longest side of the copy the describe model sees, in pixels. A picture of any size costs the same to describe. */
 const SMALL_COPY = 1024
 
+/** Where an asset's small copy is stored, beside the picture. */
+export const smallKey = (r2Key: string) => `${r2Key}.small.webp`
+
 /** The name an asset shows: the one Glendy or the creator gave it, or else its file name without the extension. */
 export const displayName = (name: string | null, fileName: string) => name ?? (fileName.replace(/\.[^.]+$/, '') || fileName)
 
@@ -57,7 +60,7 @@ export async function makeSmallCopy(assetId: string, run: AnalysisRun): Promise<
   const small = await env.IMAGES.input(original.stream())
     .transform({ width: SMALL_COPY, height: SMALL_COPY, fit: 'scale-down' })
     .output({ format: 'image/webp', quality: 80 })
-  const key = `${run.r2Key}.small.webp`
+  const key = smallKey(run.r2Key)
   // R2 needs a known length, which a transform's stream doesn't have.
   await env.MEDIA.put(key, await small.response().arrayBuffer(), { httpMetadata: { contentType: 'image/webp' } })
   const size = 'width' in info ? { width: info.width, height: info.height } : {}

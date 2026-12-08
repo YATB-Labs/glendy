@@ -9,7 +9,7 @@ import { cursor, cursorOf, decode } from '#/server/carousel/cursor'
 import { db } from '#/server/db/client'
 import { embedTexts } from '#/server/carousel/ai'
 import { BRAND_ASSET_KINDS, brandAsset, brandAssetAnalysis } from '#/server/db/schema'
-import { displayName, indexAsset, startAnalysis } from './analysis'
+import { displayName, indexAsset, smallKey, startAnalysis } from './analysis'
 
 type Actor = { userId: string }
 
@@ -188,33 +188,24 @@ export async function renameBrandAsset(actor: Actor, raw: z.input<typeof renameB
 }
 
 /**
- * Takes an asset out of the library. It stays in storage and in the carousels that show it. Removing a removed asset is
- * a no-op.
+ * Deletes an asset for good: its search vector, its picture and small copy in R2, and its row with the analysis. The
+ * vector and files go first, so a failure leaves the asset listed for another try instead of orphaned.
  */
-export async function removeBrandAsset(actor: Actor, input: z.infer<typeof brandAssetInput>): Promise<{ ok: true } | { ok: false; error: 'not_found' }> {
+export async function deleteBrandAsset(actor: Actor, input: z.infer<typeof brandAssetInput>): Promise<{ ok: true } | { ok: false; error: 'not_found' }> {
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
-  if (!(await owned(input.brandId, input.assetId))) return { ok: false, error: 'not_found' }
-  await db
-    .update(brandAsset)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId), isNull(brandAsset.deletedAt)))
-  return { ok: true }
-}
-
-/** Puts a removed asset back in the library. Restoring one that is not removed is a no-op. */
-export async function restoreBrandAsset(actor: Actor, input: z.infer<typeof brandAssetInput>): Promise<{ ok: true } | { ok: false; error: 'not_found' }> {
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
-  if (!(await owned(input.brandId, input.assetId))) return { ok: false, error: 'not_found' }
-  await db
-    .update(brandAsset)
-    .set({ deletedAt: null })
-    .where(and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId)))
+  const where = and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId))
+  const row = await db.select({ r2Key: brandAsset.r2Key }).from(brandAsset).where(where).get()
+  if (!row) return { ok: false, error: 'not_found' }
+  // shortcut: an analysis still running when the asset is deleted can write its small copy or vector afterwards. Both
+  // are unreachable (search loads rows from D1); sweep them if storage cost ever matters.
+  await env.ASSET_INDEX.deleteByIds([input.assetId])
+  await env.MEDIA.delete([row.r2Key, smallKey(row.r2Key)])
+  await db.batch([db.delete(brandAssetAnalysis).where(eq(brandAssetAnalysis.assetId, input.assetId)), db.delete(brandAsset).where(where)])
   return { ok: true }
 }
 
 /**
- * Where a ready asset lives in R2, or its small copy with `small` once there is one. A removed asset still answers, so
- * a carousel that shows it renders.
+ * Where a ready asset lives in R2, or its small copy with `small` once there is one.
  */
 export async function brandAssetFile(actor: Actor, input: z.infer<typeof brandAssetInput> & { small?: boolean }) {
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' } as const
