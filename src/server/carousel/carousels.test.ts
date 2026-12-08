@@ -26,6 +26,7 @@ const {
   patchProgress,
   redoCarousel,
   saveProgress,
+  sanitizeOp,
   undoCarousel,
   writeDraft,
 } = await import('./carousels')
@@ -284,6 +285,18 @@ describe('applyCarouselOps', () => {
     expect(await edit(dana, { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...other, id: 'ly_html0002' } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
     const slide = { id: 'sl_slide0009', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [{ ...other, id: 'ly_html0003' }] }
     expect(await edit(dana, { op: 'slide.add', after: null, slide })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+  })
+
+  it('replaces a slide as one undoable edit, sanitized, and sanitizing a slide twice changes nothing', async () => {
+    const card = (html: string) => ({ id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 0.5, h: 0.5, rotation: 0, opacity: 1, name: 'Card', html }) as const
+    const messy = '<div style="color:#fff;background:url(https://evil.co)"><img src="photo:ph_frame0003" /><svg viewBox="0 0 10 10"><linearGradient id="a"><stop offset="0" stop-color="red"/></linearGradient><rect fill="url(#a)" width="4" height="4"/></svg><script>x()</script></div>'
+    const op: Op = { op: 'slide.replace', slideId: 'sl_slide0002', slide: { id: 'sl_slide0002', photo: null, layers: [card(messy)] } }
+    const once = sanitizeOp(op)
+    expect(sanitizeOp(once)).toEqual(once)
+    expect(await edit(dana, op)).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ html: expect.not.stringContaining('evil') }] }] } })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { slides: [{}, { photo: { photoId: 'ph_frame0002' }, layers: [] }] } })
+    const other = card('<img src="photo:ph_other0001" />')
+    expect(await edit(dana, { op: 'slide.replace', slideId: 'sl_slide0002', slide: { id: 'sl_slide0002', photo: null, layers: [other] } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
   })
 
   it('refuses to edit a carousel that is still generating', async () => {

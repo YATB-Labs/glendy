@@ -207,7 +207,7 @@ async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<I
       ? op.photoId === null
         ? []
         : [{ index, photoId: op.photoId, timeMs: op.timeMs }]
-      : op.op === 'slide.add'
+      : op.op === 'slide.add' || op.op === 'slide.replace'
         ? [...(op.slide.photo ? [{ index, photoId: op.slide.photo.photoId, timeMs: op.slide.photo.timeMs }] : []), ...htmlPhotos(index, op.slide.layers)]
         : op.op === 'layer.add'
           ? htmlPhotos(index, [op.layer])
@@ -258,8 +258,12 @@ export async function applyCarouselOps(
 const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...layer, html: sanitizeHtml(layer.html) } : layer)
 
 /** The op with any html layer it adds cut down to what an html layer may hold (./html.ts). */
-const sanitizeOp = (op: Op): Op =>
-  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' ? { ...op, slide: { ...op.slide, layers: op.slide.layers.map(sanitizeLayer) } } : op
+export const sanitizeOp = (op: Op): Op =>
+  op.op === 'layer.add'
+    ? { ...op, layer: sanitizeLayer(op.layer) }
+    : op.op === 'slide.add' || op.op === 'slide.replace'
+      ? { ...op, slide: { ...op.slide, layers: op.slide.layers.map(sanitizeLayer) } }
+      : op
 
 type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 
