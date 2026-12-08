@@ -12,8 +12,8 @@ export type Transport = {
   edit: (batch: { batchId: string; baseRevision: number; ops: Op[] }) => Promise<Edited | Failed<'not_found' | 'not_draft'> | (Failed<'invalid_op'> & { reason: InvalidOpReason })>
   undo: () => Promise<Edited | Failed<'not_found' | 'not_draft' | 'nothing_to_undo' | 'conflict'>>
   redo: () => Promise<Edited | Failed<'not_found' | 'not_draft' | 'nothing_to_redo' | 'conflict'>>
-  capture: (moment: { slideId: string; timeMs: number; layerId?: string }) => Promise<
-    (Edited & { photoId: string; timeMs: number }) | Failed<'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed'> | (Failed<'invalid_op'> & { reason: InvalidOpReason })
+  capture: (moment: { slideId: string; timeMs: number }) => Promise<
+    (Edited & { photoId: string }) | Failed<'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed'> | (Failed<'invalid_op'> & { reason: InvalidOpReason })
   >
 }
 
@@ -34,10 +34,7 @@ export type SyncState = {
 type Job =
   | { kind: 'ops'; batchId: string; ops: Op[] }
   | { kind: 'undo' | 'redo'; done: (ok: boolean) => void }
-  | { kind: 'capture'; slideId: string; timeMs: number; layerId?: string; done: (photo: Captured | null) => void }
-
-/** A frame Use this moment cut: the photo and the moment it shows, snapped to the start of a video frame. */
-export type Captured = { photoId: string; timeMs: number }
+  | { kind: 'capture'; slideId: string; timeMs: number; done: (photoId: string | null) => void }
 
 export const STALLED_MS = 10_000
 const retryDelay = (failures: number) => Math.min(5000, 500 * 2 ** failures)
@@ -98,10 +95,10 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
           if (result.ok) take(result)
           else fail(result.error === 'invalid_op' ? result.reason : result.error)
         } else if (job.kind === 'capture') {
-          const result = await transport.capture({ slideId: job.slideId, timeMs: job.timeMs, layerId: job.layerId })
+          const result = await transport.capture({ slideId: job.slideId, timeMs: job.timeMs })
           if (result.ok) take(result)
           else fail(result.error === 'invalid_op' ? result.reason : result.error)
-          job.done(result.ok ? { photoId: result.photoId, timeMs: result.timeMs } : null)
+          job.done(result.ok ? result.photoId : null)
         } else {
           const result = await transport[job.kind]()
           if (result.ok) take(result)
@@ -153,10 +150,10 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
     },
     undo: () => new Promise<boolean>((done) => enqueue({ kind: 'undo', done })),
     redo: () => new Promise<boolean>((done) => enqueue({ kind: 'redo', done })),
-    /** Cuts the frame at `timeMs` and sets it as the layer's picture (else the slide's photo) on the server. Resolves to the photo and its snapped moment, or null. */
-    capture: (slideId: string, timeMs: number, layerId?: string) => new Promise<Captured | null>((done) => enqueue({ kind: 'capture', slideId, timeMs, layerId, done })),
+    /** Cuts the frame at `timeMs` and sets it as the slide's photo on the server. Resolves to the photo id, or null. */
+    capture: (slideId: string, timeMs: number) => new Promise<string | null>((done) => enqueue({ kind: 'capture', slideId, timeMs, done })),
     /**
-     * Takes a document the server changed on its own, such as the layer.update that Remove captions applied, and shows
+     * Takes a document the server changed on its own, such as a slide.setPhoto that Remove captions applied, and shows
      * it with the queued batches replayed on top. An older revision than the one held is ignored.
      */
     resync(latest: { doc: CarouselDoc; revision: number }) {

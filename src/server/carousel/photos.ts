@@ -10,6 +10,7 @@ import { cutFrames } from './media'
 
 type Actor = { userId: string }
 
+
 /** The conversion's downloaded video as the CAROUSEL Workflow and captureFrame need it, or undefined before it exists. */
 export const sourceVideo = (conversionId: string) =>
   db
@@ -57,10 +58,6 @@ export async function framePhotos({ conversionId, brandId, sourceKey }: Conversi
   if (lost.length) await env.MEDIA.delete(lost)
   return stored
 }
-
-/** Every photo of a conversion with the video moment it shows (an edit shows its source's), oldest first. */
-export const conversionPhotos = (conversionId: string) =>
-  db.select({ id: carouselPhoto.id, timeMs: carouselPhoto.timeMs }).from(carouselPhoto).where(eq(carouselPhoto.conversionId, conversionId)).orderBy(carouselPhoto.createdAt)
 
 /** Where a photo of the actor's conversion lives in R2, for the route that streams it. */
 export async function conversionPhotoKey(actor: Actor, input: { conversionId: string; photoId: string }) {

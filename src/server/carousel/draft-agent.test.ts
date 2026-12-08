@@ -119,6 +119,7 @@ describe('checkCall', () => {
       null,
       {
         id: 'sl_lu01AbCdEfGh',
+        photo: null,
         layers: [
           { id: 'ly_lu01AbCdEfGh00', type: 'html', name: 'Background', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, html: '<div style="width:100%;height:100%;color:#fff">hi</div>' },
           { id: 'ly_lu01AbCdEfGh01', type: 'html', name: 'Person', role: 'person', x: 0, y: Math.round((950 / 1350) * 1e4) / 1e4, w: 0.5, h: Math.round((400 / 1080) * 1e4) / 1e4, rotation: 0, opacity: 1, html: expect.stringContaining('<svg') },

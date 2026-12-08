@@ -5,7 +5,6 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { PhotoEditError, PhotoEditStatus } from '#/lib/carousel'
-import { slidePhoto } from '#/lib/carousel-doc'
 import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
 import { db } from '#/server/db/client'
 import { jpegSize } from '#/lib/jpeg'
@@ -77,8 +76,7 @@ export async function removeCaptions(
   const { row } = draft
   const slide = row.doc.slides.find((s) => s.id === input.slideId)
   if (!slide) return { ok: false, error: 'not_found' }
-  const photo = slidePhoto(slide)
-  if (!photo) return { ok: false, error: 'no_photo' }
+  if (!slide.photo) return { ok: false, error: 'no_photo' }
   // The unique working index makes a concurrent second request insert nothing and find the first.
   await db
     .insert(photoEdit)
@@ -86,7 +84,7 @@ export async function removeCaptions(
       id: crypto.randomUUID(),
       carouselId: row.id,
       slideId: slide.id,
-      sourcePhotoId: photo.source.photoId,
+      sourcePhotoId: slide.photo.photoId,
       edit: 'remove_captions',
       status: 'working',
       model: IMAGE_MODEL,
@@ -135,20 +133,20 @@ type PhotoRef = { photoId: string; timeMs: number | null }
 const NEWEST_ROW = sql`rowid desc`
 
 /**
- * What the slide panel shows for a slide: the photo it read on the slide (a client checks the read is still current), its original frame, the newest No captions version of that frame, and the
+ * What the slide panel shows for a slide: its original frame, the newest No captions version of that frame, and the
  * newest edit asked for on it, so a reload resumes "Removing captions…" or shows the failure.
  */
 export async function getPhotoVersions(
   actor: Actor,
   input: z.infer<typeof getPhotoVersionsInput>,
-): Promise<{ ok: true; photoId: string; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
+): Promise<{ ok: true; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
   const row = await owned(actor, input.carouselId)
   const slide = row?.doc?.slides.find((s) => s.id === input.slideId)
   if (!row || !slide) return { ok: false, error: 'not_found' }
-  const photo = slidePhoto(slide)
+  const { photo } = slide
   if (!photo) return { ok: false, error: 'no_photo' }
-  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId, timeMs: carouselPhoto.timeMs }).from(carouselPhoto).where(eq(carouselPhoto.id, photo.source.photoId)).get()
-  const originalId = shown?.fromPhotoId ?? photo.source.photoId
+  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId }).from(carouselPhoto).where(eq(carouselPhoto.id, photo.photoId)).get()
+  const originalId = shown?.fromPhotoId ?? photo.photoId
   const noCaptions = await db
     .select({ photoId: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
     .from(carouselPhoto)
@@ -158,10 +156,10 @@ export async function getPhotoVersions(
   const edit = await db
     .select(VIEW)
     .from(photoEdit)
-    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [photo.source.photoId, originalId])))
+    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [photo.photoId, originalId])))
     .orderBy(desc(photoEdit.createdAt), NEWEST_ROW)
     .get()
-  return { ok: true, photoId: photo.source.photoId, original: { photoId: originalId, timeMs: shown?.timeMs ?? null }, noCaptions: noCaptions ?? null, edit: edit ?? null }
+  return { ok: true, original: { photoId: originalId, timeMs: photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ?? null }
 }
 
 // Row reads and writes for the PHOTO_EDIT Workflow.
@@ -241,7 +239,7 @@ export async function finishPhotoEdit(editId: string, run: Run, photoId: string)
     await env.MEDIA.delete(photoKey(run.brandId, run.conversionId, photoId))
     return 'cancelled'
   }
-  const applied = await setPhotoIfShowing({ carouselId: run.carouselId, slideId: run.slideId, fromPhotoId: run.sourcePhotoId, photoId, batchId: `edit-${editId}` })
+  const applied = await setPhotoIfShowing({ carouselId: run.carouselId, slideId: run.slideId, fromPhotoId: run.sourcePhotoId, photoId, timeMs: run.timeMs, batchId: `edit-${editId}` })
   await db.update(photoEdit).set({ applied }).where(eq(photoEdit.id, editId))
   return 'ready'
 }

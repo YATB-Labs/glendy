@@ -44,8 +44,4 @@ CREATE TABLE `brand_asset_status` (
 --> statement-breakpoint
 INSERT INTO `brand_asset_kind` (`code`) VALUES ('photo');--> statement-breakpoint
 INSERT INTO `brand_asset_origin` (`code`) VALUES ('upload');--> statement-breakpoint
-INSERT INTO `brand_asset_status` (`code`) VALUES ('uploading'), ('processing'), ('ready'), ('failed');--> statement-breakpoint
--- A slide's photo is an image layer again (Slide.photo is gone), so carousels saved with it no longer parse. The feature
--- is unreleased, as in 0023: this deletes carousels, which cascades to their revisions, conversations, photo edits and
--- exports. Conversions and their photos stay.
-DELETE FROM `carousel`;
+INSERT INTO `brand_asset_status` (`code`) VALUES ('uploading'), ('processing'), ('ready'), ('failed');

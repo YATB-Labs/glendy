@@ -6,9 +6,9 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contactSheet } from '#/lib/carousel'
-import { CarouselDoc, EXPORT_SIZE, layerAssets, layerPhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { CarouselDoc, EXPORT_SIZE, photoRefs, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { brandAsset, carousel, carouselPhoto } from '#/server/db/schema'
+import { carousel, carouselPhoto } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
 import { attemptRunning } from './conversations'
 import { exportAt } from './exports'
@@ -115,8 +115,8 @@ export async function renderSlide(
   if (!row || !slide) return { ok: false, error: 'not_found' }
   const [width, height] = EXPORT_SIZE[row.aspect]
   const query = new URLSearchParams({ revision: String(revision), token })
-  // A library asset is served by its own id from the same route, so the slide gets one URL for each picture it shows.
-  const photos = Object.fromEntries([...layerPhotos(slide.layers), ...layerAssets(slide.layers)].map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
+  const ids = [...(slide.photo ? [slide.photo.photoId] : []), ...slide.layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : []))]
+  const photos = Object.fromEntries(ids.map((id) => [id, `/api/render/${carouselId}/photos/${id}?${query}`]))
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
 
@@ -127,26 +127,17 @@ export const renderPhotoInput = z.object({
   token: z.string().min(1),
 })
 
-/**
- * Where a picture of the carousel lives in R2, for the render route's photo URL: a photo of its conversion, or else an
- * asset of its brand's library, a removed one included, so an export of a carousel that shows it still renders.
- */
+/** Where a photo of the carousel's conversion lives in R2, for the render route's photo URL. */
 export async function renderPhotoKey(input: z.input<typeof renderPhotoInput>) {
   const parsed = renderPhotoInput.safeParse(input)
-  if (!parsed.success || !(await verifyRenderToken(parsed.data.token, parsed.data.carouselId, parsed.data.revision))) return { ok: false, error: 'not_found' } as const
-  const { carouselId, photoId } = parsed.data
-  const photo = await db
-    .select({ key: carouselPhoto.r2Key })
-    .from(carouselPhoto)
-    .innerJoin(carousel, eq(carousel.conversionId, carouselPhoto.conversionId))
-    .where(and(eq(carousel.id, carouselId), eq(carouselPhoto.id, photoId)))
-    .get()
-  if (photo) return { ok: true, key: photo.key, contentType: 'image/jpeg' } as const
-  const asset = await db
-    .select({ key: brandAsset.r2Key, contentType: brandAsset.contentType })
-    .from(brandAsset)
-    .innerJoin(carousel, eq(carousel.brandId, brandAsset.brandId))
-    .where(and(eq(carousel.id, carouselId), eq(brandAsset.id, photoId), eq(brandAsset.status, 'ready')))
-    .get()
-  return asset ? ({ ok: true, ...asset } as const) : ({ ok: false, error: 'not_found' } as const)
+  const valid = parsed.success && (await verifyRenderToken(parsed.data.token, parsed.data.carouselId, parsed.data.revision))
+  const photo =
+    valid &&
+    (await db
+      .select({ key: carouselPhoto.r2Key })
+      .from(carouselPhoto)
+      .innerJoin(carousel, eq(carousel.conversionId, carouselPhoto.conversionId))
+      .where(and(eq(carousel.id, parsed.data.carouselId), eq(carouselPhoto.id, parsed.data.photoId)))
+      .get())
+  return photo ? ({ ok: true, key: photo.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }

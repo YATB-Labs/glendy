@@ -2,7 +2,6 @@ import { env } from 'cloudflare:workers'
 import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CarouselProgress, ConversationPart } from '#/lib/carousel'
-import { emptyPhotoLayer } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -72,7 +71,7 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { applyCarouselOps, captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
+const { captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
 const { MAX_TURNS, PERSON_SVG } = await import('./draft-agent')
@@ -223,7 +222,7 @@ describe('the CAROUSEL Workflow', () => {
     if (!result.ok || !result.doc) throw new Error('expected a draft')
     expect(result.carousel).toMatchObject({ status: 'draft', revision: 1, title: 'Three things I learned', model: 'claude-haiku-5-5', progress: null })
     const { doc } = result
-    expect(doc.slides.map((s) => s.layers.some((l) => l.type === 'image'))).toEqual([false, false])
+    expect(doc.slides.map((s) => s.photo)).toEqual([null, null])
     expect(doc.slides[0].layers).toEqual([
       expect.objectContaining({ type: 'html', name: 'Background', html: '<div style="width:100%;height:100%;background:#000"></div>' }),
       expect.objectContaining({ type: 'html', name: 'Person', role: 'person', x: 0.5, y: round(700 / 1350), w: 0.5, h: round(650 / 1080) }),
@@ -565,14 +564,12 @@ describe('the CAROUSEL Workflow', () => {
 })
 
 describe('captureFrame', () => {
-  it('puts a frame on a slide with no photo as a full-bleed image layer at the back, reusing the stored frame, as one revision', async () => {
+  it('puts a frame on a slide with no photo, reusing the stored frame, as one revision', async () => {
     const { id, doc } = await drafted()
     // 7010 ms is in the frame that starts at 7000 ms, which the draft viewed.
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 7010 })
     if (!result.ok) throw new Error(result.error)
-    expect(result.timeMs).toBe(7000)
-    expect(result.doc.slides[0].layers.length).toBe(doc.slides[0].layers.length + 1)
-    expect(result.doc.slides[0].layers[0]).toMatchObject({ type: 'image', x: 0, y: 0, w: 1, h: 1.25, source: { kind: 'frame', photoId: result.photoId, timeMs: result.timeMs }, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    expect(result.doc.slides[0].photo).toEqual({ photoId: result.photoId, timeMs: 7000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
     expect(fake.cuts).toEqual([[7000]])
     expect(rows(`SELECT revision, actor_via, json_array_length(ops) AS ops FROM carousel_revision ORDER BY revision`)).toEqual([
       { revision: 1, actor_via: 'system', ops: 0 },
@@ -580,29 +577,12 @@ describe('captureFrame', () => {
     ])
   })
 
-  it('puts the frame in the named photo slot, leaving the slide’s other layers alone', async () => {
-    const { id, doc } = await drafted()
-    const slot = emptyPhotoLayer('4:5')
-    const added = await applyCarouselOps(dana, { carouselId: id, batchId: crypto.randomUUID(), baseRevision: 1, ops: [{ op: 'layer.add', slideId: doc.slides[0].id, layer: slot }] })
-    if (!added.ok) throw new Error(added.error)
-    const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, layerId: slot.id, timeMs: 7010 })
-    if (!result.ok) throw new Error(result.error)
-    expect(result.doc.slides[0].layers).toHaveLength(doc.slides[0].layers.length + 1)
-    expect(result.doc.slides[0].layers.at(-1)).toMatchObject({ id: slot.id, source: { kind: 'frame', photoId: result.photoId, timeMs: 7000 } })
-    expect(await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, layerId: 'ly_missing001', timeMs: 7010 })).toMatchObject({ ok: false, error: 'invalid_op', reason: 'layer_not_found' })
-  })
-
   it('cuts a new moment once and serves it only to the owner', async () => {
     const { id, doc } = await drafted()
     const result = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 5000 })
     if (!result.ok) throw new Error(result.error)
     expect(fake.cuts).toEqual([[7000], [5000]])
-    expect(result.timeMs).toBe(5000)
-    // Another moment on the same slide replaces the photo in its layer rather than adding one.
-    const again = await captureFrame(dana, { carouselId: id, slideId: doc.slides[1].id, timeMs: 7010 })
-    if (!again.ok) throw new Error(again.error)
-    expect(again.doc.slides[1].layers.filter((l) => l.type === 'image')).toEqual([expect.objectContaining({ source: { kind: 'frame', photoId: again.photoId, timeMs: again.timeMs } })])
-    expect(again.photoId).not.toBe(result.photoId)
+    expect(result.doc.slides[1].photo?.timeMs).toBe(5000)
     expect(await conversionPhotoKey(dana, { conversionId: 'vc1', photoId: result.photoId })).toEqual({
       ok: true,
       key: `brands/b1/conversions/vc1/photos/${result.photoId}.jpg`,

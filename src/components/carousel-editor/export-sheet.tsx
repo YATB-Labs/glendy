@@ -41,7 +41,7 @@ function download(url: string) {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function ExportSheet({ carouselId, doc, sync, onClose }: { carouselId: string; doc: CarouselDoc; sync: CarouselSync; onClose: () => void }) {
-  const { conversionId, brandId } = useSource()
+  const { conversionId } = useSource()
   const [step, setStep] = useState<Step>({ at: 'start' })
   const [width, height] = EXPORT_SIZE[doc.aspect]
   const count = `${doc.slides.length} ${doc.slides.length === 1 ? 'slide' : 'slides'}`
@@ -111,7 +111,7 @@ export function ExportSheet({ carouselId, doc, sync, onClose }: { carouselId: st
               {doc.slides.map((s, i) => (
                 <li key={s.id} className="shrink-0">
                   <div className="overflow-hidden rounded-xl">
-                    <CarouselSlide slide={s} aspect={doc.aspect} width={88} photoSrc={(id) => photoUrl(conversionId, id, brandId)} />
+                    <CarouselSlide slide={s} aspect={doc.aspect} width={88} photoSrc={(id) => photoUrl(conversionId, id)} />
                   </div>
                   <span className="mt-1 block text-center text-xs text-zinc-500 tabular-nums">{String(i + 1).padStart(2, '0')}.jpg</span>
                 </li>

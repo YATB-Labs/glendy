@@ -108,15 +108,15 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
 │ ←  A week in the Bay   Saved      ↶ ↷  ▶ Original post  [4:5 Portrait ▾]          Export │
 ├────────────────────────────────────────────────────────────────────┬─────────────────┤
-│                   ( Text  Box  Circle  Photo │ ? )                  │ Photo · 0:02     │
-│                                                                     │ Crop  Zoom ──●── │
-│                 Slide 1 · 0:02              Slide 2 · 0:05          │ Fit  Corners     │
+│               ( Text  Box  Circle │ Adjust photo  ? )               │ Slide 1          │
+│                                                                     │ Zoom photo ──●── │
+│                 Slide 1 · 0:02              Slide 2 · 0:05          │ Duplicate Delete │
 │                 ┌───────────────────────┐   ┌──────────────┐        │                  │
 │                 │   the current slide   │   │  next slide  │        │ Layers on slide 1│
 │                 │   (editable)          │   │              │        │  Text · I spent… │
 │                 └───────────────────────┘   └──────────────┘        │  Photo · 0:02    │
 │                                              [ − 104% + Fit ]       │                  │
-│  ┌ Photo · slide 1          ( Video | Library )  [ Upload ]  ┐     │                  │
+│  ┌ Frame for slide 1 · 0:02                                   ┐     │                  │
 │  │ [▒▒▒▒▒▒▒▒▒▒▮▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒]      │     │                  │
 │  └ At 0:02 you said: "I spent a week in the Bay meeting…"      ┘     │                  │
 └────────────────────────────────────────────────────────────────────┴─────────────────┘
@@ -126,32 +126,20 @@ Like Canva, the editor is one surface that holds every slide, in a row in carous
 The editor fills the window below the app bar, and the page never scrolls.
 
 - **Top bar.** A back arrow, the title as an inline-editable field (`doc.setTitle` on blur), the save state, Undo and Redo as icon buttons, **Original post**, the slide shape as a dropdown (4:5 Portrait, 1:1 Square, 9:16 Tall), and **Export** as the one primary button.
-- **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Photo** (`P`), and `?` for shortcuts. Tools act on the current slide. **Photo** adds an empty photo slot, a centered square half the slide wide, selects it and opens the source card.
+- **Tools, above the canvas.** A pill toolbar: Text, Box, Circle, **Adjust photo**, and `?` for shortcuts. Tools act on the current slide.
 - **The canvas.** Every slide in a row, each with a header ("Slide 3 · 0:08"). The **current slide** has a `brand-500` ring and is the one whose layers are live. The header's time is the moment in the source video its photo was cut from (`photo.timeMs`). Duplicate and Delete live in the slide panel, and ⌥← and ⌥→ move the slide. One click on any other slide makes it current and opens everything for it in the inspector. A click on the empty canvas leaves no slide current: the inspector and the timeline close, the canvas widens in place, and the add tools wait for a slide. Esc with nothing selected does the same. **Add slide**, a dashed tile, ends the row. A new slide reuses the current slide's photo and gets one text box that says "Your words here".
 - **Zoom.** A pill in the canvas's corner: −, the zoom level, + and **Fit**. Fit sizes the current slide to the canvas and centers it. The editor opens fitted to slide 1, with slide 2 peeking in from the side, so the row is obvious.
 - **Original post, from the top bar.** An **Original post** button opens the source video in a popover under it, with its own controls, as a reference while the creator edits. Playing it never changes a slide. **Pop out** moves it to the browser's picture-in-picture window, which floats over anything, even another screen; the button stays lit while it is out, and pressing it brings the video back to the popover where it left off. Closing the popover pauses it. Browsers without the picture-in-picture API for pages (Firefox) show no Pop out.
-- **Source card, under the canvas.** It shows while a photo layer is selected, whether it is empty, from the library, from a frame of the video or a full-bleed background. See the next section.
-- **Inspector, right, only while a slide is current.** It shows the **slide panel** (Duplicate and Delete), or with a layer selected the **layer panel** (below). Both end with the slide's layer list, front to back, a photo's row with a 24px thumbnail (a dashed box while it is empty).
-
-### Photo slots and the source card
-
-A photo is an image layer. It starts as an **empty slot**, which the editor draws as a dashed box and an export leaves out, so an export is never blocked by an empty slot. A slot gets its picture from a moment of the source video or from the brand's media library (`layer.setSource`); the crop, fit, corners and opacity are the layer's own.
-
-- **The card** is a fixed height, so switching tabs never moves the canvas. Its header reads "Photo · slide 2", then a **Video | Library** toggle (no Video with no source video) and **Upload**. It opens on the tab that matches the picture's source: Video for a frame, Library for a library photo; an empty slot opens on Library when the brand has photos, else Video. On phones it is the **Source** sheet, opened by the Photo button.
-- **Library tab.** A grid of the brand's photos, newest first, 8 across on desktop and 4 on phones, loaded a page at a time. The first tile is a dashed **Upload** tile. Clicking a photo sets it on the slot at once, as one `layer.setSource`; the one on the slot has a `brand-500` ring and a check. Hovering or focusing a tile shows **×**, which takes it out of the library (`removeBrandAsset`, a soft delete) with the toast "Removed from your library. Slides using it keep it." and **Undo**. An empty library shows one wide drop tile, "Add photos once, use them on any slide." It is a `listbox`: arrows move, Enter or Space picks, Delete removes, and one tile is in the tab order.
-- **Upload.** Several files at once. Each shows as a tile from the file itself, shimmering until it is stored, and the browser sends its natural size. The first one fills the selected slot when it is ready; the rest join the library. A failure says which file and why, in a `role="alert"`.
-- **Drop and paste.** A file dropped on a photo slot uploads and fills it ("Drop to fill"). Dropped on the open slide, or pasted with ⌘V, it uploads and adds a new slot ("Drop to add"), or fills the selected empty one. Dropped on the library grid it only joins the library. A photo that covers the slide is its background: a drop on it adds a slot instead.
-- **On the canvas.** A selected empty slot has an **Upload photo** pill in its middle. A background photo selects on a click, pans the canvas on a drag, and enters crop mode on a double-click.
-- **Inspector header.** "Photo · 0:08", "Photo · Library", "Photo · empty" or "Photo · removed from library" (a person placeholder says "Person"). Under it: **Remove captions** for the slide's photo from the video, **Crop** and **Zoom** (a cover fit), **Fit** (Fill or Fit), **Corners** (0 to half the shorter side, a pill or circle at the end), **Opacity**, the order buttons and a quiet **Remove photo**, which empties the slot but keeps it.
-- **Person placeholders.** The slide numbers in Glendy's panel ("Slides 1 and 6 have a person placeholder") jump to the slide and open the source card on it. A placeholder Glendy drew is an html layer, so it becomes an empty photo slot of the same size and place, as one undoable batch.
+- **Frame timeline, under the canvas.** This is where the current slide's photo moves to another moment. It shows only when the current slide's photo was cut from the video. See the next section.
+- **Inspector, right, only while a slide is current.** It shows the **slide panel**: the photo's moment, Adjust photo, Duplicate and Delete, Remove captions (below), and photo zoom. With a layer selected it shows the **layer panel** (below) instead. Both end with the slide's layer list, front to back, with the photo at the bottom.
 
 ### Pick a frame: the timeline
 
 Thomas asked for a per-slide scrubber with the transcript alongside. Glendy shows the whole source video as one horizontal track, because a timeline answers two questions at once. It shows where this slide sits, and it shows how the whole carousel maps onto the video.
 
-- **The Video tab** of the source card, for the selected photo slot. A carousel with no source video has no Video tab.
+- **Only for a frame.** The timeline shows only while the current slide's photo was cut from the video (`photo.timeMs` is set). A slide whose photo came from elsewhere has no moment, so it gets no timeline, and on phones no Frame tool.
 - **The track** is the video's length, drawn as its storyboard frames. It carries no transcript text and no other slide's moment: slides needn't follow the video's order, so the track shows the current slide's handle alone.
-- **The handle** is the slot's moment. Dragging it **previews**: the source `<video>` plays live inside the slot, clipped to its box and crop, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame` with the slot's `layerId`, which cuts that frame, stores it as a photo and sets it on the slot as one `layer.setSource` revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc, switching tab or picking another layer drops the preview. On phones the same bar floats over the canvas when the Source sheet is closed.
+- **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
 - **Long videos.** The track shows a window of up to 30 seconds around the handle, so each line is wide enough to read, and the window moves with the handle. A thin overview bar above it shows the whole video, the window and the handle's dot. Scrolling over the timeline (a trackpad swipe or the mouse wheel) moves the window through the whole video, and dragging or clicking the overview jumps it there, so the creator can browse the video without moving the handle. The window returns to the handle when the handle moves. Videos of 30 seconds or less show whole.
 - **Fine control:** on the focused handle, ← and → step 1 second, and with Shift they step 0.1 second. Both preview, like dragging.
@@ -163,13 +151,13 @@ The handle is a real `role="slider"` with `aria-valuetext` set to the time and t
 
 Many creators burn captions into their videos, so a photo can carry the video's own subtitles under the slide's text. **Remove captions** erases them from one slide's photo. It never runs on its own: some creators want those captions, a podcast clip for example. Screens F1 to F6 on the [Slide photo cleanup](https://claude.ai/artifact/5AeXAsHdK5jcicrzXspZtP) canvas show every state.
 
-- **Where.** The panel of the slide's photo from the video (its backmost frame or edit image layer) says "Photo · 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. Select the photo or its row in the layer list. On phones the Edit sheet holds the same panel.
+- **Where.** The slide panel, which one click on a slide opens, says "From your video at 1:10" and holds one card, "Captions in the photo?", with **Remove captions**. A click on the slide where no layer is, or the Photo row in the layer list, goes back to it from a layer. On phones the Photo tool opens the same panel as a sheet.
 - **Working.** The slide shimmers with "Removing captions…" and the panel says "About 20 seconds" with **Cancel**. The creator keeps editing, or leaves: the job runs on the server and swaps in the clean photo when it is done.
-- **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `layer.setSource` of its photo layer, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
+- **Done.** The slide shows the clean photo, with a toast "Captions removed from slide 4 · Undo". Under "Versions", the panel shows two thumbnails, **Original** and **No captions**, with the one on the slide marked. Picking a thumbnail only compares it: the slide shows that version, the panel marks it as picked, and nothing is saved. **Use this version** switches the slide to it as one `slide.setPhoto`, which undoes like any edit, and **Back to current** drops the comparison. Comparing ends by itself when the creator picks another slide or moment. A quiet button offers **Remove captions from the other 8 slides**. It runs only if pressed.
 - **Failed.** Clear first: "Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged." with **Try again**.
 - **Another moment.** A clean photo belongs to one frame. If the creator then uses another moment, the slide shows that new frame as it is, and the slide panel offers Remove captions again. Nothing runs or costs money until they press it.
 
-**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use the draft model's path: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies a `layer.setSource` of its photo layer (an `edit` source) as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
+**How it runs.** `removeCaptions` creates a `photo_edit` row and starts a `PHOTO_EDIT` Workflow. The Workflow makes one call to `openai/gpt-image-2.6-flare` through the AI binding, `env.AI.run(model, input, { gateway: { id } })`, which bills the account's AI Gateway credits. It doesn't use the draft model's path: Unified Billing covers this model only through Cloudflare's catalog, and OpenAI's provider-native images endpoint on the gateway forwards the request with no credentials. In dev and verify the same request goes to the fake AI server's `/ai/run`. The call sends the slide's photo with one fixed instruction: remove the burned-in captions and subtitles and change nothing else. There is no agent and no check step: the creator judges the result with Original and No captions, and Try again. The result is a new `carousel_photo` (origin `edit`, from the original photo). If the slide still shows the original photo, the Workflow applies `slide.setPhoto` as one revision made by Glendy (`system`). It is not on the creator's undo stack and leaves their redo alone, so it undoes by its revision number. If the creator moved the slide to another moment meanwhile, the clean photo is kept but not applied. The edit covers the whole frame, so a later crop or shape change never brings a caption back.
 
 The model always edits the original frame, so pressing Remove captions again on a No captions photo starts over from the frame instead of editing an edit. A model failure is final and not retried, so it is paid for once. `photo_edit` has no detail column, so the provider's message goes to the Worker logs. A cancelled edit that the model still answers is thrown away: its photo is deleted and nothing is applied. `getPhotoVersions(carouselId, slideId)` gives the slide panel what it shows after a reload: the original frame, the newest No captions photo of it, and the newest edit asked for on it.
 
@@ -192,7 +180,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 - **Follow.** Picking a slide that is off screen (with Page Down, for example) pans it into view. A slide already on screen stays where it is, so the canvas never jumps under the pointer.
 - Click selects: a slide, then a layer on it. Drag moves. A right-edge handle sets a text box's width, so the text rewraps. A corner handle scales a text layer (box and font size together) or a shape.
 - A click or tap on text that is already selected, a double-click, or Enter edits the text in place. Esc or a click outside commits it as one `layer.update`.
-- **Crop** (a double-click, Enter on a selected photo, or the Crop button) puts the photo in crop mode with a `brand-500` ring and the hint "Drag to move the photo. Zoom in the panel." Dragging pans `crop.cx` and `crop.cy`, and Esc leaves it. The zoom slider sets `crop.zoom` from 1 to 3. The photo always covers its box, so no gaps appear.
+- **Adjust photo** puts the slide in crop mode with a `brand-500` ring and the hint "Drag to move the photo. Zoom in the panel." Dragging pans `crop.cx` and `crop.cy`. The zoom slider sets `crop.zoom` from 1 to 3. The photo always covers the slide, so no gaps appear.
 - **Snapping guides:** while a layer moves, its left edge, center and right edge snap to the slide's center line and to a 6% safe margin, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Layer-to-layer snapping and equal spacing come later.
 - Drags, resizes and slider moves stay local until release and send one op. Typing sends one op on blur or after 1 second idle. One gesture is one undo step.
 
@@ -203,8 +191,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 | Keys | Does |
 | --- | --- |
 | T | Add text |
-| P | Add a photo |
-| Enter, double-click | Edit the selected text, or crop the selected photo |
+| Enter, double-click | Edit the selected text |
 | Arrows, Shift+arrows | Nudge the selected layer 0.5% or 5% |
 | ⌘D | Duplicate the layer, or the slide when nothing is selected |
 | ⌘] and ⌘[ | Bring forward, send back |
@@ -279,25 +266,14 @@ const Layer = z.discriminatedUnion('type', [
 	// Markup Glendy wrote, for a box w × 1080 by h × 1080 CSS px. Photos in it are <img src="photo:ph_…">.
 	// role 'person' marks the placeholder where a photo of the creator goes.
 	z.object({ type: z.literal('html'), ...Base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(16_000), role: z.enum(['person']).optional() }),
-	// A picture in its box. `cover` fills the box zoomed on the crop's focus point, `contain` fits it whole. radius rounds
-	// the corners, as a fraction of the slide's width. A null source is an empty placeholder: the editor draws it, an
-	// export leaves it out. A full-bleed background is an image layer the size of the slide.
-	z.object({
-		type: z.literal('image'), ...Base, h: z.number().positive(), radius: z.number().min(0).default(0), fit: z.enum(['cover', 'contain']).default('cover'),
-		crop: Crop.default(DEFAULT_CROP), source: ImageSource.nullable(), role: z.enum(['person']).optional(), name: z.string().max(80).optional(),
-	}),
+	// later: { type: 'image', ...Base, h, assetId } for stickers and logos
 ])
 const Crop = z.object({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
-// Where a picture comes from. `frame`: a carousel_photo cut from the video at timeMs. `library`: a brand_asset of the
-// brand's media library (a removed asset still renders). `edit`: a carousel_photo Glendy made from another, such as
-// Remove captions, which shows the moment its source does.
-const ImageSource = z.discriminatedUnion('kind', [
-	z.object({ kind: z.literal('frame'), photoId: Id, timeMs: z.number().int().min(0) }),
-	z.object({ kind: z.literal('library'), assetId: Id }),
-	z.object({ kind: z.literal('edit'), photoId: Id }),
-])
-// Layers only. A slide with no image layer draws on a plain background, as every generated slide does.
-const Slide = z.object({ id: Id, layers: z.array(Layer).max(100) }) // back to front
+// photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads), kept here so the
+// timeline, "what you said" and agents need no second lookup.
+const Photo = z.object({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
+// A slide with no photo draws its layers on a plain background, as every generated slide does.
+const Slide = z.object({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(100) }) // back to front
 const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1).max(20) })
 ```
 
@@ -307,8 +283,8 @@ Changes from the Phase 1 sketch, and why:
 - **No `slide.script` or `transcriptRange`.** The words live in the text layers, and the slide's "what you said" comes from the transcript at `photo.timeMs`. Two copies of the script would drift apart the first time someone edited one.
 - **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
-- **An image layer points at a picture, not at a time.** What a layer renders is a stored image: a frame of the video, a picture from the brand's media library, or an edit of a frame. Remove captions, and later generated images, only point the layer at another source, so the document never changes shape for them. A slide's photo is its backmost image layer that shows a carousel_photo; a background is any image layer that covers the slide (`isBackgroundLayer`, by geometry); the moment a slide shows is its bottom-most frame source's `timeMs` (`slideMomentMs`).
-- **A slide may have no image layer.** A generated slide draws everything in its other layers. `layer.setSource` fills an image layer or, with `null`, empties it, which is how its undo works. `layer.setSource` and `layer.setCrop` on a layer that is not an image are `invalid_value`, and Remove captions answers `no_photo` on a slide with no photo layer. No document changed version, but migration 0042 deleted the carousels saved with `Slide.photo` (the feature was unreleased).
+- **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
+- **A slide may have no photo.** A generated slide draws everything in its layers, so `photo` is null. `slide.setPhoto` gives such a slide a photo at the default crop, and a null `photoId` takes it off again, which is how its undo works. `slide.setCrop` on a slide with no photo is `invalid_value`, and Remove captions answers `no_photo`. No document changed version: every older document is still valid.
 - **Html layers.** Glendy draws its slides as html layers: a name ("Headline", "Person") and markup with inline styles. A person placeholder also has `role: 'person'`. Markup is a trust boundary, so `src/server/carousel/html.ts` sanitizes it wherever it enters: the generator's answer, with no img allowed at all, and every `layer.add` and `slide.add` that carries one. It keeps div, span, p, b, strong, i, em, u, br, an img whose `src` is `photo:<id>`, and SVG (g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, gradients, stop, clipPath) with its presentational attributes. It drops scripts, handlers, classes, ids outside SVG, links, `<style>`, and any style declaration that loads or runs something (`url(` except `url(#id)` in an SVG paint, `image-set(`, `expression`, `javascript:`, `@import`, `behavior`, `-moz-binding`, CSS escapes). The photos inside must belong to the conversion, like a slide's own. A `layer.update` can rename, move, resize and fade an html layer, but never rewrites its markup.
 - **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, 16000 characters of markup per html layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
 
@@ -319,23 +295,23 @@ type Op =
 	| { op: 'slide.add'; after: SlideId | null; slide: Slide }
 	| { op: 'slide.remove'; slideId: SlideId }
 	| { op: 'slide.move'; slideId: SlideId; toIndex: number }
+	| { op: 'slide.setPhoto'; slideId: SlideId; photoId: PhotoId; timeMs: number | null }
+	| { op: 'slide.setCrop'; slideId: SlideId; crop: Crop }
 	| { op: 'layer.add'; slideId: SlideId; layer: Layer; index?: number }
 	| { op: 'layer.update'; slideId: SlideId; layerId: LayerId; patch: Partial<Omit<Layer, 'id' | 'type'>> }
-	| { op: 'layer.setSource'; slideId: SlideId; layerId: LayerId; source: ImageSource | null }
-	| { op: 'layer.setCrop'; slideId: SlideId; layerId: LayerId; crop: Crop }
 	| { op: 'layer.remove'; slideId: SlideId; layerId: LayerId }
 	| { op: 'layer.move'; slideId: SlideId; layerId: LayerId; toIndex: number }
 	| { op: 'doc.setAspect'; aspect: Aspect }
 	| { op: 'doc.setTitle'; title: string }
 ```
 
-A `frame` or `edit` source names a photo that must belong to the carousel's conversion (`photo_not_found`), and a `library` source an asset of the carousel's brand (`asset_not_found`); a removed asset still counts, so an undo can put one back. The server checks every op that shows a picture and rejects anything else as `invalid_op`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these ops:
+`slide.setPhoto` names a photo that must belong to the carousel's conversion, with the `timeMs` its row records. The server checks both and rejects anything else as `invalid_value`. A pure reducer, `apply(doc, op) → { doc, inverse } | { error }`, lives in `src/lib/carousel-doc.ts`. The client runs it for optimistic updates and the server runs it as the authority, so both always agree. Every editor action maps to these eleven ops:
 
 | Person does | Ops |
 | --- | --- |
 | Add, duplicate, delete, move a slide | `slide.add`, `slide.add` with a copy, `slide.remove`, `slide.move` |
-| Use this moment, pick Original or No captions | `layer.setSource` (after `captureFrame` or `removeCaptions` made the photo) |
-| Adjust photo, zoom | `layer.setCrop` |
+| Use this moment, pick Original or No captions | `slide.setPhoto` (after `captureFrame` or `removeCaptions` made the photo) |
+| Adjust photo, zoom | `slide.setCrop` |
 | Text, Box, Circle, ⌘D on a layer | `layer.add` |
 | Move, resize, type, restyle | `layer.update` |
 | Forward, Back, Delete | `layer.move`, `layer.remove` |
@@ -357,7 +333,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 | `duplicateCarousel`, `deleteCarousel` | `carouselId` | `CarouselView`, `{ ok: true }` | `not_found` |
 | `exportCarousel` | `carouselId`, `revision?` | `ExportView` (status `rendering`) | `not_found` |
 | `getExport` | `exportId` | `ExportView` with the zip URL and ordered image URLs once `ready`, and `first` when it is the brand's first ready export | `not_found` |
-| `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, timeMs, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and applies a `layer.setSource` of the slide's photo layer (or a `layer.add` of a full-bleed one at the back) as one revision | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
+| `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and applies `slide.setPhoto` as one revision | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
 | `removeCaptions` | `carouselId`, `slideId` | `PhotoEditView` (status `working`) | `not_found`, `not_draft` |
 | `getPhotoEdit` | `editId` | `PhotoEditView`: status `working`, `ready` (with the new `photoId` and whether it was applied) or `failed` (with `edit_failed`) | `not_found` |
 | `cancelPhotoEdit` | `editId` | `PhotoEditView` (status `cancelled`) | `not_found`, `already_finished` |

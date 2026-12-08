@@ -1,14 +1,14 @@
 // Remove captions (docs/design/carousel-editor.md, "The slide panel: Remove captions"). The edit runs on the server;
 // the editor tracks the newest edit per slide, polls the working ones, and when one is applied reads the carousel
 // again so the clean photo shows without a reload.
-import { use, useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
-import { ASPECT_RATIO, slidePhoto, type Aspect, type ImageSource, type Op, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, type Aspect, type Op, type Slide } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
 import type { PhotoEditView } from '#/server/carousel/photo-edits'
 import { fetchCarousel, fetchPhotoEdit, fetchPhotoVersions, removeSlideCaptions, stopPhotoEdit } from '#/server/carousel/functions'
-import { MomentsContext, useSource } from './shared'
+import { useSource } from './shared'
 import { siteConfig } from '#/lib/site'
 
 type PhotoRef = { photoId: string; timeMs: number | null }
@@ -20,7 +20,6 @@ const versionsKey = (slideId: string, photoId: string) => `${slideId}:${photoId}
 
 export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string; slide: Slide; sync: CarouselSync }) {
   const { conversionId } = useSource()
-  const { moments, remember } = use(MomentsContext)
   // The newest edit asked for on each slide, null when there is none for its current photo.
   const [edits, setEdits] = useState<Record<string, PhotoEditView | null>>({})
   // By versionsKey, so a read that lands after the creator moved on files itself under the photo it was for.
@@ -30,28 +29,20 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
   const [comparing, setComparing] = useState<{ key: string; photoId: string } | null>(null)
   const [problem, setProblem] = useState(false)
 
-  const photoOf = (slideId: string) => {
-    const slide = sync.getState().doc.slides.find((s) => s.id === slideId)
-    return slide && slidePhoto(slide)?.source.photoId
-  }
-  // The server reads its saved document, so queued edits go first, such as a new slide or a photo layer moved back.
-  async function readVersions(slideId: string) {
-    await sync.whenSaved()
+  const photoOf = (slideId: string) => sync.getState().doc.slides.find((s) => s.id === slideId)?.photo?.photoId
+  function readVersions(slideId: string) {
     const photoId = photoOf(slideId)
     return fetchPhotoVersions({ data: { carouselId, slideId } }).then((result) => {
-      // A read is for the photo the server saw on the slide, which an edit made since may have changed.
-      if (!photoId || !result.ok || result.photoId !== photoId) return
-      remember([result.original, ...(result.noCaptions ? [result.noCaptions] : [])])
+      if (!photoId || !result.ok) return
       setVersions((all) => ({ ...all, [versionsKey(slideId, photoId)]: { original: result.original, noCaptions: result.noCaptions } }))
       // An edit started here on this photo is at least as new as the read, and a read for a photo the slide left is stale.
       setEdits((all) => (photoOf(slideId) !== photoId || all[slideId]?.sourcePhotoId === photoId ? all : { ...all, [slideId]: result.edit }))
     }, () => {})
   }
   const readCurrent = useEffectEvent(() => readVersions(slide.id))
-  const shownPhotoId = slidePhoto(slide)?.source.photoId
   useEffect(() => {
     void readCurrent()
-  }, [slide.id, shownPhotoId])
+  }, [slide.id, slide.photo?.photoId])
 
   const working = Object.values(edits).filter((e) => e?.status === 'working') as PhotoEditView[]
   const poll = useEffectEvent(async () => {
@@ -60,8 +51,6 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
       if (!result?.ok || result.edit.status === 'working') continue
       const edit = result.edit
       if (edit.status === 'ready' && edit.applied && edit.resultPhotoId) {
-        // An edit shows the moment its source does.
-        remember([{ photoId: edit.resultPhotoId, timeMs: moments.get(edit.sourcePhotoId) ?? null }])
         const [fresh] = await Promise.all([fetchCarousel({ data: { carouselId } }).catch(() => null), preloadPhoto(photoUrl(conversionId, edit.resultPhotoId))])
         if (fresh?.ok && fresh.doc) sync.resync({ doc: fresh.doc, revision: fresh.carousel.revision })
         const index = sync.getState().doc.slides.findIndex((s) => s.id === edit.slideId)
@@ -109,13 +98,13 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     if (result?.ok) setEdits((all) => ({ ...all, [edit.slideId]: result.edit }))
   }
 
-  const photo = slidePhoto(slide)
-  const key = versionsKey(slide.id, photo?.source.photoId ?? '')
+  const photo = slide.photo
+  const key = versionsKey(slide.id, photo?.photoId ?? '')
   // A slide with no photo has nothing to remove captions from.
   const loaded = (photo && versions[key]) ?? null
   const edit = edits[slide.id] ?? null
   // Dropped by itself once the slide's photo or the current slide changes, since it was keyed to the old one.
-  const compared = comparing?.key === key && comparing.photoId !== photo?.source.photoId ? comparing.photoId : null
+  const compared = comparing?.key === key && comparing.photoId !== photo?.photoId ? comparing.photoId : null
   return {
     versions: loaded,
     edit,
@@ -128,24 +117,13 @@ export function usePhotoEdits({ carouselId, slide, sync }: { carouselId: string;
     /** Shows another version on the slide without saving it; null goes back to the photo the slide uses. */
     compare: (photoId: string | null) => setComparing(photoId ? { key, photoId } : null),
     /** The slide as it shows while the creator compares a version. */
-    /** The source of the version being compared, to save it with layer.setSource. */
-    comparedSource: compared && loaded ? versionSource(loaded, compared) : null,
-    shown: compared && loaded && photo ? { ...slide, layers: slide.layers.map((l) => (l.id === photo.id ? { ...photo, source: versionSource(loaded, compared) } : l)) } : slide,
-    /** What a photo of this slide is as a source, for putting back the photo an edit started from. */
-    sourceOf: (slideId: string, photoId: string): ImageSource => {
-      const known = versions[versionsKey(slideId, photoId)]
-      return known && known.original.photoId !== photoId ? { kind: 'edit', photoId } : { kind: 'frame', photoId, timeMs: moments.get(photoId) ?? known?.original.timeMs ?? 0 }
-    },
+    shown: compared && photo ? { ...slide, photo: { ...photo, photoId: compared } } : slide,
     remove,
     cancel,
   }
 }
 
 export type PhotoEdits = ReturnType<typeof usePhotoEdits>
-
-/** The original is a frame of the video; the No captions version is an edit of it. */
-const versionSource = (versions: Versions, photoId: string): ImageSource =>
-  photoId === versions.original.photoId ? { kind: 'frame', photoId, timeMs: versions.original.timeMs ?? 0 } : { kind: 'edit', photoId }
 
 const versionLabel = (versions: Versions, photoId: string) => (photoId === versions.noCaptions?.photoId ? 'No captions' : 'Original')
 
@@ -156,7 +134,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   const { conversionId } = useSource()
   const [bulk, setBulk] = useState<string | null>(null)
   const { versions, edit } = edits
-  const photo = slidePhoto(slide)
+  const photo = slide.photo
   if (!versions || !photo) return null
   const card = `p-4 ${CARD}`
   const startError = edits.problem && <p className="mt-2 text-sm text-red-800">{siteConfig.name} couldn't start that. Try again.</p>
@@ -190,13 +168,13 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
   }
 
   if (versions.noCaptions) {
-    const others = slides.filter((s) => s.id !== slide.id && slidePhoto(s)).map((s) => s.id)
+    const others = slides.filter((s) => s.id !== slide.id && s.photo).map((s) => s.id)
     const more = `${others.length} ${others.length === 1 ? 'slide' : 'slides'}`
     const choices: [string, PhotoRef][] = [
       ['Original', versions.original],
       ['No captions', versions.noCaptions],
     ]
-    const looking = edits.compared ?? photo.source.photoId
+    const looking = edits.compared ?? photo.photoId
     return (
       <section aria-label="Remove captions" className={card}>
         <div role="radiogroup" aria-label="Versions">
@@ -209,7 +187,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
                 type="button"
                 role="radio"
                 aria-checked={looking === version.photoId}
-                onClick={() => edits.compare(version.photoId === photo.source.photoId ? null : version.photoId)}
+                onClick={() => edits.compare(version.photoId === photo.photoId ? null : version.photoId)}
                 className="group text-left text-sm font-medium text-zinc-700"
               >
                 <span
@@ -219,7 +197,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
                   <img src={photoUrl(conversionId, version.photoId)} alt="" className="size-full object-cover" draggable={false} />
                 </span>
                 <span className="mt-1.5 block">{label}</span>
-                {version.photoId === photo.source.photoId && <span className="block text-xs font-normal text-zinc-500">On the slide</span>}
+                {version.photoId === photo.photoId && <span className="block text-xs font-normal text-zinc-500">On the slide</span>}
               </button>
             ))}
           </div>
@@ -233,7 +211,7 @@ export function CaptionTools({ edits, slide, slides, aspect, dispatch }: Caption
               <button
                 type="button"
                 onClick={() => {
-                  dispatch({ op: 'layer.setSource', slideId: slide.id, layerId: photo.id, source: edits.comparedSource! })
+                  dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: edits.compared!, timeMs: photo.timeMs })
                   edits.compare(null)
                 }}
                 className={buttonClass('primary', 'sm')}
@@ -293,14 +271,13 @@ export function SlideOverlay({ edits, slide }: { edits: PhotoEdits; slide: Slide
   return null
 }
 
-/** "Captions removed from slide 4 · Undo". Undo puts the photo the edit started from back, as one layer.setSource. */
+/** "Captions removed from slide 4 · Undo". Undo puts the photo the edit started from back, as one slide.setPhoto. */
 export function CaptionToast({ edits, slides, dispatch }: { edits: PhotoEdits; slides: Slide[]; dispatch: (op: Op) => void }) {
   const { toast } = edits
   if (!toast) return null
   const slide = slides.find((s) => s.id === toast.slideId)
   const undo = () => {
-    const photo = slide && slidePhoto(slide)
-    if (slide && photo?.source.photoId === toast.resultPhotoId) dispatch({ op: 'layer.setSource', slideId: slide.id, layerId: photo.id, source: edits.sourceOf(slide.id, toast.sourcePhotoId) })
+    if (slide?.photo?.photoId === toast.resultPhotoId) dispatch({ op: 'slide.setPhoto', slideId: slide.id, photoId: toast.sourcePhotoId, timeMs: slide.photo.timeMs })
     edits.dismissToast()
   }
   return (

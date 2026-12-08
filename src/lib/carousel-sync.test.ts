@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyAll, CarouselDoc, defaultTextLayer, emptyPhotoLayer, fullBleedImage, slidePhoto, type Op } from './carousel-doc'
+import { applyAll, CarouselDoc, defaultTextLayer, type Op } from './carousel-doc'
 import { createCarouselSync, type Transport } from './carousel-sync'
 
 const doc: CarouselDoc = CarouselDoc.parse({
@@ -7,8 +7,8 @@ const doc: CarouselDoc = CarouselDoc.parse({
   title: 'Week in the Bay',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', layers: [defaultTextLayer({ id: 'ly_text0001' })] },
-    { id: 'sl_slide0002', layers: [fullBleedImage({ kind: 'frame', photoId: 'ph_photo0002', timeMs: 0 }, '4:5', 'ly_photo0002')] },
+    { id: 'sl_slide0001', photo: { photoId: 'ph_photo0001', timeMs: 1000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [defaultTextLayer({ id: 'ly_text0001' })] },
+    { id: 'sl_slide0002', photo: { photoId: 'ph_photo0002', timeMs: 2000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] },
   ],
 })
 const title = (t: string): Op => ({ op: 'doc.setTitle', title: t })
@@ -33,9 +33,9 @@ function fakeServer() {
     },
     undo: async () => ({ ok: false, error: 'nothing_to_undo' }),
     redo: async () => ({ ok: false, error: 'nothing_to_redo' }),
-    capture: async ({ slideId, timeMs, layerId }) => {
-      const result = apply([{ op: 'layer.setSource', slideId, layerId: layerId ?? 'ly_photo0002', source: { kind: 'frame', photoId: 'ph_newframe1', timeMs } }])
-      return result.ok ? { ...result, photoId: 'ph_newframe1', timeMs } : result
+    capture: async ({ slideId, timeMs }) => {
+      const result = apply([{ op: 'slide.setPhoto', slideId, photoId: 'ph_newframe1', timeMs }])
+      return result.ok ? { ...result, photoId: 'ph_newframe1' } : result
     },
   }
   return { transport, sent, gates, edit: (ops: Op[]) => apply(ops) }
@@ -129,17 +129,17 @@ describe('createCarouselSync', () => {
     sync.dispatch([color('#000000')])
     await settled()
     // Remove captions applies its photo after that batch landed, and the editor reads the carousel again.
-    const captioned = server.edit([{ op: 'layer.setSource', slideId: 'sl_slide0002', layerId: 'ly_photo0002', source: { kind: 'edit', photoId: 'ph_nocaption' } }])
+    const captioned = server.edit([{ op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId: 'ph_nocaption', timeMs: 2000 }])
     if (!captioned.ok) throw new Error('setup')
     sync.resync(captioned)
     expect(sync.getState()).toMatchObject({ revision: 3, save: 'saving', doc: { title: 'Mine' } })
-    expect(slidePhoto(sync.getState().doc.slides[1])?.source.photoId).toBe('ph_nocaption')
+    expect(sync.getState().doc.slides[1].photo?.photoId).toBe('ph_nocaption')
     expect(sync.getState().doc.slides[0].layers[0]).toMatchObject({ color: '#000000' })
     sync.resync({ doc, revision: 1 })
     expect(sync.getState().revision).toBe(3)
 
     const shown: string[] = []
-    sync.subscribe(() => shown.push(slidePhoto(sync.getState().doc.slides[1])?.source.photoId ?? ''))
+    sync.subscribe(() => shown.push(sync.getState().doc.slides[1].photo?.photoId ?? ''))
     release() // the held answer is revision 2, older than what the editor now holds
     await settled()
     await settled()
@@ -157,17 +157,8 @@ describe('createCarouselSync', () => {
     expect(sync.getState().busy).toBe(true)
     expect(await undone).toBe(false)
     expect(sync.getState().problem?.code).toBe('nothing_to_undo')
-    expect(await photo).toEqual({ photoId: 'ph_newframe1', timeMs: 5000 })
+    expect(await photo).toBe('ph_newframe1')
     expect(sync.getState()).toMatchObject({ busy: false, revision: 3, doc: { title: 'First' } })
-    expect(slidePhoto(sync.getState().doc.slides[1])?.source.photoId).toBe('ph_newframe1')
-  })
-
-  it('captures into the photo slot it names, behind the edit that added the slot', async () => {
-    const server = fakeServer()
-    const sync = createCarouselSync({ doc, revision: 1 }, server.transport)
-    const slot = emptyPhotoLayer('4:5', 'ly_slot00001')
-    sync.dispatch([{ op: 'layer.add', slideId: 'sl_slide0001', layer: slot }])
-    expect(await sync.capture('sl_slide0001', 4000, slot.id)).toEqual({ photoId: 'ph_newframe1', timeMs: 4000 })
-    expect(sync.getState().doc.slides[0].layers.at(-1)).toMatchObject({ id: slot.id, source: { kind: 'frame', photoId: 'ph_newframe1', timeMs: 4000 } })
+    expect(sync.getState().doc.slides[1].photo).toMatchObject({ photoId: 'ph_newframe1', timeMs: 5000 })
   })
 })

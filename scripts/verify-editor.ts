@@ -3,7 +3,7 @@
 // document in D1.
 import { mkdirSync } from 'node:fs'
 import type { Locator, Page } from 'playwright-core'
-import { slidePhoto, type CarouselDoc } from '../src/lib/carousel-doc.ts'
+import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
@@ -39,9 +39,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const designed = JSON.parse(String(row().doc)) as CarouselDoc
   expectEqual(
-    'the draft is three slides with no photo (no image layer), each drawn in html layers, slides 1 and 3 with a person placeholder',
-    designed.slides.map((s) => s.layers.map((l) => (l.type === 'html' ? `${l.name}${l.role ? `(${l.role})` : ''}` : l.type)).join('+')).join(' | '),
-    'Background+Headline+Person(person) | Background+Headline+Badge | Background+Headline+Person(person)',
+    'the draft is three slides with no photo, each drawn in html layers, slides 1 and 3 with a person placeholder',
+    designed.slides.map((s) => `${s.photo} ${s.layers.map((l) => (l.type === 'html' ? `${l.name}${l.role ? `(${l.role})` : ''}` : l.type)).join('+')}`).join(' | '),
+    'null Background+Headline+Person(person) | null Background+Headline+Badge | null Background+Headline+Person(person)',
   )
   const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
   const messages = d1Rows(
@@ -80,9 +80,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await canvas.waitFor()
   expectEqual(
     'the editor opens on the draft: its title, and every slide drawn from its layers with no photo',
-    // The canvas draws only the slides near the screen, and with no source card open it is tall enough to leave the third off it.
-    `${await page.getByLabel('Carousel title').inputValue()} ${(await page.locator('[data-workspace] [data-slide]').count()) >= 2} ${await page.locator('[data-workspace] img[data-slide-photo]').count()}`,
-    `${start.title} true 0`,
+    `${await page.getByLabel('Carousel title').inputValue()} ${await page.locator('[data-workspace] [data-slide]').count()} ${await page.locator('[data-workspace] img[data-slide-photo]').count()}`,
+    `${start.title} ${start.slides.length} 0`,
   )
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
@@ -123,32 +122,24 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await glendy.waitFor()
   ok("Back swaps the app's nav into the panel's place, and Back to Glendy swaps it back")
 
-  await page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Photo' }).click()
-  let edit = await landed(++revision)
-  const slotKeys = ['type', 'source', 'x', 'w', 'h']
-  expectEqual(
-    'Photo adds an empty photo slot, a centered half-width square, as one layer.add, and opens the source card',
-    `${edit.ops} ${JSON.stringify(edit.doc.slides[0].layers.at(-1), slotKeys)}`,
-    `layer.add ${JSON.stringify({ type: 'image', source: null, x: 0.25, w: 0.5, h: 0.5 }, slotKeys)}`,
-  )
   const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
   await handle.focus()
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
   const target = 3000
   await page.getByText(`Previewing ${clock(target)}`).waitFor()
   expectEqual(
-    'an empty photo slot opens on the Video tab: arrow keys preview a moment from the source video inside the slot, and save nothing',
+    'a slide with no photo still has the frame timeline: arrow keys preview a moment from the source video inside the slide, and save nothing',
     `${await canvas.locator('video[data-preview]').count()} ${Number(row().revision)} ${(await handle.getAttribute('aria-valuetext'))?.startsWith(`${clock(target)}: `)}`,
     `1 ${revision} true`,
   )
   await shots(page, 'editor-preview')
   await page.getByRole('button', { name: 'Use this moment' }).click()
-  edit = await landed(++revision)
+  let edit = await landed(++revision)
   const [frame] = d1Rows(`select id, time_ms as timeMs from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame' and time_ms between ${target - 100} and ${target}`)
   expectEqual(
-    'Use this moment cuts that frame into a carousel_photo row and fills the selected slot with it as one layer.setSource',
-    `${edit.ops} ${JSON.stringify(edit.doc.slides[0].layers.at(-1), ['type', 'source', 'kind', 'photoId', 'timeMs', 'x', 'w', 'h'])}`,
-    `layer.setSource ${JSON.stringify({ type: 'image', x: 0.25, w: 0.5, h: 0.5, source: { kind: 'frame', photoId: frame?.id, timeMs: frame?.timeMs } }, ['type', 'source', 'kind', 'photoId', 'timeMs', 'x', 'w', 'h'])}`,
+    'Use this moment cuts that frame into a carousel_photo row and adds it to the slide as one slide.setPhoto',
+    `${edit.ops} ${edit.doc.slides[0].photo?.photoId === frame?.id} ${edit.doc.slides[0].photo?.timeMs === frame?.timeMs}`,
+    'slide.setPhoto true true',
   )
   await page.waitForFunction(() => !document.querySelector('[data-canvas] video[data-preview]'), null, { timeout: 15_000 })
   expectEqual(
@@ -199,10 +190,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.getByRole('button', { name: 'Add slide' }).click()
   edit = await landed(++revision)
   const [a, fresh] = edit.doc.slides
-  console.log('DEBUGSLIDES', JSON.stringify(edit.doc.slides.map((sl) => sl.layers.map((l) => `${l.type}:${(l as { text?: string }).text ?? (l as { name?: string }).name ?? ''}`))))
   expectEqual(
     'Add slide puts a slide after the current one, on its photo, with "Your words here"',
-    `${edit.ops} ${edit.doc.slides.length} ${slidePhoto(fresh)?.source.photoId === slidePhoto(a)?.source.photoId && Boolean(slidePhoto(fresh))} ${fresh.layers.at(-1)?.text}`,
+    `${edit.ops} ${edit.doc.slides.length} ${fresh.photo?.photoId === a.photo?.photoId && Boolean(fresh.photo)} ${fresh.layers[0]?.text}`,
     `slide.add ${start.slides.length + 1} true Your words here`,
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
@@ -368,9 +358,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.setViewportSize({ width: 390, height: 844 })
   const tools = page.getByRole('toolbar', { name: 'Tools' })
   await tools.waitFor()
-  await tools.getByRole('button', { name: 'Photo' }).click()
-  await page.getByRole('region', { name: 'Source' }).getByRole('slider', { name: 'Frame for slide 1' }).waitFor()
-  ok('at 390px the bottom tool bar adds a photo slot and opens the Source sheet with the timeline')
+  await tools.getByRole('button', { name: 'Frame' }).click()
+  await page.getByRole('region', { name: 'Frame' }).getByRole('slider', { name: 'Frame for slide 1' }).waitFor()
+  ok('at 390px the bottom tool bar opens the Frame sheet with the timeline')
   await shots(page, 'editor-phone-frame')
   await tools.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' }).waitFor()
