@@ -49,6 +49,7 @@ import { Route as ApiExportsExportIdZipRouteImport } from './routes/api/exports/
 import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
 import { Route as ApiShowcasePostIdCoverRouteImport } from './routes/api/showcase/$postId.cover'
+import { Route as ApiBrandsBrandIdAssetsAssetIdRouteImport } from './routes/api/brands/$brandId.assets.$assetId'
 import { Route as ApiConversionsConversionIdAssetsAssetIdRouteImport } from './routes/api/conversions/$conversionId.assets.$assetId'
 import { Route as ApiConversionsConversionIdPhotosPhotoIdRouteImport } from './routes/api/conversions/$conversionId.photos.$photoId'
 import { Route as ApiConversionsConversionIdStoryboardsSheetRouteImport } from './routes/api/conversions/$conversionId.storyboards.$sheet'
@@ -261,6 +262,12 @@ const ApiShowcasePostIdCoverRoute = ApiShowcasePostIdCoverRouteImport.update({
   path: '/api/showcase/$postId/cover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBrandsBrandIdAssetsAssetIdRoute =
+  ApiBrandsBrandIdAssetsAssetIdRouteImport.update({
+    id: '/$assetId',
+    path: '/$assetId',
+    getParentRoute: () => ApiBrandsBrandIdAssetsRoute,
+  } as any)
 const ApiConversionsConversionIdAssetsAssetIdRoute =
   ApiConversionsConversionIdAssetsAssetIdRouteImport.update({
     id: '/api/conversions/$conversionId/assets/$assetId',
@@ -311,9 +318,9 @@ const ApiStylesStyleIdSlidesAssetIdRoute =
   } as any)
 const ApiBrandsBrandIdAssetsAssetIdFileRoute =
   ApiBrandsBrandIdAssetsAssetIdFileRouteImport.update({
-    id: '/$assetId/file',
-    path: '/$assetId/file',
-    getParentRoute: () => ApiBrandsBrandIdAssetsRoute,
+    id: '/file',
+    path: '/file',
+    getParentRoute: () => ApiBrandsBrandIdAssetsAssetIdRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -355,6 +362,7 @@ export interface FileRoutesByFullPath {
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
+  '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -403,6 +411,7 @@ export interface FileRoutesByTo {
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
+  '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -455,6 +464,7 @@ export interface FileRoutesById {
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
+  '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -506,6 +516,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
+    | '/api/brands/$brandId/assets/$assetId'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -554,6 +565,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
+    | '/api/brands/$brandId/assets/$assetId'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -605,6 +617,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
+    | '/api/brands/$brandId/assets/$assetId'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -927,6 +940,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShowcasePostIdCoverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/brands/$brandId/assets/$assetId': {
+      id: '/api/brands/$brandId/assets/$assetId'
+      path: '/$assetId'
+      fullPath: '/api/brands/$brandId/assets/$assetId'
+      preLoaderRoute: typeof ApiBrandsBrandIdAssetsAssetIdRouteImport
+      parentRoute: typeof ApiBrandsBrandIdAssetsRoute
+    }
     '/api/conversions/$conversionId/assets/$assetId': {
       id: '/api/conversions/$conversionId/assets/$assetId'
       path: '/api/conversions/$conversionId/assets/$assetId'
@@ -985,10 +1005,10 @@ declare module '@tanstack/react-router' {
     }
     '/api/brands/$brandId/assets/$assetId/file': {
       id: '/api/brands/$brandId/assets/$assetId/file'
-      path: '/$assetId/file'
+      path: '/file'
       fullPath: '/api/brands/$brandId/assets/$assetId/file'
       preLoaderRoute: typeof ApiBrandsBrandIdAssetsAssetIdFileRouteImport
-      parentRoute: typeof ApiBrandsBrandIdAssetsRoute
+      parentRoute: typeof ApiBrandsBrandIdAssetsAssetIdRoute
     }
   }
 }
@@ -1093,14 +1113,29 @@ const ApiAuthTiktokRouteWithChildren = ApiAuthTiktokRoute._addFileChildren(
   ApiAuthTiktokRouteChildren,
 )
 
-interface ApiBrandsBrandIdAssetsRouteChildren {
+interface ApiBrandsBrandIdAssetsAssetIdRouteChildren {
   ApiBrandsBrandIdAssetsAssetIdFileRoute: typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
+}
+
+const ApiBrandsBrandIdAssetsAssetIdRouteChildren: ApiBrandsBrandIdAssetsAssetIdRouteChildren =
+  {
+    ApiBrandsBrandIdAssetsAssetIdFileRoute:
+      ApiBrandsBrandIdAssetsAssetIdFileRoute,
+  }
+
+const ApiBrandsBrandIdAssetsAssetIdRouteWithChildren =
+  ApiBrandsBrandIdAssetsAssetIdRoute._addFileChildren(
+    ApiBrandsBrandIdAssetsAssetIdRouteChildren,
+  )
+
+interface ApiBrandsBrandIdAssetsRouteChildren {
+  ApiBrandsBrandIdAssetsAssetIdRoute: typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
 }
 
 const ApiBrandsBrandIdAssetsRouteChildren: ApiBrandsBrandIdAssetsRouteChildren =
   {
-    ApiBrandsBrandIdAssetsAssetIdFileRoute:
-      ApiBrandsBrandIdAssetsAssetIdFileRoute,
+    ApiBrandsBrandIdAssetsAssetIdRoute:
+      ApiBrandsBrandIdAssetsAssetIdRouteWithChildren,
   }
 
 const ApiBrandsBrandIdAssetsRouteWithChildren =

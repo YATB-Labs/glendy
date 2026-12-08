@@ -555,3 +555,21 @@ describe('migration 0042', () => {
     expect(count('brand_asset')).toBe(0)
   })
 })
+
+describe('migration 0043', () => {
+  it('names existing assets by their file name, and cascades an analysis with its asset', () => {
+    const { db, pending } = migratedDb({ before: '0043' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key)
+        VALUES ('as_1', 'b1', 'u1', 'photo', 'upload', 'ready', 'a.png', 'image/png', 1, 'brands/b1/library/as_1');
+    `)
+    applyMigrations(db, pending)
+    expect(db.prepare(`SELECT name, name_source FROM brand_asset`).all()).toEqual([{ name: null, name_source: null }])
+    db.exec(`INSERT INTO brand_asset_analysis (asset_id, status) VALUES ('as_1', 'queued')`)
+    expect(() => db.exec(`UPDATE brand_asset SET name_source = 'glendy'`)).toThrow(/FOREIGN KEY/)
+    db.exec(`DELETE FROM brand_asset`)
+    expect(db.prepare(`SELECT count(*) AS n FROM brand_asset_analysis`).get()).toEqual({ n: 0 })
+  })
+})

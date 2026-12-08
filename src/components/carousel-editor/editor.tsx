@@ -13,6 +13,7 @@ import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
 import { Inspector } from './inspector'
 import { Conversation } from './conversation'
+import { UploadsPanel } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { plural } from '#/lib/format'
@@ -295,6 +296,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
+        { label: 'Uploads', icon: <UploadsIcon />, panel: <UploadsPanel brandId={carousel.brandId} /> },
       ]}
     >
       <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
@@ -534,6 +536,16 @@ function ElementsIcon() {
 }
 
 const ICON = 'size-6 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
+
+function UploadsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className={ICON}>
+      <path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1-1 6.9" />
+      <path d="M12 12v8" />
+      <path d="m9 15 3-3 3 3" />
+    </svg>
+  )
+}
 
 function TextIcon() {
   return (

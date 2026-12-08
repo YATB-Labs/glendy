@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { listBrandAssets, listBrandAssetsInput, uploadBrandAsset, uploadBrandAssetInput } from '#/server/library/assets'
+import { listBrandAssets, listBrandAssetsInput, searchBrandAssets, searchBrandAssetsInput, uploadBrandAsset, uploadBrandAssetInput } from '#/server/library/assets'
 import { verifiedUser } from '#/server/session'
 
 const STATUS = { not_found: 404, unsupported_type: 415, empty_file: 400 } as const
@@ -7,7 +7,8 @@ const STATUS = { not_found: 404, unsupported_type: 415, empty_file: 400 } as con
 /** A positive whole number from a form field, or undefined when it is missing or not one (the operation then stores none). */
 const dimension = (value: FormDataEntryValue | null) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : undefined)
 
-// The brand's media library for the signed-in owner: GET lists it (`kind`, `cursor`, `limit`), POST adds a picture
+// The brand's media library for the signed-in owner: GET lists it (`kind`, `cursor`, `limit`), or with `q` searches it
+// by meaning (`q`, `limit`), and POST adds a picture
 // as multipart/form-data with `file` and, optionally, its `width` and `height`.
 export const Route = createFileRoute('/api/brands/$brandId/assets')({
   server: {
@@ -17,6 +18,13 @@ export const Route = createFileRoute('/api/brands/$brandId/assets')({
         if (!user) return Response.json({ error: 'not_found' }, { status: 401 })
         const url = new URL(request.url)
         const limit = url.searchParams.get('limit')
+        const q = url.searchParams.get('q')
+        if (q !== null) {
+          const search = searchBrandAssetsInput.safeParse({ brandId: params.brandId, query: q, limit: limit === null ? undefined : Number(limit) })
+          if (!search.success) return Response.json({ error: 'bad_request' }, { status: 400 })
+          const found = await searchBrandAssets({ userId: user.id }, search.data)
+          return found.ok ? Response.json(found) : Response.json({ error: found.error }, { status: STATUS[found.error] })
+        }
         const input = listBrandAssetsInput.safeParse({
           brandId: params.brandId,
           kind: url.searchParams.get('kind') ?? undefined,

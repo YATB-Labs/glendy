@@ -1,8 +1,10 @@
-// Model calls for video to carousel, through Cloudflare AI Gateway (docs/design/carousel-editor.md, "How the draft is
-// written" and "The slide panel: Remove captions"). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
+// Model calls through Cloudflare AI Gateway: video to carousel (docs/design/carousel-editor.md, "How the draft is
+// written" and "The slide panel: Remove captions") and the media library's picture descriptions and search embeddings
+// (src/server/library/analysis.ts). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
 import { chat, maxIterations, type ModelMessage, type StreamChunk, type TokenUsage, type Tool } from '@tanstack/ai'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
+import { z } from 'zod'
 import type { TranscriptSegment } from '#/server/db/schema'
 import type { StoredModelMessage } from './conversations'
 
@@ -12,15 +14,21 @@ export const DRAFT_MODEL = 'claude-haiku-5-5'
 // OpenAI's provider-native images endpoint, which forwards the request with no credentials.
 export const IMAGE_MODEL = 'openai/gpt-image-2.6-flare'
 
+// Names and describes a media library picture: cheap, and it reads pictures.
+export const DESCRIBE_MODEL = 'claude-haiku-5-5'
+// Embeds library pictures' descriptions and search queries, 1024 dimensions (the ASSET_INDEX Vectorize index's).
+export const EMBEDDING_MODEL = '@cf/baai/bge-m3'
+
 export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitles. Change nothing else.'
 
 /**
- * A model answer a retry won't change: `script_failed` ends a draft and `edit_failed` ends a caption removal. `detail`
+ * A model answer a retry won't change: `script_failed` ends a draft, `edit_failed` a caption removal and
+ * `describe_failed` a library picture's analysis. `detail`
  * is the provider's message, for support.
  */
 export class AiFailure extends Error {
   constructor(
-    readonly code: 'script_failed' | 'edit_failed',
+    readonly code: 'script_failed' | 'edit_failed' | 'describe_failed',
     readonly detail: string | null,
   ) {
     super(code)
@@ -168,4 +176,77 @@ async function imageBytes(answer: unknown): Promise<Uint8Array> {
     return new Uint8Array(await response.arrayBuffer())
   }
   return new Uint8Array(Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64'))
+}
+
+/** What the describe model says about a library picture. */
+export const ImageDescription = z.object({
+  title: z.string().trim().min(1).transform((t) => t.slice(0, 80)),
+  nameIsDescriptive: z.boolean(),
+  description: z.string().trim().transform((t) => t.slice(0, 600)),
+  tags: z.array(z.string().trim().toLowerCase().min(1)).transform((t) => t.slice(0, 15)),
+  colors: z.array(z.string().trim().toLowerCase().min(1)).transform((c) => c.slice(0, 6)),
+  visibleText: z.string().trim().transform((t) => t.slice(0, 2000)),
+})
+export type ImageDescription = z.infer<typeof ImageDescription>
+
+const DESCRIBE_TOOL = {
+  name: 'describe_image',
+  description: "Names and describes the picture, so the creator can find it again by searching their media library.",
+  strict: true,
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['title', 'nameIsDescriptive', 'description', 'tags', 'colors', 'visibleText'],
+    properties: {
+      title: { type: 'string', description: "A short, specific name for the picture, 2 to 6 words, such as 'GitHub contributions 2024' or 'Iced latte on oak table'. No file extension." },
+      nameIsDescriptive: {
+        type: 'boolean',
+        description:
+          "True when the file name already says what the picture shows, such as 'fall-moodboard.png'. False for a camera, screenshot, download or random name, such as 'IMG_4821.jpg', 'Screenshot 2026-12-07 at 9.30.41 PM.png', 'image (3).png' or a hash.",
+      },
+      description: { type: 'string', description: 'One or two sentences on what the picture shows: its subject, setting, mood and style.' },
+      tags: { type: 'array', items: { type: 'string' }, description: '5 to 12 lowercase keywords someone might search for to find this picture.' },
+      colors: { type: 'array', items: { type: 'string' }, description: "Up to 5 main colors as plain lowercase names, such as 'green' or 'black'." },
+      visibleText: { type: 'string', description: 'The words written in the picture, as written, or an empty string.' },
+    },
+  },
+} as const
+
+/** Names and describes a picture, given a small copy of it and its file name. Any failure is final or transient as `final` decides. */
+export async function describeImage(image: { bytes: Uint8Array; contentType: string }, fileName: string): Promise<ImageDescription> {
+  try {
+    const { baseURL, defaultHeaders } = await gateway('anthropic')
+    // No x-api-key: the gateway forwards any key it is sent instead of using its own credentials.
+    const response = await fetch(`${baseURL}/v1/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...(defaultHeaders && { 'cf-aig-authorization': defaultHeaders['cf-aig-authorization'] }) },
+      body: JSON.stringify({
+        model: DESCRIBE_MODEL,
+        max_tokens: 1024,
+        tools: [DESCRIBE_TOOL],
+        tool_choice: { type: 'tool', name: DESCRIBE_TOOL.name },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: image.contentType, data: Buffer.from(image.bytes).toString('base64') } },
+              { type: 'text', text: `The file name is ${JSON.stringify(fileName)}.` },
+            ],
+          },
+        ],
+      }),
+    })
+    if (!response.ok) throw Object.assign(new Error(`${response.status} ${(await response.text()).slice(0, 400)}`), { status: response.status })
+    const answer = (await response.json()) as { content?: { type: string; input?: unknown }[] }
+    const call = answer.content?.find((block) => block.type === 'tool_use')
+    return ImageDescription.parse(call?.input)
+  } catch (error) {
+    final('describe_failed', error)
+  }
+}
+
+/** Embeds each text with EMBEDDING_MODEL, in order. Any failure throws as it is, so a Workflow step retries it. */
+export async function embedTexts(texts: string[]): Promise<number[][]> {
+  const { data } = (await env.AI.run(EMBEDDING_MODEL as never, { text: texts } as never, { gateway: { id: env.AI_GATEWAY_ID } })) as unknown as { data: number[][] }
+  return data
 }
