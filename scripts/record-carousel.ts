@@ -166,7 +166,8 @@ async function main() {
 
     await record(browser, storageState, 'b-editing', desktop, async (page) => {
       await openEditor(page)
-      await click(page, page.getByRole('toolbar', { name: 'Add to slide' }).getByRole('button', { name: 'Text' }))
+      await click(page, page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Text' }))
+      await click(page, page.getByRole('button', { name: 'Add a heading' }))
       const added = layer(page, 'Your words here')
       await glide(page, added)
       await added.dblclick()

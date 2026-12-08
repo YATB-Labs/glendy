@@ -6,8 +6,10 @@ export type NavSlot = {
   /** The nav sidebar is in the slot. False while a page's own panel is. */
   navShown: boolean
   showNav: () => void
+  /** Gives the slot back to the page's own panel. */
+  hideNav: () => void
 }
 
-export const NavSlotContext = createContext<NavSlot>({ navShown: true, showNav: () => {} })
+export const NavSlotContext = createContext<NavSlot>({ navShown: true, showNav: () => {}, hideNav: () => {} })
 
 export const useNavSlot = () => use(NavSlotContext)

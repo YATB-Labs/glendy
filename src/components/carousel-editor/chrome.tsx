@@ -1,4 +1,4 @@
-// The editor's page (docs/design/carousel-editor.md, "Layout"): Glendy's panel on the left at lg and up, and the
+// The editor's page (docs/design/carousel-editor.md, "Layout"): a rail of tools and Glendy's panel on the left at lg and up, and the
 // header: back, the title and its menu, then the edit controls a draft shows. While a draft is written the header
 // shows its progress instead.
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -13,32 +13,66 @@ import { removeCarousel } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 import { SourceVideo } from './source-video'
 
+/** One item on the editor's rail. With a `panel` it opens that panel beside the rail; without one it runs `onClick`. */
+export type RailItem = { label: string; icon: ReactNode; title?: string; disabled?: boolean } & (
+  | { panel: ReactNode; onClick?: never }
+  | { panel?: never; onClick: () => void }
+)
+
 type EditorPageProps = {
   /** What Glendy says in its panel. */
   panel: ReactNode
   mood: 'thinking' | 'happy' | 'idle'
+  /** Rail items after Glendy's. */
+  tools?: RailItem[]
   children: ReactNode
 }
 
+const RAIL_ITEM =
+  'flex w-16 flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-medium text-zinc-600 transition-colors not-disabled:hover:bg-zinc-100 not-disabled:hover:text-zinc-900 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
+
 /**
- * The page around the editor. At lg and up Glendy's panel takes the app nav's place, and Back hands the place back to
- * the nav. Below md the app bar is a top strip, so the editor covers it and keeps its own back link.
+ * The page around the editor. At lg and up a rail of tools takes the app nav's place, with the open tool's panel beside
+ * it, Glendy's first; picking the open tool again closes its panel. Back hands the place to the nav, and a rail panel
+ * takes it back. Below md the app bar is a top strip, so the editor covers it and keeps its own back link.
  */
-export function EditorPage({ panel, mood, children }: EditorPageProps) {
-  const { navShown, showNav } = useNavSlot()
+export function EditorPage({ panel, mood, tools = [], children }: EditorPageProps) {
+  const { navShown, showNav, hideNav } = useNavSlot()
+  const [open, setOpen] = useState<string | null>(siteConfig.name)
+  const items: RailItem[] = [{ label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} />, panel }, ...tools]
+  const current = navShown ? undefined : items.find((item) => item.onClick === undefined && item.label === open)
+  const pick = (item: RailItem) => {
+    if (item.onClick) return item.onClick()
+    if (navShown) hideNav()
+    setOpen(item === current ? null : item.label)
+  }
   return (
     <div className="flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20">
-      {!navShown && (
-        <aside aria-label={siteConfig.name} className="hidden w-[360px] shrink-0 flex-col border-r border-zinc-100 lg:flex">
-          <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
-            <button type="button" onClick={showNav} aria-label="Back to the app menu" className={buttonClass('secondary', 'sm')}>
-              <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
-              Back
-            </button>
-            <GlendyMark size={32} mood={mood} />
-            <span className="font-semibold">{siteConfig.name}</span>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">{panel}</div>
+      <nav aria-label="Editor tools" className="hidden w-20 shrink-0 flex-col items-center gap-1 border-r border-zinc-100 py-3 lg:flex">
+        {!navShown && (
+          <button type="button" onClick={showNav} aria-label="Back to the app menu" title="Back to the app menu" className={`${RAIL_ITEM} mb-2`}>
+            <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+          </button>
+        )}
+        {items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            disabled={item.disabled}
+            title={item.title}
+            aria-pressed={item.onClick ? undefined : item === current}
+            onClick={() => pick(item)}
+            className={RAIL_ITEM}
+          >
+            <span aria-hidden className="flex size-7 items-center justify-center">{item.icon}</span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      {current && (
+        <aside aria-label={current.label} className="hidden w-[320px] shrink-0 flex-col border-r border-zinc-100 lg:flex">
+          <h2 className="px-4 pt-4 pb-2 font-semibold">{current.label}</h2>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{current.panel}</div>
         </aside>
       )}
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
