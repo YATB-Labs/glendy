@@ -8,6 +8,7 @@ import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
+import { verifyTakes } from './verify-takes.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
@@ -1059,6 +1060,8 @@ async function main() {
     const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
     console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
     await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
+    console.log('\nSlide takes (a local Chrome as Browser Run, fake AI server)')
+    await verifyTakes({ page, base: BASE, conversionId, carouselId })
     const [converted] = d1Rows(
       `select c.status, p.process_status as postStatus, p.scrape_run_id as runId, p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key,
        a.size_bytes as size, a.duration_ms as durationMs from video_conversion c join post p on p.id = c.post_id

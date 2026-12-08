@@ -26,7 +26,6 @@ const ERRORS: Record<string, string> = {
 }
 const message = (error: string) => ERRORS[error] ?? ERRORS.unreachable
 
-/** Reads the room again every LIVE_MS while Glendy is planning or writing. */
 function useRoomLive(busy: boolean) {
   const router = useRouter()
   useEffect(() => {

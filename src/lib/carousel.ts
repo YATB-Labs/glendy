@@ -160,8 +160,6 @@ export type TakeError = (typeof TAKE_ERRORS)[number]
 export type TakeRequestStatus = (typeof TAKE_REQUEST_STATUSES)[number]
 export type TakeStatus = (typeof TAKE_STATUSES)[number]
 export type TakeOrigin = (typeof TAKE_ORIGINS)[number]
-/** Takes Glendy writes from one parent in one ask, and takes in one ask. */
 export const MAX_TAKES_PER_PARENT = 6
 export const MAX_TAKES_PER_ROUND = 12
-/** Takes an ask can start from. */
 export const MAX_TAKE_PARENTS = 4

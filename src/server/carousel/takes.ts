@@ -44,19 +44,13 @@ const turnView = (r: typeof takeRequest.$inferSelect): TurnView => ({
   createdAt: r.createdAt,
 })
 
-// created_at has whole seconds, so insertion order breaks a tie.
 const OLDEST_ROW = sql`rowid`
 
 const requestsOf = (carouselId: string) => db.select().from(takeRequest).where(eq(takeRequest.carouselId, carouselId)).orderBy(asc(takeRequest.createdAt), OLDEST_ROW)
 
-/** The take whose design is the slide as it is now: the newest ready one with its hash. */
 const inUse = (takes: { id: string; status: string; hash: string | null }[], hash: string) => takes.filter((t) => t.status === 'ready' && t.hash === hash).at(-1)?.id ?? null
 
-/**
- * The take that is the slide as it is in the carousel: the newest ready take with its design, or else a new original.
- * Its id comes from the design, so two asks at once save one original.
- */
-async function currentTake(carouselId: string, slide: Slide) {
+async function ensureCurrentTake(carouselId: string, slide: Slide) {
   const hash = await slideHash(slide)
   const saved = await db
     .select({ id: slideTake.id, status: slideTake.status, hash: slideTake.contentHash })
@@ -108,7 +102,7 @@ export async function askForTakes(
       if (parents.length < unique.length) return { ok: false, error: 'not_found' }
       if (parents.some((p) => p.status !== 'ready')) return { ok: false, error: 'take_not_ready' }
     }
-    const parents = unique.length ? unique : [await currentTake(carouselId, slide)]
+    const parents = unique.length ? unique : [await ensureCurrentTake(carouselId, slide)]
     await db
       .insert(takeRequest)
       .values({ id: newId('tr'), carouselId, slideId, requestKey, text, parentTakeIds: parents, status: 'planning', model: DRAFT_MODEL, createdByUserId: actor.userId })
@@ -116,7 +110,6 @@ export async function askForTakes(
     request = await byKey()
     if (!request) throw new Error(`take request ${requestKey} was not saved`)
   }
-  // Also starts an instance a crashed earlier call saved but never started.
   if (request.status === 'planning') await startOnce(env.TAKE_REQUEST, request.id, { requestId: request.id })
   return { ok: true, request: turnView(request) }
 }
@@ -152,7 +145,6 @@ export async function getSlideTakes(actor: Actor, input: z.infer<typeof getSlide
   }
 }
 
-/** The actor's take, with its carousel's status. */
 const ownedTake = (actor: Actor, takeId: string) =>
   db
     .select({ ...TAKE_VIEW, carouselId: slideTake.carouselId, slideId: slideTake.slideId, carouselStatus: carousel.status })
@@ -174,7 +166,6 @@ export async function retryTake(
   if (take.carouselStatus !== 'draft') return { ok: false, error: 'not_draft' }
   if (take.status === 'ready') return { ok: false, error: 'not_failed' }
   if (take.status === 'failed') {
-    // Of two retries at once, one changes the row.
     await db
       .update(slideTake)
       .set({ status: 'writing', attempt: take.attempt + 1, slide: null, contentHash: null, errorCode: null })
@@ -198,8 +189,6 @@ export async function useTake(actor: Actor, input: z.infer<typeof useTakeInput>)
   return result.ok ? ({ ok: true, revision: result.revision } as const) : result
 }
 
-// Row reads and writes for the TAKE_REQUEST and TAKE Workflows.
-
 export type TakeRequestParams = { requestId: string }
 export type TakeParams = { takeId: string; attempt: number }
 
@@ -210,7 +199,7 @@ export async function requestForRun(requestId: string) {
   const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, request.carouselId)).get()
   const at = row?.doc?.slides.findIndex((s) => s.id === request.slideId) ?? -1
   if (!row?.doc || at < 0) return null
-  return { id: request.id, carouselId: request.carouselId, text: request.text, parentTakeIds: request.parentTakeIds, slideNumber: at + 1, slideCount: row.doc.slides.length }
+  return { id: request.id, carouselId: request.carouselId, slideId: request.slideId, text: request.text, parentTakeIds: request.parentTakeIds, slideNumber: at + 1, slideCount: row.doc.slides.length }
 }
 
 type RequestRun = NonNullable<Awaited<ReturnType<typeof requestForRun>>>
@@ -247,18 +236,15 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
   return plan
 }
 
-/** The id of take `i` of group `g`: fixed per request, so a retried step inserts nothing new. */
 const planTakeId = (requestId: string, g: number, i: number) => `${requestId.replace(/^tr_/, 'tk_')}${g}x${i}`
 
 /** Saves a row for each planned take, writing, and marks the request planned. Returns the take ids. */
 export async function commitPlan(run: RequestRun, plan: RoundPlan): Promise<string[]> {
-  const slideId = (await db.select({ slideId: takeRequest.slideId }).from(takeRequest).where(eq(takeRequest.id, run.id)).get())?.slideId
-  if (!slideId) return []
   const rows = plan.groups.flatMap((group, g) =>
     group.takes.map((t, i) => ({
       id: planTakeId(run.id, g, i),
       carouselId: run.carouselId,
-      slideId,
+      slideId: run.slideId,
       requestId: run.id,
       parentTakeId: group.parentId,
       ordinal: i,

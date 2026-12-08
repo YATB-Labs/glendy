@@ -4,16 +4,13 @@ import type { Aspect, Slide } from './carousel-doc'
 
 export type TakeView = {
   id: string
-  /** Null only for an original: a root of the tree. */
   parentId: string | null
-  /** Null only for an original. */
   requestId: string | null
   origin: TakeOrigin
   name: string
   status: TakeStatus
   attempt: number
   errorCode: TakeError | null
-  /** Null until ready. */
   slide: Slide | null
   createdAt: Date
 }
@@ -25,7 +22,6 @@ export type TurnView = {
   text: string
   parentTakeIds: string[]
   status: TakeRequestStatus
-  /** Glendy's words. Null while planning or when failed. */
   reply: string | null
   errorCode: TakeError | null
   createdAt: Date
@@ -43,7 +39,6 @@ export type RoundView = {
 
 export type SlideTakes = {
   carousel: { id: string; conversionId: string; aspect: Aspect; revision: number }
-  /** Every slide, for the strip. */
   strip: { slideId: string; slide: Slide }[]
   slideId: string
   /** Every take of this slide, oldest first. The tree is `parentId`. */
@@ -91,14 +86,14 @@ export function clampPlan(raw: RawPlan, parentIds: readonly string[]): RoundPlan
   return { reply: raw.reply.trim(), groups }
 }
 
-/** Children of each take, in the order given. Roots are under `null`. The Tree view draws this top-down. */
+/** Children of each take, in the order given. Roots are under `null`. */
 export function childrenOf(takes: readonly TakeView[]): Map<string | null, TakeView[]> {
   const children = new Map<string | null, TakeView[]>()
   for (const take of takes) children.set(take.parentId, [...(children.get(take.parentId) ?? []), take])
   return children
 }
 
-/** The ids from a root down to `takeId`, both ends included: the blue path. Empty when `takeId` is null or unknown. */
+/** The ids from a root down to `takeId`, both ends included. Empty when `takeId` is null or unknown. */
 export function pathTo(takes: readonly TakeView[], takeId: string | null): string[] {
   const byId = new Map(takes.map((t) => [t.id, t]))
   const path: string[] = []

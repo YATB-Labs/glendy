@@ -54,7 +54,6 @@ export function TakeCard({ room, take, width, selected, onPick, onRetry }: Omit<
 
 const aspectCss = (aspect: Aspect) => aspect.replace(':', ' / ')
 
-/** The line under a card: its name, or what is happening to it. */
 function CardLabel({ room, take }: { room: SlideTakes; take: TakeView }) {
   if (take.status === 'writing') return <span className="truncate text-xs text-zinc-500">Writing…</span>
   if (take.status === 'failed') return <span className="truncate text-xs font-medium text-red-700">Couldn’t make it</span>

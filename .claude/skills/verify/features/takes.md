@@ -1,0 +1,21 @@
+# Slide takes
+
+A slide's focus room: ask Glendy in chat for takes on one slide, see them as Rounds or a Tree, use one and undo it. Design: `docs/design/slide-takes.md`.
+
+## Sub-features
+
+- Operations in `src/server/carousel/takes.ts` (`askForTakes`, `getSlideTakes`, `retryTake`, `useTake`) and the `TAKE_REQUEST` and `TAKE` Workflows in `take-workflows.ts`. Prompts, tools and `buildTake` are in `take-agent.ts`; `askTool` in `ai.ts` makes each forced-tool call.
+- The route `src/routes/_app/carousels.$conversionId_.$carouselId_.slides.$slideId.tsx` and `src/components/carousel-editor/takes/` (`focus-room.tsx`, `takes-chat.tsx`, `takes-views.tsx`). **Explore takes** is on the focused slide's label in the editor (`currentAction` on `Workspace`).
+- Each take is rendered through the render route's take mode (`?take=…&attempt=…&token=…`) in Browser Run, a local Chrome in dev, and kept at `brands/{brand}/carousels/{id}/takes/{takeId}.jpg`.
+
+## How to get to it (user POV)
+
+Open a carousel in the editor, click a slide, then **Explore takes** beside its label.
+
+## Driving it with verify:flow
+
+Under "Slide takes", after Export and Remove captions, on the same carousel. The fake AI (`scripts/fake-ai.ts`) answers the forced tools: `plan_takes` plans the count the ask names, 1 for a refinement of one take, else 3; `write_take` draws a colored background, keeps the parent's first layer and writes the take's name. It checks: Explore takes opens the empty focus room; **Show me new takes** with `POST /__fake/take-delay` shows takes writing, then 3 ready takes in Round 1 from a saved Original, and the fake's log shows one plan, then a write and a check per take; with `POST /__fake/fail-next-take`, refining Big number makes 1 take that fails, and **Try again** writes it as attempt 2; **Use this take** is one `slide.replace` revision that keeps the slide id, and the take reads "· in use"; the toast's **Undo** restores the slide; **Tree** shows the Original. With `VERIFY_SHOTS` it saves `takes-empty`, `takes-writing`, `takes-round-1`, `takes-failed`, `takes-used` and `takes-tree`.
+
+## Against the real model (costs Haiku tokens)
+
+Point `AI_GATEWAY_BASE_URL` away from the fake (empty) with `AI_GATEWAY_TOKEN` set, run `npm run dev`, and drive the same steps by hand. An open ask is one plan call and, per take, one write, one check and one or two renders.

@@ -159,7 +159,6 @@ export async function renderSlide(
 export const renderPhotoInput = z.object({
   carouselId: z.string().min(1),
   photoId: z.string().min(1),
-  /** An exported revision's token, or a take attempt's. */
   revision: z.coerce.number().int().min(1).optional(),
   take: z.string().min(1).optional(),
   attempt: z.coerce.number().int().min(1).optional(),

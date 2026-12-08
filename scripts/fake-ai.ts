@@ -69,7 +69,6 @@ const headline = (words: string, top: number) => ({
 const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
 const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
 
-/** plan_takes for the ask in `text`: the count it names for each parent, 1 to refine one take, else 3; none for thanks. */
 function fakePlan(text: string) {
   const ask = text.split('The creator says: ')[1] ?? ''
   const parents = (text.split('The takes to start from:\n')[1]?.split('\n\n')[0] ?? '1.').split('\n').length
@@ -80,7 +79,6 @@ function fakePlan(text: string) {
   return { reply: `${count * parents} ${count * parents === 1 ? 'take' : 'takes'} coming up.`, groups }
 }
 
-/** write_take: a background in a color from the take's name, the parent's first layer kept, and the name as a headline. */
 function fakeTakeSlide(text: string) {
   const name = text.match(/Write the take "([^"]+)"/)?.[1] ?? 'Take'
   const height = Number(text.match(/(\d+) px tall/)?.[1] ?? 1350)

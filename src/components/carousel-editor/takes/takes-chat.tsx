@@ -17,16 +17,13 @@ const CHIP = 'rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold tex
 
 type ChatProps = {
   room: SlideTakes
-  /** The label of a take as a chip: "Slide 3" for the slide as it was, else "R1 · Big number". */
   label: (takeId: string, slideId: string) => string
-  /** The composer's chips, from the selection. */
   chips: { id: string | null; label: string }[]
   onUnselect: (takeId: string) => void
   onSend: (text: string, parentTakeIds?: string[]) => Promise<boolean>
   error: string | null
 }
 
-/** How the turn's takes are doing: "✓ 3 takes in Round 1", or "1 ready · 2 writing". */
 function progress(room: SlideTakes, turn: TurnView) {
   const takes = room.takes.filter((t) => t.requestId === turn.requestId)
   const round = room.rounds.find((r) => r.requestId === turn.requestId)

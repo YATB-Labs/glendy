@@ -946,16 +946,12 @@ export const takeRequest = sqliteTable(
       .notNull()
       .references(() => carousel.id, { onDelete: 'cascade' }),
     slideId: text('slide_id').notNull(),
-    // The client's id for the ask, so a double submit or a retried call makes one request.
     requestKey: text('request_key').notNull(),
     text: text('text').notNull(),
-    // The takes the ask starts from, in the order selected. Never empty: an ask with nothing selected names the take
-    // that equals the slide as it is in the carousel.
     parentTakeIds: text('parent_take_ids', { mode: 'json' }).$type<string[]>().notNull(),
     status: text('status', { enum: TAKE_REQUEST_STATUSES })
       .notNull()
       .references(() => takeRequestStatus.code),
-    // Glendy's answer, stored by the plan step before anything acts on it, so a retried step never pays twice.
     plan: text('plan', { mode: 'json' }).$type<{ reply: string; groups: { parentId: string; takes: { name: string; direction: string }[] }[] }>(),
     errorCode: text('error_code').$type<TakeError>(),
     model: text('model'),
@@ -985,13 +981,12 @@ export const slideTake = sqliteTable(
       .notNull()
       .references(() => takeOrigin.code),
     name: text('name').notNull(),
-    // The brief the writer follows. Null for an original.
+    // The brief the writer follows.
     direction: text('direction'),
     status: text('status', { enum: TAKE_STATUSES })
       .notNull()
       .references(() => takeStatus.code),
     attempt: integer('attempt').notNull().default(1),
-    // Null while writing. Its id is always `slideId`, so slide.replace takes it as it is.
     slide: text('slide', { mode: 'json' }).$type<Slide>(),
     // slideHash of the slide: what "in use" and "already saved" compare.
     contentHash: text('content_hash'),
