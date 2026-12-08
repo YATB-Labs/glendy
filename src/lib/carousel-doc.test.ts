@@ -14,7 +14,7 @@ import {
   photoRefs,
   type HtmlLayer,
   type ShapeLayer,
-  type Slide,
+  Slide,
 } from './carousel-doc'
 
 const photo = (n: number) => ({ photoId: `ph_photo000${n}`, timeMs: n * 1000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
@@ -149,8 +149,14 @@ describe('schemas', () => {
     expect(Op.safeParse({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_html0001', patch: { html: '<b>x</b>' } }).success).toBe(false)
     expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { name: 'Hook' } })).toEqual({ error: 'invalid_value' })
     expect(Layer.safeParse({ ...card, html: 'x'.repeat(16_001) }).success).toBe(false)
-    expect(Layer.safeParse({ ...card, role: 'person' }).success).toBe(true)
-    expect(Layer.safeParse({ ...card, role: 'logo' }).success).toBe(false)
+    expect(Layer.safeParse({ ...card, role: 'person' }).success).toBe(false)
+  })
+
+  it('drops a person placeholder that old code wrote, and keeps the other layers in order', () => {
+    const card: HtmlLayer = { id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, name: 'Background', html: '' }
+    const person = { ...card, id: 'ly_person01', name: 'Person', role: 'person' }
+    const text = { ...defaultTextLayer(), id: 'ly_text0001' }
+    expect(Slide.parse({ id: 'sl_slide0001', photo: null, layers: [card, person, text] }).layers.map((l) => l.id)).toEqual(['ly_html0001', 'ly_text0001'])
   })
 
   it('finds the photos an html layer shows, each once', () => {

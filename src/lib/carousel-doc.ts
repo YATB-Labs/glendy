@@ -53,15 +53,12 @@ const shapeFields = { h: z.number().positive(), shape: z.enum(['rect', 'ellipse'
 export const TextLayer = z.strictObject({ type: z.literal('text'), ...base, ...textFields }) // height follows the text
 export const ShapeLayer = z.strictObject({ type: z.literal('shape'), ...base, ...shapeFields })
 // Markup Glendy wrote, sanitized on the server (src/server/carousel/html.ts). Photos in it are <img src="photo:ph_…">.
-// `person` marks a placeholder where a photo of the creator goes, so a later step can find it.
-export const LAYER_ROLES = ['person'] as const
 export const HtmlLayer = z.strictObject({
   type: z.literal('html'),
   ...base,
   h: z.number().positive(),
   name: z.string().max(80),
   html: z.string().max(MAX_HTML),
-  role: z.enum(LAYER_ROLES).optional(),
 })
 export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer])
 export const Crop = z.strictObject({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
@@ -69,7 +66,9 @@ export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5 } as const
 // photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads).
 export const Photo = z.strictObject({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
 // A slide with no photo draws its layers on a plain background, as a generated draft does.
-export const Slide = z.strictObject({ id: Id, photo: Photo.nullable(), layers: z.array(Layer).max(MAX_LAYERS) }) // back to front
+// Old code wrote person placeholders (role "person") until migration 0047 deleted them; one written during that deploy is dropped.
+const layers = z.preprocess((v) => (Array.isArray(v) ? v.filter((l) => l?.role !== 'person') : v), z.array(Layer).max(MAX_LAYERS))
+export const Slide = z.strictObject({ id: Id, photo: Photo.nullable(), layers }) // back to front
 export const CarouselDoc = z.strictObject({
   v: z.literal(1),
   title: z.string().max(120),

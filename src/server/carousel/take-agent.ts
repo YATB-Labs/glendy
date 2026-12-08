@@ -106,7 +106,7 @@ ${SLIDE_RULES}
 
 # Keeping layers
 
-Each layer of the slide you start from has an id. To keep a layer as it is, such as a photo, a person or the creator's own text, and only move or resize it, set keep to its id and html to an empty string. Always keep the layers that hold a photo or a person. Every layer you draw has keep null.`
+Each layer of the slide you start from has an id. To keep a layer as it is, such as a photo or the creator's own text, and only move or resize it, set keep to its id and html to an empty string. Always keep the layers that hold a photo. Every layer you draw has keep null.`
 
 const textOf = (html: string) =>
   html
@@ -131,7 +131,7 @@ export function layersToPx(slide: Slide, aspect: Aspect): string {
   const h = height(aspect)
   const layers = slide.layers.map((l) => {
     const box = { id: l.id, left: px(l.x * DESIGN_WIDTH), top: px(l.y * h), width: px(l.w * DESIGN_WIDTH) }
-    if (l.type === 'html') return { ...box, height: px(l.h * DESIGN_WIDTH), name: l.name, ...(l.role && { role: l.role }), html: l.html }
+    if (l.type === 'html') return { ...box, height: px(l.h * DESIGN_WIDTH), name: l.name, html: l.html }
     if (l.type === 'shape') return { ...box, height: px(l.h * DESIGN_WIDTH), name: 'Shape', html: `<div style="width:100%;height:100%;background:${l.fill}${l.shape === 'ellipse' ? ';border-radius:50%' : ''}"></div>` }
     return { ...box, name: 'Text', text: l.text, fontSize: px(l.size * DESIGN_WIDTH), color: l.color }
   })

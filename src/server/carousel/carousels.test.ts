@@ -141,8 +141,8 @@ const plan: DraftPlan = {
     decoration: 'None.',
   },
   slides: [
-    { idea: 'Hook', layout: 'big statement', content: ['Hook'], needsPerson: true },
-    { idea: 'Two', layout: 'list', content: ['One', 'Two'], needsPerson: false },
+    { idea: 'Hook', layout: 'big statement', content: ['Hook'] },
+    { idea: 'Two', layout: 'list', content: ['One', 'Two'] },
   ],
 }
 const outlined = { aspect: '4:5', plan } as const

@@ -457,20 +457,13 @@ function EditorChat({ carousel, doc, initial, videoLine }: EditorChatProps) {
   )
 }
 
-/** Glendy's note once the draft is ready: how many slides it made, and which hold a person placeholder for a photo of the creator. */
+/** Glendy's note once the draft is ready: how many slides it made. */
 function DraftNote({ doc }: { doc: CarouselDoc }) {
-  const people = doc.slides.flatMap((s, i) => (s.layers.some((l) => l.type === 'html' && l.role === 'person') ? [`${i + 1}`] : []))
-  const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(people)
   return (
     <div className="space-y-3 text-sm">
       <p className="rounded-2xl bg-zinc-50 p-4">
         Your draft is ready: {plural(doc.slides.length, 'slide')}, each built from layers you can change.
       </p>
-      {people.length > 0 && (
-        <p className="rounded-2xl bg-zinc-50 p-4">
-          {people.length === 1 ? `Slide ${list} has` : `Slides ${list} have`} a person placeholder for your photo.
-        </p>
-      )}
       <p className="px-1 text-zinc-600">Pick a layer on a slide to move it, resize it, change its opacity or delete it.</p>
     </div>
   )

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import type { Layer, Slide } from '#/lib/carousel-doc'
 import { NONE, layerRowLabel, layerSelection, type Selection } from './shared'
 
-type Kind = 'text' | 'rect' | 'ellipse' | 'person' | 'sparkle' | 'slide'
+type Kind = 'text' | 'rect' | 'ellipse' | 'sparkle' | 'slide'
 
 const ICONS: Record<Kind, ReactNode> = {
   text: (
@@ -16,12 +16,6 @@ const ICONS: Record<Kind, ReactNode> = {
   ),
   rect: <rect x="4" y="4" width="16" height="16" rx="4" />,
   ellipse: <circle cx="12" cy="12" r="8" />,
-  person: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21a8 8 0 0 1 16 0" />
-    </>
-  ),
   sparkle: <path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9zM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z" />,
   slide: (
     <>
@@ -33,7 +27,7 @@ const ICONS: Record<Kind, ReactNode> = {
 }
 
 const kindOf = (of: Layer | 'slide'): Kind =>
-  of === 'slide' ? 'slide' : of.type === 'text' ? 'text' : of.type === 'shape' ? of.shape : of.role === 'person' ? 'person' : 'sparkle'
+  of === 'slide' ? 'slide' : of.type === 'text' ? 'text' : of.type === 'shape' ? of.shape : 'sparkle'
 
 /** The type icon of a layer, or of the slide itself, in a soft tile. */
 export function LayerIcon({ of, active }: { of: Layer | 'slide'; active?: boolean }) {

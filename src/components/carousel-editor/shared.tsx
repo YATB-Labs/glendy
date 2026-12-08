@@ -24,12 +24,12 @@ export const segmentAt = (transcript: Segment[], ms: number | null) =>
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
-/** What the editor calls a layer: "Text · Ship it", an html layer's name ("Person · a spot for your photo" for a person placeholder), "Box" or "Circle". */
+/** What the editor calls a layer: "Text · Ship it", an html layer's name, "Box" or "Circle". */
 export const layerLabel = (layer: Layer) =>
   layer.type === 'text'
     ? `Text · ${layer.text}`
     : layer.type === 'html'
-      ? `${layer.name || 'Layer'}${layer.role === 'person' ? ' · a spot for your photo' : ''}`
+      ? layer.name || 'Layer'
       : layer.shape === 'rect'
         ? 'Box'
         : 'Circle'

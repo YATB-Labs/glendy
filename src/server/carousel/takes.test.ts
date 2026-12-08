@@ -16,7 +16,7 @@ vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('
 const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, askPlan: null as RawAskPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[] }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
-  const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', role: null, keep, left: 0, top: 0, width: 1080, height: 1350, html })
+  const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', keep, left: 0, top: 0, width: 1080, height: 1350, html })
   return {
     ...ai,
     askTool: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => {

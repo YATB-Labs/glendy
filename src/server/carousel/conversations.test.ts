@@ -45,7 +45,7 @@ const turns: StoredMessage[] = [
           call('toolu_s', 'list_styles', {}),
           call('toolu_g', 'get_style', { styleId: 's1' }),
           call('toolu_x', 'get_style', { styleId: 'gone' }),
-          call('toolu_1', 'set_outline', { title: 'T', look: {}, slides: [{ idea: 'Hook', needsPerson: true }, { idea: 'End', needsPerson: false }] }),
+          call('toolu_1', 'set_outline', { title: 'T', look: {}, slides: [{ idea: 'Hook' }, { idea: 'End' }] }),
         ],
       },
     ],
