@@ -116,11 +116,12 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     ].join(' | '),
   )
   await shots(page, 'editor')
-  await glendy.getByRole('button', { name: 'Back to the app menu' }).click()
+  const rail = page.getByRole('navigation', { name: 'Editor tools' })
+  await rail.getByRole('button', { name: 'Back to the app menu' }).click()
   await page.getByRole('navigation', { name: 'App' }).waitFor()
-  await page.getByRole('button', { name: 'Back to Glendy' }).click()
+  await rail.getByRole('button', { name: 'Glendy', exact: false }).click()
   await glendy.waitFor()
-  ok("Back swaps the app's nav into the panel's place, and Back to Glendy swaps it back")
+  ok("the rail's Back swaps the app's nav into the panel's place, and Glendy on the rail swaps it back")
 
   const handle = page.getByRole('slider', { name: 'Frame for slide 1' })
   await handle.focus()
