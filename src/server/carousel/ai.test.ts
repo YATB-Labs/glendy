@@ -2,10 +2,11 @@ import { env } from 'cloudflare:workers'
 import type { AddressInfo, Server } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
-import { AiFailure, askDraftModel, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
+import { AiFailure, askDraftModel, askTool, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
 import type { StoredMessage } from './conversations'
 import { carouselRequest } from '#/lib/carousel'
 import { contextParts, draftRequest, SYSTEM_PROMPT } from './draft-agent'
+import { WRITE_TOOL } from './take-agent'
 
 let fake: string
 let server: Server
@@ -97,6 +98,35 @@ describe('askDraftModel', () => {
       await expect(askDraftModel(request([opening]))).rejects.toMatchObject({ code: 'script_failed', detail: expect.stringContaining('fake AI has no') })
     } finally {
       Object.assign(env, { AI_GATEWAY_BASE_URL: fake })
+    }
+  })
+})
+
+describe('askTool', () => {
+  const write = (onArgs?: (json: string) => void) =>
+    askTool({ model: DRAFT_MODEL, ...WRITE_TOOL, maxTokens: 16_000, failure: 'takes_failed', onArgs, content: [{ type: 'text', text: 'The canvas is 1080 px wide and 1350 px tall (4:5).\nWrite the version "Big number": go big.' }] })
+
+  it('streams a forced tool call when watched, handing over its input as it grows, and returns the same input as unstreamed', async () => {
+    const seen: string[] = []
+    const bodies = await bodiesOf(async () => {
+      expect(await write((json) => seen.push(json))).toEqual(await write())
+    })
+    expect(bodies.map((b) => b.stream)).toEqual([true, undefined])
+    expect(seen.length).toBeGreaterThan(3)
+    expect(seen.every((json, i) => i === 0 || json.startsWith(seen[i - 1]))).toBe(true)
+    expect(JSON.parse(seen.at(-1) ?? '')).toMatchObject({ layers: [expect.anything(), expect.objectContaining({ html: expect.stringContaining('Big number') })] })
+  })
+
+  it('lets an overloaded error inside the stream throw as it is, so the step retries it', async () => {
+    const real = globalThis.fetch
+    const sse = 'event: message_start\ndata: {"type":"message_start"}\n\nevent: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"busy"}}\n\n'
+    globalThis.fetch = async () => new Response(sse, { headers: { 'content-type': 'text/event-stream' } })
+    try {
+      const error = await write(() => {}).catch((e: unknown) => e)
+      expect(error).toMatchObject({ status: 529 })
+      expect(error).not.toBeInstanceOf(AiFailure)
+    } finally {
+      globalThis.fetch = real
     }
   })
 })

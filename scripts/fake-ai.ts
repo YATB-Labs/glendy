@@ -16,8 +16,10 @@
 // Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_takes plans as many takes as the
 // ask names, 1 for a refinement of one take, else 3; write_take draws a background in a color from the take's name,
 // keeps the parent's first layer and adds the name as a headline; check_take finds nothing wrong.
+// A forced tool asked to stream answers in 48-character input_json_delta pieces, as the API sends them.
 // POST /__fake/fail-next-take makes the next write_take fail the way a refusal does, and
-// POST /__fake/take-delay?ms=N holds each write_take N ms, so takes fill in one at a time.
+// POST /__fake/take-delay?ms=N spreads each streamed write_take over N ms (holds an unstreamed one N ms), so takes
+// are drawn layer by layer and fill in one at a time.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -71,7 +73,7 @@ const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check' 
 
 function fakePlan(text: string) {
   const ask = text.split('The creator says: ')[1] ?? ''
-  const parents = (text.split('The takes to start from:\n')[1]?.split('\n\n')[0] ?? '1.').split('\n').length
+  const parents = (text.split('The versions to start from:\n')[1]?.split('\n\n')[0] ?? '1.').split('\n').length
   if (/thank/i.test(ask)) return { reply: 'Glad it helps.', groups: [] }
   const count = Number(ask.match(/\b([1-9])\b/)?.[1] ?? (parents === 1 && /smaller|bigger|make (it|the)/i.test(ask) ? 1 : 3))
   let n = 0
@@ -80,7 +82,7 @@ function fakePlan(text: string) {
 }
 
 function fakeTakeSlide(text: string) {
-  const name = text.match(/Write the take "([^"]+)"/)?.[1] ?? 'Take'
+  const name = text.match(/Write the version "([^"]+)"/)?.[1] ?? 'Take'
   const height = Number(text.match(/(\d+) px tall/)?.[1] ?? 1350)
   const keep = text.match(/"id":"(ly_[A-Za-z0-9]+)"/)?.[1] ?? null
   const fill = `#${createHash('sha256').update(name).digest('hex').slice(0, 6)}`
@@ -275,18 +277,34 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
-        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; tools?: { strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
+        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
         const forced = body.tool_choice?.name
         if (forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take') {
           const kind = TAKE_KIND[forced]
           const said = (typeof body.messages[0]?.content === 'string' ? [{ type: 'text', text: body.messages[0].content }] : (body.messages[0]?.content ?? [])).map((b) => b.text ?? '').join('\n')
-          if (kind === 'take') await new Promise((resolve) => setTimeout(resolve, takeDelayMs))
           const failed = kind === 'take' && failNextTake
           if (failed) failNextTake = false
           requests.push({ provider: 'anthropic-tool', kind, model: body.model, failed })
           if (failed) return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'fake AI: the model refused this take' } })
           const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
-          return json(200, { id: `msg_fake_${requests.length}`, type: 'message', role: 'assistant', model: body.model, content: [{ type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced, input }], stop_reason: 'tool_use' })
+          const id = `msg_fake_${requests.length}`
+          const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
+          if (!body.stream) {
+            if (kind === 'take') await new Promise((resolve) => setTimeout(resolve, takeDelayMs))
+            return json(200, { id, type: 'message', role: 'assistant', model: body.model, content: [{ ...toolUse, input }], stop_reason: 'tool_use' })
+          }
+          const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
+          const pieces = JSON.stringify(input).match(/[\s\S]{1,48}/g) ?? []
+          const wait = kind === 'take' ? takeDelayMs / pieces.length : 0
+          res.writeHead(200, { 'content-type': 'text/event-stream' })
+          res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } }))
+          res.write(event('content_block_start', { index: 0, content_block: { ...toolUse, input: {} } }))
+          for (const partial_json of pieces) {
+            if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
+            res.write(event('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json } }))
+          }
+          res.write(event('content_block_stop', { index: 0 }))
+          return void res.end(event('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 1 } }) + event('message_stop', {}))
         }
         const first = body.messages[0]?.content
         const context: Block[] = typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])

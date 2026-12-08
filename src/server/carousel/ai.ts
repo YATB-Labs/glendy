@@ -214,9 +214,40 @@ const DESCRIBE_TOOL = {
 /** One Anthropic content block: text, or a base64 image. */
 export type ToolContent = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
 
+// How the API names a stream's error events, as the HTTP status the same error has before a stream starts.
+const STREAM_ERROR_STATUS: Record<string, number> = { rate_limit_error: 429, api_error: 500, overloaded_error: 529 }
+
+/** Reads a streamed answer to its end and returns its tool call's input JSON, handing `onArgs` the JSON so far as it grows. */
+async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: string) => void) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let args = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const events = buffer.split('\n\n')
+    buffer = events.pop() ?? ''
+    for (const raw of events) {
+      const data = raw.split('\n').find((line) => line.startsWith('data:'))
+      if (!data) continue
+      const event = JSON.parse(data.slice(5)) as { type: string; delta?: { type: string; partial_json?: string }; error?: { type: string; message: string } }
+      if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
+        args += event.delta.partial_json ?? ''
+        onArgs(args)
+      } else if (event.type === 'error') {
+        throw Object.assign(new Error(`${event.error?.type}: ${event.error?.message}`), { status: STREAM_ERROR_STATUS[event.error?.type ?? ''] ?? 400 })
+      } else if (event.type === 'message_stop') return args || '{}'
+    }
+  }
+  throw Object.assign(new Error('the answer stream ended before message_stop'), { status: 502 })
+}
+
 /**
- * One call to `model` that must answer with `tool`, and that tool's input parsed by `schema`. Any failure, an input
- * that breaks the schema included, is final or transient as `final` decides, final ones as `failure`.
+ * One call to `model` that must answer with `tool`, and that tool's input parsed by `schema`. With `onArgs` the answer
+ * streams, and `onArgs` gets the input JSON so far after each piece. Any failure, an input that breaks the schema
+ * included, is final or transient as `final` decides, final ones as `failure`.
  */
 export async function askTool<T>(req: {
   model: string
@@ -226,6 +257,7 @@ export async function askTool<T>(req: {
   content: ToolContent[]
   maxTokens: number
   failure: AiFailure['code']
+  onArgs?: (json: string) => void
 }): Promise<T> {
   try {
     const { baseURL, defaultHeaders } = await gateway('anthropic')
@@ -240,9 +272,11 @@ export async function askTool<T>(req: {
         tools: [{ ...req.tool, strict: true }],
         tool_choice: { type: 'tool', name: req.tool.name },
         messages: [{ role: 'user', content: req.content }],
+        ...(req.onArgs && { stream: true }),
       }),
     })
     if (!response.ok) throw Object.assign(new Error(`${response.status} ${(await response.text()).slice(0, 400)}`), { status: response.status })
+    if (req.onArgs && response.body) return req.schema.parse(JSON.parse(await streamedArgs(response.body, req.onArgs)))
     const answer = (await response.json()) as { content?: { type: string; input?: unknown }[] }
     const call = answer.content?.find((block) => block.type === 'tool_use')
     return req.schema.parse(call?.input)
