@@ -81,7 +81,7 @@ function Round({ round, byId, ...props }: TakesProps & { round: RoundView; byId:
               )}
               <span className="min-w-0 text-xs">
                 <span className="block text-zinc-500">from</span>
-                <span className="block truncate font-semibold">{parent?.name ?? 'a take'}</span>
+                <span className="block truncate font-semibold">{parent?.name ?? 'a version'}</span>
               </span>
             </div>
             <span aria-hidden className="pt-11 text-zinc-400">

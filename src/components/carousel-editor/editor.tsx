@@ -324,7 +324,7 @@ function DraftEditor({ carousel, doc: initial, messages, videoLine }: CarouselEd
             overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
             currentAction={
               <Link to="/carousels/$conversionId/$carouselId/slides/$slideId" params={{ conversionId, carouselId: carousel.id, slideId: slide.id }} className={`${buttonClass('primary', 'sm')} shrink-0`}>
-                Explore takes
+                Edit this slide
               </Link>
             }
             renderCurrent={(width) => (

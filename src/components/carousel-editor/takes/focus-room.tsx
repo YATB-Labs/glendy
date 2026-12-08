@@ -15,11 +15,11 @@ import { roundOf, RoundsView, TreeView, type TakesProps } from './takes-views'
 const LIVE_MS = 1500
 
 const ERRORS: Record<string, string> = {
-  not_found: 'That slide or take is gone. It may have been deleted.',
+  not_found: 'That slide or version is gone. It may have been deleted.',
   not_draft: "This carousel can't be changed right now.",
-  take_not_ready: 'That take is still being written. Pick it once it is done.',
-  not_failed: 'That take is already done.',
-  invalid_op: `${siteConfig.name} couldn't put that take in. The slide may have changed.`,
+  take_not_ready: 'That version is still being written. Pick it once it is done.',
+  not_failed: 'That version is already done.',
+  invalid_op: `${siteConfig.name} couldn't put that version in. The slide may have changed.`,
   nothing_to_undo: 'Nothing to undo.',
   conflict: `The slide changed since, so ${siteConfig.name} can't undo it.`,
   unreachable: `${siteConfig.name} couldn't reach the server. Try again.`,
@@ -152,24 +152,24 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
         </header>
         <div className="flex min-h-0 flex-1 gap-7 overflow-auto px-7 py-6">
           <section aria-label="Preview" className="flex w-[300px] shrink-0 flex-col gap-2.5">
-            <h2 className="text-sm font-semibold text-zinc-600">{one ? 'Selected' : picked.length > 1 ? `Selected · ${picked.length} takes` : 'In the carousel'}</h2>
+            <h2 className="text-sm font-semibold text-zinc-600">{one ? 'Selected' : picked.length > 1 ? `Selected · ${picked.length} versions` : 'In the carousel'}</h2>
             <span className={`block w-fit overflow-hidden rounded-2xl ${one && one.id !== room.inUseTakeId ? 'ring-2 ring-brand-600 ring-offset-2' : 'ring-2 ring-brand-500'}`}>
               <CarouselSlide slide={shown} aspect={carousel.aspect} width={300} photoSrc={(id) => photoUrl(carousel.conversionId, id)} />
             </span>
             {caption && <p className="text-xs text-zinc-500">{caption}</p>}
             {one?.status === 'ready' && one.id !== room.inUseTakeId && (
               <button type="button" disabled={using} onClick={() => void use()} className={buttonClass('primary')}>
-                Use this take
+                Use this version
               </button>
             )}
           </section>
-          <section aria-label="Takes" className="min-w-0 flex-1 space-y-4">
+          <section aria-label="Versions" className="min-w-0 flex-1 space-y-4">
             {picked.length > 0 && <p className="text-xs text-zinc-500">⌘-click to pick more than one</p>}
             {room.rounds.length === 0 ? (
               <div className="flex max-h-90 min-h-64 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-zinc-300 p-6 text-center">
                 <GlendyMark size={56} mood="idle" />
-                <p className="font-semibold">No takes on this slide yet</p>
-                <p className="max-w-80 text-sm text-zinc-600">Ask {siteConfig.name} for new takes in the chat.</p>
+                <p className="font-semibold">No versions on this slide yet</p>
+                <p className="max-w-80 text-sm text-zinc-600">Ask {siteConfig.name} for new versions in the chat.</p>
               </div>
             ) : view === 'tree' ? (
               <TreeView {...props} />

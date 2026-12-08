@@ -9,8 +9,8 @@ import { siteConfig } from '#/lib/site'
 import type { SlideTakes, TurnView } from '#/lib/takes'
 
 const TURN_ERRORS: Record<TakeError, string> = {
-  takes_failed: `${siteConfig.name} couldn't come up with takes just then.`,
-  render_failed: `${siteConfig.name} couldn't draw those takes just then.`,
+  takes_failed: `${siteConfig.name} couldn't come up with versions just then.`,
+  render_failed: `${siteConfig.name} couldn't draw those versions just then.`,
 }
 
 const CHIP = 'rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700'
@@ -29,7 +29,7 @@ function progress(room: SlideTakes, turn: TurnView) {
   const round = room.rounds.find((r) => r.requestId === turn.requestId)
   if (!takes.length || !round) return null
   const count = (status: string) => takes.filter((t) => t.status === status).length
-  if (count('ready') === takes.length) return { busy: false, text: `✓ ${plural(takes.length, 'take')} in Round ${round.number}` }
+  if (count('ready') === takes.length) return { busy: false, text: `✓ ${plural(takes.length, 'version')} in Round ${round.number}` }
   const parts = [[count('ready'), 'ready'], [count('writing'), 'writing'], [count('failed'), 'couldn’t be made']] as const
   return { busy: count('writing') > 0, text: parts.flatMap(([n, word]) => (n ? [`${n} ${word}`] : [])).join(' · ') }
 }
@@ -104,7 +104,7 @@ export function TakesChat({ room, label, chips, onUnselect, onSend, error }: Cha
       </ol>
       <form onSubmit={submit} className="space-y-2 px-4 pt-3 pb-4">
         {empty && (
-          <button type="button" disabled={sending || planning} onClick={() => void send('Show me new takes')} className={buttonClass('secondary', 'sm')}>
+          <button type="button" disabled={sending || planning} onClick={() => void send('Show me new versions')} className={buttonClass('secondary', 'sm')}>
             Show me new takes
           </button>
         )}
@@ -134,7 +134,7 @@ export function TakesChat({ room, label, chips, onUnselect, onSend, error }: Cha
           onKeyDown={onKey}
           disabled={sending}
           maxLength={1000}
-          placeholder={chips.some((c) => c.id) ? 'Ask for takes on this take…' : `Ask for takes on slide ${slideNumber}…`}
+          placeholder={chips.some((c) => c.id) ? 'Ask for versions on this version…' : `Ask for versions on slide ${slideNumber}…`}
           className={`${TEXTAREA} resize-none text-sm`}
         />
       </form>

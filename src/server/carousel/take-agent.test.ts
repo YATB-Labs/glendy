@@ -27,6 +27,6 @@ describe('what the model reads', () => {
   it('shows layers in px with their ids, and numbers the parents for the plan', () => {
     expect(layersToPx(parent, '4:5')).toContain('"id":"ly_person01","left":540,"top":675,"width":540,"height":540')
     const [content] = planContent({ turns: [{ text: 'Show me new takes', reply: 'Three takes.' }], slideNumber: 3, slideCount: 6, parents: [{ name: 'Original', slide: parent }], ask: 'make it bigger' })
-    expect(content).toMatchObject({ type: 'text', text: expect.stringContaining('slide 3 of 6. The takes to start from:\n1. "Original": Hook') })
+    expect(content).toMatchObject({ type: 'text', text: expect.stringContaining('slide 3 of 6. The versions to start from:\n1. "Original": Hook') })
   })
 })

@@ -14,7 +14,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
     return room
   },
   gcTime: 0,
-  head: () => ({ meta: [{ title: 'Takes' }], links: slideFontLinks }),
+  head: () => ({ meta: [{ title: 'Edit slide' }], links: slideFontLinks }),
   component: FocusRoomPage,
 })
 

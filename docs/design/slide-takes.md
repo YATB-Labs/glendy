@@ -1,18 +1,18 @@
 # Slide takes
 
-A creator opens one slide of a carousel and asks Glendy in chat for other designs of it, called takes. Takes come back in rounds. Within a round they are grouped by the take they came from. **Use this take** puts a take in the carousel as one edit the creator can undo.
+A creator opens one slide of a carousel and asks Glendy in chat for other designs of it, called versions. (The code calls them takes.) Versions come back in rounds. Within a round they are grouped by the take they came from. **Use this version** puts a take in the carousel as one edit the creator can undo.
 
 ## The focus room
 
-The editor shows **Explore takes** beside the focused slide's label. It opens `/carousels/{conversionId}/{carouselId}/slides/{slideId}`, the slide's focus room. The app nav hides there as it does in the editor.
+The editor shows **Edit this slide** beside the focused slide's label. It opens `/carousels/{conversionId}/{carouselId}/slides/{slideId}`, the slide's focus room, where the creator edits the slide with Glendy. The app nav hides there as it does in the editor.
 
-- **Chat, on the left.** One chat per carousel, oldest first, with every slide's asks. Each ask shows its chips: "Slide 3" when it started from the slide as it is, or the picked takes ("R1 · Big number"). Glendy answers with its reply and how the round is doing: "1 ready · 2 writing", then "✓ 3 takes in Round 1". While Glendy plans, the chat shows "Thinking…". A failed ask says so and offers **Try again**. Enter sends, Shift+Enter adds a line. The composer is disabled while an ask is planning. Before the slide has any ask, **Show me new takes** sends that message.
+- **Chat, on the left.** One chat per carousel, oldest first, with every slide's asks. Each ask shows its chips: "Slide 3" when it started from the slide as it is, or the picked takes ("R1 · Big number"). Glendy answers with its reply and how the round is doing: "1 ready · 2 writing", then "✓ 3 versions in Round 1". While Glendy plans, the chat shows "Thinking…". A failed ask says so and offers **Try again**. Enter sends, Shift+Enter adds a line. The composer is disabled while an ask is planning. Before the slide has any ask, **Show me new versions** sends that message.
 - **The header.** **← All slides** goes back to the editor. The slide strip switches slides. **Rounds | Tree** switches views and is kept in the URL (`?view=tree`).
-- **Preview.** The picked take, large, or the slide as it is in the carousel when nothing is picked. **Use this take** shows when one ready take is picked that is not already in use.
+- **Preview.** The picked take, large, or the slide as it is in the carousel when nothing is picked. **Use this version** shows when one ready take is picked that is not already in use.
 - **Rounds.** Newest round first: "Round 2: “make the number huge” · just now", then one row per parent ("from Big number → its takes"). A take being written shows the mascot thinking and "Writing…". A failed one shows **Try again** and "Couldn’t make it". The take in the carousel is ringed and labelled "· in use".
 - **Tree.** The same takes, top down from the Original, with the path to the take in use in blue.
 - **Picking.** A click picks one take; ⌘-click or Ctrl-click adds or removes one. The next ask starts from the picked takes, or from the slide as it is when none is picked.
-- **Use and undo.** Use this take shows a toast, "Slide 3 now uses Big number", with **Undo**, which undoes exactly that revision.
+- **Use and undo.** Use this version shows a toast, "Slide 3 now uses Big number", with **Undo**, which undoes exactly that revision.
 
 ## How many takes
 

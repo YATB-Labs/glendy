@@ -71,7 +71,7 @@ export function clampPlan(raw: RawPlan, parentIds: readonly string[]): RoundPlan
   for (const group of raw.groups) {
     const parentId = parentIds[group.parent - 1]
     if (parentId === undefined) continue
-    const takes = group.takes.map((t) => ({ name: t.name.trim().slice(0, NAME_CHARS) || 'Take', direction: t.direction.trim() }))
+    const takes = group.takes.map((t) => ({ name: t.name.trim().slice(0, NAME_CHARS) || 'Version', direction: t.direction.trim() }))
     merged.set(parentId, [...(merged.get(parentId) ?? []), ...takes])
   }
   let room = MAX_TAKES_PER_ROUND

@@ -15,18 +15,18 @@ const RawPlanSchema = z.object({
   groups: z
     .array(
       z.object({
-        parent: z.number().int().describe('The number of the take to start from, as listed.'),
+        parent: z.number().int().describe('The number of the version to start from, as listed.'),
         takes: z
           .array(
             z.object({
-              name: z.string().describe('Two or three words that tell this take apart, such as "Big number" or "Myth vs fact".'),
+              name: z.string().describe('Two or three words that tell this version apart, such as "Big number" or "Myth vs fact".'),
               direction: z.string().describe('What the designer should do, in a sentence or two: the layout, the emphasis, the change asked for.'),
             }),
           )
-          .describe('The takes to make from this parent.'),
+          .describe('The versions to make from this parent.'),
       }),
     )
-    .describe('One entry for each parent you make takes from. Empty when the creator is not asking for a design.'),
+    .describe('One entry for each parent you make versions from. Empty when the creator is not asking for a design.'),
 }) satisfies z.ZodType<RawPlan>
 
 const WriteSchema = z.object({ layers: z.array(takeLayer).describe('Back to front. The first is usually a full-bleed background.') })
@@ -38,27 +38,27 @@ const CheckSchema = z.object({
 export type TakeLayers = z.infer<typeof WriteSchema>['layers']
 
 export const PLAN_TOOL = {
-  tool: { name: 'plan_takes', description: 'Answers the creator and plans the takes to make, if any.', input_schema: jsonSchema(RawPlanSchema) },
+  tool: { name: 'plan_takes', description: 'Answers the creator and plans the versions to make, if any.', input_schema: jsonSchema(RawPlanSchema) },
   schema: RawPlanSchema,
 }
-export const WRITE_TOOL = { tool: { name: 'write_take', description: 'Writes the take as layers of HTML.', input_schema: jsonSchema(WriteSchema) }, schema: WriteSchema }
+export const WRITE_TOOL = { tool: { name: 'write_take', description: 'Writes the version as layers of HTML.', input_schema: jsonSchema(WriteSchema) }, schema: WriteSchema }
 export const CHECK_TOOL = {
-  tool: { name: 'check_take', description: 'Says whether the rendered take looks right, and rewrites it when it does not.', input_schema: jsonSchema(CheckSchema) },
+  tool: { name: 'check_take', description: 'Says whether the rendered version looks right, and rewrites it when it does not.', input_schema: jsonSchema(CheckSchema) },
   schema: CheckSchema,
 }
 
-export const PLAN_SYSTEM = `You are Glendy, a carousel designer working for one creator. The creator is looking at one slide of their carousel and talks to you about it. Mostly they ask for takes: other designs of the slide, to pick from. Answer with plan_takes: what you say back, and the takes to make from each starting take (its parent).
+export const PLAN_SYSTEM = `You are Glendy, a carousel designer working for one creator. The creator is looking at one slide of their carousel and talks to you about it. Mostly they ask for versions: other designs of the slide, to pick from. Answer with plan_takes: what you say back, and the versions to make from each starting version (its parent).
 
 How many takes:
 - Make the number of takes the creator asks for, for each parent.
-- When they refine one take with a specific change (such as "make the number bigger" or "make the 1 smaller"), make exactly 1.
-- When the ask is open and names no number (such as "show me new takes"), make 3 for each parent.
+- When they refine one version with a specific change (such as "make the number bigger" or "make the 1 smaller"), make exactly 1.
+- When the ask is open and names no number (such as "show me new versions"), make 3 for each parent.
 - Never more than 6 for a parent.
 - When they are not asking for a design (such as "thanks"), make none and just answer.
 
-Give each take a short name, two or three words, different from the names already used, and a direction the designer can follow without seeing the others. Takes from one parent should differ from each other: another layout, emphasis or treatment, not the same slide with another color. Keep the slide's words and meaning unless the creator asks to change them. The reply is one or two plain sentences that say what you are making. Never invent facts or numbers.`
+Give each version a short name, two or three words, different from the names already used, and a direction the designer can follow without seeing the others. Versions from one parent should differ from each other: another layout, emphasis or treatment, not the same slide with another color. Keep the slide's words and meaning unless the creator asks to change them. The reply is one or two plain sentences that say what you are making. Never invent facts or numbers.`
 
-export const WRITE_SYSTEM = `You are Glendy, a carousel designer. You write one take: a new design of one slide of a creator's carousel, from the slide you start from and a direction. Keep the slide's words, numbers and meaning unless the direction says otherwise. Change the design. Match the look of the slide you start from (its fonts and colors) unless the direction asks for another.
+export const WRITE_SYSTEM = `You are Glendy, a carousel designer. You write one version: a new design of one slide of a creator's carousel, from the slide you start from and a direction. Keep the slide's words, numbers and meaning unless the direction says otherwise. Change the design. Match the look of the slide you start from (its fonts and colors) unless the direction asks for another.
 
 ${SLIDE_RULES}
 
@@ -116,7 +116,7 @@ export function planContent(c: PlanContext): ToolContent[] {
       type: 'text',
       text: [
         ...(earlier.length ? [`The conversation so far:\n${earlier.join('\n\n')}`] : []),
-        `This is slide ${c.slideNumber} of ${c.slideCount}. The takes to start from:\n${parents.join('\n')}`,
+        `This is slide ${c.slideNumber} of ${c.slideCount}. The versions to start from:\n${parents.join('\n')}`,
         `The creator says: ${c.ask}`,
       ].join('\n\n'),
     },
@@ -134,8 +134,8 @@ export function writeContent(c: WriteContext): ToolContent[] {
       type: 'text',
       text: [
         `The creator asked: ${c.ask}`,
-        `Write the take "${c.name}": ${c.direction}`,
-        ...(c.siblings.length ? [`The other takes of this round are ${c.siblings.map((s) => `"${s}"`).join(', ')}. Make this one different from them.`] : []),
+        `Write the version "${c.name}": ${c.direction}`,
+        ...(c.siblings.length ? [`The other versions of this round are ${c.siblings.map((s) => `"${s}"`).join(', ')}. Make this one different from them.`] : []),
       ].join('\n'),
     },
   ]
@@ -143,7 +143,7 @@ export function writeContent(c: WriteContext): ToolContent[] {
 
 export function checkContent(aspect: Aspect, written: Slide, render: Uint8Array): ToolContent[] {
   return [
-    { type: 'text', text: `You wrote this take on a ${DESIGN_WIDTH} × ${height(aspect)} px canvas. This is how it renders:` },
+    { type: 'text', text: `You wrote this version on a ${DESIGN_WIDTH} × ${height(aspect)} px canvas. This is how it renders:` },
     image(render),
     { type: 'text', text: `Its layers, back to front:\n${layersToPx(written, aspect)}` },
     {

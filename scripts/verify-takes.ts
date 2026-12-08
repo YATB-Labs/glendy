@@ -11,7 +11,7 @@ export async function verifyTakes({ page, base, conversionId, carouselId }: { pa
   const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
   const slide1 = () => (JSON.parse(String(row().doc)) as Doc).slides[0]
   const takes = () => d1Rows(`select name, status, attempt, origin from slide_take where carousel_id = '${carouselId}' order by rowid`)
-  const region = page.getByRole('region', { name: 'Takes' })
+  const region = page.getByRole('region', { name: 'Versions' })
   const card = (name: string) => region.getByRole('button', { name, exact: true })
   const composer = page.getByRole('textbox', { name: /^Message / })
 
@@ -19,18 +19,18 @@ export async function verifyTakes({ page, base, conversionId, carouselId }: { pa
   await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
   await page.locator('[data-canvas]').waitFor()
   const before = slide1()
-  await page.getByRole('link', { name: 'Explore takes' }).click()
+  await page.getByRole('link', { name: 'Edit this slide' }).click()
   await page.waitForURL(new RegExp(`/carousels/${conversionId}/${carouselId}/slides/${before.id}`))
-  await page.getByText('No takes on this slide yet').waitFor()
+  await page.getByText('No versions on this slide yet').waitFor()
   await shots(page, 'takes-empty')
-  ok('Explore takes on the focused slide opens its focus room, empty, with the app nav hidden')
+  ok('Explore versions on the focused slide opens its focus room, empty, with the app nav hidden')
 
   await fakeAi('/__fake/take-delay?ms=1500')
-  await page.getByRole('button', { name: 'Show me new takes' }).click()
+  await page.getByRole('button', { name: 'Show me new versions' }).click()
   await page.getByText('Writing…').first().waitFor()
   await shots(page, 'takes-writing')
   for (const name of ['Big number', 'Myth vs fact', 'Checklist']) await card(name).waitFor({ timeout: 60_000 })
-  await page.getByText('✓ 3 takes in Round 1').waitFor()
+  await page.getByText('✓ 3 versions in Round 1').waitFor()
   expectEqual(
     'an open ask makes 3 takes from the slide as it is, saved as the Original, and each is ready',
     JSON.stringify(takes().map((t) => `${t.origin}:${t.name}:${t.status}`)),
@@ -51,16 +51,16 @@ export async function verifyTakes({ page, base, conversionId, carouselId }: { pa
   await failed.waitFor({ timeout: 60_000 })
   await shots(page, 'takes-failed')
   await failed.click()
-  await page.getByText('✓ 1 take in Round 2').waitFor({ timeout: 60_000 })
+  await page.getByText('✓ 1 version in Round 2').waitFor({ timeout: 60_000 })
   expectEqual('refining one take makes 1, and Try again writes it again as attempt 2', JSON.stringify(takes().at(-1)), JSON.stringify({ name: 'Big number', status: 'ready', attempt: 2, origin: 'generated' }))
 
   const revision = Number(row().revision)
   await card('Myth vs fact').click()
-  await page.getByRole('button', { name: 'Use this take' }).click()
+  await page.getByRole('button', { name: 'Use this version' }).click()
   await page.getByRole('status').filter({ hasText: 'now uses Myth vs fact' }).waitFor()
   await until('the take in the carousel', () => (Number(row().revision) > revision ? true : null), 15_000)
   const ops = JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision + 1}`)[0].ops)) as { op: string }[]
-  expectEqual('Use this take is one slide.replace revision that keeps the slide id', `${ops.map((o) => o.op).join(',')} ${slide1().id}`, `slide.replace ${before.id}`)
+  expectEqual('Use this version is one slide.replace revision that keeps the slide id', `${ops.map((o) => o.op).join(',')} ${slide1().id}`, `slide.replace ${before.id}`)
   await page.getByText('Myth vs fact · in use').waitFor()
   await shots(page, 'takes-used')
 
