@@ -269,7 +269,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, librar
     if (!sync.dispatch([{ op: 'layer.add', slideId, layer: next }])) return
     selectSlide(slideId)
     setSelection(layerSelection(next.id))
-    setAdded({ slide: now.slides.findIndex((s) => s.id === slideId) + 1 })
+    // A frame docks its timeline where the toast would sit, and the timeline already shows what was added.
+    setAdded(p.timeMs === null ? { slide: now.slides.findIndex((s) => s.id === slideId) + 1 } : null)
   }
 
   /** Swaps what a photo layer shows, keeping its box and its place in the stack. */

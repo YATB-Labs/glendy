@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import type { CarouselDoc, PhotoLayer } from '../src/lib/carousel-doc.ts'
-import { clock, d1Rows, expectEqual, ok, shots, until } from './verify-harness.ts'
+import { clock, d1Rows, expectEqual, ok, shot, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
@@ -102,7 +102,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
     ].join(' '),
     'true 1 1 0 1',
   )
-  await shots(page, 'photo-layer-added')
+  await shot(page, 'photo-layer-added')
 
   await tile('Add', 'magenta').click()
   await landed(++revision)
@@ -123,7 +123,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
     `${await ask.getByRole('button', { name: /^Slide \d+$/ }).count()} ${await page.locator('[data-slide="2"] .outline-brand-500').count()}`,
     `${doc().slides.length} 1`,
   )
-  await shots(page, 'photo-layer-which-slide')
+  await shot(page, 'photo-layer-which-slide')
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await ask.waitFor({ state: 'detached' })
   expectEqual('Cancel closes it and changes nothing', Number(row().revision), revision)
@@ -146,9 +146,9 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   const timeline = page.getByRole('slider', { name: 'Frame for the photo on slide 3' })
   await timeline.waitFor()
   expectEqual(
-    'Pick a moment cuts a frame at the slide’s place in the video and adds it as a photo layer with that moment, selected, with the frame timeline docked for it',
-    `${ops[0].op} ${frameLayer.timeMs !== null && frameLayer.timeMs === Number(cut?.timeMs)} ${await inspector.getByRole('button', { name: `Photo · ${clock(frameLayer.timeMs ?? 0)}`, exact: true }).getAttribute('aria-current')} ${await inspector.getByText('From the video').count()}`,
-    'layer.add true true 1',
+    'Pick a moment cuts a frame at the slide’s place in the video and adds it as a photo layer with that moment, selected, with the frame timeline docked for it and no toast over it',
+    `${ops[0].op} ${frameLayer.timeMs !== null && frameLayer.timeMs === Number(cut?.timeMs)} ${await inspector.getByRole('button', { name: `Photo · ${clock(frameLayer.timeMs ?? 0)}`, exact: true }).getAttribute('aria-current')} ${await inspector.getByText('From the video').count()} ${await page.getByRole('status').filter({ hasText: 'Added to' }).count()}`,
+    'layer.add true true 1 0',
   )
   await timeline.focus()
   for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowLeft')
@@ -159,7 +159,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
     `${await page.locator('[data-canvas] [data-layer] video[data-preview]').count()} ${await page.locator('[data-canvas] > div > video[data-preview]').count()} ${await inspector.getByText(`moved to ${clock(target)}, not saved yet`).count()} ${Number(row().revision)}`,
     `1 0 1 ${revision}`,
   )
-  await shots(page, 'photo-layer-moment')
+  await shot(page, 'photo-layer-moment')
   await page.getByRole('button', { name: 'Use this moment' }).click()
   ops = await landed(++revision)
   const moved = photos().find((p) => p.id === frameLayer.id)!
@@ -176,7 +176,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   const before = photos()[0]
   const beforeAt = slide3().layers.findIndex((l) => l.id === before.id)
   await inspector.getByRole('button', { name: 'Replace' }).click()
-  await shots(page, 'photo-layer-replace')
+  await shot(page, 'photo-layer-replace')
   await page.getByRole('menuitem', { name: /^From your uploads/ }).click()
   await tile('Use', 'cyan').click()
   ops = await landed(++revision)
