@@ -434,7 +434,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
 
 /** The conversion's slide photos and its carousels' R2 prefixes, taken before Delete removes the rows that name them. */
 export function heldInR2(conversionId: string) {
-  const photoKeys = d1Rows(`select r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin = 'frame'`).map((p) => String(p.key))
+  const photoKeys = d1Rows(`select r2_key as key from carousel_photo where conversion_id = '${conversionId}' and origin in ('frame', 'library')`).map((p) => String(p.key))
   const prefixes = d1Rows(`select id, brand_id as brandId from carousel where conversion_id = '${conversionId}'`).map((c) => `brands/${String(c.brandId)}/carousels/${String(c.id)}/`)
   expectEqual('before Delete the carousels hold files in R2 (exports, zip, doc)', prefixes.flatMap(r2Keys).length > 0, true)
   return { photoKeys, prefixes }
@@ -450,6 +450,6 @@ const gone = (key: string) => {
 }
 
 export function verifyR2Cleared({ photoKeys, prefixes }: ReturnType<typeof heldInR2>) {
-  expectEqual('Delete also removes the slide photos from R2', photoKeys.every(gone), true)
+  expectEqual('Delete also removes the slide photos from R2, frames and copies of uploads', photoKeys.every(gone), true)
   expectEqual('Delete also removes every carousel export, zip and doc from R2', JSON.stringify(prefixes.flatMap(r2Keys)), '[]')
 }

@@ -10,6 +10,8 @@ import { EXPORT_SIZE } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
+import { verifyExportedPhotos } from './verify-photo-layers.ts'
+import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
@@ -28,7 +30,7 @@ export async function verifyExportAndCaptions(check: Ids) {
   await verifyCaptions(check)
 }
 
-async function verifyExport({ page, carouselId }: Ids) {
+async function verifyExport({ page, conversionId, carouselId }: Ids) {
   const carousel = d1Rows(`select revision, doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
   const doc = JSON.parse(String(carousel.doc)) as Doc
   const [width, height] = EXPORT_SIZE[doc.aspect]
@@ -87,6 +89,8 @@ async function verifyExport({ page, carouselId }: Ids) {
       .join(' | '),
     names.map((n) => `${n} ${width}x${height} true`).join(' | '),
   )
+
+  await verifyExportedPhotos(page, conversionId, JSON.parse(String(carousel.doc)) as CarouselDoc, (i) => readFileSync(join(out, names[i])))
 
   // The exported slide 1 against the editor's own drawing of it: both scaled to 54 px wide, the mean difference per
   // color channel inside the edge. Then the yellow text the editor journey placed, looked for where its layer sits in the JPEG.
