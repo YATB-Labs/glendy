@@ -137,7 +137,7 @@ The editor fills the window below the app bar, and the page never scrolls.
 
 Thomas asked for a per-slide scrubber with the transcript alongside. Glendy shows the whole source video as one horizontal track, because a timeline answers two questions at once. It shows where this slide sits, and it shows how the whole carousel maps onto the video.
 
-- **Only for a frame.** The timeline shows only while the current slide's photo was cut from the video (`photo.timeMs` is set). A slide whose photo came from elsewhere has no moment, so it gets no timeline, and on phones no Frame tool.
+- **Only for a frame.** The timeline shows only while the current slide's photo, or the selected photo layer, was cut from the video (`timeMs` is set). For a photo layer it says "Frame for the photo on slide 3", previews inside the layer's box, and Use this moment calls `cutFrame` and swaps the layer's photo as one `layer.update`. A slide whose photo came from elsewhere has no moment, so it gets no timeline, and on phones no Frame tool.
 - **The track** is the video's length, drawn as its storyboard frames. It carries no transcript text and no other slide's moment: slides needn't follow the video's order, so the track shows the current slide's handle alone.
 - **The handle** is this slide's moment. Dragging it **previews**: the source `<video>` plays live inside the slide, under its layers, so the creator sees the real result. Releasing saves nothing. A bar under the track says "Previewing 1:12" with **Cancel** and **Use this moment**. Use this moment calls `captureFrame`, which cuts that frame, stores it as a photo and sets it on the slide as one revision, about 1 to 3 seconds later. The preview stays on screen until the photo arrives, so nothing flashes. Cancel, Esc or picking another slide drops the preview. On phones the same bar floats over the canvas when the Frame sheet is closed.
 - **Under the track:** "At 0:08 you said: 'One. Ship before you feel ready.'"
@@ -146,6 +146,18 @@ Thomas asked for a per-slide scrubber with the transcript alongside. Glendy show
 - **Storyboard filmstrip:** the track's background shows the storyboard cells, one per second. They already exist, so this costs no new media work.
 
 The handle is a real `role="slider"` with `aria-valuetext` set to the time and the line, for example "0:08: One. Ship before you feel ready."
+
+### Photo layers
+
+A photo in a movable frame on a slide, from the brand's Uploads or from the video. The slide's own photo stays as it is. Boards P0 to P7 on the photo layer canvas show every state.
+
+- **Click to add.** A click on an Uploads tile adds it to the selected slide: a frame at the photo's shape, at most 60% of the slide's width, centered and selected, with a toast "Added to Slide 3 · Undo". With no slide selected, a small dialog asks "Add this photo to which slide?" with one number per slide; hovering or focusing a number outlines that slide, and Cancel or Esc closes it.
+- **Drag to add.** Dragging a tile onto a slide adds it where it drops. Dropping it on a photo layer swaps that layer's photo instead.
+- **Pick a moment.** The top of the Uploads panel, "From your video", adds a frame from the slide's moment (the slide's own frame, or its share of the video by position) and docks the frame timeline for that layer.
+- **The layer panel.** A photo layer shows its picture, where it came from ("From your uploads · name" or "From the video · 0:12"), **Replace**, and **Zoom**; Opacity stays under Arrange. Replace offers From the video (an upload becomes a frame at the slide's moment), From your uploads (the next tile click swaps instead of adding), and Upload new (the file goes through the Uploads panel and lands in the layer).
+- **The layer stack** names a photo layer "Photo · 0:12" or "Photo · its upload's name", with an image icon.
+
+**How it is stored.** An upload is copied once per conversion into `carousel_photo` (origin `library`, `asset_id` naming the upload) by `usePhotoForCarousel`, so every carousel of that video can use it, and deleting the upload later leaves slides intact. A frame is cut by `cutFrame`, which only stores the photo; the editor then sends the `layer.add` or `layer.update`. Each gesture is one revision and undoes like any edit. Not yet: dropping a file straight onto a frame, panning inside the frame, and Remove captions on a photo layer.
 
 ### The slide panel: Remove captions
 
@@ -165,7 +177,7 @@ The model always edits the original frame, so pressing Remove captions again on 
 
 The top of the inspector, like the layers list in Figma or Procreate.
 
-- **Rows.** The heading "Layers" has the count beside it. Below, one row per layer, front to back, each with a type icon (a T for text, a rounded square or a circle for a shape, a sparkle for a layer Glendy drew) and its name: the words of a text layer, the name of an html layer, "Box" or "Circle". The selected row is `brand-50`. The last row, under a hairline and always in view, is the slide itself, "Slide 3", with an image icon. Picking a row selects that layer, or the slide, on the canvas, and picking on the canvas selects its row, scrolled into view.
+- **Rows.** The heading "Layers" has the count beside it. Below, one row per layer, front to back, each with a type icon (a T for text, a rounded square or a circle for a shape, an image for a photo, a sparkle for a layer Glendy drew) and its name: the words of a text layer, the name of an html layer, "Box" or "Circle", "Photo · 0:12" or "Photo · " and its upload's name. The selected row is `brand-50`. The last row, under a hairline and always in view, is the slide itself, "Slide 3", with an image icon. Picking a row selects that layer, or the slide, on the canvas, and picking on the canvas selects its row, scrolled into view.
 - **Reorder.** Each layer row has a grip. Drag it with a pointer and the row follows, with the rows it passes making room. Releasing sends one `layer.move`, and only if the row ended somewhere new. With the grip focused, ↑ and ↓ move the layer one step forward or back. The grip is the only part that blocks touch scrolling, so the list still scrolls under a finger.
 
 ### The layer panel
@@ -177,6 +189,7 @@ Each section is a native disclosure under a hairline, open to start with.
 | Text | Text | The words (a textarea mirrors the inline edit), a style preset (Plain, Outline or Pill, each shown as "Aa" on a dark tile and set as one patch of outline and pill), weight (Regular, Bold, Heavy), size in px at 1080 wide, align (Left, Center, Right). No font picker in v1: every layer is TikTok Sans |
 | Text | Color | Text color, outline (None or a color), pill behind text (None or a color) |
 | Shape | Fill | Fill |
+| Photo | Photo | The picture and its source, Replace (From the video, From your uploads, Upload new), Zoom |
 | Any | Arrange | Opacity, then Forward and Back |
 
 **Default text style.** TikTok Sans, white, with a black outline and no pill, the look of TikTok's classic caption text. The outline is `-webkit-text-stroke` at 14% of the font size with `paint-order: stroke fill`, so it grows outward and the letters keep their weight. The pill stays one click away for the boxed look.
@@ -276,9 +289,11 @@ const Layer = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('shape'), ...Base, h: z.number().positive(), shape: z.enum(['rect', 'ellipse']), fill: Color }),
 	// Markup Glendy wrote, for a box w × 1080 by h × 1080 CSS px. Photos in it are <img src="photo:ph_…">.
 	z.object({ type: z.literal('html'), ...Base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(16_000) }),
-	// later: { type: 'image', ...Base, h, assetId } for stickers and logos
 ])
 const Crop = z.object({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
+// A photo in a movable frame (see "Photo layers"). photoId names a carousel_photo; timeMs is the video moment for a
+// frame and null for a photo from Uploads. The photo fills the box by `crop`.
+// Layer also includes: z.object({ type: z.literal('photo'), ...Base, h: z.number().positive(), photoId: Id, crop: Crop, timeMs: z.number().int().min(0).nullable() })
 // photoId names a carousel_photo. timeMs is the video moment it came from (null later for uploads), kept here so the
 // timeline, "what you said" and agents need no second lookup.
 const Photo = z.object({ photoId: Id, timeMs: z.number().int().min(0).nullable(), crop: Crop })
@@ -296,6 +311,7 @@ Changes from the Phase 1 sketch, and why:
 - **The slide points at a photo, not at a time.** What the slide renders is a stored image. Remove captions, and later uploads and generated images, only point the slide at another photo, so the document never changes shape for them.
 - **A slide may have no photo.** A generated slide draws everything in its layers, so `photo` is null. `slide.setPhoto` gives such a slide a photo at the default crop, and a null `photoId` takes it off again, which is how its undo works. `slide.setCrop` on a slide with no photo is `invalid_value`, and Remove captions answers `no_photo`. No document changed version: every older document is still valid.
 - **Html layers.** Glendy draws its slides as html layers: a name ("Headline", "Badge") and markup with inline styles. Markup is a trust boundary, so `src/server/carousel/html.ts` sanitizes it wherever it enters: the generator's answer, with no img allowed at all, and every `layer.add` and `slide.add` that carries one. It keeps div, span, p, b, strong, i, em, u, br, an img whose `src` is `photo:<id>`, and SVG (g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, gradients, stop, clipPath) with its presentational attributes. It drops scripts, handlers, classes, ids outside SVG, links, `<style>`, and any style declaration that loads or runs something (`url(` except `url(#id)` in an SVG paint, `image-set(`, `expression`, `javascript:`, `@import`, `behavior`, `-moz-binding`, CSS escapes). The photos inside must belong to the conversion, like a slide's own. A `layer.update` can rename, move, resize and fade an html layer, but never rewrites its markup.
+- **Photo layers** sit beside the slide's own photo, which stays as it is. `photoId` is required: no flow makes an empty frame. `timeMs` is copied from the photo, so the timeline and agents need no lookup, and the server checks it against the `carousel_photo` row. A `layer.update` that changes `photoId` must send `timeMs` with it. Replacing the photo resets `crop` to the default, since a crop chosen for one picture means nothing for another.
 - **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, 16000 characters of markup per html layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
 
 ### Operations on the document
@@ -343,6 +359,8 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 | `duplicateCarousel`, `deleteCarousel` | `carouselId` | `CarouselView`, `{ ok: true }` | `not_found` |
 | `exportCarousel` | `carouselId`, `revision?` | `ExportView` (status `rendering`) | `not_found` |
 | `getExport` | `exportId` | `ExportView` with the zip URL and ordered image URLs once `ready`, and `first` when it is the brand's first ready export | `not_found` |
+| `cutFrame` | `carouselId`, `timeMs` | `{ photoId, timeMs }`. Cuts the frame (or reuses the stored one) without touching the document, for a photo layer | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
+| `usePhotoForCarousel` (`library-photos.ts`) | `carouselId`, `assetId` | `{ photoId }`. Copies a ready upload of the same brand into the conversion's photos once; a second pick, or two at once, returns the same copy | `not_found`, `not_ready` |
 | `captureFrame` | `carouselId`, `slideId`, `timeMs` | `{ photoId, revision, doc }`. Cuts the frame (or reuses the stored one for that moment) and applies `slide.setPhoto` as one revision | `not_found`, `not_draft`, `out_of_range`, `frame_failed` |
 | `removeCaptions` | `carouselId`, `slideId` | `PhotoEditView` (status `working`) | `not_found`, `not_draft` |
 | `getPhotoEdit` | `editId` | `PhotoEditView`: status `working`, `ready` (with the new `photoId` and whether it was applied) or `failed` (with `edit_failed`) | `not_found` |
@@ -464,7 +482,7 @@ Revision 1 is the generated draft (`system`, empty ops). The log explains how th
 
 | Table | Columns | Notes |
 | --- | --- | --- |
-| `carousel_photo` | `id`, `conversion_id` fk cascade, `brand_id`, `origin` fk `photo_origin` (`frame`, `edit`; later `upload`, `generated`), `time_ms` null (an edit copies its source's), `from_photo_id` null, `edit` null (`remove_captions`), `r2_key`, `width`, `height`, `created_at` | Unique `(conversion_id, time_ms)` where `origin = 'frame'`, so a moment is cut once. Belongs to the conversion, so versions and duplicates share photos |
+| `carousel_photo` | `id`, `conversion_id` fk cascade, `brand_id`, `origin` fk `photo_origin` (`frame`, `edit`, `library`; later `generated`), `time_ms` null (an edit copies its source's), `from_photo_id` null, `asset_id` null fk `brand_asset` set null (for `library`), `edit` null (`remove_captions`), `r2_key`, `width`, `height`, `created_at` | Unique `(conversion_id, time_ms)` where `origin = 'frame'`, so a moment is cut once, and `(conversion_id, asset_id)` where `origin = 'library'`, so an upload is copied once (migration 0048). A `library` photo has its own R2 copy under the photos prefix. Belongs to the conversion, so versions and duplicates share photos |
 | `photo_edit` | `id`, `carousel_id` fk cascade, `slide_id`, `source_photo_id`, `edit` (`remove_captions`), `status` fk `photo_edit_status` (`working`, `ready`, `failed`, `cancelled`), `result_photo_id` null, `applied` bool, `error_code`, `model`, `attempt`, `created_at`, `finished_at` | The Workflow instance id is `${id}-${attempt}`. One `working` edit per slide at a time |
 
 ### `carousel_export` and `carousel_export_image`

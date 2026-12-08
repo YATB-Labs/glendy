@@ -1,6 +1,6 @@
 # Media library
 
-A brand keeps the images it wants to reuse in its media library, uploaded once and found again by searching. This first version holds images only. Putting a library image on a slide comes with the photo layer rework.
+A brand keeps the images it wants to reuse in its media library, uploaded once and found again by searching. It holds images only. A click or a drag puts one on a slide as a photo layer (see "On a slide").
 
 ## Uploads, in the editor
 
@@ -10,6 +10,12 @@ The carousel editor's rail has an **Uploads** tab, after Glendy, Text and Elemen
 - **Search your uploads.** Finds images by meaning, after a short pause in typing (see "Search"). An empty search shows the whole library. "Nothing matches" when no image is close enough.
 - **The grid.** Two masonry columns of small copies, newest first, a page of 50 at a time with **Show more**. Under each picture are its name, cut to one line, and when it was uploaded ("45 minutes ago"). While Glendy is naming a new upload its caption says "Glendy's naming this…", and the panel checks back every 2.5 seconds until the new name arrives. A file still uploading shows its file name and "Uploading…".
 - **The ⋯ menu.** Hovering a tile shows a ⋯ button, as in Canva. Its menu shows the name, which you edit in place to rename the image (Enter or clicking away saves, Escape undoes), and when it was uploaded. **Download** saves the original file. **Delete…** asks once, then deletes the image for good (see "Delete"). There are no folders yet.
+
+## On a slide
+
+A click on a tile adds the image to the selected slide as a photo layer, and dragging a tile onto a slide adds it where it drops (`docs/design/carousel-editor.md`, "Photo layers"). Above the grid, "From your video" offers **Pick a moment**, a frame from the video as a photo layer. While a photo layer's Replace is set to From your uploads, the tiles say "Use" and a click swaps the layer's photo.
+
+`usePhotoForCarousel(carouselId, assetId)` copies the upload into the carousel's video's photos (`carousel_photo`, origin `library`) once, so the carousel never depends on the library: deleting the upload later leaves the slide as it is.
 
 ## What Glendy does with an upload
 
@@ -48,6 +54,7 @@ Migration 0043 adds both. Assets uploaded before it have no analysis row and sho
 | `uploadBrandAsset` | — | `POST /api/brands/{brandId}/assets` (multipart `file`) |
 | `renameBrandAsset` | `renameBrandAssetFn` | `PATCH /api/brands/{brandId}/assets/{assetId}` (`{ "name" }`) |
 | `deleteBrandAsset` | `deleteBrandAssetFn` | `DELETE /api/brands/{brandId}/assets/{assetId}` |
+| `usePhotoForCarousel` | `pickUpload` | — |
 | `brandAssetFile` | — | `GET /api/brands/{brandId}/assets/{assetId}/file[?size=small]` |
 
 Each view carries `name`, `analysis` (the status, or null) and `thumbnailUrl`, so a client can show progress and the new name.
