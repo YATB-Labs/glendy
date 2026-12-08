@@ -317,12 +317,10 @@ const storedImage = async (key: string) => {
   return object ? new Uint8Array(await object.arrayBuffer()) : null
 }
 
-const PREVIEW_MS = 300
-
 /**
- * Has the model write the take from its parent, saving the layers written so far as `preview` while it streams, at
- * most every PREVIEW_MS. The slide replaces the preview in one write. A slide this attempt already saved is kept
- * instead of paying again.
+ * Has the model write the take from its parent, saving the layers written so far as `preview` each time one is
+ * complete. The slide replaces the preview in one write. A slide this attempt already saved is kept instead of paying
+ * again.
  */
 export async function writeTakeSlide(run: TakeRun) {
   if (await savedSlide(run)) return
@@ -335,7 +333,7 @@ export async function writeTakeSlide(run: TakeRun) {
         () => undefined,
         (error: unknown) => console.error('Take preview save failed', { takeId: run.takeId, error: String(error) }),
       ),
-    PREVIEW_MS,
+    0,
   )
   const { layers } = await askTool({
     model: DRAFT_MODEL,
@@ -345,7 +343,7 @@ export async function writeTakeSlide(run: TakeRun) {
     failure: 'takes_failed',
     content: writeContent({ aspect: run.aspect, parent: run.parent, parentImage, ask: run.ask, name: run.name, direction: run.direction, siblings: run.siblings }),
     onArgs: (json) =>
-      previews.check(false, () => {
+      previews.check(true, () => {
         const value = build(streamedLayers(parsePartialJSON(json)))
         return { value, key: String(value.layers.length) }
       }),

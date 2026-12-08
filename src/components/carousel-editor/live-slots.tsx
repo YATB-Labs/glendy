@@ -119,7 +119,8 @@ export function SlideSlot({
   // A slide first seen as a preview is drawn from its first layer; one first seen saved shows whole.
   const [drawn, setDrawn] = useState({ id: slide.id, count: preview ? 0 : total, dragging: false })
   if (drawn.id !== slide.id) setDrawn({ id: slide.id, count: preview ? 0 : total, dragging: false })
-  const drawing = work === 'build' && !still && drawn.id === slide.id && drawn.count < total
+  // Layers that arrive faster than the cursor draws them are still drawn one by one, before any check of the slide.
+  const drawing = work !== null && !still && drawn.id === slide.id && drawn.count < total
   const shown = drawing ? drawn.count : total
   useEffect(() => {
     if (!drawing) return
@@ -129,11 +130,11 @@ export function SlideSlot({
 
   const size = { width, height }
   let cursor = null
-  if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} />
-  else if (work === 'build' && drawing) {
+  if (drawing) {
     const box = boxOf(slide.layers[shown], width, height)
     cursor = <Cursor box={drawn.dragging ? box : { ...box, width: 0, height: 0 }} size={size} ms={drawn.dragging ? DRAG_MS : MOVE_MS} layer={shown} />
-  } else if (work === 'build')
+  } else if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} />
+  else if (work === 'build')
     cursor = shown ? <Cursor box={boxOf(slide.layers[shown - 1], width, height)} size={size} ms={MOVE_MS} layer={shown - 1} /> : <Cursor box={null} size={size} label="thinking" ms={MOVE_MS} />
   return (
     <div
@@ -159,7 +160,7 @@ export function SlideSlot({
           }
         />
       )}
-      {work === 'check' && <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/40 motion-safe:animate-inspect" />}
+      {work === 'check' && !drawing && <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/40 motion-safe:animate-inspect" />}
       {width > 0 && cursor}
     </div>
   )

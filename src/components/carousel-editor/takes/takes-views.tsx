@@ -32,7 +32,7 @@ export function LiveTake({ take, aspect, conversionId }: { take: TakeView; aspec
       key={take.id}
       slide={take.slide ?? take.preview ?? { id: take.id, photo: null, layers: [] }}
       under={null}
-      preview={writing}
+      preview={take.status === 'writing'}
       work={writing ? 'build' : 'check'}
       label={take.name}
       aspect={aspect}
