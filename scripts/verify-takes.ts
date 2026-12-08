@@ -1,5 +1,6 @@
 // Slide takes for verify:flow (docs/design/slide-takes.md), on the carousel the editor journey edited: open slide 1's
-// focus room, ask for takes, see a failed take written again, use a take and undo it. The fake AI server plans and
+// focus room, ask for takes, see a failed take written again, use a take and undo it; then ask from the editor's chat
+// for one slide and for two, and once naming no slide. The fake AI server plans and
 // writes the takes, and a local Chrome stands in for Browser Run to render each one.
 import type { Page } from 'playwright-core'
 import { FAKE_AI_PORT } from './fake-ai.ts'
@@ -60,7 +61,7 @@ export async function verifyTakes({ page, base, conversionId, carouselId }: { pa
 
   const revision = Number(row().revision)
   await card('Myth vs fact').click()
-  await page.getByRole('button', { name: 'Use this version' }).click()
+  await page.getByRole('region', { name: 'Preview' }).getByRole('button', { name: 'Use this version' }).click()
   await page.getByRole('status').filter({ hasText: 'now uses Myth vs fact' }).waitFor()
   await until('the take in the carousel', () => (Number(row().revision) > revision ? true : null), 15_000)
   const ops = JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision + 1}`)[0].ops)) as { op: string }[]
@@ -81,4 +82,67 @@ export async function verifyTakes({ page, base, conversionId, carouselId }: { pa
   await page.getByRole('link', { name: '← All slides' }).click()
   await page.locator('[data-canvas]').waitFor()
   ok('All slides goes back to the editor')
+
+  await verifyAskFromEditor({ page, conversionId, carouselId })
+}
+
+async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: Page; conversionId: string; carouselId: string }) {
+  const slides = () => (JSON.parse(String(d1Rows(`select doc from carousel where id = '${carouselId}'`)[0].doc)) as Doc).slides
+  const [one, two, three] = slides()
+  const glendy = page.getByRole('complementary', { name: 'Glendy' })
+  const chat = glendy.getByRole('list', { name: 'Your conversation with Glendy' })
+  const composer = glendy.getByRole('textbox', { name: /^Message / })
+  const room = (slideId: string) => new RegExp(`/carousels/${conversionId}/${carouselId}/slides/${slideId}(\\?|$)`)
+  const askCalls = async () => ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as { kind?: string }[]).filter((k) => k.kind === 'ask').length
+  const asks = () => d1Rows(`select status from carousel_ask where carousel_id = '${carouselId}' order by rowid`).map((r) => r.status)
+
+  await composer.fill('Make the number huge')
+  await composer.press('Enter')
+  await chat.getByText('Which slide do you mean?').waitFor({ timeout: 30_000 })
+  expectEqual('an ask from the editor that names no slide is answered with a question, and nothing opens or starts', `${new URL(page.url()).pathname} ${JSON.stringify(asks())} ${d1Rows(`select count(*) as n from take_request where ask_id is not null`)[0].n}`, `/carousels/${conversionId}/${carouselId} ["planned"] 0`)
+
+  await fakeAi('/__fake/take-delay?ms=0')
+  const before = await askCalls()
+  await composer.fill('Edit slide 2 to make it light mode')
+  await composer.press('Enter')
+  await page.waitForURL(room(two.id), { timeout: 30_000 })
+  await chat.getByText('✓ 1 version in Round 1').waitFor({ timeout: 60_000 })
+  const turn = chat.getByRole('listitem').filter({ hasText: 'Edit slide 2 to make it light mode' })
+  expectEqual("the creator's message carries the chip of the slide Glendy understood", (await turn.locator('span span').allInnerTexts()).join(','), 'Slide 2')
+  await shots(page, 'takes-ask-one')
+  expectEqual(
+    "an ask from the editor for one slide opens that slide's room by itself, with one plan call and one round from the slide as it is",
+    `${(await askCalls()) - before} ${JSON.stringify(d1Rows(`select slide_id, status from take_request where ask_id is not null`))} ${JSON.stringify(d1Rows(`select t.name, t.status from slide_take t join take_request r on r.id = t.request_id where r.ask_id is not null`))}`,
+    `1 [{"slide_id":"${two.id}","status":"planned"}] [{"name":"Light mode","status":"ready"}]`,
+  )
+  const revision = Number(d1Rows(`select revision from carousel where id = '${carouselId}'`)[0].revision)
+  const answer = chat.getByRole('listitem').filter({ hasText: 'One version of slide 2.' })
+  await answer.getByRole('button', { name: 'Use this version' }).click()
+  await page.getByRole('status').filter({ hasText: 'Slide 2 now uses Light mode' }).waitFor()
+  await answer.getByText('In the carousel').waitFor()
+  expectEqual('Use this version on the chat card puts the version in the carousel as one revision', Number(d1Rows(`select revision from carousel where id = '${carouselId}'`)[0].revision), revision + 1)
+
+  await page.getByRole('link', { name: '← All slides' }).click()
+  await page.locator('[data-canvas]').waitFor()
+  await fakeAi('/__fake/take-delay?ms=6000')
+  await composer.fill('Make slides 1 and 3 light mode')
+  await composer.press('Enter')
+  await page.waitForURL(room(one.id), { timeout: 30_000 })
+  await page.getByRole('navigation', { name: 'Slides' }).getByRole('link', { name: 'Slide 3, writing' }).waitFor({ timeout: 30_000 })
+  await shots(page, 'takes-ask-two')
+  ok("an ask from the editor for two slides opens the first one's room, and the strip marks the other writing")
+  await page.getByRole('navigation', { name: 'Slides' }).getByRole('link', { name: 'Slide 3, writing' }).click()
+  await page.waitForURL(room(three.id))
+  for (const n of [1, 3]) await chat.getByText(new RegExp(`^Slide ${n} · ✓ 1 version in Round \\d$`)).waitFor({ timeout: 60_000 })
+  expectEqual(
+    'both slides finish their round, each from its own take_request of the one ask',
+    JSON.stringify(d1Rows(`select r.slide_id, t.status from take_request r join slide_take t on t.request_id = r.id where r.ask_id = (select id from carousel_ask where carousel_id = '${carouselId}' order by rowid desc limit 1) order by r.rowid`)),
+    JSON.stringify([{ slide_id: one.id, status: 'ready' }, { slide_id: three.id, status: 'ready' }]),
+  )
+  await page.getByRole('region', { name: 'Versions' }).getByRole('button', { name: 'Light mode', exact: true }).waitFor()
+  await fakeAi('/__fake/take-delay?ms=0')
+  await shots(page, 'takes-ask-two-done')
+  ok("the other slide's room shows its version, and the chat says both rounds are done")
+  await page.getByRole('link', { name: '← All slides' }).click()
+  await page.locator('[data-canvas]').waitFor()
 }
