@@ -1,6 +1,6 @@
 // Glendy's chat (docs/design/slide-takes.md): one per carousel, the same in the editor and in every slide's room. The
 // conversation that wrote the draft comes first, then every ask: the creator's message with the slides or versions it
-// is about as chips, and Glendy's answer with how its rounds are doing and, once a round is done, its versions as cards.
+// is about as chips, and Glendy's answer with how its rounds are doing and, once a round is done, its versions as cards that open their slide's room.
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
@@ -53,7 +53,6 @@ type GlendyChatProps = {
   onSend: (text: string) => Promise<boolean>
   /** Sends a failed ask again, or null when this chat can't. */
   retry: (turn: TurnView) => (() => void) | null
-  onUse: (take: ChatTake) => void
 }
 
 function roundProgress(round: AskRound) {
@@ -74,7 +73,7 @@ function Thinking() {
   )
 }
 
-function VersionCard({ take, round, carousel, slideNumber, onUse }: { take: ChatTake; round: AskRound; carousel: ChatCarousel; slideNumber: number; onUse: (take: ChatTake) => void }) {
+function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; round: AskRound; carousel: ChatCarousel; slideNumber: number }) {
   const open = {
     to: '/carousels/$conversionId/$carouselId/slides/$slideId',
     params: { conversionId: carousel.conversionId, carouselId: carousel.id, slideId: take.slideId },
@@ -88,25 +87,22 @@ function VersionCard({ take, round, carousel, slideNumber, onUse }: { take: Chat
         </Link>
       )}
       <div className="min-w-0 flex-1 space-y-1.5">
-        <Link {...open} className="block rounded-md focus-visible:outline-2 focus-visible:outline-brand-500">
+        <p>
           <span className="block truncate text-sm font-semibold">{take.name}</span>
           <span className="block text-xs text-zinc-500">
             Round {round.number} · slide {slideNumber}
+            {take.inUse && <span className="font-semibold text-brand-700"> · in the carousel</span>}
           </span>
+        </p>
+        <Link {...open} className={buttonClass('primary', 'sm')}>
+          View edits
         </Link>
-        {take.inUse ? (
-          <p className="text-xs font-semibold text-brand-700">In the carousel</p>
-        ) : (
-          <button type="button" onClick={() => onUse(take)} className={buttonClass('primary', 'sm')}>
-            Use this version
-          </button>
-        )}
       </div>
     </div>
   )
 }
 
-function Turn({ turn, carousel, room, retry, onUse }: Pick<GlendyChatProps, 'carousel' | 'room' | 'retry' | 'onUse'> & { turn: TurnView }) {
+function Turn({ turn, carousel, room, retry }: Pick<GlendyChatProps, 'carousel' | 'room' | 'retry'> & { turn: TurnView }) {
   const slideNumber = (slideId: string) => carousel.slides.findIndex((s) => s.id === slideId) + 1
   const slideChip = (slideId: string) => (slideNumber(slideId) ? [`Slide ${slideNumber(slideId)}`] : [])
   const chips =
@@ -154,14 +150,14 @@ function Turn({ turn, carousel, room, retry, onUse }: Pick<GlendyChatProps, 'car
             ? []
             : round.takes
                 .filter((t) => t.status === 'ready')
-                .map((take) => <VersionCard key={take.id} take={take} round={round} carousel={carousel} slideNumber={slideNumber(round.slideId)} onUse={onUse} />),
+                .map((take) => <VersionCard key={take.id} take={take} round={round} carousel={carousel} slideNumber={slideNumber(round.slideId)} />),
         )}
       </li>
     </>
   )
 }
 
-export function GlendyChat({ chat, carousel, videoLine, summary, room, composerChips, starter, placeholder, error, onSend, retry, onUse }: GlendyChatProps) {
+export function GlendyChat({ chat, carousel, videoLine, summary, room, composerChips, starter, placeholder, error, onSend, retry }: GlendyChatProps) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const planning = chat.turns.at(-1)?.status === 'planning'
@@ -184,7 +180,7 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, composerC
         <Conversation messages={chat.messages} videoLine={videoLine}>
           {summary && <li>{summary}</li>}
           {chat.turns.map((turn) => (
-            <Turn key={turn.id} turn={turn} carousel={carousel} room={room} retry={retry} onUse={onUse} />
+            <Turn key={turn.id} turn={turn} carousel={carousel} room={room} retry={retry} />
           ))}
         </Conversation>
       </div>

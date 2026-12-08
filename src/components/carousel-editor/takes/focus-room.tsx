@@ -125,7 +125,6 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
       error={error}
       onSend={send}
       retry={(turn) => (turn.slideId === room.slideId ? () => void send(turn.text, turn.parentTakeIds) : null)}
-      onUse={(t) => void use(t)}
     />
   )
 

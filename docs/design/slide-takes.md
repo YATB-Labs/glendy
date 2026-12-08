@@ -8,12 +8,12 @@ One chat per carousel, the same in the editor's Glendy panel and in every slide'
 
 - **An ask.** The creator's message with its chips, then Glendy's reply and how each of its rounds is doing: "1 ready · 2 writing", then "✓ 3 versions in Round 1". An ask that went to several slides has one line per slide, "Slide 3 · 1 writing". While Glendy plans, the chat shows "Thinking…". A failed ask says so and offers **Try again** where it was asked. Enter sends, Shift+Enter adds a line. The composer is disabled while an ask is planning.
 - **Chips.** An ask from a room shows the slide ("Slide 3") or the picked takes ("R1 · Big number"). An ask from the editor shows the slides Glendy understood, once it has worked them out.
-- **Version cards.** Once a round has nothing writing, its ready versions show under the reply as cards: the slide, its name, "Round 1 · slide 3", and **Use this version**, or "In the carousel" for the one in use. The card opens its slide's room with that version picked (`?take=`).
+- **Version cards.** Once a round has nothing writing, its ready versions show under the reply as cards: the slide, its name, "Round 1 · slide 3" (with "· in the carousel" for the one in use), and **View edits**, which opens its slide's room with that version picked (`?take=`). The card is too small to judge a version, so it is put in the carousel from the room's preview.
 - **Scrolling.** The chat stays on its newest line as it grows, unless the creator scrolled up.
 
 ## Asking from the editor
 
-The creator types in the editor's chat with no slide open, such as "Edit slide 1 to make it light mode" or "Make slides 1 and 3 light mode". Glendy works out the slides: by number, "the hook" or "the cover" for slide 1, "the last slide", or what a slide says when only one fits. Each slide gets its own round, with the same count rules as an ask in a room, from the slide as it is. Once Glendy has the slides, the editor opens the first one's room. In the room's strip, the other slides being written have a dashed outline. When Glendy can't tell which slide, or the ask is for every slide at once, it answers with a question and nothing opens or starts.
+The creator types in the editor's chat with no slide open, such as "Edit slide 1 to make it light mode" or "Make slides 1 and 3 light mode". Glendy works out the slides: by number, "the hook" or "the cover" for slide 1, "the last slide", or what a slide says when only one fits. Each slide gets its own round, with the same count rules as an ask in a room, from the slide as it is. The editor stays open while the versions are written, and the chat shows each slide's progress. Once a slide's round is done, its cards' **View edits** open its room. In a room's strip, the other slides being written have a dashed outline. When Glendy can't tell which slide, or the ask is for every slide at once, it answers with a question and nothing starts.
 
 Using a version from a card in the editor puts it in the carousel as in the room, and the editor shows it. Undo in the editor's header undoes it.
 
@@ -27,7 +27,7 @@ The editor shows **Edit this slide** beside the focused slide's label. It opens 
 - **Rounds.** Newest round first: "Round 2: “make the number huge” · just now", then one row per parent ("from Big number → its takes"). A take being written is drawn live with "Writing…", the way the first draft is: `SlideSlot` from `live-slots.tsx` shows each layer once Glendy's cursor has dragged out its box, then scans the saved slide while Glendy checks it. On a card, narrower than 160 px, the pointer goes without its name tag. A failed one shows **Try again** and "Couldn’t make it". The take in the carousel is ringed and labelled "· in use".
 - **Tree.** The same takes, top down from the Original, with the path to the take in use in blue.
 - **Picking.** A click picks one take; ⌘-click or Ctrl-click adds or removes one. The next ask starts from the picked takes, or from the slide as it is when none is picked.
-- **Use and undo.** Use this version, in the preview or on a card in the chat, shows a toast, "Slide 3 now uses Big number", with **Undo**, which undoes exactly that revision.
+- **Use and undo.** Use this version, in the preview, shows a toast, "Slide 3 now uses Big number", with **Undo**, which undoes exactly that revision.
 
 ## How many takes
 
