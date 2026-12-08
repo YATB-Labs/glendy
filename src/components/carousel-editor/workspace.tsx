@@ -1,11 +1,12 @@
 // The infinite canvas (docs/design/carousel-editor.md, "Layout" and "Canvas interactions"): every slide in a row in
 // world units, pan and zoom, and the current slide drawn editable. Gestures stay local until release and then send
 // one op through the editor's callbacks.
-import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { use, useEffect, useEffectEvent, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { CarouselSlide, LayerContent, SlidePhoto, coverBox, layerBox, photoUrl, textStyles } from '#/components/carousel-slide'
+import { ASSET_DRAG } from './uploads'
 import { ASPECT_RATIO, DEFAULT_CROP, MAX_TEXT, round, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { MiniButton, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
+import { MiniButton, PhotoNames, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 
 // Every slide is SLIDE_W world units wide, in one row with GAP between.
@@ -31,10 +32,14 @@ type WorkspaceProps = {
   renderCurrent: (width: number) => ReactNode
   /** Beside the focused slide's label, such as Explore takes. */
   currentAction?: ReactNode
+  /** A slide to outline, such as the one a number in "Add this photo to which slide?" points at. */
+  outlined?: string | null
+  /** An Uploads tile dropped on a slide, at fractions of its width and height, with the tile's asset as JSON. */
+  onDropAsset?: (slideId: string, at: { x: number; y: number }, asset: string) => void
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
-export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent, currentAction }: WorkspaceProps) {
+export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent, currentAction, outlined, onDropAsset }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
@@ -166,6 +171,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
           const left = sx(slideX(i))
           if (left > size.width + w || left + w < -w) return null
           const isCurrent = s.id === current
+          const dropping = (e: DragEvent) => Boolean(onDropAsset) && e.dataTransfer.types.includes(ASSET_DRAG)
           return (
             <div key={s.id} data-slide={i + 1} className="absolute" style={{ left, top: sy(0) - HEADER, width: w }}>
               <div className="flex h-12 items-center gap-2 pb-2">
@@ -179,7 +185,20 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                 </button>
                 {isCurrent && currentAction}
               </div>
-              <div className="relative">
+              <div
+                className={`relative rounded-xl ${outlined === s.id ? 'outline-4 outline-offset-4 outline-brand-500' : ''}`}
+                onDragOver={(e) => {
+                  if (!dropping(e)) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'copy'
+                }}
+                onDrop={(e) => {
+                  if (!dropping(e)) return
+                  e.preventDefault()
+                  const r = e.currentTarget.getBoundingClientRect()
+                  onDropAsset?.(s.id, { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) }, e.dataTransfer.getData(ASSET_DRAG))
+                }}
+              >
                 {isCurrent ? (
                   renderCurrent(w)
                 ) : (
@@ -272,8 +291,10 @@ type CanvasProps = {
   slide: Slide
   aspect: Aspect
   width: number
-  /** A moment previewed from the timeline, drawn from the source video under the layers. */
+  /** A moment previewed from the timeline, drawn from the source video under the layers, or in `previewLayer`. */
   previewMs: number | null
+  /** The photo layer the previewed moment is for, or null for the slide's photo. */
+  previewLayer?: string | null
   selection: Selection
   onSelect: (selection: Selection) => void
   /** A tap on a layer that did not move it. Phones open the layer stack here. */
@@ -283,8 +304,9 @@ type CanvasProps = {
 }
 
 /** The editable slide: select, drag with snapping guides, resize, type in place, and pan the photo in crop mode. */
-export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, onTap, onPatch, onCrop }: CanvasProps) {
+export function Canvas({ slide, aspect, width, previewMs, previewLayer = null, selection, onSelect, onTap, onPatch, onCrop }: CanvasProps) {
   const { conversionId, videoUrl } = useSource()
+  const names = use(PhotoNames)
   const photoSrc = (id: string) => photoUrl(conversionId, id)
   const selected = selection.kind === 'layer' ? selection.id : null
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
@@ -404,7 +426,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
     >
       <div ref={photoImg} className="absolute inset-0 overflow-hidden bg-zinc-900">
         {slide.photo && crop && <SlidePhoto src={photoSrc(slide.photo.photoId)} crop={crop} width={width} height={height} />}
-        {previewMs !== null && videoUrl && <PreviewVideo src={videoUrl} timeMs={previewMs} crop={crop ?? DEFAULT_CROP} width={width} height={height} />}
+        {previewMs !== null && previewLayer === null && videoUrl && <PreviewVideo src={videoUrl} timeMs={previewMs} crop={crop ?? DEFAULT_CROP} width={width} height={height} />}
       </div>
       {slide.layers.map((l) => {
         const g = moved?.id === l.id ? moved.geometry : null
@@ -416,7 +438,7 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
             data-layer
             role="button"
             tabIndex={adjusting ? -1 : 0}
-            aria-label={layerLabel(l)}
+            aria-label={layerLabel(l, names)}
             aria-pressed={isSelected}
             onFocus={() => selected !== l.id && onSelect(layerSelection(l.id))}
             onPointerDown={(e) => start(e, l, 'move')}
@@ -434,6 +456,10 @@ export function Canvas({ slide, aspect, width, previewMs, selection, onSelect, o
                   if (l.type === 'text' && text !== l.text) onPatch(l, { text })
                 }}
               />
+            ) : shown.type === 'photo' && previewMs !== null && previewLayer === l.id && videoUrl ? (
+              <div className="relative size-full overflow-hidden">
+                <PreviewVideo src={videoUrl} timeMs={previewMs} crop={shown.crop} width={shown.w * width} height={shown.h * width} />
+              </div>
             ) : (
               <LayerContent layer={shown} width={width} photoSrc={photoSrc} />
             )}

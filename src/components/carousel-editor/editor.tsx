@@ -2,15 +2,32 @@
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
 import { Link } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useNavSlot } from '#/components/app-nav'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
-import { buttonClass } from '#/components/ui'
-import { ASPECT_RATIO, DEFAULT_CROP, defaultTextLayer, newId, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { CARD, buttonClass } from '#/components/ui'
+import {
+  ASPECT_RATIO,
+  DEFAULT_CROP,
+  defaultTextLayer,
+  newId,
+  photoLayer,
+  round,
+  type Aspect,
+  type CarouselDoc,
+  type Layer,
+  type LayerPatch,
+  type Op,
+  type ShapeLayer,
+  type Slide,
+  type TextLayer,
+} from '#/lib/carousel-doc'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView } from '#/lib/takes'
-import { askGlendyInChat, editCarousel, fetchCarouselChat, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
+import type { BrandAssetView } from '#/server/library/assets'
+import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselChat, pickUpload, redoCarouselEdit, undoCarouselEdit, useThisMoment as captureMoment } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
@@ -18,11 +35,11 @@ import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { chatError, GlendyChat } from './glendy-chat'
 import { LIVE_MS } from './live-slots'
-import { UploadsPanel } from './uploads'
+import { UploadsPanel, type Incoming } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { plural } from '#/lib/format'
-import { NONE, SourceContext, layerSelection, useSource, type EditorSource, type Selection } from './shared'
+import { NONE, PhotoNames, SourceContext, layerSelection, useSource, type EditorSource, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace } from './workspace'
 import { siteConfig } from '#/lib/site'
@@ -48,6 +65,9 @@ const PROBLEM_COPY: Record<SyncProblem, string> = {
   unreachable: `${siteConfig.name} couldn't reach the server, so that didn't happen. Try again.`,
 }
 
+/** Why a photo from Uploads didn't go on the slide. */
+const PICK_COPY = { not_found: 'That photo is gone from your uploads.', not_ready: 'That photo is still uploading. Try it again in a moment.' } as const
+
 export type CarouselEditorProps = {
   carousel: CarouselView
   doc: CarouselDoc | null
@@ -62,6 +82,8 @@ export type CarouselEditorProps = {
   conversion: { status: ConversionStatus; errorCode: ConversionError | null }
   /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
   videoLine: string
+  /** The uploads the carousel's photo layers show, named. */
+  libraryPhotos?: { photoId: string; name: string | null }[]
 }
 
 export function CarouselEditor(props: CarouselEditorProps) {
@@ -124,8 +146,15 @@ const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => (
   fill: '#548cff',
 })
 
-function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: CarouselEditorProps & { doc: CarouselDoc }) {
-  const { conversionId } = useSource()
+/** The topmost photo layer under a point of the slide, in fractions of its width and height. */
+const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }) =>
+  [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
+
+type Placing = { kind: 'asset'; asset: BrandAssetView } | { kind: 'moment' }
+
+function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, libraryPhotos = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
+  const { conversionId, durationMs } = useSource()
+  const { hideNav } = useNavSlot()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
   const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
@@ -138,6 +167,19 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
+  // The rail's open panel, so Replace can open Uploads.
+  const [rail, setRail] = useState<string | null>(siteConfig.name)
+  const [photoNames, setPhotoNames] = useState(() => Object.fromEntries(libraryPhotos.flatMap((p) => (p.name ? [[p.photoId, p.name]] : []))))
+  // The photo layer a click in Uploads swaps, after Replace's From your uploads or Upload new.
+  const [swapTarget, setSwapTarget] = useState<{ slideId: string; layerId: string } | null>(null)
+  const [incoming, setIncoming] = useState<Incoming | null>(null)
+  // Upload new swaps the photo it was asked for, once the file is in Uploads.
+  const [uploadTarget, setUploadTarget] = useState<{ slideId: string; layerId: string } | null>(null)
+  // No slide is focused, so a photo to add asks which slide; `outlined` is the one a number points at.
+  const [placing, setPlacing] = useState<Placing | null>(null)
+  const [outlined, setOutlined] = useState<string | null>(null)
+  const [added, setAdded] = useState<{ slide: number } | null>(null)
+  const [flash, setFlash] = useState<{ text: string } | null>(null)
   const desktop = useIsDesktop()
 
   const focused = slideId !== null
@@ -145,20 +187,38 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
   const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
   const slideIndex = doc.slides.indexOf(slide)
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
+  const photo = layer?.type === 'photo' ? layer : null
+  // The timeline picks the selected photo layer's moment when it has one, else the slide's.
+  const framePhoto = photo && photo.timeMs !== null ? photo : null
   const adjusting = selection.kind === 'crop'
   const edits = usePhotoEdits({ carouselId: carousel.id, slide, sync })
-  const notice = problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null
+  const notice = flash?.text ?? (problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null)
   useEffect(() => {
     if (!problem) return
     const timer = setTimeout(() => setDismissed(problem.id), 6000)
     return () => clearTimeout(timer)
   }, [problem])
+  useEffect(() => {
+    if (!flash && !added) return
+    const timer = setTimeout(() => (setFlash(null), setAdded(null)), 6000)
+    return () => clearTimeout(timer)
+  }, [flash, added])
+  const say = (text: string) => setFlash({ text })
 
   const dispatch = (...ops: Op[]) => sync.dispatch(ops)
+  const select = (next: Selection) => {
+    const id = (s: Selection) => (s.kind === 'layer' ? s.id : s.kind)
+    if (id(next) !== id(selection)) {
+      setPreviewMs(null)
+      setSwapTarget(null)
+    }
+    setSelection(next)
+  }
   const selectSlide = (id: string | null) => {
     setSlideId(id)
     setPreviewMs(null)
     setSelection(NONE)
+    setSwapTarget(null)
     if (id === null) setSheet(null)
   }
 
@@ -191,11 +251,107 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
   const duplicateLayer = (target: Layer) => addLayer({ ...target, id: newId('ly'), x: target.x + 0.03, y: target.y + 0.03 })
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
-  const preview = (timeMs: number) => setPreviewMs(timeMs === slide.photo?.timeMs ? null : timeMs)
+  /** The photo of slide `s`'s moment: its frame, or one cut where it sits in the video, as the timeline starts it. */
+  async function momentOf(s: Slide) {
+    if (s.photo && s.photo.timeMs !== null) return { photoId: s.photo.photoId, timeMs: s.photo.timeMs }
+    const index = sync.getState().doc.slides.indexOf(s)
+    const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: Math.floor((durationMs * (index + 0.5)) / sync.getState().doc.slides.length) } }).catch(() => null)
+    if (frame?.ok) return { photoId: frame.photoId, timeMs: frame.timeMs }
+    say(PROBLEM_COPY[frame?.error ?? 'unreachable'])
+    return null
+  }
+
+  /** Adds a photo layer to a slide, centered on `at`, and selects both. */
+  async function addPhoto(slideId: string, p: { photoId: string; timeMs: number | null }, at?: { x: number; y: number }) {
+    const mediaAspect = (await preloadPhoto(photoUrl(conversionId, p.photoId))) ?? 1
+    const now = sync.getState().doc
+    const next = photoLayer({ ...p, mediaAspect }, now.aspect, at)
+    if (!sync.dispatch([{ op: 'layer.add', slideId, layer: next }])) return
+    selectSlide(slideId)
+    setSelection(layerSelection(next.id))
+    setAdded({ slide: now.slides.findIndex((s) => s.id === slideId) + 1 })
+  }
+
+  /** Swaps what a photo layer shows, keeping its box and its place in the stack. */
+  async function swapPhoto(target: { slideId: string; layerId: string }, p: { photoId: string; timeMs: number | null }) {
+    await preloadPhoto(photoUrl(conversionId, p.photoId))
+    sync.dispatch([{ op: 'layer.update', ...target, patch: { photoId: p.photoId, timeMs: p.timeMs, crop: DEFAULT_CROP } }])
+  }
+
+  /** Puts an upload on a slide: in the photo layer `swap` names, or as a new one. */
+  async function putUpload(asset: BrandAssetView, place: { slideId: string; at?: { x: number; y: number }; swap?: string }) {
+    const picked = await pickUpload({ data: { carouselId: carousel.id, assetId: asset.id } }).catch(() => null)
+    if (!picked?.ok) return say(picked ? PICK_COPY[picked.error] : PROBLEM_COPY.unreachable)
+    setPhotoNames((names) => ({ ...names, [picked.photoId]: asset.name }))
+    const p = { photoId: picked.photoId, timeMs: null }
+    if (place.swap) await swapPhoto({ slideId: place.slideId, layerId: place.swap }, p)
+    else await addPhoto(place.slideId, p, place.at)
+  }
+
+  async function addMoment(slideId: string) {
+    const s = sync.getState().doc.slides.find((x) => x.id === slideId)
+    const p = s && (await momentOf(s))
+    if (p) await addPhoto(slideId, p)
+  }
+
+  function pickTile(asset: BrandAssetView) {
+    if (swapTarget) {
+      setSwapTarget(null)
+      return void putUpload(asset, { slideId: swapTarget.slideId, swap: swapTarget.layerId })
+    }
+    if (focused) return void putUpload(asset, { slideId: slide.id })
+    setPlacing({ kind: 'asset', asset })
+  }
+
+  function place(slideId: string) {
+    const what = placing
+    setPlacing(null)
+    setOutlined(null)
+    if (what?.kind === 'asset') void putUpload(what.asset, { slideId })
+    else if (what) void addMoment(slideId)
+  }
+
+  function dropTile(slideId: string, at: { x: number; y: number }, json: string) {
+    const asset = JSON.parse(json) as BrandAssetView
+    const s = doc.slides.find((x) => x.id === slideId)
+    const hit = s && photoLayerAt(s, doc.aspect, at)
+    void putUpload(asset, hit ? { slideId, swap: hit.id } : { slideId, at })
+  }
+
+  const replace = photo && {
+    fromVideo: async () => {
+      if (photo.timeMs !== null) return
+      const target = { slideId: slide.id, layerId: photo.id }
+      const p = await momentOf(slide)
+      if (p) await swapPhoto(target, p)
+    },
+    fromUploads: () => {
+      hideNav()
+      setRail('Uploads')
+      setSwapTarget({ slideId: slide.id, layerId: photo.id })
+    },
+    uploadNew: (file: File) => {
+      hideNav()
+      setRail('Uploads')
+      setUploadTarget({ slideId: slide.id, layerId: photo.id })
+      setIncoming({ files: [file] })
+    },
+  }
+
+  const preview = (timeMs: number) => setPreviewMs(timeMs === (framePhoto ? framePhoto.timeMs : slide.photo?.timeMs) ? null : timeMs)
   // The preview stays on screen until the new photo has loaded, so nothing flashes.
   async function saveMoment() {
     if (previewMs === null || capturing) return
     setCapturing(true)
+    if (framePhoto) {
+      const target = { slideId: slide.id, layerId: framePhoto.id }
+      const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: previewMs } }).catch(() => null)
+      if (frame?.ok) await swapPhoto(target, frame)
+      else say(PROBLEM_COPY[frame?.error ?? 'unreachable'])
+      setCapturing(false)
+      if (frame?.ok) setPreviewMs(null)
+      return
+    }
     const photoId = await sync.capture(slide.id, previewMs)
     if (photoId) await preloadPhoto(photoUrl(conversionId, photoId))
     setCapturing(false)
@@ -210,6 +366,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
+      if (placing) return (setPlacing(null), setOutlined(null))
       if (previewMs !== null && !capturing) return setPreviewMs(null)
       if (sheet) return setSheet(null)
       return selection.kind === 'none' ? selectSlide(null) : setSelection(NONE)
@@ -268,7 +425,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
   }, [])
 
   const stack = (onOpen?: () => void) => (
-    <LayerStack slide={slide} index={slideIndex} selection={selection} onSelect={setSelection} onOrder={orderLayer} onOpen={onOpen} />
+    <LayerStack slide={slide} index={slideIndex} selection={selection} onSelect={select} onOrder={orderLayer} onOpen={onOpen} />
   )
   const properties = (
     <Properties
@@ -285,6 +442,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
       onDuplicate={() => duplicateSlide(slide)}
       onRemove={() => removeSlide(slide)}
       canRemove={doc.slides.length > 1}
+      previewMs={previewMs}
+      replace={replace ?? undefined}
       photoTools={<CaptionTools key={slide.id} edits={edits} slide={slide} slides={doc.slides} aspect={doc.aspect} dispatch={(op) => dispatch(op)} />}
     />
   )
@@ -292,6 +451,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
     <FrameTimeline
       doc={doc}
       slide={slide}
+      photo={framePhoto}
       previewMs={previewMs}
       saving={capturing}
       onPreview={preview}
@@ -300,16 +460,36 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
     />
   )
   // A photo cut from the video has a moment to move, and a slide with no photo can take one; your own photo has neither.
-  const fromVideo = focused && (slide.photo === null || slide.photo.timeMs !== null)
+  // With a photo layer selected, the timeline is that layer's, so it shows only for one from the video.
+  const fromVideo = focused && (photo ? framePhoto !== null : slide.photo === null || slide.photo.timeMs !== null)
 
   return (
+    <PhotoNames value={photoNames}>
     <EditorPage
+      open={rail}
+      onOpen={setRail}
       mood="happy"
       panel={<EditorChat carousel={carousel} doc={doc} initial={chat ?? { messages, turns: [], writing: [], busy: false }} videoLine={videoLine} />}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
-        { label: 'Uploads', icon: <UploadsIcon />, panel: <UploadsPanel brandId={carousel.brandId} /> },
+        {
+          label: 'Uploads',
+          icon: <UploadsIcon />,
+          panel: (
+            <UploadsPanel
+              brandId={carousel.brandId}
+              onPick={pickTile}
+              onMoment={() => (focused ? void addMoment(slide.id) : setPlacing({ kind: 'moment' }))}
+              swapping={swapTarget !== null}
+              incoming={incoming}
+              onUploaded={(asset) => {
+                setUploadTarget(null)
+                if (uploadTarget) void putUpload(asset, { slideId: uploadTarget.slideId, swap: uploadTarget.layerId })
+              }}
+            />
+          ),
+        },
       ]}
     >
       <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
@@ -334,6 +514,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
             onBackground={() => selectSlide(null)}
             onAdd={addSlide}
             overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
+            outlined={outlined}
+            onDropAsset={dropTile}
             currentAction={
               <Link to="/carousels/$conversionId/$carouselId/slides/$slideId" params={{ conversionId, carouselId: carousel.id, slideId: slide.id }} className={`${buttonClass('primary', 'sm')} shrink-0`}>
                 Edit this slide
@@ -345,8 +527,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
                 aspect={doc.aspect}
                 width={width}
                 previewMs={previewMs}
+                previewLayer={framePhoto?.id ?? null}
                 selection={selection}
-                onSelect={setSelection}
+                onSelect={select}
                 onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
                 onPatch={updateLayer}
                 onCrop={(crop) => dispatch({ op: 'slide.setCrop', slideId: slide.id, crop })}
@@ -359,11 +542,47 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
             </div>
           )}
           {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
-          {!notice && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
+          {placing && (
+            <div role="dialog" aria-label="Add this photo to which slide?" className={`absolute inset-x-4 top-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] p-4 ${CARD}`}>
+              <p className="text-sm font-semibold">Add this photo to which slide?</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {doc.slides.map((s, i) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    autoFocus={i === 0}
+                    aria-label={`Slide ${i + 1}`}
+                    onClick={() => place(s.id)}
+                    onPointerEnter={() => setOutlined(s.id)}
+                    onPointerLeave={() => setOutlined(null)}
+                    onFocus={() => setOutlined(s.id)}
+                    className="flex size-11 items-center justify-center rounded-full border border-zinc-200 text-sm font-semibold tabular-nums hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500 lg:size-9"
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-4">
+                <p className="text-xs text-zinc-600">Or drag it onto a slide.</p>
+                <button type="button" onClick={() => (setPlacing(null), setOutlined(null))} className={buttonClass('secondary', 'sm')}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          {added && !notice && (
+            <p role="status" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+              Added to Slide {added.slide}
+              <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+                Undo
+              </button>
+            </p>
+          )}
+          {!notice && !added && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
           {notice && (
             <p role="alert" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
               <span className="flex-1">{notice}</span>
-              <button type="button" onClick={() => problem && setDismissed(problem.id)} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
+              <button type="button" onClick={() => (setFlash(null), problem && setDismissed(problem.id))} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
                 ×
               </button>
             </p>
@@ -412,6 +631,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine }: Caro
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
     </EditorPage>
+    </PhotoNames>
   )
 }
 

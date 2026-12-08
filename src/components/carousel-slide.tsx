@@ -21,7 +21,7 @@ export function coverBox(crop: Crop, mediaAspect: number, width: number, height:
 // Photos never change after they are saved, so a slide that mounts again draws at once instead of waiting for onLoad.
 const aspectOf = new Map<string, number>()
 
-/** Loads and decodes a photo before it is shown, so swapping it in draws at once. False when it failed to load. */
+/** Loads and decodes a photo before it is shown, so swapping it in draws at once. Its width over height, or null when it failed to load. */
 export async function preloadPhoto(src: string) {
   const img = new Image()
   img.src = src
@@ -29,8 +29,9 @@ export async function preloadPhoto(src: string) {
     () => true,
     () => false,
   )
-  if (loaded) aspectOf.set(src, img.naturalWidth / img.naturalHeight)
-  return loaded
+  if (!loaded) return null
+  aspectOf.set(src, img.naturalWidth / img.naturalHeight)
+  return img.naturalWidth / img.naturalHeight
 }
 
 /** The slide's photo, covering the slide. Hidden until its shape is known, so it never jumps into place. */

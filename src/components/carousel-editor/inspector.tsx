@@ -1,12 +1,13 @@
 // The properties panel (docs/design/carousel-editor.md, "Layout", "The layer panel", "The slide panel: Remove captions"):
 // the slide's panel, with everything for the slide and its photo, or a layer's, in sections under a header. The layer
 // stack sits above it. Every control keeps its value local while it moves and sends one op when it settles.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
-import { INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_TEXT, round, type Crop, type Layer, type LayerPatch, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { photoUrl } from '#/components/carousel-slide'
+import { CARD, INPUT, TEXTAREA, buttonClass } from '#/components/ui'
+import { MAX_TEXT, round, type Crop, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { LayerIcon } from './layer-stack'
-import { layerRowLabel } from './shared'
+import { PhotoNames, layerRowLabel, photoSource, useSource } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
@@ -192,7 +193,13 @@ type PanelProps = {
   canRemove: boolean
   /** More cards for the slide's photo, such as Remove captions. */
   photoTools?: ReactNode
+  /** A moment previewed on the timeline for the selected photo layer, not saved yet. */
+  previewMs?: number | null
+  /** Replace's three sources for the selected photo layer. */
+  replace?: ReplaceActions
 }
+
+export type ReplaceActions = { fromVideo: () => void; fromUploads: () => void; uploadNew: (file: File) => void }
 
 export function Properties(props: PanelProps) {
   return props.layer ? <LayerPanel {...props} layer={props.layer} /> : <SlidePanel {...props} />
@@ -352,11 +359,117 @@ function ArrangeSection({ slide, layer, onUpdate, onOrder }: Pick<PanelProps, 's
   )
 }
 
-function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer }: PanelProps & { layer: Layer }) {
+const MENU_ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500'
+
+function MenuIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0 fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+      {children}
+    </svg>
+  )
+}
+
+/** Replace: swaps what the photo shows, from the video, from Uploads, or from a new upload, and keeps its box. */
+function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
+  const [open, setOpen] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+  const run = (action: () => void) => {
+    setOpen(false)
+    action()
+  }
+  return (
+    <div
+      className="relative"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        e.stopPropagation()
+        setOpen(false)
+      }}
+    >
+      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)} className={buttonClass('secondary', 'sm')}>
+        Replace
+      </button>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          const picked = e.target.files?.[0]
+          e.target.value = ''
+          if (picked) actions.uploadNew(picked)
+        }}
+      />
+      {open && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div role="menu" aria-label="Replace photo" className={`absolute top-full right-0 z-40 mt-2 w-64 p-2 ${CARD}`}>
+            <button type="button" role="menuitem" autoFocus onClick={() => run(actions.fromVideo)} className={MENU_ITEM}>
+              <MenuIcon>
+                <rect x="3" y="6" width="13" height="12" rx="3" />
+                <path d="m16 10 5-3v10l-5-3" />
+              </MenuIcon>
+              <span>
+                <span className="block text-sm font-semibold">From the video</span>
+                <span className="block text-xs text-zinc-600">Opens the frame timeline</span>
+              </span>
+            </button>
+            <button type="button" role="menuitem" onClick={() => run(actions.fromUploads)} className={MENU_ITEM}>
+              <MenuIcon>
+                <rect x="4" y="4" width="7" height="7" rx="2" />
+                <rect x="13" y="4" width="7" height="7" rx="2" />
+                <rect x="4" y="13" width="7" height="7" rx="2" />
+                <rect x="13" y="13" width="7" height="7" rx="2" />
+              </MenuIcon>
+              <span>
+                <span className="block text-sm font-semibold">From your uploads</span>
+                <span className="block text-xs text-zinc-600">Opens the Uploads tab</span>
+              </span>
+            </button>
+            <button type="button" role="menuitem" onClick={() => run(() => file.current?.click())} className={MENU_ITEM}>
+              <MenuIcon>
+                <path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" />
+              </MenuIcon>
+              <span>
+                <span className="block text-sm font-semibold">Upload new</span>
+                <span className="block text-xs text-zinc-600">From your computer</span>
+              </span>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Where a photo layer's picture came from, Replace, and its zoom. */
+function PhotoSection({ layer, previewMs, replace, onUpdate }: { layer: PhotoLayer; previewMs: number | null; replace?: ReplaceActions; onUpdate: (patch: LayerPatch) => void }) {
+  const { conversionId } = useSource()
+  const names = use(PhotoNames)
+  const from = photoSource(layer, names)
+  const moved = layer.timeMs !== null && previewMs !== null && previewMs !== layer.timeMs ? ` · moved to ${duration(previewMs)}, not saved yet` : ''
+  return (
+    <Section title="Photo">
+      <div className="flex items-center gap-3">
+        <img src={photoUrl(conversionId, layer.photoId)} alt="" className="size-14 shrink-0 rounded-xl bg-zinc-100 object-cover" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{layer.timeMs === null ? 'From your uploads' : 'From the video'}</p>
+          <p className="truncate text-xs text-zinc-600">{`${from ?? 'Your photo'}${moved}`}</p>
+        </div>
+        {replace && <ReplaceMenu actions={replace} />}
+      </div>
+      <CommitRange label="Zoom" min={1} max={3} step={0.05} value={layer.crop.zoom} onCommit={(zoom) => onUpdate({ crop: { ...layer.crop, zoom } })} />
+    </Section>
+  )
+}
+
+function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, previewMs = null, replace }: PanelProps & { layer: Layer }) {
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <div>
-      <PanelHeader of={layer} title={layer.type === 'text' ? 'Text' : layerRowLabel(layer)}>
+      <PanelHeader of={layer} title={layer.type === 'text' ? 'Text' : layer.type === 'photo' ? 'Photo' : layerRowLabel(layer)}>
         <IconButton label="Duplicate" title="Duplicate ⌘D" onClick={() => onDuplicateLayer(layer)}>
           {DuplicateIcon}
         </IconButton>
@@ -384,6 +497,7 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
           </Section>
         </>
       )}
+      {layer.type === 'photo' && <PhotoSection layer={layer} previewMs={previewMs} replace={replace} onUpdate={update} />}
       {layer.type === 'shape' && (
         <Section title="Fill">
           <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />

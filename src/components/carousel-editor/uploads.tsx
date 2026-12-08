@@ -1,7 +1,8 @@
 // The Uploads panel on the editor's rail (docs/design/media-library.md): the brand's images, newest first, uploaded
 // from here and found by meaning. While Glendy names and indexes a new upload its tile says so; a search finds it once
-// that is done.
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+// that is done. A click on a photo puts it on a slide, a drag puts it where it is dropped, and Pick a moment takes a
+// frame from the video instead (docs/design/carousel-editor.md, "Photo layers").
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { ago } from '#/components/carousel'
 import { Button, buttonClass, CARD, FormError, INPUT } from '#/components/ui'
@@ -14,7 +15,26 @@ const SEARCH_DELAY_MS = 300
 
 type Pending = { key: string; name: string; preview: string }
 
-export function UploadsPanel({ brandId }: { brandId: string }) {
+/** The type a dragged tile carries, with its asset as JSON. */
+export const ASSET_DRAG = 'application/x-glendy-asset'
+
+/** Files a page hands the panel to upload, such as Replace's Upload new; a new object uploads again. */
+export type Incoming = { files: File[] }
+
+type UploadsPanelProps = {
+  brandId: string
+  /** A click on a photo. */
+  onPick?: (asset: BrandAssetView) => void
+  /** Pick a moment: a frame from the video. */
+  onMoment?: () => void
+  /** A click swaps the selected photo instead of adding one. */
+  swapping?: boolean
+  incoming?: Incoming | null
+  /** Each upload of `incoming` once it is in the library. */
+  onUploaded?: (asset: BrandAssetView) => void
+}
+
+export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, incoming, onUploaded }: UploadsPanelProps) {
   const [assets, setAssets] = useState<BrandAssetView[] | null>(null)
   const [next, setNext] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
@@ -64,7 +84,7 @@ export function UploadsPanel({ brandId }: { brandId: string }) {
     }
   }, [query, brandId])
 
-  async function upload(files: File[]) {
+  async function upload(files: File[], done?: (asset: BrandAssetView) => void) {
     setError(null)
     const images = files.filter((f) => f.type.startsWith('image/'))
     if (images.length < files.length) setError('Only images can go in your uploads for now.')
@@ -80,9 +100,18 @@ export function UploadsPanel({ brandId }: { brandId: string }) {
         if (!response?.ok) return setError(`${file.name} didn’t upload. Check your connection and try it again.`)
         const { asset } = (await response.json()) as { asset: BrandAssetView }
         setAssets((current) => [asset, ...(current ?? [])])
+        done?.(asset)
       }),
     )
   }
+
+  const handed = useRef<Incoming | null>(null)
+  const onHanded = useEffectEvent((files: File[]) => void upload(files, onUploaded))
+  useEffect(() => {
+    if (!incoming || handed.current === incoming) return
+    handed.current = incoming
+    onHanded(incoming.files)
+  }, [incoming])
 
   // A rename or delete shows in the library and in the search results alike.
   function patch(id: string, change: (a: BrandAssetView) => BrandAssetView | null) {
@@ -145,6 +174,28 @@ export function UploadsPanel({ brandId }: { brandId: string }) {
       <div className="mt-3">
         <FormError message={error} />
       </div>
+      {onMoment && !searching && (
+        <>
+          <h3 className="mt-1 mb-2 text-sm font-semibold text-zinc-700">From your video</h3>
+          <button
+            type="button"
+            onClick={onMoment}
+            className="flex w-full items-center gap-3 rounded-2xl border border-zinc-200 p-2 text-left transition-colors hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600">
+              <svg viewBox="0 0 24 24" className="size-6 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+                <rect x="3" y="6" width="13" height="12" rx="3" />
+                <path d="m16 10 5-3v10l-5-3" />
+              </svg>
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-zinc-900">Pick a moment</span>
+              <span className="block text-xs text-zinc-600">A frame from your video</span>
+            </span>
+          </button>
+          <h3 className="mt-4 mb-2 text-sm font-semibold text-zinc-700">Your photos</h3>
+        </>
+      )}
       {shown === null ? (
         <p className="py-8 text-center text-sm text-zinc-500">Loading…</p>
       ) : shown.length === 0 && pending.length === 0 ? (
@@ -168,8 +219,22 @@ export function UploadsPanel({ brandId }: { brandId: string }) {
                   loading="lazy"
                   width={a.width ?? undefined}
                   height={a.height ?? undefined}
+                  draggable={false}
                   className={`h-auto w-full ${ANALYZING.has(a.analysis) ? 'opacity-60' : ''}`}
                 />
+                {onPick && (
+                  <button
+                    type="button"
+                    aria-label={`${swapping ? 'Use' : 'Add'} ${a.name}`}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(ASSET_DRAG, JSON.stringify(a))
+                      e.dataTransfer.effectAllowed = 'copy'
+                    }}
+                    onClick={() => onPick(a)}
+                    className="absolute inset-0 cursor-pointer rounded-2xl hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"
+                  />
+                )}
                 <AssetMenu asset={a} onRenamed={(name) => patch(a.id, (x) => ({ ...x, name }))} onDeleted={() => patch(a.id, () => null)} />
               </div>
               <p title={a.name} className="mx-0.5 mt-1.5 truncate text-xs font-medium text-zinc-800">
