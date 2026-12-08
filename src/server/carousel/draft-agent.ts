@@ -27,20 +27,8 @@ const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
 export const PERSON_SVG =
   '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" width="100%" height="100%"><rect width="100" height="100" rx="8" fill="#94a3b8" fill-opacity="0.35"></rect><circle cx="50" cy="38" r="18" fill="#e2e8f0"></circle><path d="M14 100c3-24 18-37 36-37s33 13 36 37z" fill="#e2e8f0"></path></svg>'
 
-export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for one creator. You turn their video into an Instagram carousel in their style, using tools, one step at a time. The creator watches your steps live.
-
-# How you work
-
-1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.
-2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
-3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. For each slide give its idea, its layout in a few words, and its content: the exact lines and numbers that go on it, short and punchy, lines a reader takes in at a glance, not sentences lifted from the transcript. Give the look as design tokens a designer could follow without seeing the other slides: the fonts, a type scale, a color for each role, the margin, the background treatment and the rules for decorations.
-4. Build the first slide or two one at a time, from its outline entry and the look: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on. Once you are confident in how the slides look, work on as many as you can in parallel: in one turn, write several slides with write_slide and render each with render_slide, then check every picture the same way.
-5. When every slide is checked, call render_carousel and compare the slides side by side: the margins, the type sizes, the colors, and whether the layouts vary. Fix what does not match with write_slide, render each slide you changed, and call render_carousel again if you need to, at most ${MAX_SHEETS} times.
-6. When the carousel is good, call finish with a short summary for the creator.
-
-Between tool calls, write at most one short line about what you are doing. The creator reads it.
-
-# How a slide is drawn
+/** How Glendy draws one slide and where a person goes. The draft and slide takes (./take-agent.ts) both follow it. */
+export const SLIDE_RULES = `# How a slide is drawn
 
 - A slide is a stack of layers, back to front, on a canvas whose size the request gives. Each layer is a box (left, top, width and height in px) with HTML drawn inside it. The HTML is laid out in a box exactly that many CSS px wide and tall, so make its outer element fill it: width:100%;height:100%;box-sizing:border-box.
 - Everything is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. There are no images: no <img>, no photos, no frames of the video, no emoji. When the video shows something worth showing, such as an app on screen, redraw what matters in code.
@@ -54,7 +42,22 @@ Between tool calls, write at most one short line about what you are doing. The c
 
 Where a person belongs, such as the creator on the hook or the closer, or beside a quote, add a placeholder layer with role "person", named "Person", whose html is exactly this generic icon:
 ${PERSON_SVG}
-Size and place it as the real photo would be: often large, at an edge or the bottom, cut off by the slide's edge. Draw the treatment around it in other layers, such as a fade into the background or a shape behind it. A later step puts a photo of the creator there. Never draw a person any other way.
+Size and place it as the real photo would be: often large, at an edge or the bottom, cut off by the slide's edge. Draw the treatment around it in other layers, such as a fade into the background or a shape behind it. A later step puts a photo of the creator there. Never draw a person any other way.`
+
+export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for one creator. You turn their video into an Instagram carousel in their style, using tools, one step at a time. The creator watches your steps live.
+
+# How you work
+
+1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.
+2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
+3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. For each slide give its idea, its layout in a few words, and its content: the exact lines and numbers that go on it, short and punchy, lines a reader takes in at a glance, not sentences lifted from the transcript. Give the look as design tokens a designer could follow without seeing the other slides: the fonts, a type scale, a color for each role, the margin, the background treatment and the rules for decorations.
+4. Build the first slide or two one at a time, from its outline entry and the look: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on. Once you are confident in how the slides look, work on as many as you can in parallel: in one turn, write several slides with write_slide and render each with render_slide, then check every picture the same way.
+5. When every slide is checked, call render_carousel and compare the slides side by side: the margins, the type sizes, the colors, and whether the layouts vary. Fix what does not match with write_slide, render each slide you changed, and call render_carousel again if you need to, at most ${MAX_SHEETS} times.
+6. When the carousel is good, call finish with a short summary for the creator.
+
+Between tool calls, write at most one short line about what you are doing. The creator reads it.
+
+${SLIDE_RULES}
 
 # Tools
 
@@ -68,7 +71,7 @@ const VIDEO_RULE = `The transcript is a list of lines, each with startMs and end
 const px = z.number().int()
 const hex = z.string()
 
-const layerInput = z.object({
+export const layerInput = z.object({
   name: z.string().describe('What the layer is, such as "Background", "Headline", "Inbox" or "Arrow". "Person" for a person placeholder.'),
   role: z.enum(['person']).nullable().describe('"person" for the placeholder where a photo of the creator goes; null for every other layer.'),
   left: z.number().describe('px from the left edge of the canvas.'),
@@ -143,7 +146,7 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
 
 // Structured outputs take no numeric bounds, and the JSON Schema version is implied.
 const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
-const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
+export const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
 export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
@@ -310,7 +313,7 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
  * One of the model's layers as a slide's layer, `i` its place: markup sanitized with no images, its box kept on the
  * canvas at its size, px turned into fractions. Null when its markup is too long. `dropped` collects what was taken out.
  */
-function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: string, height: number, dropped?: Set<string>): HtmlLayer | null {
+export function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: string, height: number, dropped?: Set<string>): HtmlLayer | null {
   const html = sanitizeHtml(l.html, { images: false })
   if (dropped) for (const what of removed(l.html, html)) dropped.add(what)
   if (html.length > MAX_HTML) {
@@ -343,6 +346,9 @@ function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: As
   return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
 }
 
+/** The items of an array in a streaming tool input that are complete: every one once the input ended, else all but the last, which may still grow. */
+export const completeItems = (items: unknown, ended: boolean): unknown[] => (Array.isArray(items) ? items.slice(0, ended ? undefined : -1) : [])
+
 /** How much of a streaming write_slide call is built: the raw layers read, the valid ones among them, and their layers. */
 export type Built = { read: number; valid: number; layers: HtmlLayer[] }
 
@@ -355,7 +361,7 @@ export type Built = { read: number; valid: number; layers: HtmlLayer[] }
 export function previewSlide(callId: string, input: unknown, ended: boolean, aspect: Aspect, built: Built = { read: 0, valid: 0, layers: [] }): BuildingSlide | null {
   const { index, layers } = (input ?? {}) as { index?: unknown; layers?: unknown }
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_DRAFT_SLIDES) return null
-  const complete = Array.isArray(layers) ? layers.slice(0, ended ? undefined : -1) : []
+  const complete = completeItems(layers, ended)
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   for (; built.read < complete.length && built.valid < MAX_LAYERS; built.read++) {
     const parsed = layerInput.safeParse(complete[built.read])

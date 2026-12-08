@@ -25,6 +25,8 @@ type EditorPageProps = {
   mood: 'thinking' | 'happy' | 'idle'
   /** Rail items after Glendy's. */
   tools?: RailItem[]
+  /** Below lg, shows the open panel under the page instead of hiding it, as a slide's room does with Glendy's chat. */
+  phonePanel?: boolean
   children: ReactNode
 }
 
@@ -36,7 +38,7 @@ const RAIL_ITEM =
  * it, Glendy's first; picking the open tool again closes its panel. Back hands the place to the nav, and a rail panel
  * takes it back. Below md the app bar is a top strip, so the editor covers it and keeps its own back link.
  */
-export function EditorPage({ panel, mood, tools = [], children }: EditorPageProps) {
+export function EditorPage({ panel, mood, tools = [], phonePanel = false, children }: EditorPageProps) {
   const { navShown, showNav, hideNav } = useNavSlot()
   const [open, setOpen] = useState<string | null>(siteConfig.name)
   const items: RailItem[] = [{ label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} />, panel }, ...tools]
@@ -47,7 +49,7 @@ export function EditorPage({ panel, mood, tools = [], children }: EditorPageProp
     setOpen(item === current ? null : item.label)
   }
   return (
-    <div className="flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20">
+    <div className={`flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 ${phonePanel ? 'max-lg:flex-col-reverse' : ''}`}>
       <nav aria-label="Editor tools" className="hidden w-20 shrink-0 flex-col items-center gap-1 border-r border-zinc-100 py-3 lg:flex">
         {!navShown && (
           <button type="button" onClick={showNav} aria-label="Back to the app menu" title="Back to the app menu" className={`${RAIL_ITEM} mb-2`}>
@@ -70,12 +72,15 @@ export function EditorPage({ panel, mood, tools = [], children }: EditorPageProp
         ))}
       </nav>
       {current && (
-        <aside aria-label={current.label} className="hidden w-[320px] shrink-0 flex-col border-r border-zinc-100 lg:flex">
+        <aside
+          aria-label={current.label}
+          className={`shrink-0 flex-col border-zinc-100 lg:flex lg:w-[320px] lg:border-r ${phonePanel ? 'flex max-lg:max-h-[45dvh] max-lg:border-t' : 'hidden'}`}
+        >
           <h2 className="px-4 pt-4 pb-2 font-semibold">{current.label}</h2>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{current.panel}</div>
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </div>
   )
 }

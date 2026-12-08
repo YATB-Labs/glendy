@@ -4,7 +4,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', '.wrangler', '.tanstack', 'src/routeTree.gen.ts', 'worker-configuration.d.ts'] },
+  { ignores: ['dist', '.claude', '.wrangler', '.tanstack', 'src/routeTree.gen.ts', 'worker-configuration.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,

@@ -38,9 +38,10 @@ function AppShell() {
   // At lg and up the carousel editor shows Glendy's panel in the nav's place, until its Back asks for the nav. The
   // ask holds for that page only, so the next carousel opens on Glendy again.
   const editor = useMatch({ from: '/_app/carousels/$conversionId_/$carouselId', shouldThrow: false })
+  const focusRoom = useMatch({ from: '/_app/carousels/$conversionId_/$carouselId_/slides/$slideId', shouldThrow: false })
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const [navAt, setNavAt] = useState<string | null>(null)
-  const navShown = !editor || navAt === pathname
+  const navShown = !(editor || focusRoom) || navAt === pathname
 
   async function signOut() {
     setPending(true)

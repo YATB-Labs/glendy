@@ -13,6 +13,7 @@
 | Publishing: media upload, publish jobs, the PUBLISH Workflow | [publish.md](publish.md) | `npm run verify:flow` |
 | Comment auto-replies (PostHog `comment-auto-reply`): access, rules, signed webhooks, public and private replies, caps, activity | [replies.md](replies.md) | `npm run verify:flow` and a local Worker with PostHog |
 | Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes, the first draft, and the carousel editor | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
+| Slide takes: the focus room, chat asks, Rounds and Tree, Try again, Use this version and Undo | [takes.md](takes.md) | `npm run verify:flow` (fake AI) |
 | Media library: the editor's Uploads tab, naming and search, rename, download and delete | [media-library.md](media-library.md) | Manual: local Worker, real AI Gateway, Playwright |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |

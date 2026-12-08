@@ -13,6 +13,15 @@
 // shows layers arriving as the model writes them, the model thinks for a quarter of that before it writes, and its
 // words arrive 150 ms apart. A write_slide input and Glendy's words always stream in small pieces, as the API sends
 // them. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
+// Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_slides sends an ask from the
+// editor to the slides its text numbers ("slide 1", "slides 1 and 3") with 1 take each, and asks which slide when it
+// numbers none; plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
+// draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
+// check_take finds nothing wrong.
+// A forced tool asked to stream answers in 48-character input_json_delta pieces, as the API sends them.
+// POST /__fake/fail-next-take makes the next write_take fail the way a refusal does, and
+// POST /__fake/take-delay?ms=N spreads each streamed write_take over N ms (holds an unstreamed one N ms), so takes
+// are drawn layer by layer and fill in one at a time.
 // Point AI_GATEWAY_BASE_URL in .dev.vars at it. Usage: npm run fake:ai
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -42,6 +51,7 @@ export type FakeAiRequest =
       maxTokens: number
     }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
+  | { provider: 'anthropic-tool'; kind: 'ask' | 'plan' | 'take' | 'check'; model: string; failed: boolean }
 
 type Line = { startMs: number; endMs: number; text: string }
 type Block = { type: string; text?: string; content?: Block[]; cache_control?: unknown; name?: string; input?: unknown; id?: string; source?: unknown }
@@ -59,6 +69,41 @@ const headline = (words: string, top: number) => ({
   height: 300,
   html: `<p style="margin:0;font-family:'Anton';font-size:84px;line-height:1.05;color:#fff">${words}</p>`,
 })
+
+const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
+const TAKE_KIND = { plan_slides: 'ask', plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
+
+function fakeAskPlan(text: string) {
+  const ask = text.split('The creator says: ')[1] ?? ''
+  const numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
+  if (!numbers.length) return { reply: 'Which slide do you mean?', slides: [] }
+  const list = new Intl.ListFormat('en').format(numbers.map(String))
+  return { reply: `One version of slide${numbers.length > 1 ? 's' : ''} ${list}.`, slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) }
+}
+
+function fakePlan(text: string) {
+  const ask = text.split('The creator says: ')[1] ?? ''
+  const parents = (text.split('The versions to start from:\n')[1]?.split('\n\n')[0] ?? '1.').split('\n').length
+  if (/thank/i.test(ask)) return { reply: 'Glad it helps.', groups: [] }
+  const count = Number(ask.match(/\b([1-9])\b/)?.[1] ?? (parents === 1 && /smaller|bigger|make (it|the)/i.test(ask) ? 1 : 3))
+  let n = 0
+  const groups = Array.from({ length: parents }, (_, p) => ({ parent: p + 1, takes: Array.from({ length: count }, () => ({ name: `${TAKE_NAMES[n % TAKE_NAMES.length]}${n++ >= TAKE_NAMES.length ? ` ${n}` : ''}`, direction: 'A fake take.' })) }))
+  return { reply: `${count * parents} ${count * parents === 1 ? 'take' : 'takes'} coming up.`, groups }
+}
+
+function fakeTakeSlide(text: string) {
+  const name = text.match(/Write the version "([^"]+)"/)?.[1] ?? 'Take'
+  const height = Number(text.match(/(\d+) px tall/)?.[1] ?? 1350)
+  const keep = text.match(/"id":"(ly_[A-Za-z0-9]+)"/)?.[1] ?? null
+  const fill = `#${createHash('sha256').update(name).digest('hex').slice(0, 6)}`
+  return {
+    layers: [
+      { ...background(height, fill), keep: null },
+      ...(keep ? [{ name: 'Kept', role: null, keep, left: 72, top: 72, width: 936, height: 200, html: '' }] : []),
+      { ...headline(name, height - 420), keep: null },
+    ],
+  }
+}
 
 /** Glendy's turn `turn` of the script: what it says, and the tools it calls. */
 function fakeTurn(turn: number, lines: Line[], height: number): { say: string | null; calls: Call[] } {
@@ -198,6 +243,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let editDelayMs = 0
   let slideDelayMs = 0
   let stopNext: string | null = null
+  let failNextTake = false
+  let takeDelayMs = 0
   const cached = new Set<string>()
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', origin)
@@ -211,6 +258,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         editDelayMs = 0
         slideDelayMs = 0
         stopNext = null
+        failNextTake = false
+        takeDelayMs = 0
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/__fake/stop-next') {
@@ -225,12 +274,48 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         slideDelayMs = Number(url.searchParams.get('ms') ?? 0)
         return json(200, {})
       }
+      if (req.method === 'POST' && url.pathname === '/__fake/fail-next-take') {
+        failNextTake = true
+        return json(200, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/__fake/take-delay') {
+        takeDelayMs = Number(url.searchParams.get('ms') ?? 0)
+        return json(200, {})
+      }
       if (req.method === 'POST' && url.pathname === '/__fake/edit-delay') {
         editDelayMs = Number(url.searchParams.get('ms') ?? 0)
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
-        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; tools?: { strict?: boolean }[]; system?: unknown; messages: Message[] }
+        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
+        const forced = body.tool_choice?.name
+        if (forced === 'plan_slides' || forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take') {
+          const kind = TAKE_KIND[forced]
+          const said = (typeof body.messages[0]?.content === 'string' ? [{ type: 'text', text: body.messages[0].content }] : (body.messages[0]?.content ?? [])).map((b) => b.text ?? '').join('\n')
+          const failed = kind === 'take' && failNextTake
+          if (failed) failNextTake = false
+          requests.push({ provider: 'anthropic-tool', kind, model: body.model, failed })
+          if (failed) return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'fake AI: the model refused this take' } })
+          const input = kind === 'ask' ? fakeAskPlan(said) : kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
+          const id = `msg_fake_${requests.length}`
+          const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
+          if (!body.stream) {
+            if (kind === 'take') await new Promise((resolve) => setTimeout(resolve, takeDelayMs))
+            return json(200, { id, type: 'message', role: 'assistant', model: body.model, content: [{ ...toolUse, input }], stop_reason: 'tool_use' })
+          }
+          const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
+          const pieces = JSON.stringify(input).match(/[\s\S]{1,48}/g) ?? []
+          const wait = kind === 'take' ? takeDelayMs / pieces.length : 0
+          res.writeHead(200, { 'content-type': 'text/event-stream' })
+          res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } }))
+          res.write(event('content_block_start', { index: 0, content_block: { ...toolUse, input: {} } }))
+          for (const partial_json of pieces) {
+            if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
+            res.write(event('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json } }))
+          }
+          res.write(event('content_block_stop', { index: 0 }))
+          return void res.end(event('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 1 } }) + event('message_stop', {}))
+        }
         const first = body.messages[0]?.content
         const context: Block[] = typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])
         const info = context.find((b) => b.type === 'text' && b.text?.startsWith('The video is '))?.text ?? ''

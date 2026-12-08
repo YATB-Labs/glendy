@@ -84,6 +84,8 @@ export const LayerPatch = z.strictObject({ ...patchable, rotation: z.number(), .
 export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide }),
   z.strictObject({ op: z.literal('slide.remove'), slideId: Id }),
+  // The slide keeps its id, so a link to it and everything keyed to it survive.
+  z.strictObject({ op: z.literal('slide.replace'), slideId: Id, slide: Slide }),
   z.strictObject({ op: z.literal('slide.move'), slideId: Id, toIndex: z.number().int().min(0) }),
   // A null photoId takes the photo off; a photo on a slide without one comes in at the default crop.
   z.strictObject({ op: z.literal('slide.setPhoto'), slideId: Id, photoId: Id.nullable(), timeMs: z.number().int().min(0).nullable() }),
@@ -156,6 +158,13 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
   const index = doc.slides.findIndex((s) => s.id === op.slideId)
   if (index < 0) return { error: 'slide_not_found' }
   const slide = doc.slides[index]
+  if (op.op === 'slide.replace') {
+    if (op.slide.id !== op.slideId) return { error: 'invalid_value' }
+    const layerIds = new Set(op.slide.layers.map((l) => l.id))
+    const taken = new Set(doc.slides.filter((s) => s.id !== slide.id).flatMap((s) => s.layers.map((l) => l.id)))
+    if (layerIds.size < op.slide.layers.length || op.slide.layers.some((l) => taken.has(l.id))) return { error: 'id_taken' }
+    return { doc: { ...doc, slides: spliced(doc.slides, index, 1, op.slide) }, inverse: { op: 'slide.replace', slideId: slide.id, slide } }
+  }
   const withSlide = (next: Slide, inverse: Op): Applied => ({ doc: { ...doc, slides: spliced(doc.slides, index, 1, next) }, inverse })
 
   switch (op.op) {

@@ -25,7 +25,7 @@ import {
 import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
-import { renderSheet, renderSheetInput, renderSlide, renderSlideInput } from './render'
+import { renderSheet, renderSheetInput, renderSlide, renderSlideInput, renderTake, renderTakeInput } from './render'
 import {
   cancelPhotoEdit,
   cancelPhotoEditInput,
@@ -36,6 +36,7 @@ import {
   removeCaptions,
   removeCaptionsInput,
 } from './photo-edits'
+import { askForTakes, askForTakesInput, askGlendy, askGlendyInput, getCarouselChat, getCarouselChatInput, getSlideTakes, getSlideTakesInput, retryTake, retryTakeInput, useTake, useTakeInput } from './takes'
 import {
   convertPost,
   convertPostInput,
@@ -147,7 +148,32 @@ export const fetchExport = createServerFn({ method: 'GET' })
   .validator(getExportInput)
   .handler(async ({ data }) => getExport(await actor(), data))
 
-// The render route has no session: Browser Run opens it with a render token, which renderSlide and renderSheet check.
+export const fetchSlideTakes = createServerFn({ method: 'GET' })
+  .validator(getSlideTakesInput)
+  .handler(async ({ data }) => getSlideTakes(await actor(), data))
+
+export const fetchCarouselChat = createServerFn({ method: 'GET' })
+  .validator(getCarouselChatInput)
+  .handler(async ({ data }) => getCarouselChat(await actor(), data))
+
+export const askGlendyInChat = createServerFn({ method: 'POST' })
+  .validator(askGlendyInput)
+  .handler(async ({ data }) => askGlendy(await actor(), data))
+
+export const askTakes = createServerFn({ method: 'POST' })
+  .validator(askForTakesInput)
+  .handler(async ({ data }) => askForTakes(await actor(), data))
+
+export const retrySlideTake = createServerFn({ method: 'POST' })
+  .validator(retryTakeInput)
+  .handler(async ({ data }) => retryTake(await actor(), data))
+
+export const applyTake = createServerFn({ method: 'POST' })
+  .validator(useTakeInput)
+  .handler(async ({ data }) => useTake(await actor(), data))
+
+// The render route has no session: Browser Run opens it with a render token, which renderSlide, renderSheet and
+// renderTake check.
 export const fetchRenderSlide = createServerFn({ method: 'GET' })
   .validator(renderSlideInput)
   .handler(async ({ data }) => renderSlide(data))
@@ -155,3 +181,7 @@ export const fetchRenderSlide = createServerFn({ method: 'GET' })
 export const fetchRenderSheet = createServerFn({ method: 'GET' })
   .validator(renderSheetInput)
   .handler(async ({ data }) => renderSheet(data))
+
+export const fetchRenderTake = createServerFn({ method: 'GET' })
+  .validator(renderTakeInput)
+  .handler(async ({ data }) => renderTake(data))

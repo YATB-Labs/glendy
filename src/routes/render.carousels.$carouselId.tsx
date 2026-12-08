@@ -4,11 +4,11 @@ import { z } from 'zod'
 import { CarouselSlide } from '#/components/carousel-slide'
 import type { Slide } from '#/lib/carousel-doc'
 import { slideFontLinks } from '#/lib/fonts'
-import { fetchRenderSheet, fetchRenderSlide } from '#/server/carousel/functions'
+import { fetchRenderSheet, fetchRenderSlide, fetchRenderTake } from '#/server/carousel/functions'
 
 // The render route (docs/design/carousel-editor.md, "One renderer"): one slide at the export size and nothing else,
 // for Browser Run to screenshot, or with `sheet=1` every written slide of a draft tiled small in one picture. It has
-// no session; the token in the URL stands in for one.
+// no session; the token in the URL stands in for one. With `take` it draws one attempt of a slide take.
 export const Route = createFileRoute('/render/carousels/$carouselId')({
   // Numbers stay numbers, so the router writes the URL back exactly as the Workflow built it.
   validateSearch: z.object({
@@ -17,11 +17,16 @@ export const Route = createFileRoute('/render/carousels/$carouselId')({
     attempt: z.coerce.number().int().optional().catch(undefined),
     slide: z.coerce.number().int().optional().catch(undefined),
     sheet: z.coerce.number().int().optional().catch(undefined),
+    take: z.string().optional().catch(undefined),
     token: z.string().catch(''),
   }),
   loaderDeps: ({ search }) => search,
-  loader: async ({ params: { carouselId }, deps: { sheet, slide = 0, ...deps } }) => {
-    const result = sheet === 1 ? await fetchRenderSheet({ data: { carouselId, attempt: deps.attempt ?? 0, token: deps.token } }) : await fetchRenderSlide({ data: { carouselId, slide, ...deps } })
+  loader: async ({ params: { carouselId }, deps: { sheet, slide = 0, take, ...deps } }) => {
+    const result = take
+      ? await fetchRenderTake({ data: { carouselId, take, attempt: deps.attempt ?? 0, token: deps.token } })
+      : sheet === 1
+        ? await fetchRenderSheet({ data: { carouselId, attempt: deps.attempt ?? 0, token: deps.token } })
+        : await fetchRenderSlide({ data: { carouselId, slide, ...deps } })
     if (!result.ok) throw notFound()
     return result
   },

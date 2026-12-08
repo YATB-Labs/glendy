@@ -2,8 +2,8 @@ import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
-import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
-import { ASPECTS, type CarouselDoc, type Op } from '#/lib/carousel-doc'
+import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError, TakeError } from '#/lib/carousel'
+import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
@@ -201,6 +201,13 @@ export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATU
 export const CAROUSEL_EXPORT_STATUSES = ['rendering', 'ready', 'failed'] as const
 export const carouselExportStatus = lookupTable('carousel_export_status', CAROUSEL_EXPORT_STATUSES)
 
+export const TAKE_REQUEST_STATUSES = ['planning', 'planned', 'failed'] as const
+export const takeRequestStatus = lookupTable('take_request_status', TAKE_REQUEST_STATUSES)
+export const TAKE_STATUSES = ['writing', 'ready', 'failed'] as const
+export const takeStatus = lookupTable('take_status', TAKE_STATUSES)
+export const TAKE_ORIGINS = ['original', 'generated'] as const
+export const takeOrigin = lookupTable('take_origin', TAKE_ORIGINS)
+
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
 
@@ -235,6 +242,9 @@ export const LOOKUP_TABLES = [
   [brandAssetStatus, BRAND_ASSET_STATUSES],
   [assetNameSource, ASSET_NAME_SOURCES],
   [assetAnalysisStatus, ASSET_ANALYSIS_STATUSES],
+  [takeRequestStatus, TAKE_REQUEST_STATUSES],
+  [takeStatus, TAKE_STATUSES],
+  [takeOrigin, TAKE_ORIGINS],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -923,6 +933,103 @@ export const photoEdit = sqliteTable(
   },
   // One working edit per slide at a time.
   (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.slideId).where(sql`${t.status} = 'working'`)],
+)
+
+// One thing the creator said to Glendy in the editor's chat with no slide open (docs/design/slide-takes.md). Glendy
+// works out which slides it means and stores them in `plan`; each slide then gets a take_request with this `ask_id`.
+// The CAROUSEL_ASK Workflow instance id is its id.
+export const carouselAsk = sqliteTable(
+  'carousel_ask',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    requestKey: text('request_key').notNull(),
+    text: text('text').notNull(),
+    status: text('status', { enum: TAKE_REQUEST_STATUSES })
+      .notNull()
+      .references(() => takeRequestStatus.code),
+    plan: text('plan', { mode: 'json' }).$type<{ reply: string; slides: { slideId: string; takes: { name: string; direction: string }[] }[] }>(),
+    errorCode: text('error_code').$type<TakeError>(),
+    model: text('model'),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [unique('carousel_ask_key_unique').on(t.carouselId, t.requestKey), index('carousel_ask_carousel_idx').on(t.carouselId, t.createdAt)],
+)
+
+// One thing the creator said to Glendy in a slide's focus room (docs/design/slide-takes.md). The chat is these rows:
+// `text` is the creator's turn and `plan.reply` is Glendy's. It is a round once it has takes. The TAKE_REQUEST
+// Workflow instance id is its id.
+export const takeRequest = sqliteTable(
+  'take_request',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    slideId: text('slide_id').notNull(),
+    // The ask from the editor's chat this request is one slide of; null for an ask made in the slide's room.
+    askId: text('ask_id'),
+    requestKey: text('request_key').notNull(),
+    text: text('text').notNull(),
+    parentTakeIds: text('parent_take_ids', { mode: 'json' }).$type<string[]>().notNull(),
+    status: text('status', { enum: TAKE_REQUEST_STATUSES })
+      .notNull()
+      .references(() => takeRequestStatus.code),
+    plan: text('plan', { mode: 'json' }).$type<{ reply: string; groups: { parentId: string; takes: { name: string; direction: string }[] }[] }>(),
+    errorCode: text('error_code').$type<TakeError>(),
+    model: text('model'),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [unique('take_request_key_unique').on(t.carouselId, t.requestKey), index('take_request_carousel_idx').on(t.carouselId, t.createdAt)],
+)
+
+// One design of one slide: the slide as it was in the carousel (an original) or one Glendy wrote for a request.
+// `parentTakeId` is the family tree. The TAKE Workflow instance id is `${id}-${attempt}`.
+export const slideTake = sqliteTable(
+  'slide_take',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    slideId: text('slide_id').notNull(),
+    requestId: text('request_id').references(() => takeRequest.id, { onDelete: 'cascade' }),
+    parentTakeId: text('parent_take_id'),
+    // Its place among the takes of its parent in its request, from 0.
+    ordinal: integer('ordinal').notNull(),
+    origin: text('origin', { enum: TAKE_ORIGINS })
+      .notNull()
+      .references(() => takeOrigin.code),
+    name: text('name').notNull(),
+    // The brief the writer follows.
+    direction: text('direction'),
+    status: text('status', { enum: TAKE_STATUSES })
+      .notNull()
+      .references(() => takeStatus.code),
+    attempt: integer('attempt').notNull().default(1),
+    slide: text('slide', { mode: 'json' }).$type<Slide>(),
+    // The layers written so far while the model streams the slide; cleared in the write that saves the slide.
+    preview: text('preview', { mode: 'json' }).$type<Slide>(),
+    // slideHash of the slide: what "in use" and "already saved" compare.
+    contentHash: text('content_hash'),
+    errorCode: text('error_code').$type<TakeError>(),
+    model: text('model'),
+    ...timestamps,
+  },
+  (t) => [
+    index('slide_take_slide_idx').on(t.carouselId, t.slideId, t.createdAt),
+    index('slide_take_request_idx').on(t.requestId),
+    check('slide_take_original', sql`(${t.origin} = 'original') = (${t.requestId} IS NULL) AND (${t.requestId} IS NULL) = (${t.parentTakeId} IS NULL)`),
+    check('slide_take_ready', sql`${t.status} <> 'ready' OR (${t.slide} IS NOT NULL AND ${t.contentHash} IS NOT NULL)`),
+  ],
 )
 
 // One export per revision: the rendered JPEGs and the zip that downloads them.
