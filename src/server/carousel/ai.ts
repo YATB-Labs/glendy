@@ -217,7 +217,6 @@ export type ToolContent = { type: 'text'; text: string } | { type: 'image'; sour
 // How the API names a stream's error events, as the HTTP status the same error has before a stream starts.
 const STREAM_ERROR_STATUS: Record<string, number> = { rate_limit_error: 429, api_error: 500, overloaded_error: 529 }
 
-/** Reads a streamed answer to its end and returns its tool call's input JSON, handing `onArgs` the JSON so far as it grows. */
 async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: string) => void) {
   const reader = body.getReader()
   const decoder = new TextDecoder()

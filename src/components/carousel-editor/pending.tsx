@@ -13,7 +13,7 @@ import type { PostSummary } from '#/server/carousel/conversions'
 import { fetchDraftLive } from '#/server/carousel/functions'
 import { EditorPage, TopBar } from './chrome'
 import { Conversation } from './conversation'
-import { LayerFeed, Slots, chipOf } from './live-slots'
+import { LayerFeed, LIVE_MS, Slots, chipOf } from './live-slots'
 
 type PendingProps = {
   carousel: CarouselView
@@ -26,9 +26,6 @@ type PendingProps = {
   /** "My video · TikTok · 0:48", in the request. */
   videoLine: string
 }
-
-// Often enough for layers that arrive a second apart and for Glendy's reply as it writes it.
-const LIVE_MS = 800
 
 type Live = { progress: CarouselProgress | null; messages: ConversationMessageView[]; conversion: PendingProps['conversion'] }
 

@@ -3,9 +3,9 @@
 // to the take in the carousel in blue). Both draw from one flat list with one parent pointer.
 import type { MouseEvent } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { GlendyMark } from '#/components/glendy-mark'
 import type { Aspect } from '#/lib/carousel-doc'
 import { childrenOf, pathTo, type RoundView, type SlideTakes, type TakeView } from '#/lib/takes'
+import { SlideSlot } from '../live-slots'
 
 /** What a card needs from the room, and what a click on one does. ⌘- or Ctrl-click adds to the selection. */
 export type TakesProps = {
@@ -24,13 +24,36 @@ const ago = (date: Date) => {
 
 const RING = { selected: 'ring-2 ring-brand-600 ring-offset-2', inUse: 'ring-2 ring-brand-500', none: 'shadow-soft' }
 
-/** One take as a card: the slide once it is written, the mascot at work while it is, and Try again if it failed. */
+/** A take while Glendy works on it, filling its container's width. */
+export function LiveTake({ take, aspect, conversionId }: { take: TakeView; aspect: Aspect; conversionId: string }) {
+  const writing = take.doing === 'writing'
+  return (
+    <SlideSlot
+      key={take.id}
+      slide={take.slide ?? take.preview ?? { id: take.id, photo: null, layers: [] }}
+      under={null}
+      preview={writing}
+      work={writing ? 'build' : 'check'}
+      label={take.name}
+      aspect={aspect}
+      photoSrc={(id) => photoUrl(conversionId, id)}
+    />
+  )
+}
+
+/** One take as a card: the slide once it is written, drawn live while it is, and Try again if it failed. */
 export function TakeCard({ room, take, width, selected, onPick, onRetry }: Omit<TakesProps, 'selected'> & { take: TakeView; width: number; selected: boolean }) {
   const { aspect, conversionId } = room.carousel
   const inUse = take.id === room.inUseTakeId
   const ring = selected ? RING.selected : inUse ? RING.inUse : RING.none
   const box = `relative block overflow-hidden rounded-lg ${ring}`
   const pick = (e: MouseEvent) => onPick(take.id, e.metaKey || e.ctrlKey)
+  if (take.doing)
+    return (
+      <div className={box} style={{ width }}>
+        <LiveTake take={take} aspect={aspect} conversionId={conversionId} />
+      </div>
+    )
   if (take.status === 'ready' && take.slide)
     return (
       <button type="button" aria-label={take.name} aria-pressed={selected} onClick={pick} className={`${box} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500`}>
@@ -39,15 +62,9 @@ export function TakeCard({ room, take, width, selected, onPick, onRetry }: Omit<
     )
   return (
     <div className={`${box} flex items-center justify-center bg-zinc-100`} style={{ width, aspectRatio: aspectCss(aspect) }}>
-      {take.status === 'writing' ? (
-        <span className="motion-safe:animate-pulse">
-          <GlendyMark size={Math.min(40, width / 2)} mood="thinking" />
-        </span>
-      ) : (
-        <button type="button" onClick={() => onRetry(take.id)} className="h-7 rounded-full bg-white px-3 text-xs font-semibold text-zinc-900 shadow-soft hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500">
-          Try again
-        </button>
-      )}
+      <button type="button" onClick={() => onRetry(take.id)} className="h-7 rounded-full bg-white px-3 text-xs font-semibold text-zinc-900 shadow-soft hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500">
+        Try again
+      </button>
     </div>
   )
 }

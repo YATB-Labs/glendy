@@ -12,7 +12,6 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 // The model is faked at the ai module's boundary, by tool. `plan` is what plan_takes answers; `failWrite` fails write_take.
-// A watched write_take streams its first layer and the start of the next, and `previews` keeps the preview row saved then.
 const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[] }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
@@ -26,7 +25,8 @@ vi.mock('./ai', async (original) => {
         if (fake.failWrite) throw new ai.AiFailure('takes_failed', 'refused')
         const answer = { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001')] }
         const json = JSON.stringify(answer)
-        req.onArgs?.(json.slice(0, json.indexOf('},{') + 10))
+        const firstLayerAndStartOfNext = json.slice(0, json.indexOf('},{') + 10)
+        req.onArgs?.(firstLayerAndStartOfNext)
         const saved = () => harness.current.sqlite.prepare("SELECT status, slide, preview FROM slide_take WHERE preview IS NOT NULL").get() as { preview: string } | undefined
         if (req.onArgs) fake.previews.push(await vi.waitFor(() => saved() ?? Promise.reject(new Error('no preview yet'))))
         return answer

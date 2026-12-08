@@ -105,7 +105,7 @@ export function TakesChat({ room, label, chips, onUnselect, onSend, error }: Cha
       <form onSubmit={submit} className="space-y-2 px-4 pt-3 pb-4">
         {empty && (
           <button type="button" disabled={sending || planning} onClick={() => void send('Show me new versions')} className={buttonClass('secondary', 'sm')}>
-            Show me new takes
+            Show me new versions
           </button>
         )}
         {error && (

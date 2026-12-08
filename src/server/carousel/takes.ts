@@ -317,7 +317,6 @@ const storedImage = async (key: string) => {
   return object ? new Uint8Array(await object.arrayBuffer()) : null
 }
 
-// How often the layers written so far are saved while the model streams them, at most.
 const PREVIEW_MS = 300
 
 /**
@@ -330,7 +329,6 @@ export async function writeTakeSlide(run: TakeRun) {
   const parentImage = await storedImage(takeImageKey(run.brandId, run.carouselId, run.parentId))
   const build = (layers: TakeLayers) => sanitizeSlide(buildTake(run.parent, layers, run.aspect, `${run.takeId}${run.attempt}w`))
   const unsaved = and(writing(run.takeId, run.attempt), isNull(slideTake.slide))
-  // A failed save leaves the preview as it was; the write goes on.
   const previews = throttledSaves(
     (preview: Slide) =>
       db.update(slideTake).set({ preview }).where(unsaved).then(

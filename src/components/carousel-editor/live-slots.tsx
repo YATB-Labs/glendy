@@ -9,6 +9,10 @@ import { ASPECT_RATIO, clamp, type Aspect, type Layer, type Slide } from '#/lib/
 import { siteConfig } from '#/lib/site'
 import { layerLabel, useSize, useSource } from './shared'
 
+// How often a page drawing Glendy's work live reads it again: often enough for layers that arrive a second apart and
+// for Glendy's reply as it writes it.
+export const LIVE_MS = 800
+
 /** What Glendy is doing, in a few words, for the top bar. `prep` is the video's prep step while it gets ready. */
 export function chipOf(progress: CarouselProgress | null, prep: string | null) {
   if (!progress && prep) return prep
@@ -20,16 +24,18 @@ export function chipOf(progress: CarouselProgress | null, prep: string | null) {
 }
 
 /** Glendy's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
-function Pointer({ label, className = '', style }: { label?: string; className?: string; style?: CSSProperties }) {
+function Pointer({ named, label, className = '', style }: { named: boolean; label?: string; className?: string; style?: CSSProperties }) {
   return (
     <span className={`absolute -mt-px -ml-px flex items-start gap-0.5 ${className}`} style={style}>
       <svg width="14" height="16" viewBox="0 0 14 16" className="shrink-0">
         <path d="M1 1l11 6.5-5 1.2-2.4 5.3z" strokeWidth="1.4" strokeLinejoin="round" className="fill-brand-600 stroke-white" />
       </svg>
-      <span className="mt-2.5 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft">
-        {siteConfig.name}
-        {label && ` · ${label}`}
-      </span>
+      {named && (
+        <span className="mt-2.5 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft">
+          {siteConfig.name}
+          {label && ` · ${label}`}
+        </span>
+      )}
     </span>
   )
 }
@@ -51,8 +57,8 @@ function Selection({ className = '', style }: { className?: string; style?: CSSP
 }
 
 // Room the pointer and its name take right of and below their tip, so they stay on the slide.
-const POINTER_W = 72
-const POINTER_H = 26
+const POINTER = { named: { width: 72, height: 26 }, bare: { width: 14, height: 16 } }
+const NAMED_MIN_WIDTH = 160
 // Each layer Glendy draws: the cursor moves to the layer's top left, then drags its box out, then the layer shows.
 const MOVE_MS = 160
 const DRAG_MS = 240
@@ -68,27 +74,44 @@ const boxOf = (l: Layer, width: number, height: number): Box => ({ left: l.x * w
 function Cursor({ box, size, label, ms, layer }: { box: Box | null; size: { width: number; height: number }; label?: string; ms: number; layer?: number }) {
   const glide = 'motion-safe:transition-[left,top,width,height] motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
   const at = box ?? { left: size.width * 0.2, top: size.height * 0.4, width: 0, height: 0 }
-  const tip = { left: clamp(at.left + at.width, 0, size.width - POINTER_W), top: clamp(at.top + at.height, 0, size.height - POINTER_H) }
+  const named = size.width >= NAMED_MIN_WIDTH
+  const room = POINTER[named ? 'named' : 'bare']
+  const tip = { left: clamp(at.left + at.width, 0, size.width - room.width), top: clamp(at.top + at.height, 0, size.height - room.height) }
   return (
     <span aria-hidden data-cursor={label ?? 'drawing'} data-cursor-layer={layer} className="pointer-events-none absolute inset-0">
       {box && <Selection className={glide} style={{ ...box, transitionDuration: `${ms}ms` }} />}
-      <Pointer label={label} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
+      <Pointer named={named} label={label} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
     </span>
   )
 }
 
 /** What Glendy does on a slide: builds it, checks a render of it, or nothing. */
-type Work = 'build' | 'check' | null
+export type Work = 'build' | 'check' | null
 
 /**
  * A slide in its slot, drawn by the one renderer. While Glendy builds it, each layer of `preview` (the slide the model
  * is writing) shows only once Glendy's cursor has dragged its box out, one after another however many arrive at once,
  * over the version it replaces faded underneath (`under`); the cursor then stays on the newest layer, or waits on the
  * slot before the first. Checking a render, the slide is selected whole and scanned once. With reduced motion every
- * layer shows as it arrives, with the cursor on the newest.
+ * layer shows as it arrives, with the cursor on the newest. It fills its container's width.
  */
-function SlideSlot({ slide, under, preview, work, index, aspect }: { slide: Slide; under: Slide | null; preview: boolean; work: Work; index: number; aspect: Aspect }) {
-  const { conversionId } = useSource()
+export function SlideSlot({
+  slide,
+  under,
+  preview,
+  work,
+  label,
+  aspect,
+  photoSrc,
+}: {
+  slide: Slide
+  under: Slide | null
+  preview: boolean
+  work: Work
+  label: string
+  aspect: Aspect
+  photoSrc: (photoId: string) => string
+}) {
   const [ref, { width }] = useSize<HTMLDivElement>()
   const height = width / ASPECT_RATIO[aspect]
   const still = useReducedMotion()
@@ -104,7 +127,6 @@ function SlideSlot({ slide, under, preview, work, index, aspect }: { slide: Slid
     return () => clearTimeout(next)
   }, [drawing, drawn])
 
-  const photoSrc = (id: string) => photoUrl(conversionId, id)
   const size = { width, height }
   let cursor = null
   if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} />
@@ -116,7 +138,7 @@ function SlideSlot({ slide, under, preview, work, index, aspect }: { slide: Slid
   return (
     <div
       ref={ref}
-      aria-label={`Slide ${index + 1}`}
+      aria-label={label}
       role="img"
       style={{ aspectRatio: ASPECT_RATIO[aspect] }}
       className="relative overflow-hidden rounded-xl shadow-soft motion-safe:[&_[data-layer-box]]:animate-drop-in"
@@ -144,6 +166,7 @@ function SlideSlot({ slide, under, preview, work, index, aspect }: { slide: Slid
 }
 
 export function Slots({ progress }: { progress: CarouselProgress }) {
+  const { conversionId } = useSource()
   const ideas = progress.plan?.slides ?? []
   const building = progress.building ?? []
   const status = liveStatus(progress)
@@ -166,8 +189,9 @@ export function Slots({ progress }: { progress: CarouselProgress }) {
                   under={preview && written && written.id !== preview.id ? written : null}
                   preview={Boolean(preview)}
                   work={work}
-                  index={i}
+                  label={`Slide ${i + 1}`}
                   aspect={progress.aspect}
+                  photoSrc={(id) => photoUrl(conversionId, id)}
                 />
               ) : (
                 <div

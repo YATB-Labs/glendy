@@ -25,10 +25,14 @@ export async function verifyTakes({ page, base, conversionId, carouselId }: { pa
   await shots(page, 'takes-empty')
   ok('Explore versions on the focused slide opens its focus room, empty, with the app nav hidden')
 
-  await fakeAi('/__fake/take-delay?ms=1500')
+  await fakeAi('/__fake/take-delay?ms=4000')
   await page.getByRole('button', { name: 'Show me new versions' }).click()
   await page.getByText('Writing…').first().waitFor()
+  await region.locator('[data-cursor-layer]').first().waitFor()
+  await page.getByRole('region', { name: 'Preview' }).locator('[data-cursor]').waitFor()
+  expectEqual('no version is ready while its layers are drawn', await card('Big number').count(), 0)
   await shots(page, 'takes-writing')
+  ok("a version being written is drawn layer by layer by Glendy's cursor, on its card and large in the preview")
   for (const name of ['Big number', 'Myth vs fact', 'Checklist']) await card(name).waitFor({ timeout: 60_000 })
   await page.getByText('✓ 3 versions in Round 1').waitFor()
   expectEqual(

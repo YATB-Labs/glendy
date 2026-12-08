@@ -8,11 +8,11 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import type { SlideTakes } from '#/lib/takes'
+import { LIVE_MS } from '../live-slots'
 import { applyTake, askTakes, retrySlideTake, undoCarouselEdit } from '#/server/carousel/functions'
 import { TakesChat } from './takes-chat'
-import { roundOf, RoundsView, TreeView, type TakesProps } from './takes-views'
+import { LiveTake, roundOf, RoundsView, TreeView, type TakesProps } from './takes-views'
 
-const LIVE_MS = 1500
 
 const ERRORS: Record<string, string> = {
   not_found: 'That slide or version is gone. It may have been deleted.',
@@ -104,9 +104,12 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
 
   const props: TakesProps = { room, selected, onPick: pick, onRetry: (id) => void retry(id) }
   const shown = one?.slide ?? current
+  const live = picked.length ? undefined : room.takes.filter((t) => t.doing).at(-1)
   const round = one && roundOf(room, one)
   const parent = one?.parentId ? byId.get(one.parentId) : undefined
-  const caption = one ? [one.name, round && `Round ${round}${parent ? `, from ${parent.name}` : ''}`].filter(Boolean).join(' · ') : (room.inUseTakeId && byId.get(room.inUseTakeId)?.name) || null
+  const caption = one
+    ? [one.name, round && `Round ${round}${parent ? `, from ${parent.name}` : ''}`].filter(Boolean).join(' · ')
+    : (live?.name ?? (room.inUseTakeId && byId.get(room.inUseTakeId)?.name)) || null
   const editor = { to: '/carousels/$conversionId/$carouselId', params: { conversionId: carousel.conversionId, carouselId: carousel.id } } as const
 
   return (
@@ -152,10 +155,18 @@ export function FocusRoom({ room, view }: { room: SlideTakes; view: 'rounds' | '
         </header>
         <div className="flex min-h-0 flex-1 gap-7 overflow-auto px-7 py-6">
           <section aria-label="Preview" className="flex w-[300px] shrink-0 flex-col gap-2.5">
-            <h2 className="text-sm font-semibold text-zinc-600">{one ? 'Selected' : picked.length > 1 ? `Selected · ${picked.length} versions` : 'In the carousel'}</h2>
-            <span className={`block w-fit overflow-hidden rounded-2xl ${one && one.id !== room.inUseTakeId ? 'ring-2 ring-brand-600 ring-offset-2' : 'ring-2 ring-brand-500'}`}>
-              <CarouselSlide slide={shown} aspect={carousel.aspect} width={300} photoSrc={(id) => photoUrl(carousel.conversionId, id)} />
-            </span>
+            <h2 className="text-sm font-semibold text-zinc-600">
+              {one ? 'Selected' : picked.length > 1 ? `Selected · ${picked.length} versions` : live ? 'Writing…' : 'In the carousel'}
+            </h2>
+            {live ? (
+              <div className="w-[300px]">
+                <LiveTake take={live} aspect={carousel.aspect} conversionId={carousel.conversionId} />
+              </div>
+            ) : (
+              <span className={`block w-fit overflow-hidden rounded-2xl ${one && one.id !== room.inUseTakeId ? 'ring-2 ring-brand-600 ring-offset-2' : 'ring-2 ring-brand-500'}`}>
+                <CarouselSlide slide={shown} aspect={carousel.aspect} width={300} photoSrc={(id) => photoUrl(carousel.conversionId, id)} />
+              </span>
+            )}
             {caption && <p className="text-xs text-zinc-500">{caption}</p>}
             {one?.status === 'ready' && one.id !== room.inUseTakeId && (
               <button type="button" disabled={using} onClick={() => void use()} className={buttonClass('primary')}>
