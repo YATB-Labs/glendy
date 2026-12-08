@@ -337,6 +337,13 @@
       "when": 1796761240163,
       "tag": "0047_remove_person_layers",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1796765930926,
+      "tag": "0048_photo_layers",
+      "breakpoints": true
     }
   ]
 }

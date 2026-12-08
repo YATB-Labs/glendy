@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DraftPlan } from '#/lib/carousel'
-import { defaultTextLayer, type CarouselDoc, type Op } from '#/lib/carousel-doc'
+import { defaultTextLayer, photoLayer, type CarouselDoc, type Op } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -272,6 +272,20 @@ describe('applyCarouselOps', () => {
     // An earlier op that fails on its own is the one reported.
     expect(await edit(dana, { op: 'slide.remove', slideId: 'sl_missing01' }, setPhoto('ph_other0001', 1000))).toMatchObject({ index: 0, reason: 'slide_not_found' })
     expect(await edit(dana, setPhoto('ph_frame0003', 3000))).toMatchObject({ ok: true, doc: { slides: [{}, { photo: { photoId: 'ph_frame0003', timeMs: 3000, crop } }] } })
+  })
+
+  it('accepts a photo layer only with a photo of the conversion at its moment, and changes its photo and moment together', async () => {
+    const framed = photoLayer({ photoId: 'ph_frame0003', timeMs: 3000, mediaAspect: 9 / 16 }, '4:5')
+    const add = (layer: typeof framed): Op => ({ op: 'layer.add', slideId: 'sl_slide0002', layer })
+    expect(await edit(dana, add({ ...framed, photoId: 'ph_other0001', timeMs: 1000 }))).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    expect(await edit(dana, add({ ...framed, timeMs: null }))).toMatchObject({ ok: false, index: 0, reason: 'invalid_value' })
+    expect(await edit(dana, add(framed))).toMatchObject({ ok: true })
+    const update = (patch: object): Op => ({ op: 'layer.update', slideId: 'sl_slide0002', layerId: framed.id, patch }) as Op
+    expect(await edit(dana, update({ photoId: 'ph_frame0001' }))).toMatchObject({ ok: false, index: 0, reason: 'invalid_value' })
+    expect(await edit(dana, update({ timeMs: 1000 }))).toMatchObject({ ok: false, index: 0, reason: 'invalid_value' })
+    expect(await edit(dana, update({ photoId: 'ph_other0001', timeMs: 1000 }))).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    expect(await edit(dana, update({ photoId: 'ph_frame0001', timeMs: 1000 }))).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ photoId: 'ph_frame0001', timeMs: 1000 }] }] } })
+    expect(await edit(dana, update({ crop: { zoom: 2, cx: 0.5, cy: 0.5 } }))).toMatchObject({ ok: true })
   })
 
   it('sanitizes the html layers an op adds, and accepts only photos of the conversion inside them', async () => {

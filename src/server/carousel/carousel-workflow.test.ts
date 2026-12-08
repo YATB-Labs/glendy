@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import type { StreamChunk } from '@tanstack/ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CarouselProgress, ConversationPart } from '#/lib/carousel'
+import { photoLayer } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { DraftAnswer, DraftRequest } from './ai'
 
@@ -71,7 +72,7 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { captureFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
+const { applyCarouselOps, captureFrame, cutFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
 const { MAX_TURNS } = await import('./draft-agent')
@@ -606,6 +607,20 @@ describe('captureFrame', () => {
     const { id, doc } = await drafted()
     fake.failCut = true
     expect(await captureFrame(dana, { carouselId: id, slideId: doc.slides[0].id, timeMs: 5000 })).toEqual({ ok: false, error: 'frame_failed' })
+  })
+})
+
+describe('cutFrame', () => {
+  it('returns the snapped frame as a photo for a photo layer, without touching the document', async () => {
+    const { id, doc } = await drafted()
+    const frame = await cutFrame(dana, { carouselId: id, timeMs: 5010 })
+    expect(frame).toEqual({ ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 5000 })
+    expect(rows(`SELECT count(*) AS n FROM carousel_revision WHERE carousel_id = '${id}'`)).toEqual([{ n: 1 }])
+    if (!frame.ok) return
+    const layer = photoLayer({ ...frame, mediaAspect: 9 / 16 }, '4:5')
+    expect(await applyCarouselOps(dana, { carouselId: id, batchId: crypto.randomUUID(), ops: [{ op: 'layer.add', slideId: doc.slides[0].id, layer }] })).toMatchObject({ ok: true })
+    expect(await cutFrame(eve, { carouselId: id, timeMs: 0 })).toEqual({ ok: false, error: 'not_found' })
+    expect(await cutFrame(dana, { carouselId: id, timeMs: 10_000 })).toEqual({ ok: false, error: 'out_of_range' })
   })
 })
 

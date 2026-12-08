@@ -607,7 +607,7 @@ describe('migration 0047', () => {
       INSERT INTO slide_take (id, carousel_id, slide_id, ordinal, origin, name, status, slide, preview, content_hash)
         VALUES ('tk_1', 'c1', 'sl_slide0001', 0, 'original', 'Original', 'ready', ${json(slide(bg, person2, head))}, ${json(slide(person1))}, 'h');
     `)
-    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
     const read = () => {
       const row = db.prepare(`SELECT doc, progress FROM carousel`).get() as { doc: string; progress: string }
       const take = db.prepare(`SELECT slide, preview FROM slide_take`).get() as { slide: string; preview: string }
@@ -627,7 +627,7 @@ describe('migration 0047', () => {
       return applied.doc
     }, migrated)
     expect(undone).toEqual(doc(bg, head))
-    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
     expect(read()).toEqual(after)
   })
 })

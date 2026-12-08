@@ -197,29 +197,48 @@ const landed = (carouselId: string, batchId: string) =>
     .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
     .get()
 
-/** The photos an op's html layers show. Their moments are not checked: an html layer shows a photo, not a slide's moment. */
-const htmlPhotos = (index: number, layers: readonly Layer[]) => layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html).map((photoId) => ({ index, photoId })) : []))
+type PhotoRef = { index: number; photoId: string; timeMs?: number | null } | { index: number; photoId: null }
 
-/** The first op that names a photo outside the conversion, or a slide photo with another moment than its row records. */
-async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
-  const refs: { index: number; photoId: string; timeMs?: number | null }[] = ops.flatMap((op, index) =>
-    op.op === 'slide.setPhoto'
-      ? op.photoId === null
-        ? []
-        : [{ index, photoId: op.photoId, timeMs: op.timeMs }]
-      : op.op === 'slide.add' || op.op === 'slide.replace'
-        ? [...(op.slide.photo ? [{ index, photoId: op.slide.photo.photoId, timeMs: op.slide.photo.timeMs }] : []), ...htmlPhotos(index, op.slide.layers)]
-        : op.op === 'layer.add'
-          ? htmlPhotos(index, [op.layer])
-          : [],
+/** The photos an op's layers show. A photo layer's moment is checked; an html layer's is not, as it shows a photo, not a moment. */
+const layerPhotos = (index: number, layers: readonly Layer[]): PhotoRef[] =>
+  layers.flatMap((l) =>
+    l.type === 'html' ? photoRefs(l.html).map((photoId) => ({ index, photoId })) : l.type === 'photo' ? [{ index, photoId: l.photoId, timeMs: l.timeMs }] : [],
   )
+
+const photosOf = (op: Op, index: number): PhotoRef[] => {
+  switch (op.op) {
+    case 'slide.setPhoto':
+      return op.photoId === null ? [] : [{ index, photoId: op.photoId, timeMs: op.timeMs }]
+    case 'slide.add':
+    case 'slide.replace':
+      return [...(op.slide.photo ? [{ index, photoId: op.slide.photo.photoId, timeMs: op.slide.photo.timeMs }] : []), ...layerPhotos(index, op.slide.layers)]
+    case 'layer.add':
+      return layerPhotos(index, [op.layer])
+    case 'layer.update': {
+      const { patch } = op
+      if (!('photoId' in patch) && !('timeMs' in patch)) return []
+      // One without the other can't be checked against the photo's row.
+      return patch.photoId !== undefined && patch.timeMs !== undefined ? [{ index, photoId: patch.photoId, timeMs: patch.timeMs }] : [{ index, photoId: null }]
+    }
+    default:
+      return []
+  }
+}
+
+/** The first op that names a photo outside the conversion, or a photo with another moment than its row records. */
+async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
+  const refs = ops.flatMap(photosOf)
   if (refs.length === 0) return null
-  const rows = await db
-    .select({ id: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
-    .from(carouselPhoto)
-    .where(and(eq(carouselPhoto.conversionId, conversionId), inArray(carouselPhoto.id, [...new Set(refs.map((r) => r.photoId))])))
+  const ids = [...new Set(refs.flatMap((r) => (r.photoId === null ? [] : [r.photoId])))]
+  const rows = ids.length
+    ? await db
+        .select({ id: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
+        .from(carouselPhoto)
+        .where(and(eq(carouselPhoto.conversionId, conversionId), inArray(carouselPhoto.id, ids)))
+    : []
   const timeOf = new Map(rows.map((r) => [r.id, r.timeMs]))
   for (const ref of refs) {
+    if (ref.photoId === null) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'invalid_value' }
     if (!timeOf.has(ref.photoId)) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'photo_not_found' }
     if ('timeMs' in ref && timeOf.get(ref.photoId) !== ref.timeMs) return { ok: false, error: 'invalid_op', index: ref.index, reason: 'invalid_value' }
   }
@@ -569,30 +588,14 @@ export async function startFirstCarousel(conversionId: string) {
   if (conversion) await generateCarousel({ userId: conversion.userId }, { conversionId })
 }
 
-export const captureFrameInput = z.object({
-  carouselId: z.string().min(1),
-  slideId: z.string().min(1),
-  /** The moment of the video, in ms. Glendy snaps it to the start of the frame on screen then. */
-  timeMs: z.number(),
-})
+type FrameFailure = { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
 
-/** Saves the frame at a moment of the video as a slide's photo: cuts it, or reuses the stored one, in one revision. */
-export async function captureFrame(
-  actor: Actor,
-  input: z.infer<typeof captureFrameInput>,
-): Promise<
-  | { ok: true; photoId: string; revision: number; doc: CarouselDoc }
-  | { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
-  | InvalidOp
-> {
-  const draft = await ownedDraft(actor, input.carouselId)
-  if (!draft.ok) return draft
-  const { row } = draft
-  if (!row.doc.slides.some((s) => s.id === input.slideId)) return { ok: false, error: 'not_found' }
+/** The frame at a moment of the draft's video, cut or reused, as a photo id and the moment it snapped to. */
+async function frameAt(row: Draft, at: number): Promise<{ ok: true; photoId: string; timeMs: number } | FrameFailure> {
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) return { ok: false, error: 'frame_failed' }
-  if (!(input.timeMs >= 0 && input.timeMs < video.durationMs)) return { ok: false, error: 'out_of_range' }
-  const timeMs = Math.floor(snapToFrame(input.timeMs, video.fps))
+  if (!(at >= 0 && at < video.durationMs)) return { ok: false, error: 'out_of_range' }
+  const timeMs = Math.floor(snapToFrame(at, video.fps))
   let photoId: string | undefined
   try {
     const photos = await framePhotos({ conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key }, [timeMs])
@@ -600,7 +603,38 @@ export async function captureFrame(
   } catch (error) {
     console.error('Frame cut failed', { carouselId: row.id, timeMs, error: String(error) })
   }
-  if (!photoId) return { ok: false, error: 'frame_failed' }
+  return photoId ? { ok: true, photoId, timeMs } : { ok: false, error: 'frame_failed' }
+}
+
+export const cutFrameInput = z.object({
+  carouselId: z.string().min(1),
+  /** The moment of the video, in ms. Glendy snaps it to the start of the frame on screen then. */
+  timeMs: z.number(),
+})
+
+/**
+ * The frame at a moment of the video as one of the carousel's photos, cut or reused, without changing the document:
+ * for a photo layer, which the client then fills with a layer.add or layer.update naming the photo id and `timeMs`.
+ */
+export async function cutFrame(actor: Actor, input: z.infer<typeof cutFrameInput>): Promise<{ ok: true; photoId: string; timeMs: number } | FrameFailure> {
+  const draft = await ownedDraft(actor, input.carouselId)
+  return draft.ok ? frameAt(draft.row, input.timeMs) : draft
+}
+
+export const captureFrameInput = cutFrameInput.extend({ slideId: z.string().min(1) })
+
+/** Saves the frame at a moment of the video as a slide's photo: cuts it, or reuses the stored one, in one revision. */
+export async function captureFrame(
+  actor: Actor,
+  input: z.infer<typeof captureFrameInput>,
+): Promise<{ ok: true; photoId: string; revision: number; doc: CarouselDoc } | FrameFailure | InvalidOp> {
+  const draft = await ownedDraft(actor, input.carouselId)
+  if (!draft.ok) return draft
+  const { row } = draft
+  if (!row.doc.slides.some((s) => s.id === input.slideId)) return { ok: false, error: 'not_found' }
+  const frame = await frameAt(row, input.timeMs)
+  if (!frame.ok) return frame
+  const { photoId, timeMs } = frame
   const set = await setSlidePhoto(actor, row.id, { slideId: input.slideId, photoId, timeMs, batchId: crypto.randomUUID(), via: 'web' })
   if (set.ok) return { ...set, photoId }
   return set.error === 'moved' ? { ok: false, error: 'not_found' } : set
