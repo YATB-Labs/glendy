@@ -104,10 +104,12 @@ export function LayerStack({ slide, index, selection, onSelect, onOrder, onOpen 
   }
 
   function keys(e: KeyboardEvent, from: number) {
-    const to = from + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0)
-    if (to === from || to < 0 || to >= display.length) return
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    // The editor's own arrow keys nudge the selected layer; on a grip they only reorder.
     e.preventDefault()
-    order(from, to)
+    e.stopPropagation()
+    const to = from + (e.key === 'ArrowUp' ? -1 : 1)
+    if (to >= 0 && to < display.length) order(from, to)
   }
 
   // While one row is dragged, the rows it passes make room.
@@ -121,11 +123,9 @@ export function LayerStack({ slide, index, selection, onSelect, onOrder, onOpen 
   const row = 'flex h-11 min-w-0 items-center gap-2 rounded-xl text-left text-sm lg:h-9'
 
   return (
-    <section aria-labelledby="layers-heading">
+    <div>
       <div className="flex items-baseline gap-2 px-2 pb-2">
-        <h2 id="layers-heading" className="text-[15px] font-semibold">
-          Layers
-        </h2>
+        <h2 className="text-[15px] font-semibold">Layers</h2>
         <span className="text-sm text-zinc-400">{slide.layers.length}</span>
       </div>
       <ol aria-label="Layers, front to back" className="lg:max-h-[40dvh] lg:overflow-y-auto">
@@ -191,6 +191,6 @@ export function LayerStack({ slide, index, selection, onSelect, onOrder, onOpen 
           </button>
         </li>
       </ol>
-    </section>
+    </div>
   )
 }
