@@ -165,6 +165,8 @@ async function main() {
       const post = new URL(page.url()).searchParams.get('post')!
       d1Rows(`delete from video_conversion where post_id = '${post}'`)
       d1Rows(`delete from post_asset where post_id = '${post}'`)
+      // Without its assets the post must process again, or a rerun converts a ready post with no video.
+      d1Rows(`update post set process_status = null, processed_at = null where id = '${post}'`)
       await click(page, page.getByRole('combobox', { name: /^Style/ }))
       await click(page, page.getByRole('option', { name: /^None/ }))
       await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
