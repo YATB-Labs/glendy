@@ -4,6 +4,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { ownedBrand } from '#/server/brands'
 import { requireVerifiedUser } from '#/server/session'
 import { createPublishJob, createPublishJobInput, getPublishJob, getPublishJobInput, listPublishJobs, listPublishTargets } from './jobs'
+import { mediaFromExport, mediaFromExportInput } from './from-export'
 import { completeUpload, completeUploadInput, startUpload, startUploadInput } from './media'
 import { getTiktokCreator, getTiktokCreatorInput } from './tiktok'
 
@@ -32,6 +33,11 @@ export const startMediaUpload = createServerFn({ method: 'POST' })
 export const completeMediaUpload = createServerFn({ method: 'POST' })
   .validator(completeUploadInput)
   .handler(async ({ data }) => completeUpload(await actor(), data))
+
+/** A finished carousel's slides as media to post: pass their ids to publishPost. */
+export const mediaFromCarouselExport = createServerFn({ method: 'POST' })
+  .validator(mediaFromExportInput)
+  .handler(async ({ data }) => mediaFromExport(await actor(), data))
 
 export const publishPost = createServerFn({ method: 'POST' })
   .validator(createPublishJobInput)

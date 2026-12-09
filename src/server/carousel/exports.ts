@@ -161,6 +161,20 @@ export async function exportImage(actor: Actor, input: z.input<typeof exportImag
     : ({ ok: false, error: 'not_found' } as const)
 }
 
+/** The chosen slides of a ready export the actor owns, in the order asked for: where each JPEG lives in R2 and its
+ *  size, with the brand and the title to name copies of them by. Not found when the export isn't ready or has no such slide. */
+export async function exportSlides(actor: Actor, input: { exportId: string; ordinals: readonly number[] }) {
+  const row = await ownedExport(actor, input.exportId)
+  if (row?.status !== 'ready') return { ok: false, error: 'not_found' } as const
+  const images = await db
+    .select({ ordinal: carouselExportImage.ordinal, key: carouselExportImage.r2Key, width: carouselExportImage.width, height: carouselExportImage.height })
+    .from(carouselExportImage)
+    .where(and(eq(carouselExportImage.exportId, row.id), inArray(carouselExportImage.ordinal, [...input.ordinals])))
+  const slides = input.ordinals.flatMap((ordinal) => images.find((image) => image.ordinal === ordinal) ?? [])
+  if (slides.length !== input.ordinals.length) return { ok: false, error: 'not_found' } as const
+  return { ok: true, brandId: row.brandId, title: fileBase(row.title), slides } as const
+}
+
 /** The route's `?slides=0,2,5`: slide ordinals, 0-based, comma-separated. Anything else is left for exportZip to refuse. */
 export const slidesFromQuery = (query: string | null) => (query === null ? undefined : query.split(',').map((n) => (/^\d{1,4}$/.test(n) ? Number(n) : NaN)))
 
