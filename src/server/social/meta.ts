@@ -485,6 +485,21 @@ export async function metaPagePhoto(pageAccessToken: string, pageId: string, url
   return { postId: r.post_id }
 }
 
+/** Uploads a photo to the Page without posting it, for metaPageMultiPhoto. Facebook deletes it after about 24 hours
+ *  unless a post attaches it. Page Photos: https://developers.facebook.com/docs/graph-api/reference/page/photos/ */
+export async function metaPageUnpublishedPhoto(pageAccessToken: string, pageId: string, url: string) {
+  const { id } = await graph(`/${pageId}/photos`, { url, published: 'false', access_token: pageAccessToken }, created, 'POST')
+  return id
+}
+
+/** Posts unpublished photos (metaPageUnpublishedPhoto) to the Page's feed as one post, in order. Returns the post's id.
+ *  Page Feed: https://developers.facebook.com/docs/graph-api/reference/page/feed */
+export async function metaPageMultiPhoto(pageAccessToken: string, pageId: string, photoIds: readonly string[], message: string) {
+  const attached = photoIds.map((id, i) => [`attached_media[${i}]`, JSON.stringify({ media_fbid: id })])
+  const { id } = await graph(`/${pageId}/feed`, { message, ...Object.fromEntries(attached), access_token: pageAccessToken }, created, 'POST')
+  return id
+}
+
 /** Posts a video to the Page. Meta fetches `fileUrl`, then processes it; poll metaPageVideoStatus. */
 export async function metaPageVideo(pageAccessToken: string, pageId: string, fileUrl: string, description: string) {
   const { id } = await graph(

@@ -93,15 +93,15 @@ function paged<T extends { id: string }>(items: T[], after: string | null, limit
 
 /** Each post the fake published, with the bytes it fetched from the URL Glendy gave it, for verify:flow. */
 export type FakeMetaPost = {
-  kind: 'instagram_image' | 'instagram_reel' | 'instagram_carousel' | 'page_photo' | 'page_video'
+  kind: 'instagram_image' | 'instagram_reel' | 'instagram_carousel' | 'page_photo' | 'page_photos' | 'page_video'
   accountId: string
   id: string
   caption: string
-  /** The file fetched, or a carousel's first one. */
+  /** The file fetched, or a carousel's or multi-photo post's first one. */
   bytes: Buffer
   contentType: string | null
   permalink: string
-  /** A carousel's files in order, each with the URL Glendy gave for it. */
+  /** A carousel's or multi-photo post's files in order, each with the URL Glendy gave for it. */
   items?: { url: string; kind: 'image' | 'video'; bytes: Buffer; contentType: string | null }[]
 }
 export const FAKE_META_POSTS: FakeMetaPost[] = []
@@ -229,6 +229,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   }
   const containers = new Map<string, Container>()
   const videos = new Map<string, { post: FakeMetaPost; checks: number }>()
+  /** Photos uploaded with published=false, not on the Page until a feed post attaches them. */
+  const unpublished = new Map<string, { pageId: string; file: File; used: boolean }>()
   let lastId = 0
   // 18 digits, above Number.MAX_SAFE_INTEGER, like Graph's ids.
   const newId = () => `17900000000000${String(++lastId).padStart(4, '0')}`
@@ -613,6 +615,10 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const file = await fetchMedia(q.get(pageMedia[2] === 'photos' ? 'url' : 'file_url') ?? '')
       if (!file) return fail(pageMedia[2] === 'photos' ? 324 : 389, 0, 'Unable to fetch the file from the URL')
       const id = newId()
+      if (pageMedia[2] === 'photos' && q.get('published') === 'false') {
+        unpublished.set(id, { pageId: pageMedia[1], file: { ...file, url: q.get('url')! }, used: false })
+        return json(200, { id })
+      }
       if (pageMedia[2] === 'photos') {
         const postId = `${pageMedia[1]}_${id}`
         FAKE_META_POSTS.push({ kind: 'page_photo', accountId: pageMedia[1], id: postId, caption: q.get('caption') ?? '', ...file, permalink: `https://www.facebook.com/${postId}` })
@@ -621,6 +627,30 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const post: FakeMetaPost = { kind: 'page_video', accountId: pageMedia[1], id, caption: q.get('description') ?? '', ...file, permalink: `https://www.facebook.com/${pageMedia[1]}/videos/${id}/` }
       videos.set(id, { post, checks: 0 })
       return json(200, { id })
+    }
+    // A multi-photo post: attached_media[0..n] each name an unpublished photo of this Page, used once.
+    const feed = /^\/(\d+)\/feed$/.exec(path)
+    if (req.method === 'POST' && feed) {
+      if (pageToken !== `PAGEfake.${feed[1]}`) return graphError()
+      const ids: string[] = []
+      for (let i = 0; q.has(`attached_media[${i}]`); i++) {
+        try {
+          ids.push(String(JSON.parse(q.get(`attached_media[${i}]`)!).media_fbid))
+        } catch {
+          return fail(100, 0, 'Invalid attached_media')
+        }
+      }
+      // Graph documents code 100 "Invalid parameter" for a bad request and no subcodes; these are the fake's.
+      if (ids.length === 0) return fail(100, 0, 'A multi-photo post takes at least one photo')
+      const photos = ids.map((id) => unpublished.get(id))
+      if (photos.some((p) => !p || p.pageId !== feed[1] || p.used) || new Set(ids).size !== ids.length) {
+        return fail(100, 0, 'Invalid attached_media: a photo is not an unpublished photo of this Page')
+      }
+      for (const p of photos) p!.used = true
+      const postId = `${feed[1]}_${newId()}`
+      const items = photos.map((p) => ({ kind: 'image' as const, ...p!.file }))
+      FAKE_META_POSTS.push({ kind: 'page_photos', accountId: feed[1], id: postId, caption: q.get('message') ?? '', ...photos[0]!.file, permalink: `https://www.facebook.com/${postId}`, items })
+      return json(200, { id: postId })
     }
     const node = /^\/(\d+)$/.exec(path)?.[1] ?? ''
     const container = containers.get(node)
