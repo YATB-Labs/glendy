@@ -66,10 +66,11 @@ This review covers analytics and posting only, so the two existing configuration
 | --- | --- | --- |
 | Instagram photo | `POST /{ig-id}/media` with `image_url` and `caption` | Polls `GET /{container}?fields=status_code` until `FINISHED`. Then `POST /{ig-id}/media_publish` once, and `GET /{media}?fields=permalink`. |
 | Instagram Reel | `POST /{ig-id}/media` with `media_type=REELS`, `video_url`, `share_to_feed=true` and `caption` | Same as the photo. Status `ERROR` or `EXPIRED` fails the job with the subcode. |
+| Instagram carousel (2 to 20 photos or videos) | One `POST /{ig-id}/media` per file with `is_carousel_item=true` and `image_url`, or `media_type=VIDEO` and `video_url`. Then one `POST /{ig-id}/media` with `media_type=CAROUSEL`, `children` (the container ids, comma separated, in order) and `caption`. | Polls each child, then the carousel container, until `FINISHED`. Then publishes like the photo. A child that ends `ERROR` or `EXPIRED` fails the job before the carousel container exists. A carousel counts as one post against the 100 a day. |
 | Page photo | `POST /{page-id}/photos` with `url`, `caption` and `published=true` | Done when Graph returns `post_id`. Links to `https://www.facebook.com/{post_id}`. |
 | Page video | `POST /{page-id}/videos` with `file_url`, `description` and `published=true` | Polls `GET /{video}?fields=status,permalink_url` until `video_status=ready` and the publishing phase is complete. |
 
-Meta fetches every file from a signed Glendy URL that works for one hour (`/api/media/{id}/file`). The bucket stays private. The browser redraws every photo as a JPEG at most 1440 px wide, because Instagram takes only JPEG. Before a job starts, Glendy refuses an Instagram photo outside 4:5 to 1.91:1, and a Reel under 3 seconds, over 15 minutes or over 300 MB.
+Meta fetches every file from a signed Glendy URL that works for one hour (`/api/media/{id}/file`). The bucket stays private. The browser redraws every photo as a JPEG at most 1440 px wide, because Instagram takes only JPEG. Before a job starts, Glendy refuses an Instagram photo (or a carousel with one) outside 4:5 to 1.91:1, and a Reel under 3 seconds, over 15 minutes or over 300 MB.
 
 A post that Meta may have accepted, but that Glendy couldn't confirm, ends `unconfirmed`, never retried. Examples are a network error on `media_publish` and a video that is still processing after 15 minutes.
 

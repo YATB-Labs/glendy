@@ -2,10 +2,11 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { startFakeMeta } from '../../../scripts/fake-meta'
+import { FAKE_META_POSTS, startFakeMeta } from '../../../scripts/fake-meta'
 import {
   metaAuthorizeUrl,
   metaContainerStatus,
+  metaInstagramCarousel,
   metaInstagramContainer,
   metaInstagramPermalink,
   metaInstagramPublish,
@@ -288,6 +289,39 @@ describe('publishing', () => {
     const mediaId = await metaInstagramPublish(token, studio, container)
     expect(mediaId).toMatch(/^\d{18}$/)
     expect(await metaInstagramPermalink(token, mediaId)).toMatch(/^https:\/\/www\.instagram\.com\/p\/fake\d{4}\/$/)
+  })
+
+  it('makes a carousel of finished child containers, publishes it as one post and reads its permalink', async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    const child = (kind: 'image' | 'video', path: string) => metaInstagramContainer(token, studio, { kind, url: fileUrl(path), carouselItem: true })
+    const [photo, video] = [await child('image', '/one'), await child('video', '/two')]
+    // Children that are still processing can't be put in a carousel yet.
+    await expect(metaInstagramCarousel(token, studio, [photo, video], 'Two slides')).rejects.toMatchObject({ detail: { code: 9007, subcode: 2207027 } })
+    expect(await metaContainerStatus(token, photo)).toMatchObject({ statusCode: 'FINISHED' })
+    expect(await metaContainerStatus(token, video)).toMatchObject({ statusCode: 'IN_PROGRESS' })
+    expect(await metaContainerStatus(token, video)).toMatchObject({ statusCode: 'FINISHED' })
+    const carousel = await metaInstagramCarousel(token, studio, [video, photo], 'Two slides')
+    expect(carousel).toMatch(/^\d{18}$/)
+    // A child posts only inside its carousel; the carousel takes a check to finish.
+    await expect(metaInstagramPublish(token, studio, photo)).rejects.toMatchObject({ detail: { code: 9007 } })
+    await expect(metaInstagramPublish(token, studio, carousel)).rejects.toMatchObject({ detail: { code: 9007 } })
+    expect(await metaContainerStatus(token, carousel)).toMatchObject({ statusCode: 'IN_PROGRESS' })
+    expect(await metaContainerStatus(token, carousel)).toMatchObject({ statusCode: 'FINISHED' })
+    const mediaId = await metaInstagramPublish(token, studio, carousel)
+    expect(await metaInstagramPermalink(token, mediaId)).toMatch(/^https:\/\/www\.instagram\.com\/p\/fake\d{4}\/$/)
+    const post = FAKE_META_POSTS.find((p) => p.id === mediaId)
+    expect(post).toMatchObject({ kind: 'instagram_carousel', caption: 'Two slides' })
+    expect(post?.items?.map((i) => [i.kind, i.url])).toEqual([['video', fileUrl('/two')], ['image', fileUrl('/one')]])
+  })
+
+  it('refuses a carousel of fewer than 2 children, or of containers that are not carousel items', async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    const item = await metaInstagramContainer(token, studio, { kind: 'image', url: fileUrl('/one'), carouselItem: true })
+    const single = await metaInstagramContainer(token, studio, { kind: 'image', url: fileUrl('/one'), caption: '' })
+    await metaContainerStatus(token, item)
+    await metaContainerStatus(token, single)
+    await expect(metaInstagramCarousel(token, studio, [item], '')).rejects.toMatchObject({ detail: { code: 100 } })
+    await expect(metaInstagramCarousel(token, studio, [item, single], '')).rejects.toMatchObject({ detail: { code: 100 } })
   })
 
   it("keeps Graph's code and subcode when Instagram refuses a file", async () => {

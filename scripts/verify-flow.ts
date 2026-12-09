@@ -919,6 +919,64 @@ async function main() {
         await until('five posted jobs', async () => ((await recentLinks.count()) === 5 ? 5 : null), 15_000).catch(() => recentLinks.count()),
         5,
       )
+      section('Posting a carousel to Instagram (fake Meta server)')
+      // Until the carousel editor posts, a headless client calls the operations: the client build of the publish
+      // server functions calls the Worker over RPC. The brand's three newest photos, posted out of upload order.
+      const publishFn = <T>(name: string, data: unknown) =>
+        page.evaluate(async ([fn, input]) => {
+          const path = '/src/server/publish/functions.ts'
+          const fns = (await import(/* @vite-ignore */ path)) as Record<string, (arg: { data: unknown }) => Promise<unknown>>
+          return fns[fn]({ data: input })
+        }, [name, data] as const) as Promise<T>
+      type Posted = { ok: true; job: { mediaKind: string; mediaCount: number } } | { ok: false; error: string }
+      await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
+      await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
+      const newest = d1Rows(`select m.id from media m where m.brand_id in (${thisBrand}) and m.kind = 'image' order by m.created_at desc, m.rowid desc limit 3`).map((r) => String(r.id))
+      const slides = [newest[1], newest[0], newest[2]]
+      const [{ id: brandId }] = d1Rows(thisBrand)
+      const [{ id: studioId }] = d1Rows(`select a.id from social_account a where a.platform = 'instagram' and a.platform_account_id = '17841400123456789'`)
+      const [{ id: bakeryId }] = d1Rows(`select a.id from social_account a where a.platform = 'facebook'`)
+      const carouselRequest = (accountId: unknown) => ({ jobId: crypto.randomUUID(), brandId, accountId, mediaIds: slides, caption: 'Carousel from Glendy', settings: {} })
+      expectEqual(
+        'a Facebook Page takes one file, so three are refused and no job is made',
+        JSON.stringify([await publishFn('publishPost', carouselRequest(bakeryId)), d1Rows(`select count(*) as n from publish_job where caption = 'Carousel from Glendy'`)[0].n]),
+        JSON.stringify([{ ok: false, error: 'unsupported_media' }, 0]),
+      )
+      const carouselJob = carouselRequest(studioId)
+      const queued = await publishFn<Posted>('publishPost', carouselJob)
+      expectEqual('Instagram takes three photos as one job', JSON.stringify(queued.ok && [queued.job.mediaKind, queued.job.mediaCount]), JSON.stringify(['image', 3]))
+      await until('the carousel job to publish', () => (d1Rows(`select status from publish_job where id = '${carouselJob.jobId}'`)[0]?.status === 'published' ? true : null), 60_000)
+      const carousel = FAKE_META_POSTS.at(-1)!
+      expectEqual(
+        'D1 keeps the carousel photos in the order asked for',
+        JSON.stringify(d1Rows(`select ordinal, media_id as id from publish_job_media where job_id = '${carouselJob.jobId}' order by ordinal`)),
+        JSON.stringify(slides.map((id, ordinal) => ({ ordinal, id }))),
+      )
+      expectEqual(
+        'the carousel job ends published with its Instagram permalink',
+        JSON.stringify(d1Rows(`select status, permalink, platform_post_id as postId from publish_job where id = '${carouselJob.jobId}'`)[0]),
+        JSON.stringify({ status: 'published', permalink: carousel.permalink, postId: carousel.id }),
+      )
+      expectEqual(
+        'Instagram fetched each slide from its signed Glendy URL, in order, and published them as one carousel',
+        JSON.stringify({
+          kind: carousel.kind,
+          account: carousel.accountId,
+          caption: carousel.caption,
+          paths: carousel.items?.map((i) => new URL(i.url).pathname),
+          signed: carousel.items?.every((i) => new URL(i.url).searchParams.has('sig')),
+          jpeg: carousel.items?.map((i) => i.bytes.subarray(0, 2).toString('hex')),
+        }),
+        JSON.stringify({
+          kind: 'instagram_carousel',
+          account: '17841400123456789',
+          caption: 'Carousel from Glendy',
+          paths: slides.map((id) => `/api/media/${id}/file`),
+          signed: true,
+          jpeg: ['ffd8', 'ffd8', 'ffd8'],
+        }),
+      )
+      expectEqual('posting the same job again is the same job, not a second carousel', JSON.stringify((await publishFn<Posted>('publishPost', carouselJob)).ok) + FAKE_META_POSTS.filter((p) => p.kind === 'instagram_carousel').length, 'true1')
       const unsigned = await statusAndLocation(`/api/media/${videoRow.id}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
       expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
       const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
@@ -1559,7 +1617,8 @@ async function main() {
       await page.setViewportSize({ width: 1280, height: 720 })
     }
 
-    if (block('Auto replies: allow replies on an Instagram account (fake Meta)', ['replies'])) {
+    // The block after the replies blocks, Reply to comments from a published post, needs replies allowed: it also runs for publish.
+    if (block('Auto replies: allow replies on an Instagram account (fake Meta)', ['replies', 'publish'])) {
       await page.goto(`${BASE}/replies`)
       const studioReplies = page.getByRole('listitem', { name: '@dana.studio' })
       await studioReplies.getByText('Replies off').waitFor()

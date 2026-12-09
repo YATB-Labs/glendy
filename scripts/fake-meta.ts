@@ -93,13 +93,16 @@ function paged<T extends { id: string }>(items: T[], after: string | null, limit
 
 /** Each post the fake published, with the bytes it fetched from the URL Glendy gave it, for verify:flow. */
 export type FakeMetaPost = {
-  kind: 'instagram_image' | 'instagram_reel' | 'page_photo' | 'page_video'
+  kind: 'instagram_image' | 'instagram_reel' | 'instagram_carousel' | 'page_photo' | 'page_video'
   accountId: string
   id: string
   caption: string
+  /** The file fetched, or a carousel's first one. */
   bytes: Buffer
   contentType: string | null
   permalink: string
+  /** A carousel's files in order, each with the URL Glendy gave for it. */
+  items?: { url: string; kind: 'image' | 'video'; bytes: Buffer; contentType: string | null }[]
 }
 export const FAKE_META_POSTS: FakeMetaPost[] = []
 
@@ -210,7 +213,18 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   const subscriptions = new Map<string, string>()
   let failNextSubscribe = false
   const revoked: Asset[][] = []
-  type Container = { igId: string; kind: 'image' | 'video'; caption: string; file: { bytes: Buffer; contentType: string | null }; checks: number; status: string }
+  type File = { url: string; bytes: Buffer; contentType: string | null }
+  /** `item`: a child of a carousel, which can only be posted inside one. A carousel has its children's ids. */
+  type Container = {
+    igId: string
+    kind: 'image' | 'video' | 'carousel'
+    item: boolean
+    caption: string
+    file: File
+    children?: string[]
+    checks: number
+    status: string
+  }
   const containers = new Map<string, Container>()
   const videos = new Map<string, { post: FakeMetaPost; checks: number }>()
   let lastId = 0
@@ -538,26 +552,45 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     const igMedia = /^\/(\d+)\/media$/.exec(path)
     if (req.method === 'POST' && igMedia) {
       if (!sharedInstagram(igMedia[1])) return graphError()
-      const reel = q.get('media_type') === 'REELS'
-      const mediaUrl = reel ? q.get('video_url') : q.get('image_url')
-      if (!mediaUrl || (!reel && q.get('media_type'))) return fail(100, 2207023, 'The media type is unknown')
+      const mediaType = q.get('media_type')
+      const item = q.get('is_carousel_item') === 'true'
+      if (mediaType === 'CAROUSEL') {
+        const ids = (q.get('children') ?? '').split(',').filter(Boolean)
+        if (ids.length < 2 || ids.length > 20) return fail(100, 2207089, 'A carousel takes 2 to 20 children')
+        const children = ids.map((id) => containers.get(id))
+        if (children.some((c) => !c || c.igId !== igMedia[1] || !c.item)) return fail(100, 2207089, 'A child is not a carousel item of this account')
+        // Instagram makes the carousel from finished children only.
+        if (children.some((c) => c?.status !== 'FINISHED')) return fail(9007, 2207027, 'Media ID is not available')
+        const id = newId()
+        containers.set(id, { igId: igMedia[1], kind: 'carousel', item: false, caption: q.get('caption') ?? '', file: children[0]!.file, children: ids, checks: 0, status: 'IN_PROGRESS' })
+        return json(200, { id })
+      }
+      const reel = mediaType === 'REELS'
+      // A plain VIDEO is only a carousel's video; a standalone one is a Reel.
+      const video = reel || (item && mediaType === 'VIDEO')
+      const mediaUrl = video ? q.get('video_url') : q.get('image_url')
+      if (!mediaUrl || (!video && mediaType)) return fail(100, 2207023, 'The media type is unknown')
       const file = await fetchMedia(mediaUrl)
       if (!file) return fail(9004, 2207052, 'Media could not be fetched from this URI')
-      if (!reel && file.contentType !== 'image/jpeg') return fail(36001, 2207005, 'The image format is not supported')
+      if (!video && file.contentType !== 'image/jpeg') return fail(36001, 2207005, 'The image format is not supported')
       const id = newId()
-      containers.set(id, { igId: igMedia[1], kind: reel ? 'video' : 'image', caption: q.get('caption') ?? '', file, checks: 0, status: 'IN_PROGRESS' })
+      containers.set(id, { igId: igMedia[1], kind: video ? 'video' : 'image', item, caption: q.get('caption') ?? '', file: { ...file, url: mediaUrl }, checks: 0, status: 'IN_PROGRESS' })
       return json(200, { id })
     }
     const igPublish = /^\/(\d+)\/media_publish$/.exec(path)
     if (req.method === 'POST' && igPublish) {
       const container = containers.get(q.get('creation_id') ?? '')
       if (!sharedInstagram(igPublish[1]) || !container || container.igId !== igPublish[1]) return graphError()
-      if (container.status !== 'FINISHED') return fail(9007, 2207027, 'Media ID is not available')
+      if (container.status !== 'FINISHED' || container.item) return fail(9007, 2207027, 'Media ID is not available')
       container.status = 'PUBLISHED'
       const id = newId()
-      const kind = container.kind === 'video' ? 'instagram_reel' : 'instagram_image'
+      const kind = { video: 'instagram_reel', carousel: 'instagram_carousel', image: 'instagram_image' }[container.kind] as FakeMetaPost['kind']
       const permalink = `https://www.instagram.com/${container.kind === 'video' ? 'reel' : 'p'}/fake${id.slice(-4)}/`
-      FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink })
+      const items = container.children?.map((childId) => {
+        const child = containers.get(childId)!
+        return { kind: child.kind as 'image' | 'video', ...child.file }
+      })
+      FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink, ...(items ? { items } : {}) })
       return json(200, { id })
     }
     const pageMedia = /^\/(\d+)\/(photos|videos)$/.exec(path)
@@ -579,7 +612,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     const container = containers.get(node)
     if (req.method === 'GET' && container) {
       if (!sharedInstagram(container.igId)) return graphError()
-      // A Reel takes one more check to process, so the Workflow's polling is exercised.
+      // A Reel, a carousel's video and a carousel take one more check to process, so the Workflow's polling is exercised.
       if (container.status === 'IN_PROGRESS' && (container.kind === 'image' || container.checks++ > 0)) container.status = 'FINISHED'
       return json(200, { status_code: container.status, status: container.status === 'FINISHED' ? 'Finished: Media has been uploaded and it is ready to be published.' : 'In Progress', id: node })
     }
