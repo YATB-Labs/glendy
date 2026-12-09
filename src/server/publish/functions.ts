@@ -3,7 +3,15 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ownedBrand } from '#/server/brands'
 import { requireVerifiedUser } from '#/server/session'
-import { createPublishJob, createPublishJobInput, getPublishJob, getPublishJobInput, listPublishJobs, listPublishTargets } from './jobs'
+import {
+  createPublishJob,
+  createPublishJobInput,
+  getPublishJob,
+  getPublishJobInput,
+  listPublishJobs,
+  listPublishTargets,
+  listPublishTargetsInput,
+} from './jobs'
 import { mediaFromExport, mediaFromExportInput } from './from-export'
 import { completeUpload, completeUploadInput, startUpload, startUploadInput } from './media'
 import { getTiktokCreator, getTiktokCreatorInput } from './tiktok'
@@ -25,6 +33,11 @@ export const getPublishPage = createServerFn({ method: 'GET' }).handler(async ()
     jobs: jobs.ok ? jobs.jobs : [],
   }
 })
+
+/** The accounts a brand can post to, for the carousel editor's Share sheet. */
+export const getShareTargets = createServerFn({ method: 'GET' })
+  .validator(listPublishTargetsInput)
+  .handler(async ({ data }) => listPublishTargets(await actor(), data))
 
 export const startMediaUpload = createServerFn({ method: 'POST' })
   .validator(startUploadInput)
