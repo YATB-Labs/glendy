@@ -4,7 +4,7 @@ import { CARD, buttonClass } from '#/components/ui'
 export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
     ['T', 'Add text'],
-    ['Enter / double-click', 'Edit the selected text'],
+    ['Enter / double-click', 'Edit the selected text, or crop the selected photo'],
     ['Arrows (Shift for more)', 'Nudge the selected layer'],
     ['⌘D', 'Duplicate the layer, or the slide when nothing is selected'],
     ['⌘] / ⌘[', 'Bring forward / send back'],
@@ -15,7 +15,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
     ['Scroll, or drag the background', 'Pan the canvas'],
     ['⌘ + scroll, or pinch', 'Zoom the canvas'],
     ['← / → on the frame handle', 'Preview one second earlier or later (Shift: 0.1 s)'],
-    ['Esc', 'Deselect, leave crop mode, drop a preview, close a sheet'],
+    ['Esc', 'Leave crop mode or the text being typed, deselect, drop a preview, close a sheet'],
   ]
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-zinc-900/30 p-6" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>

@@ -63,7 +63,7 @@ function runWorkflow(exportId: string) {
   return new ExportWorkflow({} as never, {} as never).run({ payload: { exportId } } as never, step as never)
 }
 
-const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
+const crop = { zoom: 1, cx: 0.5, cy: 0.5, rotation: 0 }
 const draft: CarouselDoc = {
   v: 1,
   title: 'Week in the Bay: São Paulo!',

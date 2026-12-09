@@ -215,6 +215,8 @@ type PanelProps = {
   previewMs?: number | null
   /** Replace's three sources for the selected photo layer. */
   replace?: ReplaceActions
+  /** Crop mode on the canvas for the selected photo layer, as a double-click does. */
+  onCrop?: () => void
   /** A layer change shown on the canvas while a slider moves, not saved yet; null when it settles. */
   onLive?: (layer: Layer, patch: LayerPatch | null) => void
 }
@@ -463,6 +465,7 @@ function PhotoSection({
   previewMs,
   replace,
   tools,
+  onCrop,
   onUpdate,
   onLive,
 }: {
@@ -470,6 +473,7 @@ function PhotoSection({
   previewMs: number | null
   replace?: ReplaceActions
   tools?: ReactNode
+  onCrop?: () => void
   onUpdate: (patch: LayerPatch) => void
   onLive: (patch: LayerPatch | null) => void
 }) {
@@ -490,6 +494,11 @@ function PhotoSection({
       </div>
       {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
       {tools}
+      {onCrop && (
+        <button type="button" onClick={onCrop} className={`w-full ${buttonClass('secondary', 'sm')}`} title="Double-click or Enter">
+          Crop
+        </button>
+      )}
       <CommitRange
         label="Zoom"
         min={1}
@@ -503,7 +512,7 @@ function PhotoSection({
   )
 }
 
-function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, previewMs = null, replace, photoTools, onLive }: PanelProps & { layer: Layer }) {
+function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <div>
@@ -536,7 +545,7 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
         </>
       )}
       {layer.type === 'photo' && (
-        <PhotoSection layer={layer} previewMs={previewMs} replace={replace} tools={photoTools} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
+        <PhotoSection layer={layer} previewMs={previewMs} replace={replace} tools={photoTools} onCrop={onCrop} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
       )}
       {layer.type === 'shape' && (
         <Section title="Fill">

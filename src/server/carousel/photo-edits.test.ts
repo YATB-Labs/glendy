@@ -72,7 +72,7 @@ function runWorkflow(editId: string, beforeRetry = () => {}) {
   return new PhotoEditWorkflow({} as never, {} as never).run({ payload: { editId, attempt: 1 } } as never, step as never)
 }
 
-const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
+const crop = { zoom: 1, cx: 0.5, cy: 0.5, rotation: 0 }
 const framed = (n: number): PhotoLayer => ({ id: `ly_photo00${n}`, type: 'photo', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, photoId: `ph_frame000${n}`, crop })
 const draft: CarouselDoc = {
   v: 1,

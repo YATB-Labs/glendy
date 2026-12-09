@@ -13,6 +13,8 @@ export const MAX_SLIDES = 20
 export const MAX_LAYERS = 100
 export const MAX_TEXT = 500
 export const MAX_HTML = 16_000
+// A crop can zoom past what the Zoom slider reaches: crop mode keeps the picture still while its frame shrinks.
+export const MAX_ZOOM = 10
 export const MAX_DOC_BYTES = 256 * 1024
 /** An html layer's markup is authored in CSS px for a box `w * DESIGN_WIDTH` wide and `h * DESIGN_WIDTH` tall. */
 export const DESIGN_WIDTH = 1080
@@ -60,8 +62,14 @@ export const HtmlLayer = z.strictObject({
   name: z.string().max(80),
   html: z.string().max(MAX_HTML),
 })
-export const Crop = z.strictObject({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
-export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5 } as const
+// zoom and a focus point (cx, cy) in the picture, and the picture's turn inside its frame in degrees.
+export const Crop = z.strictObject({
+  zoom: z.number().min(1).max(MAX_ZOOM),
+  cx: z.number().min(0).max(1),
+  cy: z.number().min(0).max(1),
+  rotation: z.number().min(-180).max(180).default(0),
+})
+export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5, rotation: 0 } as const
 // A carousel_photo filling its box as `crop` says. Where it came from, and its video moment, live on the photo's row.
 export const PhotoLayer = z.strictObject({ type: z.literal('photo'), ...base, h: z.number().positive(), photoId: Id, crop: Crop })
 export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer, PhotoLayer])
