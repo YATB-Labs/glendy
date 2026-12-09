@@ -1,6 +1,6 @@
 // Glendy's edit tools, the parts that need no I/O (docs/design/carousel-editor.md, "Agents and MCP: one operation
 // layer"): each tool's input, in px on the design canvas the way Glendy writes slides, and the ops it makes. ./tools.ts
-// runs them for an agent or the MCP server, one revision a call, and Glendy's chat batches a whole answer into one.
+// runs them for Glendy's chat and the MCP server, one revision a call.
 import { z } from 'zod'
 import { ASPECT_RATIO, clamp, DEFAULT_CROP, DESIGN_WIDTH, Id, MAX_ZOOM, round, type Aspect, type CarouselDoc, type Crop, type Layer, type LayerPatch, type Op } from '#/lib/carousel-doc'
 
