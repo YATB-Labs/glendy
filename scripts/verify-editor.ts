@@ -363,6 +363,35 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     JSON.stringify({ status: 'draft', attempt: 2, revision: 1 }),
   )
 
+  // A draft that asks first: Glendy's questions dock under its panel, and the draft goes on once they are answered.
+  const askingId = crypto.randomUUID()
+  d1Rows(
+    `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, doc, created_at, updated_at) select '${askingId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, null, created_at - 1, updated_at from carousel where id = '${carouselId}'`,
+  )
+  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/draft-questions`, { method: 'POST' })
+  await page.goto(`${base}/carousels/${conversionId}/${askingId}`)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  const questions = page.getByRole('complementary', { name: 'Glendy' }).getByRole('region', { name: "glendy's questions" })
+  await questions.getByText('What should the carousel do?').waitFor({ timeout: 30_000 })
+  const asked = () => d1Rows(`select status, answers from carousel_question where carousel_id = '${askingId}'`)
+  expectEqual('a draft that asks waits with its questions docked in the panel', `${JSON.stringify(asked())} ${await page.getByRole('button', { name: 'Reply in chat' }).count()}`, '[{"status":"waiting","answers":null}] 0')
+  await shots(page, 'draft-questions')
+  await questions.getByText('Tell the story').click()
+  await questions.getByText('What should the carousel do?').waitFor({ state: 'detached' })
+  await questions.getByText('Save this').click()
+  await questions.getByText('Link in bio').click()
+  await shots(page, 'draft-questions-multi')
+  await questions.getByRole('button', { name: 'Send' }).click()
+  await canvas.waitFor({ timeout: 90_000 })
+  expectEqual(
+    'once answered, the draft writes on and the editor opens, with the answers in the chat',
+    `${JSON.stringify(asked())} ${await page.getByRole('complementary', { name: 'Glendy' }).getByRole('definition').allInnerTexts()}`,
+    '[{"status":"answered","answers":"[{\\"picked\\":[1],\\"text\\":\\"\\"},{\\"picked\\":[1,2],\\"text\\":\\"\\"}]"}] Tell the story,Save this, Link in bio',
+  )
+  await shots(page, 'draft-questions-answered')
+  await page.goto(`${base}/carousels/${conversionId}/${versionId}`)
+  await canvas.waitFor()
+
   const size = page.viewportSize()
   await page.setViewportSize({ width: 390, height: 844 })
   const tools = page.getByRole('toolbar', { name: 'Tools' })

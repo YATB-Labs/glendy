@@ -97,10 +97,45 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
   const askCalls = async () => ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as { kind?: string }[]).filter((k) => k.kind === 'ask').length
   const asks = () => d1Rows(`select status from carousel_ask where carousel_id = '${carouselId}' order by rowid`).map((r) => r.status)
 
+  // An ask that names no slide: the fake asks which one with ask_questions, and the card docks over the composer.
+  const questions = glendy.getByRole('region', { name: "glendy's questions" })
+  const left = glendy.getByText('Okay, I left the slides as they are.')
+  const asked = () => d1Rows(`select status, answers, reply from carousel_question where carousel_id = '${carouselId}' order by rowid`)
   await composer.fill('Make the number huge')
   await composer.press('Enter')
-  await chat.getByText('Which slide do you mean?').waitFor({ timeout: 30_000 })
-  expectEqual('an ask from the editor that names no slide is answered with a question, and nothing opens or starts', `${new URL(page.url()).pathname} ${JSON.stringify(asks())} ${d1Rows(`select count(*) as n from take_request where ask_id is not null`)[0].n}`, `/carousels/${conversionId}/${carouselId} ["planned"] 0`)
+  await questions.getByText('Which slide do you mean?').waitFor({ timeout: 30_000 })
+  await composer.waitFor({ state: 'detached' })
+  expectEqual('an ask that names no slide puts the question in a card over the composer, and the ask waits', `${JSON.stringify(asks())} ${JSON.stringify(asked())}`, '["planning"] [{"status":"waiting","answers":null,"reply":null}]')
+  await shots(page, 'takes-questions')
+  await questions.getByRole('textbox', { name: /^Something else/ }).fill('none of them')
+  await shots(page, 'takes-questions-something-else')
+  await questions.getByRole('button', { name: 'Send' }).click()
+  await left.waitFor({ timeout: 30_000 })
+  await chat.getByRole('definition').getByText('“none of them”').waitFor()
+  expectEqual(
+    "Something else sends the creator's words, Glendy goes on from them, and nothing opens or starts",
+    `${new URL(page.url()).pathname} ${JSON.stringify(asks())} ${JSON.stringify(asked().at(-1))} ${d1Rows(`select count(*) as n from take_request where ask_id is not null`)[0].n}`,
+    `/carousels/${conversionId}/${carouselId} ["planned"] {"status":"answered","answers":"[{\\"picked\\":[],\\"text\\":\\"none of them\\"}]","reply":null} 0`,
+  )
+  await shots(page, 'takes-questions-answered')
+
+  await composer.fill('Make it pop')
+  await composer.press('Enter')
+  await questions.getByRole('button', { name: 'Reply in chat' }).click()
+  await glendy.getByRole('button', { name: '1 question waiting ↑' }).waitFor()
+  await composer.fill('the cover, I guess')
+  await composer.press('Enter')
+  await chat.getByText('the cover, I guess', { exact: true }).waitFor({ timeout: 30_000 })
+  await until('the reply answers the questions', () => (asks().at(-1) === 'planned' ? true : null), 30_000)
+  expectEqual('Reply in chat answers the waiting questions in the creator\'s own words instead of starting another ask', `${asks().length} ${JSON.stringify(asked().at(-1))}`, '2 {"status":"replied","answers":null,"reply":"the cover, I guess"}')
+
+  await composer.fill('Make it pop more')
+  await composer.press('Enter')
+  await questions.getByRole('button', { name: /^Skip/ }).click()
+  await chat.getByText('Skipped', { exact: true }).waitFor({ timeout: 30_000 })
+  await until('the skipped ask to finish', () => (asks().at(-1) === 'planned' ? true : null), 30_000)
+  expectEqual('Skip tells Glendy to go on without answers', JSON.stringify(asked().at(-1)), '{"status":"skipped","answers":null,"reply":null}')
+  await shots(page, 'takes-questions-skipped')
 
   await fakeAi('/__fake/take-delay?ms=0')
   const before = await askCalls()
