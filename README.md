@@ -34,9 +34,9 @@ KV is not used. Sessions live in D1 because KV is eventually consistent, so a si
 
 ## Cloudflare account
 
-The Wrangler config targets **YATB** (`2a59d9e0842dc0b3d920f591fe82702c`) and the new `glendy-return` database (`f65cee70-0557-4b4a-88dd-b637e6779b09`). Until the approved cutover, the live site still serves from **YK Labs** (`32967fffa44c1d38bc86ab6e4e419edb`). The [Cloudflare migration runbook](docs/infra/cloudflare-account-migration.md) records the source IDs, verification commands, and cutover sequence.
+Production runs on the `glendy` Worker in the **YATB** Cloudflare account (`2a59d9e0842dc0b3d920f591fe82702c`). The Wrangler config targets that account and its `glendy-return` D1 database (`f65cee70-0557-4b4a-88dd-b637e6779b09`). The [Cloudflare migration runbook](docs/infra/cloudflare-account-migration.md) records the account cutover and rollback procedure.
 
-Before any remote command, run `npx wrangler whoami` and confirm access to the intended account.
+Before any remote command, run `npx wrangler whoami` and confirm access to the YATB account.
 
 Google OAuth lives in Google Cloud project `glendy` (`glendy-514522`), owned by `thomas@yorby.ai`:
 
@@ -130,9 +130,9 @@ The server evaluates `comment-auto-reply` against `glendy_user_id`. The flag cur
 
 ## Deployments
 
-Live at **https://glendy.ai** (Worker `glendy`). The domain is a Workers custom domain declared in `wrangler.jsonc` `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` redirects to the apex.
+The [`glendy` production Worker](https://dash.cloudflare.com/2a59d9e0842dc0b3d920f591fe82702c/workers/services/view/glendy/production/settings#builds) serves [glendy.ai](https://glendy.ai). The custom domain is declared in `wrangler.jsonc` under `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` redirects to the apex.
 
-Every merge to `main` deploys automatically through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), Cloudflare's Git integration for Workers. The Worker is connected to `YK-Labs-Inc/glendy` with these settings:
+Pushes to `main` in [YATB-Labs/glendy](https://github.com/YATB-Labs/glendy) trigger a production build through [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/). The Worker uses the settings below.
 
 | Setting | Value |
 | --- | --- |
