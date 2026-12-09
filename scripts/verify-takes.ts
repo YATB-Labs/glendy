@@ -169,6 +169,10 @@ async function verifyDirectEdit({ page, carouselId }: { page: Page; carouselId: 
     `1 {"type":"photo","x":0,"y":0,"w":1,"opacity":0.85,"zoom":1.5} 0`,
   )
   await glendy.getByText('Added the frame at 2s to slide 2.').scrollIntoViewIfNeeded()
+  // Esc clears the current layer then slide; PageDown twice brings slide 2 into view.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  for (const key of ['Escape', 'Escape', 'PageDown', 'PageDown']) await page.keyboard.press(key)
+  await page.locator('[data-slide="2"] button[aria-current="true"]').waitFor()
   await shots(page, 'takes-direct-edit')
   await page.getByRole('button', { name: 'Undo' }).click()
   await until('Undo takes the frame back off', async () => ((await thumbPhotos()) === photosBefore && Number(row().revision) === before + 2 ? true : null))
