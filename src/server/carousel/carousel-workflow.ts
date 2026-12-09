@@ -26,8 +26,7 @@ import {
   type StoredMessage,
   type StoredModelMessage,
 } from './conversations'
-import { sourceKey } from './agent-edits'
-import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, photoSources, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState, type PhotoLookup } from './draft-agent'
+import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, photoSources, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
@@ -56,10 +55,7 @@ async function images(history: StoredMessage[]) {
 }
 
 /** The photos the slides in `messages` name: frames of the video, cut once, and copies of the creator's uploads. */
-async function draftPhotos(run: Run, carouselId: string, messages: StoredMessage[]): Promise<PhotoLookup> {
-  const found = await resolvePhotos({ userId: run.userId }, { id: carouselId, conversionId: run.conversionId, brandId: run.brandId }, photoSources(messages))
-  return (s) => found.get(sourceKey(s) ?? '')
-}
+const draftPhotos = (run: Run, carouselId: string, messages: StoredMessage[]) => resolvePhotos({ userId: run.userId }, { id: carouselId, conversionId: run.conversionId, brandId: run.brandId }, photoSources(messages))
 
 /** The entries of `after` that differ from `before`, by index. */
 const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEntries(after.flatMap((v, i) => (v === before[i] ? [] : [[i, v] as const])))

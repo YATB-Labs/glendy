@@ -6,7 +6,7 @@
 // (./take-workflows.ts).
 import { parsePartialJSON } from '@tanstack/ai'
 import { env } from 'cloudflare:workers'
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
@@ -15,19 +15,17 @@ import { db } from '#/server/db/client'
 import { brand, carousel, carouselAsk, carouselConversation, carouselMessage, slideTake, takeRequest } from '#/server/db/schema'
 import { listBrandAssets } from '#/server/library/assets'
 import { instanceId, startOnce } from '#/server/workflows'
-import { sourceKey } from './agent-edits'
 import { AiFailure, askDraftModel, askTool, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { screenshotPages } from './browser'
 import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, toolCalls, type StoredMessage, type ToolCall } from './conversations'
-import type { PhotoLookup } from './draft-agent'
 import { takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
 import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
 import { agentView, resolvePhotos, runTool, transcriptOf } from './tools'
-import { ensureCurrentTake } from './versions'
+import { ensureCurrentTake, OLDEST_ROW } from './versions'
 
 type Actor = { userId: string }
 
@@ -47,7 +45,6 @@ const TAKE_VIEW = {
 
 const takeView = <T extends Omit<TakeView, 'doing'>>(take: T) => ({ ...take, doing: takeWork(take) })
 
-const OLDEST_ROW = sql`rowid`
 
 const requestsOf = (carouselId: string) => db.select().from(takeRequest).where(eq(takeRequest.carouselId, carouselId)).orderBy(asc(takeRequest.createdAt), OLDEST_ROW)
 const asksOf = (carouselId: string) => db.select().from(carouselAsk).where(eq(carouselAsk.carouselId, carouselId)).orderBy(asc(carouselAsk.createdAt), OLDEST_ROW)
@@ -271,7 +268,7 @@ export async function askForRun(askId: string) {
   if (ask?.status !== 'planning') return null
   const row = await db.select({ doc: carousel.doc, conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
   if (!row?.doc) return null
-  return { id: ask.id, carouselId: ask.carouselId, conversionId: row.conversionId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, doc: row.doc, slides: row.doc.slides }
+  return { id: ask.id, carouselId: ask.carouselId, conversionId: row.conversionId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, doc: row.doc }
 }
 
 type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
@@ -398,7 +395,7 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   return { done: false }
 }
 
-/** Ends the ask: Glendy's last words are its reply, and its slides are the ones make_versions started rounds on. */
+/** Ends the ask: Glendy's last words are its reply, and its slides are the ones it made versions of. */
 export async function finishAsk(run: AskRun) {
   const [history, requests] = await Promise.all([
     conversationMessages(askConversationId(run.id)),
@@ -566,10 +563,7 @@ type TakeRun = NonNullable<Awaited<ReturnType<typeof takeForRun>>>
 const savedSlide = async (run: TakeRun) => (await db.select({ slide: slideTake.slide }).from(slideTake).where(writing(run.takeId, run.attempt)).get())?.slide ?? null
 
 /** The photos the take's layers name, looked up for buildTake. */
-async function takePhotos(run: TakeRun, layers: TakeLayers): Promise<PhotoLookup> {
-  const found = await resolvePhotos({ userId: run.userId }, { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }, layers.flatMap((l) => (l.photo ? [l.photo] : [])))
-  return (s) => found.get(sourceKey(s) ?? '')
-}
+const takePhotos = (run: TakeRun, layers: TakeLayers) => resolvePhotos({ userId: run.userId }, { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }, layers.flatMap((l) => (l.photo ? [l.photo] : [])))
 
 const storedImage = async (key: string) => {
   const object = await env.MEDIA.get(key)

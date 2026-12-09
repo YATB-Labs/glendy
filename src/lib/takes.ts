@@ -95,6 +95,9 @@ export type RawPlan = { reply: string; groups: { parent: number; takes: { name: 
 
 const NAME_CHARS = 40
 
+/** A take's name as shown on its card: trimmed, at most 40 characters, "Version" when empty. */
+export const takeName = (name: string) => name.trim().slice(0, NAME_CHARS) || 'Version'
+
 /**
  * Bounds a plan: drops groups of unknown parents, merges groups of one parent, keeps 1 to 6 takes a parent and 12 a
  * round (parents in order, so the last ones go first). Null when the model named takes and none survive. No takes at
@@ -105,7 +108,7 @@ export function clampPlan(raw: RawPlan, parentIds: readonly string[]): RoundPlan
   for (const group of raw.groups) {
     const parentId = parentIds[group.parent - 1]
     if (parentId === undefined) continue
-    const takes = group.takes.map((t) => ({ name: t.name.trim().slice(0, NAME_CHARS) || 'Version', direction: t.direction.trim() }))
+    const takes = group.takes.map((t) => ({ name: takeName(t.name), direction: t.direction.trim() }))
     merged.set(parentId, [...(merged.get(parentId) ?? []), ...takes])
   }
   let room = MAX_TAKES_PER_ROUND

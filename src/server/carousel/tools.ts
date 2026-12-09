@@ -11,7 +11,8 @@ import { type CarouselDoc, newId, Op } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
-import { canvasHeight, EDIT_DESCRIPTIONS, EDIT_INPUTS, EDIT_TOOLS, editOps, parseSource, pxBox, sourceKey, type EditCall, type EditTool, type PhotoSource, type ResolvedPhoto } from './agent-edits'
+import { canvasHeight, EDIT_DESCRIPTIONS, EDIT_INPUTS, EDIT_TOOLS, editOps, parseSource, pxBox, sourceKey, type EditCall, type EditTool, type PhotoSource } from './agent-edits'
+import type { PhotoLookup } from './draft-agent'
 import { applyCarouselOps, frameAt, owned, redoCarousel, undoCarousel } from './carousels'
 import { usePhotoForCarousel } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
@@ -67,7 +68,7 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
  * The photo each source names, as a carousel photo: a frame of the video (cut once, then reused), a copy of an upload,
  * or a photo the carousel's video already has. A source that fails is left out.
  */
-export async function resolvePhotos(actor: Actor, c: Carousel, sources: PhotoSource[]): Promise<Map<string, ResolvedPhoto>> {
+export async function resolvePhotos(actor: Actor, c: Carousel, sources: PhotoSource[]): Promise<PhotoLookup> {
   const unique = new Map(sources.flatMap((s) => (sourceKey(s) ? [[sourceKey(s) as string, parseSource(s)] as const] : [])))
   const ids = new Map<string, string>()
   await Promise.all(
@@ -84,7 +85,8 @@ export async function resolvePhotos(actor: Actor, c: Carousel, sources: PhotoSou
         .where(and(eq(carouselPhoto.conversionId, c.conversionId), inArray(carouselPhoto.id, [...ids.values()])))
     : []
   const sizes = new Map(rows.map((r) => [r.id, r.width > 0 && r.height > 0 ? r.width / r.height : 1]))
-  return new Map([...ids].flatMap(([key, id]) => (sizes.has(id) ? [[key, { photoId: id, aspect: sizes.get(id) as number }] as const] : [])))
+  const found = new Map([...ids].flatMap(([key, id]) => (sizes.has(id) ? [[key, { photoId: id, aspect: sizes.get(id) as number }] as const] : [])))
+  return (s) => found.get(sourceKey(s) ?? '')
 }
 
 /** What the caller knows that the tool's input does not say: the chat ask a version answers, and its words. */
@@ -126,8 +128,7 @@ const editTool = (name: EditTool) =>
     const layerId = newId('ly')
     const saved = await saveVersion(actor, versionOf(input as Parameters<typeof versionOf>[0], NAMES[name], ctx), async (doc, row) => {
       const source = call.tool === 'add_photo' || call.tool === 'replace_photo' ? call.input.source : null
-      const photos = source ? await resolvePhotos(actor, row, [source]) : new Map<string, ResolvedPhoto>()
-      const ops = editOps(doc, call, (s) => photos.get(sourceKey(s) ?? ''), layerId)
+      const ops = editOps(doc, call, await resolvePhotos(actor, row, source ? [source] : []), layerId)
       return 'error' in ops ? ops : { ops }
     })
     return saved.ok && name === 'add_photo' ? { ...saved, layerId } : saved

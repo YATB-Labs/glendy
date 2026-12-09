@@ -1,6 +1,6 @@
 // The slide takes Workflows (docs/design/slide-takes.md). CarouselAskWorkflow answers an ask from the editor's chat as a
-// tool loop, one model turn per step: Glendy changes the carousel with the editor's tools, and make_versions starts a
-// TakeRequestWorkflow on a slide, planned already. Its last words are the reply.
+// tool loop, one model turn per step: Glendy edits slides as new versions, adds, moves and removes slides directly, and
+// make_versions starts a TakeRequestWorkflow on a slide, planned already. Its last words are the reply.
 // TakeRequestWorkflow plans one ask on one slide: Glendy's answer and the takes it makes, then starts a TakeWorkflow
 // for each. TakeWorkflow writes one attempt of one take: write, render, one check, and a second render only when the
 // check rewrote the slide, so the stored picture is always of the saved slide. Model failures are returned, not

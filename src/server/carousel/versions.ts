@@ -5,7 +5,7 @@
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { applyAll, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
-import { sha256, slideHash } from '#/lib/takes'
+import { sha256, slideHash, takeName } from '#/lib/takes'
 import { db } from '#/server/db/client'
 import { brand, carousel, slideTake, takeRequest } from '#/server/db/schema'
 import { applyCarouselOps, ownedDraft } from './carousels'
@@ -13,9 +13,9 @@ import { applyCarouselOps, ownedDraft } from './carousels'
 type Actor = { userId: string }
 type DraftRow = Extract<Awaited<ReturnType<typeof ownedDraft>>, { ok: true }>['row']
 
-const OLDEST_ROW = sql`rowid`
+/** Ties on createdAt break by insert order. */
+export const OLDEST_ROW = sql`rowid`
 // The take name's length, as clampPlan keeps it.
-const NAME_CHARS = 40
 
 /** The take that holds the slide as it is in the carousel, saved as an Original when no take holds it yet. */
 export async function ensureCurrentTake(carouselId: string, slide: Slide) {
@@ -88,7 +88,7 @@ export async function saveVersion(actor: Actor, v: VersionOf, ops: (doc: Carouse
   const applied = applyAll(doc, made.ops)
   if ('error' in applied) return { ok: false, error: applied.error }
   const slide = applied.doc.slides.find((s) => s.id === v.slideId) as Slide
-  const name = v.name.trim().slice(0, NAME_CHARS) || 'Version'
+  const name = takeName(v.name)
   await db.batch([
     db
       .insert(takeRequest)
