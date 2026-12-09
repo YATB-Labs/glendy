@@ -159,9 +159,9 @@ describe('schemas', () => {
 
   it('fills, replaces and zooms a photo layer as one undoable layer.update each, and never gives another layer a photo', () => {
     const framed = photoLayer({ photoId: 'ph_frame0001', mediaAspect: 9 / 16 }, '4:5')
-    const d = applied({ ...doc, slides: [slide(1, [framed])] }, { op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_upload001', crop: { zoom: 2, cx: 0.4, cy: 0.5 } } })
+    const d = applied({ ...doc, slides: [slide(1, [framed])] }, { op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_upload001', crop: { zoom: 2, cx: 0.4, cy: 0.5, rotation: 0 } } })
     expect(d.doc.slides[0].layers[0]).toMatchObject({ x: framed.x, w: framed.w, photoId: 'ph_upload001', crop: { zoom: 2 } })
-    expect(d.inverse).toEqual({ op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_frame0001', crop: { zoom: 1, cx: 0.5, cy: 0.5 } } })
+    expect(d.inverse).toEqual({ op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_frame0001', crop: { zoom: 1, cx: 0.5, cy: 0.5, rotation: 0 } } })
     expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { photoId: 'ph_upload001' } })).toEqual({ error: 'invalid_value' })
   })
 

@@ -1,0 +1,129 @@
+// Geometry for the canvas's transform box and crop mode (docs/design/carousel-editor.md, "Resize, rotate and crop").
+// Everything here is in slide pixels and degrees, and pure, so the gestures are tested without a browser.
+import { MAX_ZOOM, round, type Crop } from './carousel-doc.ts'
+
+export type Vec = { x: number; y: number }
+
+export const rotate = (v: Vec, deg: number): Vec => {
+  const r = (deg * Math.PI) / 180
+  return { x: v.x * Math.cos(r) - v.y * Math.sin(r), y: v.x * Math.sin(r) + v.y * Math.cos(r) }
+}
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+
+/** Where a photo of `mediaAspect` (width over height) sits so it covers a `width` × `height` box, zoomed on the crop's focus point. */
+export function coverBox(crop: Pick<Crop, 'zoom' | 'cx' | 'cy'>, mediaAspect: number, width: number, height: number) {
+  const baseW = Math.max(width, height * mediaAspect)
+  const w = baseW * crop.zoom
+  const h = (baseW / mediaAspect) * crop.zoom
+  return {
+    w,
+    h,
+    left: Math.min(0, Math.max(width - w, width / 2 - crop.cx * w)),
+    top: Math.min(0, Math.max(height - h, height / 2 - crop.cy * h)),
+  }
+}
+
+/** The box, in a photo's own axes, that it must cover for a `width` × `height` frame when it turns by `deg`. */
+export function turnedSpan(deg: number, width: number, height: number) {
+  const r = (deg * Math.PI) / 180
+  const c = Math.abs(Math.cos(r))
+  const s = Math.abs(Math.sin(r))
+  return { width: width * c + height * s, height: width * s + height * c }
+}
+
+/** A box by its center, size and turn: a layer on the slide, or a photo around its frame's center. */
+export type Frame = { cx: number; cy: number; w: number; h: number; rotation: number }
+
+/** Where a photo layer's picture sits, around the frame's center in the frame's axes. */
+export function placePhoto(crop: Crop, aspect: number, width: number, height: number): Frame {
+  const span = turnedSpan(crop.rotation, width, height)
+  const box = coverBox(crop, aspect, span.width, span.height)
+  const c = rotate({ x: box.left + box.w / 2 - span.width / 2, y: box.top + box.h / 2 - span.height / 2 }, crop.rotation)
+  return { cx: c.x, cy: c.y, w: box.w, h: box.h, rotation: crop.rotation }
+}
+
+/** The crop that puts the picture where `photo` says, or the nearest one that still covers the frame. */
+export function cropFor(photo: Frame, aspect: number, width: number, height: number): Crop {
+  const span = turnedSpan(photo.rotation, width, height)
+  const baseW = Math.max(span.width, span.height * aspect)
+  const zoom = clamp(photo.w / baseW, 1, MAX_ZOOM)
+  const w = baseW * zoom
+  const h = (baseW / aspect) * zoom
+  const o = rotate({ x: photo.cx, y: photo.cy }, -photo.rotation)
+  const box = coverBox({ zoom, cx: 0.5 - o.x / w, cy: 0.5 - o.y / h }, aspect, span.width, span.height)
+  return { zoom: round(zoom), cx: round((span.width / 2 - box.left) / w), cy: round((span.height / 2 - box.top) / h), rotation: round(photo.rotation) }
+}
+
+/** Whether the picture covers the whole `width` × `height` frame. */
+export function covers(photo: Frame, width: number, height: number) {
+  const slack = 0.5
+  return [-1, 1].every((sx) =>
+    [-1, 1].every((sy) => {
+      const q = rotate({ x: (sx * width) / 2 - photo.cx, y: (sy * height) / 2 - photo.cy }, -photo.rotation)
+      return Math.abs(q.x) <= photo.w / 2 + slack && Math.abs(q.y) <= photo.h / 2 + slack
+    }),
+  )
+}
+
+/**
+ * A box dragged by a handle. `hx` and `hy` are -1, 0 or 1 and name the side or corner; `delta` is the pointer's move.
+ * A corner keeps the shape unless `keep` is false, and the opposite side or corner stays where it was.
+ */
+export function resizeFrame(f: Frame, hx: number, hy: number, delta: Vec, min: number, keep = true): Frame {
+  const d = rotate(delta, -f.rotation)
+  let w = f.w
+  let h = f.h
+  if (hx && hy && keep) {
+    const k = Math.max(min / Math.min(f.w, f.h), 1 + (hx * d.x * f.w + hy * d.y * f.h) / (f.w ** 2 + f.h ** 2))
+    w = f.w * k
+    h = f.h * k
+  } else {
+    if (hx) w = Math.max(min, f.w + hx * d.x)
+    if (hy) h = Math.max(min, f.h + hy * d.y)
+  }
+  const shift = rotate({ x: (hx * (w - f.w)) / 2, y: (hy * (h - f.h)) / 2 }, f.rotation)
+  return { ...f, cx: f.cx + shift.x, cy: f.cy + shift.y, w, h }
+}
+
+/** The angle a turn handle reaches: from `from` degrees, by the pointer's sweep around `center`. Snaps to every 45° within 4°. */
+export function turn(center: Vec, start: Vec, now: Vec, from: number) {
+  const angle = (p: Vec) => (Math.atan2(p.y - center.y, p.x - center.x) * 180) / Math.PI
+  const deg = ((((from + angle(now) - angle(start)) % 360) + 540) % 360) - 180
+  const snap = Math.round(deg / 45) * 45
+  return Math.abs(deg - snap) < 4 ? (snap === -180 ? 180 : snap) : Math.round(deg * 10) / 10
+}
+
+/** The furthest of `make(t)` for t from 0 to 1 that passes `ok`, so a drag stops at a limit instead of jumping past it. */
+export function furthest<T>(make: (t: number) => T, ok: (value: T) => boolean): T {
+  const all = make(1)
+  if (ok(all)) return all
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2
+    if (ok(make(mid))) lo = mid
+    else hi = mid
+  }
+  return make(lo)
+}
+
+/** A photo that stays put on the slide while its frame moves from `from` to `to`: the same picture, around the new center. */
+export function holdPhoto(photo: Frame, from: Frame, to: Frame): Frame {
+  const s = rotate({ x: to.cx - from.cx, y: to.cy - from.cy }, -from.rotation)
+  return { ...photo, cx: photo.cx - s.x, cy: photo.cy - s.y }
+}
+
+/**
+ * A crop frame dragged by a side or corner while its photo stays put. Each side stops at the photo's edge, so the
+ * frame never shows past it; a corner moves its two sides apart, and a free corner doesn't keep the shape.
+ */
+export function cropFrame(frame: Frame, photo: Frame, hx: number, hy: number, delta: Vec, min: number) {
+  const side = (f: Frame, sx: number, sy: number) =>
+    furthest(
+      (t) => resizeFrame(f, sx, sy, { x: delta.x * t, y: delta.y * t }, min),
+      (next) => covers(holdPhoto(photo, frame, next), next.w, next.h),
+    )
+  const next = side(hx ? side(frame, hx, 0) : frame, 0, hy)
+  return { frame: next, photo: holdPhoto(photo, frame, next) }
+}

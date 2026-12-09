@@ -660,7 +660,8 @@ describe('migration 0049', () => {
     const row = db.prepare(`SELECT doc, progress FROM carousel`).get() as { doc: string; progress: string }
     const take = db.prepare(`SELECT slide, preview FROM slide_take`).get() as { slide: string; preview: string }
     const log = db.prepare(`SELECT ops, inverse FROM carousel_revision ORDER BY revision`).all() as { ops: string; inverse: string }[]
-    expect(CarouselDoc.parse(JSON.parse(row.doc)).slides).toEqual([now])
+    // A crop saved before turning existed reads back unturned.
+    expect(CarouselDoc.parse(JSON.parse(row.doc)).slides).toEqual([{ ...now, layers: [{ ...layer, crop: { ...crop, rotation: 0 } }] }])
     expect(JSON.parse(row.progress)).toEqual({ slides: [now, null], building: [{ index: 1, slide: now }] })
     expect([JSON.parse(take.slide), JSON.parse(take.preview)]).toEqual([now, now])
     const unmoved = { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_photo001', patch: { photoId: 'ph_frame0001' } }

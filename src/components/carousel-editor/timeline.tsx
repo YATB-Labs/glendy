@@ -3,7 +3,7 @@
 // and puts it in the layer.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { duration } from '#/components/carousel'
-import { coverBox } from '#/components/carousel-slide'
+import { coverBox } from '#/lib/carousel-geometry'
 import { CARD, buttonClass } from '#/components/ui'
 import type { Crop } from '#/lib/carousel-doc'
 import { clamp, segmentAt, useSize, useSource } from './shared'

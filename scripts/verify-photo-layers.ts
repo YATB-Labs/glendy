@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import type { CarouselDoc, PhotoLayer } from '../src/lib/carousel-doc.ts'
+import { covers, placePhoto } from '../src/lib/carousel-geometry.ts'
 import { clock, state, d1Rows, expectEqual, ok, r2Object, shot, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
@@ -16,7 +17,7 @@ type Ids = { page: Page; base: string; conversionId: string; carouselId: string 
 /** The solid-color uploads, by file name: magenta landscape, cyan portrait. */
 export const UPLOADS = { magenta: { rgb: [255, 0, 255], width: 800, height: 600 }, cyan: { rgb: [0, 255, 255], width: 600, height: 800 } } as const
 
-/** Saves a solid PNG as a ready upload of the carousel's brand, as the Uploads route would, and returns its asset id. */
+/** Saves a PNG, mostly one color, as a ready upload of the carousel's brand, as the Uploads route would, and returns its asset id. */
 async function seedUpload(page: Page, brandId: string, userId: string, name: keyof typeof UPLOADS) {
   const { rgb, width, height } = UPLOADS[name]
   const png = await page.evaluate(
@@ -25,6 +26,14 @@ async function seedUpload(page: Page, brandId: string, userId: string, name: key
       const context = canvas.getContext('2d')!
       context.fillStyle = `rgb(${rgb.join(',')})`
       context.fillRect(0, 0, width, height)
+      // A thin inset border and a dot in one corner, under 10% of the picture, so a crop or a turn shows in a screenshot.
+      context.strokeStyle = 'white'
+      context.lineWidth = 12
+      context.strokeRect(40, 40, width - 80, height - 80)
+      context.fillStyle = '#facc15'
+      context.beginPath()
+      context.arc(150, 150, 50, 0, Math.PI * 2)
+      context.fill()
       const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'))
       return btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())))
     },
@@ -228,11 +237,120 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   await page.getByRole('slider', { name: /^Frame for/ }).waitFor({ state: 'detached' })
   ok('selecting the upload again takes the timeline away')
 
+  await verifyResizeTurnCrop(page, { landed, revision: Number(row().revision), photo: () => photos()[0] })
+
   await page.keyboard.press('PageUp')
   await inspector.getByRole('heading', { name: 'Slide 2', exact: true }).waitFor()
   expectEqual('slide 3’s thumbnail draws its photo layer', await page.locator('[data-slide="3"] [data-layer-box] img[data-slide-photo]').count(), 1)
   expectEqual('slide 3 ends with the magenta upload on top, for Export', `${photos().length} ${slide3().layers.at(-1)?.type} ${photos()[0].photoId === magentaCopy}`, '1 photo true')
   await rail.getByRole('button', { name: 'Uploads' }).click()
+}
+
+type Point = { x: number; y: number }
+
+/**
+ * Resize, turn and crop on slide 3's photo, like Canva: the transform box's corners, sides and turn handle, then crop
+ * mode from a double-click, Enter and the Crop button. Each gesture saves one layer.update; the layer ends unturned.
+ */
+async function verifyResizeTurnCrop(
+  page: Page,
+  { landed, revision, photo }: { landed: (revision: number) => Promise<{ op: string; patch?: object }[]>; revision: number; photo: () => PhotoLayer },
+) {
+  const slide = page.locator('[data-slide="3"]')
+  const center = async (selector: string) => {
+    const b = (await slide.locator(selector).first().boundingBox())!
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+  }
+  const dragBy = async (from: Point, to: Point) => {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 10 })
+    await page.mouse.up()
+  }
+  const keys = (ops: { patch?: object }[]) => Object.keys(ops[0]?.patch ?? {}).sort().join(',')
+  const picture = () => slide.locator('[data-layer][aria-pressed="true"] img[data-slide-photo]')
+  const near = (a: number, b: number, eps: number) => Math.abs(a - b) < eps
+  const ratio = UPLOADS.magenta.width / UPLOADS.magenta.height
+
+  expectEqual(
+    'a selected photo gets Canva’s box: four corners, four sides and a turn handle, drawn outside the slide’s clip',
+    `${await slide.locator('[data-transform] [data-handle]').count()} ${await slide.locator('[data-transform] [data-handle="turn"]').count()}`,
+    '9 1',
+  )
+  await shot(page, 'photo-transform')
+
+  let before = photo()
+  let at = await center('[data-handle="bottom-right"]')
+  await dragBy(at, { x: at.x + 40, y: at.y + 30 })
+  let ops = await landed(++revision)
+  let after = photo()
+  expectEqual(
+    'a corner scales the photo and keeps its shape and its opposite corner: one layer.update of x, y, w and h',
+    `${ops[0].op} ${keys(ops)} ${after.w > before.w} ${near(after.w / after.h, before.w / before.h, 0.01)} ${near(after.x, before.x, 0.002)} ${near(after.y, before.y, 0.002)}`,
+    'layer.update h,w,x,y true true true true',
+  )
+
+  before = after
+  const left = (await picture().boundingBox())!.x
+  at = await center('[data-handle="right"]')
+  await dragBy(at, { x: at.x - 30, y: at.y })
+  ops = await landed(++revision)
+  after = photo()
+  expectEqual(
+    'a side crops the photo, as in Canva: the frame narrows, its height stays, and the picture stays where it was',
+    `${ops[0].op} ${keys(ops)} ${after.w < before.w} ${after.h === before.h} ${near((await picture().boundingBox())!.x, left, 1.5)}`,
+    'layer.update crop,h,w,x,y true true true',
+  )
+
+  const c = await center('[data-layer][aria-pressed="true"]')
+  at = await center('[data-handle="turn"]')
+  // A quarter turn clockwise around the photo's center, which snaps to 90°.
+  await dragBy(at, { x: c.x - (at.y - c.y) + 2, y: c.y + (at.x - c.x) })
+  ops = await landed(++revision)
+  expectEqual('the turn handle turns the photo, snapping to 90°, as one layer.update of rotation', `${ops[0].op} ${keys(ops)} ${photo().rotation}`, 'layer.update rotation 90')
+  await shot(page, 'photo-turned')
+  await page.keyboard.press('ControlOrMeta+z')
+  await landed(++revision)
+  expectEqual('Undo turns it back', photo().rotation, 0)
+
+  before = photo()
+  await slide.locator('[data-layer][aria-pressed="true"]').dblclick()
+  await slide.locator('[data-crop]').waitFor()
+  expectEqual(
+    'a double-click opens crop mode: the whole picture past the frame, Done, and no transform box',
+    `${await slide.getByRole('button', { name: 'Done' }).count()} ${await slide.locator('[data-transform]').count()} ${await slide.locator('[data-crop] [data-handle^="crop-"]').count()} ${await slide.locator('[data-crop] [data-handle^="photo-"]').count()}`,
+    '1 0 8 5',
+  )
+  at = await center('[data-handle="crop-left"]')
+  await dragBy(at, { x: at.x + 25, y: at.y })
+  const pc = await center('[data-crop-photo]')
+  at = await center('[data-handle="photo-turn"]')
+  // An eighth of a turn around the picture's center, which snaps to 45°.
+  const r = { x: at.x - pc.x, y: at.y - pc.y }
+  await dragBy(at, { x: pc.x + (r.x - r.y) * Math.SQRT1_2, y: pc.y + (r.x + r.y) * Math.SQRT1_2 })
+  expectEqual('nothing saves while cropping', await slide.locator('[data-crop]').count(), 1)
+  await shot(page, 'photo-crop-mode')
+  await slide.getByRole('button', { name: 'Done' }).click()
+  ops = await landed(++revision)
+  after = photo()
+  expectEqual(
+    'Done saves the crop once: the frame narrower from its left side, the picture turned 45° and still covering it, as one layer.update',
+    `${ops[0].op} ${keys(ops)} ${after.w < before.w} ${after.x > before.x} ${after.crop.rotation} ${covers(placePhoto(after.crop, ratio, after.w * 1000, after.h * 1000), after.w * 1000, after.h * 1000)} ${await slide.locator('[data-crop]').count()}`,
+    'layer.update crop,h,w,x,y true true 45 true 0',
+  )
+  await shot(page, 'photo-cropped')
+
+  await page.keyboard.press('Enter')
+  await slide.locator('[data-crop]').waitFor()
+  await page.keyboard.press('Escape')
+  await slide.locator('[data-crop]').waitFor({ state: 'detached' })
+  expectEqual('Enter opens crop mode and Esc leaves it, keeping the photo selected and saving nothing untouched', `${await slide.locator('[data-layer][aria-pressed="true"]').count()}`, '1')
+  await page.getByRole('region', { name: 'Inspector' }).getByRole('button', { name: 'Crop', exact: true }).click()
+  await slide.locator('[data-crop]').waitFor()
+  await slide.getByRole('button', { name: 'Done' }).click()
+  await slide.locator('[data-crop]').waitFor({ state: 'detached' })
+  await landed(revision)
+  ok('the photo panel’s Crop button opens crop mode too')
 }
 
 /**

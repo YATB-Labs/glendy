@@ -382,6 +382,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       if (placing) return (setPlacing(null), setOutlined(null))
       if (previewMs !== null && !capturing) return setPreviewMs(null)
       if (sheet) return setSheet(null)
+      if (selection.kind === 'layer' && selection.editing) return setSelection(layerSelection(selection.id))
       return selection.kind === 'none' ? selectSlide(null) : setSelection(NONE)
     }
     if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
@@ -411,9 +412,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       if (layer) orderLayer(layer, slide.layers.indexOf(layer) + (e.key === ']' ? 1 : -1))
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (layer) removeLayer(layer)
-    } else if (e.key === 'Enter' && layer?.type === 'text') {
+    } else if (e.key === 'Enter' && (layer?.type === 'text' || layer?.type === 'photo')) {
       e.preventDefault()
-      setSelection({ kind: 'layer', id: layer.id, editing: true })
+      setSelection({ kind: 'layer', id: layer.id, editing: !(selection.kind === 'layer' && selection.editing) })
     } else if (layer && e.key.startsWith('Arrow') && !e.altKey) {
       e.preventDefault()
       const dx = e.key === 'ArrowLeft' ? -nudge : e.key === 'ArrowRight' ? nudge : 0
@@ -455,6 +456,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       canRemove={doc.slides.length > 1}
       previewMs={previewMs}
       replace={replace ?? undefined}
+      onCrop={() => {
+        if (!layer) return
+        setSelection({ kind: 'layer', id: layer.id, editing: true })
+        setSheet(null)
+      }}
       photoTools={framePhoto && <CaptionTools key={framePhoto.id} edits={edits} slide={slide} layer={framePhoto} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
     />
   )

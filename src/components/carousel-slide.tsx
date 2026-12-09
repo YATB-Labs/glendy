@@ -4,22 +4,13 @@
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ASPECT_RATIO, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type Slide, type TextLayer } from '#/lib/carousel-doc'
-
-/** Where a photo of `mediaAspect` (width over height) sits so it covers a `width` × `height` slide, zoomed on the crop's focus point. */
-export function coverBox(crop: Crop, mediaAspect: number, width: number, height: number) {
-  const baseW = Math.max(width, height * mediaAspect)
-  const w = baseW * crop.zoom
-  const h = (baseW / mediaAspect) * crop.zoom
-  return {
-    w,
-    h,
-    left: Math.min(0, Math.max(width - w, width / 2 - crop.cx * w)),
-    top: Math.min(0, Math.max(height - h, height / 2 - crop.cy * h)),
-  }
-}
+import { coverBox, turnedSpan } from '#/lib/carousel-geometry'
 
 // Photos never change after they are saved, so a slide that mounts again draws at once instead of waiting for onLoad.
 const aspectOf = new Map<string, number>()
+
+/** A loaded photo's width over height, or undefined before it loads. */
+export const photoAspect = (src: string) => aspectOf.get(src)
 
 /** Loads and decodes a photo before it is shown, so swapping it in draws at once. Its width over height, or null when it failed to load. */
 export async function preloadPhoto(src: string) {
@@ -70,11 +61,32 @@ export function CoverPhoto({ src, crop, width, height, onLoad }: { src: string; 
   )
 }
 
+/** A box clipping what it holds, turned by the crop: `children` gets the size it must cover, in its own axes. */
+export function TurnedCrop({ crop, width, height, children }: { crop: Crop; width: number; height: number; children: (width: number, height: number) => ReactNode }) {
+  const span = turnedSpan(crop.rotation, width, height)
+  return (
+    <div className="relative size-full overflow-hidden">
+      <div
+        className="absolute"
+        style={{
+          left: (width - span.width) / 2,
+          top: (height - span.height) / 2,
+          width: span.width,
+          height: span.height,
+          transform: crop.rotation ? `rotate(${crop.rotation}deg)` : undefined,
+        }}
+      >
+        {children(span.width, span.height)}
+      </div>
+    </div>
+  )
+}
+
 /** A photo layer's picture, covering its box. */
-export const PhotoFrame = (props: { src: string; crop: Crop; width: number; height: number }) => (
-  <div className="relative size-full overflow-hidden">
-    <CoverPhoto {...props} />
-  </div>
+export const PhotoFrame = ({ src, crop, width, height }: { src: string; crop: Crop; width: number; height: number }) => (
+  <TurnedCrop crop={crop} width={width} height={height}>
+    {(w, h) => <CoverPhoto src={src} crop={crop} width={w} height={h} />}
+  </TurnedCrop>
 )
 
 /** The positioned box of a layer: x and w are fractions of the slide's width, y of its height, and an h of its width. */
