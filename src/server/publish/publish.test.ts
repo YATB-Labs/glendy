@@ -12,8 +12,9 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
 
-/** What Instagram's Graph API was asked, in order, and what the fake containers answer. */
-const graph = vi.hoisted(() => ({ calls: [] as string[], statuses: new Map<string, string>(), next: 0 }))
+/** What Meta's Graph API was asked, in order, what the fake containers answer, and which Page photo upload
+ *  (counting from 1) Facebook refuses. */
+const graph = vi.hoisted(() => ({ calls: [] as string[], statuses: new Map<string, string>(), next: 0, refusePhoto: 0 }))
 vi.mock('#/server/social/meta', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#/server/social/meta')>()),
   metaInstagramContainer: async (_token: string, _igId: string, media: { kind: string; url: string }) => {
@@ -29,6 +30,15 @@ vi.mock('#/server/social/meta', async (importOriginal) => ({
   metaContainerStatus: async (_token: string, id: string) => ({ statusCode: graph.statuses.get(id) ?? 'FINISHED', status: null }),
   metaInstagramPublish: async (_token: string, _igId: string, id: string) => (graph.calls.push(`publish ${id}`), 'ig-post-1'),
   metaInstagramPermalink: async () => 'https://www.instagram.com/p/fake/',
+  metaPageToken: async () => 'page-token',
+  metaPagePhoto: async (_token: string, _pageId: string, url: string, caption: string) => (graph.calls.push(`page photo ${url} ${caption}`), { postId: 'page_post-1' }),
+  metaPageUnpublishedPhoto: async (_token: string, _pageId: string, url: string) => {
+    const id = `p${++graph.next}`
+    if (graph.next === graph.refusePhoto) throw new PlatformError('bad_response', { code: 324 })
+    graph.calls.push(`unpublished ${id} ${url}`)
+    return id
+  },
+  metaPageMultiPhoto: async (_token: string, _pageId: string, ids: string[], message: string) => (graph.calls.push(`feed [${ids}] ${message}`), 'page_post-2'),
 }))
 
 const { createPublishJob, createPublishJobInput, listPublishJobs, listPublishTargets } = await import('./jobs')
@@ -78,6 +88,7 @@ beforeEach(() => {
   graph.calls.length = 0
   graph.statuses.clear()
   graph.next = 0
+  graph.refusePhoto = 0
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -317,10 +328,10 @@ describe('carousels', () => {
   })
 
   it.each([
-    ['Facebook', 'fb1'],
-    ['TikTok', 'a1'],
-  ])('refuses more than one file for %s', async (_, accountId) => {
-    expect(await createPublishJob(dana, ig({ accountId, settings: { mode: 'fast' } }))).toEqual({ ok: false, error: 'unsupported_media' })
+    ['more than one file for TikTok', 'a1', ids, { mode: 'fast' }],
+    ['a video among the files of a Facebook post', 'fb1', ['s1', 'm1'], {}],
+  ])('refuses %s', async (_, accountId, mediaIds, settings) => {
+    expect(await createPublishJob(dana, ig({ accountId, mediaIds, settings }))).toEqual({ ok: false, error: 'unsupported_media' })
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
   })
 
@@ -336,7 +347,7 @@ describe('carousels', () => {
 
   it('lists how many files each account takes', async () => {
     const result = await listPublishTargets(dana, { brandId: 'b1' })
-    expect(result.ok && result.targets.map((t) => [t.platform, t.maxItems])).toEqual([['tiktok', 1], ['instagram', 20], ['facebook', 1]])
+    expect(result.ok && result.targets.map((t) => [t.platform, t.maxItems])).toEqual([['tiktok', 1], ['instagram', 20], ['facebook', 20]])
   })
 
   describe('posted by the Workflow', () => {
@@ -367,6 +378,33 @@ describe('carousels', () => {
       expect(await runWorkflow()).toEqual({ status: 'failed' })
       expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'ERROR' })
       expect(graph.calls.filter((c) => c.startsWith('carousel') || c.startsWith('publish'))).toEqual([])
+    })
+
+    it('uploads each photo to a Facebook Page unpublished, then posts them once as one post, in order', async () => {
+      await createPublishJob(dana, ig({ accountId: 'fb1', settings: {}, caption: 'Three slides' }))
+      expect(await runWorkflow()).toEqual({ status: 'published' })
+      expect(graph.calls).toEqual([
+        expect.stringMatching(new RegExp(`^unpublished p1 ${signed('s2')}$`)),
+        expect.stringMatching(new RegExp(`^unpublished p2 ${signed('s1')}$`)),
+        expect.stringMatching(new RegExp(`^unpublished p3 ${signed('s3')}$`)),
+        'feed [p1,p2,p3] Three slides',
+      ])
+      expect(job()).toEqual({ status: 'published', remote_id: null, platform_post_id: 'page_post-2', permalink: 'https://www.facebook.com/page_post-2', error_code: null, platform_error: null })
+    })
+
+    it('fails the Facebook job, posting nothing, when Facebook refuses a photo', async () => {
+      graph.refusePhoto = 2
+      await createPublishJob(dana, ig({ accountId: 'fb1', settings: {} }))
+      expect(await runWorkflow()).toEqual({ status: 'failed' })
+      expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: '324' })
+      expect(graph.calls.some((c) => c.startsWith('feed'))).toBe(false)
+    })
+
+    it('still posts a single photo to a Facebook Page as one published photo', async () => {
+      await createPublishJob(dana, ig({ accountId: 'fb1', settings: {}, mediaIds: ['s1'] }))
+      expect(await runWorkflow()).toEqual({ status: 'published' })
+      expect(graph.calls).toEqual([expect.stringMatching(new RegExp(`^page photo ${signed('s1')} Hello$`))])
+      expect(job()).toMatchObject({ status: 'published', platform_post_id: 'page_post-1', permalink: 'https://www.facebook.com/page_post-1' })
     })
 
     it('fails the job, posting nothing, when Instagram rejects the carousel', async () => {
