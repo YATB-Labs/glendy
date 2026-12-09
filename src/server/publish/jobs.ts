@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
+import { FINAL_STATUSES, MAX_CAPTION, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media, publishJob, publishJobMedia, socialAccount, socialConnection } from '#/server/db/schema'
@@ -16,7 +16,6 @@ import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
 import { PUBLISHERS } from './publishers'
 
-const MAX_CAPTION = 2200
 /** The most files any platform takes in one post; each Publisher.maxItems is at most this. */
 const MAX_MEDIA = 20
 
