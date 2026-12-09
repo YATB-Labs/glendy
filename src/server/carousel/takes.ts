@@ -1,7 +1,7 @@
 // Slide takes (docs/design/slide-takes.md): the creator asks Glendy about one slide, Glendy plans takes (other designs
 // of the slide) and writes each one, and the creator puts one in the carousel. A take_request row is one ask on one slide
-// and its answer. An ask from the editor's chat is a carousel_ask row: Glendy works out the slides it means and gives each
-// a take_request. The chat and the rounds are read from these rows. The CAROUSEL_ASK Workflow plans an ask from the
+// and its answer. An ask from the editor's chat is a carousel_ask row and its own conversation: Glendy answers it with a
+// tool loop over the editor's tools (./ask-agent.ts), and gives each slide it makes versions of a take_request. The chat and the rounds are read from these rows. The CAROUSEL_ASK Workflow plans an ask from the
 // editor, the TAKE_REQUEST Workflow plans an ask on a slide, and one TAKE Workflow instance writes each attempt of a take
 // (./take-workflows.ts).
 import { parsePartialJSON } from '@tanstack/ai'
@@ -12,20 +12,21 @@ import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type TakeView, type TurnView } from '#/lib/takes'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselAsk, slideTake, takeRequest } from '#/server/db/schema'
+import { brand, carousel, carouselAsk, carouselConversation, carouselMessage, slideTake, takeRequest } from '#/server/db/schema'
 import { listBrandAssets } from '#/server/library/assets'
 import { instanceId, startOnce } from '#/server/workflows'
 import { sourceKey } from './agent-edits'
-import { AiFailure, askTool, DRAFT_MODEL } from './ai'
+import { AiFailure, askDraftModel, askTool, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { screenshotPages } from './browser'
+import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
 import { applyCarouselOps, owned, ownedDraft, sanitizeSlide } from './carousels'
-import { draftConversationId, getCarouselConversation } from './conversations'
+import { conversationMessages, draftConversationId, getCarouselConversation, note, toolCalls, type StoredMessage, type ToolCall } from './conversations'
 import type { PhotoLookup } from './draft-agent'
 import { takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
-import { ASK_SYSTEM, ASK_TOOL, askContent, type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
+import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
-import { agentView, resolvePhotos, stageEdits, transcriptOf } from './tools'
+import { agentView, resolvePhotos, runTool, transcriptOf } from './tools'
 
 type Actor = { userId: string }
 
@@ -302,25 +303,35 @@ export async function askForRun(askId: string) {
 
 type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
 
-/** Glendy's answer to an ask from the editor: its words, and the slides it means with the takes to write on each. */
-export async function planAsk(run: AskRun): Promise<AskPlan> {
-  const stored = await db.select({ plan: carouselAsk.plan }).from(carouselAsk).where(eq(carouselAsk.id, run.id)).get()
-  if (stored?.plan) return stored.plan
+/** The fresh context of each turn of the loop: the chat so far, the carousel as it is now, the transcript and the uploads. */
+async function contextOf(run: AskRun) {
   const c = { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }
-  const [turns, view, photos] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, run.doc), photoChoices({ userId: run.userId }, c)])
-  const raw = await askTool({
-    model: DRAFT_MODEL,
-    ...ASK_TOOL,
-    system: ASK_SYSTEM,
-    maxTokens: 6000,
-    failure: 'takes_failed',
-    content: askContent({ turns, slides: run.slides, ask: run.text, view, photos }),
-  })
-  const clamped = clampPlan({ reply: raw.reply, groups: raw.slides.map((s) => ({ parent: s.slide, takes: s.takes })) }, run.slides.map((s) => s.id))
-  if (!clamped) throw new AiFailure('takes_failed', `the plan named no slide of the carousel: ${JSON.stringify(raw).slice(0, 300)}`)
-  const plan: AskPlan = { reply: clamped.reply, edits: raw.edits, slides: clamped.groups.map((g) => ({ slideId: g.parentId, takes: g.takes })) }
-  await db.update(carouselAsk).set({ plan }).where(and(eq(carouselAsk.id, run.id), eq(carouselAsk.status, 'planning')))
-  return plan
+  const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
+  const doc = row?.doc ?? run.doc
+  const [turns, view, photos] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, doc), photoChoices({ userId: run.userId }, c)])
+  return askContext({ turns, slides: doc.slides, view, photos })
+}
+
+/** Saves message `seq` of a conversation, replacing what a crashed run of the step saved there. */
+const saveMessage = (conversationId: string, message: StoredMessage) =>
+  db.batch([
+    db
+      .insert(carouselMessage)
+      .values({ id: crypto.randomUUID(), conversationId, ...message })
+      .onConflictDoUpdate({ target: [carouselMessage.conversationId, carouselMessage.seq], set: { content: message.content } }),
+    db.update(carouselConversation).set({ updatedAt: new Date() }).where(eq(carouselConversation.id, conversationId)),
+  ])
+
+/** Opens the ask's conversation with the creator's words as message 0. Again, it changes nothing. */
+export async function openAsk(run: AskRun) {
+  const id = askConversationId(run.id)
+  await db.batch([
+    db.insert(carouselConversation).values({ id, carouselId: run.carouselId, title: run.text.slice(0, 80), createdByUserId: run.userId }).onConflictDoNothing(),
+    db
+      .insert(carouselMessage)
+      .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: run.text }] }] })
+      .onConflictDoNothing(),
+  ])
 }
 
 /** A uuid made from `seed`, the same every time, for a batch id a retried step sends again. */
@@ -330,42 +341,27 @@ const uuidFrom = async (seed: string) => {
 }
 
 /**
- * Makes the plan's edits to the carousel as one revision by the creator, so one Undo takes back the whole answer. An
- * edit that does not apply is skipped. Returns the revision, or null when nothing changed. A retry applies it once.
+ * Starts a round of versions on each slide the call names, from the slide as it is now: the Original as in
+ * askForTakes and a take_request with the ask's id and its takes planned already. Ids come from the ask and the call,
+ * so a retry starts each once.
  */
-export async function applyAskEdits(run: AskRun, plan: AskPlan): Promise<number | null> {
-  if (!plan.edits?.length) return null
-  const actor = { userId: run.userId }
-  const row = await owned(actor, run.carouselId)
-  if (!row?.doc) return null
-  const { ops, results } = await stageEdits(actor, row, row.doc, plan.edits)
-  const skipped = results.flatMap((r, i) => (r.ok ? [] : [`${plan.edits?.[i].tool}: ${r.error}`]))
-  if (skipped.length) console.error('Ask edits skipped', { askId: run.id, skipped })
-  if (ops.length === 0) return null
-  const edited = await applyCarouselOps(actor, { carouselId: run.carouselId, batchId: await uuidFrom(run.id), ops })
-  if (!edited.ok) console.error('Ask edits failed', { askId: run.id, error: edited })
-  return edited.ok ? edited.revision : null
-}
-
-/**
- * Gives each slide of the plan a take_request, planned already, from the slide as it is now, and marks the ask planned.
- * A slide removed since is left out. Returns the request ids, the same on a retry.
- */
-export async function commitAsk(run: AskRun, plan: AskPlan): Promise<string[]> {
+async function makeVersions(run: AskRun, callId: string, raw: unknown) {
+  const parsed = MakeVersionsInput.safeParse(raw)
+  if (!parsed.success) return { ok: false, error: 'invalid_input', issues: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) }
   const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
-  const slides = plan.slides.flatMap(({ slideId, takes }) => {
-    const slide = row?.doc?.slides.find((s) => s.id === slideId)
-    return slide ? [{ slide, takes }] : []
-  })
+  const slides = row?.doc?.slides ?? []
+  const plan = clampPlan({ reply: '', groups: parsed.data.slides.map((s) => ({ parent: s.slide, takes: s.takes })) }, slides.map((s) => s.id))
+  if (!plan?.groups.length) return { ok: false, error: 'slide_not_found' }
   const rows = await Promise.all(
-    slides.map(async ({ slide, takes }) => {
+    plan.groups.map(async ({ parentId: slideId, takes }) => {
+      const slide = slides.find((s) => s.id === slideId) as Slide
       const parentId = await ensureCurrentTake(run.carouselId, slide)
       return {
-        id: `tr_${(await sha256(`${run.id}.${slide.id}`)).slice(0, 20)}`,
+        id: `tr_${(await sha256(`${run.id}.${callId}.${slide.id}`)).slice(0, 20)}`,
         carouselId: run.carouselId,
         slideId: slide.id,
         askId: run.id,
-        requestKey: `${run.requestKey}.${slide.id}`,
+        requestKey: `${run.requestKey}.${callId}.${slide.id}`,
         text: run.text,
         parentTakeIds: [parentId],
         status: 'planning' as const,
@@ -375,11 +371,69 @@ export async function commitAsk(run: AskRun, plan: AskPlan): Promise<string[]> {
       }
     }),
   )
-  await db.batch([
-    db.update(carouselAsk).set({ status: 'planned' }).where(and(eq(carouselAsk.id, run.id), eq(carouselAsk.status, 'planning'))),
-    ...rows.map((r) => db.insert(takeRequest).values(r).onConflictDoNothing()),
+  const [first, ...rest] = rows.map((r) => db.insert(takeRequest).values(r).onConflictDoNothing())
+  await db.batch([first, ...rest])
+  await startRequests(rows.map((r) => r.id))
+  return { ok: true, slides: plan.groups.map((g) => ({ slideId: g.parentId, versions: g.takes.map((t) => t.name) })) }
+}
+
+/** Runs one of the chat's tool calls as the creator, on the ask's carousel. */
+async function runChatCall(run: AskRun, call: ToolCall): Promise<unknown> {
+  if (call.name === 'make_versions') return makeVersions(run, call.id, call.input)
+  const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
+  return runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) })
+}
+
+/**
+ * One turn of the ask's loop: asks the model unless the newest answer still has calls to run, runs them, and saves
+ * each result as it comes, so a retried step runs no call twice. `done` once Glendy answers without calling a tool.
+ */
+export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolean }> {
+  const conversationId = askConversationId(run.id)
+  const history = await conversationMessages(conversationId)
+  const last = history.at(-1)
+  if (!last) return { done: true }
+  // The newest answer, unless every call in it has its result saved after it.
+  const previous = history.at(-2)
+  let results = last.role === 'user' ? last.content : []
+  let answer: StoredMessage | undefined =
+    last.role === 'assistant' ? last : previous?.role === 'assistant' && toolCalls(previous).some((c) => !results.some((r) => r.toolCallId === c.id)) ? previous : undefined
+  if (!answer) {
+    const reply = await askDraftModel(askRequest(run.id, await contextOf(run), history), undefined, CHAT_LOOP)
+    console.log('Ask turn', { askId: run.id, turn, finish: reply.finishReason, usage: reply.usage })
+    if (reply.finishReason === 'content_filter') throw new AiFailure('takes_failed', 'the model declined to answer')
+    if (reply.finishReason === 'length') {
+      await saveMessage(conversationId, { seq: last.seq + 1, role: 'user', content: [note('Your answer was cut off at the length limit, so none of it was kept. Answer again, shorter.')] })
+      return { done: false }
+    }
+    answer = { seq: last.seq + 1, role: 'assistant', content: reply.messages }
+    await saveMessage(conversationId, answer)
+    results = []
+  }
+  const { seq } = answer
+  const calls = toolCalls(answer)
+  if (calls.length === 0) return { done: true }
+  for (const call of calls) {
+    if (results.some((r) => r.toolCallId === call.id)) continue
+    const result = await runChatCall(run, call)
+    const text = JSON.stringify(result)
+    const failed = (result as { ok?: unknown } | null)?.ok === false
+    results = [...results, { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], ...(failed && { error: text }) }]
+    if (turn === MAX_ASK_TURNS - 1 && call === calls.at(-1)) results.push(note('This is your last turn: answer the creator now, without tools.'))
+    await saveMessage(conversationId, { seq: seq + 1, role: 'user', content: results })
+  }
+  return { done: false }
+}
+
+/** Ends the ask: Glendy's last words are its reply, and its slides are the ones make_versions started rounds on. */
+export async function finishAsk(run: AskRun) {
+  const [history, requests] = await Promise.all([
+    conversationMessages(askConversationId(run.id)),
+    db.select({ slideId: takeRequest.slideId, plan: takeRequest.plan }).from(takeRequest).where(eq(takeRequest.askId, run.id)).orderBy(asc(takeRequest.createdAt), OLDEST_ROW),
   ])
-  return rows.map((r) => r.id)
+  const said = history.flatMap((r) => (r.role === 'assistant' ? r.content.flatMap((m) => (typeof m.content === 'string' && m.content.trim() ? [m.content.trim()] : [])) : []))
+  const plan: AskPlan = { reply: said.at(-1) ?? '', slides: requests.map((r) => ({ slideId: r.slideId, takes: r.plan?.groups[0]?.takes ?? [] })) }
+  await db.update(carouselAsk).set({ status: 'planned', plan }).where(and(eq(carouselAsk.id, run.id), eq(carouselAsk.status, 'planning')))
 }
 
 export async function startRequests(requestIds: string[]) {

@@ -111,9 +111,9 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
   expectEqual("the creator's message carries the chip of the slide Glendy understood", (await turn.locator('span span').allInnerTexts()).join(','), 'Slide 2')
   await shots(page, 'takes-ask-one')
   expectEqual(
-    'an ask from the editor for one slide stays on the board, with one plan call and one round from the slide as it is',
+    'an ask from the editor for one slide stays on the board: a make_versions turn and an answer, and one round from the slide as it is',
     `${new URL(page.url()).pathname} ${(await askCalls()) - before} ${JSON.stringify(d1Rows(`select slide_id, status from take_request where ask_id is not null`))} ${JSON.stringify(d1Rows(`select t.name, t.status from slide_take t join take_request r on r.id = t.request_id where r.ask_id is not null`))}`,
-    `/carousels/${conversionId}/${carouselId} 1 [{"slide_id":"${two.id}","status":"planned"}] [{"name":"Light mode","status":"ready"}]`,
+    `/carousels/${conversionId}/${carouselId} 2 [{"slide_id":"${two.id}","status":"planned"}] [{"name":"Light mode","status":"ready"}]`,
   )
   const revision = Number(d1Rows(`select revision from carousel where id = '${carouselId}'`)[0].revision)
   const answer = chat.getByRole('listitem').filter({ hasText: 'One version of slide 2.' })
