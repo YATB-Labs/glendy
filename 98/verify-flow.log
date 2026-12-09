@@ -1,0 +1,465 @@
+
+> verify:flow
+> node scripts/verify-flow.ts
+
+dev server up on http://localhost:3100
+
+Server-side guards and auth hardening
+  ✓ landing renders
+  ✓ landing has the waitlist form
+  ✓ anonymous /posts redirects to /login
+  ✓ anonymous /onboarding redirects to /login
+  ✓ direct password sign-up endpoint is disabled
+  ✓ unused code-sending endpoint /send-verification-email is disabled
+  ✓ unused code-sending endpoint /email-otp/verify-email is disabled
+  ✓ unused code-sending endpoint /email-otp/request-password-reset is disabled
+  ✓ unused code-sending endpoint /forget-password/email-otp is disabled
+  ✓ sending a code without a Turnstile token is rejected
+  ✓ cross-site server function call is blocked by CSRF middleware
+  ✓ Google button hidden to match .dev.vars
+
+Brand assets and social tags
+  ✓ landing head has icon, manifest, theme, OG and Twitter tags
+  ✓ landing shows the Glendy mascot
+  ✓ /favicon.ico serves image/x-icon
+  ✓ /favicon-32.png serves image/png
+  ✓ /apple-touch-icon.png serves image/png
+  ✓ /android-chrome-512x512.png serves image/png
+  ✓ /site.webmanifest serves application/manifest+json
+  ✓ /og-image.png serves image/png
+  ✓ /brand/glendy-1024.png serves image/png
+
+[0.0s] Waitlist: join from the landing page, twice
+[6.6s]   ✓ joining the waitlist shows the joined message
+[7.5s]   ✓ the waitlist keeps one row, lowercased, from the hero form
+[7.5s]   ✓ joining again sends no second confirmation email
+
+[7.5s] New user: sign up -> verify email -> onboarding -> app
+[10.0s]   ✓ sign-up code sent through EMAIL binding (code 455602)
+[10.8s]   ✓ no account exists until the email is proven
+[10.9s]   ✓ new user lands on /onboarding/you after entering the code
+[11.0s]   ✓ unfinished user is sent from /posts to step 1
+[11.1s]   ✓ unfinished user is sent from /login to step 1
+[11.2s]   ✓ step 1 user cannot skip ahead to connect
+[12.0s]   ✓ About you saves and moves to the brand step
+[12.1s]   ✓ a reload resumes on the brand step
+[12.1s]   ✓ brand step user cannot skip ahead to connect
+[12.6s]   ✓ a manager starts with an empty brand name
+[12.8s]   ✓ Back shows the saved brand name
+[13.3s]   ✓ renaming on the way back keeps one brand and shows the new name
+
+[13.3s] Connecting TikTok (fake TikTok server)
+[13.3s]   ✓ with no account connected yet, the connect step offers Skip for now
+[13.4s]   ✓ the TikTok picker offers viewing and posting, both on, and no comment replies
+[13.4s]   ✓ an empty selection turns Continue off
+[14.2s]   ✓ turning posting off asks TikTok for the viewing scopes only
+[14.2s]   ✓ cancelling on TikTok shows the neutral message
+[14.5s]   ✓ posting only asks TikTok for posting and the basic profile, nothing to read videos
+[14.7s]   ✓ unticking the basic profile, which says which account it is, is refused with the missing-scope message
+[15.0s]   ✓ connecting @dana.kim lists it with its follower count
+[15.8s]   ✓ D1 holds an active connection keyed on union_id, with sealed tokens
+[16.6s]   ✓ the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each
+[18.2s]   ✓ the cover is stored in the local R2 bucket under the post's key
+[18.5s]   ✓ connecting the same account again keeps one connection
+[18.7s]   ✓ unticking video.publish still connects, because posting is optional
+[18.7s]   ✓ a second TikTok account becomes a second connection
+[18.8s]   ✓ replaying a used callback URL is refused as expired
+[19.6s]   ✓ D1 still has exactly two live TikTok connections
+
+[19.6s] Connecting Instagram and Facebook Pages (fake Meta server)
+[20.3s]   ✓ view only asks Meta for the view configuration, without posting
+[20.3s]   ✓ cancelling on Meta shows the neutral message
+[20.5s]   ✓ picking all three asks for their own configuration, the only kind that holds the comment and message permissions
+[20.6s]   ✓ on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices
+[21.4s]   ✓ a login that shares no Instagram account says so
+[21.7s]   ✓ one Meta login connects both shared Instagram accounts
+[22.6s]   ✓ D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token
+[22.8s]   ✓ sharing the same Instagram account again keeps one connection
+[23.1s]   ✓ a reconnect that leaves out a picked feature says so on return
+[24.0s]   ✓ a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features
+[24.1s]   ✓ connecting a Facebook Page lists it with its follower count
+[25.0s]   ✓ connecting imports all 30 @dana.studio posts with covers and insight snapshots
+[25.8s]   ✓ the second shared Instagram account is imported too
+[26.6s]   ✓ connecting a Page imports its posts with their media types, and covers where the post has a picture
+[27.4s]   ✓ finishing onboarding lands on /posts for the brand
+[27.4s]   ✓ the analytics page lists every connected account with its newest posts, 24 at most
+[27.6s]   ✓ every post cover on the page is served from R2 to its owner
+[27.6s]   ✓ a cover is not served without a session
+[27.6s]   ✓ a video post card on /posts offers Convert to carousel
+[27.6s]   ✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
+[27.9s]   ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+
+[28.1s] Publishing: uploading media
+[28.2s]   ✓ /publish lists the connected accounts
+[29.2s]   ✓ a picked PNG is converted to JPEG in the browser before upload
+[34.1s]   ✓ an uploaded video is saved ready in D1 with its size, dimensions and duration
+[35.0s]   ✓ the video bytes are in the local R2 bucket under the brand
+
+[35.0s] Publishing to TikTok (fake TikTok server)
+[35.0s]   ✓ a TikTok account connected without video.publish is listed but blocked
+[35.0s]   ✓ an account whose grant lacks posting offers Allow posting on /publish
+[35.0s]   ✓ an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts
+[35.1s]   ✓ choosing a TikTok account queries creator_info and shows the creator nickname
+[35.2s]   ✓ privacy has no default, and lists exactly the levels creator_info returned
+[35.2s]   ✓ Post stays disabled until a privacy level is chosen
+[35.2s]   ✓ Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so
+[35.2s]   ✓ the content disclosure switch starts off
+[35.8s]   ✓ with disclosure on and nothing chosen, Post is disabled
+[35.8s]   ✓ Branded content is disabled while only the creator can view
+[36.2s]   ✓ with Branded content on, 'Only me' can't be chosen
+[36.3s]   ✓ Your brand alone shows the Promotional content label and only the Music Usage Confirmation
+[36.4s]   ✓ posting shows that TikTok may take a few minutes
+[49.6s]   ✓ the job ends published with the post link, after polling the publish status
+[49.6s]   ✓ TikTok received the chosen settings and the whole video by FILE_UPLOAD
+
+[49.6s] Publishing to Instagram and a Facebook Page (fake Meta server)
+[62.1s]   ✓ Instagram fetched the video from its signed Glendy URL and published it as a Reel
+[62.9s]   ✓ the Reel job ends published with its Instagram permalink, after the container finished processing
+[63.0s]   ✓ a photo with a TikTok account says TikTok posts videos only, and Post stays disabled
+[66.3s]   ✓ an Instagram photo is posted to the feed as the JPEG the browser made
+[70.6s]   ✓ a photo posts to the Facebook Page, and the job links to the Page post
+[83.8s]   ✓ a video posts to the Page and the job waits for Facebook to process it
+[83.9s]   ✓ Recent posts keeps each job live until all five show as posted, each with its link
+[83.9s]   ✓ a media URL without a valid signature is a 404
+[83.9s]   ✓ an upload part from another site, or without a session, is refused
+
+[83.9s] Video to carousel (fake Apify server)
+[84.0s]   ✓ Carousels in the sidebar opens /carousels, which starts empty with the mascot
+[84.5s]   ✓ the picker filters by every connected account, and Convert waits for a pick
+[84.7s]   ✓ selecting a carousel keeps it selectable but disables Convert, with the reason linked by aria-describedby
+[85.2s]   ✓ the picker shows 24 posts at a time
+[85.5s]   ✓ Show older videos adds the next page of @dana.kim posts
+[85.6s]   ✓ with no styles yet, the Style picker asks for one and Convert waits
+[85.6s]   ✓ the Style picker opens from the keyboard, and End reaches New style…
+[85.6s]   ✓ Enter picks None and enables Convert
+[85.7s]   ✓ the pick lives in ?post=, so a reload keeps it
+[88.0s]   ✓ New style opens the full style editor in a dialog, with nothing to use until something is added
+[88.3s]   ✓ Use this style closes the dialog with the new style picked
+[89.1s]   ✓ the dialog saved the style before handing it back
+[90.1s]   ✓ the eye opens a quick look at the style: its guide, a stack of its slides, and Use this style since None is picked
+[90.6s]   ✓ View all details shows the written style guide in full and the style slides, with a way back
+[91.1s]   ✓ Back returns to the quick look
+[91.1s]   ✓ Use this style in the preview picks the style and closes the preview
+[91.1s]   ✓ the list opens on the picked style
+[91.1s]   ✓ ArrowRight on a style in the open list previews it
+[91.2s]   ✓ on a phone the preview is a bottom sheet
+[91.4s]   ✓ Convert opens the first carousel's editor at once, Glendy's panel holds the request, and the chip and the line under the cover say the video's prep step
+[113.8s]   ✓ the editor polls through the prep and the draft, then opens on it, on the same URL
+
+[113.8s] Carousel editor (on the draft, fake AI server)
+[113.9s]   ✓ the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image
+[116.7s]   ✓ D1 holds one carousel, a draft at revision 1 by Haiku, its progress cleared
+[117.5s]   ✓ the draft is three slides, each drawn in html layers
+[119.2s]   ✓ the run is saved as the carousel's first conversation, "Convert to carousel": the request, then nine turns of answers and tool results
+[119.2s]   ✓ Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key
+[119.2s]   ✓ the sanitizer took the image, the class and the url() out of the first write of slide 1, and told the model
+[120.7s]   ✓ render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation
+[120.7s]   ✓ each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix
+[120.8s]   ✓ the editor opens on the draft: its title, and every slide drawn from its layers with no photo
+[120.9s]   ✓ Glendy's panel takes the nav's place with the creator's message and the draft's note, and no app nav
+[120.9s]   ✓ and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary
+[121.4s]   ✓ the rail's Back swaps the app's nav into the panel's place, and Glendy on the rail swaps it back
+[121.4s]   ✓ with no photo from the video selected there is no frame timeline
+[123.1s]   ✓ one gesture, one revision (2)
+[124.9s]   ✓ Text adds a text layer to the current slide as one layer.add
+[126.5s]   ✓ one gesture, one revision (3)
+[128.3s]   ✓ typing in place and pressing Esc saves the words as one layer.update
+[130.2s]   ✓ one gesture, one revision (4)
+[131.8s]   ✓ dragging the text moves it up as one layer.update on release
+[133.5s]   ✓ one gesture, one revision (5)
+[135.1s]   ✓ picking a swatch in the layer panel sets the text color
+[137.0s]   ✓ one gesture, one revision (6)
+[138.6s]   ✓ Add slide puts a slide after the current one with just "Your words here"
+[140.3s]   ✓ one gesture, one revision (7)
+[141.9s]   ✓ Duplicate puts a copy with new ids after it
+[143.5s]   ✓ one gesture, one revision (8)
+[145.0s]   ✓ ⌥← moves the slide left
+[146.8s]   ✓ one gesture, one revision (9)
+[148.3s]   ✓ Delete removes it
+[150.2s]   ✓ one gesture, one revision (10)
+[151.8s]   ✓ the slide shape control sets the aspect
+[151.9s]   ✓ one click on slide 1's text opens its words in the layer panel
+[153.5s]   ✓ one gesture, one revision (11)
+[155.1s]   ✓ the layer panel's Text field writes its text layer
+[155.5s]   ✓ after a reload the editor shows every change: the shape, the words, the moved yellow text
+[157.1s]   ✓ one gesture, one revision (12)
+[159.4s]   ✓ Undo asks the server: a new revision that undoes the text edit, and the page shows the old words
+[161.1s]   ✓ one gesture, one revision (13)
+[162.6s]   ✓ Redo undoes the undo: the words come back
+[162.6s]   ✓ the Inspector lists slide 1's layers front to back, the text added last on top, with the slide itself as the last row
+[164.4s]   ✓ one gesture, one revision (14)
+[166.0s]   ✓ dragging a layer's grip one row down is one layer.move, and the stack shows the new order
+[167.5s]   ✓ one gesture, one revision (15)
+[169.1s]   ✓ ArrowUp on the grip brings the layer forward again as one layer.move
+[169.2s]   ✓ selecting a text layer in the stack shows its Text, Color and Arrange sections
+[170.8s]   ✓ one gesture, one revision (16)
+[172.4s]   ✓ picking the Pill preset is one layer.update: a black pill and no outline
+[174.0s]   ✓ one gesture, one revision (17)
+[175.6s]   ✓ and the Outline preset puts the black outline back with no pill
+[176.4s]   ✓ a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls
+[197.5s]   ✓ mid-build, slide 2 shows the layers written so far, fewer than its 3, with Glendy's cursor on the newest or drawing the next; the Layers panel lists what arrived; slide 1's fix shows over its old version
+[197.5s]   ✓ and Glendy's panel is a live chat of that work: its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way
+[200.4s]   ✓ then the cursor draws slide 2's last layer
+[200.4s]   ✓ once that turn's calls ran, Glendy thinks about the next one under its steps, now done
+[201.7s]   ✓ once that turn is saved, Glendy's panel shows slide 1's fix done, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits
+[209.0s]   ✓ Try again writes the draft again under a new attempt, and the editor opens on it
+[209.1s]   ✓ at 390px the bottom tool bar has no Frame tool with no photo from the video selected
+[209.1s]   ✓ and its Edit tool opens the Edit sheet with the inspector
+[209.6s]   ✓ at 390px a tap on a canvas layer with no sheet open opens the Layers sheet, with that layer's row current and visible in it
+[210.1s]   ✓ picking the row opens the Edit sheet on that layer's properties
+[210.1s]   ✓ the Edit sheet's Layers button goes back to the Layers sheet
+[210.1s]   ✓ and the Layers tool closes the sheet
+
+[210.1s] Photo layers (Uploads seeded in D1 and local R2)
+[214.4s]   ✓ the Uploads tab offers Pick a moment from the video above the brand’s photos, and the Elements tab has no photo
+[216.8s]   ✓ one gesture, one revision (18)
+[219.9s]   ✓ a click on an upload copies it into the carousel’s photos and adds it to the selected slide as one layer.add of a photo layer from Uploads, centered, at the photo’s shape
+[219.9s]   ✓ it lands selected, with "Added to Slide 3 · Undo", a "Photo · verify-magenta" row, its source and Replace in the inspector, and no frame timeline
+[221.6s]   ✓ one gesture, one revision (19)
+[224.0s]   ✓ picking the same upload again reuses its one copy
+[225.6s]   ✓ one gesture, one revision (20)
+[227.2s]   ✓ Undo on the toast takes the second one off
+[228.1s]   ✓ with no slide selected a click asks which slide, one number per slide, and hovering a number outlines that slide
+[228.9s]   ✓ Cancel closes it and changes nothing
+[230.6s]   ✓ one gesture, one revision (21)
+[232.9s]   ✓ picking a number adds the photo to that slide, and selects the slide and the new layer
+[234.5s]   ✓ one gesture, one revision (22)
+[236.9s]   ✓ one gesture, one revision (23)
+[239.3s]   ✓ Pick a moment cuts a frame at the slide’s place in the video, its moment on the photo’s row, and adds it as a photo layer, selected, with the frame timeline docked for it and no toast over it
+[240.2s]   ✓ dragging the handle previews the moment inside the photo layer, not under the slide, says it is not saved yet, and saves nothing
+[241.8s]   ✓ one gesture, one revision (24)
+[244.2s]   ✓ Use this moment cuts that frame, with its moment on its row, and puts it in the layer as one layer.update of the photo
+[245.0s]   ✓ the frame is a JPEG in the local R2 bucket under the conversion
+[245.0s]   ✓ the photo route serves the JPEG with a long private cache
+[245.0s]   ✓ a request without a session gets 404 for a photo
+[246.6s]   ✓ one gesture, one revision (25)
+[250.8s]   ✓ one gesture, one revision (26)
+[253.2s]   ✓ Replace → From your uploads turns a click into a swap: one layer.update of the photo, same box and place in the stack
+[253.2s]   ✓ after the swap a click adds again
+[254.9s]   ✓ one gesture, one revision (27)
+[256.5s]   ✓ swapping back reuses the first copy
+[258.2s]   ✓ one gesture, one revision (28)
+[259.8s]   ✓ a tile dropped on a slide adds it where it lands
+[261.5s]   ✓ one gesture, one revision (29)
+[263.9s]   ✓ a tile dropped on a photo layer swaps it
+[265.6s]   ✓ one gesture, one revision (30)
+[268.7s]   ✓ Replace → From the video turns an upload into a frame, and the frame timeline docks for it
+[270.3s]   ✓ one gesture, one revision (31)
+[271.2s]   ✓ selecting the upload again takes the timeline away
+[271.2s]   ✓ slide 3’s thumbnail draws its photo layer
+[273.6s]   ✓ slide 3 ends with the magenta upload on top, for Export
+
+[273.6s] Export and Remove captions (a local Chrome as Browser Run, fake AI server)
+[274.6s]   ✓ Export opens a sheet with every slide in order and the size for the shape
+[277.9s]   ✓ the zip downloads, named after the carousel, and the sheet celebrates the brand's first export
+[278.4s]   ✓ D1 holds one ready carousel_export of the saved revision, 
+[282.3s]   ✓ one carousel_export_image per slide, in order, each a JPEG in R2 at the export size
+[283.1s]   ✓ the downloaded zip is the one in R2
+[286.2s]   ✓ the zip holds 01.jpg to 04.jpg, each 1080 wide at the 1:1 shape and the same bytes as R2
+[287.0s]   ✓ the export has the magenta upload on slide 3
+[287.0s]   ✓ exported slide 3 shows the photo layer in its box (100% magenta, over 80%)
+[287.2s]   ✓ exported slide 1 matches the editor's slide 1 (mean difference 7.4 of 255 at 54 px wide, under 12)
+[287.2s]   ✓ the yellow text is drawn where its layer sits (26977 yellow pixels in its box)
+[288.1s]   ✓ a second Export with no edits returns the same export: one row, the same zip
+[291.9s]   ✓ after an edit, Export flushes it first and renders the new revision, as a plain "Your carousel is ready"
+[291.9s]   ✓ Keep editing closes the sheet
+[293.1s]   ✓ a slide with no photo from the video offers no Remove captions
+[294.8s]   ✓ one pick, one revision (33)
+[298.0s]   ✓ one pick, one revision (34)
+[302.1s]   ✓ a frame photo layer's panel says it is from the video and shows the Captions in the photo? card with Remove captions
+[307.1s]   ✓ a model failure shows the clear copy and Try again; D1 has the edit of that layer failed with edit_failed and the photo unchanged
+[307.8s]   ✓ while it works the photo shimmers with "Removing captions…" and the panel says About 20 seconds with Cancel
+[308.9s]   ✓ after a reload the photo panel picks the working edit back up from getPhotoVersions
+[332.2s]   ✓ when it finishes the layer shows the No captions photo without a reload: the edit is ready and applied as one layer.update, its photo an edit of the frame at the same moment in R2 from the fake model
+[333.8s]   ✓ one pick, one revision (36)
+[334.6s]   ✓ Undo on the toast puts the original back as one layer.update
+[335.4s]   ✓ the panel lists the Original and No captions versions, Original in the layer, and a quiet Remove captions from the other photo from the video that has not run
+[336.2s]   ✓ picking a version only compares it in the layer and saves nothing
+[337.1s]   ✓ Back to current shows the layer photo again and saves nothing
+[338.7s]   ✓ one pick, one revision (37)
+[339.5s]   ✓ Use this version puts No captions in the layer as one layer.update
+[341.7s]   ✓ one pick, one revision (38)
+[342.5s]   ✓ comparing Original and using it switches back as one layer.update
+[358.2s]   ✓ Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept
+[360.8s]   ✓ one pick, one revision (39)
+[363.1s]   ✓ after Use this moment the layer shows the new frame and the panel offers Remove captions again, with nothing run
+
+[363.1s] Slide takes (a local Chrome as Browser Run, fake AI server)
+[364.6s]   ✓ Explore versions on the focused slide opens its focus room, empty, with the app nav hidden
+[365.6s]   ✓ no version is ready while its layers are drawn
+[366.0s]   ✓ a version being written is drawn layer by layer by Glendy's cursor, on its card and large in the preview
+[371.7s]   ✓ an open ask makes 3 takes from the slide as it is, saved as the Original, and each is ready
+[371.7s]   ✓ one plan, then a write and a check for each take
+[374.8s]   ✓ refining one take makes 1, and Try again writes it again as attempt 2
+[378.1s]   ✓ Use this version is one slide.replace revision that keeps the slide id
+[379.4s]   ✓ Undo puts the slide back as it was, and in use moves back to the Original
+[379.8s]   ✓ the Tree view draws the same takes from the Original down
+[379.9s]   ✓ All slides goes back to the editor
+[382.4s]   ✓ an ask from the editor that names no slide is answered with a question, and nothing opens or starts
+[383.7s]   ✓ the creator's message carries the chip of the slide Glendy understood
+[385.7s]   ✓ an ask from the editor for one slide stays on the board, with one plan call and one round from the slide as it is
+[387.6s]   ✓ View edits opens the version picked in its slide's room, and Use this version puts it in the carousel as one revision
+[388.2s]   ✓ an ask from the editor for two slides stays on the board, with each slide writing
+[395.9s]   ✓ both slides finish their round, each from its own take_request of the one ask, and the board stays open
+[396.4s]   ✓ each slide's version has View edits, which opens that slide's room
+[397.4s]   ✓ D1 holds the ready conversion, its post processed, and a video asset under the post the size of the downloaded file
+[398.1s]   ✓ the video is in the local R2 bucket
+[398.2s]   ✓ Original post plays the video from the asset route
+[398.2s]   ✓ the asset route answers a Range request with 206 and just those bytes
+[399.0s]   ✓ the transcript row holds the whole video as one SRT file, cues numbered from 1
+[399.0s]   ✓ Whisper transcribed the fixture: English speech with its words
+[399.8s]   ✓ a 17 s video gets 2 4x4 sheets of 16, 1 frames
+[401.3s]   ✓ each sheet is a JPEG in the local R2 bucket
+[402.1s]   ✓ the storyboard route serves every sheet at 4 × 4 tiles
+[402.1s]   ✓ the last sheet has its frames first and black empty cells after them
+[403.8s]   ✓ a failed conversion stays on its page, which says what went wrong and what to do
+[404.3s]   ✓ the list shows the conversion with its status and error
+[404.5s]   ✓ the list opens the failed conversion on its own page
+[404.5s]   ✓ the waiting carousel's editor shows the video's failure with Try again, instead of Glendy at work
+[405.2s]   ✓ Try again retries the video, and the editor goes back to Glendy at work
+[409.8s]   ✓ Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor
+[409.9s]   ✓ the list shows the ready conversion
+[409.9s]   ✓ its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels
+[410.7s]   ✓ a converted post is marked in the picker, lists its carousels, and can still make another
+[410.7s]   ✓ a carousel in that list opens in the editor
+[413.3s]   ✓ another signed-in user, and a request without a session, get 404 for the conversion's video
+[414.9s]   ✓ before Delete the carousels hold files in R2 (exports, zip, doc)
+[415.7s]   ✓ deleting the last carousel leaves the prepped video with Make slides and Delete
+[417.6s]   ✓ Make slides asks again with the conversion's message, and Glendy fetches the same style
+[418.7s]   ✓ Delete asks first, removes the conversion, and returns to the empty list
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/Users/yatb/Library/Preferences/.wrangler/logs/wrangler-2026-12-09_00-18-48_979.log"
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/Users/yatb/Library/Preferences/.wrangler/logs/wrangler-2026-12-09_00-18-49_973.log"
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/Users/yatb/Library/Preferences/.wrangler/logs/wrangler-2026-12-09_00-18-50_763.log"
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/Users/yatb/Library/Preferences/.wrangler/logs/wrangler-2026-12-09_00-18-51_567.log"
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/Users/yatb/Library/Preferences/.wrangler/logs/wrangler-2026-12-09_00-18-52_379.log"
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/Users/yatb/Library/Preferences/.wrangler/logs/wrangler-2026-12-09_00-18-53_168.log"
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/Users/yatb/Library/Preferences/.wrangler/logs/wrangler-2026-12-09_00-18-53_961.log"
+[424.5s]   ✓ Delete also removes the slide photos from R2, frames and copies of uploads
+[424.5s]   ✓ Delete also removes every carousel export, zip and doc from R2
+
+[424.5s] Managing connected accounts on /posts
+[425.4s]   ✓ the accounts sheet lists every connected account by platform with its state
+[425.9s]   ✓ disconnecting a TikTok account asks first, then confirms in the sheet
+[426.8s]   ✓ D1 marks the connection disconnected and its sealed tokens are deleted
+[426.8s]   ✓ the TikTok token is revoked at TikTok
+[427.0s]   ✓ an Instagram account's Meta login token is revoked once no other connection holds it
+[427.0s]   ✓ a disconnected account's covers are no longer served to the brand
+[428.6s]   ✓ an account that lost access says so and offers Reconnect
+[428.9s]   ✓ reconnecting returns to /posts with the sheet open on the result
+[429.7s]   ✓ reconnecting brings the same connection back to active with a new token
+[430.6s]   ✓ switching posting off changes only glendy's picks: no trip to TikTok, and its grant stays
+[430.6s]   ✓ the last feature on stays on: its switch is disabled
+[432.0s]   ✓ switching posting on again while TikTok still grants it is instant too
+[432.1s]   ✓ with View posts switched off, Posts locks the account and says what to allow
+[432.4s]   ✓ Turn on View posts brings the posts back without leaving the page
+[432.4s]   ✓ an Instagram account's View posts switch stays on, and says why
+[432.5s]   ✓ switching on a feature the grant lacks goes to Meta, asking for the picks plus that feature
+[432.8s]   ✓ a Facebook Page's login token is revoked at Meta when nothing else uses it
+[433.1s]   ✓ the analytics page now shows only the accounts still connected
+[433.9s]   ✓ D1 profile and brand rows persisted with the completion flag
+[433.9s]   ✓ finished user is sent from /onboarding to /posts
+[434.0s]   ✓ finished user is sent from /signup to /posts
+
+[434.0s] App sidebar
+[434.0s]   ✓ the sidebar marks Posts active and links to Carousels, Styles and Auto replies (the flag is on)
+[434.0s]   ✓ the sidebar shows the signed-in account
+[434.2s]   ✓ Auto replies opens /replies
+[434.3s]   ✓ on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways
+
+[434.3s] Auto replies: allow replies on an Instagram account (fake Meta)
+[434.9s]   ✓ /replies lists the Instagram account with replies off and Allow replies
+[435.1s]   ✓ Allow replies asks for exactly the account's features plus comments: their own configuration
+[435.1s]   ✓ a partial grant leaves replies off and subscribes nothing
+[435.8s]   ✓ when Meta doesn't confirm the subscription, the account says so and offers Try again
+[436.4s]   ✓ Try again subscribes the account to comments, messages and button taps
+[437.2s]   ✓ the connection now holds posting and both reply permissions, and its features say so
+
+[437.2s] Auto replies: rules
+[437.7s]   ✓ the editor tests a comment with the same matcher the server uses, and previews the reply
+[437.7s]   ✓ a keyword matches whole words only ("linked" is not "link")
+[438.6s]   ✓ D1 holds the rule on, for all posts, with its keywords normalized
+[438.7s]   ✓ a second all-posts rule for the account is refused with what to do instead
+[439.4s]   ✓ a rule for one post is made from the account’s imported posts and listed with its caption
+[439.6s]   ✓ editing a rule switches it to any comment
+[439.8s]   ✓ a rule pauses and resumes
+[440.7s]   ✓ deleting asks first, then leaves only the all-posts rule, now for any comment
+
+[440.7s] Auto replies: the webhook and public replies (fake Meta signs and delivers)
+[440.7s]   ✓ the webhook answers Meta's verification with our verify token
+[440.7s]   ✓ and refuses another verify token
+[440.7s]   ✓ an unsigned delivery is refused
+[441.5s]   ✓ a signed comment webhook is accepted
+[442.5s]   ✓ the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent
+[442.5s]   ✓ the reply is one of the rule’s three
+[445.4s]   ✓ a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing
+[445.9s]   ✓ Activity lists the comment and that it was replied to
+
+[445.9s] Auto replies: a private message with a link
+[446.1s]   ✓ the editor refuses a link that isn’t https
+[446.8s]   ✓ a matching comment gets the public reply, then one private message with the link on its own line
+[447.6s]   ✓ D1 keeps the message id and the thread id Instagram gave the person
+[448.1s]   ✓ Activity shows the reply and the message
+
+[448.1s] Auto replies: the hourly cap
+[449.7s]   ✓ a comment over the account’s hourly cap waits for the next window instead of sending
+[450.2s]   ✓ Activity says the reply is waiting and when it goes out
+
+[451.0s] Auto replies: Ask first, then the link after the tap
+[451.7s]   ✓ the editor saves Ask first with both messages and buttons, and previews the conversation
+[451.9s]   ✓ the private reply is the first message, with one button and no link yet
+[452.8s]   ✓ Activity shows the message sent and the link waiting for a tap
+[453.1s]   ✓ the tap, reported with another message id, brings the link message to whoever tapped, behind a link button
+[454.7s]   ✓ D1 records the link sent, to the tap’s sender
+[456.7s]   ✓ tapping again sends nothing more
+[456.8s]   ✓ Activity shows the link sent
+[457.0s]   ✓ when Instagram refuses the button, the link goes out as text in the one private message
+[458.3s]   ✓ the outcome filter keeps only the comment whose link went out as text
+[458.7s]   ✓ Activity filters by outcome
+
+[458.7s] Auto replies: Reply to comments from a published Instagram post
+[459.7s]   ✓ a published Instagram post opens a new rule for that post, and it saves before the post is even imported
+
+[459.8s] Returning user
+[460.0s]   ✓ after log out, /posts redirects to /login
+[462.1s]   ✓ sign-in code sent through EMAIL binding (code 119622)
+[462.2s]   ✓ email-code login sends a finished user straight to /posts
+[464.6s]   ✓ password login sends a finished user straight to /posts
+
+[464.7s] Signing up again cannot replace an existing password
+[466.9s]   ✓ existing user who signs up again is just signed in (lands on /posts)
+[469.0s]   ✓ the second sign-up password was not attached (login rejected)
+[470.9s]   ✓ the original password still works
+
+[471.0s] No account needed: skip the connect step, then disconnect the last account
+[474.7s]   ✓ Skip for now finishes onboarding and lands on Posts with its no-accounts empty state
+[476.2s]   ✓ with no accounts, Publish, Video to carousel and Auto replies each show their empty state
+[476.6s]   ✓ a creator who skipped connects an account later from Accounts on Posts
+[478.3s]   ✓ the brand's last account disconnects, leaving it with none
+[478.3s]   ✓ Posts is back to its no-accounts empty state
+
+[478.4s] Rate limiting
+[478.4s]   ✓ OTP send endpoint returns 429 within 8 rapid calls (got 400 400 429 429 429 429 429 429)
+
+[478.4s] PASS: 375 checks
+exit 0
