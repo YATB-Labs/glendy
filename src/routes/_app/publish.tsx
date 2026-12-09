@@ -2,11 +2,13 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type ComponentType, type ReactNode } from 'react'
 import {
+  BLOCKED,
   ERROR_MESSAGE,
   JobStatus,
   MediaPicker,
   PLATFORM_LABEL,
   RecentJob,
+  reconnectHref,
   targetName,
   type SettingsFormProps,
   useJob,
@@ -57,12 +59,6 @@ export const Route = createFileRoute('/_app/publish')({
   gcTime: 0,
   component: PublishPage,
 })
-
-const BLOCKED: Record<NonNullable<PublishTarget['blocked']>, string> = {
-  needs_reauth: 'Reconnect to post',
-  missing_scope: 'Reconnect and allow posting',
-  unsupported: 'Posting coming soon',
-}
 
 /** Why an account can't be posted to, from posting's switch (the picker on). */
 const ACCESS_BLOCKED: Record<AccessState, string> = {
@@ -175,16 +171,7 @@ function AccountRow({
       {target.blocked === 'missing_scope' && target.access && <AllowPosting target={target} access={target.access} brandId={brandId} name={name} />}
       {reconnect && (
         <a
-          href={
-            target.reconnectFeatures
-              ? `/api/auth/${target.platform}?${new URLSearchParams([
-                  ['brand', brandId],
-                  ['return', 'app'],
-                  ['connection', target.connectionId],
-                  ...target.reconnectFeatures.map((f) => ['feature', f]),
-                ])}`
-              : '/posts'
-          }
+          href={reconnectHref(target, brandId)}
           className="mr-4 shrink-0 text-sm font-medium text-brand-700 hover:underline"
         >
           Reconnect
