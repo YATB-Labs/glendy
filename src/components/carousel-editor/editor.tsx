@@ -373,8 +373,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const undo = () => void sync.undo()
   const redo = () => void sync.redo()
 
-  const setAspect = (aspect: Aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })
-
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (sharing) return
@@ -514,7 +512,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           save={save}
           busy={busy}
           aspect={doc.aspect}
-          onAspect={setAspect}
+          onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
           onUndo={undo}
           onRedo={redo}
           onShare={() => setSharing(true)}
@@ -645,15 +643,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         {announcement}
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
-      {sharing && (
-        <ShareSheet
-          carouselId={carousel.id}
-          doc={doc}
-          sync={sync}
-          onAspect={setAspect}
-          onClose={() => setSharing(false)}
-        />
-      )}
+      {sharing && <ShareSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setSharing(false)} />}
     </EditorPage>
     </Photos>
   )

@@ -1,5 +1,5 @@
-// A modal sheet: on the right on desktop, from the bottom on phones. Escape or a click outside calls onClose; the
-// owner closes it by setting `open` to false.
+// Modals: a sheet on the right on desktop and a dialog in the middle, both from the bottom on phones. Escape or a
+// click outside closes them and calls onClose.
 import { useEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 
 /**
@@ -45,6 +45,38 @@ export function Sheet({ open, onClose, labelledBy, wide = false, children }: { o
           {children}
         </div>
       )}
+    </dialog>
+  )
+}
+
+/**
+ * A modal dialog: a centered card on desktop, a bottom sheet on phones. The owner mounts it to open it. Its ×, Escape
+ * or a click outside closes it and calls onClose, so the owner unmounts it.
+ */
+export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const backdropClose = useBackdropClose()
+  useEffect(() => dialog.current?.showModal(), [])
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={labelledBy}
+      onClose={onClose}
+      {...backdropClose}
+      className="m-auto w-full max-w-lg rounded-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none"
+    >
+      <div className="relative p-6 sm:p-8">
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={() => dialog.current?.close()}
+          className="absolute top-3 right-3 size-11 cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:top-5 sm:right-5 sm:size-9"
+        >
+          ×
+        </button>
+        {children}
+      </div>
     </dialog>
   )
 }

@@ -268,7 +268,7 @@ async function main() {
       await (await downloaded).saveAs(zip)
       await sheet.getByRole('heading', { name: /carousel is ready/ }).waitFor()
       await beat(page, 3000)
-      await click(page, sheet.getByRole('button', { name: 'Keep editing' }))
+      await click(page, sheet.getByRole('button', { name: 'Close' }))
       await page.mouse.move(1, 1)
       await beat(page, 400)
       const slide = join(raw, 'editor-slide.png')

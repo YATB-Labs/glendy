@@ -92,7 +92,7 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, open: 
 
 const SAVE_COPY: Record<SyncState['save'], string> = { saved: 'Saved', saving: 'Saving…', retrying: 'Not saved. Retrying.' }
 
-export const ASPECT_NAMES: Record<Aspect, string> = { '4:5': 'Portrait', '1:1': 'Square', '9:16': 'Tall' }
+const ASPECT_NAMES: Record<Aspect, string> = { '4:5': 'Portrait', '1:1': 'Square', '9:16': 'Tall' }
 
 const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 text-base font-semibold sm:h-9 sm:px-3'
 

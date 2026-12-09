@@ -245,11 +245,11 @@ Phones get the whole editor, on the same infinite canvas.
 
 v1 ends at a download. Hosting the images and publishing carousels to Instagram, Facebook and TikTok is a separate workstream that will start from the export records below.
 
-**Share** (the header's one primary button) opens a sheet headed "Share". Its Download part is what v1 ships:
+**Share** (the header's one primary button) opens a dialog headed "Share", the shared `Dialog` in `src/components/sheet.tsx`: a centered card on desktop and a bottom sheet on phones, closed by its ×, Escape or a click outside. Its Download part is what v1 ships:
 
 - The slides in order, each a toggle (`aria-pressed`, a check badge, a ring when picked, dimmed when not). All are picked to start, "N of M" sits on the right with **Select all** or **Select none**, and a deselected slide stays out of the download. The pick is a sorted list of 0-based slide ordinals; it is never saved, and it only applies to the download.
-- **Size** is a `Picker` over the three shapes below, with the pixel size beside it. It is the editor's slide shape: choosing one is the same `doc.setAspect` as the header's shape control, so it re-lays out the document, is undoable, and the thumbnails redraw at the new shape.
-- The button reads **Download N slides (.zip)**, or **Download slide** for one, and is disabled with none picked. It renders the saved revision, as below, then downloads the pick.
+- There is no size to choose. The export is the board's shape at the size below; to change it, the creator uses the header's shape control.
+- The full-width button reads **Download N slides (.zip)**, or **Download slide** for one, and is disabled with none picked. It renders the saved revision, as below, then downloads the pick.
 
 | Shape | Size | For |
 | --- | --- | --- |
@@ -261,7 +261,7 @@ The shape belongs to the document (`doc.setAspect`) and not to the export, becau
 
 - `exportCarousel(actor, { carouselId, revision })` renders each slide from its stored photos to a JPEG (no frame is cut at export), and writes the JPEGs and a zip to R2. A `carousel_export` row records them in order. The same carousel at the same revision exports once, so a double click or a retried call returns the same export. A failed export is not final: asking again deletes it and starts over. Only the latest document is stored, so `revision` returns the export of that revision if there is one, and otherwise exports the latest. `exportCarousel` saves the document as it is at that revision next to the export (`doc.json`), so an edit made while the slides render does not leak into the zip.
 - The export always renders every slide, once per revision. The pick applies only to the download: `GET /api/exports/{id}/zip` is the stored zip, `?slides=0,2,5` (0-based, comma-separated) zips just those slides on request from the stored JPEGs, named by slide number (`03.jpg` for ordinal 2) to match the editor, and `GET /api/exports/{id}/images/{ordinal}?download=1` sends one JPEG as `<title>-NN.jpg`. A slide the export lacks, or a repeat, is `bad_slides` (HTTP 400). The routes share one RFC 6266 `content-disposition`.
-- When the export finishes, the browser starts the download of the pick, and the sheet turns into the success state: "Your first carousel is ready", the mascot wiggling, then the download button again for the same pick and **Keep editing**. The first export a brand makes is the milestone, so it may get a confetti burst (`motion-safe:` only). Later exports say "Your carousel is ready" with no confetti.
+- When the export finishes, the browser starts the download of the pick, and the dialog turns into the success state: "Your first carousel is ready", the mascot wiggling, then the full-width download button again for the same pick. The first export a brand makes is the milestone, so it may get a confetti burst (`motion-safe:` only). Later exports say "Your carousel is ready" with no confetti.
 - The zip holds `01.jpg` to `NN.jpg`, so the images sort in slide order wherever they land.
 
 ### One renderer

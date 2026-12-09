@@ -43,11 +43,18 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
   const slideButtons = sheet.getByRole('list', { name: 'Slides in order' }).getByRole('button')
   const pressed = async () => (await slideButtons.evaluateAll((all) => all.map((b) => b.getAttribute('aria-pressed')))).join(' ')
   expectEqual(
-    'Share opens a sheet with every slide in order, all picked, and the size for the shape',
-    `${await slideButtons.count()} ${await pressed()} ${await sheet.getByText(`${n} of ${n}`).count()} ${await sheet.getByText(`${width} × ${height} JPEG`).count()}`,
-    `${n} ${Array(n).fill('true').join(' ')} 1 1`,
+    'Share opens a dialog with every slide in order, all picked, and no size to change or Keep editing button',
+    `${await slideButtons.count()} ${await pressed()} ${await sheet.getByText(`${n} of ${n}`).count()} ${await sheet.getByRole('combobox').count()} ${await sheet.getByRole('button', { name: 'Keep editing' }).count()}`,
+    `${n} ${Array(n).fill('true').join(' ')} 1 0 0`,
   )
   await shots(page, 'share-sheet')
+  /** Closes the dialog with its ×, Escape, or a click on the backdrop, and waits for it to go. */
+  const closeWith = async (how: '×' | 'Escape' | 'a click outside') => {
+    if (how === '×') await sheet.getByRole('button', { name: 'Close' }).click()
+    else if (how === 'Escape') await page.keyboard.press('Escape')
+    else await page.mouse.click(5, 5)
+    await until(`${how} to close the dialog`, async () => ((await sheet.count()) === 0 ? true : null))
+  }
 
   /** Presses the sheet's download button and returns the file the browser downloaded. */
   const exportAndDownload = async (name: string) => {
@@ -97,7 +104,7 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
 
   // The exported slide 1 against the editor's own drawing of it: both scaled to 54 px wide, the mean difference per
   // color channel inside the edge. Then the yellow text the editor journey placed, looked for where its layer sits in the JPEG.
-  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await closeWith('×')
   await page.mouse.move(1, 1)
   // The zoom control floats over the canvas; it is editor chrome, so it is hidden for the shot.
   const editorPng = await page.locator('[data-canvas]').screenshot({ style: '[aria-label="Zoom"] { visibility: hidden !important }' })
@@ -163,7 +170,7 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
   // Picking slides: a subset downloads as a zip of just those slides, one slide as a single JPEG named after the carousel.
   const base = doc.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'
   const slideBytes = (i: number) => r2Object(String(images[i]?.key))
-  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await closeWith('Escape')
   await openShare()
   await slideButtons.nth(1).click()
   expectEqual(
@@ -189,7 +196,7 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
   )
   await shots(page, 'share-success-subset')
 
-  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await closeWith('a click outside')
   await openShare()
   await sheet.getByRole('button', { name: 'Select none' }).click()
   expectEqual('Select none empties the pick and the download waits for a slide', `${await pressed()} ${await sheet.getByRole('button', { name: 'Pick a slide' }).isDisabled()}`, `${Array(n).fill('false').join(' ')} true`)
@@ -206,7 +213,7 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
   const bad = await page.request.get(`${page.url().split('/carousels')[0]}/api/exports/${String(row.id)}/zip?slides=0,0`)
   expectEqual('a pick the export does not have is refused with 400', bad.status(), 400)
 
-  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await closeWith('×')
   const title = page.getByLabel('Carousel title')
   await title.fill(`${doc.title} v2`)
   await title.press('Enter')
@@ -222,28 +229,8 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
       [latest, 'ready'],
     ]),
   )
-  await page.getByRole('button', { name: 'Keep editing' }).click()
-  await until('the sheet to close', async () => ((await sheet.count()) === 0 ? true : null))
-  ok('Keep editing closes the sheet')
-
-  // The sheet's Size is the editor's slide shape: one doc.setAspect, drawn in the thumbnails, and Undo takes it back.
-  const aspectInD1 = () => (JSON.parse(String(d1Rows(`select doc from carousel where id = '${carouselId}'`)[0].doc)) as Doc).aspect
-  const other = doc.aspect === '4:5' ? '1:1' : '4:5'
-  await openShare()
-  const ratio = async () => {
-    const box = await slideButtons.first().locator('div').first().boundingBox()
-    return box ? Number((box.width / box.height).toFixed(2)) : 0
-  }
-  const before = await ratio()
-  await sheet.getByRole('combobox', { name: 'Size' }).click()
-  await page.getByRole('option', { name: new RegExp(`^${other}`) }).click()
-  await until(`the shape to save as ${other}`, async () => (aspectInD1() === other ? true : null))
-  expectEqual(`Size ${other} in the sheet is one doc.setAspect and the thumbnails take the new shape`, `${aspectInD1()} ${(await ratio()) !== before}`, `${other} true`)
-  await shots(page, 'share-size')
-  await page.getByRole('button', { name: 'Keep editing' }).click()
-  await page.getByRole('button', { name: 'Undo', exact: true }).click()
-  await until('Undo to put the shape back', async () => (aspectInD1() === doc.aspect ? true : null))
-  ok('Undo takes the sheet\'s size change back')
+  await closeWith('Escape')
+  ok('×, Escape and a click outside each close the dialog')
 }
 
 async function verifyCaptions({ page, carouselId }: Ids) {
