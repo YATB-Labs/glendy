@@ -10,6 +10,7 @@ import type { TakeError } from '#/lib/carousel'
 import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { AiFailure } from './ai'
 import { MAX_ASK_TURNS } from './ask-agent'
+import { awaitAnswer } from './questions'
 import {
   askTurn,
   checkTake,
@@ -44,8 +45,9 @@ export class CarouselAskWorkflow extends WorkflowEntrypoint<Env, CarouselAskPara
       let turns = 0
       while (turns < MAX_ASK_TURNS) {
         turns++
-        const { done } = unwrap(await step.do(`turn-${turns}`, RETRY, () => outcome(() => askTurn(run, turns), AiFailure)), AiFailure)
+        const { done, waiting } = unwrap(await step.do(`turn-${turns}`, RETRY, () => outcome(() => askTurn(run, turns), AiFailure)), AiFailure)
         if (done) break
+        if (waiting) await awaitAnswer(step, waiting, turns, '1 day')
       }
       await step.do('finish', RETRY, () => finishAsk(run))
       return { status: 'planned', turns }

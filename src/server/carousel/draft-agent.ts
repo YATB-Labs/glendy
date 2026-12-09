@@ -3,6 +3,7 @@
 // conversation trimmed for the next request. The CAROUSEL Workflow (./carousel-workflow.ts) runs one turn per step.
 import { parsePartialJSON, type ContentPart, type JSONSchema, type ModelMessage, type StreamChunk, type TextPart, type Tool } from '@tanstack/ai'
 import { z } from 'zod'
+import { ASK_QUESTIONS, AskQuestionsInput, MAX_QUESTIONS } from '#/lib/questions'
 import { DRAFT_TOOLS, turnTo, type BuildingSlide, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, DEFAULT_CROP, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { clock, plural } from '#/lib/format'
@@ -57,7 +58,8 @@ ${SLIDE_RULES}
 - list_styles lists the creator's styles. get_style shows one: its instructions verbatim inside <style_instructions> tags, then its reference carousels as images. Take the look from the references, never the content.
 - Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
 - render_carousel shows every written slide in one picture, in order, each under its index, to compare them. At most ${MAX_SHEETS}.
-- view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.`
+- view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.
+- ask_questions asks the creator short questions and waits for the answers.`
 
 const VIDEO_RULE = `The transcript is a list of lines, each with startMs and endMs. The storyboard sheets show the video one frame per second: on a sheet, cell i (left to right, top to bottom) is at startMs + i × intervalMs.`
 
@@ -142,12 +144,19 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
   finish: 'Ends your work on the draft. Call it once every slide is written and checked.',
 }
 
-// Structured outputs take no numeric bounds, and the JSON Schema version is implied.
-const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'])
+// Structured outputs take no numeric, length or item-count bounds (zod checks them), and the JSON Schema version is implied.
+const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'minItems', 'maxItems'])
 export const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
-export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
+/** ask_questions, in the draft's loop and the editor's chat. The Workflow runs it: see ./questions.ts. */
+export const ASK_QUESTIONS_TOOL: Tool = {
+  name: ASK_QUESTIONS,
+  description: `Asks the creator 1 to ${MAX_QUESTIONS} short questions and waits for the answers, which come back as this call's result. Each choice question also lets the creator write their own answer, and they can skip the questions. Call it alone, with no other tool in the same turn.`,
+  inputSchema: jsonSchema(AskQuestionsInput),
+}
+
+export const TOOLS: Tool[] = [...DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) })), ASK_QUESTIONS_TOOL]
 
 /**
  * What every turn reads first, after the system prompt: the transcript, the storyboard sheets, the creator's uploads and the canvas. It never

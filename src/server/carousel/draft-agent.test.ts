@@ -49,10 +49,10 @@ const written = (state: DraftState, index: number, id = `toolu_write${index}`) =
 
 describe('the tools', () => {
   it('close every object, use no schema keyword strict tools refuse, and run nothing themselves', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'])
+    expect(TOOLS.map((t) => t.name)).toEqual(['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish', 'ask_questions'])
     for (const tool of TOOLS) {
       expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
-      expect(JSON.stringify(tool.inputSchema)).not.toMatch(/"\$schema"|"minimum"|"maximum"/)
+      expect(JSON.stringify(tool.inputSchema)).not.toMatch(/"\$schema"|"minimum"|"maximum"|"minLength"|"maxLength"|"minItems"|"maxItems"/)
       expect(tool.execute).toBeUndefined()
     }
   })

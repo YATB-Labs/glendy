@@ -49,6 +49,7 @@ vi.mock('./browser', () => ({ screenshotPages: async (urls: string[]) => urls.ma
 
 const { getCarousel, undoCarousel, writeDraft, applyCarouselOps } = await import('./carousels')
 const { askForTakes, askGlendy, getCarouselChat, getSlideTakes, retryTake } = await import('./takes')
+const { answerQuestions } = await import('./questions')
 const { useTake } = await import('./versions')
 const { CarouselAskWorkflow, TakeRequestWorkflow, TakeWorkflow } = await import('./take-workflows')
 const { AiFailure } = await import('./ai')
@@ -58,12 +59,16 @@ const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 const runs: string[] = []
+const events: string[] = []
+// What the creator does while a Workflow waits for answers. Null lets the wait time out.
+const waits = { onWait: null as (() => Promise<void>) | null }
 const bucket = new Map<string, Uint8Array>()
 const binding = {
   create: async ({ id }: { id: string }) => {
     if (runs.includes(id)) throw new Error('instance.already_exists')
     runs.push(id)
   },
+  get: async (id: string) => ({ sendEvent: async ({ type }: { type: string }) => void events.push(`${id} ${type}`) }),
 }
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
@@ -87,6 +92,10 @@ const step = {
         if (attempt === 3 || args.length === 1) throw error
       }
     }
+  },
+  waitForEvent: async () => {
+    if (!waits.onWait) throw new Error('timed out')
+    await waits.onWait()
   },
 }
 const planRun = (requestId: string) => new TakeRequestWorkflow({} as never, {} as never).run({ payload: { requestId } } as never, step as never)
@@ -127,6 +136,8 @@ const brief = (name: string) => ({ name, direction: `Do ${name}` })
 beforeEach(async () => {
   Object.assign(fake, { chat: [], chatRequests: [], photo: false, plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [], previews: [] })
   runs.length = 0
+  events.length = 0
+  waits.onWait = null
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -364,6 +375,51 @@ describe('askGlendy', () => {
     await drain()
     expect(rows("SELECT count(*) AS n FROM slide_take WHERE origin = 'generated'")).toEqual([{ n: 1 }])
     expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Made a faded version.' }])
+  })
+
+  const which = { intro: 'Two slides have numbers.', questions: [{ header: 'Slide', prompt: 'Which slide?', kind: 'single', options: ['Slide 1', 'Slide 2'] }, { header: 'Size', prompt: 'How big?', kind: 'text', options: [] }] }
+
+  it('asks the creator which slide, stops polling while it waits, and goes on from the answer', async () => {
+    fake.chat = [say('Quick check.', ['ask_questions', which]), say(null, ['make_versions', { slides: [{ slide: 1, takes: [brief('Huge')] }] }]), say('On it.')]
+    const asked = await askAll('Make the number huge')
+    waits.onWait = async () => {
+      const c = await chat()
+      expect(c.busy).toBe(false)
+      expect(c.questions).toMatchObject([{ askId: asked.askId, seq: 1, intro: 'Two slides have numbers.', status: 'waiting', answers: null }])
+      expect(c.turns).toMatchObject([{ status: 'planning' }])
+      const questionsId = c.questions[0].id
+      const answer = (answers: { picked: number[]; text: string }[]) => answerQuestions(dana, { carouselId: 'c1', questionsId, answer: { kind: 'answers', answers } })
+      expect(await answer([{ picked: [0, 1], text: '' }, { picked: [], text: '' }])).toEqual({ ok: false, error: 'invalid_answer' })
+      expect(await answer([{ picked: [2], text: '' }, { picked: [], text: '' }])).toEqual({ ok: false, error: 'invalid_answer' })
+      expect(await answer([{ picked: [], text: 'the 40% one' }, { picked: [], text: '' }])).toEqual({ ok: true, status: 'answered' })
+      expect((await chat()).busy).toBe(true)
+    }
+    await drain()
+    expect(events).toEqual([`${asked.askId} questions-answered`])
+    expect(sent(1)).toContain('1. Which slide?\\n   “the 40% one”\\n2. How big?\\n   No answer: your call.')
+    const c = await chat()
+    expect(c.questions).toMatchObject([{ status: 'answered', answers: [{ picked: [], text: 'the 40% one' }, { picked: [], text: '' }] }])
+    expect(c.turns).toMatchObject([{ status: 'planned', reply: 'On it.', rounds: [{ slideId: 'sl_slide0001' }] }])
+  })
+
+  it("takes a reply in the creator's own words, refuses questions asked with another tool, and goes on when no answer comes", async () => {
+    fake.chat = [say(null, ['ask_questions', which], ['make_versions', { slides: [{ slide: 1, takes: [brief('Huge')] }] }]), say(null, ['ask_questions', which]), say('Which one?', ['ask_questions', which]), say('Done.')]
+    waits.onWait = async () => {
+      const { questions } = await chat()
+      expect(await answerQuestions(dana, { carouselId: 'c1', questionsId: questions[0].id, answer: { kind: 'reply', text: 'never mind, slide 2' } })).toEqual({ ok: true, status: 'replied' })
+      waits.onWait = null
+    }
+    await askAll('Make the number huge')
+    await drain()
+    expect(sent(1)).toContain('call ask_questions alone')
+    // The other call of that turn still runs.
+    expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 1 }])
+    expect(sent(2)).toContain('The creator answered in their own words instead: \\"never mind, slide 2\\"')
+    expect(sent(3)).toContain('No answer came. Go on with your best judgment.')
+    expect((await chat()).questions.map((q) => [q.status, q.reply])).toEqual([
+      ['replied', 'never mind, slide 2'],
+      ['expired', null],
+    ])
   })
 
   it('answers without opening anything when it cannot tell which slide, and the next ask sees that turn', async () => {

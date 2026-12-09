@@ -25,6 +25,8 @@ const fake = vi.hoisted(() => ({
   failAt: null as number | null,
   // Set to stream each write_slide input in two pieces, the last layer cut in half, calling it after each piece.
   onStream: null as ((at: string) => Promise<void>) | null,
+  // What the creator does while the Workflow waits for answers. Null lets the wait time out.
+  onWait: null as (() => Promise<void>) | null,
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is faked in media.ts')) }))
 vi.mock('./ai', async (original) => {
@@ -75,6 +77,8 @@ vi.mock('./media', async (original) => ({
 const { applyCarouselOps, cutFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
+const { getDraftLive } = await import('./editor')
+const { answerQuestions } = await import('./questions')
 const { MAX_TURNS } = await import('./draft-agent')
 const { renderPhotoKey, renderSheet, renderSlide } = await import('./render')
 const { conversionPhotoKey, framePhotos } = await import('./photos')
@@ -86,6 +90,7 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4
 
 const runs: string[] = []
 const terminated: string[] = []
+const events: string[] = []
 const bucket = new Map<string, Uint8Array>()
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
@@ -95,7 +100,7 @@ Object.assign(env, {
       if (runs.includes(id)) throw new Error('instance.already_exists')
       runs.push(id)
     },
-    get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
+    get: async (id: string) => ({ terminate: async () => void terminated.push(id), sendEvent: async ({ type }: { type: string }) => void events.push(`${id} ${type}`) }),
   },
   MEDIA: {
     put: async (key: string, body: Uint8Array) => void bucket.set(key, body),
@@ -117,6 +122,10 @@ function runWorkflow(carouselId: string, attempt = 1, beforeRetry = () => {}) {
         beforeRetry()
         return fn()
       }
+    },
+    waitForEvent: async () => {
+      if (!fake.onWait) throw new Error('timed out')
+      await fake.onWait()
     },
   }
   return new CarouselWorkflow({} as never, {} as never).run({ payload: { carouselId, attempt } } as never, step as never)
@@ -174,7 +183,8 @@ const story: Script = (turn) =>
   ][turn - 1] ?? {}
 
 beforeEach(() => {
-  Object.assign(fake, { script: story, requests: [], renders: [], cuts: [], failCut: false, failAt: null, onStream: null })
+  Object.assign(fake, { script: story, requests: [], renders: [], cuts: [], failCut: false, failAt: null, onStream: null, onWait: null })
+  events.length = 0
   vi.useRealTimers()
   runs.length = 0
   terminated.length = 0
@@ -440,6 +450,43 @@ describe('the CAROUSEL Workflow', () => {
     expect(url.pathname).toBe(`/api/render/${id}/photos/${photo.id}`)
     expect(await renderPhotoKey({ carouselId: id, photoId: photo.id, ...(Object.fromEntries(url.searchParams) as { token: string }) })).toMatchObject({ ok: true })
     expect(await renderPhotoKey({ carouselId: id, photoId: photo.id, attempt, slide: '1', token })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  describe('questions', () => {
+    const tone = { intro: 'One thing first:', questions: [{ header: 'Tone', prompt: 'Which tone?', kind: 'single', options: ['Bold', 'Calm'] }] }
+    const asking: Script = (turn) => (turn === 1 ? { say: 'Quick question.', calls: [{ name: 'ask_questions', input: tone }] } : story(turn - 1))
+    const live = async (id: string) => {
+      const result = await getDraftLive(dana, { conversionId: 'vc1', carouselId: id })
+      if (!result.ok) throw new Error(result.error)
+      return result
+    }
+
+    it('waits for the creator to answer, then writes on from the answer', async () => {
+      fake.script = asking
+      const id = await generated()
+      fake.onWait = async () => {
+        const { questions } = await live(id)
+        expect(questions).toMatchObject([{ askId: null, seq: 1, intro: 'One thing first:', status: 'waiting' }])
+        expect(await answerQuestions(eve, { carouselId: id, questionsId: questions[0].id, answer: { kind: 'skip' } })).toEqual({ ok: false, error: 'not_found' })
+        const answer = { kind: 'answers' as const, answers: [{ picked: [1], text: '' }] }
+        expect(await answerQuestions(dana, { carouselId: id, questionsId: questions[0].id, answer })).toEqual({ ok: true, status: 'answered' })
+        expect(await answerQuestions(dana, { carouselId: id, questionsId: questions[0].id, answer: { kind: 'skip' } })).toEqual({ ok: true, status: 'answered' })
+      }
+      expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+      expect(events).toEqual([`${id}-1 questions-answered`, `${id}-1 questions-answered`])
+      expect(JSON.stringify(requests()[1].messages)).toContain('The creator answered:\\n1. Which tone?\\n   Calm')
+      expect(seqs()).toBe('0u 1a 2u 3a 4u 5a 6u 7a 8u 9a 10u 11a 12u 13a 14u')
+    })
+
+    it('goes on with its best judgment when no answer comes, and refuses questions asked with another tool', async () => {
+      fake.script = (turn) =>
+        turn === 1 ? { calls: [{ name: 'ask_questions', input: tone }, { name: 'list_styles', input: {} }] } : turn === 2 ? { calls: [{ name: 'ask_questions', input: tone }] } : story(turn - 2)
+      const id = await generated()
+      expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+      expect(JSON.stringify(requests()[1].messages)).toContain('call ask_questions alone')
+      expect(JSON.stringify(requests()[2].messages)).toContain('No answer came. Go on with your best judgment.')
+      expect((await live(id)).questions).toMatchObject([{ seq: 3, status: 'expired' }])
+    })
   })
 
   it(`stops after ${MAX_TURNS} turns and three renders of a slide, keeps what it wrote, and sends only the newest render`, async () => {

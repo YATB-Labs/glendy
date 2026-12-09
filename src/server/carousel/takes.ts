@@ -8,6 +8,7 @@ import { parsePartialJSON } from '@tanstack/ai'
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
+import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type TakeView, type TurnView } from '#/lib/takes'
@@ -19,7 +20,8 @@ import { AiFailure, askDraftModel, askTool, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { screenshotPages } from './browser'
 import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
-import { conversationMessages, draftConversationId, getCarouselConversation, note, toolCalls, type StoredMessage, type ToolCall } from './conversations'
+import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredMessage, type ToolCall } from './conversations'
+import { notAsked, openQuestions, questionsOf } from './questions'
 import { takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
 import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
@@ -142,7 +144,7 @@ export async function askGlendy(
 
 /** The carousel's chat, and every take of it with its slide id and hash. */
 async function readChat(actor: Actor, carouselId: string, doc: CarouselDoc) {
-  const [takeRows, requests, asks, conversation, hashes] = await Promise.all([
+  const [takeRows, requests, asks, conversation, hashes, asked] = await Promise.all([
     db
       .select({ ...TAKE_VIEW, slideId: slideTake.slideId, hash: slideTake.contentHash })
       .from(slideTake)
@@ -152,7 +154,12 @@ async function readChat(actor: Actor, carouselId: string, doc: CarouselDoc) {
     asksOf(carouselId),
     getCarouselConversation(actor, { conversationId: draftConversationId(carouselId) }),
     Promise.all(doc.slides.map(slideHash)),
+    questionsOf(carouselId),
   ])
+  const planning = new Set(asks.flatMap((a) => (a.status === 'planning' ? [a.id] : [])))
+  // Questions whose ask is over, or the draft's once it is written, wait for nothing: no answer came.
+  const questions = asked.map(({ attempt: _attempt, ...q }) => (q.status === 'waiting' && !(q.askId && planning.has(q.askId)) ? { ...q, status: 'expired' as const } : q))
+  const asking = new Set(questions.flatMap((q) => (q.status === 'waiting' && q.askId ? [q.askId] : [])))
   const inUseIds = new Set(doc.slides.map((s, i) => inUse(takeRows.filter((t) => t.slideId === s.id), hashes[i])))
   const slideAsks = requests.map((r) => ({ requestId: r.id, slideId: r.slideId, text: r.text, parentTakeIds: r.parentTakeIds, createdAt: r.createdAt }))
   const numbers = roundNumbers(slideAsks, takeRows)
@@ -184,7 +191,8 @@ async function readChat(actor: Actor, carouselId: string, doc: CarouselDoc) {
     messages: conversation.ok ? conversation.messages : [],
     turns,
     writing: doc.slides.flatMap((s) => (writing.has(s.id) ? [s.id] : [])),
-    busy: asks.some((a) => a.status === 'planning') || writing.size > 0,
+    questions,
+    busy: [...planning].some((id) => !asking.has(id)) || writing.size > 0,
   }
   return { chat, takeRows, slideAsks, hashes }
 }
@@ -282,16 +290,6 @@ async function contextOf(run: AskRun) {
   return askContext({ turns, slides: doc.slides, view, photos })
 }
 
-/** Saves message `seq` of a conversation, replacing what a crashed run of the step saved there. */
-const saveMessage = (conversationId: string, message: StoredMessage) =>
-  db.batch([
-    db
-      .insert(carouselMessage)
-      .values({ id: crypto.randomUUID(), conversationId, ...message })
-      .onConflictDoUpdate({ target: [carouselMessage.conversationId, carouselMessage.seq], set: { content: message.content } }),
-    db.update(carouselConversation).set({ updatedAt: new Date() }).where(eq(carouselConversation.id, conversationId)),
-  ])
-
 /** Opens the ask's conversation with the creator's words as message 0. Again, it changes nothing. */
 export async function openAsk(run: AskRun) {
   const id = askConversationId(run.id)
@@ -348,8 +346,9 @@ async function makeVersions(run: AskRun, callId: string, raw: unknown) {
 }
 
 /** Runs one of the chat's tool calls as the creator, on the ask's carousel. */
-async function runChatCall(run: AskRun, call: ToolCall): Promise<unknown> {
+async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Promise<unknown> {
   if (call.name === 'make_versions') return makeVersions(run, call.id, call.input)
+  if (call.name === ASK_QUESTIONS) return { ok: false, error: notAsked(call, calls) }
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
   return runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
 }
@@ -358,7 +357,7 @@ async function runChatCall(run: AskRun, call: ToolCall): Promise<unknown> {
  * One turn of the ask's loop: asks the model unless the newest answer still has calls to run, runs them, and saves
  * each result as it comes, so a retried step runs no call twice. `done` once Glendy answers without calling a tool.
  */
-export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolean }> {
+export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolean; waiting?: string }> {
   const conversationId = askConversationId(run.id)
   const history = await conversationMessages(conversationId)
   const last = history.at(-1)
@@ -383,9 +382,11 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   const { seq } = answer
   const calls = toolCalls(answer)
   if (calls.length === 0) return { done: true }
+  const waiting = await openQuestions({ carouselId: run.carouselId, conversationId, seq, askId: run.id, attempt: null }, calls)
+  if (waiting) return { done: false, waiting }
   for (const call of calls) {
     if (results.some((r) => r.toolCallId === call.id)) continue
-    const result = await runChatCall(run, call)
+    const result = await runChatCall(run, call, calls)
     const text = JSON.stringify(result)
     const failed = (result as { ok?: unknown } | null)?.ok === false
     results = [...results, { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], ...(failed && { error: text }) }]

@@ -1,67 +1,100 @@
 // Glendy's chat (docs/design/slide-takes.md): one per carousel, the same in the editor and in every slide's room. The
 // conversation that wrote the draft comes first, then every ask: the creator's message with the slides or versions it
 // is about as chips, and Glendy's answer with how its rounds are doing and, once a round is done, its versions as cards that open their slide's room.
-import { Link } from '@tanstack/react-router'
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { buttonClass, TEXTAREA } from '#/components/ui'
-import type { TakeError } from '#/lib/carousel'
-import type { Aspect, Slide } from '#/lib/carousel-doc'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
-import type { AskRound, ChatTake, ChatView, TurnView } from '#/lib/takes'
-import { Conversation } from './conversation'
+import { Link } from "@tanstack/react-router";
+import {
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { CarouselSlide, photoUrl } from "#/components/carousel-slide";
+import { buttonClass, TEXTAREA } from "#/components/ui";
+import type { TakeError } from "#/lib/carousel";
+import type { Aspect, Slide } from "#/lib/carousel-doc";
+import { plural } from "#/lib/format";
+import { siteConfig } from "#/lib/site";
+import type { QuestionsView } from "#/lib/questions";
+import type { AskRound, ChatTake, ChatView, TurnView } from "#/lib/takes";
+import { Conversation } from "./conversation";
+import {
+  draftEchoes,
+  QuestionsCard,
+  QuestionsEcho,
+  useQuestions,
+} from "./questions";
 
 const TURN_ERRORS: Record<TakeError, string> = {
   takes_failed: `${siteConfig.name} couldn't come up with versions just then.`,
   render_failed: `${siteConfig.name} couldn't draw those versions just then.`,
-}
+};
 
 const ERRORS: Record<string, string> = {
-  not_found: 'That slide or version is gone. It may have been deleted.',
+  not_found: "That slide or version is gone. It may have been deleted.",
   not_draft: "This carousel can't be changed right now.",
-  take_not_ready: 'That version is still being written. Pick it once it is done.',
-  not_failed: 'That version is already done.',
+  take_not_ready:
+    "That version is still being written. Pick it once it is done.",
+  not_failed: "That version is already done.",
   invalid_op: `${siteConfig.name} couldn't put that version in. The slide may have changed.`,
-  nothing_to_undo: 'Nothing to undo.',
+  nothing_to_undo: "Nothing to undo.",
   conflict: `The slide changed since, so ${siteConfig.name} can't undo it.`,
   unreachable: `${siteConfig.name} couldn't reach the server. Try again.`,
-}
+};
 
 /** What to tell the creator about an error code from an ask, a version or an undo. */
-export const chatError = (error: string) => ERRORS[error] ?? ERRORS.unreachable
+export const chatError = (error: string) => ERRORS[error] ?? ERRORS.unreachable;
 
-export const CHIP = 'rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700'
+export const CHIP =
+  "rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700";
 
-export type ChatCarousel = { id: string; conversionId: string; aspect: Aspect; slides: Slide[] }
+export type ChatCarousel = {
+  id: string;
+  conversionId: string;
+  aspect: Aspect;
+  slides: Slide[];
+};
 
 type GlendyChatProps = {
-  chat: ChatView
-  carousel: ChatCarousel
+  chat: ChatView;
+  carousel: ChatCarousel;
   /** "My video · TikTok · 0:48", under the creator's first message. */
-  videoLine?: string
+  videoLine?: string;
   /** Glendy's note once the draft is ready, after the conversation that wrote it. */
-  summary?: ReactNode
+  summary?: ReactNode;
   /** In a slide's room: the slide, and the chip for one of its takes, such as "R1 · Big number". */
-  room?: { slideId: string; label: (takeId: string) => string }
+  room?: { slideId: string; label: (takeId: string) => string };
   /** Above the composer: what the next message is about. */
-  composerChips?: ReactNode
+  composerChips?: ReactNode;
   /** A message to send with one click while there is nothing to say yet, such as "Show me new versions". */
-  starter?: string
-  placeholder: string
-  error: string | null
-  onSend: (text: string) => Promise<boolean>
+  starter?: string;
+  placeholder: string;
+  error: string | null;
+  onSend: (text: string) => Promise<boolean>;
   /** Sends a failed ask again, or null when this chat can't. */
-  retry: (turn: TurnView) => (() => void) | null
-}
+  retry: (turn: TurnView) => (() => void) | null;
+  /** After the creator answers Glendy's questions: read the chat again. */
+  onAnswered: () => void;
+};
 
 function roundProgress(round: AskRound) {
-  const { takes } = round
-  if (!takes.length) return null
-  const count = (status: string) => takes.filter((t) => t.status === status).length
-  if (count('ready') === takes.length) return { busy: false, text: `✓ ${plural(takes.length, 'version')} in Round ${round.number}` }
-  const parts = [[count('ready'), 'ready'], [count('writing'), 'writing'], [count('failed'), 'couldn’t be made']] as const
-  return { busy: count('writing') > 0, text: parts.flatMap(([n, word]) => (n ? [`${n} ${word}`] : [])).join(' · ') }
+  const { takes } = round;
+  if (!takes.length) return null;
+  const count = (status: string) =>
+    takes.filter((t) => t.status === status).length;
+  if (count("ready") === takes.length)
+    return {
+      busy: false,
+      text: `✓ ${plural(takes.length, "version")} in Round ${round.number}`,
+    };
+  const parts = [
+    [count("ready"), "ready"],
+    [count("writing"), "writing"],
+    [count("failed"), "couldn’t be made"],
+  ] as const;
+  return {
+    busy: count("writing") > 0,
+    text: parts.flatMap(([n, word]) => (n ? [`${n} ${word}`] : [])).join(" · "),
+  };
 }
 
 function Thinking() {
@@ -70,15 +103,29 @@ function Thinking() {
       <span className="size-5 shrink-0 rounded-full border-2 border-brand-100 border-t-brand-600 motion-safe:animate-spin" />
       Thinking…
     </p>
-  )
+  );
 }
 
-function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; round: AskRound; carousel: ChatCarousel; slideNumber: number }) {
+function VersionCard({
+  take,
+  round,
+  carousel,
+  slideNumber,
+}: {
+  take: ChatTake;
+  round: AskRound;
+  carousel: ChatCarousel;
+  slideNumber: number;
+}) {
   const open = {
-    to: '/carousels/$conversionId/$carouselId/slides/$slideId',
-    params: { conversionId: carousel.conversionId, carouselId: carousel.id, slideId: take.slideId },
+    to: "/carousels/$conversionId/$carouselId/slides/$slideId",
+    params: {
+      conversionId: carousel.conversionId,
+      carouselId: carousel.id,
+      slideId: take.slideId,
+    },
     search: { take: take.id },
-  } as const
+  } as const;
   return (
     <Link
       {...open}
@@ -87,32 +134,68 @@ function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; r
     >
       {take.slide && (
         <span className="shrink-0 overflow-hidden rounded-lg shadow-soft">
-          <CarouselSlide slide={take.slide} aspect={carousel.aspect} width={44} photoSrc={(id) => photoUrl(carousel.conversionId, id)} />
+          <CarouselSlide
+            slide={take.slide}
+            aspect={carousel.aspect}
+            width={44}
+            photoSrc={(id) => photoUrl(carousel.conversionId, id)}
+          />
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">{take.name}</span>
+        <span className="block truncate text-sm font-semibold">
+          {take.name}
+        </span>
         <span className="block text-xs text-zinc-500">
           Round {round.number} · slide {slideNumber}
-          {take.inUse && <span className="font-semibold text-brand-700"> · in the carousel</span>}
+          {take.inUse && (
+            <span className="font-semibold text-brand-700">
+              {" "}
+              · in the carousel
+            </span>
+          )}
         </span>
       </span>
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors group-hover:bg-brand-50 group-hover:text-brand-700">
-        <svg viewBox="0 0 16 16" aria-hidden className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          viewBox="0 0 16 16"
+          aria-hidden
+          className="size-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="m6 3.5 4.5 4.5L6 12.5" />
         </svg>
       </span>
     </Link>
-  )
+  );
 }
 
-function Turn({ turn, carousel, room, retry }: Pick<GlendyChatProps, 'carousel' | 'room' | 'retry'> & { turn: TurnView }) {
-  const slideNumber = (slideId: string) => carousel.slides.findIndex((s) => s.id === slideId) + 1
-  const slideChip = (slideId: string) => (slideNumber(slideId) ? [`Slide ${slideNumber(slideId)}`] : [])
+function Turn({
+  turn,
+  carousel,
+  room,
+  retry,
+  questions,
+}: Pick<GlendyChatProps, "carousel" | "room" | "retry"> & {
+  turn: TurnView;
+  questions: QuestionsView[];
+}) {
+  const slideNumber = (slideId: string) =>
+    carousel.slides.findIndex((s) => s.id === slideId) + 1;
+  const slideChip = (slideId: string) =>
+    slideNumber(slideId) ? [`Slide ${slideNumber(slideId)}`] : [];
   const chips =
-    turn.slideId === null ? turn.rounds.flatMap((r) => slideChip(r.slideId)) : turn.slideId === room?.slideId ? turn.parentTakeIds.map(room.label) : slideChip(turn.slideId)
-  const again = turn.status === 'failed' ? retry(turn) : null
-  const several = turn.rounds.length > 1
+    turn.slideId === null
+      ? turn.rounds.flatMap((r) => slideChip(r.slideId))
+      : turn.slideId === room?.slideId
+        ? turn.parentTakeIds.map(room.label)
+        : slideChip(turn.slideId);
+  const again = turn.status === "failed" ? retry(turn) : null;
+  const several = turn.rounds.length > 1;
   return (
     <>
       <li className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1">
@@ -123,95 +206,180 @@ function Turn({ turn, carousel, room, retry }: Pick<GlendyChatProps, 'carousel' 
             </span>
           ))}
         </span>
-        <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
+        <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
+          {turn.text}
+        </p>
       </li>
+      {questions.map((q) => (
+        <QuestionsEcho key={q.id} view={q} />
+      ))}
       <li className="space-y-1.5 text-sm">
-        {turn.status === 'planning' && <Thinking />}
-        {turn.status === 'failed' && (
+        {turn.status === "planning" &&
+          questions.at(-1)?.status !== "waiting" && <Thinking />}
+        {turn.status === "failed" && (
           <p className="text-red-700">
-            {TURN_ERRORS[turn.errorCode ?? 'takes_failed']}{' '}
+            {TURN_ERRORS[turn.errorCode ?? "takes_failed"]}{" "}
             {again && (
-              <button type="button" onClick={again} className="font-semibold underline underline-offset-2 hover:text-red-900">
+              <button
+                type="button"
+                onClick={again}
+                className="font-semibold underline underline-offset-2 hover:text-red-900"
+              >
                 Try again
               </button>
             )}
           </p>
         )}
-        {turn.reply && <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-zinc-800">{turn.reply}</p>}
+        {turn.reply && (
+          <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-zinc-800">
+            {turn.reply}
+          </p>
+        )}
         {turn.rounds.map((round) => {
-          const status = roundProgress(round)
+          const status = roundProgress(round);
           return (
             status && (
-              <p key={round.requestId} className={status.busy ? 'text-brand-700' : 'text-zinc-600'}>
+              <p
+                key={round.requestId}
+                className={status.busy ? "text-brand-700" : "text-zinc-600"}
+              >
                 {several && `Slide ${slideNumber(round.slideId)} · `}
                 {status.text}
               </p>
             )
-          )
+          );
         })}
         {turn.rounds.flatMap((round) =>
-          round.takes.some((t) => t.status === 'writing')
+          round.takes.some((t) => t.status === "writing")
             ? []
             : round.takes
-                .filter((t) => t.status === 'ready')
-                .map((take) => <VersionCard key={take.id} take={take} round={round} carousel={carousel} slideNumber={slideNumber(round.slideId)} />),
+                .filter((t) => t.status === "ready")
+                .map((take) => (
+                  <VersionCard
+                    key={take.id}
+                    take={take}
+                    round={round}
+                    carousel={carousel}
+                    slideNumber={slideNumber(round.slideId)}
+                  />
+                )),
         )}
       </li>
     </>
-  )
+  );
 }
 
-export function GlendyChat({ chat, carousel, videoLine, summary, room, composerChips, starter, placeholder, error, onSend, retry }: GlendyChatProps) {
-  const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
-  const planning = chat.turns.at(-1)?.status === 'planning'
+export function GlendyChat({
+  chat,
+  carousel,
+  videoLine,
+  summary,
+  room,
+  composerChips,
+  starter,
+  placeholder,
+  error,
+  onSend,
+  retry,
+  onAnswered,
+}: GlendyChatProps) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  // Replying in the chat while questions wait: the composer comes back, and what is sent answers them.
+  const [typing, setTyping] = useState(false);
+  const asked = useQuestions(carousel.id, chat.questions, onAnswered);
+  const planning = chat.turns.at(-1)?.status === "planning" && !asked.open;
   const send = async (text: string) => {
-    if (!text.trim() || sending || planning) return
-    setSending(true)
-    if (await onSend(text.trim())) setDraft('')
-    setSending(false)
-  }
+    if (!text.trim() || sending || planning) return;
+    setSending(true);
+    if (
+      await (asked.open
+        ? asked.answer({ kind: "reply", text: text.trim() })
+        : onSend(text.trim()))
+    )
+      setDraft("");
+    setSending(false);
+  };
   const submit = (e: FormEvent) => {
-    e.preventDefault()
-    void send(draft)
-  }
+    e.preventDefault();
+    void send(draft);
+  };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e)
-  }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing)
+      submit(e);
+  };
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        <Conversation messages={chat.messages} videoLine={videoLine}>
+        <Conversation
+          messages={chat.messages}
+          videoLine={videoLine}
+          after={draftEchoes(chat.messages, chat.questions)}
+        >
           {summary && <li>{summary}</li>}
           {chat.turns.map((turn) => (
-            <Turn key={turn.id} turn={turn} carousel={carousel} room={room} retry={retry} />
+            <Turn
+              key={turn.id}
+              turn={turn}
+              carousel={carousel}
+              room={room}
+              retry={retry}
+              questions={chat.questions.filter((q) => q.askId === turn.id)}
+            />
           ))}
         </Conversation>
       </div>
-      <form onSubmit={submit} className="space-y-2 border-t border-zinc-100 pt-3">
-        {starter && (
-          <button type="button" disabled={sending || planning} onClick={() => void send(starter)} className={buttonClass('secondary', 'sm')}>
-            {starter}
-          </button>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        {composerChips}
-        <textarea
-          aria-label={`Message ${siteConfig.name}`}
-          rows={2}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKey}
-          disabled={sending}
-          maxLength={1000}
-          placeholder={placeholder}
-          className={`${TEXTAREA} resize-none text-sm`}
+      {asked.open && !typing ? (
+        <QuestionsCard
+          key={asked.open.id}
+          view={asked.open}
+          onAnswer={asked.answer}
+          onReply={() => setTyping(true)}
+          error={asked.error}
         />
-      </form>
+      ) : (
+        <form
+          onSubmit={submit}
+          className="space-y-2 border-t border-zinc-100 pt-3"
+        >
+          {asked.open && (
+            <button
+              type="button"
+              onClick={() => setTyping(false)}
+              className={`${CHIP} inline-flex h-7 items-center gap-1 px-3 text-xs`}
+            >
+              {plural(asked.open.questions.length, "question")} waiting ↑
+            </button>
+          )}
+          {starter && !asked.open && (
+            <button
+              type="button"
+              disabled={sending || planning}
+              onClick={() => void send(starter)}
+              className={buttonClass("secondary", "sm")}
+            >
+              {starter}
+            </button>
+          )}
+          {(asked.open ? asked.error : error) && (
+            <p role="alert" className="text-sm text-red-700">
+              {asked.open ? asked.error : error}
+            </p>
+          )}
+          {composerChips}
+          <textarea
+            aria-label={`Message ${siteConfig.name}`}
+            rows={2}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKey}
+            disabled={sending}
+            maxLength={1000}
+            placeholder={placeholder}
+            className={`${TEXTAREA} resize-none text-sm`}
+          />
+        </form>
+      )}
     </div>
-  )
+  );
 }
