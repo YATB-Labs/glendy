@@ -253,10 +253,10 @@ async function main() {
 
     await record(browser, storageState, 'e-export', desktop, async (page) => {
       await openEditor(page)
-      await click(page, page.getByRole('button', { name: 'Export', exact: true }), 1800)
+      await click(page, page.getByRole('button', { name: 'Share', exact: true }), 1800)
       const sheet = page.getByRole('dialog')
       const downloaded = page.waitForEvent('download', { timeout: 120_000 })
-      await click(page, sheet.getByRole('button', { name: 'Export and download' }), 0)
+      await click(page, sheet.getByRole('button', { name: /^Download/ }), 0)
       const zip = join(raw, 'carousel.zip')
       await (await downloaded).saveAs(zip)
       await sheet.getByRole('heading', { name: /carousel is ready/ }).waitFor()
