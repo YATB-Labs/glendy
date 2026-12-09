@@ -12,7 +12,26 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
 
-const { createPublishJob, listPublishJobs, listPublishTargets } = await import('./jobs')
+/** What Instagram's Graph API was asked, in order, and what the fake containers answer. */
+const graph = vi.hoisted(() => ({ calls: [] as string[], statuses: new Map<string, string>(), next: 0 }))
+vi.mock('#/server/social/meta', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#/server/social/meta')>()),
+  metaInstagramContainer: async (_token: string, _igId: string, media: { kind: string; url: string }) => {
+    const id = `c${++graph.next}`
+    graph.calls.push(`${'carouselItem' in media ? 'item' : 'single'} ${id} ${media.kind} ${media.url}`)
+    return id
+  },
+  metaInstagramCarousel: async (_token: string, _igId: string, children: string[], caption: string) => {
+    const id = `c${++graph.next}`
+    graph.calls.push(`carousel ${id} [${children}] ${caption}`)
+    return id
+  },
+  metaContainerStatus: async (_token: string, id: string) => ({ statusCode: graph.statuses.get(id) ?? 'FINISHED', status: null }),
+  metaInstagramPublish: async (_token: string, _igId: string, id: string) => (graph.calls.push(`publish ${id}`), 'ig-post-1'),
+  metaInstagramPermalink: async () => 'https://www.instagram.com/p/fake/',
+}))
+
+const { createPublishJob, createPublishJobInput, listPublishJobs, listPublishTargets } = await import('./jobs')
 const { PublishFailure } = await import('./platforms')
 const { PUBLISHERS } = await import('./publishers')
 const { PublishWorkflow } = await import('./workflow')
@@ -20,6 +39,8 @@ const { PublishWorkflow } = await import('./workflow')
 const created: string[] = []
 let createFails = false
 Object.assign(env, {
+  TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+  BETTER_AUTH_URL: 'https://glendy.test',
   PUBLISH: {
     create: async ({ id }: { id: string }) => {
       if (createFails) throw new Error('Workflows is unavailable')
@@ -54,6 +75,9 @@ async function runWorkflow(id = jobId) {
 beforeEach(() => {
   created.length = 0
   createFails = false
+  graph.calls.length = 0
+  graph.statuses.clear()
+  graph.next = 0
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -231,5 +255,102 @@ describe('PublishWorkflow', () => {
     await createPublishJob(dana, request())
     await runWorkflow()
     expect(await runWorkflow()).toEqual({ status: 'skipped' })
+  })
+})
+
+describe('carousels', () => {
+  const ids = ['s2', 's1', 's3']
+  const ig = (over: Record<string, unknown> = {}) => request({ accountId: 'ig1', mediaIds: ids, ...over })
+  const signed = (id: string) => `https://glendy.test/api/media/${id}/file\\?expires=\\d+&sig=[\\w-]+`
+
+  beforeEach(() => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES
+        ('ig1', 'instagram', '17841400000000001', 'dana.studio'), ('fb1', 'facebook', '61550000000001', NULL);
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+        ('c-ig', 'b1', 'ig1', 'instagram', 'active', 'instagram_basic instagram_content_publish', 'u1', 0),
+        ('c-fb', 'b1', 'fb1', 'facebook', 'active', 'pages_show_list pages_manage_posts', 'u1', 0);
+    `)
+  })
+
+  it('saves a carousel for Instagram with its files in the order asked for', async () => {
+    expect(await createPublishJob(dana, ig({ settings: {} }))).toMatchObject({
+      ok: true,
+      job: { id: jobId, status: 'queued', platform: 'instagram', mediaKind: 'image', mediaCount: 3 },
+    })
+    expect(rows(`SELECT ordinal, media_id FROM publish_job_media ORDER BY ordinal`)).toEqual([
+      { ordinal: 0, media_id: 's2' },
+      { ordinal: 1, media_id: 's1' },
+      { ordinal: 2, media_id: 's3' },
+    ])
+    expect(await listPublishJobs(dana, { brandId: 'b1' })).toMatchObject({ ok: true, jobs: [{ id: jobId, mediaCount: 3 }] })
+  })
+
+  it('keeps one job and one list of files for a doubled submit', async () => {
+    await createPublishJob(dana, ig({ settings: {} }))
+    await createPublishJob(dana, ig({ settings: {} }))
+    expect(rows(`SELECT count(*) AS n FROM publish_job_media`)).toEqual([{ n: 3 }])
+  })
+
+  it.each([
+    ['Facebook', 'fb1'],
+    ['TikTok', 'a1'],
+  ])('refuses more than one file for %s', async (_, accountId) => {
+    expect(await createPublishJob(dana, ig({ accountId, settings: { mode: 'fast' } }))).toEqual({ ok: false, error: 'unsupported_media' })
+    expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+  })
+
+  it("refuses a file Instagram would crop badly, wherever it sits in the carousel", async () => {
+    expect(await createPublishJob(dana, ig({ settings: {}, mediaIds: ['s1', 'wide', 's3'] }))).toEqual({ ok: false, error: 'bad_aspect_ratio' })
+  })
+
+  it('takes 1 to 20 distinct files', () => {
+    const parse = (mediaIds: string[]) => createPublishJobInput.safeParse(ig({ mediaIds })).success
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`)
+    expect([parse([]), parse(['a']), parse(many(20)), parse(many(21)), parse(['a', 'a'])]).toEqual([false, true, true, false, false])
+  })
+
+  it('lists how many files each account takes', async () => {
+    const result = await listPublishTargets(dana, { brandId: 'b1' })
+    expect(result.ok && result.targets.map((t) => [t.platform, t.maxItems])).toEqual([['tiktok', 1], ['instagram', 20], ['facebook', 1]])
+  })
+
+  describe('posted by the Workflow', () => {
+    const job = () => rows(`SELECT status, remote_id, platform_post_id, permalink, error_code, platform_error FROM publish_job`)[0]
+
+    it('makes a child container per file, one carousel container over them, and posts it once', async () => {
+      await createPublishJob(dana, ig({ settings: {}, caption: 'Three slides' }))
+      expect(await runWorkflow()).toEqual({ status: 'published' })
+      expect(graph.calls).toEqual([
+        expect.stringMatching(new RegExp(`^item c1 image ${signed('s2')}$`)),
+        expect.stringMatching(new RegExp(`^item c2 image ${signed('s1')}$`)),
+        expect.stringMatching(new RegExp(`^item c3 image ${signed('s3')}$`)),
+        'carousel c4 [c1,c2,c3] Three slides',
+        'publish c4',
+      ])
+      expect(job()).toEqual({ status: 'published', remote_id: 'c4', platform_post_id: 'ig-post-1', permalink: 'https://www.instagram.com/p/fake/', error_code: null, platform_error: null })
+    })
+
+    it('still posts a single file as a plain container', async () => {
+      await createPublishJob(dana, ig({ settings: {}, mediaIds: ['s1'] }))
+      expect(await runWorkflow()).toEqual({ status: 'published' })
+      expect(graph.calls).toEqual([expect.stringMatching(new RegExp(`^single c1 image ${signed('s1')}$`)), 'publish c1'])
+    })
+
+    it('fails the job, posting nothing, when Instagram rejects a child', async () => {
+      graph.statuses.set('c2', 'ERROR')
+      await createPublishJob(dana, ig({ settings: {} }))
+      expect(await runWorkflow()).toEqual({ status: 'failed' })
+      expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'ERROR' })
+      expect(graph.calls.filter((c) => c.startsWith('carousel') || c.startsWith('publish'))).toEqual([])
+    })
+
+    it('fails the job, posting nothing, when Instagram rejects the carousel', async () => {
+      graph.statuses.set('c4', 'EXPIRED')
+      await createPublishJob(dana, ig({ settings: {} }))
+      expect(await runWorkflow()).toEqual({ status: 'failed' })
+      expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected' })
+      expect(graph.calls.some((c) => c.startsWith('publish'))).toBe(false)
+    })
   })
 })

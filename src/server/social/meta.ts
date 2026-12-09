@@ -418,17 +418,30 @@ export async function metaPagePosts(accessToken: string, pageId: string, cursor:
 // Publishing (Content Publishing for Instagram, Pages API for Facebook). Docs: docs/app-review/meta.md.
 const created = z.object({ id: z.string().min(1) })
 
-/** An Instagram media container: a photo for the feed, or a video as a Reel. Meta fetches `mediaUrl` itself. */
+/** An Instagram media container: a photo for the feed, or a video as a Reel. Meta fetches `url` itself. With
+ *  `carouselItem`, a child of a carousel (metaInstagramCarousel): the caption goes on the carousel, and a video is
+ *  a plain `VIDEO`, not a Reel. */
 export async function metaInstagramContainer(
   accessToken: string,
   igId: string,
-  media: { kind: 'image' | 'video'; url: string; caption: string },
+  media: { kind: 'image' | 'video'; url: string } & ({ caption: string } | { carouselItem: true }),
 ) {
   const params: Record<string, string> =
-    media.kind === 'image'
-      ? { image_url: media.url }
-      : { media_type: 'REELS', video_url: media.url, share_to_feed: 'true' }
-  const { id } = await graph(`/${igId}/media`, { ...params, caption: media.caption, access_token: accessToken }, created, 'POST')
+    'carouselItem' in media
+      ? { ...(media.kind === 'image' ? { image_url: media.url } : { media_type: 'VIDEO', video_url: media.url }), is_carousel_item: 'true' }
+      : {
+          ...(media.kind === 'image' ? { image_url: media.url } : { media_type: 'REELS', video_url: media.url, share_to_feed: 'true' }),
+          caption: media.caption,
+        }
+  const { id } = await graph(`/${igId}/media`, { ...params, access_token: accessToken }, created, 'POST')
+  return id
+}
+
+/** The container of a carousel, made of the containers `metaInstagramContainer` made with `carouselItem` (2 to 20,
+ *  in the order they show). Poll it with metaContainerStatus, then publish it like any container. */
+export async function metaInstagramCarousel(accessToken: string, igId: string, childIds: readonly string[], caption: string) {
+  const params = { media_type: 'CAROUSEL', children: childIds.join(','), caption, access_token: accessToken }
+  const { id } = await graph(`/${igId}/media`, params, created, 'POST')
   return id
 }
 

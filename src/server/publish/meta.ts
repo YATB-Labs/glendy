@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { instagramProblem } from '#/lib/meta-publish'
 import {
   metaContainerStatus,
+  metaInstagramCarousel,
   metaInstagramContainer,
   metaInstagramPermalink,
   metaInstagramPublish,
@@ -14,7 +15,7 @@ import {
 } from '#/server/social/meta'
 import { PlatformError } from '#/server/social/types'
 import { signedMediaUrl } from './media'
-import { errorFor, PublishFailure, type Publisher } from './platforms'
+import { errorFor, PublishFailure, type PublishContext, type Publisher } from './platforms'
 
 const settings = z.object({}).strict()
 
@@ -34,34 +35,39 @@ const pageToken = (token: string, pageId: string) =>
     throw new PublishFailure(errorFor(error), { definite: true })
   })
 
+/** Waits for Instagram to finish a container: a photo or video, or a carousel. ERROR and EXPIRED are its verdict that
+ *  nothing will post. */
+const finished = (ctx: PublishContext, name: string, containerId: string) =>
+  ctx.poll(name, async (token) => {
+    const { statusCode, status } = await metaContainerStatus(token, containerId).catch(refuse)
+    if (statusCode === 'FINISHED') return true
+    if (statusCode === 'ERROR' || statusCode === 'EXPIRED') {
+      throw new PublishFailure('platform_rejected', { platformError: status ?? statusCode, definite: true })
+    }
+    return null
+  })
+
 export const instagramPublisher: Publisher = {
   scope: 'instagram_content_publish',
   kinds: ['image', 'video'],
-  maxItems: 1,
+  // Content Publishing: up to 20 photos and videos in one carousel.
+  maxItems: 20,
   settings,
   check: async (_token, { media }) => media.map(instagramProblem).find((problem) => problem !== null) ?? null,
   async run(ctx) {
     const { job } = ctx
-    const [file] = job.media
+    const [first] = job.media
     const igId = job.platformAccountId
     await ctx.progress('uploading')
     // A container is a draft: a retry that makes a second one is harmless, because only one is published.
-    const containerId = await ctx.do('container', async (token) =>
-      metaInstagramContainer(token, igId, {
-        kind: file.kind,
-        url: await signedMediaUrl(file.id),
-        caption: job.caption,
-      }).catch(refuse),
-    )
+    const containerId =
+      job.media.length === 1
+        ? await ctx.do('container', async (token) =>
+            metaInstagramContainer(token, igId, { kind: first.kind, url: await signedMediaUrl(first.id), caption: job.caption }).catch(refuse),
+          )
+        : await carouselContainer(ctx, igId)
     await ctx.progress('processing', containerId)
-    await ctx.poll('container', async (token) => {
-      const { statusCode, status } = await metaContainerStatus(token, containerId).catch(refuse)
-      if (statusCode === 'FINISHED') return true
-      if (statusCode === 'ERROR' || statusCode === 'EXPIRED') {
-        throw new PublishFailure('platform_rejected', { platformError: status ?? statusCode, definite: true })
-      }
-      return null
-    })
+    await finished(ctx, 'container', containerId)
     const mediaId = await ctx.do('publish', async (token) => metaInstagramPublish(token, igId, containerId).catch(refuse), {
       once: true,
     })
@@ -69,6 +75,21 @@ export const instagramPublisher: Publisher = {
     const permalink = await ctx.do('permalink', async (token) => metaInstagramPermalink(token, mediaId)).catch(() => null)
     return { platformPostId: mediaId, permalink }
   },
+}
+
+/** A carousel's container: one child container per file, each finished, then the container that holds them in order. */
+async function carouselContainer(ctx: PublishContext, igId: string) {
+  const { job } = ctx
+  const children: string[] = []
+  for (const [n, file] of job.media.entries()) {
+    children.push(
+      await ctx.do(`child:${n}`, async (token) =>
+        metaInstagramContainer(token, igId, { kind: file.kind, url: await signedMediaUrl(file.id), carouselItem: true }).catch(refuse),
+      ),
+    )
+  }
+  for (const [n, childId] of children.entries()) await finished(ctx, `child:${n}`, childId)
+  return ctx.do('carousel', async (token) => metaInstagramCarousel(token, igId, children, job.caption).catch(refuse))
 }
 
 export const facebookPublisher: Publisher = {
