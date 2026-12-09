@@ -107,6 +107,7 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
       chat={room.chat}
       carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: carousel.aspect, slides: room.strip.map((s) => s.slide) }}
       room={{ slideId: room.slideId, label: (takeId) => label(takeId, room.slideId) }}
+      onAnswered={() => void router.invalidate()}
       composerChips={
         <div className="flex flex-wrap gap-1.5">
           {picked.length ? (

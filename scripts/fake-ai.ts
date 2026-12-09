@@ -23,6 +23,8 @@
 // draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
 // check_take finds nothing wrong.
 // A forced tool asked to stream answers in 48-character input_json_delta pieces, as the API sends them.
+// POST /__fake/draft-questions makes the next draft ask the creator a question with ask_questions first, then write the
+// same slides; the question's answer changes nothing.
 // POST /__fake/fail-next-take makes the next write_take fail the way a refusal does, and
 // POST /__fake/take-delay?ms=N spreads each streamed write_take over N ms (holds an unstreamed one N ms), so takes
 // are drawn layer by layer and fill in one at a time.
@@ -81,7 +83,8 @@ const toolResults = (messages: Message[]) =>
   messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result'))).map((b) => (Array.isArray(b.content) ? b.content.map((c) => c.text ?? '').join('') : String(b.content ?? '')))
 
 /**
- * A turn of the editor's chat loop. No slide number asks which slide. "Use the new version" lists the slide's versions,
+ * A turn of the editor's chat loop. No slide number asks which slide with ask_questions, then goes on with the slide the
+ * creator picked, or changes nothing when they skip. "Use the new version" lists the slide's versions,
  * then uses the newest one Glendy made. "The frame at Ns" adds that frame to each slide named, full-bleed, zoomed in and
  * faded, in front, as a new version. Anything else makes 1 Light mode version of each. The last turn answers.
  */
@@ -90,9 +93,16 @@ function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] }
   const blocks = (typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])).flatMap((b) => (b.type === 'text' && b.text ? [b.text] : []))
   const ask = blocks.at(-1) ?? ''
   const context = blocks.slice(0, -1).join('\n\n')
-  const turn = messages.filter((m) => m.role === 'assistant').length + 1
-  const numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
-  if (!numbers.length) return { say: 'Which slide do you mean?', calls: [] }
+  let turn = messages.filter((m) => m.role === 'assistant').length + 1
+  let numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
+  if (!numbers.length) {
+    const count = context.match(/The carousel's (\d+) slides/)?.[1] ?? '3'
+    const options = Array.from({ length: Number(count) }, (_, i) => `Slide ${i + 1}`)
+    if (turn === 1) return { say: null, calls: [{ name: 'ask_questions', input: { intro: 'Quick check before I change anything:', questions: [{ header: 'Slide', prompt: 'Which slide do you mean?', kind: 'single', options }] } }] }
+    numbers = [...(toolResults(messages)[0]?.match(/Slide (\d+)/)?.slice(1) ?? [])].map(Number)
+    if (!numbers.length) return { say: 'Okay, I left the slides as they are.', calls: [] }
+    turn--
+  }
   const list = new Intl.ListFormat('en').format(numbers.map(String))
   const plural = numbers.length > 1 ? 's' : ''
   const slides = JSON.parse(context.split('canvas:\n')[1]?.split('\n\n')[0] ?? '[]') as { id: string; number: number }[]
@@ -113,6 +123,14 @@ function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] }
     say: null,
     calls: ids.map((slideId) => ({ name: 'add_photo', input: { slideId, source, box, crop: { zoom: 1.5, cx: 0.5, cy: 0.4, rotation: 0 }, opacity: 0.85, index: null, fromTakeId: null, name: `Frame at ${at[1]}s` } })),
   }
+}
+
+const DRAFT_QUESTIONS = {
+  intro: 'Two quick things before I write your slides:',
+  questions: [
+    { header: 'Goal', prompt: 'What should the carousel do?', kind: 'single', options: ['Teach the steps', 'Tell the story', 'Sell the product'] },
+    { header: 'Extras', prompt: 'Anything to add at the end?', kind: 'multi', options: ['Follow for more', 'Save this', 'Link in bio'] },
+  ],
 }
 
 function fakePlan(text: string) {
@@ -279,6 +297,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let stopNext: string | null = null
   let failNextTake = false
   let takeDelayMs = 0
+  let draftQuestions = false
   const cached = new Set<string>()
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', origin)
@@ -294,6 +313,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         stopNext = null
         failNextTake = false
         takeDelayMs = 0
+        draftQuestions = false
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/__fake/stop-next') {
@@ -306,6 +326,10 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
       }
       if (req.method === 'POST' && url.pathname === '/__fake/slide-delay') {
         slideDelayMs = Number(url.searchParams.get('ms') ?? 0)
+        return json(200, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/__fake/draft-questions') {
+        draftQuestions = true
         return json(200, {})
       }
       if (req.method === 'POST' && url.pathname === '/__fake/fail-next-take') {
@@ -387,7 +411,15 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
         const chat = (body.tools ?? []).some((t) => t.name === 'make_versions')
-        const { say, calls } = chat ? fakeAskTurn(body.messages) : scriptedTurn(turn, lines, height, styleTitle, listed)
+        // A draft that asked writes on as if the question's turn had not been.
+        const askedFirst = body.messages.some((m) => typeof m.content !== 'string' && m.content.some((b) => b.type === 'tool_use' && b.name === 'ask_questions'))
+        const asking = !chat && turn === 1 && draftQuestions
+        if (asking) draftQuestions = false
+        const { say, calls } = chat
+          ? fakeAskTurn(body.messages)
+          : asking
+            ? { say: 'Before I start:', calls: [{ name: 'ask_questions', input: DRAFT_QUESTIONS }] }
+            : scriptedTurn(askedFirst ? turn - 1 : turn, lines, height, styleTitle, listed)
         if (chat) requests.push({ provider: 'anthropic-tool', kind: 'ask', model: body.model, failed: false })
         else requests.push({
           provider: 'anthropic',

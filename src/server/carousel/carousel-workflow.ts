@@ -4,6 +4,7 @@
 // its tool calls and appends both messages. The progress mirrors the draft for the loading screen and the render route:
 // a change to one slide writes that slide and its status alone, and the outline, a delete or a move rewrites it whole.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+import { ASK_QUESTIONS } from '#/lib/questions'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { listBrandAssets } from '#/server/library/assets'
@@ -28,6 +29,7 @@ import {
 } from './conversations'
 import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, photoSources, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
+import { awaitAnswer, notAsked, openQuestions } from './questions'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
 import { draftRenderUrl } from './render'
@@ -65,7 +67,7 @@ const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEnt
  * from the conversation, and appends their results. Safe to rerun: the answer is reused, and the calls work the
  * same against the same draft. `done` when the loop should stop.
  */
-async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number): Promise<{ done: boolean }> {
+async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number): Promise<{ done: boolean; waiting?: string }> {
   let history: StoredMessage[] = await conversationMessages(draftConversationId(carouselId))
   // A stale attempt never started its conversation over.
   if (history.length === 0) return { done: true }
@@ -104,6 +106,8 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
 
   const calls = toolCalls(answer)
   if (calls.length === 0) return { done: true }
+  const waiting = await openQuestions({ carouselId, conversationId: draftConversationId(carouselId), seq: answer.seq, askId: null, attempt }, calls)
+  if (waiting) return { done: false, waiting }
   const photos = await draftPhotos(run, carouselId, [...history, answer])
   const replayed = replay(history, aspect, run.durationMs, photos)
   const { usage } = replayed
@@ -127,7 +131,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   let done = false
   for (const call of calls) {
     await mark(call.id, 'running')
-    const checked = checkCall(state, call, aspect, usage, run.durationMs, photos)
+    const checked: ReturnType<typeof checkCall> = call.name === ASK_QUESTIONS ? { kind: 'error', text: notAsked(call, calls) } : checkCall(state, call, aspect, usage, run.durationMs, photos)
     const result = (text: string, image?: StoredImage) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }, ...(image ? [image] : [])] })
     const failure = (text: string) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
     /** Screenshots `url` once and keeps the JPEG in R2 under this call, for the conversation to show. */
@@ -241,6 +245,8 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
         // A model that fails for good keeps the slides it wrote: the save fails the carousel only when there are none.
         if (!taken.ok) console.error('Carousel draft turn failed', { carouselId, attempt, turn: n, detail: taken.detail })
         if (!taken.ok || taken.value.done) break
+        // Creators watch the draft being written: a question nobody answers soon gets Glendy's best guess.
+        if (taken.value.waiting) await awaitAnswer(step, taken.value.waiting, n, '10 minutes')
       }
 
       stage.error = 'unknown'

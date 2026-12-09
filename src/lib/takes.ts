@@ -1,6 +1,7 @@
 // Slide takes (docs/design/slide-takes.md): the views the focus room draws and the pure rules behind them. No db, no env.
 import { MAX_TAKES_PER_PARENT, MAX_TAKES_PER_ROUND, type ConversationMessageView, type TakeError, type TakeOrigin, type TakeRequestStatus, type TakeStatus } from './carousel'
 import type { Aspect, Slide } from './carousel-doc'
+import type { QuestionsView } from './questions'
 
 export type TakeView = {
   id: string
@@ -57,7 +58,9 @@ export type ChatView = {
   turns: TurnView[]
   /** The slides with an ask planning or a take being written. */
   writing: string[]
-  /** True while anything plans or writes: keep polling. */
+  /** Every set of questions Glendy asked, oldest first. Only the newest can be waiting for an answer. */
+  questions: QuestionsView[]
+  /** True while anything plans or writes, except an ask waiting for answers: keep polling. */
   busy: boolean
 }
 

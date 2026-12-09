@@ -1,7 +1,7 @@
 // Glendy's panel (docs/design/carousel-editor.md, "Conversations"): the conversation that wrote the carousel as a chat,
 // in order: the creator's message, then Glendy's replies, its words and each tool call as a step line with its
 // status. Live while the draft is written, with the reply in flight last, and kept in the editor afterwards.
-import { useEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import type { ConversationMessageView, ConversationPart, StepStatus } from '#/lib/carousel'
 import { siteConfig } from '#/lib/site'
 
@@ -11,6 +11,8 @@ type ConversationProps = {
   videoLine?: string
   /** While Glendy works: what it is doing when no reply of its is live, such as "Thinking". Absent once it is done. */
   waiting?: string
+  /** List items that go right after message `seq`, such as the questions it asked. */
+  after?: (seq: number) => ReactNode
   /** More of the chat after the conversation, as list items. */
   children?: ReactNode
 }
@@ -82,26 +84,29 @@ function useFollow() {
   return list
 }
 
-export function Conversation({ messages, videoLine, waiting, children }: ConversationProps) {
+export function Conversation({ messages, videoLine, waiting, after, children }: ConversationProps) {
   const list = useFollow()
   const thinking = messages.at(-1)?.thinking
   const under = waiting === undefined ? null : thinking === undefined ? waiting : thinking ? 'Thinking' : null
   return (
     <ol ref={list} aria-label={`Your conversation with ${siteConfig.name}`} aria-live="polite" className="space-y-3">
-      {messages.map((message, i) =>
-        message.role === 'user' ? (
-          <li key={message.seq} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
-            {message.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ')}
-            {i === 0 && videoLine && <span className="mt-0.5 block truncate text-xs text-zinc-500">{videoLine}</span>}
-          </li>
-        ) : (
-          <li key={message.seq} className="space-y-2">
-            {message.parts.map((part, n) => (
-              <Part key={part.type === 'step' ? part.id : n} part={part} />
-            ))}
-          </li>
-        ),
-      )}
+      {messages.map((message, i) => (
+        <Fragment key={message.seq}>
+          {message.role === 'user' ? (
+            <li className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
+              {message.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ')}
+              {i === 0 && videoLine && <span className="mt-0.5 block truncate text-xs text-zinc-500">{videoLine}</span>}
+            </li>
+          ) : (
+            <li className="space-y-2">
+              {message.parts.map((part, n) => (
+                <Part key={part.type === 'step' ? part.id : n} part={part} />
+              ))}
+            </li>
+          )}
+          {after?.(message.seq)}
+        </Fragment>
+      ))}
       {under && (
         <li>
           <StepLine label={under} tone="active" />

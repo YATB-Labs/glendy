@@ -93,6 +93,16 @@ export async function appendDraftMessage(carouselId: string, attempt: number, me
   return true
 }
 
+/** Saves message `seq` of a conversation, replacing what a crashed run of the step saved there. */
+export const saveMessage = (conversationId: string, message: StoredMessage) =>
+  db.batch([
+    db
+      .insert(carouselMessage)
+      .values({ id: crypto.randomUUID(), conversationId, ...message })
+      .onConflictDoUpdate({ target: [carouselMessage.conversationId, carouselMessage.seq], set: { content: message.content } }),
+    db.update(carouselConversation).set({ updatedAt: new Date() }).where(eq(carouselConversation.id, conversationId)),
+  ])
+
 /** Saves the draft's live reply, or clears it with null, while this attempt still runs. */
 export async function setLiveReply(carouselId: string, attempt: number, live: LiveReply | null) {
   const runs = db.select({ id: carousel.id }).from(carousel).where(attemptRunning(carouselId, attempt))

@@ -1,10 +1,12 @@
 // What the carousel editor opens with (docs/design/carousel-editor.md, "The editor"): the carousel, the source video
 // it is cut from, and Glendy's conversation that wrote it, in one read; and what it follows while the draft is written.
 import { z } from 'zod'
+import type { QuestionsView } from '#/lib/questions'
 import { getCarousel } from './carousels'
 import { conversionStatus, getConversion } from './conversions'
 import { draftConversationId, getCarouselConversation } from './conversations'
 import { listCarouselPhotos } from './library-photos'
+import { questionsOf } from './questions'
 
 type Actor = { userId: string }
 
@@ -53,11 +55,14 @@ export const getDraftLiveInput = z.object({ conversionId: z.string().min(1), car
  * in one read, for a client that follows the draft while the video is prepped and the draft is written.
  */
 export async function getDraftLive(actor: Actor, input: z.infer<typeof getDraftLiveInput>) {
-  const [result, read, conversion] = await Promise.all([
+  const [result, read, conversion, asked] = await Promise.all([
     getCarousel(actor, input),
     getCarouselConversation(actor, { conversationId: draftConversationId(input.carouselId) }),
     conversionStatus(actor, input.conversionId),
+    questionsOf(input.carouselId),
   ])
   if (!result.ok || result.carousel.conversionId !== input.conversionId || !conversion) return { ok: false, error: 'not_found' } as const
-  return { ok: true as const, carousel: result.carousel, conversion, messages: read.ok ? read.messages : [] }
+  // The questions of this attempt at the draft, after the owner check above.
+  const questions: QuestionsView[] = asked.flatMap(({ attempt, ...q }) => (q.askId === null && attempt === result.carousel.attempt ? [q] : []))
+  return { ok: true as const, carousel: result.carousel, conversion, messages: read.ok ? read.messages : [], questions }
 }

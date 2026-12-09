@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
+import { QUESTION_STATUSES, type Answer, type Question } from '#/lib/questions'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError, TakeError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
@@ -207,6 +208,7 @@ export const TAKE_STATUSES = ['writing', 'ready', 'failed'] as const
 export const takeStatus = lookupTable('take_status', TAKE_STATUSES)
 export const TAKE_ORIGINS = ['original', 'generated'] as const
 export const takeOrigin = lookupTable('take_origin', TAKE_ORIGINS)
+export const questionStatus = lookupTable('question_status', QUESTION_STATUSES)
 
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
@@ -245,6 +247,7 @@ export const LOOKUP_TABLES = [
   [takeRequestStatus, TAKE_REQUEST_STATUSES],
   [takeStatus, TAKE_STATUSES],
   [takeOrigin, TAKE_ORIGINS],
+  [questionStatus, QUESTION_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -967,6 +970,34 @@ export const carouselAsk = sqliteTable(
     ...timestamps,
   },
   (t) => [unique('carousel_ask_key_unique').on(t.carouselId, t.requestKey), index('carousel_ask_carousel_idx').on(t.carouselId, t.createdAt)],
+)
+
+// Questions Glendy put to the creator with one ask_questions call (src/lib/questions.ts), and how the creator answered.
+// The Workflow that asked, the draft's CAROUSEL instance or an ask's CAROUSEL_ASK instance, waits for the answer and
+// then saves it as the call's result, message seq + 1 of the conversation.
+export const carouselQuestion = sqliteTable(
+  'carousel_question',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    conversationId: text('conversation_id').notNull(),
+    seq: integer('seq').notNull(),
+    toolCallId: text('tool_call_id').notNull(),
+    // The editor ask that asked, or null for the draft, with the draft's attempt.
+    askId: text('ask_id'),
+    attempt: integer('attempt'),
+    intro: text('intro').notNull(),
+    questions: text('questions', { mode: 'json' }).$type<Question[]>().notNull(),
+    status: text('status', { enum: QUESTION_STATUSES })
+      .notNull()
+      .references(() => questionStatus.code),
+    answers: text('answers', { mode: 'json' }).$type<Answer[]>(),
+    reply: text('reply'),
+    ...timestamps,
+  },
+  (t) => [index('carousel_question_carousel_idx').on(t.carouselId, t.createdAt)],
 )
 
 // One thing the creator said to Glendy in a slide's focus room (docs/design/slide-takes.md). The chat is these rows:

@@ -484,7 +484,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       open={rail}
       onOpen={setRail}
       mood="happy"
-      panel={<EditorChat carousel={carousel} doc={doc} sync={sync} initial={chat ?? { messages, turns: [], writing: [], busy: false }} videoLine={videoLine} />}
+      panel={<EditorChat carousel={carousel} doc={doc} sync={sync} initial={chat ?? { messages, turns: [], writing: [], questions: [], busy: false }} videoLine={videoLine} />}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
@@ -692,6 +692,7 @@ function EditorChat({ carousel, doc, sync, initial, videoLine }: EditorChatProps
       error={error}
       onSend={send}
       retry={(turn) => (turn.slideId === null ? () => void send(turn.text) : null)}
+      onAnswered={() => void poll()}
     />
   )
 }

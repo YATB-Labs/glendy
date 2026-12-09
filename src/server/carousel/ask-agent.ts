@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { Slide } from '#/lib/carousel-doc'
 import type { DraftRequest } from './ai'
 import type { StoredMessage, StoredModelMessage } from './conversations'
-import { jsonSchema } from './draft-agent'
+import { ASK_QUESTIONS_TOOL, jsonSchema } from './draft-agent'
 import { choicesText, conversationSoFar, NAMING, slideWords, takeBrief, type PhotoChoices, type Turns } from './take-agent'
 import { TOOLS } from './tools'
 
@@ -31,10 +31,11 @@ const MAKE_VERSIONS =
 const FILLED = new Set(['carouselId', 'batchId'])
 const shown = (input: z.ZodObject) => z.object(Object.fromEntries(Object.entries(input.shape).filter(([key]) => !FILLED.has(key))))
 
-/** Every tool a creator's actions have, then make_versions. None has `execute`: the Workflow runs them. */
+/** Every tool a creator's actions have, then make_versions and ask_questions. None has `execute`: the Workflow runs them. */
 export const CHAT_TOOLS: Tool[] = [
   ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchema(shown(t.input)) })),
   { name: 'make_versions', description: MAKE_VERSIONS, inputSchema: jsonSchema(MakeVersionsInput) },
+  ASK_QUESTIONS_TOOL,
 ]
 
 export const ASK_SYSTEM = `You are Glendy, a carousel designer working for one creator. The creator is looking at their whole carousel in the editor and talks to you about it. You have the editor's tools: anything the creator can do to the carousel, you can do. The carousel, its layers, the video's transcript and the creator's newest uploads come first.
@@ -42,6 +43,7 @@ export const ASK_SYSTEM = `You are Glendy, a carousel designer working for one c
 You never change what an existing slide shows in place. Every edit to a slide is a new version of it, and use_version puts a version in the carousel:
 - For a precise change, use the editing tools: add, swap or take off a photo, move, resize, turn or fade a layer, zoom, pan or turn a photo inside its box, restack layers, change words or colors with edit_slide, take burned-in captions out of a photo. Each call makes one version and returns its takeId. To make several changes in one version, stack them: pass the takeId the last call returned as the next call's fromTakeId.
 - For options, ideas, a new design or a redesign, call make_versions: a designer writes new versions in the background.
+- ask_questions asks the creator short questions and waits for the answers.
 - Add, delete or reorder slides, retitle the carousel or change its shape with edit_carousel. undo_carousel and redo_carousel undo and redo changes to the carousel.
 - A photo comes from a moment of the video ("frame:<ms>": pick the moment from the transcript, at the line that says what the creator means), an upload ("upload:<id>") or a photo already on a slide ("photo:<id>"). Boxes are px on the canvas. A full-bleed photo is the whole canvas.
 
@@ -49,7 +51,7 @@ Which slides:
 - A number names a slide: "slide 1", "slides 1 and 3", "the 2nd slide".
 - "The hook" or "the cover" is slide 1, and "the last slide" is the last one.
 - A slide can be named by what it says, such as "the stats slide", when exactly one slide fits.
-- When you cannot tell which slide they mean, or more than one fits, change nothing and ask which slide. Never guess.
+- When you cannot tell which slide they mean, or more than one fits, change nothing and ask which slide with ask_questions. Never guess.
 - When they ask for versions of every slide at once, say you can do one slide at a time and ask which to start with.
 
 How many versions of each slide:

@@ -9,8 +9,10 @@ import type { TakeError } from '#/lib/carousel'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
+import type { QuestionsView } from '#/lib/questions'
 import type { AskRound, ChatTake, ChatView, TurnView } from '#/lib/takes'
 import { Conversation } from './conversation'
+import { draftEchoes, QuestionsCard, QuestionsEcho, useQuestions } from './questions'
 
 const TURN_ERRORS: Record<TakeError, string> = {
   takes_failed: `${siteConfig.name} couldn't come up with versions just then.`,
@@ -53,6 +55,8 @@ type GlendyChatProps = {
   onSend: (text: string) => Promise<boolean>
   /** Sends a failed ask again, or null when this chat can't. */
   retry: (turn: TurnView) => (() => void) | null
+  /** After the creator answers Glendy's questions: read the chat again. */
+  onAnswered: () => void
 }
 
 function roundProgress(round: AskRound) {
@@ -106,7 +110,7 @@ function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; r
   )
 }
 
-function Turn({ turn, carousel, room, retry }: Pick<GlendyChatProps, 'carousel' | 'room' | 'retry'> & { turn: TurnView }) {
+function Turn({ turn, carousel, room, retry, questions }: Pick<GlendyChatProps, 'carousel' | 'room' | 'retry'> & { turn: TurnView; questions: QuestionsView[] }) {
   const slideNumber = (slideId: string) => carousel.slides.findIndex((s) => s.id === slideId) + 1
   const slideChip = (slideId: string) => (slideNumber(slideId) ? [`Slide ${slideNumber(slideId)}`] : [])
   const chips =
@@ -125,8 +129,11 @@ function Turn({ turn, carousel, room, retry }: Pick<GlendyChatProps, 'carousel' 
         </span>
         <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
       </li>
+      {questions.map((q) => (
+        <QuestionsEcho key={q.id} view={q} />
+      ))}
       <li className="space-y-1.5 text-sm">
-        {turn.status === 'planning' && <Thinking />}
+        {turn.status === 'planning' && questions.at(-1)?.status !== 'waiting' && <Thinking />}
         {turn.status === 'failed' && (
           <p className="text-red-700">
             {TURN_ERRORS[turn.errorCode ?? 'takes_failed']}{' '}
@@ -161,14 +168,18 @@ function Turn({ turn, carousel, room, retry }: Pick<GlendyChatProps, 'carousel' 
   )
 }
 
-export function GlendyChat({ chat, carousel, videoLine, summary, room, composerChips, starter, placeholder, error, onSend, retry }: GlendyChatProps) {
+export function GlendyChat({ chat, carousel, videoLine, summary, room, composerChips, starter, placeholder, error, onSend, retry, onAnswered }: GlendyChatProps) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const planning = chat.turns.at(-1)?.status === 'planning'
+  const asked = useQuestions(carousel.id, chat.questions, onAnswered)
+  // Reply in chat brings the composer back for these questions: what is sent answers them.
+  const [replyingTo, setReplyingTo] = useState<string | null>(null)
+  const replying = !!asked.open && replyingTo === asked.open.id
+  const planning = chat.turns.at(-1)?.status === 'planning' && !asked.open
   const send = async (text: string) => {
     if (!text.trim() || sending || planning) return
     setSending(true)
-    if (await onSend(text.trim())) setDraft('')
+    if (await (asked.open ? asked.answer({ kind: 'reply', text: text.trim() }) : onSend(text.trim()))) setDraft('')
     setSending(false)
   }
   const submit = (e: FormEvent) => {
@@ -181,37 +192,48 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, composerC
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        <Conversation messages={chat.messages} videoLine={videoLine}>
+        <Conversation messages={chat.messages} videoLine={videoLine} after={draftEchoes(chat.messages, chat.questions)}>
           {summary && <li>{summary}</li>}
           {chat.turns.map((turn) => (
-            <Turn key={turn.id} turn={turn} carousel={carousel} room={room} retry={retry} />
+            <Turn key={turn.id} turn={turn} carousel={carousel} room={room} retry={retry} questions={chat.questions.filter((q) => q.askId === turn.id)} />
           ))}
         </Conversation>
       </div>
-      <form onSubmit={submit} className="space-y-2 border-t border-zinc-100 pt-3">
-        {starter && (
-          <button type="button" disabled={sending || planning} onClick={() => void send(starter)} className={buttonClass('secondary', 'sm')}>
-            {starter}
-          </button>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        {composerChips}
-        <textarea
-          aria-label={`Message ${siteConfig.name}`}
-          rows={2}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKey}
-          disabled={sending}
-          maxLength={1000}
-          placeholder={placeholder}
-          className={`${TEXTAREA} resize-none text-sm`}
-        />
-      </form>
+      {asked.open && !replying ? (
+        <QuestionsCard key={asked.open.id} view={asked.open} onAnswer={asked.answer} onReply={() => setReplyingTo(asked.open?.id ?? null)} error={asked.error} />
+      ) : (
+        <form onSubmit={submit} className="space-y-2 border-t border-zinc-100 pt-3">
+          {asked.open && (
+            <button type="button" onClick={() => setReplyingTo(null)} className={`${CHIP} inline-flex h-7 items-center gap-1 px-3 text-xs`}>
+              {plural(asked.open.questions.length, 'question')} waiting ↑
+            </button>
+          )}
+          {starter && !asked.open && (
+            <button type="button" disabled={sending || planning} onClick={() => void send(starter)} className={buttonClass('secondary', 'sm')}>
+              {starter}
+            </button>
+          )}
+          {(asked.open ? asked.error : error) && (
+            <p role="alert" className="text-sm text-red-700">
+              {asked.open ? asked.error : error}
+            </p>
+          )}
+          {composerChips}
+          <textarea
+            aria-label={`Message ${siteConfig.name}`}
+            // Back from the questions card (Esc or Reply in chat): the creator is here to type.
+            autoFocus={!!asked.open}
+            rows={2}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKey}
+            disabled={sending}
+            maxLength={1000}
+            placeholder={placeholder}
+            className={`${TEXTAREA} resize-none text-sm`}
+          />
+        </form>
+      )}
     </div>
   )
 }

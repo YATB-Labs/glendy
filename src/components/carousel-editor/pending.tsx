@@ -8,11 +8,13 @@ import { useNavSlot } from '#/components/app-nav'
 import { CarouselFailedCard, ConversionFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal, type CarouselProgress, type ConversationMessageView, type ConversionError, type ConversionStatus } from '#/lib/carousel'
+import type { QuestionsView } from '#/lib/questions'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { fetchDraftLive } from '#/server/carousel/functions'
 import { EditorPage, TopBar } from './chrome'
 import { Conversation } from './conversation'
+import { draftEchoes, QuestionsCard, useQuestions } from './questions'
 import { LayerFeed, LIVE_MS, Slots, chipOf } from './live-slots'
 
 type PendingProps = {
@@ -27,7 +29,7 @@ type PendingProps = {
   videoLine: string
 }
 
-type Live = { progress: CarouselProgress | null; messages: ConversationMessageView[]; conversion: PendingProps['conversion'] }
+type Live = { progress: CarouselProgress | null; messages: ConversationMessageView[]; conversion: PendingProps['conversion']; questions: QuestionsView[] }
 
 /**
  * The draft's progress, its conversation with Glendy's live reply, and the video's prep, read together every LIVE_MS
@@ -52,7 +54,7 @@ function useDraftLive({ carousel, messages, conversion }: Pick<PendingProps, 'ca
       const result = await fetchDraftLive({ data: { conversionId: carousel.conversionId, carouselId: carousel.id } }).catch(() => null)
       if (stopped) return
       if (result?.ok) {
-        const next = { progress: result.carousel.progress, messages: result.messages, conversion: result.conversion }
+        const next = { progress: result.carousel.progress, messages: result.messages, conversion: result.conversion, questions: result.questions }
         const key = JSON.stringify(next)
         setLive((now) => (now?.key === key ? now : { ...next, key }))
         if (result.carousel.status !== 'generating' || (prepping && isFinal(result.conversion.status))) return void router.invalidate()
@@ -65,7 +67,7 @@ function useDraftLive({ carousel, messages, conversion }: Pick<PendingProps, 'ca
       clearTimeout(timer)
     }
   }, [carousel.id, carousel.conversionId, carousel.status, prepping, router])
-  return live ?? { progress: carousel.progress, messages, conversion }
+  return live ?? { progress: carousel.progress, messages, conversion, questions: [] }
 }
 
 /** Before the outline: the video's cover, once downloaded, with a scan line passing over it, while Glendy preps and watches it. */
@@ -90,10 +92,19 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
   const failed = videoFailed || carousel.status === 'failed'
   const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
   const { navShown } = useNavSlot()
-  const waiting = live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
-  const conversation = <Conversation messages={live.messages} videoLine={videoLine} waiting={waiting} />
+  const asked = useQuestions(carousel.id, live.questions, () => {})
+  const waiting = asked.open ? undefined : live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
+  const conversation = <Conversation messages={live.messages} videoLine={videoLine} waiting={waiting} after={draftEchoes(live.messages, live.questions)} />
+  // No composer while the draft is written, so no Reply in chat.
+  const card = asked.open && <QuestionsCard key={asked.open.id} view={asked.open} onAnswer={asked.answer} error={asked.error} />
+  const panel = (
+    <div className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{conversation}</div>
+      {card}
+    </div>
+  )
   return (
-    <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : conversation}>
+    <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : panel}>
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>
         {!failed && (
           <>
@@ -119,6 +130,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
           ) : (
             <>
               <div className={`mx-auto mb-6 max-h-80 max-w-3xl overflow-y-auto p-4 ${CARD} ${navShown ? '' : 'lg:hidden'}`}>{conversation}</div>
+              {card && <div className={`mx-auto mb-6 max-w-3xl ${navShown ? '' : 'lg:hidden'}`}>{card}</div>}
               {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} post={post} prep={prep} />}
               <p className="mt-8 text-center text-sm text-zinc-500">A few minutes. You can leave this page.</p>
             </>
