@@ -55,7 +55,8 @@ const passThrough = argv.filter((a, i) => a !== '--list' && (baseAt < 0 || (i !=
 
 const changed = [...new Set([
   ...git('diff', '--name-only', `${base}...HEAD`).split('\n'),
-  ...git('status', '--porcelain', '--untracked-files=all').split('\n').map((l) => l.slice(3).split(' -> ').at(-1)!),
+  ...git('diff', '--name-only', 'HEAD').split('\n'),
+  ...git('ls-files', '--others', '--exclude-standard').split('\n'),
 ].filter((f) => f && !QUIET.some((q) => matchesGlob(f, q))))].sort()
 
 const shared = parse('README', readFileSync(join(MAP, 'README.md'), 'utf8'))
