@@ -1,27 +1,17 @@
 // Share (docs/design/carousel-editor.md, "Export and download"): the slides in order to pick from, then one export of
 // the saved revision at the carousel's own shape, polled until it is ready, and the download of the picked slides.
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass } from '#/components/ui'
-import type { ExportError } from '#/lib/carousel'
 import { EXPORT_SIZE, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
-import type { ExportView } from '#/server/carousel/exports'
-import { fetchExport, startExport } from '#/server/carousel/functions'
-import { useSource } from './shared'
 import { siteConfig } from '#/lib/site'
-
-type Failure = ExportError | 'not_found' | 'not_draft' | 'unreachable'
-
-const FAILURE_COPY: Record<Failure, string> = {
-  render_failed: "A slide didn't finish drawing.",
-  unknown: `Something went wrong on ${siteConfig.name}'s side.`,
-  not_found: 'This carousel is gone. It may have been deleted.',
-  not_draft: "This carousel can't be exported right now.",
-  unreachable: `${siteConfig.name} couldn't reach the server.`,
-}
+import type { ExportView } from '#/server/carousel/exports'
+import { Confetti } from './confetti'
+import { FAILURE_COPY, renderExport, type Failure } from './share-export'
+import { useSource } from './shared'
 
 type Step = { at: 'start' } | { at: 'rendering' } | { at: 'ready'; export: ExportView } | { at: 'failed'; error: Failure }
 
@@ -43,8 +33,6 @@ function download(url: string | null) {
 
 const downloadLabel = (n: number) => (n === 0 ? 'Pick a slide' : n === 1 ? 'Download slide' : `Download ${n} slides (.zip)`)
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
 export function ShareSheet({ carouselId, doc, sync, onClose }: { carouselId: string; doc: CarouselDoc; sync: CarouselSync; onClose: () => void }) {
   const { conversionId } = useSource()
   const [step, setStep] = useState<Step>({ at: 'start' })
@@ -57,24 +45,10 @@ export function ShareSheet({ carouselId, doc, sync, onClose }: { carouselId: str
 
   async function run() {
     setStep({ at: 'rendering' })
-    try {
-      // The export renders what the server has, so the last edit goes first.
-      await sync.whenSaved()
-      const started = await startExport({ data: { carouselId, revision: sync.getState().revision } })
-      if (!started.ok) return setStep({ at: 'failed', error: started.error })
-      let current = started.export
-      while (current.status === 'rendering') {
-        await wait(1000)
-        const polled = await fetchExport({ data: { exportId: current.id } })
-        if (!polled.ok) return setStep({ at: 'failed', error: polled.error })
-        current = polled.export
-      }
-      if (current.status === 'failed' || !current.zipUrl) return setStep({ at: 'failed', error: current.errorCode ?? 'unknown' })
-      download(downloadUrl(current, picked))
-      setStep({ at: 'ready', export: current })
-    } catch {
-      setStep({ at: 'failed', error: 'unreachable' })
-    }
+    const done = await renderExport(carouselId, sync)
+    if (!done.ok) return setStep({ at: 'failed', error: done.error })
+    download(downloadUrl(done.export, picked))
+    setStep({ at: 'ready', export: done.export })
   }
 
   return (
@@ -149,22 +123,5 @@ export function ShareSheet({ carouselId, doc, sync, onClose }: { carouselId: str
         </>
       )}
     </Dialog>
-  )
-}
-
-// Brand colors and neutrals only, as classes, so the palette stays in styles.css.
-const CONFETTI = ['bg-brand-500', 'bg-brand-100', 'bg-amber-300', 'bg-pink-400', 'bg-emerald-400', 'bg-brand-600']
-
-/** A one-time burst from behind the mascot, for the brand's first export. Hidden when motion is reduced. */
-function Confetti() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute top-16 left-1/2 hidden motion-safe:block">
-      {Array.from({ length: 18 }, (_, i) => {
-        const angle = Math.PI * (0.1 + (0.8 * i) / 17)
-        const reach = 110 + (i % 3) * 40
-        const style = { '--to-x': `${Math.cos(angle) * reach * -1}px`, '--to-y': `${Math.sin(angle) * -reach + 90}px`, '--spin': `${(i % 2 ? 1 : -1) * (180 + i * 25)}deg` } as CSSProperties
-        return <span key={i} className={`absolute size-2 animate-confetti rounded-[2px] ${CONFETTI[i % CONFETTI.length]}`} style={style} />
-      })}
-    </div>
   )
 }
