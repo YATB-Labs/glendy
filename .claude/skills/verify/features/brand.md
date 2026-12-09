@@ -1,3 +1,17 @@
+---
+paths:
+  - 'public/*'
+  - 'src/lib/site.ts'
+  - 'src/lib/mascot.ts'
+  - 'src/components/glendy-mark.tsx'
+  - 'src/components/legal.tsx'
+  - 'src/routes/privacy.tsx'
+  - 'src/routes/terms.tsx'
+  - 'scripts/brand-assets.ts'
+run:
+  - npm run verify:flow -- --features brand
+---
+
 # Brand assets and social tags
 
 The Glendy mascot is the favicon, home-screen icon, social card, and in-app logo. Static files live in `public/`. The root `<head>` in `src/routes/__root.tsx` links them. `GlendyMark` (`src/components/glendy-mark.tsx`) draws the mascot as inline SVG from the geometry in `src/lib/mascot.ts`, with a `mood` and its animation. `GlendyLogo` in `src/components/ui.tsx` pairs it with the wordmark.

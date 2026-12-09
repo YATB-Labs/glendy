@@ -1,3 +1,16 @@
+---
+paths:
+  - 'src/server/social/**'
+  - '!src/server/social/meta*'
+  - 'src/server/sync/**'
+  - 'src/routes/api/auth/tiktok*'
+  - 'src/components/connect-card.tsx'
+  - 'src/lib/connect.ts'
+  - 'scripts/fake-tiktok.ts'
+run:
+  - npm run verify:flow -- --features tiktok
+---
+
 # TikTok connect, import and covers
 
 On the Connect step, a user links one or more TikTok accounts through TikTok's OAuth. Glendy then imports the account in the background: the full profile and stats, every public post with its metrics, and each post's cover copied into R2.

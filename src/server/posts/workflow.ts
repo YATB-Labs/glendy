@@ -9,10 +9,9 @@ import { downloadItem, findAsset } from '#/server/carousel/download'
 import { ProcessFailure } from '#/server/carousel/failure'
 import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from '#/server/carousel/media'
 import { APIFY_ACTORS, apifyResult, graphInstagramMedia, graphPageVideo, usesApify, type ScrapedPost, type ScrapeSource } from '#/server/carousel/scrape'
-import { outcome, RETRY, unwrap } from '#/server/workflows'
+import { outcome, pollSchedule, RETRY, unwrap } from '#/server/workflows'
 import { postForRun, saveScrape, updatePost, type PostForRun, type ProcessParams } from './process'
 
-const POLL_INTERVAL = '10 seconds'
 /** 12 checks, 10 seconds apart. A single-post scrape takes well under a minute. */
 const POLLS = 12
 /** Signed URLs expire, so a file that won't download gets up to 3 fresh scrapes of the post, after these waits.
@@ -155,8 +154,9 @@ export class PostWorkflow extends WorkflowEntrypoint<Env, ProcessParams> {
       ProcessFailure,
     )
     let run: ApifyRun = started
-    for (let n = 0; n < POLLS && !runFinished(run.status); n++) {
-      await step.sleep(`scrape:${round}:wait:${n}`, POLL_INTERVAL)
+    const poll = pollSchedule(POLLS)
+    for (let n = 0; n < poll.checks && !runFinished(run.status); n++) {
+      await step.sleep(`scrape:${round}:wait:${n}`, poll.waitMs)
       run = unwrap(await step.do(`scrape:${round}:poll:${n}`, RETRY, () => outcome(() => getRun(started.id), ProcessFailure)), ProcessFailure)
     }
     if (!runFinished(run.status)) throw new ProcessFailure('scrape_failed', `run ${run.id} still ${run.status}`)

@@ -2,6 +2,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { PublishError } from '#/lib/publish'
 import { PlatformError } from '#/server/social/types'
+import { pollSchedule } from '#/server/workflows'
 import { jobForRun, updateJob } from './jobs'
 import { errorFor, PublishFailure, publishToken, type Json, type PublishContext } from './platforms'
 import { PUBLISHERS } from './publishers'
@@ -10,8 +11,7 @@ export type PublishParams = { jobId: string }
 
 const RETRY = { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' } } as const
 const ONCE = { retries: { limit: 0, delay: '1 second' } } as const
-const POLL_INTERVAL = '10 seconds'
-/** 90 checks, 10 seconds apart: 15 minutes. TikTok can take minutes to process; a slow platform ends unconfirmed. */
+/** 90 checks, 10 seconds apart (pollSchedule keeps the 15 minutes when WORKFLOW_POLL_SECONDS is lower): 15 minutes. TikTok can take minutes to process; a slow platform ends unconfirmed. */
 const POLL_LIMIT = 90
 
 type Failure = { code: PublishError; platformError: string | null; definite: boolean }
@@ -68,10 +68,11 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
       },
       progress: (status, remoteId) => step.do(`progress:${status}`, () => updateJob(jobId, { status, remoteId })),
       poll: async (name, check) => {
-        for (let n = 0; n < POLL_LIMIT; n++) {
+        const schedule = pollSchedule(POLL_LIMIT)
+        for (let n = 0; n < schedule.checks; n++) {
           const result = await ctx.do(`${name}:${n}`, check)
           if (result !== null) return result
-          await step.sleep(`${name}:wait:${n}`, POLL_INTERVAL)
+          await step.sleep(`${name}:wait:${n}`, schedule.waitMs)
         }
         throw new PublishFailure('timed_out', { definite: false })
       },

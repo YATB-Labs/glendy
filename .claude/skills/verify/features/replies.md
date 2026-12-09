@@ -1,3 +1,16 @@
+---
+paths:
+  - 'src/server/replies/**'
+  - 'src/routes/_app/replies*'
+  - 'src/routes/api/webhooks/**'
+  - 'src/components/replies.tsx'
+  - 'src/components/reply-rules.tsx'
+  - 'src/lib/replies.ts'
+  - 'src/lib/feature-flags.ts'
+run:
+  - npm run verify:flow -- --features replies
+---
+
 # Comment auto-replies
 
 Behind the server-side PostHog flag `comment-auto-reply`. The end-to-end harness enables it with

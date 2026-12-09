@@ -1,3 +1,16 @@
+---
+paths:
+  - 'src/server/analytics/**'
+  - 'src/routes/_app/posts.tsx'
+  - 'src/routes/api/posts/**'
+  - 'src/components/accounts-sheet.tsx'
+  - 'src/components/post-card.tsx'
+  - 'src/components/app-nav.tsx'
+  - 'src/components/sheet.tsx'
+run:
+  - npm run verify:flow -- --features analytics
+---
+
 # Analytics page
 
 `/analytics` shows analytics for the viewer's first brand. It shows each connected account (TikTok, Instagram, Facebook Page) with its newest 24 posts: cover, caption, views, likes, comments, shares and date. A placeholder for the Meta and TikTok app reviews.

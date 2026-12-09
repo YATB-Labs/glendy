@@ -1,3 +1,19 @@
+---
+paths:
+  - 'src/routes/_guest.tsx'
+  - 'src/routes/_guest/**'
+  - 'src/routes/_app.tsx'
+  - 'src/lib/guard.ts'
+  - 'src/lib/access.ts'
+  - 'src/components/access.tsx'
+  - 'src/server/turnstile.ts'
+  - 'src/components/turnstile.tsx'
+  - 'src/components/auth-forms.tsx'
+  - 'src/lib/auth-client.ts'
+run:
+  - npm run verify:flow -- --features login-guards
+---
+
 # Login and route guards
 
 A returning user signs in with a password or an emailed code. Guards send each kind of viewer to the right area. `src/lib/access.ts` is the single source of truth.

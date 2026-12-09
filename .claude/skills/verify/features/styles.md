@@ -1,3 +1,19 @@
+---
+paths:
+  - 'src/server/styles/**'
+  - 'src/routes/_app/styles.*'
+  - 'src/routes/api/styles/**'
+  - 'src/components/styles.tsx'
+  - 'src/components/style-*.tsx'
+  - 'src/components/inspiration-carousels.tsx'
+  - 'src/components/carousel-viewer.tsx'
+  - 'src/lib/styles.ts'
+  - 'src/lib/style-session.ts'
+  - 'scripts/verify-styles.ts'
+run:
+  - npm run verify:styles
+---
+
 # Carousel Styles
 
 On `/styles` (labelled **Carousel Styles**) a creator keeps saved styles: a title, free-form instructions, and up to 20 reference slides (JPEG, PNG or WebP, 10 MB each). Design: `docs/design/styles.md`.

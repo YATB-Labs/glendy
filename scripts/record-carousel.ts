@@ -272,13 +272,16 @@ async function main() {
 
     await record(browser, storageState, 'f-captions', desktop, async (page) => {
       await fakeAi('/__fake/reset')
-      await fakeAi('/__fake/edit-delay?ms=7000')
+      await fakeAi('/__fake/hold-edits')
       await openEditor(page)
       const inspector = page.getByRole('region', { name: 'Inspector' })
       const panel = inspector.getByRole('region', { name: 'Remove captions' })
       await click(page, inspector.getByRole('button', { name: /^Slide \d+$/ }), 1500)
       await click(page, panel.getByRole('button', { name: 'Remove captions' }), 0)
       await panel.getByText('Removing captions…').waitFor()
+      // Seven seconds of the working state on film, then the fake answers.
+      await beat(page, 7000)
+      await fakeAi('/__fake/release-edits')
       await page.getByRole('status').filter({ hasText: 'Captions removed from slide 1' }).waitFor({ timeout: 60_000 })
       await beat(page, 2500)
       const show = panel.getByRole('radiogroup', { name: 'Versions' })
