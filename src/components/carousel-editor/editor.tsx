@@ -373,6 +373,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const undo = () => void sync.undo()
   const redo = () => void sync.redo()
 
+  const setAspect = (aspect: Aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })
+
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (sharing) return
@@ -512,7 +514,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           save={save}
           busy={busy}
           aspect={doc.aspect}
-          onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
+          onAspect={setAspect}
           onUndo={undo}
           onRedo={redo}
           onShare={() => setSharing(true)}
@@ -648,7 +650,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           carouselId={carousel.id}
           doc={doc}
           sync={sync}
-          onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
+          onAspect={setAspect}
           onClose={() => setSharing(false)}
         />
       )}
