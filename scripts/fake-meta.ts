@@ -212,6 +212,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   // Comment auto-replies: each account's subscribed fields, and a switch that fails the next subscribe.
   const subscriptions = new Map<string, string>()
   let failNextSubscribe = false
+  // Posting: a switch that makes the next carousel container fail, as Instagram does for a post it refuses.
+  let failNextCarousel = false
   const revoked: Asset[][] = []
   type File = { url: string; bytes: Buffer; contentType: string | null }
   /** `item`: a child of a carousel, which can only be posted inside one. A carousel has its children's ids. */
@@ -380,6 +382,10 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const status = await deliver(JSON.stringify({ object: 'instagram', entry: [entry] }))
       if (q.get('back')) return { status: 303, location: q.get('back')! }
       return json(200, { status })
+    }
+    if (req.method === 'POST' && path === '/__fake/instagram/fail-carousel') {
+      failNextCarousel = q.get('off') !== '1'
+      return json(200, { failNextCarousel })
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail') {
       nextFailure[q.get('send') as FakeSend['kind']] = q.get('failure') as Failure
@@ -559,6 +565,10 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (item && (mediaType === 'REELS' || mediaType === 'CAROUSEL')) return fail(100, 2207023, 'The media type is unknown')
       if (item && ['caption', 'share_to_feed', 'is_ai_generated'].some((k) => q.has(k))) return fail(100, 0, 'Invalid parameter')
       if (mediaType === 'CAROUSEL') {
+        if (failNextCarousel) {
+          failNextCarousel = false
+          return fail(100, 2207026, 'The post was refused')
+        }
         const ids = (q.get('children') ?? '').split(',').filter(Boolean)
         if (ids.length < 2 || ids.length > 20 || new Set(ids).size !== ids.length) return fail(100, 2207028, 'A carousel takes 2 to 20 children')
         const children = ids.map((id) => containers.get(id))
