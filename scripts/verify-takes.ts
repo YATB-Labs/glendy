@@ -168,7 +168,6 @@ async function verifyDirectEdit({ page, carouselId }: { page: Page; carouselId: 
     `${Number(row().revision) - before} ${JSON.stringify({ type: front?.type, x: front?.x, y: front?.y, w: front?.w, opacity: front?.opacity, zoom: front?.type === 'photo' ? front.crop.zoom : null })} ${d1Rows(`select count(*) as n from take_request where ask_id = (select id from carousel_ask where carousel_id = '${carouselId}' order by rowid desc limit 1)`)[0].n}`,
     `1 {"type":"photo","x":0,"y":0,"w":1,"opacity":0.85,"zoom":1.5} 0`,
   )
-  await page.locator('[data-canvas] [data-slide="2"]').scrollIntoViewIfNeeded()
   await glendy.getByText('Added the frame at 2s to slide 2.').scrollIntoViewIfNeeded()
   await shots(page, 'takes-direct-edit')
   await page.getByRole('button', { name: 'Undo' }).click()
