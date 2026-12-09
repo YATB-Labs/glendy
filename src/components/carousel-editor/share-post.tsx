@@ -1,9 +1,10 @@
 // Post (docs/design/carousel-editor.md, "Export and download"): choose the accounts, write a caption, then one Post click
 // runs the operations in order. The saved revision is exported, the picked slides become media, each account gets one
 // publish job, and the sheet follows the jobs until they end. The sheet may close meanwhile: the jobs run on the server.
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PlatformBadge } from '#/components/platform-badge'
+import { TiktokSettingsForm } from '#/components/publish-tiktok'
 import {
   BLOCKED,
   ERROR_MESSAGE,
@@ -29,6 +30,14 @@ import { Confetti } from './confetti'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
 
 type Errors = Partial<Record<string, PublishError>>
+/** Each account's settings for its platform, by account id: null until the creator makes every required choice. */
+export type AccountSettings = Partial<Record<string, unknown | null>>
+
+/** The settings each account posts with. Only TikTok asks for any (TiktokSettingsForm); the others take none. */
+const settingsOf = (account: PublishTarget, settings: AccountSettings) => (account.platform === 'tiktok' ? (settings[account.accountId] ?? null) : {})
+
+/** Whether every chosen account has its settings. */
+export const settingsReady = (accounts: PublishTarget[], settings: AccountSettings) => accounts.every((a) => settingsOf(a, settings) !== null)
 
 /** Where a Post is: choosing, drawing the slides, following its jobs, or stopped before any job. */
 export type PostStep =
@@ -40,8 +49,8 @@ export type PostStep =
       /** The jobs made so far. An account whose job could not be made has an entry in `errors` instead. */
       jobs: JobView[]
       errors: Errors
-      /** What a Try again posts to one account. */
-      request: { mediaIds: string[]; caption: string }
+      /** What a Try again posts to one account, with that account's settings. */
+      request: { mediaIds: string[]; caption: string; settings: AccountSettings }
       /** The brand's first export: the milestone the done state celebrates. */
       first: boolean
     }
@@ -95,6 +104,7 @@ export async function postCarousel(p: {
   picked: number[]
   accounts: PublishTarget[]
   caption: string
+  settings: AccountSettings
   jobIds: Record<string, string>
 }): Promise<PostStep> {
   const rendered = await renderExport(p.carouselId, p.sync)
@@ -102,10 +112,19 @@ export async function postCarousel(p: {
   try {
     const slides = await mediaFromCarouselExport({ data: { exportId: rendered.export.id, ordinals: p.picked } })
     if (!slides.ok) return { at: 'failed', error: 'unknown' }
-    const request = { mediaIds: slides.media.map((m) => m.id), caption: p.caption }
+    const request = { mediaIds: slides.media.map((m) => m.id), caption: p.caption, settings: p.settings }
     const results = await Promise.all(
       p.accounts.map((a) =>
-        publishPost({ data: { jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()), brandId: p.brandId, accountId: a.accountId, ...request, settings: {} } }),
+        publishPost({
+          data: {
+            jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()),
+            brandId: p.brandId,
+            accountId: a.accountId,
+            mediaIds: request.mediaIds,
+            caption: request.caption,
+            settings: settingsOf(a, p.settings),
+          },
+        }),
       ),
     )
     return {
@@ -156,6 +175,7 @@ export function PostForm({
   failure,
   onToggle,
   onCaption,
+  onSettings,
   onReload,
 }: {
   brandId: string
@@ -166,6 +186,7 @@ export function PostForm({
   failure: Failure | null
   onToggle: (accountId: string) => void
   onCaption: (caption: string) => void
+  onSettings: (accountId: string, settings: unknown | null) => void
   onReload: () => void
 }) {
   const captionId = useId()
@@ -259,11 +280,29 @@ export function PostForm({
       <p className="mt-1 text-right text-xs text-zinc-400 tabular-nums">
         {caption.length} / {MAX_CAPTION}
       </p>
+      {choices
+        .filter((c) => c.on && c.target.platform === 'tiktok')
+        .map(({ target }) => (
+          <TiktokSettings key={target.accountId} brandId={brandId} target={target} onSettings={onSettings} />
+        ))}
       {failure && (
         <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
           {siteConfig.name} couldn't post your carousel. {FAILURE_COPY[failure]} Your slides are unchanged, so try again.
         </p>
       )}
+    </div>
+  )
+}
+
+/** The slides post to TikTok as photos. */
+const PHOTOS = { kind: 'image', durationMs: null } as const
+
+/** What TikTok's guidelines require before a post, for one account: the form reports its settings, null until complete. */
+function TiktokSettings({ brandId, target, onSettings }: { brandId: string; target: PublishTarget; onSettings: (accountId: string, settings: unknown | null) => void }) {
+  const onChange = useCallback((settings: unknown | null) => onSettings(target.accountId, settings), [onSettings, target.accountId])
+  return (
+    <div className="mt-5 border-t border-zinc-100 pt-5">
+      <TiktokSettingsForm brandId={brandId} target={target} media={PHOTOS} onChange={onChange} />
     </div>
   )
 }
@@ -317,15 +356,22 @@ export function PostProgress({ step, brandId, onDownload }: { step: Extract<Post
 type Outcome = 'live' | 'published' | 'failed' | 'unconfirmed'
 type RowData = { target: PublishTarget; job: JobView | null; code: PublishError | null; outcome: Outcome; retrying: boolean }
 
+/** TikTok's guidelines require saying this once a post is sent. */
+const TIKTOK_DELAY = 'It can take a few minutes to show on your profile.'
+
 /** What an account's row says. */
 function statusOf({ target, job, code, outcome, retrying }: RowData) {
   if (retrying) return { text: 'Posting…', tone: STATUS_TONE.queued }
+  const delayed = (text: string) => (target.platform === 'tiktok' ? `${text}. ${TIKTOK_DELAY}` : text)
   switch (outcome) {
     case 'published':
-      return { text: STATUS_LABEL.published, tone: STATUS_TONE.published }
+      return { text: delayed(STATUS_LABEL.published), tone: STATUS_TONE.published }
     case 'live': {
       const status = job?.status ?? 'queued'
-      return { text: status === 'processing' ? `${PLATFORM_LABEL[target.platform]} is processing ${plural(job?.mediaCount ?? 0, 'slide')}` : STATUS_LABEL[status], tone: STATUS_TONE[status] }
+      return {
+        text: status === 'processing' ? delayed(`${PLATFORM_LABEL[target.platform]} is processing ${plural(job?.mediaCount ?? 0, 'slide')}`) : STATUS_LABEL[status],
+        tone: STATUS_TONE[status],
+      }
     }
     case 'failed':
       return { text: ERROR_MESSAGE[code ?? 'unknown'], tone: STATUS_TONE.failed }
@@ -354,7 +400,10 @@ function Posting({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 
   async function retry(target: PublishTarget) {
     const id = target.accountId
     setRetrying((now) => [...now, id])
-    const result = await publishPost({ data: { jobId: crypto.randomUUID(), brandId, accountId: id, ...step.request, settings: {} } }).catch(() => null)
+    const { mediaIds, caption, settings } = step.request
+    const result = await publishPost({
+      data: { jobId: crypto.randomUUID(), brandId, accountId: id, mediaIds, caption, settings: settingsOf(target, settings) },
+    }).catch(() => null)
     setRetrying((now) => now.filter((a) => a !== id))
     if (result?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), result.job])
     setErrors((now) => ({ ...now, [id]: result?.ok ? undefined : (result?.error ?? 'unknown') }))
