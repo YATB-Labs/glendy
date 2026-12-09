@@ -30,7 +30,7 @@ import type { BrandAssetView } from '#/server/library/assets'
 import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
-import { ExportSheet } from './export-sheet'
+import { ShareSheet } from './share-sheet'
 import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { chatError, GlendyChat } from './glendy-chat'
@@ -167,7 +167,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
-  const [exporting, setExporting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   // The rail's open panel, so Replace can open Uploads.
   const [rail, setRail] = useState<string | null>(siteConfig.name)
   // Each photo's video moment or upload name, which a photo layer shows but doesn't hold.
@@ -375,7 +375,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (exporting) return
+    if (sharing) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
@@ -515,7 +515,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
           onUndo={undo}
           onRedo={redo}
-          onExport={() => setExporting(true)}
+          onShare={() => setSharing(true)}
         />
       </TopBar>
       <div className="flex min-h-0 flex-1">
@@ -643,7 +643,15 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         {announcement}
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
-      {exporting && <ExportSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setExporting(false)} />}
+      {sharing && (
+        <ShareSheet
+          carouselId={carousel.id}
+          doc={doc}
+          sync={sync}
+          onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </EditorPage>
     </Photos>
   )

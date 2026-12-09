@@ -92,7 +92,7 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, open: 
 
 const SAVE_COPY: Record<SyncState['save'], string> = { saved: 'Saved', saving: 'Saving…', retrying: 'Not saved. Retrying.' }
 
-const ASPECT_NAMES: Record<Aspect, string> = { '4:5': 'Portrait', '1:1': 'Square', '9:16': 'Tall' }
+export const ASPECT_NAMES: Record<Aspect, string> = { '4:5': 'Portrait', '1:1': 'Square', '9:16': 'Tall' }
 
 const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 text-base font-semibold sm:h-9 sm:px-3'
 
@@ -108,7 +108,7 @@ type TopBarProps = {
 }
 
 export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBarProps) {
-  // Phones: back, title, undo, redo and Export on one row, the slide shape and Script on a second.
+  // Phones: back, title, undo, redo and Share on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
       <Link
@@ -148,11 +148,11 @@ type EditControlsProps = {
   onAspect: (aspect: Aspect) => void
   onUndo: () => void
   onRedo: () => void
-  onExport: () => void
+  onShare: () => void
 }
 
-/** A draft's header controls: save state, undo and redo, the original post, the slide shape and Export. */
-export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onExport }: EditControlsProps) {
+/** A draft's header controls: save state, undo and redo, the original post, the slide shape and Share. */
+export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onShare }: EditControlsProps) {
   return (
     <>
       <span role="status" className="hidden text-xs whitespace-nowrap text-zinc-500 sm:inline">
@@ -178,8 +178,8 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onE
           {SAVE_COPY[save]}
         </span>
       </div>
-      <button type="button" onClick={onExport} className={buttonClass('primary', 'sm')}>
-        Export
+      <button type="button" onClick={onShare} className={buttonClass('primary', 'sm')}>
+        Share
       </button>
     </>
   )
