@@ -51,14 +51,13 @@ Object.assign(env, {
   },
 })
 
-const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
 const draft: CarouselDoc = {
   v: 1,
   title: 'Week in the Bay',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
-    { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
+    { id: 'sl_slide0001', layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
+    { id: 'sl_slide0002', layers: [] },
   ],
 }
 
@@ -263,28 +262,18 @@ describe('applyCarouselOps', () => {
     expect(await docOf()).toEqual({ revision: 1, doc: draft })
   })
 
-  it('accepts only photos of the conversion, at the moment their row records', async () => {
-    const setPhoto = (photoId: string, timeMs: number): Op => ({ op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId, timeMs })
-    expect(await edit(dana, { op: 'doc.setTitle', title: 'x' }, setPhoto('ph_other0001', 1000))).toEqual({ ok: false, error: 'invalid_op', index: 1, reason: 'photo_not_found' })
-    expect(await edit(dana, setPhoto('ph_frame0003', 2500))).toEqual({ ok: false, error: 'invalid_op', index: 0, reason: 'invalid_value' })
-    const sneaky = { op: 'slide.add', after: null, slide: { id: 'sl_slide0009', photo: { photoId: 'ph_other0001', timeMs: 1000, crop }, layers: [] } } as Op
+  it('accepts a photo layer only with a photo of the conversion, and swaps and zooms its photo', async () => {
+    const framed = photoLayer({ photoId: 'ph_frame0003', mediaAspect: 9 / 16 }, '4:5')
+    const add = (layer: typeof framed): Op => ({ op: 'layer.add', slideId: 'sl_slide0002', layer })
+    expect(await edit(dana, { op: 'doc.setTitle', title: 'x' }, add({ ...framed, photoId: 'ph_other0001' }))).toEqual({ ok: false, error: 'invalid_op', index: 1, reason: 'photo_not_found' })
+    const sneaky: Op = { op: 'slide.add', after: null, slide: { id: 'sl_slide0009', layers: [{ ...framed, photoId: 'ph_other0001' }] } }
     expect(await edit(dana, sneaky)).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
     // An earlier op that fails on its own is the one reported.
-    expect(await edit(dana, { op: 'slide.remove', slideId: 'sl_missing01' }, setPhoto('ph_other0001', 1000))).toMatchObject({ index: 0, reason: 'slide_not_found' })
-    expect(await edit(dana, setPhoto('ph_frame0003', 3000))).toMatchObject({ ok: true, doc: { slides: [{}, { photo: { photoId: 'ph_frame0003', timeMs: 3000, crop } }] } })
-  })
-
-  it('accepts a photo layer only with a photo of the conversion at its moment, and changes its photo and moment together', async () => {
-    const framed = photoLayer({ photoId: 'ph_frame0003', timeMs: 3000, mediaAspect: 9 / 16 }, '4:5')
-    const add = (layer: typeof framed): Op => ({ op: 'layer.add', slideId: 'sl_slide0002', layer })
-    expect(await edit(dana, add({ ...framed, photoId: 'ph_other0001', timeMs: 1000 }))).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
-    expect(await edit(dana, add({ ...framed, timeMs: null }))).toMatchObject({ ok: false, index: 0, reason: 'invalid_value' })
+    expect(await edit(dana, { op: 'slide.remove', slideId: 'sl_missing01' }, add({ ...framed, photoId: 'ph_other0001' }))).toMatchObject({ index: 0, reason: 'slide_not_found' })
     expect(await edit(dana, add(framed))).toMatchObject({ ok: true })
     const update = (patch: object): Op => ({ op: 'layer.update', slideId: 'sl_slide0002', layerId: framed.id, patch }) as Op
-    expect(await edit(dana, update({ photoId: 'ph_frame0001' }))).toMatchObject({ ok: false, index: 0, reason: 'invalid_value' })
-    expect(await edit(dana, update({ timeMs: 1000 }))).toMatchObject({ ok: false, index: 0, reason: 'invalid_value' })
-    expect(await edit(dana, update({ photoId: 'ph_other0001', timeMs: 1000 }))).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
-    expect(await edit(dana, update({ photoId: 'ph_frame0001', timeMs: 1000 }))).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ photoId: 'ph_frame0001', timeMs: 1000 }] }] } })
+    expect(await edit(dana, update({ photoId: 'ph_other0001' }))).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    expect(await edit(dana, update({ photoId: 'ph_frame0001' }))).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ photoId: 'ph_frame0001' }] }] } })
     expect(await edit(dana, update({ crop: { zoom: 2, cx: 0.5, cy: 0.5 } }))).toMatchObject({ ok: true })
   })
 
@@ -297,20 +286,20 @@ describe('applyCarouselOps', () => {
     expect(JSON.parse(stored.ops)[0].layer.html).toBe(`${shown}<div></div>`)
     const other = card('<img src="photo:ph_other0001" />')
     expect(await edit(dana, { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...other, id: 'ly_html0002' } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
-    const slide = { id: 'sl_slide0009', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [{ ...other, id: 'ly_html0003' }] }
+    const slide = { id: 'sl_slide0009', layers: [{ ...other, id: 'ly_html0003' }] }
     expect(await edit(dana, { op: 'slide.add', after: null, slide })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
   })
 
   it('replaces a slide as one undoable edit, sanitized, and sanitizing a slide twice changes nothing', async () => {
     const card = (html: string) => ({ id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 0.5, h: 0.5, rotation: 0, opacity: 1, name: 'Card', html }) as const
     const messy = '<div style="color:#fff;background:url(https://evil.co)"><img src="photo:ph_frame0003" /><svg viewBox="0 0 10 10"><linearGradient id="a"><stop offset="0" stop-color="red"/></linearGradient><rect fill="url(#a)" width="4" height="4"/></svg><script>x()</script></div>'
-    const op: Op = { op: 'slide.replace', slideId: 'sl_slide0002', slide: { id: 'sl_slide0002', photo: null, layers: [card(messy)] } }
+    const op: Op = { op: 'slide.replace', slideId: 'sl_slide0002', slide: { id: 'sl_slide0002', layers: [card(messy)] } }
     const once = sanitizeOp(op)
     expect(sanitizeOp(once)).toEqual(once)
     expect(await edit(dana, op)).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ html: expect.not.stringContaining('evil') }] }] } })
-    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { slides: [{}, { photo: { photoId: 'ph_frame0002' }, layers: [] }] } })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [] }] } })
     const other = card('<img src="photo:ph_other0001" />')
-    expect(await edit(dana, { op: 'slide.replace', slideId: 'sl_slide0002', slide: { id: 'sl_slide0002', photo: null, layers: [other] } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    expect(await edit(dana, { op: 'slide.replace', slideId: 'sl_slide0002', slide: { id: 'sl_slide0002', layers: [other] } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
   })
 
   it('refuses to edit a carousel that is still generating', async () => {

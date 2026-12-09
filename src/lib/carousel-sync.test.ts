@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyAll, CarouselDoc, defaultTextLayer, type Op } from './carousel-doc'
+import { applyAll, CarouselDoc, defaultTextLayer, photoLayer, type Op } from './carousel-doc'
 import { createCarouselSync, type Transport } from './carousel-sync'
 
 const doc: CarouselDoc = CarouselDoc.parse({
@@ -7,10 +7,14 @@ const doc: CarouselDoc = CarouselDoc.parse({
   title: 'Week in the Bay',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', photo: { photoId: 'ph_photo0001', timeMs: 1000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [defaultTextLayer({ id: 'ly_text0001' })] },
-    { id: 'sl_slide0002', photo: { photoId: 'ph_photo0002', timeMs: 2000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, layers: [] },
+    { id: 'sl_slide0001', layers: [defaultTextLayer({ id: 'ly_text0001' })] },
+    { id: 'sl_slide0002', layers: [{ ...photoLayer({ photoId: 'ph_photo0002', mediaAspect: 4 / 5 }, '4:5'), id: 'ly_photo002' }] },
   ],
 })
+const photoOf = (d: CarouselDoc) => {
+  const layer = d.slides[1].layers[0]
+  return layer.type === 'photo' ? layer.photoId : null
+}
 const title = (t: string): Op => ({ op: 'doc.setTitle', title: t })
 const color = (c: string): Op => ({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { color: c } })
 
@@ -33,10 +37,6 @@ function fakeServer() {
     },
     undo: async () => ({ ok: false, error: 'nothing_to_undo' }),
     redo: async () => ({ ok: false, error: 'nothing_to_redo' }),
-    capture: async ({ slideId, timeMs }) => {
-      const result = apply([{ op: 'slide.setPhoto', slideId, photoId: 'ph_newframe1', timeMs }])
-      return result.ok ? { ...result, photoId: 'ph_newframe1' } : result
-    },
   }
   return { transport, sent, gates, edit: (ops: Op[]) => apply(ops) }
 }
@@ -129,17 +129,17 @@ describe('createCarouselSync', () => {
     sync.dispatch([color('#000000')])
     await settled()
     // Remove captions applies its photo after that batch landed, and the editor reads the carousel again.
-    const captioned = server.edit([{ op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId: 'ph_nocaption', timeMs: 2000 }])
+    const captioned = server.edit([{ op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_photo002', patch: { photoId: 'ph_nocaption' } }])
     if (!captioned.ok) throw new Error('setup')
     sync.resync(captioned)
     expect(sync.getState()).toMatchObject({ revision: 3, save: 'saving', doc: { title: 'Mine' } })
-    expect(sync.getState().doc.slides[1].photo?.photoId).toBe('ph_nocaption')
+    expect(photoOf(sync.getState().doc)).toBe('ph_nocaption')
     expect(sync.getState().doc.slides[0].layers[0]).toMatchObject({ color: '#000000' })
     sync.resync({ doc, revision: 1 })
     expect(sync.getState().revision).toBe(3)
 
     const shown: string[] = []
-    sync.subscribe(() => shown.push(sync.getState().doc.slides[1].photo?.photoId ?? ''))
+    sync.subscribe(() => shown.push(photoOf(sync.getState().doc) ?? ''))
     release() // the held answer is revision 2, older than what the editor now holds
     await settled()
     await settled()
@@ -148,17 +148,13 @@ describe('createCarouselSync', () => {
     expect(sync.getState().doc.slides[0].layers[0]).toMatchObject({ color: '#000000' })
   })
 
-  it('runs undo and capture behind the edits queued before them', async () => {
+  it('runs undo behind the edits queued before it', async () => {
     const server = fakeServer()
     const sync = createCarouselSync({ doc, revision: 1 }, server.transport)
     sync.dispatch([title('First')])
     const undone = sync.undo()
-    const photo = sync.capture('sl_slide0002', 5000)
     expect(sync.getState().busy).toBe(true)
     expect(await undone).toBe(false)
-    expect(sync.getState().problem?.code).toBe('nothing_to_undo')
-    expect(await photo).toBe('ph_newframe1')
-    expect(sync.getState()).toMatchObject({ busy: false, revision: 3, doc: { title: 'First' } })
-    expect(sync.getState().doc.slides[1].photo).toMatchObject({ photoId: 'ph_newframe1', timeMs: 5000 })
+    expect(sync.getState()).toMatchObject({ busy: false, revision: 2, doc: { title: 'First' }, problem: { code: 'nothing_to_undo' } })
   })
 })

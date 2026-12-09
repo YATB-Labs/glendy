@@ -1,16 +1,17 @@
-// Remove captions (docs/design/carousel-editor.md, "The slide panel: Remove captions"): a photo_edit row per request,
-// run by the PHOTO_EDIT Workflow. The result is a new carousel_photo from the slide's original frame, put on the slide
-// only if the slide still shows the photo it was asked for.
+// Remove captions (docs/design/carousel-editor.md, "Remove captions"): a photo_edit row per request, run by the
+// PHOTO_EDIT Workflow. The result is a new carousel_photo from the photo layer's original frame, put in the layer only
+// if the layer still shows the photo it was asked for.
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { PhotoEditError, PhotoEditStatus } from '#/lib/carousel'
+import type { CarouselDoc } from '#/lib/carousel-doc'
 import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
 import { db } from '#/server/db/client'
 import { jpegSize } from '#/lib/jpeg'
 import { AiFailure, IMAGE_MODEL, removeCaptions as askToRemoveCaptions } from './ai'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { owned, ownedDraft, setPhotoIfShowing } from './carousels'
+import { owned, ownedDraft, setLayerPhotoIfShowing } from './carousels'
 import { photoKey } from './keys'
 import { orphaned } from './photos'
 
@@ -20,12 +21,13 @@ export type PhotoEditView = {
   id: string
   carouselId: string
   slideId: string
-  /** The photo the slide showed when the edit was asked for. */
+  layerId: string
+  /** The photo the layer showed when the edit was asked for. */
   sourcePhotoId: string
   status: PhotoEditStatus
   /** The edited photo, once `ready`. */
   resultPhotoId: string | null
-  /** Whether the result was put on the slide. False when the slide had moved on to another photo. */
+  /** Whether the result was put in the layer. False when the layer had moved on to another photo. */
   applied: boolean
   errorCode: PhotoEditError | null
   createdAt: Date
@@ -36,6 +38,7 @@ const VIEW = {
   id: photoEdit.id,
   carouselId: photoEdit.carouselId,
   slideId: photoEdit.slideId,
+  layerId: photoEdit.layerId,
   sourcePhotoId: photoEdit.sourcePhotoId,
   status: photoEdit.status,
   resultPhotoId: photoEdit.resultPhotoId,
@@ -54,43 +57,51 @@ const ownedEdit = (actor: Actor, editId: string) =>
     .where(and(eq(photoEdit.id, editId), eq(brand.ownerUserId, actor.userId)))
     .get()
 
-const workingEdit = (carouselId: string, slideId: string) =>
+const workingEdit = (carouselId: string, layerId: string) =>
   db
     .select(VIEW)
     .from(photoEdit)
-    .where(and(eq(photoEdit.carouselId, carouselId), eq(photoEdit.slideId, slideId), eq(photoEdit.status, 'working')))
+    .where(and(eq(photoEdit.carouselId, carouselId), eq(photoEdit.layerId, layerId), eq(photoEdit.status, 'working')))
     .get()
 
-export const removeCaptionsInput = z.object({ carouselId: z.string().min(1), slideId: z.string().min(1) })
+const photoLayerInput = z.object({ carouselId: z.string().min(1), slideId: z.string().min(1), layerId: z.string().min(1) })
+
+/** The photo layer on a slide of the document, or undefined. */
+const photoLayerOf = (doc: CarouselDoc | null, slideId: string, layerId: string) => {
+  const layer = doc?.slides.find((s) => s.id === slideId)?.layers.find((l) => l.id === layerId)
+  return layer?.type === 'photo' ? layer : undefined
+}
+
+export const removeCaptionsInput = photoLayerInput
 
 /**
- * Starts removing the burned-in captions from one slide's photo. A slide runs one edit at a time: asking again while
- * one works returns that one. Poll getPhotoEdit until its status leaves `working`.
+ * Starts removing the burned-in captions from a photo layer's photo. A layer runs one edit at a time: asking again
+ * while one works returns that one. Poll getPhotoEdit until its status leaves `working`.
  */
 export async function removeCaptions(
   actor: Actor,
   input: z.infer<typeof removeCaptionsInput>,
-): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' | 'no_photo' }> {
+): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
-  const slide = row.doc.slides.find((s) => s.id === input.slideId)
-  if (!slide) return { ok: false, error: 'not_found' }
-  if (!slide.photo) return { ok: false, error: 'no_photo' }
+  const layer = photoLayerOf(row.doc, input.slideId, input.layerId)
+  if (!layer) return { ok: false, error: 'not_found' }
   // The unique working index makes a concurrent second request insert nothing and find the first.
   await db
     .insert(photoEdit)
     .values({
       id: crypto.randomUUID(),
       carouselId: row.id,
-      slideId: slide.id,
-      sourcePhotoId: slide.photo.photoId,
+      slideId: input.slideId,
+      layerId: layer.id,
+      sourcePhotoId: layer.photoId,
       edit: 'remove_captions',
       status: 'working',
       model: IMAGE_MODEL,
     })
     .onConflictDoNothing()
-  const edit = await workingEdit(row.id, slide.id)
+  const edit = await workingEdit(row.id, layer.id)
   if (!edit) return removeCaptions(actor, input) // finished between the insert and the read
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   await startOnce(env.PHOTO_EDIT, instanceId(edit.id, 1), { editId: edit.id, attempt: 1 })
@@ -106,7 +117,7 @@ export async function getPhotoEdit(actor: Actor, input: z.infer<typeof getPhotoE
 
 export const cancelPhotoEditInput = z.object({ editId: z.string().min(1) })
 
-/** Stops a working edit. Its result, if the model still answers, is thrown away and never put on the slide. */
+/** Stops a working edit. Its result, if the model still answers, is thrown away and never put in the layer. */
 export async function cancelPhotoEdit(
   actor: Actor,
   input: z.infer<typeof cancelPhotoEditInput>,
@@ -125,7 +136,7 @@ export async function cancelPhotoEdit(
   return { ok: true, edit: now }
 }
 
-export const getPhotoVersionsInput = z.object({ carouselId: z.string().min(1), slideId: z.string().min(1) })
+export const getPhotoVersionsInput = photoLayerInput
 
 type PhotoRef = { photoId: string; timeMs: number | null }
 
@@ -133,19 +144,17 @@ type PhotoRef = { photoId: string; timeMs: number | null }
 const NEWEST_ROW = sql`rowid desc`
 
 /**
- * What the slide panel shows for a slide: its original frame, the newest No captions version of that frame, and the
- * newest edit asked for on it, so a reload resumes "Removing captions…" or shows the failure.
+ * What the photo panel shows for a photo layer (`photoId`, as saved): its original frame, the newest No captions version of that frame, and
+ * the newest edit asked for on it, so a reload resumes "Removing captions…" or shows the failure.
  */
 export async function getPhotoVersions(
   actor: Actor,
   input: z.infer<typeof getPhotoVersionsInput>,
-): Promise<{ ok: true; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' | 'no_photo' }> {
+): Promise<{ ok: true; photoId: string; original: PhotoRef; noCaptions: PhotoRef | null; edit: PhotoEditView | null } | { ok: false; error: 'not_found' }> {
   const row = await owned(actor, input.carouselId)
-  const slide = row?.doc?.slides.find((s) => s.id === input.slideId)
-  if (!row || !slide) return { ok: false, error: 'not_found' }
-  const { photo } = slide
-  if (!photo) return { ok: false, error: 'no_photo' }
-  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId }).from(carouselPhoto).where(eq(carouselPhoto.id, photo.photoId)).get()
+  const photo = row && photoLayerOf(row.doc, input.slideId, input.layerId)
+  if (!row || !photo) return { ok: false, error: 'not_found' }
+  const shown = await db.select({ fromPhotoId: carouselPhoto.fromPhotoId, timeMs: carouselPhoto.timeMs }).from(carouselPhoto).where(eq(carouselPhoto.id, photo.photoId)).get()
   const originalId = shown?.fromPhotoId ?? photo.photoId
   const noCaptions = await db
     .select({ photoId: carouselPhoto.id, timeMs: carouselPhoto.timeMs })
@@ -156,10 +165,10 @@ export async function getPhotoVersions(
   const edit = await db
     .select(VIEW)
     .from(photoEdit)
-    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.slideId, slide.id), inArray(photoEdit.sourcePhotoId, [photo.photoId, originalId])))
+    .where(and(eq(photoEdit.carouselId, row.id), eq(photoEdit.layerId, photo.id), inArray(photoEdit.sourcePhotoId, [photo.photoId, originalId])))
     .orderBy(desc(photoEdit.createdAt), NEWEST_ROW)
     .get()
-  return { ok: true, original: { photoId: originalId, timeMs: photo.timeMs }, noCaptions: noCaptions ?? null, edit: edit ?? null }
+  return { ok: true, photoId: photo.photoId, original: { photoId: originalId, timeMs: shown?.timeMs ?? null }, noCaptions: noCaptions ?? null, edit: edit ?? null }
 }
 
 // Row reads and writes for the PHOTO_EDIT Workflow.
@@ -172,7 +181,7 @@ export type PhotoEditParams = { editId: string; attempt: number }
  */
 export async function photoEditForRun(editId: string, attempt: number) {
   const row = await db
-    .select({ carouselId: photoEdit.carouselId, slideId: photoEdit.slideId, sourcePhotoId: photoEdit.sourcePhotoId, status: photoEdit.status, attempt: photoEdit.attempt })
+    .select({ carouselId: photoEdit.carouselId, slideId: photoEdit.slideId, layerId: photoEdit.layerId, sourcePhotoId: photoEdit.sourcePhotoId, status: photoEdit.status, attempt: photoEdit.attempt })
     .from(photoEdit)
     .where(eq(photoEdit.id, editId))
     .get()
@@ -225,7 +234,7 @@ export async function saveEditedPhoto(editId: string, run: Run, size: { width: n
 }
 
 /**
- * Marks the edit ready and puts the result on the slide if it still shows the source photo. A cancelled edit gets
+ * Marks the edit ready and puts the result in the layer if it still shows the source photo. A cancelled edit gets
  * neither, and its result is deleted. Safe to rerun.
  */
 export async function finishPhotoEdit(editId: string, run: Run, photoId: string): Promise<'ready' | 'cancelled'> {
@@ -239,7 +248,14 @@ export async function finishPhotoEdit(editId: string, run: Run, photoId: string)
     await env.MEDIA.delete(photoKey(run.brandId, run.conversionId, photoId))
     return 'cancelled'
   }
-  const applied = await setPhotoIfShowing({ carouselId: run.carouselId, slideId: run.slideId, fromPhotoId: run.sourcePhotoId, photoId, timeMs: run.timeMs, batchId: `edit-${editId}` })
+  const applied = await setLayerPhotoIfShowing({
+    carouselId: run.carouselId,
+    slideId: run.slideId,
+    layerId: run.layerId,
+    fromPhotoId: run.sourcePhotoId,
+    photoId,
+    batchId: `edit-${editId}`,
+  })
   await db.update(photoEdit).set({ applied }).where(eq(photoEdit.id, editId))
   return 'ready'
 }

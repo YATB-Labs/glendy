@@ -181,5 +181,5 @@ export const canonicalJson = (value: unknown) => JSON.stringify(sortedJson(value
 export const sha256 = async (text: string) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('')
 
-/** What "in use" and "already saved" compare: the slide's photo and layers, not its id. */
-export const slideHash = (slide: Slide) => sha256(canonicalJson({ photo: slide.photo, layers: slide.layers }))
+/** What "in use" and "already saved" compare: the slide's layers, not its id. */
+export const slideHash = (slide: Slide) => sha256(canonicalJson({ layers: slide.layers }))

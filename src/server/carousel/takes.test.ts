@@ -92,14 +92,13 @@ async function drain() {
   }
 }
 
-const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
 const draft: CarouselDoc = {
   v: 1,
   title: 'Salt',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Not enough salt' })] },
-    { id: 'sl_slide0002', photo: null, layers: [] },
+    { id: 'sl_slide0001', layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Not enough salt' })] },
+    { id: 'sl_slide0002', layers: [] },
   ],
 }
 
@@ -170,7 +169,7 @@ describe('the Workflows', () => {
       ['Myth', 'ready', original.id],
       ['Checklist', 'ready', original.id],
     ])
-    expect(made[0].slide).toMatchObject({ id: 'sl_slide0001', photo: { photoId: 'ph_frame0001' }, layers: [{ type: 'html' }, { id: 'ly_text0001', text: 'Not enough salt' }] })
+    expect(made[0].slide).toMatchObject({ id: 'sl_slide0001', layers: [{ type: 'html' }, { id: 'ly_text0001', text: 'Not enough salt' }] })
     expect(r.rounds).toEqual([expect.objectContaining({ number: 1, groups: [{ parentId: original.id, takeIds: made.map((t) => t.id) }] })])
     expect(r.inUseTakeId).toBe(original.id)
     expect([...bucket.keys()]).toHaveLength(3)
@@ -183,7 +182,7 @@ describe('the Workflows', () => {
     await drain()
     expect(fake.previews).toEqual([{ status: 'writing', slide: null, preview: expect.any(String) }])
     const preview = JSON.parse((fake.previews[0] as { preview: string }).preview) as Slide
-    expect(preview).toMatchObject({ id: 'sl_slide0001', photo: { photoId: 'ph_frame0001' }, layers: [{ type: 'html', html: expect.stringContaining('#123456') }] })
+    expect(preview).toMatchObject({ id: 'sl_slide0001', layers: [{ type: 'html', html: expect.stringContaining('#123456') }] })
     const take = (await room()).takes[1]
     expect(take).toMatchObject({ status: 'ready', preview: null, doing: null })
     expect(take.slide?.layers[0]).toEqual(preview.layers[0])

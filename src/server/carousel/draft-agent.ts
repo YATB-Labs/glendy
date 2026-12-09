@@ -329,7 +329,7 @@ function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: As
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   const dropped = new Set<string>()
   const built = layers.slice(0, MAX_LAYERS).flatMap((l, i) => buildLayer(l, i, callId, height, dropped) ?? [])
-  return { slide: { id, photo: null, layers: built }, dropped: [...dropped] }
+  return { slide: { id, layers: built }, dropped: [...dropped] }
 }
 
 /** The items of an array in a streaming tool input that are complete: every one once the input ended, else all but the last, which may still grow. */
@@ -355,7 +355,7 @@ export function previewSlide(callId: string, input: unknown, ended: boolean, asp
     const layer = buildLayer(parsed.data, built.valid++, callId, height)
     if (layer) built.layers.push(layer)
   }
-  return { index, slide: { id: idFrom('sl', callId), photo: null, layers: [...built.layers] } }
+  return { index, slide: { id: idFrom('sl', callId), layers: [...built.layers] } }
 }
 
 type StreamedCall = { type: 'call'; id: string; name: string; args: string; ended: boolean; input: unknown; parsedAt: number; built: Built }

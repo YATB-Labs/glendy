@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { getCarousel } from './carousels'
 import { conversionStatus, getConversion } from './conversions'
 import { draftConversationId, getCarouselConversation } from './conversations'
-import { listLibraryPhotos } from './library-photos'
+import { listCarouselPhotos } from './library-photos'
 
 type Actor = { userId: string }
 
@@ -13,21 +13,20 @@ export const getCarouselEditorInput = z.object({ conversionId: z.string().min(1)
 /**
  * The carousel with its document, its post, how far the video's prep is (a first carousel is saved at Convert, before
  * the video is ready), the source (the video's URL and length, the transcript lines and the storyboard sheets), and
- * the messages of the conversation that wrote the draft, empty before it starts, and the names of the uploads its
- * photo layers show.
+ * the messages of the conversation that wrote the draft, empty before it starts, and the photos its layers can
+ * show, each with its video moment or upload name.
  */
 export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getCarouselEditorInput>) {
   const { conversionId, carouselId } = input
-  const [result, conversion, read, library] = await Promise.all([
+  const [result, conversion, read, photos] = await Promise.all([
     getCarousel(actor, { carouselId }),
     getConversion(actor, { conversionId }),
     getCarouselConversation(actor, { conversationId: draftConversationId(carouselId) }),
-    listLibraryPhotos(actor, { carouselId }),
+    listCarouselPhotos(actor, { carouselId }),
   ])
   if (!result.ok || result.carousel.conversionId !== conversionId || !conversion.ok) return { ok: false, error: 'not_found' } as const
   const video = conversion.assets.find((a) => a.role === 'video' && a.ordinal === 0)
-  // Before the file is probed, the post's length, or else just past the last slide's moment.
-  const photoTimes = result.doc?.slides.map((s) => s.photo?.timeMs ?? 0) ?? []
+  const shown = photos.ok ? photos.photos : []
   return {
     ok: true as const,
     carousel: result.carousel,
@@ -35,11 +34,12 @@ export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getC
     post: conversion.conversion.post,
     conversion: { status: conversion.conversion.status, errorCode: conversion.conversion.errorCode },
     messages: read.ok ? read.messages : [],
-    libraryPhotos: library.ok ? library.photos : [],
+    photos: shown,
     source: {
       conversionId,
       videoUrl: video ? `/api/conversions/${conversionId}/assets/${video.id}` : null,
-      durationMs: video?.durationMs ?? conversion.conversion.post.durationMs ?? Math.max(1000, ...photoTimes.map((t) => t + 1000)),
+      // Before the file is probed, the post's length, or else just past the latest photo's moment.
+      durationMs: video?.durationMs ?? conversion.conversion.post.durationMs ?? Math.max(1000, ...shown.map((p) => (p.timeMs ?? 0) + 1000)),
       transcript: (conversion.transcript?.segments ?? []).map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
       sheets: conversion.sheets,
     },

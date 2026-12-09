@@ -581,7 +581,7 @@ describe('migration 0047', () => {
     const html = (id: string, name: string, role?: 'person') => ({ id, type: 'html', x: 0, y: 0, w: 1, rotation: 0, opacity: 1, h: 1.25, name, html: '<div></div>', ...(role && { role }) })
     const [bg, head, text] = [html('ly_bg000001', 'Background'), html('ly_head0001', 'Headline'), html('ly_text0001', 'Text')]
     const [person1, person2, person3] = ['ly_person01', 'ly_person02', 'ly_person03'].map((id) => html(id, 'Person', 'person'))
-    const slide = (...layers: object[]) => ({ id: 'sl_slide0001', photo: null, layers })
+    const slide = (...layers: object[]) => ({ id: 'sl_slide0001', layers })
     const doc = (...layers: object[]) => ({ v: 1, title: 'T', aspect: '4:5', slides: [slide(...layers)] })
     const revisions: [object[], object[]][] = [
       [[{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_person01', patch: { x: 0.1 } }], [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_person01', patch: { x: 0 } }]],
@@ -629,5 +629,41 @@ describe('migration 0047', () => {
     expect(undone).toEqual(doc(bg, head))
     applyMigrations(db, pending.slice(0, 1))
     expect(read()).toEqual(after)
+  })
+})
+
+describe('migration 0049', () => {
+  it('takes the photo off every slide and the moment off every photo layer, in docs, drafts, takes and revisions', () => {
+    const { db, pending } = migratedDb({ before: '0049' })
+    const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
+    const layer = { id: 'ly_photo001', type: 'photo', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, photoId: 'ph_frame0001', crop }
+    const old = { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [{ ...layer, timeMs: 1000 }] }
+    const now = { id: 'sl_slide0001', layers: [layer] }
+    const json = (v: unknown) => `'${JSON.stringify(v)}'`
+    const setPhoto = { op: 'slide.setPhoto', slideId: 'sl_slide0001', photoId: 'ph_frame0001', timeMs: 1000 }
+    const update = (timeMs: number) => ({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_photo001', patch: { photoId: 'ph_frame0001', timeMs } })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'union-1', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, revision, doc, progress)
+        VALUES ('c1', 'vc1', 'b1', 'u1', 'draft', 2, ${json({ v: 1, title: 'T', aspect: '4:5', slides: [old] })}, ${json({ slides: [old, null], building: [{ index: 1, slide: old }] })});
+      INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse)
+        VALUES ('c1', 1, 'draft-1', 'system', 'u1', ${json([{ op: 'slide.add', after: null, slide: old }])}, '[]'),
+               ('c1', 2, 'b2', 'web', 'u1', ${json([setPhoto, update(2000)])}, ${json([update(1000), setPhoto])});
+      INSERT INTO slide_take (id, carousel_id, slide_id, ordinal, origin, name, status, slide, preview, content_hash)
+        VALUES ('tk_1', 'c1', 'sl_slide0001', 0, 'original', 'Original', 'ready', ${json(old)}, ${json(old)}, 'h');
+    `)
+    applyMigrations(db, pending)
+    const row = db.prepare(`SELECT doc, progress FROM carousel`).get() as { doc: string; progress: string }
+    const take = db.prepare(`SELECT slide, preview FROM slide_take`).get() as { slide: string; preview: string }
+    const log = db.prepare(`SELECT ops, inverse FROM carousel_revision ORDER BY revision`).all() as { ops: string; inverse: string }[]
+    expect(CarouselDoc.parse(JSON.parse(row.doc)).slides).toEqual([now])
+    expect(JSON.parse(row.progress)).toEqual({ slides: [now, null], building: [{ index: 1, slide: now }] })
+    expect([JSON.parse(take.slide), JSON.parse(take.preview)]).toEqual([now, now])
+    const unmoved = { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_photo001', patch: { photoId: 'ph_frame0001' } }
+    expect(log.map((r) => [JSON.parse(r.ops), JSON.parse(r.inverse)])).toEqual([[[{ op: 'slide.add', after: null, slide: now }], []], [[unmoved], [unmoved]]])
   })
 })

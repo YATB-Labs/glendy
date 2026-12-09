@@ -19,16 +19,15 @@ import {
   Slide,
 } from './carousel-doc'
 
-const photo = (n: number) => ({ photoId: `ph_photo000${n}`, timeMs: n * 1000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
 const text = defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })
 const box: ShapeLayer = { id: 'ly_shape001', type: 'shape', x: 0.1, y: 0.1, w: 0.3, h: 0.2, rotation: 0, opacity: 1, shape: 'rect', fill: '#548cff' }
-const slide = (n: number, layers: Slide['layers'] = []): Slide => ({ id: `sl_slide000${n}`, photo: photo(n), layers })
+const slide = (n: number, layers: Slide['layers'] = []): Slide => ({ id: `sl_slide000${n}`, layers })
 
 const doc: CarouselDoc = CarouselDoc.parse({
   v: 1,
   title: 'Week in the Bay',
   aspect: '4:5',
-  slides: [slide(1, [text, box]), slide(2), slide(3), { id: 'sl_noPhoto01', photo: null, layers: [] }],
+  slides: [slide(1, [text, box]), slide(2), slide(3), { id: 'sl_noPhoto01', layers: [] }],
 })
 
 const applied = (d: CarouselDoc, op: Op) => {
@@ -46,10 +45,6 @@ describe('apply', () => {
     ['slide.replace keeps the id and swaps the design', { op: 'slide.replace', slideId: 'sl_slide0001', slide: slide(1, [{ ...box, id: 'ly_shape009' }]) }, (d) => [d.slides.map((s) => s.id), d.slides[0].layers.map((l) => l.id)], [['sl_slide0001', 'sl_slide0002', 'sl_slide0003', 'sl_noPhoto01'], ['ly_shape009']]],
     ['slide.move', { op: 'slide.move', slideId: 'sl_slide0001', toIndex: 2 }, (d) => d.slides.map((s) => s.id), ['sl_slide0002', 'sl_slide0003', 'sl_slide0001', 'sl_noPhoto01']],
     ['slide.move past the end', { op: 'slide.move', slideId: 'sl_slide0001', toIndex: 9 }, (d) => d.slides.at(-1)?.id, 'sl_slide0001'],
-    ['slide.setPhoto', { op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId: 'ph_photo0009', timeMs: 9000 }, (d) => d.slides[1].photo, { ...photo(2), photoId: 'ph_photo0009', timeMs: 9000 }],
-    ['slide.setCrop', { op: 'slide.setCrop', slideId: 'sl_slide0002', crop: { zoom: 2, cx: 0.2, cy: 0.8 } }, (d) => d.slides[1].photo?.crop, { zoom: 2, cx: 0.2, cy: 0.8 }],
-    ['slide.setPhoto on a slide with none, at the default crop', { op: 'slide.setPhoto', slideId: 'sl_noPhoto01', photoId: 'ph_photo0009', timeMs: null }, (d) => d.slides[3].photo, { photoId: 'ph_photo0009', timeMs: null, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }],
-    ['slide.setPhoto to null takes the photo off', { op: 'slide.setPhoto', slideId: 'sl_slide0002', photoId: null, timeMs: null }, (d) => d.slides[1].photo, null],
     ['layer.add on top', { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...box, id: 'ly_shape002' } }, (d) => d.slides[0].layers.map((l) => l.id), ['ly_text0001', 'ly_shape001', 'ly_shape002']],
     ['layer.add at an index', { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...box, id: 'ly_shape002' }, index: 0 }, (d) => d.slides[0].layers[0].id, 'ly_shape002'],
     ['layer.update', { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { text: 'New hook', x: 0.2, background: '#000000' } }, (d) => d.slides[0].layers[0], { ...text, text: 'New hook', x: 0.2, background: '#000000' }],
@@ -69,7 +64,6 @@ describe('apply', () => {
   })
 
   it.each<[string, CarouselDoc, Op, string]>([
-    ['slide_not_found', doc, { op: 'slide.setCrop', slideId: 'sl_missing01', crop: { zoom: 1, cx: 0.5, cy: 0.5 } }, 'slide_not_found'],
     ['slide_not_found for slide.add after', doc, { op: 'slide.add', after: 'sl_missing01', slide: slide(4) }, 'slide_not_found'],
     ['layer_not_found', doc, { op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_missing01' }, 'layer_not_found'],
     ['last_slide', { ...doc, slides: [slide(1)] }, { op: 'slide.remove', slideId: 'sl_slide0001' }, 'last_slide'],
@@ -83,8 +77,6 @@ describe('apply', () => {
     ['id_taken for a layer twice in a replacement', doc, { op: 'slide.replace', slideId: 'sl_slide0001', slide: slide(1, [box, box]) }, 'id_taken'],
     ['slide_not_found for a replacement', doc, { op: 'slide.replace', slideId: 'sl_missing01', slide: { ...slide(1), id: 'sl_missing01' } }, 'slide_not_found'],
     ['invalid_value for a shape field on text', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { h: 0.5 } }, 'invalid_value'],
-    ['invalid_value for a crop with no photo', doc, { op: 'slide.setCrop', slideId: 'sl_noPhoto01', crop: { zoom: 2, cx: 0.5, cy: 0.5 } }, 'invalid_value'],
-    ['invalid_value for taking off a photo that is not there', doc, { op: 'slide.setPhoto', slideId: 'sl_noPhoto01', photoId: null, timeMs: null }, 'invalid_value'],
     ['invalid_value for a text field on a shape', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_shape001', patch: { text: 'Hi' } }, 'invalid_value'],
   ])('rejects with %s', (_name, d, op, error) => {
     expect(apply(d, Op.parse(op))).toEqual({ error })
@@ -158,7 +150,7 @@ describe('schemas', () => {
     const card: HtmlLayer = { id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, name: 'Background', html: '' }
     const person = { ...card, id: 'ly_person01', name: 'Person', role: 'person' }
     const text = { ...defaultTextLayer(), id: 'ly_text0001' }
-    expect(Slide.parse({ id: 'sl_slide0001', photo: null, layers: [card, person, text] }).layers.map((l) => l.id)).toEqual(['ly_html0001', 'ly_text0001'])
+    expect(Slide.parse({ id: 'sl_slide0001', layers: [card, person, text] }).layers.map((l) => l.id)).toEqual(['ly_html0001', 'ly_text0001'])
   })
 
   it('finds the photos an html layer shows, each once', () => {
@@ -166,25 +158,25 @@ describe('schemas', () => {
   })
 
   it('fills, replaces and zooms a photo layer as one undoable layer.update each, and never gives another layer a photo', () => {
-    const framed = photoLayer({ photoId: 'ph_frame0001', timeMs: 12_000, mediaAspect: 9 / 16 }, '4:5')
-    const d = applied({ ...doc, slides: [slide(1, [framed])] }, { op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_upload001', timeMs: null, crop: { zoom: 2, cx: 0.4, cy: 0.5 } } })
-    expect(d.doc.slides[0].layers[0]).toMatchObject({ x: framed.x, w: framed.w, photoId: 'ph_upload001', timeMs: null, crop: { zoom: 2 } })
-    expect(d.inverse).toEqual({ op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_frame0001', timeMs: 12_000, crop: { zoom: 1, cx: 0.5, cy: 0.5 } } })
+    const framed = photoLayer({ photoId: 'ph_frame0001', mediaAspect: 9 / 16 }, '4:5')
+    const d = applied({ ...doc, slides: [slide(1, [framed])] }, { op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_upload001', crop: { zoom: 2, cx: 0.4, cy: 0.5 } } })
+    expect(d.doc.slides[0].layers[0]).toMatchObject({ x: framed.x, w: framed.w, photoId: 'ph_upload001', crop: { zoom: 2 } })
+    expect(d.inverse).toEqual({ op: 'layer.update', slideId: 'sl_slide0001', layerId: framed.id, patch: { photoId: 'ph_frame0001', crop: { zoom: 1, cx: 0.5, cy: 0.5 } } })
     expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { photoId: 'ph_upload001' } })).toEqual({ error: 'invalid_value' })
   })
 
   it('places a new photo layer inside the slide at its shape, centered where it is dropped', () => {
-    const tall = photoLayer({ photoId: 'ph_frame0001', timeMs: 0, mediaAspect: 9 / 16 }, '1:1')
+    const tall = photoLayer({ photoId: 'ph_frame0001', mediaAspect: 9 / 16 }, '1:1')
     expect(tall.y + tall.h).toBeLessThanOrEqual(1)
     expect(Math.abs(tall.w / tall.h - 9 / 16)).toBeLessThan(0.01)
-    const wide = photoLayer({ photoId: 'ph_frame0001', timeMs: null, mediaAspect: 2 }, '4:5', { x: 0.95, y: 0.1 })
+    const wide = photoLayer({ photoId: 'ph_frame0001', mediaAspect: 2 }, '4:5', { x: 0.95, y: 0.1 })
     expect(wide).toMatchObject({ x: 0.4, y: 0, w: 0.6, h: 0.3 })
     expect(Layer.parse(wide)).toEqual(wide)
   })
 
-  it('lists every photo a slide shows: its own, its photo layers and its html layers', () => {
+  it('lists every photo a slide shows: its photo layers and its html layers', () => {
     const card: HtmlLayer = { id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, name: 'Card', html: '<img src="photo:ph_photo0001"><img src="photo:ph_inhtml01">' }
-    const framed = photoLayer({ photoId: 'ph_layer001', timeMs: null, mediaAspect: 1 }, '4:5')
+    const framed = photoLayer({ photoId: 'ph_layer001', mediaAspect: 1 }, '4:5')
     expect(slidePhotos(slide(1, [card, framed]))).toEqual(['ph_photo0001', 'ph_inhtml01', 'ph_layer001'])
   })
 

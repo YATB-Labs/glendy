@@ -2,7 +2,7 @@
 // itself last. A row selects, and its grip reorders by pointer or arrow keys, as one layer.move.
 import { use, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Layer, Slide } from '#/lib/carousel-doc'
-import { NONE, PhotoNames, layerRowLabel, layerSelection, type Selection } from './shared'
+import { NONE, Photos, layerRowLabel, layerSelection, type Selection } from './shared'
 
 type Kind = 'text' | 'rect' | 'ellipse' | 'sparkle' | 'photo' | 'slide'
 
@@ -60,7 +60,7 @@ type LayerStackProps = {
 }
 
 export function LayerStack({ slide, index, selection, onSelect, onOrder, onOpen }: LayerStackProps) {
-  const names = use(PhotoNames)
+  const photos = use(Photos)
   const display = [...slide.layers].reverse()
   const selectedKey = selection.kind === 'layer' ? selection.id : 'slide'
   const drag = useRef<Drag | null>(null)
@@ -133,7 +133,7 @@ export function LayerStack({ slide, index, selection, onSelect, onOrder, onOpen 
       <ol aria-label="Layers, front to back" className="lg:max-h-[40dvh] lg:overflow-y-auto">
         {display.map((l, i) => {
           const selected = selectedKey === l.id
-          const label = layerRowLabel(l, names)
+          const label = layerRowLabel(l, photos)
           const lifted = dragging?.id === l.id
           const dy = dragging ? (lifted ? dragging.dy : shift(i, from, dragging.target) * dragging.height) : 0
           return (

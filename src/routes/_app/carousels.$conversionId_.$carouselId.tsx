@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 })
 
 function CarouselPage() {
-  const { carousel, doc, source, post, videoLine, messages, chat, conversion, libraryPhotos } = Route.useLoaderData()
+  const { carousel, doc, source, post, videoLine, messages, chat, conversion, photos } = Route.useLoaderData()
   return (
     <CarouselEditor
       // A fresh editor per carousel and per status, so a draft that just finished opens on its own document.
@@ -30,7 +30,7 @@ function CarouselPage() {
       post={post}
       conversion={conversion}
       videoLine={videoLine}
-      libraryPhotos={libraryPhotos}
+      photos={photos}
     />
   )
 }

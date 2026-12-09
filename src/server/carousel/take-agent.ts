@@ -136,8 +136,7 @@ export function layersToPx(slide: Slide, aspect: Aspect): string {
     if (l.type === 'shape') return { ...box, height: px(l.h * DESIGN_WIDTH), name: 'Shape', html: `<div style="width:100%;height:100%;background:${l.fill}${l.shape === 'ellipse' ? ';border-radius:50%' : ''}"></div>` }
     return { ...box, name: 'Text', text: l.text, fontSize: px(l.size * DESIGN_WIDTH), color: l.color }
   })
-  const photo = slide.photo ? 'A photo fills the slide behind its layers. It stays.\n' : ''
-  return `${photo}${JSON.stringify(layers)}`
+  return JSON.stringify(layers)
 }
 
 const image = (jpeg: Uint8Array): ToolContent => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') } })
@@ -246,5 +245,5 @@ export function buildTake(base: Slide, layers: TakeLayers, aspect: Aspect, seed:
   base.layers.forEach((l, i) => {
     if (l.type === 'photo' && kept.has(l.id)) built.splice(Math.min(i, built.length), 0, l)
   })
-  return { id: base.id, photo: base.photo, layers: built.slice(0, MAX_LAYERS) }
+  return { id: base.id, layers: built.slice(0, MAX_LAYERS) }
 }

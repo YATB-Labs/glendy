@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { defaultTextLayer, type CarouselDoc, type PhotoLayer } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -73,20 +73,21 @@ function runWorkflow(editId: string, beforeRetry = () => {}) {
 }
 
 const crop = { zoom: 1, cx: 0.5, cy: 0.5 }
+const framed = (n: number): PhotoLayer => ({ id: `ly_photo00${n}`, type: 'photo', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, photoId: `ph_frame000${n}`, crop })
 const draft: CarouselDoc = {
   v: 1,
   title: 'Week in the Bay',
   aspect: '4:5',
   slides: [
-    { id: 'sl_slide0001', photo: { photoId: 'ph_frame0001', timeMs: 1000, crop }, layers: [defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
-    { id: 'sl_slide0002', photo: { photoId: 'ph_frame0002', timeMs: 2000, crop }, layers: [] },
-    { id: 'sl_slide0003', photo: null, layers: [] },
+    { id: 'sl_slide0001', layers: [framed(1), defaultTextLayer({ id: 'ly_text0001', text: 'Hook' })] },
+    { id: 'sl_slide0002', layers: [framed(2)] },
+    { id: 'sl_slide0003', layers: [] },
   ],
 }
 const ORIGINAL = new Uint8Array([0xff, 0xd8, 1])
 
-async function started(slideId = 'sl_slide0001') {
-  const result = await removeCaptions(dana, { carouselId: 'c1', slideId })
+async function started(n = 1) {
+  const result = await removeCaptions(dana, { carouselId: 'c1', slideId: `sl_slide000${n}`, layerId: `ly_photo00${n}` })
   if (!result.ok) throw new Error(result.error)
   return result.edit
 }
@@ -94,7 +95,8 @@ async function started(slideId = 'sl_slide0001') {
 const slidePhoto = async (slide = 0) => {
   const result = await getCarousel(dana, { carouselId: 'c1' })
   if (!result.ok) throw new Error(result.error)
-  return result.doc?.slides[slide].photo
+  const layer = result.doc?.slides[slide].layers[0]
+  return layer?.type === 'photo' ? layer : null
 }
 
 beforeEach(async () => {
@@ -123,7 +125,7 @@ beforeEach(async () => {
 describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
   it("puts the clean photo on the slide as Glendy's revision, off the creator's undo stack but undoable by its number", async () => {
     const edit = await started()
-    expect(edit).toMatchObject({ slideId: 'sl_slide0001', sourcePhotoId: 'ph_frame0001', status: 'working', resultPhotoId: null, applied: false })
+    expect(edit).toMatchObject({ slideId: 'sl_slide0001', layerId: 'ly_photo001', sourcePhotoId: 'ph_frame0001', status: 'working', resultPhotoId: null, applied: false })
     expect(runs).toEqual([`${edit.id}-1`])
 
     expect(await runWorkflow(edit.id)).toEqual({ status: 'ready' })
@@ -131,7 +133,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     const done = await getPhotoEdit(dana, { editId: edit.id })
     expect(done).toMatchObject({ ok: true, edit: { status: 'ready', applied: true, errorCode: null } })
     const resultId = done.ok ? done.edit.resultPhotoId : null
-    expect(await slidePhoto()).toEqual({ photoId: resultId, timeMs: 1000, crop })
+    expect(await slidePhoto()).toEqual({ ...framed(1), photoId: resultId })
     expect(rows(`SELECT origin, time_ms, from_photo_id, edit, width, height, r2_key FROM carousel_photo WHERE id = '${resultId}'`)).toEqual([
       { origin: 'edit', time_ms: 1000, from_photo_id: 'ph_frame0001', edit: 'remove_captions', width: 1024, height: 1536, r2_key: `brands/b1/conversions/vc1/photos/${resultId}.jpg` },
     ])
@@ -140,7 +142,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
       { revision: 1, actor_via: 'system', actor_user_id: 'u1' },
       { revision: 2, actor_via: 'system', actor_user_id: 'u1' },
     ])
-    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toMatchObject({
+    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toMatchObject({
       ok: true,
       original: { photoId: 'ph_frame0001', timeMs: 1000 },
       noCaptions: { photoId: resultId, timeMs: 1000 },
@@ -191,16 +193,17 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect(await getPhotoEdit(dana, { editId: again.id })).toMatchObject({ ok: true, edit: { status: 'ready', applied: true } })
   })
 
-  it('keeps the clean photo off the slide when the slide moved to another moment meanwhile', async () => {
+  it('keeps the clean photo off the layer when the layer shows another photo meanwhile', async () => {
     const edit = await started()
-    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'slide.setPhoto', slideId: 'sl_slide0001', photoId: 'ph_frame0002', timeMs: 2000 }] })
+    await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_photo001', patch: { photoId: 'ph_frame0002' } }] })
     expect(await runWorkflow(edit.id)).toEqual({ status: 'ready' })
     expect(await getPhotoEdit(dana, { editId: edit.id })).toMatchObject({ ok: true, edit: { status: 'ready', applied: false } })
     expect((await slidePhoto())?.photoId).toBe('ph_frame0002')
     expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 2 }])
-    // The new moment shows as it is, and the panel offers Remove captions again.
-    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({
+    // The new photo shows as it is, and the panel offers Remove captions again.
+    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toEqual({
       ok: true,
+      photoId: 'ph_frame0002',
       original: { photoId: 'ph_frame0002', timeMs: 2000 },
       noCaptions: null,
       edit: null,
@@ -220,7 +223,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect(retry.id).not.toBe(edit.id)
     expect(await runWorkflow(retry.id)).toEqual({ status: 'failed', errorCode: 'edit_failed' })
     expect(rows(`SELECT count(*) AS n FROM carousel_photo WHERE origin = 'edit'`)).toEqual([{ n: 0 }])
-    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001' })).toMatchObject({ noCaptions: null, edit: { id: retry.id, status: 'failed' } })
+    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toMatchObject({ noCaptions: null, edit: { id: retry.id, status: 'failed' } })
   })
 
   it('cancels a working edit, which never applies, and refuses to cancel a finished one', async () => {
@@ -229,7 +232,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect(terminated).toEqual([`${edit.id}-1`])
     expect(await runWorkflow(edit.id)).toEqual({ status: 'skipped' })
     expect(await cancelPhotoEdit(dana, { editId: edit.id })).toMatchObject({ ok: true, edit: { status: 'cancelled' } })
-    const finished = await started('sl_slide0002')
+    const finished = await started(2)
     await runWorkflow(finished.id)
     expect(await cancelPhotoEdit(dana, { editId: finished.id })).toEqual({ ok: false, error: 'already_finished' })
 
@@ -242,25 +245,26 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     expect([...bucket.keys()].filter((k) => k.includes(late.id.replaceAll('-', '')))).toEqual([])
   })
 
-  it('runs one edit per slide at a time: asking again returns the working one', async () => {
+  it('runs one edit per photo layer at a time: asking again returns the working one', async () => {
     const [a, b] = await Promise.all([started(), started()])
     expect(b.id).toBe(a.id)
     expect(runs).toEqual([`${a.id}-1`])
-    expect((await started('sl_slide0002')).id).not.toBe(a.id)
+    expect((await started(2)).id).not.toBe(a.id)
     expect(rows(`SELECT count(*) AS n FROM photo_edit`)).toEqual([{ n: 2 }])
   })
 
-  it('refuses someone else’s carousel and edit, a missing slide, a slide with no photo, and a carousel still generating', async () => {
+  it('refuses someone else’s carousel and edit, a missing slide or layer, a layer that is not a photo, and a carousel still generating', async () => {
     const edit = await started()
-    expect(await removeCaptions(eve, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_missing01' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_slide0003' })).toEqual({ ok: false, error: 'no_photo' })
-    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0003' })).toEqual({ ok: false, error: 'no_photo' })
+    expect(await removeCaptions(eve, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_missing01', layerId: 'ly_photo001' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_slide0003', layerId: 'ly_photo001' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_text0001' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_text0001' })).toEqual({ ok: false, error: 'not_found' })
     expect(await getPhotoEdit(eve, { editId: edit.id })).toEqual({ ok: false, error: 'not_found' })
     expect(await cancelPhotoEdit(eve, { editId: edit.id })).toEqual({ ok: false, error: 'not_found' })
-    expect(await getPhotoVersions(eve, { carouselId: 'c1', slideId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getPhotoVersions(eve, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toEqual({ ok: false, error: 'not_found' })
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
-    expect(await removeCaptions(dana, { carouselId: 'c2', slideId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_draft' })
+    expect(await removeCaptions(dana, { carouselId: 'c2', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toEqual({ ok: false, error: 'not_draft' })
     expect(await getPhotoEdit(dana, { editId: edit.id })).toMatchObject({ ok: true, edit: { status: 'working' } })
   })
 })

@@ -11,7 +11,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
-const { usePhotoForCarousel, listLibraryPhotos } = await import('./library-photos')
+const { usePhotoForCarousel, listCarouselPhotos } = await import('./library-photos')
 const { applyCarouselOps } = await import('./carousels')
 
 const dana = { userId: 'u1' }
@@ -33,7 +33,7 @@ Object.assign(env, {
   },
 })
 
-const doc = { v: 1, title: 'Bay', aspect: '4:5', slides: [{ id: 'sl_slide0001', photo: null, layers: [] }] }
+const doc = { v: 1, title: 'Bay', aspect: '4:5', slides: [{ id: 'sl_slide0001', layers: [] }] }
 
 beforeEach(() => {
   bucket.clear()
@@ -75,11 +75,24 @@ describe('usePhotoForCarousel', () => {
   it('keeps the copy on the slide after the upload is deleted, with no name left to show', async () => {
     const picked = await usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_receipt01' })
     if (!picked.ok) throw new Error(picked.error)
-    const layer = photoLayer({ photoId: picked.photoId, timeMs: null, mediaAspect: 4 / 3 }, '4:5')
+    const layer = photoLayer({ photoId: picked.photoId, mediaAspect: 4 / 3 }, '4:5')
     expect(await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'layer.add', slideId: 'sl_slide0001', layer }] })).toMatchObject({ ok: true })
-    expect(await listLibraryPhotos(dana, { carouselId: 'c1' })).toEqual({ ok: true, photos: [{ photoId: picked.photoId, assetId: 'as_receipt01', name: 'receipt-close-up' }] })
+    expect(await listCarouselPhotos(dana, { carouselId: 'c1' })).toEqual({ ok: true, photos: [{ photoId: picked.photoId, timeMs: null, name: 'receipt-close-up' }] })
     harness.current.sqlite.exec(`DELETE FROM brand_asset WHERE id = 'as_receipt01'`)
-    expect(await listLibraryPhotos(dana, { carouselId: 'c1' })).toEqual({ ok: true, photos: [{ photoId: picked.photoId, assetId: null, name: null }] })
-    expect(await listLibraryPhotos(eve, { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await listCarouselPhotos(dana, { carouselId: 'c1' })).toEqual({ ok: true, photos: [{ photoId: picked.photoId, timeMs: null, name: null }] })
+    expect(await listCarouselPhotos(eve, { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('listCarouselPhotos', () => {
+  it('lists every photo of the video with its moment, so a frame is told apart from an upload', async () => {
+    harness.current.sqlite.exec(`INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height) VALUES ('ph_frame0001', 'vc1', 'b1', 'frame', 4200, 'k1', 1080, 1920)`)
+    const picked = await usePhotoForCarousel(dana, { carouselId: 'c1', assetId: 'as_receipt01' })
+    if (!picked.ok) throw new Error(picked.error)
+    const listed = await listCarouselPhotos(dana, { carouselId: 'c1' })
+    if (!listed.ok) throw new Error(listed.error)
+    expect(listed.photos.sort((a, b) => a.photoId.localeCompare(b.photoId))).toEqual(
+      [{ photoId: 'ph_frame0001', timeMs: 4200, name: null }, { photoId: picked.photoId, timeMs: null, name: 'receipt-close-up' }].sort((a, b) => a.photoId.localeCompare(b.photoId)),
+    )
   })
 })

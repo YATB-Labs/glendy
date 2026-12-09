@@ -51,7 +51,6 @@ function slide(n: number, layers: [name: string, at: At, html: string][]): Slide
   const id = `demoSlide${String(n).padStart(2, '0')}`
   return {
     id: `sl_${id}`,
-    photo: null,
     layers: [['Background', [0, 0, 1, 1.25], `<div style="${BOX};background:#ffffff"></div>`] as const, ...layers].map(
       ([name, [x, y, w, h], html], i): Layer => ({ type: 'html', id: `ly_${id}${String(i).padStart(2, '0')}`, x, y, w, h, rotation: 0, opacity: 1, name, html }),
     ),

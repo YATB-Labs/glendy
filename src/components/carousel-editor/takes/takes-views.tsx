@@ -30,7 +30,7 @@ export function LiveTake({ take, aspect, conversionId }: { take: TakeView; aspec
   return (
     <SlideSlot
       key={take.id}
-      slide={take.slide ?? take.preview ?? { id: take.id, photo: null, layers: [] }}
+      slide={take.slide ?? take.preview ?? { id: take.id, layers: [] }}
       under={null}
       preview={take.status === 'writing'}
       work={writing ? 'build' : 'check'}
