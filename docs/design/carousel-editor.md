@@ -14,7 +14,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | Draft | Generated from the video when it is prepped by a tool-using agent (Claude Haiku 5.5): an outline, then each slide written as html layers with no photo, rendered and checked, shown live while it works, and saved as the carousel's first conversation | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), photos of the creator or of a generated person |
 | Versions | One carousel per conversion in the UI for now. The data model allows many, and `generateCarousel` and `duplicateCarousel` still make more for a headless client | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Photo layers from any moment of the video or from Uploads, zoom, **Remove captions** on a photo from the video on request | Generate a photo, other AI photo edits, slide templates, blank color slides |
-| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers Glendy draws (move, resize, opacity, order, delete) | More fonts and brand fonts, rotation handle, stickers, uploaded images (a logo), lines and arrows |
+| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers Glendy draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts and brand fonts, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
 | Export | 1080-wide JPEGs at 4:5, 1:1 or 9:16, downloaded as a zip | Video slides, PDF |
 | Publish | None. The creator posts the downloaded images | Hosting and carousel publishing (a separate workstream) |
@@ -154,10 +154,10 @@ A photo in a movable frame on a slide, from the brand's Uploads or from the vide
 - **Click to add.** A click on an Uploads tile adds it to the selected slide: a frame at the photo's shape, at most 60% of the slide's width, centered and selected, with a toast "Added to Slide 3 · Undo". With no slide selected, a small dialog asks "Add this photo to which slide?" with one number per slide; hovering or focusing a number outlines that slide, and Cancel or Esc closes it.
 - **Drag to add.** Dragging a tile onto a slide adds it where it drops. Dropping it on a photo layer swaps that layer's photo instead.
 - **Pick a moment.** The top of the Uploads panel, "From your video", adds a frame from the slide's share of the video, by its position and docks the frame timeline for that layer.
-- **The layer panel.** A photo layer shows its picture, where it came from ("From your uploads · name" or "From the video · 0:12"), **Replace**, and **Zoom**; Opacity stays under Arrange. Replace offers From the video (an upload becomes a frame at the slide's moment), From your uploads (the next tile click swaps instead of adding), and Upload new (the file goes through the Uploads panel and lands in the layer).
+- **The layer panel.** A photo layer shows its picture, where it came from ("From your uploads · name" or "From the video · 0:12"), **Replace**, **Crop** and **Zoom**; Opacity stays under Arrange. Replace offers From the video (an upload becomes a frame at the slide's moment), From your uploads (the next tile click swaps instead of adding), and Upload new (the file goes through the Uploads panel and lands in the layer).
 - **The layer stack** names a photo layer "Photo · 0:12" or "Photo · its upload's name", with an image icon.
 
-**How it is stored.** An upload is copied once per conversion into `carousel_photo` (origin `library`, `asset_id` naming the upload) by `usePhotoForCarousel`, so every carousel of that video can use it, and deleting the upload later leaves slides intact. A frame is cut by `cutFrame`, which only stores the photo; the editor then sends the `layer.add` or `layer.update`. Each gesture is one revision and undoes like any edit. The editor learns each photo's moment and upload name from `listCarouselPhotos`, which lists every photo of the conversion. Not yet: dropping a file straight onto a frame, and panning inside the frame.
+**How it is stored.** An upload is copied once per conversion into `carousel_photo` (origin `library`, `asset_id` naming the upload) by `usePhotoForCarousel`, so every carousel of that video can use it, and deleting the upload later leaves slides intact. A frame is cut by `cutFrame`, which only stores the photo; the editor then sends the `layer.add` or `layer.update`. Each gesture is one revision and undoes like any edit. The editor learns each photo's moment and upload name from `listCarouselPhotos`, which lists every photo of the conversion. Not yet: dropping a file straight onto a frame.
 
 ### The photo panel: Remove captions
 
@@ -201,7 +201,11 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 - **Pan.** Scroll with a mouse wheel or trackpad, or drag the background. On a slide, a drag that starts off any layer also pans. On a phone, drag with one finger.
 - **Zoom.** ⌘ or Ctrl and scroll, a trackpad pinch, or a two-finger pinch on a phone, from 15% to 400%, centered on the pointer or between the fingers. The zoom pill does the same in steps of 25%.
 - **Follow.** Picking a slide that is off screen (with Page Down, for example) pans it into view. A slide already on screen stays where it is, so the canvas never jumps under the pointer.
-- Click selects: a slide, then a layer on it. Drag moves. A right-edge handle sets a text box's width, so the text rewraps. A corner handle scales a text layer (box and font size together) or a shape.
+- Click selects: a slide, then a layer on it. Drag moves. The selected layer gets Canva's box, drawn outside the slide's clip so its handles stay whole on a full-bleed layer:
+  - **Corners** scale the layer and keep its shape and its opposite corner: a text layer's box and font size together, or a shape, html layer or photo.
+  - **Sides** stretch one dimension and keep the opposite side. Text gets only the left and right sides, which set its width so it rewraps. A photo's side crops it, as in Canva: the picture stays where it is on the slide, the frame shows more or less of it, and the side stops at the picture's edge.
+  - **The turn handle** below the box turns the layer around its center, snapping to every 45° within 4°.
+- **Crop mode** opens on a photo with a double-click, Enter, or **Crop** in the photo panel (the only way in on a phone). The whole picture shows faded past its frame. Drag the picture to move it, its round corners to zoom it, and the handle below it to turn it inside the frame; the frame's L corners and side bars crop. The picture always covers its frame: a move, zoom or turn that would show past it settles at the nearest that doesn't. **Done**, Esc, Enter, a double-click, a click off the picture, or picking anything else ends it, and the crop is saved then as one `layer.update` of the box and `crop`.
 - A click or tap on text that is already selected, a double-click, or Enter edits the text in place. Esc or a click outside commits it as one `layer.update`.
 - **Snapping guides:** while a layer moves, its left edge, center and right edge snap to the slide's center line and to a 6% safe margin, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Layer-to-layer snapping and equal spacing come later.
 - Drags, resizes and slider moves stay local until release and send one op. Typing sends one op on blur or after 1 second idle. One gesture is one undo step.
@@ -213,7 +217,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 | Keys | Does |
 | --- | --- |
 | T | Add text |
-| Enter, double-click | Edit the selected text |
+| Enter, double-click | Edit the selected text, or crop the selected photo |
 | Arrows, Shift+arrows | Nudge the selected layer 0.5% or 5% |
 | ⌘D | Duplicate the layer, or the slide when nothing is selected |
 | ⌘] and ⌘[ | Bring forward, send back |
@@ -224,7 +228,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 | Scroll, or drag the background | Pan the canvas |
 | ⌘ and scroll, or pinch | Zoom the canvas |
 | ← and → on the frame handle | Preview 1 second earlier or later (Shift: 0.1 second) |
-| Esc | Deselect, leave crop mode, drop a preview, close a sheet |
+| Esc | Leave crop mode or the text being typed, deselect, drop a preview, close a sheet |
 
 ### Phones (390px)
 
@@ -235,7 +239,7 @@ Phones get the whole editor, on the same infinite canvas.
 - **A tool bar along the bottom:** Text, Box, Circle, Frame (when the video has a moment to pick), Layers and Edit. Text, Box and Circle add a layer and open the Edit sheet. With no slide current, the tools are disabled until a tap on a slide.
 - **Sheets.** Frame, Layers and Edit open a sheet above the tool bar, up to 38% of the screen. Frame holds the timeline, while a photo from the video is selected. Layers holds the layer stack, and picking a row, the Slide row included, goes to the Edit sheet. Edit holds the properties of the selection: a layer's panel, or the slide panel when no layer is selected, under a "Layers" button that goes back. While a sheet is open, the canvas refits to the space above it, so the slide being edited stays in view. Tapping the same tool again closes the sheet.
 - **Tap to open.** A tap on a layer on the canvas, with no sheet open, selects it and opens the Layers sheet on its row. A finger that moves under 4px still counts as a tap. A drag moves the layer and opens nothing, and a second tap on selected text edits it in place. With a sheet already open, a tap only changes the selection: Layers highlights that row, Edit shows that layer's properties.
-- Every gesture is touch-sized: the resize handles and the timeline handle. Shortcuts and the `?` button are hidden.
+- Every gesture is touch-sized: the resize, turn and crop handles and the timeline handle. Shortcuts and the `?` button are hidden.
 
 ## Export and download
 
@@ -289,7 +293,8 @@ const Layer = z.discriminatedUnion('type', [
 	// Markup Glendy wrote, for a box w × 1080 by h × 1080 CSS px. Photos in it are <img src="photo:ph_…">.
 	z.object({ type: z.literal('html'), ...Base, h: z.number().positive(), name: z.string().max(80), html: z.string().max(16_000) }),
 ])
-const Crop = z.object({ zoom: z.number().min(1).max(3), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1) })
+// zoom and a focus point (cx, cy) in the picture, and the picture's turn inside its frame. Up to 10×: crop mode keeps the picture still while the frame shrinks.
+const Crop = z.object({ zoom: z.number().min(1).max(10), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1), rotation: z.number().min(-180).max(180).default(0) })
 // A photo in a movable frame (see "Photo layers"). photoId names a carousel_photo, whose row keeps where it came
 // from and its video moment. The photo fills the box by `crop`.
 // Layer also includes: z.object({ type: z.literal('photo'), ...Base, h: z.number().positive(), photoId: Id, crop: Crop })
@@ -300,7 +305,7 @@ const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspe
 
 Changes from the Phase 1 sketch, and why:
 
-- **Crop is `{ zoom, cx, cy }`, not a box.** The crop names a zoom and a focus point, so it stays valid when the shape changes. A box would need to be recomputed for every shape.
+- **Crop is `{ zoom, cx, cy, rotation }`, not a box.** The crop names a zoom and a focus point, so it stays valid when the shape changes. A box would need to be recomputed for every shape. A turned picture covers its frame's bounding box in the picture's own axes, so zoom 1 still covers at any turn. `src/lib/carousel-geometry.ts` converts between a crop and the picture's place on the slide for crop mode's gestures.
 - **No `slide.script` or `transcriptRange`.** The words live in the text layers, and a photo's "what you said" comes from the transcript at its row's `time_ms`. Two copies of the script would drift apart the first time someone edited one.
 - **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
@@ -575,6 +580,7 @@ Thomas answered two rounds of questions on 2026-11-16 and more on 2026-11-18. Wh
 17. **No person placeholders** (2026-12-08, Thomas's call). The generic person icon was a stand-in until real images. Glendy no longer draws a person in any form, the `role` field is gone from html layers, and migration 0047 deleted every stored person layer from documents, drafts, takes and revisions. Real photos of the creator, or of a generated person, come as their own project. This replaces the person placeholder of 15.
 
 18. **A video moment belongs to a photo, not to a slide** (2026-12-08, Thomas's call). A slide has no photo of its own; every photo is a layer, and its moment lives only on its `carousel_photo` row. The frame timeline shows only while a photo layer from the video is selected, and Remove captions works on that layer. Glendy was unreleased, so migration 0049 deleted the slide photos and their edits instead of converting them.
+19. **Resize, turn and crop like Canva** (2026-12-09, Thomas's call). A selected layer gets corner, side and turn handles, and a photo's side crops it with the picture held still. A double-click opens crop mode, where the picture moves, zooms and turns inside a frame that crops; the picture always covers the frame. The crop gained `rotation` and zoom up to 10×, so crop mode and the export draw the same picture. The handles sit outside the slide's clip, so a full-bleed layer's handles stay whole.
 
 Defaults chosen in the design without Thomas, easy to change:
 
