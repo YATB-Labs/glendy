@@ -108,14 +108,16 @@ export const renderSheetInput = z.object({
  */
 export async function renderSheet(
   input: z.input<typeof renderSheetInput>,
-): Promise<({ ok: true; aspect: Aspect; slides: { index: number; slide: Slide }[] } & ReturnType<typeof contactSheet>) | { ok: false; error: 'not_found' }> {
+): Promise<({ ok: true; aspect: Aspect; slides: { index: number; slide: Slide }[]; photos: Record<string, string> } & ReturnType<typeof contactSheet>) | { ok: false; error: 'not_found' }> {
   const parsed = renderSheetInput.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'not_found' }
   const { carouselId, attempt, token } = parsed.data
   const progress = await draftProgress(carouselId, attempt, 'sheet', token)
   const slides = progress?.slides.flatMap((slide, index) => (slide ? [{ index, slide }] : [])) ?? []
   if (!progress || slides.length === 0) return { ok: false, error: 'not_found' }
-  return { ok: true, aspect: progress.aspect, slides, ...contactSheet(progress.aspect, slides.length) }
+  const query = new URLSearchParams({ attempt: String(attempt), sheet: '1', token })
+  const photos = Object.assign({}, ...slides.map(({ slide }) => photoUrls(carouselId, slide, query))) as Record<string, string>
+  return { ok: true, aspect: progress.aspect, slides, photos, ...contactSheet(progress.aspect, slides.length) }
 }
 
 export const renderSlideInput = z.object({
@@ -141,12 +143,12 @@ export async function renderSlide(
   if (!parsed.success) return { ok: false, error: 'not_found' }
   const { carouselId, revision, attempt, slide: index, token } = parsed.data
   if (attempt > 0) {
-    // A draft's slides show no photos (the sanitizer keeps img out of what Glendy writes), so there are none to sign.
     const progress = await draftProgress(carouselId, attempt, index, token)
     const slide = progress?.slides[index]
     if (!progress || !slide) return { ok: false, error: 'not_found' }
     const [width, height] = EXPORT_SIZE[progress.aspect]
-    return { ok: true, aspect: progress.aspect, width, height, slide, photos: {} }
+    const photos = photoUrls(carouselId, slide, new URLSearchParams({ attempt: String(attempt), slide: String(index), token }))
+    return { ok: true, aspect: progress.aspect, width, height, slide, photos }
   }
   if (!(await verifyRenderToken(token, carouselId, revision))) return { ok: false, error: 'not_found' }
   const row = await exportAt(carouselId, revision)
@@ -164,6 +166,9 @@ export const renderPhotoInput = z.object({
   revision: z.coerce.number().int().min(1).optional(),
   take: z.string().min(1).optional(),
   attempt: z.coerce.number().int().min(1).optional(),
+  /** With `attempt` and no take: the draft slide, or the sheet, the token was signed for. */
+  slide: z.coerce.number().int().min(0).optional(),
+  sheet: z.literal('1').optional(),
   token: z.string().min(1),
 })
 
@@ -175,7 +180,9 @@ export async function renderPhotoKey(input: z.input<typeof renderPhotoInput>) {
     p &&
     (p.take && p.attempt
       ? await verify(TAKE_PURPOSE, `${p.carouselId}.${p.take}.${p.attempt}`, p.token)
-      : p.revision !== undefined && (await verifyRenderToken(p.token, p.carouselId, p.revision)))
+      : p.attempt && (p.sheet || p.slide !== undefined)
+        ? await verify(DRAFT_PURPOSE, `${p.carouselId}.${p.attempt}.${p.sheet ? 'sheet' : p.slide}`, p.token)
+        : p.revision !== undefined && (await verifyRenderToken(p.token, p.carouselId, p.revision)))
   const photo =
     valid &&
     (await db

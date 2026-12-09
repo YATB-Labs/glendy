@@ -76,7 +76,7 @@ const { applyCarouselOps, cutFrame, deleteCarousel, generateCarousel, getCarouse
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getCarouselConversation } = await import('./conversations')
 const { MAX_TURNS } = await import('./draft-agent')
-const { renderSheet, renderSlide } = await import('./render')
+const { renderPhotoKey, renderSheet, renderSlide } = await import('./render')
 const { conversionPhotoKey, framePhotos } = await import('./photos')
 
 const dana = { userId: 'u1' }
@@ -416,6 +416,30 @@ describe('the CAROUSEL Workflow', () => {
     expect(seqs()).toBe(FULL_RUN)
     const result = await getCarousel(dana, { carouselId: id })
     expect(result.ok && result.doc?.slides.map((s) => s.layers.length)).toEqual([2, 1])
+  })
+
+  it('puts a frame of the video on a slide as a photo layer, cut once, and its render signs the photo', async () => {
+    const frame = { name: 'Frame', left: 0, top: 0, width: 1080, height: 1350, html: '', photo: 'frame:7010', crop: { zoom: 2, cx: 0.5, cy: 0.3, rotation: 0 }, opacity: null }
+    const missing = { ...frame, name: 'Missing', photo: 'upload:as_nothere' }
+    fake.script = (turn) => (turn === 2 ? { calls: [{ name: 'write_slide', input: { index: 0, note: null, layers: [frame, missing, ...end.layers] } }] } : story(turn))
+    const { id, doc } = await drafted()
+    expect(fake.cuts).toEqual([[7000]])
+    const [photo] = rows(`SELECT id, time_ms FROM carousel_photo`) as { id: string; time_ms: number }[]
+    expect(photo.time_ms).toBe(7000)
+    expect(doc.slides[0].layers).toEqual([
+      expect.objectContaining({ type: 'photo', photoId: photo.id, x: 0, y: 0, w: 1, h: 1.25, crop: { zoom: 2, cx: 0.5, cy: 0.3, rotation: 0 } }),
+      expect.objectContaining({ type: 'html', name: 'Headline' }),
+    ])
+    const said = JSON.stringify(requests()[2].messages)
+    expect(said).toContain('photo layer \\"Missing\\"')
+    const { attempt, slide, token } = Object.fromEntries(new URL(fake.renders[0].url).searchParams)
+    harness.current.sqlite.exec(`UPDATE carousel SET status = 'generating', progress = '${JSON.stringify({ aspect: '4:5', slides: [doc.slides[0]] })}'`)
+    const shown = await renderSlide({ carouselId: id, attempt, slide, token })
+    if (!shown.ok) throw new Error(shown.error)
+    const url = new URL(shown.photos[photo.id], 'http://x')
+    expect(url.pathname).toBe(`/api/render/${id}/photos/${photo.id}`)
+    expect(await renderPhotoKey({ carouselId: id, photoId: photo.id, ...(Object.fromEntries(url.searchParams) as { token: string }) })).toMatchObject({ ok: true })
+    expect(await renderPhotoKey({ carouselId: id, photoId: photo.id, attempt, slide: '1', token })).toEqual({ ok: false, error: 'not_found' })
   })
 
   it(`stops after ${MAX_TURNS} turns and three renders of a slide, keeps what it wrote, and sends only the newest render`, async () => {

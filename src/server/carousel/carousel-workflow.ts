@@ -6,6 +6,7 @@
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { listBrandAssets } from '#/server/library/assets'
 import { brandStyles, styleSnapshot } from '#/server/styles/styles'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
@@ -25,11 +26,13 @@ import {
   type StoredMessage,
   type StoredModelMessage,
 } from './conversations'
-import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState } from './draft-agent'
+import { sourceKey } from './agent-edits'
+import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, photoSources, replay, styleParts, stylesText, trimHistory, watchAnswer, type DraftState, type PhotoLookup } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos } from './photos'
 import { draftRenderUrl } from './render'
+import { resolvePhotos } from './tools'
 
 type Run = NonNullable<Awaited<ReturnType<typeof carouselForRun>>>
 type Turn = { run: Run; carouselId: string; attempt: number; aspect: Aspect }
@@ -52,6 +55,12 @@ async function images(history: StoredMessage[]) {
   return new Map(read.flat())
 }
 
+/** The photos the slides in `messages` name: frames of the video, cut once, and copies of the creator's uploads. */
+async function draftPhotos(run: Run, carouselId: string, messages: StoredMessage[]): Promise<PhotoLookup> {
+  const found = await resolvePhotos({ userId: run.userId }, { id: carouselId, conversionId: run.conversionId, brandId: run.brandId }, photoSources(messages))
+  return (s) => found.get(sourceKey(s) ?? '')
+}
+
 /** The entries of `after` that differ from `before`, by index. */
 const changed = <T>(before: readonly T[], after: readonly T[]) => Object.fromEntries(after.flatMap((v, i) => (v === before[i] ? [] : [[i, v] as const])))
 
@@ -72,12 +81,13 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
     const seq = history.length
-    const [, shown, input] = await Promise.all([
+    const [, shown, input, uploads] = await Promise.all([
       setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
       images(trimHistory(history)),
       draftInput(run.assetId, run.durationMs),
+      listBrandAssets({ userId: run.userId }, { brandId: run.brandId, kind: 'photo', limit: 30 }),
     ])
-    const context = contextParts(input, aspect)
+    const context = contextParts(input, aspect, uploads.ok ? uploads.assets.map((a) => ({ uploadId: a.id, name: a.name })) : [])
     const watch = watchAnswer(seq, aspect, {
       live: (live) => setLiveReply(carouselId, attempt, live).catch(shows('live reply')),
       building: (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')),
@@ -98,7 +108,8 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
 
   const calls = toolCalls(answer)
   if (calls.length === 0) return { done: true }
-  const replayed = replay(history, aspect, run.durationMs)
+  const photos = await draftPhotos(run, carouselId, [...history, answer])
+  const replayed = replay(history, aspect, run.durationMs, photos)
   const { usage } = replayed
   let { state } = replayed
   /** Moves the draft to `next` and mirrors it in the progress. A slide it saves leaves `building` in the same write, so the preview turns into the slide without a gap. */
@@ -120,7 +131,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   let done = false
   for (const call of calls) {
     await mark(call.id, 'running')
-    const checked = checkCall(state, call, aspect, usage, run.durationMs)
+    const checked = checkCall(state, call, aspect, usage, run.durationMs, photos)
     const result = (text: string, image?: StoredImage) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }, ...(image ? [image] : [])] })
     const failure = (text: string) => results.push({ role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], error: text })
     /** Screenshots `url` once and keeps the JPEG in R2 under this call, for the conversation to show. */
@@ -203,7 +214,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
 async function saveDraft({ run, carouselId, attempt, aspect }: Turn) {
   await setLiveReply(carouselId, attempt, null)
   const history = await conversationMessages(draftConversationId(carouselId))
-  const { state } = replay(history, aspect, run.durationMs)
+  const { state } = replay(history, aspect, run.durationMs, await draftPhotos(run, carouselId, history))
   const slides = state.slides.filter((s): s is Slide => s !== null)
   if (slides.length === 0) {
     await failCarousel(carouselId, attempt, 'script_failed', 'Glendy wrote no slides')

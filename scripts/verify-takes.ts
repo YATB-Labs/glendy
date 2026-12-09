@@ -4,6 +4,7 @@
 // Chrome stands in for Browser Run to render each one.
 import type { Page } from 'playwright-core'
 import { FAKE_AI_PORT } from './fake-ai.ts'
+import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { type Doc, d1Rows, expectEqual, ok, shots, until } from './verify-harness.ts'
 
 const fakeAi = (path: string) => fetch(`http://localhost:${FAKE_AI_PORT}${path}`, { method: 'POST' })
@@ -145,4 +146,30 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
   ok("each slide's version has View edits, which opens that slide's room")
   await page.getByRole('link', { name: '← All slides' }).click()
   await page.locator('[data-canvas]').waitFor()
+  await verifyDirectEdit({ page, carouselId })
+}
+
+/** Glendy edits a slide in place when asked: a frame of the video as a photo layer, one revision that Undo takes back. */
+async function verifyDirectEdit({ page, carouselId }: { page: Page; carouselId: string }) {
+  const glendy = page.getByRole('complementary', { name: 'Glendy' })
+  const composer = glendy.getByRole('textbox', { name: /^Message / })
+  const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
+  const thumbPhotos = () => page.locator('[data-slide="2"] [data-layer-box] img[data-slide-photo]').count()
+  const before = Number(row().revision)
+  const photosBefore = await thumbPhotos()
+  await composer.fill('Put the frame at 2s on slide 2')
+  await composer.press('Enter')
+  await glendy.getByText('Added the frame at 2s to slide 2.').waitFor({ timeout: 30_000 })
+  await until('slide 2 shows the frame', async () => ((await thumbPhotos()) > photosBefore ? true : null))
+  const layers = () => (JSON.parse(String(row().doc)) as CarouselDoc).slides[1].layers
+  const back = layers()[0]
+  expectEqual(
+    'an ask for a frame on a slide edits the carousel in place: one revision, a photo layer at the back, full-bleed, zoomed and faded, no version written',
+    `${Number(row().revision) - before} ${JSON.stringify({ type: back.type, x: back.x, y: back.y, w: back.w, opacity: back.opacity, zoom: back.type === 'photo' ? back.crop.zoom : null })} ${d1Rows(`select count(*) as n from take_request where ask_id = (select id from carousel_ask where carousel_id = '${carouselId}' order by rowid desc limit 1)`)[0].n}`,
+    `1 {"type":"photo","x":0,"y":0,"w":1,"opacity":0.85,"zoom":1.5} 0`,
+  )
+  await shots(page, 'takes-direct-edit')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await until('Undo takes the frame back off', async () => ((await thumbPhotos()) === photosBefore ? true : null))
+  expectEqual("one Undo takes back Glendy's whole edit", layers().some((l) => l.type === 'photo' && l.opacity === 0.85), false)
 }

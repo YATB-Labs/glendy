@@ -125,7 +125,7 @@ describe('checkCall', () => {
       },
       null,
     ])
-    expect(done.text).toBe('Saved slide 1: 2 layers. The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style. Only the allowed tags, inline styles and no images.')
+    expect(done.text).toBe('Saved slide 1: 2 layers. The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style. Only the allowed tags and inline styles; a photo goes in its own layer.')
     // The same call on the same draft comes to the same slide, ids included.
     expect(check(planned(), call)).toEqual(done)
   })

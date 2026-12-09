@@ -15,8 +15,9 @@
 // words arrive 150 ms apart. A write_slide input and Glendy's words always stream in small pieces, as the API sends
 // them. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
 // Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_slides sends an ask from the
-// editor to the slides its text numbers ("slide 1", "slides 1 and 3") with 1 take each, and asks which slide when it
-// numbers none; plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
+// editor to the slides its text numbers ("slide 1", "slides 1 and 3") with 1 take each, asks which slide when it
+// numbers none, and edits instead when it asks for "the frame at Ns": that frame full-bleed behind each slide;
+// plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
 // draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
 // check_take finds nothing wrong.
 // A forced tool asked to stream answers in 48-character input_json_delta pieces, as the API sends them.
@@ -76,9 +77,21 @@ const TAKE_KIND = { plan_slides: 'ask', plan_takes: 'plan', write_take: 'take', 
 function fakeAskPlan(text: string) {
   const ask = text.split('The creator says: ')[1] ?? ''
   const numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
-  if (!numbers.length) return { reply: 'Which slide do you mean?', slides: [] }
+  if (!numbers.length) return { reply: 'Which slide do you mean?', edits: [], slides: [] }
   const list = new Intl.ListFormat('en').format(numbers.map(String))
-  return { reply: `One version of slide${numbers.length > 1 ? 's' : ''} ${list}.`, slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) }
+  // "Put the frame at 2s on slide 1": a direct edit, the frame full-bleed and zoomed in behind everything.
+  const at = ask.match(/frame at (\d+(?:\.\d+)?)\s*s\b/i)
+  if (at) {
+    const slides = JSON.parse(text.split('canvas:\n')[1]?.split('\n\n')[0] ?? '[]') as { id: string; number: number }[]
+    const height = Number(text.match(/on a 1080 × (\d+) canvas/)?.[1] ?? 1350)
+    const source = `frame:${Math.round(Number(at[1]) * 1000)}`
+    const edits = numbers.flatMap((n) => {
+      const slide = slides.find((s) => s.number === n)
+      return slide ? [{ tool: 'add_photo', input: { slideId: slide.id, source, box: { left: 0, top: 0, width: 1080, height }, crop: { zoom: 1.5, cx: 0.5, cy: 0.4, rotation: 0 }, opacity: 0.85, index: 0 } }] : []
+    })
+    return { reply: `Added the frame at ${at[1]}s to slide${numbers.length > 1 ? 's' : ''} ${list}.`, edits, slides: [] }
+  }
+  return { reply: `One version of slide${numbers.length > 1 ? 's' : ''} ${list}.`, edits: [], slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) }
 }
 
 function fakePlan(text: string) {
@@ -332,7 +345,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const height = Number(context.find((b) => b.text?.startsWith('The canvas is '))?.text?.match(/(\d+) px tall/)?.[1] ?? 1350)
         const styleTitle = context.filter((b) => b.type === 'text').at(-1)?.text?.match(/in my style, (.+)\.$/)?.[1] ?? null
         const results = body.messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result')))
-        const resultImages = results.reduce((n, r) => n + (r.content ?? []).filter((c) => c.type === 'image').length, 0)
+        const resultImages = results.reduce((n, r) => n + (Array.isArray(r.content) ? r.content : []).filter((c) => c.type === 'image').length, 0)
         const listed = results.flatMap((r) => r.content ?? []).find((c) => c.text?.startsWith("The creator's styles"))?.text ?? null
         const read = results.find((r) => r.content?.[0]?.text?.startsWith('The style "'))
         const style = read?.content?.[0].text ?? null

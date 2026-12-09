@@ -13,7 +13,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 // The model is faked at the ai module's boundary, by tool. `plan` is what plan_takes answers; `failWrite` fails write_take.
-const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, askPlan: null as RawAskPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[] }))
+const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, askPlan: null as RawAskPlan | null, failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[], photo: false }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', keep, left: 0, top: 0, width: 1080, height: 1350, html })
@@ -25,7 +25,8 @@ vi.mock('./ai', async (original) => {
       if (req.tool.name === 'plan_slides') return fake.askPlan
       if (req.tool.name === 'write_take') {
         if (fake.failWrite) throw new ai.AiFailure('takes_failed', 'refused')
-        const answer = { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001')] }
+        const frame = { ...layer(null), name: 'Frame', photo: 'photo:ph_frame0001', crop: { zoom: 2, cx: 0.5, cy: 0.4, rotation: 0 } }
+        const answer = { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001'), ...(fake.photo ? [frame] : [])] }
         const json = JSON.stringify(answer)
         const firstLayerAndStartOfNext = json.slice(0, json.indexOf('},{') + 10)
         req.onArgs?.(firstLayerAndStartOfNext)
@@ -115,7 +116,7 @@ const room = async () => {
 const brief = (name: string) => ({ name, direction: `Do ${name}` })
 
 beforeEach(async () => {
-  Object.assign(fake, { plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [], previews: [] })
+  Object.assign(fake, { photo: false, plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [], previews: [] })
   runs.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
@@ -174,6 +175,15 @@ describe('the Workflows', () => {
     expect(r.inUseTakeId).toBe(original.id)
     expect([...bucket.keys()]).toHaveLength(3)
     expect(fake.calls.map((c) => c.tool)).toEqual(['plan_takes', 'write_take', 'check_take', 'write_take', 'check_take', 'write_take', 'check_take'])
+  })
+
+  it('draws a photo the writer names as a photo layer of the take', async () => {
+    fake.photo = true
+    fake.plan = { reply: 'One with the frame.', groups: [{ parent: 1, takes: [brief('Frame')] }] }
+    await ask('Use the frame at 1s')
+    await drain()
+    const [, take] = (await room()).takes
+    expect(take.slide?.layers.at(-1)).toMatchObject({ type: 'photo', photoId: 'ph_frame0001', crop: { zoom: 2, cy: 0.4 }, x: 0, y: 0, w: 1 })
   })
 
   it('save the layers written so far while a take streams, and replace them with the slide in one write', async () => {
@@ -246,7 +256,7 @@ describe('askGlendy', () => {
   }
 
   it('sends an ask from the editor to the slides Glendy names, one round on each from the slide as it is', async () => {
-    fake.askPlan = { reply: 'One light version of slides 1 and 2.', slides: [{ slide: 2, takes: [brief('Light')] }, { slide: 1, takes: [brief('Light')] }, { slide: 9, takes: [brief('Ghost')] }] }
+    fake.askPlan = { edits: [], reply: 'One light version of slides 1 and 2.', slides: [{ slide: 2, takes: [brief('Light')] }, { slide: 1, takes: [brief('Light')] }, { slide: 9, takes: [brief('Ghost')] }] }
     const key = crypto.randomUUID()
     const first = await askAll('Make slides 1 and 2 light mode', key)
     expect(await askAll('Make slides 1 and 2 light mode', key)).toEqual(first)
@@ -279,13 +289,39 @@ describe('askGlendy', () => {
     expect(r.chat.turns).toEqual(c.turns)
   })
 
+  it('edits the carousel straight away as one revision the creator undoes in one step, skipping an edit that does not apply', async () => {
+    const source = 'photo:ph_frame0001'
+    fake.askPlan = {
+      reply: 'Added the frame to slide 2 and faded it.',
+      slides: [],
+      edits: [
+        { tool: 'add_photo', input: { slideId: 'sl_slide0002', source, box: { left: 0, top: 0, width: 1080, height: 1350 }, crop: { zoom: 2, cx: 0.5, cy: 0.3, rotation: 0 }, opacity: null, index: null } },
+        { tool: 'replace_photo', input: { slideId: 'sl_slide0001', layerId: 'ly_text0001', source } },
+        { tool: 'update_layer', input: { slideId: 'sl_slide0001', layerId: 'ly_text0001', box: null, rotation: null, opacity: 0.4, crop: null } },
+      ],
+    }
+    const before = await getCarousel(dana, { carouselId: 'c1' })
+    if (!before.ok) throw new Error(before.error)
+    const asked = await askAll('Put the frame on slide 2, zoomed in, and fade the headline')
+    await drain()
+    await drain()
+    const after = await getCarousel(dana, { carouselId: 'c1' })
+    if (!after.ok || !after.doc) throw new Error('no doc')
+    expect(after.carousel.revision).toBe(before.carousel.revision + 1)
+    expect(after.doc.slides[1].layers).toMatchObject([{ type: 'photo', photoId: 'ph_frame0001', x: 0, y: 0, w: 1, h: 1.25, opacity: 1, crop: { zoom: 2, cy: 0.3 } }])
+    expect(after.doc.slides[0].layers[0]).toMatchObject({ id: 'ly_text0001', opacity: 0.4 })
+    expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Added the frame to slide 2 and faded it.', rounds: [] }])
+    expect(fake.calls[0].text).toContain('"id":"ly_text0001"')
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
+  })
+
   it('answers without opening anything when it cannot tell which slide, and the next ask sees that turn', async () => {
-    fake.askPlan = { reply: 'Two slides have numbers. Which one?', slides: [] }
+    fake.askPlan = { edits: [], reply: 'Two slides have numbers. Which one?', slides: [] }
     const asked = await askAll('Make the number huge')
     await drain()
     expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Two slides have numbers. Which one?', rounds: [] }])
     expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 0 }])
-    fake.askPlan = { reply: 'On it.', slides: [{ slide: 1, takes: [brief('Huge')] }] }
+    fake.askPlan = { edits: [], reply: 'On it.', slides: [{ slide: 1, takes: [brief('Huge')] }] }
     await askAll('slide 1')
     await drain()
     expect(fake.calls.filter((c) => c.tool === 'plan_slides')[1].text).toContain('Creator: Make the number huge\nGlendy: Two slides have numbers. Which one?')
@@ -294,7 +330,7 @@ describe('askGlendy', () => {
 
   it('refuses another creator, and fails the ask when the plan names no slide of the carousel', async () => {
     expect(await askGlendy(eve, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'slide 1' })).toEqual({ ok: false, error: 'not_found' })
-    fake.askPlan = { reply: 'Sure.', slides: [{ slide: 7, takes: [brief('Ghost')] }] }
+    fake.askPlan = { edits: [], reply: 'Sure.', slides: [{ slide: 7, takes: [brief('Ghost')] }] }
     await askAll('slide 7')
     await drain()
     expect((await chat()).turns).toMatchObject([{ status: 'failed', errorCode: 'takes_failed', rounds: [] }])

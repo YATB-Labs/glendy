@@ -21,13 +21,13 @@ import {
   type Slide,
   type TextLayer,
 } from '#/lib/carousel-doc'
-import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
+import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView } from '#/lib/takes'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ExportSheet } from './export-sheet'
@@ -484,7 +484,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       open={rail}
       onOpen={setRail}
       mood="happy"
-      panel={<EditorChat carousel={carousel} doc={doc} initial={chat ?? { messages, turns: [], writing: [], busy: false }} videoLine={videoLine} />}
+      panel={<EditorChat carousel={carousel} doc={doc} sync={sync} initial={chat ?? { messages, turns: [], writing: [], busy: false }} videoLine={videoLine} />}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
@@ -649,16 +649,21 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   )
 }
 
-type EditorChatProps = { carousel: CarouselView; doc: CarouselDoc; initial: ChatView; videoLine: string }
+type EditorChatProps = { carousel: CarouselView; doc: CarouselDoc; sync: CarouselSync; initial: ChatView; videoLine: string }
 
 /** Glendy's panel in the editor: the chat, and a composer that asks Glendy about the slides a message names. */
-function EditorChat({ carousel, doc, initial, videoLine }: EditorChatProps) {
+function EditorChat({ carousel, doc, sync, initial, videoLine }: EditorChatProps) {
   const [chat, setChat] = useState(initial)
   const [error, setError] = useState<string | null>(null)
 
   const poll = async () => {
     const result = await fetchCarouselChat({ data: { carouselId: carousel.id } }).catch(() => null)
-    if (result?.ok) setChat(result.chat)
+    if (!result?.ok) return
+    setChat(result.chat)
+    if (result.chat.busy) return
+    // Glendy's edits from the chat land on the server: show them.
+    const fresh = await fetchCarousel({ data: { carouselId: carousel.id } }).catch(() => null)
+    if (fresh?.ok && fresh.doc) sync.resync({ doc: fresh.doc, revision: fresh.carousel.revision })
   }
   const tick = useEffectEvent(() => void poll())
   useEffect(() => {

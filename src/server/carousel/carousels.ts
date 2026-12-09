@@ -572,8 +572,8 @@ export async function startFirstCarousel(conversionId: string) {
 
 type FrameFailure = { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
 
-/** The frame at a moment of the draft's video, cut or reused, as a photo id and the moment it snapped to. */
-async function frameAt(row: Draft, at: number): Promise<{ ok: true; photoId: string; timeMs: number } | FrameFailure> {
+/** The frame at a moment of the carousel's video, cut or reused, as a photo id and the moment it snapped to. */
+export async function frameAt(row: Pick<Row, 'id' | 'conversionId' | 'brandId'>, at: number): Promise<{ ok: true; photoId: string; timeMs: number } | FrameFailure> {
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) return { ok: false, error: 'frame_failed' }
   if (!(at >= 0 && at < video.durationMs)) return { ok: false, error: 'out_of_range' }
@@ -632,11 +632,16 @@ export async function setLayerPhotoIfShowing(input: { carouselId: string; slideI
 
 /** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
 export async function carouselForRun(carouselId: string, attempt: number) {
-  const row = await db.select({ conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
+  const row = await db
+    .select({ conversionId: carousel.conversionId, brandId: carousel.brandId, userId: brand.ownerUserId })
+    .from(carousel)
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(attemptRunning(carouselId, attempt))
+    .get()
   if (!row) return null
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) throw new Error(`conversion ${row.conversionId} has no probed video`)
-  return { conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps }
+  return { conversionId: row.conversionId, brandId: row.brandId, userId: row.userId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps }
 }
 
 /** Ends this attempt as failed. Never touches a draft or a newer attempt. */

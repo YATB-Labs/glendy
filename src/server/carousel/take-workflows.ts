@@ -1,5 +1,5 @@
 // The slide takes Workflows (docs/design/slide-takes.md). CarouselAskWorkflow plans an ask from the editor's chat:
-// Glendy's answer and the slides it means, then starts a TakeRequestWorkflow for each slide, planned already.
+// Glendy's answer, the edits it makes straight to the carousel as one revision, and the slides it makes versions of, then starts a TakeRequestWorkflow for each slide, planned already.
 // TakeRequestWorkflow plans one ask on one slide: Glendy's answer and the takes it makes, then starts a TakeWorkflow
 // for each. TakeWorkflow writes one attempt of one take: write, render, one check, and a second render only when the
 // check rewrote the slide, so the stored picture is always of the saved slide. Model failures are returned, not
@@ -9,6 +9,7 @@ import type { TakeError } from '#/lib/carousel'
 import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { AiFailure } from './ai'
 import {
+  applyAskEdits,
   checkTake,
   commitAsk,
   commitPlan,
@@ -39,6 +40,7 @@ export class CarouselAskWorkflow extends WorkflowEntrypoint<Env, CarouselAskPara
       const run = await step.do('load', RETRY, () => askForRun(askId))
       if (!run) return { status: 'skipped' }
       const plan = unwrap(await step.do('plan', RETRY, () => outcome(() => planAsk(run), AiFailure)), AiFailure)
+      await step.do('edit', RETRY, () => applyAskEdits(run, plan))
       const requestIds = await step.do('commit', RETRY, () => commitAsk(run, plan))
       await step.do('start', RETRY, () => startRequests(requestIds))
       return { status: 'planned', slides: requestIds.length }

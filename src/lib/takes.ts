@@ -1,4 +1,5 @@
 // Slide takes (docs/design/slide-takes.md): the views the focus room draws and the pure rules behind them. No db, no env.
+import type { EditCall } from '#/server/carousel/agent-edits'
 import { MAX_TAKES_PER_PARENT, MAX_TAKES_PER_ROUND, type ConversationMessageView, type TakeError, type TakeOrigin, type TakeRequestStatus, type TakeStatus } from './carousel'
 import type { Aspect, Slide } from './carousel-doc'
 
@@ -84,8 +85,8 @@ export type SlideTakes = {
   inUseTakeId: string | null
 }
 
-/** What Glendy plans for an ask from the editor: its words, and the takes to write on each slide it means. */
-export type AskPlan = { reply: string; slides: { slideId: string; takes: { name: string; direction: string }[] }[] }
+/** Glendy's answer to an ask from the editor: its words, the edit tool calls it made (./agent-edits.ts), and the slides it makes versions of. */
+export type AskPlan = { reply: string; edits?: EditCall[]; slides: { slideId: string; takes: { name: string; direction: string }[] }[] }
 
 /** Glendy's answer to an ask: what it says, and the takes to write from each parent. */
 export type RoundPlan = { reply: string; groups: { parentId: string; takes: { name: string; direction: string }[] }[] }

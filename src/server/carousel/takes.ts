@@ -13,15 +13,19 @@ import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/caro
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type TakeView, type TurnView } from '#/lib/takes'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselAsk, slideTake, takeRequest } from '#/server/db/schema'
+import { listBrandAssets } from '#/server/library/assets'
 import { instanceId, startOnce } from '#/server/workflows'
+import { sourceKey } from './agent-edits'
 import { AiFailure, askTool, DRAFT_MODEL } from './ai'
 import { screenshotPages } from './browser'
 import { applyCarouselOps, owned, ownedDraft, sanitizeSlide } from './carousels'
 import { draftConversationId, getCarouselConversation } from './conversations'
+import type { PhotoLookup } from './draft-agent'
 import { takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
-import { ASK_SYSTEM, ASK_TOOL, askContent, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
+import { ASK_SYSTEM, ASK_TOOL, askContent, type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
+import { agentView, resolvePhotos, stageEdits, transcriptOf } from './tools'
 
 type Actor = { userId: string }
 
@@ -279,15 +283,21 @@ export async function useTake(actor: Actor, input: z.infer<typeof useTakeInput>)
   return result.ok ? ({ ok: true, revision: result.revision, doc: result.doc } as const) : result
 }
 
+/** The transcript and the newest uploads, for Glendy to pick photos from. */
+async function photoChoices(actor: Actor, c: { conversionId: string; brandId: string }): Promise<PhotoChoices> {
+  const [lines, uploads] = await Promise.all([transcriptOf(c.conversionId), listBrandAssets(actor, { brandId: c.brandId, kind: 'photo', limit: 30 })])
+  return { lines, uploads: uploads.ok ? uploads.assets.map((a) => ({ uploadId: a.id, name: a.name })) : [] }
+}
+
 export type CarouselAskParams = { askId: string }
 
 /** The ask as its Workflow needs it, with the carousel's slides, or null unless it is planning. */
 export async function askForRun(askId: string) {
   const ask = await db.select().from(carouselAsk).where(eq(carouselAsk.id, askId)).get()
   if (ask?.status !== 'planning') return null
-  const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
+  const row = await db.select({ doc: carousel.doc, conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
   if (!row?.doc) return null
-  return { id: ask.id, carouselId: ask.carouselId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, slides: row.doc.slides }
+  return { id: ask.id, carouselId: ask.carouselId, conversionId: row.conversionId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, doc: row.doc, slides: row.doc.slides }
 }
 
 type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
@@ -296,19 +306,45 @@ type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
 export async function planAsk(run: AskRun): Promise<AskPlan> {
   const stored = await db.select({ plan: carouselAsk.plan }).from(carouselAsk).where(eq(carouselAsk.id, run.id)).get()
   if (stored?.plan) return stored.plan
+  const c = { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }
+  const [turns, view, photos] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, run.doc), photoChoices({ userId: run.userId }, c)])
   const raw = await askTool({
     model: DRAFT_MODEL,
     ...ASK_TOOL,
     system: ASK_SYSTEM,
-    maxTokens: 3000,
+    maxTokens: 6000,
     failure: 'takes_failed',
-    content: askContent({ turns: await chatHistory(run.carouselId, run.id), slides: run.slides, ask: run.text }),
+    content: askContent({ turns, slides: run.slides, ask: run.text, view, photos }),
   })
   const clamped = clampPlan({ reply: raw.reply, groups: raw.slides.map((s) => ({ parent: s.slide, takes: s.takes })) }, run.slides.map((s) => s.id))
   if (!clamped) throw new AiFailure('takes_failed', `the plan named no slide of the carousel: ${JSON.stringify(raw).slice(0, 300)}`)
-  const plan: AskPlan = { reply: clamped.reply, slides: clamped.groups.map((g) => ({ slideId: g.parentId, takes: g.takes })) }
+  const plan: AskPlan = { reply: clamped.reply, edits: raw.edits, slides: clamped.groups.map((g) => ({ slideId: g.parentId, takes: g.takes })) }
   await db.update(carouselAsk).set({ plan }).where(and(eq(carouselAsk.id, run.id), eq(carouselAsk.status, 'planning')))
   return plan
+}
+
+/** A uuid made from `seed`, the same every time, for a batch id a retried step sends again. */
+const uuidFrom = async (seed: string) => {
+  const h = await sha256(seed)
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+
+/**
+ * Makes the plan's edits to the carousel as one revision by the creator, so one Undo takes back the whole answer. An
+ * edit that does not apply is skipped. Returns the revision, or null when nothing changed. A retry applies it once.
+ */
+export async function applyAskEdits(run: AskRun, plan: AskPlan): Promise<number | null> {
+  if (!plan.edits?.length) return null
+  const actor = { userId: run.userId }
+  const row = await owned(actor, run.carouselId)
+  if (!row?.doc) return null
+  const { ops, results } = await stageEdits(actor, row, row.doc, plan.edits)
+  const skipped = results.flatMap((r, i) => (r.ok ? [] : [`${plan.edits?.[i].tool}: ${r.error}`]))
+  if (skipped.length) console.error('Ask edits skipped', { askId: run.id, skipped })
+  if (ops.length === 0) return null
+  const edited = await applyCarouselOps(actor, { carouselId: run.carouselId, batchId: await uuidFrom(run.id), ops })
+  if (!edited.ok) console.error('Ask edits failed', { askId: run.id, error: edited })
+  return edited.ok ? edited.revision : null
 }
 
 /**
@@ -362,10 +398,21 @@ export type TakeParams = { takeId: string; attempt: number }
 export async function requestForRun(requestId: string) {
   const request = await db.select().from(takeRequest).where(eq(takeRequest.id, requestId)).get()
   if (request?.status !== 'planning') return null
-  const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, request.carouselId)).get()
+  const row = await db.select({ doc: carousel.doc, conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, request.carouselId)).get()
   const at = row?.doc?.slides.findIndex((s) => s.id === request.slideId) ?? -1
   if (!row?.doc || at < 0) return null
-  return { id: request.id, carouselId: request.carouselId, slideId: request.slideId, text: request.text, parentTakeIds: request.parentTakeIds, slideNumber: at + 1, slideCount: row.doc.slides.length }
+  return {
+    id: request.id,
+    carouselId: request.carouselId,
+    conversionId: row.conversionId,
+    brandId: row.brandId,
+    userId: request.createdByUserId,
+    slideId: request.slideId,
+    text: request.text,
+    parentTakeIds: request.parentTakeIds,
+    slideNumber: at + 1,
+    slideCount: row.doc.slides.length,
+  }
 }
 
 type RequestRun = NonNullable<Awaited<ReturnType<typeof requestForRun>>>
@@ -377,9 +424,10 @@ type RequestRun = NonNullable<Awaited<ReturnType<typeof requestForRun>>>
 export async function planRequest(run: RequestRun): Promise<RoundPlan> {
   const stored = await db.select({ plan: takeRequest.plan }).from(takeRequest).where(eq(takeRequest.id, run.id)).get()
   if (stored?.plan) return stored.plan
-  const [parents, earlier] = await Promise.all([
+  const [parents, earlier, photos] = await Promise.all([
     db.select({ id: slideTake.id, name: slideTake.name, slide: slideTake.slide }).from(slideTake).where(inArray(slideTake.id, run.parentTakeIds)),
     chatHistory(run.carouselId, run.id),
+    photoChoices({ userId: run.userId }, run),
   ])
   const ordered = run.parentTakeIds.flatMap((id) => {
     const parent = parents.find((p) => p.id === id)
@@ -397,6 +445,7 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
       slideCount: run.slideCount,
       parents: ordered,
       ask: run.text,
+      photos,
     }),
   })
   const plan = clampPlan(raw, ordered.map((p) => p.id))
@@ -445,9 +494,20 @@ const writing = (takeId: string, attempt: number) => and(eq(slideTake.id, takeId
 /** The take as its Workflow needs it, or null unless it is writing at this attempt. */
 export async function takeForRun(takeId: string, attempt: number) {
   const take = await db
-    .select({ carouselId: slideTake.carouselId, brandId: carousel.brandId, doc: carousel.doc, parentId: slideTake.parentTakeId, requestId: slideTake.requestId, name: slideTake.name, direction: slideTake.direction })
+    .select({
+      carouselId: slideTake.carouselId,
+      brandId: carousel.brandId,
+      conversionId: carousel.conversionId,
+      userId: brand.ownerUserId,
+      doc: carousel.doc,
+      parentId: slideTake.parentTakeId,
+      requestId: slideTake.requestId,
+      name: slideTake.name,
+      direction: slideTake.direction,
+    })
     .from(slideTake)
     .innerJoin(carousel, eq(carousel.id, slideTake.carouselId))
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(writing(takeId, attempt))
     .get()
   if (!take?.doc || !take.parentId || !take.requestId) return null
@@ -462,6 +522,8 @@ export async function takeForRun(takeId: string, attempt: number) {
     attempt,
     carouselId: take.carouselId,
     brandId: take.brandId,
+    conversionId: take.conversionId,
+    userId: take.userId,
     aspect: take.doc.aspect,
     parentId: take.parentId,
     parent: parent.slide,
@@ -475,6 +537,12 @@ export async function takeForRun(takeId: string, attempt: number) {
 type TakeRun = NonNullable<Awaited<ReturnType<typeof takeForRun>>>
 
 const savedSlide = async (run: TakeRun) => (await db.select({ slide: slideTake.slide }).from(slideTake).where(writing(run.takeId, run.attempt)).get())?.slide ?? null
+
+/** The photos the take's layers name, looked up for buildTake. */
+async function takePhotos(run: TakeRun, layers: TakeLayers): Promise<PhotoLookup> {
+  const found = await resolvePhotos({ userId: run.userId }, { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }, layers.flatMap((l) => (l.photo ? [l.photo] : [])))
+  return (s) => found.get(sourceKey(s) ?? '')
+}
 
 const storedImage = async (key: string) => {
   const object = await env.MEDIA.get(key)
@@ -512,7 +580,7 @@ export async function writeTakeSlide(run: TakeRun) {
         return { value, key: String(value.layers.length) }
       }),
   }).finally(previews.done)
-  const slide = build(layers)
+  const slide = sanitizeSlide(buildTake(run.parent, layers, run.aspect, `${run.takeId}${run.attempt}w`, await takePhotos(run, layers)))
   if (slide.layers.length === 0) throw new AiFailure('takes_failed', 'the take has no layers')
   await db.update(slideTake).set({ slide, preview: null }).where(unsaved)
 }
@@ -529,7 +597,7 @@ export async function checkTake(run: TakeRun): Promise<boolean> {
   const [written, render] = await Promise.all([savedSlide(run), storedImage(takeImageKey(run.brandId, run.carouselId, run.takeId))])
   if (!written || !render) return false
   const { layers } = await askTool({ model: DRAFT_MODEL, ...CHECK_TOOL, maxTokens: 16_000, failure: 'takes_failed', content: checkContent(run.aspect, written, render) })
-  const fixed = layers?.length ? sanitizeSlide(buildTake(written, layers, run.aspect, `${run.takeId}${run.attempt}c`)) : null
+  const fixed = layers?.length ? sanitizeSlide(buildTake(written, layers, run.aspect, `${run.takeId}${run.attempt}c`, await takePhotos(run, layers))) : null
   if (!fixed?.layers.length) return false
   await db.update(slideTake).set({ slide: fixed }).where(writing(run.takeId, run.attempt))
   return true
