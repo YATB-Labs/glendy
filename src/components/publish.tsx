@@ -266,6 +266,7 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   privacy_not_allowed: "That audience isn't available for this account any more. Pick who can view it again.",
   interaction_disabled: 'The account turned off one of the interactions you allowed. Check them and post again.',
   video_too_long: 'This video is longer than the account can post.',
+  photo_too_large: 'TikTok takes photos up to 1080p. Pick a smaller one.',
   video_too_short: 'Instagram needs Reels to be at least 3 seconds long.',
   file_too_large: 'Instagram takes Reels up to 300 MB. Pick a smaller file.',
   bad_aspect_ratio: 'Instagram takes photos between 4:5 (portrait) and 1.91:1 (landscape). Crop it and try again.',

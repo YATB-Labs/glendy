@@ -199,7 +199,7 @@ function PublishPage() {
   const target = targets.find((t) => t.accountId === accountId) ?? null
   const ui = target ? PLATFORM_UI[target.platform] : undefined
   const media = upload.state === 'ready' ? upload.media : null
-  // TikTok posts videos only; say so before Post rather than after the server refuses it.
+  // Say an account can't take the file before Post rather than after the server refuses it.
   const wrongKind = target && media && !target.kinds.includes(media.kind) ? media.kind : null
   const canPost = Boolean(target && !target.blocked && media && !wrongKind && settings !== null && !pending)
   // Every account is blocked, and the switches can say why: the page is locked until one can post.

@@ -41,9 +41,37 @@ vi.mock('#/server/social/meta', async (importOriginal) => ({
   metaPageMultiPhoto: async (_token: string, _pageId: string, ids: string[], message: string) => (graph.calls.push(`feed [${ids}] ${message}`), 'page_post-2'),
 }))
 
+/** What TikTok was asked, the creator it reports, and what status/fetch and content/init answer. */
+const tt = vi.hoisted(() => ({
+  calls: [] as string[],
+  privacyLevels: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'],
+  statuses: [] as { status: string; failReason: string | null; postId: string | null }[],
+  initError: null as Error | null,
+}))
+vi.mock('#/server/social/tiktok', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#/server/social/tiktok')>()),
+  tiktokCreatorInfo: async () => ({
+    nickname: 'Dana',
+    username: 'dana',
+    avatarUrl: null,
+    privacyLevels: tt.privacyLevels,
+    commentDisabled: false,
+    duetDisabled: false,
+    stitchDisabled: false,
+    maxDurationSec: 600,
+  }),
+  tiktokInitPhotos: async (_token: string, info: Record<string, unknown>, urls: string[]) => {
+    if (tt.initError) throw tt.initError
+    tt.calls.push(`init ${JSON.stringify(info)}`, ...urls.map((url) => `photo ${url}`))
+    return 'p_pub_url~v2.1'
+  },
+  tiktokPublishStatus: async () => tt.statuses.shift() ?? { status: 'PUBLISH_COMPLETE', failReason: null, postId: '7300000000000000001' },
+}))
+
 const { createPublishJob, createPublishJobInput, listPublishJobs, listPublishTargets } = await import('./jobs')
 const { PublishFailure } = await import('./platforms')
 const { PUBLISHERS } = await import('./publishers')
+const { tiktokPublisher } = await import('./tiktok')
 const { PublishWorkflow } = await import('./workflow')
 
 const created: string[] = []
@@ -89,6 +117,10 @@ beforeEach(() => {
   graph.statuses.clear()
   graph.next = 0
   graph.refusePhoto = 0
+  tt.calls.length = 0
+  tt.privacyLevels = ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']
+  tt.statuses.length = 0
+  tt.initError = null
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -339,10 +371,10 @@ describe('carousels', () => {
     expect(await createPublishJob(dana, ig({ settings: {}, mediaIds: ['s1', 'wide', 's3'] }))).toEqual({ ok: false, error: 'bad_aspect_ratio' })
   })
 
-  it('takes 1 to 20 distinct files', () => {
+  it('takes 1 to 35 distinct files', () => {
     const parse = (mediaIds: string[]) => createPublishJobInput.safeParse(ig({ mediaIds })).success
     const many = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`)
-    expect([parse([]), parse(['a']), parse(many(20)), parse(many(21)), parse(['a', 'a'])]).toEqual([false, true, true, false, false])
+    expect([parse([]), parse(['a']), parse(many(35)), parse(many(36)), parse(['a', 'a'])]).toEqual([false, true, true, false, false])
   })
 
   it('lists how many files each account takes', async () => {
@@ -414,5 +446,99 @@ describe('carousels', () => {
       expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected' })
       expect(graph.calls.some((c) => c.startsWith('publish'))).toBe(false)
     })
+  })
+})
+
+describe('TikTok photo posts', () => {
+  const photos = { kind: 'image', privacyLevel: 'PUBLIC_TO_EVERYONE', allowComment: true, disclose: true, yourBrand: true, brandedContent: false, autoAddMusic: true }
+  const tiktok = (over: Record<string, unknown> = {}) => request({ mediaIds: ['s2', 's1', 's3'], caption: 'Three slides', settings: photos, ...over })
+  const job = () => rows(`SELECT status, remote_id, platform_post_id, permalink, error_code, platform_error FROM publish_job`)[0]
+  const signed = (id: string) => `photo https://glendy.test/api/media/${id}/file?expires=`
+
+  beforeEach(() => {
+    PUBLISHERS.tiktok = tiktokPublisher
+  })
+
+  it('saves a carousel for TikTok with its photos in order', async () => {
+    expect(await createPublishJob(dana, tiktok())).toMatchObject({ ok: true, job: { platform: 'tiktok', mediaKind: 'image', mediaCount: 3 } })
+    expect(rows(`SELECT media_id FROM publish_job_media ORDER BY ordinal`)).toEqual([{ media_id: 's2' }, { media_id: 's1' }, { media_id: 's3' }])
+  })
+
+  it('lists TikTok as taking up to 35 photos, and Instagram and Facebook still 20', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('ig1', 'instagram', '17841400000000001', 'dana.studio');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c-ig', 'b1', 'ig1', 'instagram', 'active', 'instagram_basic instagram_content_publish', 'u1', 0);
+    `)
+    const result = await listPublishTargets(dana, { brandId: 'b1' })
+    expect(result.ok && result.targets.map((t) => [t.platform, t.kinds, t.maxItems])).toEqual([
+      ['tiktok', ['video', 'image'], 35],
+      ['instagram', ['image', 'video'], 20],
+    ])
+  })
+
+  it.each([
+    ['a video among the photos', { mediaIds: ['s1', 'm1'] }, 'unsupported_media'],
+    ['photo settings for a video', { mediaIds: ['m1'] }, 'invalid_settings'],
+    ['settings with Duet, which photo posts lack', { settings: { ...photos, kind: 'video', allowDuet: true, allowStitch: false } }, 'invalid_settings'],
+    ['a privacy level the creator was not offered', { settings: { ...photos, privacyLevel: 'MUTUAL_FOLLOW_FRIENDS' } }, 'privacy_not_allowed'],
+    ['a photo over 1080p', { mediaIds: ['s1', 'wide'] }, 'photo_too_large'],
+  ])('refuses %s before the job exists', async (_, over, error) => {
+    expect(await createPublishJob(dana, tiktok(over))).toEqual({ ok: false, error })
+    expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+  })
+
+  it('posts the photos once, in order, from signed URLs, and links the public post', async () => {
+    await createPublishJob(dana, tiktok())
+    expect(await runWorkflow()).toEqual({ status: 'published' })
+    expect(tt.calls).toEqual([
+      `init ${JSON.stringify({ description: 'Three slides', privacy_level: 'PUBLIC_TO_EVERYONE', disable_comment: false, auto_add_music: true, brand_content_toggle: false, brand_organic_toggle: true })}`,
+      expect.stringContaining(signed('s2')),
+      expect.stringContaining(signed('s1')),
+      expect.stringContaining(signed('s3')),
+    ])
+    expect(job()).toEqual({
+      status: 'published',
+      remote_id: 'p_pub_url~v2.1',
+      platform_post_id: '7300000000000000001',
+      permalink: 'https://www.tiktok.com/@dana/photo/7300000000000000001',
+      error_code: null,
+      platform_error: null,
+    })
+  })
+
+  it('ends published without a link for a private post, after TikTok pulls the photos', async () => {
+    tt.statuses.push({ status: 'PROCESSING_DOWNLOAD', failReason: null, postId: null }, { status: 'PUBLISH_COMPLETE', failReason: null, postId: null })
+    await createPublishJob(dana, tiktok({ settings: { ...photos, privacyLevel: 'SELF_ONLY' } }))
+    expect(await runWorkflow()).toEqual({ status: 'published' })
+    expect(job()).toMatchObject({ status: 'published', platform_post_id: null, permalink: null })
+  })
+
+  it('fails the job when TikTok reports the post failed', async () => {
+    tt.statuses.push({ status: 'FAILED', failReason: 'file_format_check_failed', postId: null })
+    await createPublishJob(dana, tiktok())
+    expect(await runWorkflow()).toEqual({ status: 'failed' })
+    expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'file_format_check_failed' })
+  })
+
+  it("fails the job, posting nothing, when TikTok refuses the photos' domain", async () => {
+    tt.initError = new PlatformError('bad_response', { code: 'url_ownership_unverified' })
+    await createPublishJob(dana, tiktok())
+    expect(await runWorkflow()).toEqual({ status: 'failed' })
+    expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'url_ownership_unverified' })
+  })
+
+  it('leaves the job unconfirmed when content/init gets no answer, since TikTok may have started the post', async () => {
+    tt.initError = new PlatformError('transient')
+    await createPublishJob(dana, tiktok())
+    expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
+  })
+
+  it('fails the job, posting nothing, when the creator stopped offering the privacy level', async () => {
+    await createPublishJob(dana, tiktok())
+    tt.privacyLevels = ['SELF_ONLY']
+    expect(await runWorkflow()).toEqual({ status: 'failed' })
+    expect(job()).toMatchObject({ status: 'failed', error_code: 'privacy_not_allowed' })
+    expect(tt.calls).toEqual([])
   })
 })

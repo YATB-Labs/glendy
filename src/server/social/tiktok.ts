@@ -286,15 +286,15 @@ export async function tiktokCreatorInfo(accessToken: string): Promise<TiktokCrea
   }
 }
 
-type TiktokPostInfo = {
-  title: string
+/** What a post says and who may see it. Photo posts take no Duet or Stitch. */
+type PostInfo = {
   privacy_level: TiktokPrivacyLevel
   disable_comment: boolean
-  disable_duet: boolean
-  disable_stitch: boolean
   brand_content_toggle: boolean
   brand_organic_toggle: boolean
 }
+type TiktokPostInfo = PostInfo & { title: string; disable_duet: boolean; disable_stitch: boolean }
+type TiktokPhotoInfo = PostInfo & { description: string; auto_add_music: boolean }
 
 const CHUNK_BYTES = 10_000_000
 
@@ -352,6 +352,25 @@ export async function tiktokUpload(
       throw new PlatformError('bad_response', refused ? { code: `upload_${response.status}` } : {})
     }
   }
+}
+
+const contentInit = z.object({ data: z.object({ publish_id: z.string().min(1) }) })
+
+/**
+ * Starts a Direct Post of photos, which TikTok pulls from `urls` in order, the first as the cover. Photos take only
+ * PULL_FROM_URL, up to 35 https URLs that don't redirect, each under a domain or URL prefix verified for the app, else
+ * url_ownership_unverified. TikTok starts the post from this call: there is no upload step after it.
+ * https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post
+ * https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide
+ */
+export async function tiktokInitPhotos(accessToken: string, postInfo: TiktokPhotoInfo, urls: readonly string[]) {
+  const { data } = await apiRequest(accessToken, '/v2/post/publish/content/init/', contentInit, {
+    post_info: postInfo,
+    source_info: { source: 'PULL_FROM_URL', photo_images: urls, photo_cover_index: 0 },
+    post_mode: 'DIRECT_POST',
+    media_type: 'PHOTO',
+  })
+  return data.publish_id
 }
 
 const publishStatus = z.object({

@@ -12,6 +12,7 @@ import {
   type TiktokPrivacyLevel,
 } from '#/lib/tiktok-publish'
 import { getTiktokCreatorInfo } from '#/server/publish/functions'
+import type { MediaView } from '#/server/publish/media'
 import { ERROR_MESSAGE, type SettingsFormProps } from './publish'
 import { Picker, SWITCH } from './ui'
 
@@ -48,8 +49,19 @@ function Check({
   )
 }
 
-/** TikTok's Direct Post settings, as its Content Sharing Guidelines require them. */
-export function TiktokSettingsForm({ brandId, target, media, onChange }: SettingsFormProps) {
+/** TikTok's Direct Post settings, as its Content Sharing Guidelines require them: a video's, or a photo post's, which
+ *  allows comments only (no Duet or Stitch) and can add TikTok's recommended music. */
+export function TiktokSettingsForm({
+  brandId,
+  target,
+  media,
+  onChange,
+}: Omit<SettingsFormProps, 'media'> & {
+  /** The file to post, or for a carousel, the kind its slides are: photos. */
+  media: Pick<MediaView, 'kind' | 'durationMs'> | null
+}) {
+  const kind = media?.kind ?? 'video'
+  const noun = kind === 'image' ? 'photo' : 'video'
   const loadCreator = useServerFn(getTiktokCreatorInfo)
   const [creator, setCreator] = useState<TiktokCreator | null>(null)
   const [error, setError] = useState<PublishError | null>(null)
@@ -60,6 +72,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
   const [disclose, setDisclose] = useState(false)
   const [yourBrand, setYourBrand] = useState(false)
   const [brandedContent, setBrandedContent] = useState(false)
+  const [autoAddMusic, setAutoAddMusic] = useState(true)
 
   useEffect(() => {
     let live = true
@@ -76,15 +89,10 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
   }, [loadCreator, target.accountId, brandId])
 
   const tooLong = Boolean(creator && media?.durationMs && media.durationMs > creator.maxDurationSec * 1000)
-  const parsed = tiktokSettings.safeParse({
-    privacyLevel: privacy || undefined,
-    allowComment,
-    allowDuet,
-    allowStitch,
-    disclose,
-    yourBrand,
-    brandedContent,
-  })
+  const common = { privacyLevel: privacy || undefined, allowComment, disclose, yourBrand, brandedContent }
+  const parsed = tiktokSettings.safeParse(
+    kind === 'image' ? { kind, ...common, autoAddMusic } : { kind, ...common, allowDuet, allowStitch },
+  )
   // Compared as text, so the page hears about a change once rather than on every render.
   const settings = JSON.stringify(creator && !tooLong && parsed.success ? parsed.data : null)
   useEffect(() => onChange(JSON.parse(settings)), [onChange, settings])
@@ -98,11 +106,15 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
   }
   if (!creator) return <p className="text-sm text-zinc-500">Checking your TikTok account…</p>
 
-  const label = disclose ? disclosureLabel({ yourBrand, brandedContent }) : null
+  const label = disclose ? disclosureLabel({ yourBrand, brandedContent }, kind) : null
   const interactions = [
     { name: 'Comment', checked: allowComment, disabled: creator.commentDisabled, set: setAllowComment },
-    { name: 'Duet', checked: allowDuet, disabled: creator.duetDisabled, set: setAllowDuet },
-    { name: 'Stitch', checked: allowStitch, disabled: creator.stitchDisabled, set: setAllowStitch },
+    ...(kind === 'video'
+      ? [
+          { name: 'Duet', checked: allowDuet, disabled: creator.duetDisabled, set: setAllowDuet },
+          { name: 'Stitch', checked: allowStitch, disabled: creator.stitchDisabled, set: setAllowStitch },
+        ]
+      : []),
   ]
   const off = interactions.filter((i) => i.disabled).map((i) => i.name)
   const offNote = (name: string) => `${name} is off for this account in TikTok.`
@@ -130,7 +142,7 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
       )}
 
       <Picker
-        label="Who can view this video"
+        label={`Who can view this ${noun}`}
         placeholder="Choose who can view"
         value={privacy}
         options={creator.privacyLevels.map((level) => {
@@ -155,19 +167,21 @@ export function TiktokSettingsForm({ brandId, target, media, onChange }: Setting
         {off.length > 0 && <p className="mt-2 text-xs text-zinc-500">{off.map(offNote).join(' ')}</p>}
       </fieldset>
 
+      {kind === 'image' && <Check label="Add recommended music" checked={autoAddMusic} onChange={setAutoAddMusic} />}
+
       <fieldset className="space-y-3">
         <legend className="sr-only">Content disclosure</legend>
         <label className="flex cursor-pointer items-start justify-between gap-6 text-sm">
           <span>
-            <span className="block font-medium text-zinc-700">Disclose video content</span>
+            <span className="block font-medium text-zinc-700">Disclose {noun} content</span>
             <span className="mt-0.5 block text-zinc-500">
-              Turn on to disclose that this video promotes goods or services in exchange for something of value.
+              Turn on to disclose that this {noun} promotes goods or services in exchange for something of value.
             </span>
           </span>
           <input
             type="checkbox"
             role="switch"
-            aria-label="Disclose video content"
+            aria-label={`Disclose ${noun} content`}
             checked={disclose}
             onChange={(e) => {
               setDisclose(e.target.checked)
