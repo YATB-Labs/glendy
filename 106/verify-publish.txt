@@ -1,0 +1,45 @@
+$ npm run verify:flow -- --features publish   (stacked on #105, 55aced0)
+
+Publishing: uploading media
+  ✓ /publish lists the connected accounts
+  ✓ a picked PNG is converted to JPEG in the browser before upload
+  ✓ an uploaded video is saved ready in D1 with its size, dimensions and duration
+  ✓ the video bytes are in the local R2 bucket under the brand
+
+Publishing to TikTok (fake TikTok server)
+  ✓ a TikTok account connected without video.publish is listed but blocked
+  ✓ an account whose grant lacks posting offers Allow posting on /publish
+  ✓ an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts
+  ✓ choosing a TikTok account queries creator_info and shows the creator nickname
+  ✓ privacy has no default, and lists exactly the levels creator_info returned
+  ✓ Post stays disabled until a privacy level is chosen
+  ✓ Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so
+  ✓ the content disclosure switch starts off
+  ✓ with disclosure on and nothing chosen, Post is disabled
+  ✓ Branded content is disabled while only the creator can view
+  ✓ with Branded content on, 'Only me' can't be chosen
+  ✓ Your brand alone shows the Promotional content label and only the Music Usage Confirmation
+  ✓ posting shows that TikTok may take a few minutes
+  ✓ the job ends published with the post link, after polling the publish status
+  ✓ TikTok received the chosen settings and the whole video by FILE_UPLOAD
+
+Publishing to Instagram and a Facebook Page (fake Meta server)
+  ✓ Instagram fetched the video from its signed Glendy URL and published it as a Reel
+  ✓ the Reel job ends published with its Instagram permalink, after the container finished processing
+  ✓ a photo with a TikTok account says TikTok posts videos only, and Post stays disabled
+  ✓ an Instagram photo is posted to the feed as the JPEG the browser made
+  ✓ a photo posts to the Facebook Page, and the job links to the Page post
+  ✓ a video posts to the Page and the job waits for Facebook to process it
+  ✓ Recent posts keeps each job live until all five show as posted, each with its link
+
+Posting a carousel to Instagram (fake Meta server)
+  ✓ a Facebook Page takes one file, so three are refused and no job is made
+  ✓ Instagram takes three photos as one job
+  ✓ D1 keeps the carousel photos in the order asked for
+  ✓ the carousel job ends published with its Instagram permalink
+  ✓ Instagram fetched each slide from its signed Glendy URL, in order, and published them as one carousel
+  ✓ posting the same job again is the same job, not a second carousel
+  ✓ a media URL without a valid signature is a 404
+  ✓ an upload part from another site, or without a session, is refused
+
+PASS: 122 checks (features: publish)
