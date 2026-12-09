@@ -239,7 +239,7 @@ brands/{brandId}/carousels/{carouselId}/exports/…                           Ph
 | --- | --- |
 | `load` | Reads the conversion. Stops if the attempt is stale or final |
 | `process` | `processPost(postId)`: starts or joins the post's run |
-| `post:{n}` + `step.sleep('10 seconds')` | Reads the post's progress until it is `ready` or `failed`; up to 360 polls (an hour) |
+| `post:{n}` + `step.sleep` every 10 seconds (`WORKFLOW_POLL_SECONDS`, 1 locally) | Reads the post's progress until it is `ready` or `failed`; up to 360 polls (an hour) |
 | `find-video` | A ready post must be a video with a video asset, else `not_a_video` |
 | `ready` / `finished` | Final status, `finished_at`; a failed post's code and detail are copied |
 | `carousel` | Starts writing the first carousel that `convertPost` saved, or makes one when none is left |
@@ -254,7 +254,7 @@ Same shape as `PublishWorkflow`: one step per external call, status saved on the
 | `find-video` | A video already downloaded skips the scrape | |
 | `status:scraping` | Moves the post | |
 | `scrape:start` | Facebook: Graph `/{video-id}?fields=source,length` answers at once. Instagram with a connected author: Instagram's own API first. Otherwise starts an Apify run on the permalink, saves `scrape_run_id` | 3, exponential |
-| `scrape:poll:{n}` + `step.sleep('10 seconds')` | `GET /v2/actor-runs/{id}` until `SUCCEEDED`; up to 12 polls | Apify 502/503/504 HTML is transient |
+| `scrape:poll:{n}` + `step.sleep` every 10 seconds (`WORKFLOW_POLL_SECONDS`, 1 locally) | `GET /v2/actor-runs/{id}` until `SUCCEEDED`; up to 12 polls | Apify 502/503/504 HTML is transient |
 | `scrape:result` | Pages the dataset, parses the item with zod into `ScrapedPost`, saves `scrape_cost_usd` | 3 |
 | `scrape:{round}:kind` | Saves `media_type` from what was scraped | |
 | `download:{role}:{ordinal}` | Streams each URL into R2 at once (signed CDN URLs expire), upserts `post_asset`. A video or slide that gets a 403, 404 or 410, or runs out of retries, gets a fresh scrape of that one post: up to 3, after waits of 30, 60 and 120 s, then `download_failed`. A carousel or image is `ready` here | 3 |

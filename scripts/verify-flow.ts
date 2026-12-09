@@ -1,8 +1,8 @@
 // End-to-end proof of the auth and onboarding flow against a real local Worker.
-// Starts its own `vite dev`, drives installed Chrome, reads OTP codes from the Email Service
-// binding's local log, and checks D1 state with `wrangler d1 execute`.
-// Usage: npm run verify:flow   (needs .dev.vars and `npm run db:migrate:local`)
-import { execFileSync, spawn } from 'node:child_process'
+// Starts its own `vite dev` on a fresh copy of a migrated, seeded local state (scripts/verify-state.ts), drives installed
+// Chrome, reads OTP codes from the Email Service binding's local log, and reads D1 and R2 from that state's files.
+// Usage: npm run verify:flow   (needs .dev.vars)
+import { spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
@@ -11,11 +11,12 @@ import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyTakes } from './verify-takes.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, shot, shots, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
 import { landingCopy, siteConfig } from '../src/lib/site.ts'
+import { freshState } from './verify-state.ts'
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -51,6 +52,29 @@ if (LIVE_APIFY_URL) {
 if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
   throw new Error('Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server, as in .dev.vars.example')
 }
+// --features a,b runs only the blocks those features need, named after .claude/skills/verify/features/<id>.md; sign-up
+// and onboarding always run, since every later block drives that user. Each skipped block is named in the output.
+// --keep leaves the dev server and the fakes up after a failure, so the failing step can be retried by hand.
+const FLOW_FEATURES = ['login-guards', 'brand', 'landing', 'auth-onboarding', 'tiktok', 'meta', 'publish', 'carousels', 'takes', 'media-library', 'analytics', 'replies'] as const
+type FlowFeature = (typeof FLOW_FEATURES)[number]
+const featureArg = process.argv.indexOf('--features')
+const selected = featureArg > 0 ? new Set(process.argv[featureArg + 1]?.split(',').filter(Boolean)) : null
+const unknown = [...(selected ?? [])].filter((f) => !FLOW_FEATURES.includes(f as FlowFeature))
+if (selected && (!selected.size || unknown.length)) throw new Error(`--features takes a comma-separated list of: ${FLOW_FEATURES.join(', ')}`)
+const KEEP = process.argv.includes('--keep')
+const stray = process.argv.slice(2).filter((arg, i, args) => arg !== '--keep' && arg !== '--features' && args[i - 1] !== '--features')
+if (stray.length) throw new Error(`unknown arguments ${JSON.stringify(stray)}: use --features a,b and --keep`)
+
+/** Starts the section when one of these features needs it, or every section without --features. */
+function block(name: string, features: FlowFeature[]) {
+  if (selected && !features.some((f) => selected.has(f))) {
+    console.log(`\n(skipped) ${name}`)
+    return false
+  }
+  section(name)
+  return true
+}
+
 const fakeTiktok = await startFakeTiktok()
 // Delivers signed Instagram webhooks to this app, as Meta would.
 const fakeMeta = await startFakeMeta(FAKE_META_PORT, { appOrigin: BASE, appSecret: devVars.META_APP_SECRET ?? '' })
@@ -59,6 +83,9 @@ const fakeAi = await startFakeAi()
 const STYLE_MARKER = `Verify style ${Date.now()}: one short line per slide.`
 if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
+// Each run gets its own migrated, seeded state unless VERIFY_STATE names one; `vite dev` and the D1/R2 reads follow it.
+process.env.VERIFY_STATE ??= freshState(run)
+console.log(`local state: ${process.env.VERIFY_STATE}`)
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
 let serverLog = ''
@@ -150,73 +177,76 @@ async function samplePng(page: Page) {
 }
 
 async function main() {
+  section('Dev server start')
   await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 60_000)
   console.log(`dev server up on ${BASE}`)
 
-  console.log('\nServer-side guards and auth hardening')
   const landing = await statusAndLocation('/')
-  expectEqual('landing renders', landing.status, 200)
-  expectEqual('landing has the waitlist form', landing.body.includes('id="waitlist"'), true)
-  expectEqual('anonymous /posts redirects to /login', (await statusAndLocation('/posts')).location, '/login')
-  expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
-  const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: BASE },
-    body: JSON.stringify({ email: `bot+${run}@example.com`, password: user.password, name: '' }),
-  })
-  expectEqual('direct password sign-up endpoint is disabled', noCaptcha.status, 404)
-  for (const path of ['/send-verification-email', '/email-otp/verify-email', '/email-otp/request-password-reset', '/forget-password/email-otp']) {
-    const res = await statusAndLocation(`/api/auth${path}`, {
+  if (block('Server-side guards and auth hardening', ['login-guards'])) {
+    expectEqual('landing renders', landing.status, 200)
+    expectEqual('landing has the waitlist form', landing.body.includes('id="waitlist"'), true)
+    expectEqual('anonymous /posts redirects to /login', (await statusAndLocation('/posts')).location, '/login')
+    expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
+    const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: BASE },
-      body: JSON.stringify({ email: user.email, otp: '000000', type: 'email-verification' }),
+      body: JSON.stringify({ email: `bot+${run}@example.com`, password: user.password, name: '' }),
     })
-    expectEqual(`unused code-sending endpoint ${path} is disabled`, res.status, 404)
+    expectEqual('direct password sign-up endpoint is disabled', noCaptcha.status, 404)
+    for (const path of ['/send-verification-email', '/email-otp/verify-email', '/email-otp/request-password-reset', '/forget-password/email-otp']) {
+      const res = await statusAndLocation(`/api/auth${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE },
+        body: JSON.stringify({ email: user.email, otp: '000000', type: 'email-verification' }),
+      })
+      expectEqual(`unused code-sending endpoint ${path} is disabled`, res.status, 404)
+    }
+    const sendWithoutCaptcha = await statusAndLocation('/api/auth/email-otp/send-verification-otp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: BASE },
+      body: JSON.stringify({ email: user.email, type: 'sign-in' }),
+    })
+    expectEqual('sending a code without a Turnstile token is rejected', `${sendWithoutCaptcha.status} ${JSON.parse(sendWithoutCaptcha.body).code}`, '400 MISSING_RESPONSE')
+    const crossSite = await statusAndLocation(serverFnUrl('/src/server/onboarding.ts', 'completeOnboarding_createServerFn_handler'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+      body: '{}',
+    })
+    expectEqual('cross-site server function call is blocked by CSRF middleware', `${crossSite.status} ${crossSite.body}`, '403 Forbidden')
+    const googleConfigured = Boolean(devVars.GOOGLE_CLIENT_ID?.trim() && devVars.GOOGLE_CLIENT_SECRET?.trim())
+    expectEqual(
+      `Google button ${googleConfigured ? 'shown' : 'hidden'} to match .dev.vars`,
+      (await statusAndLocation('/login')).body.includes('Continue with Google'),
+      googleConfigured,
+    )
   }
-  const sendWithoutCaptcha = await statusAndLocation('/api/auth/email-otp/send-verification-otp', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: BASE },
-    body: JSON.stringify({ email: user.email, type: 'sign-in' }),
-  })
-  expectEqual('sending a code without a Turnstile token is rejected', `${sendWithoutCaptcha.status} ${JSON.parse(sendWithoutCaptcha.body).code}`, '400 MISSING_RESPONSE')
-  const crossSite = await statusAndLocation(serverFnUrl('/src/server/onboarding.ts', 'completeOnboarding_createServerFn_handler'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
-    body: '{}',
-  })
-  expectEqual('cross-site server function call is blocked by CSRF middleware', `${crossSite.status} ${crossSite.body}`, '403 Forbidden')
-  const googleConfigured = Boolean(devVars.GOOGLE_CLIENT_ID?.trim() && devVars.GOOGLE_CLIENT_SECRET?.trim())
-  expectEqual(
-    `Google button ${googleConfigured ? 'shown' : 'hidden'} to match .dev.vars`,
-    (await statusAndLocation('/login')).body.includes('Continue with Google'),
-    googleConfigured,
-  )
 
-  console.log('\nBrand assets and social tags')
-  const headTags = [
-    '<link rel="icon" href="/favicon.ico" sizes="any"/>',
-    '<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>',
-    '<link rel="manifest" href="/site.webmanifest"/>',
-    '<meta name="theme-color" content="#548CFF"/>',
-    `<title>${siteConfig.name}</title>`,
-    `<meta property="og:site_name" content="${siteConfig.name}"/>`,
-    '<meta property="og:image" content="https://glendy.ai/og-image.png"/>',
-    '<meta name="twitter:card" content="summary_large_image"/>',
-  ]
-  expectEqual('landing head has icon, manifest, theme, OG and Twitter tags', headTags.filter((t) => !landing.body.includes(t)).join(' '), '')
-  expectEqual('landing shows the Glendy mascot', landing.body.includes('data-mood="idle"'), true)
-  const assets: Array<[string, string]> = [
-    ['/favicon.ico', 'image/x-icon'],
-    ['/favicon-32.png', 'image/png'],
-    ['/apple-touch-icon.png', 'image/png'],
-    ['/android-chrome-512x512.png', 'image/png'],
-    ['/site.webmanifest', 'application/manifest+json'],
-    ['/og-image.png', 'image/png'],
-    ['/brand/glendy-1024.png', 'image/png'],
-  ]
-  for (const [path, type] of assets) {
-    const res = await fetch(BASE + path)
-    expectEqual(`${path} serves ${type}`, `${res.status} ${res.headers.get('content-type')}`, `200 ${type}`)
+  if (block('Brand assets and social tags', ['brand'])) {
+    const headTags = [
+      '<link rel="icon" href="/favicon.ico" sizes="any"/>',
+      '<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>',
+      '<link rel="manifest" href="/site.webmanifest"/>',
+      '<meta name="theme-color" content="#548CFF"/>',
+      `<title>${siteConfig.name}</title>`,
+      `<meta property="og:site_name" content="${siteConfig.name}"/>`,
+      '<meta property="og:image" content="https://glendy.ai/og-image.png"/>',
+      '<meta name="twitter:card" content="summary_large_image"/>',
+    ]
+    expectEqual('landing head has icon, manifest, theme, OG and Twitter tags', headTags.filter((t) => !landing.body.includes(t)).join(' '), '')
+    expectEqual('landing shows the Glendy mascot', landing.body.includes('data-mood="idle"'), true)
+    const assets: Array<[string, string]> = [
+      ['/favicon.ico', 'image/x-icon'],
+      ['/favicon-32.png', 'image/png'],
+      ['/apple-touch-icon.png', 'image/png'],
+      ['/android-chrome-512x512.png', 'image/png'],
+      ['/site.webmanifest', 'application/manifest+json'],
+      ['/og-image.png', 'image/png'],
+      ['/brand/glendy-1024.png', 'image/png'],
+    ]
+    for (const [path, type] of assets) {
+      const res = await fetch(BASE + path)
+      expectEqual(`${path} serves ${type}`, `${res.status} ${res.headers.get('content-type')}`, `200 ${type}`)
+    }
   }
 
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -235,25 +265,26 @@ async function main() {
       }
     }
 
-    console.log('\nWaitlist: join from the landing page, twice')
-    const waitlister = `waitlist+${run}@example.com`
-    const confirmations = () => [...serverLog.matchAll(new RegExp(`To: ${waitlister.replace(/[.+]/g, '\\$&')}\\s+Subject: You're on the ${siteConfig.name} waitlist`, 'g'))].length
-    for (const typed of [waitlister.toUpperCase(), waitlister]) {
-      await page.goto(BASE)
-      const form = page.locator('#waitlist')
-      await form.getByLabel(landingCopy.waitlist.label).fill(typed)
-      const join = form.getByRole('button', { name: landingCopy.waitlist.cta })
-      await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
-      await join.click()
-      await page.getByRole('status').filter({ hasText: landingCopy.waitlist.joined }).waitFor()
-      await until('the waitlist confirmation email', () => (confirmations() ? true : null))
+    if (block('Waitlist: join from the landing page, twice', ['landing'])) {
+      const waitlister = `waitlist+${run}@example.com`
+      const confirmations = () => [...serverLog.matchAll(new RegExp(`To: ${waitlister.replace(/[.+]/g, '\\$&')}\\s+Subject: You're on the ${siteConfig.name} waitlist`, 'g'))].length
+      for (const typed of [waitlister.toUpperCase(), waitlister]) {
+        await page.goto(BASE)
+        const form = page.locator('#waitlist')
+        await form.getByLabel(landingCopy.waitlist.label).fill(typed)
+        const join = form.getByRole('button', { name: landingCopy.waitlist.cta })
+        await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
+        await join.click()
+        await page.getByRole('status').filter({ hasText: landingCopy.waitlist.joined }).waitFor()
+        await until('the waitlist confirmation email', () => (confirmations() ? true : null))
+      }
+      await shots(page, 'landing-joined')
+      ok('joining the waitlist shows the joined message')
+      expectEqual('the waitlist keeps one row, lowercased, from the hero form', JSON.stringify(d1Rows(`select email, source from waitlist where lower(email) = '${waitlister}'`)), JSON.stringify([{ email: waitlister, source: 'hero' }]))
+      expectEqual('joining again sends no second confirmation email', confirmations(), 1)
     }
-    await shots(page, 'landing-joined')
-    ok('joining the waitlist shows the joined message')
-    expectEqual('the waitlist keeps one row, lowercased, from the hero form', JSON.stringify(d1Rows(`select email, source from waitlist where lower(email) = '${waitlister}'`)), JSON.stringify([{ email: waitlister, source: 'hero' }]))
-    expectEqual('joining again sends no second confirmation email', confirmations(), 1)
 
-    console.log('\nNew user: sign up -> verify email -> onboarding -> app')
+    section('New user: sign up -> verify email -> onboarding -> app')
     await page.goto(`${BASE}/signup`)
     await shots(page, 'signup')
     await page.getByLabel('Email').fill(user.email)
@@ -300,11 +331,7 @@ async function main() {
     await shots(page, 'onboarding-connect')
     ok('renaming on the way back keeps one brand and shows the new name')
 
-    console.log('\nConnecting TikTok (fake TikTok server)')
-    await page.getByRole('button', { name: 'Skip for now' }).waitFor()
-    ok('with no account connected yet, the connect step offers Skip for now')
-
-    const tiktok = page.getByRole('region', { name: 'TikTok' })
+    // Helpers the gated blocks below share (see block()).
     const backOnConnect = (url: URL) => url.origin === BASE && url.pathname === '/onboarding/connect'
     /** Opens the card's picker, sets what glendy may do, and continues to the platform. A platform with one selection
      *  (Pages) has a plain link instead. */
@@ -315,161 +342,6 @@ async function main() {
       for (const [label, on] of Object.entries(set)) await region.getByRole('checkbox', { name: new RegExp(`^${label}`) }).setChecked(on)
       await region.getByRole('button', { name: `Continue to ${platform}` }).click()
     }
-    async function connectTiktok(choose: (fake: Page) => Promise<void>, set: Record<string, boolean> = {}) {
-      await startPicked(tiktok, '+ Add a TikTok account', 'TikTok', set)
-      await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
-      await choose(page)
-      await page.waitForURL(backOnConnect)
-    }
-    await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
-    expectEqual(
-      'the TikTok picker offers viewing and posting, both on, and no comment replies',
-      await tiktok.getByRole('checkbox').evaluateAll((boxes) =>
-        boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.textContent}:${(b as HTMLInputElement).checked}`).join(', '),
-      ),
-      'View posts:true, Publish posts:true',
-    )
-    await tiktok.getByRole('checkbox', { name: /^View posts/ }).uncheck()
-    await tiktok.getByRole('checkbox', { name: /^Publish posts/ }).uncheck()
-    await tiktok.getByText('Pick at least one.').waitFor()
-    expectEqual('an empty selection turns Continue off', await tiktok.getByRole('button', { name: 'Continue to TikTok' }).isDisabled(), true)
-    await tiktok.getByRole('checkbox', { name: /^View posts/ }).check()
-    await tiktok.getByRole('checkbox', { name: /^Publish posts/ }).check()
-    await shots(page, 'onboarding-connect-picker')
-    await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
-    let tiktokScope = ''
-    await connectTiktok(async (fake) => {
-      tiktokScope = new URL(fake.url()).searchParams.get('scope') ?? ''
-      await fake.getByRole('button', { name: 'Cancel' }).click()
-    }, { 'Publish posts': false })
-    expectEqual('turning posting off asks TikTok for the viewing scopes only', tiktokScope, 'user.info.basic,user.info.profile,user.info.stats,video.list')
-    await tiktok.getByText('No problem. You can connect TikTok anytime.').waitFor()
-    ok('cancelling on TikTok shows the neutral message')
-    await connectTiktok(async (fake) => {
-      tiktokScope = new URL(fake.url()).searchParams.get('scope') ?? ''
-      await fake.getByRole('button', { name: 'Cancel' }).click()
-    }, { 'View posts': false })
-    expectEqual('posting only asks TikTok for posting and the basic profile, nothing to read videos', tiktokScope, 'user.info.basic,video.publish,video.upload')
-    await connectTiktok(async (fake) => {
-      await fake.getByLabel('user.info.basic').uncheck()
-      await fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
-    })
-    await tiktok.getByText(/glendy needs your basic TikTok profile to know which account this is/i).waitFor()
-    ok('unticking the basic profile, which says which account it is, is refused with the missing-scope message')
-    const connectedAt = Date.now()
-    await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
-    await tiktok.getByText('@dana.kim is connected.').waitFor()
-    await tiktok.getByText('48.2K followers').waitFor()
-    ok('connecting @dana.kim lists it with its follower count')
-    const [token] = d1Rows(
-      `select t.access_token as access, t.refresh_token as refresh, c.status, c.scopes, a.platform_account_id as unionId, a.app_user_id as openId
-       from connection_token t join social_connection c on c.id = t.connection_id join social_account a on a.id = c.social_account_id
-       join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}'`,
-    )
-    expectEqual(
-      'D1 holds an active connection keyed on union_id, with sealed tokens',
-      JSON.stringify({ ...token, access: String(token.access).slice(0, 3), refresh: String(token.refresh).slice(0, 3) }),
-      JSON.stringify({
-        access: 'v1.',
-        refresh: 'v1.',
-        status: 'active',
-        scopes: 'user.info.basic user.info.profile user.info.stats video.list video.publish video.upload',
-        unionId: 'union-dana',
-        openId: 'open-dana',
-      }),
-    )
-    // The hub is shared across verify runs, so count only this run's sync: the snapshots taken at its start time.
-    const imported = await until(
-      'the first sync of @dana.kim',
-      () => {
-        const [row] = d1Rows(
-          `select a.last_synced_at as syncedAt, a.bio, a.following_count as following, a.likes_count as likes,
-             a.post_count as postCount, (select count(*) from post p where p.social_account_id = a.id) as posts,
-             (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers,
-             (select count(*) from post_metric_snapshot s join post p on p.id = s.post_id
-              where p.social_account_id = a.id and s.captured_at >= ${connectedAt}) as postSnapshots,
-             (select count(*) from account_metric_snapshot m
-              where m.social_account_id = a.id and m.captured_at >= ${connectedAt}) as accountSnapshots
-           from social_account a where a.platform_account_id = 'union-dana'`,
-        )
-        return Number(row?.syncedAt) > connectedAt ? row : null
-      },
-      60_000,
-    )
-    expectEqual(
-      'the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each',
-      JSON.stringify({ ...imported, syncedAt: undefined }),
-      JSON.stringify({
-        bio: 'Dana Kim makes videos',
-        following: 120,
-        likes: 482_000,
-        postCount: 45,
-        posts: 45,
-        covers: 45,
-        postSnapshots: 45,
-        accountSnapshots: 1,
-      }),
-    )
-    const [{ key }] = d1Rows(`select cover_key as key from post where cover_key is not null limit 1`)
-    const cover = execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${String(key)}`, '--local', '--pipe'])
-    expectEqual('the cover is stored in the local R2 bucket under the post\'s key', cover.equals(FAKE_COVER), true)
-    await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
-    await tiktok.getByText('@dana.kim is already connected to this brand.').waitFor()
-    ok('connecting the same account again keeps one connection')
-    let callbackUrl = ''
-    page.on('request', (r) => {
-      if (r.url().startsWith(`${BASE}/api/auth/tiktok/callback`)) callbackUrl = r.url()
-    })
-    await connectTiktok(async (fake) => {
-      await fake.getByLabel('video.publish').uncheck()
-      await fake.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
-    })
-    await tiktok.getByText('@dana.cooks is connected.').waitFor()
-    ok('unticking video.publish still connects, because posting is optional')
-    expectEqual('a second TikTok account becomes a second connection', await tiktok.getByRole('listitem').count(), 2)
-    await page.goto(callbackUrl)
-    await page.waitForURL(backOnConnect)
-    await tiktok.getByText('That connection attempt expired. Try again.').waitFor()
-    ok('replaying a used callback URL is refused as expired')
-    expectEqual(
-      'D1 still has exactly two live TikTok connections',
-      d1Rows(`select count(*) as n from social_connection c join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' and c.status = 'active'`)[0].n,
-      2,
-    )
-
-    console.log('\nConnecting Instagram and Facebook Pages (fake Meta server)')
-    const metaConnectedAt = Date.now()
-    // Hubs are shared across verify runs, so count only this run's snapshots. Connecting an account again starts
-    // another import, so views come from the latest one.
-    const metaImport = (platformAccountId: string) =>
-      until(
-        `the import of ${platformAccountId}`,
-        () => {
-          const [row] = d1Rows(
-            `select a.last_synced_at as syncedAt, (select count(*) from post p where p.social_account_id = a.id) as posts,
-               (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers,
-               (select count(distinct s.post_id) from post_metric_snapshot s join post p on p.id = s.post_id
-                where p.social_account_id = a.id and s.captured_at >= ${metaConnectedAt}) as snapshots,
-               (select sum(s.view_count) from post_metric_snapshot s join post p on p.id = s.post_id
-                where p.social_account_id = a.id and s.captured_at = (select max(s2.captured_at) from post_metric_snapshot s2
-                  join post p2 on p2.id = s2.post_id where p2.social_account_id = a.id)) as views,
-               (select group_concat(distinct p.media_type || ':' || coalesce(p.surface, '-')) from post p where p.social_account_id = a.id) as kinds
-             from social_account a where a.platform_account_id = '${platformAccountId}'`,
-          )
-          return Number(row?.syncedAt) > metaConnectedAt
-            ? { ...row, syncedAt: undefined, kinds: String(row.kinds).split(',').sort().join(',') }
-            : null
-        },
-        60_000,
-      )
-    async function connectMeta(card: string, link: string, choose: (fake: Page) => Promise<void>, set: Record<string, boolean> = {}) {
-      await startPicked(page.getByRole('region', { name: card }), link, card, set)
-      await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
-      await choose(page)
-      await page.waitForURL(backOnConnect)
-    }
-    const instagram = page.getByRole('region', { name: 'Instagram' })
-    const facebook = page.getByRole('region', { name: 'Facebook' })
     const connectionGrant = (handle: string) =>
       d1Rows(
         `select c.scopes, (select group_concat(f.feature, ' ') from (select feature from social_connection_feature
@@ -482,835 +354,6 @@ async function main() {
       const permissions = await fake.getByRole('group', { name: 'Permissions' }).getByRole('checkbox').evaluateAll((b) => b.map((x) => (x as HTMLInputElement).value))
       return `${config}: ${permissions.join(' ')}`
     }
-    let shown = ''
-    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
-      shown = await fakeConfig(fake)
-      await shots(fake, 'meta-consent-view-only')
-      await fake.getByRole('button', { name: 'Cancel' }).click()
-    }, { 'Publish posts': false })
-    expectEqual('view only asks Meta for the view configuration, without posting', shown, 'fake-instagram-view-config: instagram_basic instagram_manage_insights')
-    await instagram.getByText('No problem. You can connect Instagram anytime.').waitFor()
-    ok('cancelling on Meta shows the neutral message')
-    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
-      shown = await fakeConfig(fake)
-      await fake.getByRole('button', { name: 'Cancel' }).click()
-    }, { 'Manage comments': true })
-    expectEqual(
-      'picking all three asks for their own configuration, the only kind that holds the comment and message permissions',
-      shown,
-      'fake-instagram-view-publish-comments-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
-    )
-    await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
-    expectEqual(
-      'on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices',
-      await instagram.getByRole('group').getByRole('checkbox').evaluateAll((boxes) =>
-        boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.parentElement?.firstChild?.textContent}:${(b as HTMLInputElement).checked}:${(b as HTMLInputElement).disabled}`).join(', '),
-      ),
-      'View posts:true:true, Publish posts:true:false, Manage comments:false:false',
-    )
-    await instagram.getByText('Always on').waitFor()
-    await instagram.getByRole('checkbox', { name: /^Manage comments/ }).check()
-    await shots(page, 'onboarding-connect-picker-instagram')
-    await instagram.getByRole('checkbox', { name: /^Manage comments/ }).uncheck()
-    await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
-    await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
-    await instagram.getByText(/No Instagram account was shared/).waitFor()
-    ok('a login that shares no Instagram account says so')
-    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
-      await fake.getByLabel('@dana.studio').check()
-      await fake.getByLabel('@dana.makes').check()
-      await fake.getByRole('button', { name: 'Continue' }).click()
-    })
-    await instagram.getByText('@dana.studio and @dana.makes are connected.').waitFor()
-    await instagram.getByText('12.3K followers').waitFor()
-    ok('one Meta login connects both shared Instagram accounts')
-    const igRows = d1Rows(
-      `select a.platform_account_id as id, a.handle, c.status, c.scopes, substr(t.access_token, 1, 3) as access,
-         t.access_expires_at as expires, t.refresh_token as refresh
-       from social_account a join social_connection c on c.social_account_id = a.id join connection_token t on t.connection_id = c.id
-       join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.platform = 'instagram'
-       order by a.handle desc`,
-    )
-    expectEqual(
-      'D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token',
-      JSON.stringify(igRows),
-      JSON.stringify(
-        [
-          ['17841400123456789', 'dana.studio'],
-          ['17841400123456790', 'dana.makes'],
-        ].map(([id, handle]) => ({
-          id,
-          handle,
-          status: 'active',
-          scopes: 'instagram_basic instagram_manage_insights instagram_content_publish',
-          access: 'v1.',
-          expires: null,
-          refresh: null,
-        })),
-      ),
-    )
-    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
-      await fake.getByLabel('@dana.studio').check()
-      await fake.getByRole('button', { name: 'Continue' }).click()
-    })
-    await instagram.getByText('@dana.studio is already connected to this brand.').waitFor()
-    ok('sharing the same Instagram account again keeps one connection')
-    await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
-      await fake.getByLabel('@dana.makes').check()
-      await fake.getByLabel('instagram_content_publish').uncheck()
-      await fake.getByRole('button', { name: 'Continue' }).click()
-    })
-    await instagram
-      .getByText(`Instagram didn't give ${siteConfig.name} Publish posts, so it's off. Try again and keep everything it lists switched on.`)
-      .waitFor()
-    ok('a reconnect that leaves out a picked feature says so on return')
-    expectEqual(
-      'a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features',
-      JSON.stringify(connectionGrant('dana.makes').map(({ pending, ...rest }) => rest)),
-      JSON.stringify([{ scopes: 'instagram_basic instagram_manage_insights', features: 'publish view' }]),
-    )
-    await connectMeta('Facebook', '+ Add a Facebook Page', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
-    await facebook.getByText("Dana's Bakery is connected.").waitFor()
-    await facebook.getByText('5.4K followers').waitFor()
-    ok('connecting a Facebook Page lists it with its follower count')
-    expectEqual(
-      'connecting imports all 30 @dana.studio posts with covers and insight snapshots',
-      JSON.stringify(await metaImport('17841400123456789')),
-      JSON.stringify({ posts: 30, covers: 30, snapshots: 30, views: 46_500, kinds: 'carousel:feed,image:feed,video:reel' }),
-    )
-    expectEqual(
-      'the second shared Instagram account is imported too',
-      JSON.stringify(await metaImport('17841400123456790')),
-      JSON.stringify({ posts: 3, covers: 3, snapshots: 3, views: 600, kinds: 'carousel:feed,image:feed,video:reel' }),
-    )
-    expectEqual(
-      'connecting a Page imports its posts with their media types, and covers where the post has a picture',
-      JSON.stringify(await metaImport('61550000000001')),
-      JSON.stringify({ posts: 4, covers: 2, snapshots: 4, views: null, kinds: 'carousel:-,image:-,link:-,text:-' }),
-    )
-
-    await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL(`${BASE}/posts`)
-    await page.getByRole('heading', { name: 'Posts' }).waitFor()
-    await page.getByText(`${user.name} Studio`).waitFor()
-    await shots(page, 'analytics')
-    ok('finishing onboarding lands on /posts for the brand')
-    expectEqual(
-      'the analytics page lists every connected account with its newest posts, 24 at most',
-      await page.getByRole('region').evaluateAll((sections) =>
-        sections.map((s) => `${s.getAttribute('aria-label')}:${s.querySelectorAll('li').length}`).join(','),
-      ),
-      "TikTok @dana.kim:24,TikTok @dana.cooks:3,Instagram @dana.studio:24,Instagram @dana.makes:3,Facebook Dana's Bakery:4",
-    )
-    const covers = await page.locator('main li img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')!))
-    const coverStatuses = await Promise.all(covers.map((src) => page.request.get(`${BASE}${src}`).then((r) => r.status())))
-    expectEqual(
-      'every post cover on the page is served from R2 to its owner',
-      covers.length > 0 && coverStatuses.every((s) => s === 200),
-      true,
-    )
-    expectEqual(
-      'a cover is not served without a session',
-      (await fetch(`${BASE}${covers[0]}`)).status,
-      404,
-    )
-
-    const convertState = (region: string) =>
-      page.getByRole('region', { name: region }).locator('li').evaluateAll((cards) =>
-        cards.map((li) => {
-          const button = li.querySelector<HTMLAnchorElement | HTMLButtonElement>('a[href^="/carousels/new"], button')
-          const reason = button?.getAttribute('aria-describedby')
-          return `${button?.textContent}${button instanceof HTMLButtonElement && button.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
-        }),
-      )
-    expectEqual(
-      'a video post card on /posts offers Convert to carousel',
-      (await convertState('TikTok @dana.kim'))[0],
-      'Convert to carousel',
-    )
-    expectEqual(
-      'carousel, photo and text posts on /posts show Convert disabled with a short reason',
-      [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
-      'Convert to carousel (disabled): Already a carousel | Convert to carousel (disabled): No video to convert | Convert to carousel (disabled): Photos are already slides',
-    )
-    // In its own tab, so this page stays on /posts for the next step.
-    const convertHref = await page.getByRole('region', { name: 'TikTok @dana.kim' }).getByRole('link', { name: 'Convert to carousel' }).first().getAttribute('href')
-    const pickerTab = await page.context().newPage()
-    await pickerTab.goto(`${BASE}${convertHref}`)
-    expectEqual(
-      "a post card's Convert on /posts opens the picker with that video and its style picker",
-      await pickerTab
-        .getByRole('complementary', { name: 'Selected video' })
-        .getByRole('combobox', { name: /^Style/ })
-        .waitFor({ timeout: 10_000 })
-        .then(() => new URL(pickerTab.url()).searchParams.has('post'), () => false),
-      true,
-    )
-    await pickerTab.close()
-
-    console.log('\nPublishing: uploading media')
-    // The sidebar no longer links Publish (#62), so the page is opened by its URL.
-    await page.goto(`${BASE}/publish`)
-    await page.getByText('@dana.kim').waitFor()
-    ok('/publish lists the connected accounts')
-    await hydrated(page, 'input[type=file]')
-    await shot(page, 'publish-empty')
-    const png = await samplePng(page)
-    await page.getByLabel('Video or photo').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
-    await page.getByAltText('Preview of your photo').waitFor()
-    await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
-    const [imageRow] = d1Rows(
-      `select m.kind, m.status, m.content_type as type, m.file_name as name, m.width, m.height from media m join brand b on b.id = m.brand_id
-       join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
-    )
-    expectEqual(
-      'a picked PNG is converted to JPEG in the browser before upload',
-      JSON.stringify(imageRow),
-      JSON.stringify({ kind: 'image', status: 'ready', type: 'image/jpeg', name: 'cover.jpg', width: 1080, height: 1350 }),
-    )
-    const video = await sampleVideo(page)
-    await page.getByLabel('Video or photo').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video })
-    await page.getByLabel('Preview of your video').waitFor()
-    await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
-    const [videoRow] = d1Rows(
-      `select m.id, m.brand_id as brandId, m.kind, m.status, m.content_type as type, m.size_bytes as size, m.width, m.height,
-         m.duration_ms between 3500 and 4500 as duration, m.upload_id as uploadId
-       from media m join brand b on b.id = m.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
-    )
-    expectEqual(
-      'an uploaded video is saved ready in D1 with its size, dimensions and duration',
-      JSON.stringify({ ...videoRow, id: undefined, brandId: undefined }),
-      JSON.stringify({ kind: 'video', status: 'ready', type: 'video/mp4', size: video.length, width: 720, height: 1280, duration: 1, uploadId: null }),
-    )
-    expectEqual('the video bytes are in the local R2 bucket under the brand', r2Object(`brands/${videoRow.brandId}/media/${videoRow.id}`).equals(video), true)
-    console.log('\nPublishing to TikTok (fake TikTok server)')
-    expectEqual('a TikTok account connected without video.publish is listed but blocked', await page.getByRole('radio', { name: /@dana\.cooks/ }).isDisabled(), true)
-    await page.getByRole('button', { name: 'Allow posting' }).first().waitFor()
-    ok('an account whose grant lacks posting offers Allow posting on /publish')
-    await shot(page, 'access-publish-allow')
-    expectEqual(
-      'an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts',
-      await page.getByRole('radio', { name: /@dana\.makes/ }).isDisabled(),
-      true,
-    )
-    await page.getByText('@dana.kim', { exact: true }).click()
-    const tiktokForm = page.getByRole('region', { name: 'TikTok settings' })
-    await tiktokForm.getByText('Posting to TikTok as Dana Kim').waitFor()
-    ok('choosing a TikTok account queries creator_info and shows the creator nickname')
-    const privacy = tiktokForm.getByRole('combobox', { name: /^Who can view this video/ })
-    const postButton = page.getByRole('button', { name: 'Post to TikTok' })
-    expectEqual(
-      'privacy has no default, and lists exactly the levels creator_info returned',
-      JSON.stringify([await privacy.textContent(), await (async () => {
-        await privacy.click()
-        const names = await tiktokForm.getByRole('option').allTextContents()
-        await page.keyboard.press('Escape')
-        return names
-      })()]),
-      JSON.stringify(['Choose who can view', ['Everyone', 'Friends', 'Only me']]),
-    )
-    expectEqual('Post stays disabled until a privacy level is chosen', await postButton.isDisabled(), true)
-    const interactions = ['Comment', 'Duet', 'Stitch'].map((name) => tiktokForm.getByRole('checkbox', { name: new RegExp(`^${name}`) }))
-    expectEqual(
-      'Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so',
-      JSON.stringify(await Promise.all(interactions.map(async (c) => [await c.isChecked(), await c.isDisabled()]))),
-      JSON.stringify([[false, false], [false, false], [false, true]]),
-    )
-    const disclose = tiktokForm.getByRole('switch', { name: 'Disclose video content' })
-    expectEqual('the content disclosure switch starts off', await disclose.isChecked(), false)
-    await pickOption(tiktokForm, 'Who can view this video', 'Only me')
-    await disclose.check()
-    await tiktokForm.getByText('You need to indicate if your content promotes yourself, a third party, or both.').waitFor()
-    // The form reports its settings after it renders, so give the button a moment to follow.
-    const disabledSoon = (button: typeof postButton) => until('the button to disable', async () => (await button.isDisabled()) || null, 5000).catch(() => false)
-    expectEqual('with disclosure on and nothing chosen, Post is disabled', await disabledSoon(postButton), true)
-    const brandedContent = tiktokForm.getByRole('checkbox', { name: /^Branded content/ })
-    expectEqual('Branded content is disabled while only the creator can view', await brandedContent.isDisabled(), true)
-    await pickOption(tiktokForm, 'Who can view this video', 'Everyone')
-    await brandedContent.check()
-    await tiktokForm.getByText("Your video will be labeled as 'Paid partnership'").waitFor()
-    await tiktokForm.getByRole('link', { name: 'Branded Content Policy' }).waitFor()
-    await shot(page, 'tiktok-branded-content')
-    await privacy.click()
-    expectEqual("with Branded content on, 'Only me' can't be chosen", await tiktokForm.getByRole('option', { name: /^Only me/ }).getAttribute('aria-disabled'), 'true')
-    await page.keyboard.press('Escape')
-    await brandedContent.uncheck()
-    await tiktokForm.getByRole('checkbox', { name: 'Your brand' }).check()
-    await tiktokForm.getByText("Your video will be labeled as 'Promotional content'").waitFor()
-    expectEqual(
-      'Your brand alone shows the Promotional content label and only the Music Usage Confirmation',
-      JSON.stringify(await tiktokForm.getByRole('link').allTextContents()),
-      JSON.stringify(['Music Usage Confirmation']),
-    )
-    await interactions[0].check()
-    await page.getByLabel('Title').fill('Verify post #glendy')
-    await shot(page, 'tiktok-settings')
-    await postButton.click()
-    await page.getByText('TikTok can take a few minutes to process your video before it shows on your profile.').waitFor()
-    ok('posting shows that TikTok may take a few minutes')
-    await page.getByRole('region', { name: 'This post' }).getByRole('link', { name: 'View the post' }).waitFor({ timeout: 60_000 })
-    await shot(page, 'tiktok-posted')
-    const [tiktokJob] = d1Rows(
-      `select j.status, j.remote_id as remoteId, j.permalink, j.error_code as error from publish_job j join brand b on b.id = j.brand_id
-       join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = 'tiktok' order by j.created_at desc limit 1`,
-    )
-    const sent = FAKE_TIKTOK_POSTS.at(-1)!
-    expectEqual(
-      'the job ends published with the post link, after polling the publish status',
-      JSON.stringify(tiktokJob),
-      JSON.stringify({ status: 'published', remoteId: sent.publishId, permalink: `https://www.tiktok.com/@dana.kim/video/${fakeTiktokPostId(sent.publishId)}`, error: null }),
-    )
-    expectEqual(
-      'TikTok received the chosen settings and the whole video by FILE_UPLOAD',
-      JSON.stringify({ ...sent.postInfo, bytes: Buffer.concat(sent.received).equals(video), type: sent.contentType, checks: sent.statusChecks }),
-      JSON.stringify({
-        title: 'Verify post #glendy',
-        privacy_level: 'PUBLIC_TO_EVERYONE',
-        disable_comment: false,
-        disable_duet: true,
-        disable_stitch: true,
-        brand_content_toggle: false,
-        brand_organic_toggle: true,
-        bytes: true,
-        type: 'video/mp4',
-        checks: 2,
-      }),
-    )
-    console.log('\nPublishing to Instagram and a Facebook Page (fake Meta server)')
-    const thisPost = page.getByRole('region', { name: 'This post' })
-    async function postAndWait(button: string) {
-      await page.getByRole('button', { name: button }).click()
-      await thisPost.getByRole('link', { name: 'View the post' }).waitFor({ timeout: 60_000 })
-    }
-    async function pick(file: { name: string; mimeType: string; buffer: Buffer }, preview: () => Promise<void>) {
-      await page.getByLabel('Video or photo').setInputFiles(file)
-      await preview()
-      await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
-    }
-    const lastJob = (platform: string) =>
-      d1Rows(
-        `select j.status, j.permalink, j.platform_post_id as postId from publish_job j join brand b on b.id = j.brand_id
-         join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = '${platform}' order by j.created_at desc limit 1`,
-      )[0]
-    const received = () => {
-      const p = FAKE_META_POSTS.at(-1)!
-      return { kind: p.kind, account: p.accountId, caption: p.caption, type: p.contentType }
-    }
-
-    await page.getByText('@dana.studio', { exact: true }).click()
-    await page.getByRole('region', { name: 'Instagram settings' }).getByText('This video posts as a Reel and shows in your feed.').waitFor()
-    await page.getByLabel('Caption').fill('Reel from Glendy')
-    await postAndWait('Post to Instagram')
-    await shot(page, 'instagram-reel-posted')
-    expectEqual(
-      'Instagram fetched the video from its signed Glendy URL and published it as a Reel',
-      JSON.stringify({ ...received(), same: FAKE_META_POSTS.at(-1)!.bytes.equals(video) }),
-      JSON.stringify({ kind: 'instagram_reel', account: '17841400123456789', caption: 'Reel from Glendy', type: 'video/mp4', same: true }),
-    )
-    expectEqual(
-      'the Reel job ends published with its Instagram permalink, after the container finished processing',
-      JSON.stringify(lastJob('instagram')),
-      JSON.stringify({ status: 'published', permalink: FAKE_META_POSTS.at(-1)!.permalink, postId: FAKE_META_POSTS.at(-1)!.id }),
-    )
-
-    await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
-    const accounts = page.getByRole('region', { name: 'Account' })
-    await accounts.getByText('@dana.kim', { exact: true }).click()
-    await page.getByText("TikTok can't post a photo. Pick a video instead.").waitFor()
-    expectEqual('a photo with a TikTok account says TikTok posts videos only, and Post stays disabled', await page.getByRole('button', { name: 'Post to TikTok' }).isDisabled(), true)
-    await accounts.getByText('@dana.studio', { exact: true }).click()
-    await page.getByRole('region', { name: 'Instagram settings' }).getByText('This photo posts to your feed.').waitFor()
-    await page.getByLabel('Caption').fill('Photo from Glendy')
-    await postAndWait('Post to Instagram')
-    expectEqual(
-      'an Instagram photo is posted to the feed as the JPEG the browser made',
-      JSON.stringify({ ...received(), jpeg: FAKE_META_POSTS.at(-1)!.bytes.subarray(0, 2).toString('hex') }),
-      JSON.stringify({ kind: 'instagram_image', account: '17841400123456789', caption: 'Photo from Glendy', type: 'image/jpeg', jpeg: 'ffd8' }),
-    )
-
-    const bakery = FAKE_PAGES.bakery.id
-    await page.getByText("Dana's Bakery", { exact: true }).click()
-    await page.getByRole('region', { name: 'Facebook settings' }).getByText('This photo posts to the Page.').waitFor()
-    await page.getByLabel('Caption').fill('Fresh from the oven')
-    await shot(page, 'facebook-photo')
-    await postAndWait('Post to Facebook')
-    expectEqual(
-      'a photo posts to the Facebook Page, and the job links to the Page post',
-      JSON.stringify({ ...received(), job: lastJob('facebook') }),
-      JSON.stringify({
-        kind: 'page_photo',
-        account: bakery,
-        caption: 'Fresh from the oven',
-        type: 'image/jpeg',
-        job: { status: 'published', permalink: `https://www.facebook.com/${FAKE_META_POSTS.at(-1)!.id}`, postId: FAKE_META_POSTS.at(-1)!.id },
-      }),
-    )
-
-    await pick({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video }, () => page.getByLabel('Preview of your video').waitFor())
-    await page.getByRole('region', { name: 'Facebook settings' }).getByText('This video posts to the Page.').waitFor()
-    await postAndWait('Post to Facebook')
-    const pageVideo = FAKE_META_POSTS.at(-1)!
-    expectEqual(
-      'a video posts to the Page and the job waits for Facebook to process it',
-      JSON.stringify({ ...received(), same: pageVideo.bytes.equals(video), job: lastJob('facebook') }),
-      JSON.stringify({
-        kind: 'page_video',
-        account: bakery,
-        caption: 'Fresh from the oven',
-        type: 'video/mp4',
-        same: true,
-        job: { status: 'published', permalink: `https://www.facebook.com/${bakery}/videos/${pageVideo.id}/`, postId: pageVideo.id },
-      }),
-    )
-    await shot(page, 'facebook-video-posted')
-    const recentLinks = page.getByRole('region', { name: 'Recent posts' }).getByRole('link', { name: 'View the post' })
-    expectEqual(
-      'Recent posts keeps each job live until all five show as posted, each with its link',
-      await until('five posted jobs', async () => ((await recentLinks.count()) === 5 ? 5 : null), 15_000).catch(() => recentLinks.count()),
-      5,
-    )
-    const unsigned = await statusAndLocation(`/api/media/${videoRow.id}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
-    expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
-    const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
-    const part = (headers: Record<string, string>) =>
-      statusAndLocation(`/api/media/${videoRow.id}/parts/1`, { method: 'PUT', body: 'x', headers }).then((r) => r.status)
-    expectEqual(
-      'an upload part from another site, or without a session, is refused',
-      `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({})}`,
-      '403 401',
-    )
-
-    console.log('\nVideo to carousel (fake Apify server)')
-    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Carousels' }).click()
-    await page.waitForURL(`${BASE}/carousels`)
-    await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
-    ok('Carousels in the sidebar opens /carousels, which starts empty with the mascot')
-    await shots(page, 'carousels-empty')
-    await page.getByRole('link', { name: 'Convert a video' }).click()
-    await page.waitForURL(`${BASE}/carousels/new`)
-    await hydrated(page, 'main [role=group] button')
-    const accountChips = page.getByRole('group', { name: 'Account' })
-    const grid = page.getByRole('region', { name: 'Your posts' }).getByRole('listitem')
-    const convert = page.getByRole('button', { name: 'Convert to carousel' })
-    // A chip's pressed state renders with its account's posts; the URL changes before they load.
-    async function filterBy(name: string) {
-      await accountChips.getByRole('button', { name }).click()
-      await accountChips.getByRole('button', { name, pressed: true }).waitFor()
-    }
-    expectEqual(
-      'the picker filters by every connected account, and Convert waits for a pick',
-      // Accounts shared in one Meta login are created in the same second, so their order isn't fixed.
-      `${(await accountChips.getByRole('button').allTextContents()).sort().join(', ')} | ${await convert.isDisabled()}`,
-      "@dana.cooks · TikTok, @dana.kim · TikTok, @dana.makes · Instagram, @dana.studio · Instagram, All accounts, Dana's Bakery · Facebook | true",
-    )
-
-    await filterBy('@dana.studio · Instagram')
-    await grid.getByRole('button', { name: /^Carousel/ }).first().click()
-    await page.locator('#convert-reason').waitFor()
-    expectEqual(
-      'selecting a carousel keeps it selectable but disables Convert, with the reason linked by aria-describedby',
-      await convert.evaluate((b: HTMLButtonElement) => `${b.disabled} ${document.getElementById(b.getAttribute('aria-describedby')!)?.textContent}`),
-      "true This post is already a carousel, so there's nothing to convert. Pick a video instead.",
-    )
-    await shots(page, 'picker-blocked')
-
-    await filterBy('@dana.kim · TikTok')
-    expectEqual('the picker shows 24 posts at a time', await grid.count(), 24)
-    await page.getByRole('button', { name: 'Show older videos' }).click()
-    expectEqual(
-      'Show older videos adds the next page of @dana.kim posts',
-      await until('older posts', async () => ((await grid.count()) > 24 ? true : null), 10_000),
-      true,
-    )
-    const picked = LIVE_PLATFORM === 'instagram' ? { chip: '@dana.studio · Instagram', kind: /^Reel/, handle: '@dana.studio' } : { chip: '', kind: /^Video/, handle: '@dana.kim' }
-    if (picked.chip) await filterBy(picked.chip)
-    await grid.getByRole('button', { name: picked.kind }).first().click()
-    await page.waitForURL((url) => url.searchParams.has('post'))
-    await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
-    const stylePick = page.getByRole('complementary', { name: 'Selected video' }).getByRole('combobox', { name: /^Style/ })
-    const pickedLabel = async () => (await stylePick.innerText()).trim()
-    const styleList = page.getByRole('listbox', { name: 'Style' })
-    await stylePick.waitFor()
-    expectEqual('with no styles yet, the Style picker asks for one and Convert waits', `${await pickedLabel()} | ${await convert.isDisabled()}`, 'Pick a style | true')
-    await stylePick.focus()
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('End')
-    expectEqual(
-      'the Style picker opens from the keyboard, and End reaches New style…',
-      (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.endsWith('New style…'),
-      true,
-    )
-    await page.keyboard.press('Escape')
-    await styleList.waitFor({ state: 'detached' })
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Enter')
-    expectEqual('Enter picks None and enables Convert', `${await pickedLabel()} | ${await convert.isEnabled()}`, 'None | true')
-    await page.reload()
-    await hydrated(page, 'main [role=group] button')
-    await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
-    ok('the pick lives in ?post=, so a reload keeps it')
-    await shots(page, 'picker-video')
-
-    // A verify run stopped midway leaves its conversion of this hub post and the files, which would skip the download.
-    const pickedPost = new URL(page.url()).searchParams.get('post')!
-    d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
-    d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
-    if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
-    await stylePick.click()
-    await styleList.getByRole('option', { name: 'New style…' }).click()
-    const newStyle = page.getByRole('dialog', { name: 'New style' })
-    expectEqual(
-      'New style opens the full style editor in a dialog, with nothing to use until something is added',
-      await newStyle.getByRole('button', { name: 'Add something to use this style' }).isDisabled(),
-      true,
-    )
-    await newStyle.getByLabel('Style name').fill('Verify voice')
-    await newStyle.getByRole('textbox', { name: 'Instructions' }).fill(STYLE_MARKER)
-    await newStyle.getByLabel('Choose files').setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: png })
-    await newStyle.getByRole('button', { name: 'Use this style' }).click()
-    await newStyle.waitFor({ state: 'detached' })
-    expectEqual('Use this style closes the dialog with the new style picked', await until('the new style to be picked', async () => ((await pickedLabel()) === 'Verify voice' ? true : null), 5_000), true)
-    expectEqual('the dialog saved the style before handing it back', d1Rows(`select title from carousel_style where instructions = '${STYLE_MARKER}'`)[0]?.title, 'Verify voice')
-    await shots(page, 'convert-style-picked')
-
-    // The eye on a style's row opens a quick look without leaving the page, then every detail, its written guide included.
-    const stylePreview = page.getByRole('dialog', { name: 'Verify voice' })
-    await stylePick.click()
-    await styleList.getByRole('option', { name: /^None/ }).click()
-    await styleList.waitFor({ state: 'detached' })
-    await stylePick.click()
-    await styleList.getByRole('button', { name: 'Preview Verify voice' }).click()
-    const toDetails = stylePreview.getByRole('button', { name: 'View all details' })
-    await toDetails.waitFor()
-    expectEqual(
-      'the eye opens a quick look at the style: its guide, a stack of its slides, and Use this style since None is picked',
-      `${await styleList.isVisible()} | ${await stylePreview.getByText(STYLE_MARKER).isVisible()} | ${await stylePreview.getByRole('button', { name: /Style slides · 1\. Showing slide 1 of 1/ }).count()} | ${await stylePreview.getByRole('button', { name: 'Use this style' }).isVisible()}`,
-      'false | true | 1 | true',
-    )
-    await shots(page, 'style-quick-look')
-    await toDetails.click()
-    const guide = stylePreview.getByRole('region', { name: 'Style guide' })
-    await guide.waitFor()
-    expectEqual(
-      'View all details shows the written style guide in full and the style slides, with a way back',
-      `${(await guide.innerText()).includes(STYLE_MARKER)} | ${await stylePreview.getByRole('list', { name: 'Style slides' }).getByRole('button').count()} | ${await stylePreview.getByRole('link', { name: 'Edit style' }).isVisible()}`,
-      'true | 1 | true',
-    )
-    await shots(page, 'style-details')
-    await stylePreview.getByRole('button', { name: 'Back to quick look' }).click()
-    await toDetails.waitFor()
-    ok('Back returns to the quick look')
-    await stylePreview.getByRole('button', { name: 'Use this style' }).click()
-    await stylePreview.waitFor({ state: 'detached' })
-    expectEqual('Use this style in the preview picks the style and closes the preview', await pickedLabel(), 'Verify voice')
-    // Park the mouse, or the list opens under it and hovering moves the active row.
-    await page.mouse.move(0, 0)
-    await stylePick.focus()
-    await page.keyboard.press('ArrowDown')
-    await styleList.waitFor()
-    expectEqual(
-      'the list opens on the picked style',
-      (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.slice(0, 12),
-      'Verify voice',
-    )
-    await page.keyboard.press('ArrowRight')
-    const keyedPreview = page.getByRole('dialog', { name: 'Verify voice' })
-    await keyedPreview.waitFor()
-    ok('ArrowRight on a style in the open list previews it')
-    const desktop = page.viewportSize()!
-    await page.setViewportSize({ width: 390, height: 844 })
-    const sheetBox = (await keyedPreview.boundingBox())!
-    expectEqual('on a phone the preview is a bottom sheet', `${Math.round(sheetBox.width)} ${Math.round(sheetBox.y + sheetBox.height)}`, '390 844')
-    await page.setViewportSize(desktop)
-    await page.keyboard.press('Escape')
-    await keyedPreview.waitFor({ state: 'detached' })
-    await convert.click()
-    await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
-    const conversionId = new URL(page.url()).pathname.split('/').at(-2)!
-    const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
-    const chip = page.locator('header [role=status]')
-    const slidesArea = page.getByRole('region', { name: 'Slides' })
-    const PREP = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second']
-    const prepStep = await until(
-      'the prep step in the chip and under the cover',
-      async () => {
-        const step = (await chip.textContent())?.trim() ?? ''
-        return PREP.includes(step) && (await slidesArea.getByText(`${step}.`, { exact: true }).count()) === 1 ? step : null
-      },
-      10_000,
-    )
-    expectEqual(
-      "Convert opens the first carousel's editor at once, Glendy's panel holds the request, and the chip and the line under the cover say the video's prep step",
-      `${PREP.includes(prepStep)} ${(await page.getByRole('complementary', { name: 'Glendy' }).getByText(/Verify voice/).count()) > 0}`,
-      'true true',
-    )
-    await shots(page, 'editor-prep')
-    await chip.filter({ hasNotText: PREP[0] }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    await shots(page, 'editor-prep-later')
-    // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
-    // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
-    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    ok('the editor polls through the prep and the draft, then opens on it, on the same URL')
-    console.log('\nCarousel editor (on the draft, fake AI server)')
-    expectEqual(
-      "the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image",
-      await lastDraftStyle(),
-      'guidance + 1 image',
-    )
-    const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
-    console.log('\nPhoto layers (Uploads seeded in D1 and local R2)')
-    await verifyPhotoLayers({ page, base: BASE, conversionId, carouselId })
-    console.log('\nExport and Remove captions (a local Chrome as Browser Run, fake AI server)')
-    await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
-    console.log('\nSlide takes (a local Chrome as Browser Run, fake AI server)')
-    await verifyTakes({ page, base: BASE, conversionId, carouselId })
-    const [converted] = d1Rows(
-      `select c.status, p.process_status as postStatus, p.scrape_run_id as runId, p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key,
-       a.size_bytes as size, a.duration_ms as durationMs from video_conversion c join post p on p.id = c.post_id
-       join post_asset a on a.post_id = c.post_id and a.role = 'video' where c.id = '${conversionId}'`,
-    )
-    const videoBytes = LIVE_APIFY_URL ? Number(converted?.size) : statSync('scripts/fixtures/talking.mp4').size
-    const durationMs = Number(converted?.durationMs)
-    if (LIVE_APIFY_URL) {
-      expectEqual('real Apify scraped the post: a video asset with bytes and a length', videoBytes > 0 && durationMs > 0, true)
-      ok(`Apify run ${String(converted?.runId)} cost usageTotalUsd ${String(converted?.cost)}`)
-    }
-    expectEqual(
-      'D1 holds the ready conversion, its post processed, and a video asset under the post the size of the downloaded file',
-      `${converted?.status} ${converted?.postStatus} ${String(converted?.key).startsWith('posts/')} ${converted?.size}`,
-      `ready ready true ${videoBytes}`,
-    )
-    expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
-    const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`
-    await page.getByRole('button', { name: 'Original post' }).click()
-    const original = page.locator('#source-video video')
-    expectEqual(
-      'Original post plays the video from the asset route',
-      await page
-        .waitForFunction(() => document.querySelector<HTMLVideoElement>('#source-video video')!.readyState >= 1, null, { timeout: 15_000 })
-        .then(() => original.evaluate((v: HTMLVideoElement, ms) => `${new URL(v.src).pathname} ${Math.abs(v.duration - ms / 1000) < 1.5}`, durationMs)),
-      `${assetPath} true`,
-    )
-    await page.getByRole('button', { name: 'Close original post' }).click()
-    const ranged = await page.request.get(BASE + assetPath, { headers: { range: 'bytes=0-99' } })
-    expectEqual(
-      'the asset route answers a Range request with 206 and just those bytes',
-      `${ranged.status()} ${ranged.headers()['content-range']} ${ranged.headers()['accept-ranges']} ${(await ranged.body()).length} ${ranged.headers()['cache-control']}`,
-      `206 bytes 0-99/${videoBytes} bytes 100 private, max-age=3600`,
-    )
-    const [transcript] = d1Rows(`select language, has_speech as speech, text, srt from video_transcript where asset_id = '${String(converted.assetId)}'`)
-    expectEqual(
-      'the transcript row holds the whole video as one SRT file, cues numbered from 1',
-      /^1\n00:00:00,\d{3} --> \d{2}:\d{2}:\d{2},\d{3}\n/.test(String(transcript?.srt)) || transcript?.speech === 0,
-      true,
-    )
-    if (LIVE_APIFY_URL) expectEqual('Whisper saved a transcript of the real video', transcript !== undefined, true)
-    else {
-      expectEqual(
-        'Whisper transcribed the fixture: English speech with its words',
-        `${transcript?.language} ${transcript?.speech} ${/week in the bay/i.test(String(transcript?.text))} ${/founders/i.test(String(transcript?.text))}`,
-        'en 1 true true',
-      )
-    }
-    // One frame per second from 0 s, 16 to a sheet (src/server/carousel/media.ts).
-    const frameTotal = Math.ceil(durationMs / 1000)
-    const expectedSheets = Array.from({ length: Math.ceil(frameTotal / 16) }, (_, sheet) => ({
-      sheet,
-      startMs: sheet * 16_000,
-      frames: Math.min(16, frameTotal - sheet * 16),
-      columns: 4,
-      rows: 4,
-    }))
-    const sheets = d1Rows(`select sheet, start_ms as startMs, frame_count as frames, columns, rows, r2_key as key from storyboard_sheet where asset_id = '${String(converted.assetId)}' order by sheet`)
-    expectEqual(
-      `a ${frameTotal} s video gets ${expectedSheets.length} 4x4 sheets of ${expectedSheets.map((s) => s.frames).join(', ')} frames`,
-      JSON.stringify(sheets.map(({ key: _, ...sheet }) => sheet)),
-      JSON.stringify(expectedSheets),
-    )
-    expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
-    const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
-    const sheetPath = (sheet: number) => `/api/conversions/${conversionId}/storyboards/${sheet}`
-    expectEqual(
-      'the storyboard route serves every sheet at 4 × 4 tiles',
-      await page.evaluate(
-        (paths) =>
-          Promise.all(
-            paths.map(
-              (src) =>
-                new Promise<string>((done) => {
-                  const img = Object.assign(new Image(), { src })
-                  img.onload = () => done(`${img.naturalWidth}x${img.naturalHeight}`)
-                  img.onerror = () => done('error')
-                }),
-            ),
-          ).then((sizes) => sizes.join(', ')),
-        expectedSheets.map((s) => sheetPath(s.sheet)),
-      ),
-      expectedSheets.map(() => `${Number(tile.w) * 4}x${Number(tile.h) * 4}`).join(', '),
-    )
-    const lastFrames = expectedSheets.at(-1)!.frames
-    if (lastFrames < 16) {
-      expectEqual(
-        'the last sheet has its frames first and black empty cells after them',
-        await page.evaluate(
-          ({ src, n }) =>
-            new Promise<string>((done) => {
-              const img = Object.assign(new Image(), { src })
-              img.onload = () => {
-                const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
-                c.drawImage(img, 0, 0)
-                const cell = (i: number) => {
-                  const [r, g, b] = c.getImageData((((i % 4) + 0.5) * img.naturalWidth) / 4, ((Math.floor(i / 4) + 0.5) * img.naturalHeight) / 4, 1, 1).data
-                  return r + g + b < 40 ? 'black' : 'frame'
-                }
-                done([cell(0), cell(n), cell(15)].join(' '))
-              }
-            }),
-          { src: sheetPath(expectedSheets.at(-1)!.sheet), n: lastFrames },
-        ),
-        'frame black black',
-      )
-    }
-
-
-    // A conversion that fails leaves the carousel Convert saved waiting for its video. Put one back in that state: the
-    // conversion failed, and a waiting carousel older than the drafts, so it is the first one the ready video writes.
-    d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
-    const waitingId = crypto.randomUUID()
-    d1Rows(
-      `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at, updated_at) select '${waitingId}', conversion_id, brand_id, created_by_user_id, 'generating', 0, 0 from carousel where id = '${carouselId}'`,
-    )
-    const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
-    await page.goto(`${BASE}/carousels/${conversionId}`)
-    await page.getByRole('alert').getByText(failedCopy).waitFor()
-    ok('a failed conversion stays on its page, which says what went wrong and what to do')
-    await shots(page, 'failed')
-    await page.goto(`${BASE}/carousels`)
-    const rows = page.getByRole('main').getByRole('listitem')
-    expectEqual(
-      'the list shows the conversion with its status and error',
-      /Couldn't convert.*The post looks private or deleted/.test((await rows.allTextContents()).join(' | ')),
-      true,
-    )
-    await page.getByRole('link', { name: /Couldn't convert/ }).click()
-    await page.waitForURL(`${BASE}/carousels/${conversionId}`)
-    await page.getByRole('alert').getByText(failedCopy).waitFor()
-    ok('the list opens the failed conversion on its own page')
-    await page.goto(`${BASE}/carousels/${conversionId}/${waitingId}`)
-    await page.getByRole('alert').getByText(failedCopy).waitFor()
-    expectEqual(
-      "the waiting carousel's editor shows the video's failure with Try again, instead of Glendy at work",
-      `${await slidesArea.getByRole('button', { name: 'Try again' }).count()} ${await chip.count()}`,
-      '1 0',
-    )
-    await shots(page, 'editor-convert-failed')
-    await hydrated(page, 'section[aria-label=Slides] button')
-    await slidesArea.getByRole('button', { name: 'Try again' }).click()
-    await chip.waitFor()
-    ok('Try again retries the video, and the editor goes back to Glendy at work')
-    // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-    // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
-    await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
-    expectEqual(
-      'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor',
-      JSON.stringify([
-        ...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`),
-        ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`),
-        ...d1Rows(`select status from carousel where id = '${waitingId}'`),
-      ]),
-      JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 3 }, { status: 'draft' }]),
-    )
-    await page.goto(`${BASE}/carousels`)
-    await rows.first().getByText('Ready', { exact: true }).waitFor()
-    ok('the list shows the ready conversion')
-    await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
-    expectEqual(
-      'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
-      `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${/3 carousels/.test((await rows.first().textContent()) ?? '')}`,
-      '3 0 true',
-    )
-    await shots(page, 'carousels-list')
-
-    await page.goto(`${BASE}/carousels/new`)
-    await hydrated(page, 'main [role=group] button')
-    await filterBy(picked.chip || '@dana.kim · TikTok')
-    await grid.getByRole('button', { name: /Converted/ }).first().click()
-    const made = page.getByRole('region', { name: 'From this video' })
-    await made.getByRole('link').first().waitFor()
-    await page.getByRole('button', { name: 'Convert to carousel' }).waitFor()
-    ok('a converted post is marked in the picker, lists its carousels, and can still make another')
-    await made.getByRole('link').first().click()
-    await page.waitForURL(editorUrl)
-    ok('a carousel in that list opens in the editor')
-
-    const stranger = await browser.newContext()
-    const strangerPage = await stranger.newPage()
-    await strangerPage.goto(`${BASE}/signup`)
-    await strangerPage.getByLabel('Email').fill(`verify+${run}-other@example.com`)
-    await strangerPage.getByLabel('Password').fill(user.password)
-    since = serverLog.length
-    await submitWhenTurnstileReady(strangerPage, 'Create account')
-    await strangerPage.getByLabel('Code').fill(await codeSentTo(() => serverLog, `verify+${run}-other@example.com`, since))
-    await strangerPage.getByRole('button', { name: 'Create account' }).click()
-    await strangerPage.waitForURL(`${BASE}/onboarding/you`)
-    expectEqual(
-      "another signed-in user, and a request without a session, get 404 for the conversion's video",
-      `${(await strangerPage.request.get(BASE + assetPath)).status()} ${(await fetch(BASE + assetPath)).status}`,
-      '404 404',
-    )
-    await stranger.close()
-
-    const held = heldInR2(conversionId)
-    // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
-    await page.goto(`${BASE}/carousels/${conversionId}`)
-    for (let left = 3; left > 0; left--) {
-      await page.waitForURL(editorUrl)
-      const before = page.url()
-      await page.locator('[data-canvas]').waitFor()
-      await page.getByRole('button', { name: 'Carousel menu' }).click()
-      await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
-      await page.getByRole('button', { name: 'Yes, delete' }).click()
-      await page.waitForURL((url) => url.href !== before)
-    }
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
-    ok('deleting the last carousel leaves the prepped video with Make slides and Delete')
-    await hydrated(page, 'main button')
-    await page.getByRole('button', { name: 'Make slides' }).click()
-    await page.waitForURL(editorUrl)
-    await page.locator('[data-canvas]').waitFor()
-    expectEqual("Make slides asks again with the conversion's message, and Glendy fetches the same style", await lastDraftStyle(), 'guidance + 1 image')
-    await page.getByRole('button', { name: 'Carousel menu' }).click()
-    await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
-    await page.getByRole('button', { name: 'Yes, delete' }).click()
-    await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
-    await hydrated(page, 'main button')
-    await page.getByRole('button', { name: 'Delete', exact: true }).click()
-    await page.getByRole('button', { name: 'Yes, delete' }).click()
-    await page.waitForURL(`${BASE}/carousels`)
-    await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
-    expectEqual(
-      'Delete asks first, removes the conversion, and returns to the empty list',
-      d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
-      0,
-    )
-    verifyR2Cleared(held)
-
-    await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).click()
-    await page.waitForURL(`${BASE}/posts`)
-
-    console.log('\nManaging connected accounts on /posts')
-    const brandConnections = `select a.handle, a.display_name as name, c.status, (select count(*) from connection_token t where t.connection_id = c.id) as tokens
-      from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
-      join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
-    const connection = (handle: string) => d1Rows(`${brandConnections} and (a.handle = '${handle}' or a.display_name = '${handle}')`)
-    const fakeRevoked = async (port: number) => JSON.stringify(await (await fetch(`http://localhost:${port}/__fake/revoked`)).json())
-    // Earlier verify runs leave their brands connected to the same fake hub accounts, which would keep the TikTok grant
-    // in use. Disconnect theirs so this run sees the revoke.
-    d1Rows(
-      `update social_connection set status = 'disconnected' where status <> 'disconnected' and brand_id in
-         (select b.id from brand b join user u on u.id = b.owner_user_id where u.email like 'verify+%' and u.email <> '${user.email}')`,
-    )
     const sheet = (p: Page) => p.getByRole('dialog', { name: 'Connected accounts' })
     const row = (p: Page, name: string) => sheet(p).getByRole('listitem', { name })
     async function openSheet(p: Page) {
@@ -1318,686 +361,1694 @@ async function main() {
       await p.getByRole('button', { name: /^Accounts/ }).click()
       await sheet(p).waitFor()
     }
-    const states = (p: Page) =>
-      sheet(p)
-        .getByRole('listitem')
-        .evaluateAll((items) =>
-          items.filter((li) => li.hasAttribute('aria-label')).map((li) => `${li.getAttribute('aria-label')}=${li.querySelector('p + p')?.textContent?.split(' · ')[0]}`),
+    const thisBrand = `select b.id from brand b join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
+
+    if (block('Connecting TikTok (fake TikTok server)', ['tiktok', 'publish', 'carousels', 'takes', 'media-library', 'analytics', 'replies'])) {
+      await page.getByRole('button', { name: 'Skip for now' }).waitFor()
+      ok('with no account connected yet, the connect step offers Skip for now')
+
+      const tiktok = page.getByRole('region', { name: 'TikTok' })
+      async function connectTiktok(choose: (fake: Page) => Promise<void>, set: Record<string, boolean> = {}) {
+        await startPicked(tiktok, '+ Add a TikTok account', 'TikTok', set)
+        await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
+        await choose(page)
+        await page.waitForURL(backOnConnect)
+      }
+      await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
+      expectEqual(
+        'the TikTok picker offers viewing and posting, both on, and no comment replies',
+        await tiktok.getByRole('checkbox').evaluateAll((boxes) =>
+          boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.textContent}:${(b as HTMLInputElement).checked}`).join(', '),
+        ),
+        'View posts:true, Publish posts:true',
+      )
+      await tiktok.getByRole('checkbox', { name: /^View posts/ }).uncheck()
+      await tiktok.getByRole('checkbox', { name: /^Publish posts/ }).uncheck()
+      await tiktok.getByText('Pick at least one.').waitFor()
+      expectEqual('an empty selection turns Continue off', await tiktok.getByRole('button', { name: 'Continue to TikTok' }).isDisabled(), true)
+      await tiktok.getByRole('checkbox', { name: /^View posts/ }).check()
+      await tiktok.getByRole('checkbox', { name: /^Publish posts/ }).check()
+      await shots(page, 'onboarding-connect-picker')
+      await tiktok.getByText('+ Add a TikTok account', { exact: true }).click()
+      let tiktokScope = ''
+      await connectTiktok(async (fake) => {
+        tiktokScope = new URL(fake.url()).searchParams.get('scope') ?? ''
+        await fake.getByRole('button', { name: 'Cancel' }).click()
+      }, { 'Publish posts': false })
+      expectEqual('turning posting off asks TikTok for the viewing scopes only', tiktokScope, 'user.info.basic,user.info.profile,user.info.stats,video.list')
+      await tiktok.getByText('No problem. You can connect TikTok anytime.').waitFor()
+      ok('cancelling on TikTok shows the neutral message')
+      await connectTiktok(async (fake) => {
+        tiktokScope = new URL(fake.url()).searchParams.get('scope') ?? ''
+        await fake.getByRole('button', { name: 'Cancel' }).click()
+      }, { 'View posts': false })
+      expectEqual('posting only asks TikTok for posting and the basic profile, nothing to read videos', tiktokScope, 'user.info.basic,video.publish,video.upload')
+      await connectTiktok(async (fake) => {
+        await fake.getByLabel('user.info.basic').uncheck()
+        await fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
+      })
+      await tiktok.getByText(/glendy needs your basic TikTok profile to know which account this is/i).waitFor()
+      ok('unticking the basic profile, which says which account it is, is refused with the missing-scope message')
+      const connectedAt = Date.now()
+      await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
+      await tiktok.getByText('@dana.kim is connected.').waitFor()
+      await tiktok.getByText('48.2K followers').waitFor()
+      ok('connecting @dana.kim lists it with its follower count')
+      const [token] = d1Rows(
+        `select t.access_token as access, t.refresh_token as refresh, c.status, c.scopes, a.platform_account_id as unionId, a.app_user_id as openId
+         from connection_token t join social_connection c on c.id = t.connection_id join social_account a on a.id = c.social_account_id
+         join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}'`,
+      )
+      expectEqual(
+        'D1 holds an active connection keyed on union_id, with sealed tokens',
+        JSON.stringify({ ...token, access: String(token.access).slice(0, 3), refresh: String(token.refresh).slice(0, 3) }),
+        JSON.stringify({
+          access: 'v1.',
+          refresh: 'v1.',
+          status: 'active',
+          scopes: 'user.info.basic user.info.profile user.info.stats video.list video.publish video.upload',
+          unionId: 'union-dana',
+          openId: 'open-dana',
+        }),
+      )
+      // The hub is shared across verify runs, so count only this run's sync: the snapshots taken at its start time.
+      const imported = await until(
+        'the first sync of @dana.kim',
+        () => {
+          const [row] = d1Rows(
+            `select a.last_synced_at as syncedAt, a.bio, a.following_count as following, a.likes_count as likes,
+               a.post_count as postCount, (select count(*) from post p where p.social_account_id = a.id) as posts,
+               (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers,
+               (select count(*) from post_metric_snapshot s join post p on p.id = s.post_id
+                where p.social_account_id = a.id and s.captured_at >= ${connectedAt}) as postSnapshots,
+               (select count(*) from account_metric_snapshot m
+                where m.social_account_id = a.id and m.captured_at >= ${connectedAt}) as accountSnapshots
+             from social_account a where a.platform_account_id = 'union-dana'`,
+          )
+          return Number(row?.syncedAt) > connectedAt ? row : null
+        },
+        60_000,
+      )
+      expectEqual(
+        'the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each',
+        JSON.stringify({ ...imported, syncedAt: undefined }),
+        JSON.stringify({
+          bio: 'Dana Kim makes videos',
+          following: 120,
+          likes: 482_000,
+          postCount: 45,
+          posts: 45,
+          covers: 45,
+          postSnapshots: 45,
+          accountSnapshots: 1,
+        }),
+      )
+      const [{ key }] = d1Rows(`select cover_key as key from post where cover_key is not null limit 1`)
+      const cover = r2Object(String(key))
+      expectEqual('the cover is stored in the local R2 bucket under the post\'s key', cover.equals(FAKE_COVER), true)
+      await connectTiktok((fake) => fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click())
+      await tiktok.getByText('@dana.kim is already connected to this brand.').waitFor()
+      ok('connecting the same account again keeps one connection')
+      let callbackUrl = ''
+      page.on('request', (r) => {
+        if (r.url().startsWith(`${BASE}/api/auth/tiktok/callback`)) callbackUrl = r.url()
+      })
+      await connectTiktok(async (fake) => {
+        await fake.getByLabel('video.publish').uncheck()
+        await fake.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
+      })
+      await tiktok.getByText('@dana.cooks is connected.').waitFor()
+      ok('unticking video.publish still connects, because posting is optional')
+      expectEqual('a second TikTok account becomes a second connection', await tiktok.getByRole('listitem').count(), 2)
+      await page.goto(callbackUrl)
+      await page.waitForURL(backOnConnect)
+      await tiktok.getByText('That connection attempt expired. Try again.').waitFor()
+      ok('replaying a used callback URL is refused as expired')
+      expectEqual(
+        'D1 still has exactly two live TikTok connections',
+        d1Rows(`select count(*) as n from social_connection c join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' and c.status = 'active'`)[0].n,
+        2,
+      )
+    }
+
+    // The carousel picker lists the Meta accounts too, so the carousel features need this block.
+    if (block('Connecting Instagram and Facebook Pages (fake Meta server)', ['meta', 'publish', 'analytics', 'replies', 'carousels', 'takes', 'media-library'])) {
+      const metaConnectedAt = Date.now()
+      // Hubs are shared across verify runs, so count only this run's snapshots. Connecting an account again starts
+      // another import, so views come from the latest one.
+      const metaImport = (platformAccountId: string) =>
+        until(
+          `the import of ${platformAccountId}`,
+          () => {
+            const [row] = d1Rows(
+              `select a.last_synced_at as syncedAt, (select count(*) from post p where p.social_account_id = a.id) as posts,
+                 (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers,
+                 (select count(distinct s.post_id) from post_metric_snapshot s join post p on p.id = s.post_id
+                  where p.social_account_id = a.id and s.captured_at >= ${metaConnectedAt}) as snapshots,
+                 (select sum(s.view_count) from post_metric_snapshot s join post p on p.id = s.post_id
+                  where p.social_account_id = a.id and s.captured_at = (select max(s2.captured_at) from post_metric_snapshot s2
+                    join post p2 on p2.id = s2.post_id where p2.social_account_id = a.id)) as views,
+                 (select group_concat(distinct p.media_type || ':' || coalesce(p.surface, '-')) from post p where p.social_account_id = a.id) as kinds
+               from social_account a where a.platform_account_id = '${platformAccountId}'`,
+            )
+            return Number(row?.syncedAt) > metaConnectedAt
+              ? { ...row, syncedAt: undefined, kinds: String(row.kinds).split(',').sort().join(',') }
+              : null
+          },
+          60_000,
         )
-        // Accounts shared in one login are created in the same second, so their order isn't fixed.
-        .then((list) => list.sort().join(','))
-    await page.getByRole('button', { name: 'All (5)' }).waitFor()
-    // @dana.cooks left posting off on its first consent screen, @dana.makes on a reconnect: both read off.
-    await page.getByRole('button', { name: /^Accounts\s*2$/ }).waitFor()
-    await openSheet(page)
-    expectEqual(
-      'the accounts sheet lists every connected account by platform with its state',
-      await states(page),
-      "@dana.cooks=Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from glendy.,@dana.kim=✓ Connected,@dana.makes=Posting is off: Instagram didn't allow it. Reconnect and allow publishing to post from glendy.,@dana.studio=✓ Connected,Dana's Bakery=✓ Connected",
-    )
-    const makesCover = await page
-      .getByRole('region', { name: 'Instagram @dana.makes' })
-      .locator('img')
-      .first()
-      .getAttribute('src')
-
-    const other = await page.context().newPage()
-    await other.goto(`${BASE}/posts`)
-    await openSheet(other)
-    await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
-    await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your Posts page/i).waitFor()
-    await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
-    await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
-    ok('disconnecting a TikTok account asks first, then confirms in the sheet')
-    expectEqual(
-      'D1 marks the connection disconnected and its sealed tokens are deleted',
-      JSON.stringify(connection('dana.cooks')),
-      JSON.stringify([{ handle: 'dana.cooks', name: 'Dana Cooks', status: 'disconnected', tokens: 0 }]),
-    )
-    expectEqual('the TikTok token is revoked at TikTok', await fakeRevoked(FAKE_TIKTOK_PORT), '["cooks"]')
-    await other.close()
-
-    await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect' }).click()
-    await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
-    await sheet(page).getByText('Disconnected @dana.makes.').waitFor()
-    // Sharing @dana.makes again during onboarding moved it to a login of its own, which nothing else holds.
-    expectEqual(
-      "an Instagram account's Meta login token is revoked once no other connection holds it",
-      await fakeRevoked(FAKE_META_PORT),
-      '[[{"kind":"instagram","key":"makes"}]]',
-    )
-    expectEqual("a disconnected account's covers are no longer served to the brand", (await page.request.get(`${BASE}${makesCover}`)).status(), 404)
-
-    d1Rows(
-      `update social_connection set status = 'needs_reauth' where id = (select c.id from social_connection c
-         join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id
-         where u.email = '${user.email}' and a.handle = 'dana.studio' and c.status = 'active')`,
-    )
-    await page.reload()
-    // The Accounts button counts the accounts that need attention.
-    await page.getByRole('button', { name: /^Accounts\s*1$/ }).waitFor()
-    await openSheet(page)
-    await row(page, '@dana.studio').getByText('Glendy lost access. Reconnect to keep syncing.').waitFor()
-    await shots(page, 'accounts-lost-access')
-    ok('an account that lost access says so and offers Reconnect')
-    await row(page, '@dana.studio').getByRole('link', { name: 'Reconnect' }).click()
-    await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
-    await page.getByLabel('@dana.studio').check()
-    await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
-    await sheet(page).getByText('@dana.studio is connected.').waitFor()
-    ok('reconnecting returns to /posts with the sheet open on the result')
-    expectEqual(
-      'reconnecting brings the same connection back to active with a new token',
-      JSON.stringify(connection('dana.studio')),
-      JSON.stringify([{ handle: 'dana.studio', name: 'Dana Studio', status: 'active', tokens: 1 }]),
-    )
-    const kim = row(page, '@dana.kim')
-    const kimGrant = () =>
-      JSON.stringify(
-        d1Rows(
-          `select instr(' ' || c.scopes || ' ', ' video.publish ') > 0 as keepsPublishScope,
-             (select group_concat(feature, ',') from (select feature from social_connection_feature f where f.connection_id = c.id order by feature)) as features
-           from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
-           join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = 'dana.kim' and c.status = 'active'`,
+      async function connectMeta(card: string, link: string, choose: (fake: Page) => Promise<void>, set: Record<string, boolean> = {}) {
+        await startPicked(page.getByRole('region', { name: card }), link, card, set)
+        await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+        await choose(page)
+        await page.waitForURL(backOnConnect)
+      }
+      const instagram = page.getByRole('region', { name: 'Instagram' })
+      const facebook = page.getByRole('region', { name: 'Facebook' })
+      let shown = ''
+      await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+        shown = await fakeConfig(fake)
+        await shots(fake, 'meta-consent-view-only')
+        await fake.getByRole('button', { name: 'Cancel' }).click()
+      }, { 'Publish posts': false })
+      expectEqual('view only asks Meta for the view configuration, without posting', shown, 'fake-instagram-view-config: instagram_basic instagram_manage_insights')
+      await instagram.getByText('No problem. You can connect Instagram anytime.').waitFor()
+      ok('cancelling on Meta shows the neutral message')
+      await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+        shown = await fakeConfig(fake)
+        await fake.getByRole('button', { name: 'Cancel' }).click()
+      }, { 'Manage comments': true })
+      expectEqual(
+        'picking all three asks for their own configuration, the only kind that holds the comment and message permissions',
+        shown,
+        'fake-instagram-view-publish-comments-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
+      )
+      await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
+      expectEqual(
+        'on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices',
+        await instagram.getByRole('group').getByRole('checkbox').evaluateAll((boxes) =>
+          boxes.map((b) => `${b.closest('label')?.querySelector('.font-medium')?.parentElement?.firstChild?.textContent}:${(b as HTMLInputElement).checked}:${(b as HTMLInputElement).disabled}`).join(', '),
+        ),
+        'View posts:true:true, Publish posts:true:false, Manage comments:false:false',
+      )
+      await instagram.getByText('Always on').waitFor()
+      await instagram.getByRole('checkbox', { name: /^Manage comments/ }).check()
+      await shots(page, 'onboarding-connect-picker-instagram')
+      await instagram.getByRole('checkbox', { name: /^Manage comments/ }).uncheck()
+      await instagram.getByText('+ Add an Instagram account', { exact: true }).click()
+      await connectMeta('Instagram', '+ Add an Instagram account', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
+      await instagram.getByText(/No Instagram account was shared/).waitFor()
+      ok('a login that shares no Instagram account says so')
+      await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+        await fake.getByLabel('@dana.studio').check()
+        await fake.getByLabel('@dana.makes').check()
+        await fake.getByRole('button', { name: 'Continue' }).click()
+      })
+      await instagram.getByText('@dana.studio and @dana.makes are connected.').waitFor()
+      await instagram.getByText('12.3K followers').waitFor()
+      ok('one Meta login connects both shared Instagram accounts')
+      const igRows = d1Rows(
+        `select a.platform_account_id as id, a.handle, c.status, c.scopes, substr(t.access_token, 1, 3) as access,
+           t.access_expires_at as expires, t.refresh_token as refresh
+         from social_account a join social_connection c on c.social_account_id = a.id join connection_token t on t.connection_id = c.id
+         join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.platform = 'instagram'
+         order by a.handle desc`,
+      )
+      expectEqual(
+        'D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token',
+        JSON.stringify(igRows),
+        JSON.stringify(
+          [
+            ['17841400123456789', 'dana.studio'],
+            ['17841400123456790', 'dana.makes'],
+          ].map(([id, handle]) => ({
+            id,
+            handle,
+            status: 'active',
+            scopes: 'instagram_basic instagram_manage_insights instagram_content_publish',
+            access: 'v1.',
+            expires: null,
+            refresh: null,
+          })),
         ),
       )
-    await kim.getByRole('switch', { name: 'Publish posts' }).click()
-    await kim.getByRole('switch', { name: 'Publish posts', checked: false }).waitFor()
-    expectEqual(
-      "switching posting off changes only glendy's picks: no trip to TikTok, and its grant stays",
-      JSON.stringify([new URL(page.url()).pathname, kimGrant()]),
-      JSON.stringify(['/posts', JSON.stringify([{ keepsPublishScope: 1, features: 'view' }])]),
-    )
-    expectEqual('the last feature on stays on: its switch is disabled', await kim.getByRole('switch', { name: 'View posts' }).isDisabled(), true)
-    await shots(page, 'access-switches')
-    await kim.getByRole('switch', { name: 'Publish posts' }).click()
-    await kim.getByRole('switch', { name: 'Publish posts', checked: true }).waitFor()
-    expectEqual('switching posting on again while TikTok still grants it is instant too', kimGrant(), JSON.stringify([{ keepsPublishScope: 1, features: 'publish,view' }]))
-    await kim.getByRole('switch', { name: 'View posts' }).click()
-    await kim.getByRole('switch', { name: 'View posts', checked: false }).waitFor()
-    await page.keyboard.press('Escape')
-    const kimPosts = page.getByRole('region', { name: 'TikTok @dana.kim' })
-    await kimPosts.getByText(`${siteConfig.name} can't see these posts yet`).waitFor()
-    ok('with View posts switched off, Posts locks the account and says what to allow')
-    await shot(page, 'access-posts-locked')
-    await kimPosts.getByRole('button', { name: 'Turn on View posts' }).click()
-    await kimPosts.getByRole('listitem').first().waitFor()
-    ok('Turn on View posts brings the posts back without leaving the page')
-    await openSheet(page)
-    expectEqual(
-      "an Instagram account's View posts switch stays on, and says why",
-      [await row(page, '@dana.studio').getByRole('switch', { name: 'View posts' }).isDisabled(), await row(page, '@dana.studio').getByText('Always on: everything else needs it.').count()].join(),
-      'true,1',
-    )
-    await row(page, '@dana.studio').getByRole('switch', { name: 'Manage comments' }).click()
-    await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
-    expectEqual(
-      "switching on a feature the grant lacks goes to Meta, asking for the picks plus that feature",
-      new URL(page.url()).searchParams.get('config_id'),
-      devVars.META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID,
-    )
-    await page.goto(`${BASE}/posts`)
-    await openSheet(page)
-
-    await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect' }).click()
-    await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect', exact: true }).last().click()
-    await sheet(page).getByText("Disconnected Dana's Bakery.").waitFor()
-    expectEqual(
-      "a Facebook Page's login token is revoked at Meta when nothing else uses it",
-      await fakeRevoked(FAKE_META_PORT),
-      '[[{"kind":"instagram","key":"makes"}],[{"kind":"page","key":"bakery"}]]',
-    )
-    await page.keyboard.press('Escape')
-    await page.waitForURL(`${BASE}/posts`)
-    const remaining = 'TikTok @dana.kim,Instagram @dana.studio'
-    expectEqual(
-      'the analytics page now shows only the accounts still connected',
-      await until('the analytics page to drop the disconnected accounts', async () => {
-        const shown = await page.getByRole('region').evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label')).join(','))
-        return shown === remaining ? shown : null
-      }, 5_000),
-      remaining,
-    )
-
-    const profileRow = d1Profile(user.email)
-    expectEqual(
-      'D1 profile and brand rows persisted with the completion flag',
-      JSON.stringify(profileRow),
-      JSON.stringify({
-        verified: 1,
-        name: user.name,
-        useCase: 'manager',
-        heardFrom: 'friend',
-        updates: 1,
-        completed: 1,
-        brands: `${user.name} Studio`,
-      }),
-    )
-    expectEqual('finished user is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
-    expectEqual('finished user is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
-
-    console.log('\nApp sidebar')
-    const nav = page.getByRole('navigation', { name: 'App' })
-    expectEqual(
-      'the sidebar marks Posts active and links to Carousels, Styles and Auto replies (the flag is on)',
-      await nav.locator('li > *').evaluateAll((items) =>
-        items
-          .map((el) =>
-            el.tagName === 'A' ? `${el.getAttribute('href')} ${el.getAttribute('aria-current') ?? 'idle'}` : `${el.textContent} locked`,
-          )
-          .join(', '),
-      ),
-      '/posts page, /carousels idle, /styles idle, /replies idle',
-    )
-    await page.getByRole('complementary').getByText(user.email).waitFor()
-    ok('the sidebar shows the signed-in account')
-    // A click on server-rendered markup before hydration can be lost.
-    await hydrated(page, 'main button')
-    await nav.getByRole('link', { name: 'Auto replies' }).click()
-    await page.getByRole('heading', { name: 'Auto replies', level: 1 }).waitFor()
-    expectEqual('Auto replies opens /replies', new URL(page.url()).pathname, '/replies')
-    await page.goto(`${BASE}/posts`)
-    await page.setViewportSize({ width: 390, height: 844 })
-    await nav.getByRole('link', { name: 'Posts' }).waitFor()
-    expectEqual(
-      'on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways',
-      await page.evaluate(() => {
-        const bar = document.querySelector('aside')!.getBoundingClientRect()
-        const logOut = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Log out')!.getBoundingClientRect()
-        const nav = document.querySelector('nav[aria-label=App]')!.getBoundingClientRect()
-        return `${bar.top === 0 && bar.width === innerWidth} ${logOut.bottom <= nav.top && nav.bottom <= bar.bottom} ${document.documentElement.scrollWidth <= innerWidth}`
-      }),
-      'true true true',
-    )
-    await page.setViewportSize({ width: 1280, height: 720 })
-
-    console.log('\nAuto replies: allow replies on an Instagram account (fake Meta)')
-    await page.goto(`${BASE}/replies`)
-    const studioReplies = page.getByRole('listitem', { name: '@dana.studio' })
-    await studioReplies.getByText('Replies off').waitFor()
-    await shots(page, 'replies-off')
-    ok('/replies lists the Instagram account with replies off and Allow replies')
-    async function allowReplies(choose: (fake: Page) => Promise<void>) {
-      await studioReplies.getByRole('link', { name: 'Allow replies' }).click()
-      await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
-      await choose(page)
-      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/replies')
-    }
-    let consent = ''
-    await allowReplies(async (fake) => {
-      consent = await fakeConfig(fake)
-      await fake.getByLabel('@dana.studio').check()
-      await fake.getByLabel('instagram_manage_messages').uncheck()
-      await fake.getByRole('button', { name: 'Continue' }).click()
-    })
-    expectEqual(
-      "Allow replies asks for exactly the account's features plus comments: their own configuration",
-      consent,
-      'fake-instagram-view-publish-comments-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
-    )
-    await page.getByText(/Instagram didn't allow both comments and messages for @dana.studio, so replies stay off/).waitFor()
-    await studioReplies.getByText('Replies off').waitFor()
-    const metaSubscriptions = async () => JSON.stringify(await (await fetch(`http://localhost:${FAKE_META_PORT}/__fake/subscriptions`)).json())
-    expectEqual('a partial grant leaves replies off and subscribes nothing', await metaSubscriptions(), '{}')
-    await fetch(`http://localhost:${FAKE_META_PORT}/__fake/subscribed-apps?fail=1`, { method: 'POST' })
-    await allowReplies(async (fake) => {
-      await fake.getByLabel('@dana.studio').check()
-      await fake.getByRole('button', { name: 'Continue' }).click()
-    })
-    await page.getByText("@dana.studio is connected, but Instagram hasn't confirmed comment notifications yet.", { exact: false }).waitFor()
-    await studioReplies.getByText('Not confirmed').waitFor()
-    await shots(page, 'replies-pending')
-    ok("when Meta doesn't confirm the subscription, the account says so and offers Try again")
-    await studioReplies.getByRole('button', { name: 'Try again' }).click()
-    await studioReplies.getByText('Replies on').waitFor()
-    await shots(page, 'replies-on')
-    expectEqual(
-      'Try again subscribes the account to comments, messages and button taps',
-      await metaSubscriptions(),
-      JSON.stringify({ '17841400123456789': 'comments,messages,messaging_postbacks' }),
-    )
-    expectEqual(
-      'the connection now holds posting and both reply permissions, and its features say so',
-      JSON.stringify(connectionGrant('dana.studio')),
-      JSON.stringify([
-        {
-          scopes: 'instagram_basic instagram_manage_insights instagram_content_publish instagram_manage_comments instagram_manage_messages',
-          features: 'publish replies view',
-          pending: null,
-        },
-      ]),
-    )
-
-    console.log('\nAuto replies: rules')
-    await studioReplies.getByText('Nobody’s said the magic word yet').waitFor()
-    const replyRules = () =>
-      d1Rows(
-        `select r.target, r.media_id is not null as onePost, r.trigger, r.keywords, r.public_replies as replies, r.status
-         from reply_rule r join brand b on b.id = r.brand_id join user u on u.id = b.owner_user_id
-         where u.email = '${user.email}' order by r.created_at`,
+      await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+        await fake.getByLabel('@dana.studio').check()
+        await fake.getByRole('button', { name: 'Continue' }).click()
+      })
+      await instagram.getByText('@dana.studio is already connected to this brand.').waitFor()
+      ok('sharing the same Instagram account again keeps one connection')
+      await connectMeta('Instagram', '+ Add an Instagram account', async (fake) => {
+        await fake.getByLabel('@dana.makes').check()
+        await fake.getByLabel('instagram_content_publish').uncheck()
+        await fake.getByRole('button', { name: 'Continue' }).click()
+      })
+      await instagram
+        .getByText(`Instagram didn't give ${siteConfig.name} Publish posts, so it's off. Try again and keep everything it lists switched on.`)
+        .waitFor()
+      ok('a reconnect that leaves out a picked feature says so on return')
+      expectEqual(
+        'a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features',
+        JSON.stringify(connectionGrant('dana.makes').map(({ pending, ...rest }) => rest)),
+        JSON.stringify([{ scopes: 'instagram_basic instagram_manage_insights', features: 'publish view' }]),
       )
-    async function openEditor(link: Promise<void>) {
-      await link
-      await page.waitForURL((url) => url.pathname.startsWith('/replies/'))
-      await hydrated(page, 'main form input')
-    }
-    await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
-    await page.getByLabel('Keywords').fill('link, Recipe')
-    await page.getByLabel('Try a comment').fill('Can I get the LINK?')
-    await page.getByRole('status').filter({ hasText: '✓ Matches “link”' }).waitFor()
-    await page.getByRole('complementary', { name: 'Preview' }).getByText('Thank you! 💙').waitFor()
-    await shots(page, 'replies-rule-new')
-    ok('the editor tests a comment with the same matcher the server uses, and previews the reply')
-    await page.getByLabel('Try a comment').fill('linked in bio')
-    await page.getByRole('status').filter({ hasText: 'No match' }).waitFor()
-    ok('a keyword matches whole words only ("linked" is not "link")')
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.waitForURL(`${BASE}/replies`)
-    const allPostsRule = studioReplies.getByRole('listitem', { name: 'Rule: All posts' })
-    await allPostsRule.getByText('“link”, “recipe”').waitFor()
-    expectEqual(
-      'D1 holds the rule on, for all posts, with its keywords normalized',
-      JSON.stringify(replyRules()),
-      JSON.stringify([
-        { target: 'all_posts', onePost: 0, trigger: 'keywords', keywords: '["link","recipe"]', replies: '["Thank you! 💙","So glad you’re here!","Appreciate you ✨"]', status: 'active' },
-      ]),
-    )
-    await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
-    await page.getByLabel('Keywords').fill('link')
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.getByRole('alert').filter({ hasText: 'This account already has a rule for all posts. Edit that one.' }).waitFor()
-    ok('a second all-posts rule for the account is refused with what to do instead')
-    await page.getByRole('radio', { name: 'One post' }).check()
-    await page.getByRole('button', { name: 'Choose post' }).click()
-    const firstPost = page.getByRole('list', { name: 'Posts' }).getByRole('button').first()
-    const pickedCaption = await firstPost.getAttribute('aria-label')
-    await firstPost.click()
-    await page.getByLabel('Keywords').fill('pasta')
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.waitForURL(`${BASE}/replies`)
-    await studioReplies.getByRole('listitem', { name: `Rule: ${pickedCaption}` }).getByText('“pasta”').waitFor()
-    await shots(page, 'replies-rules')
-    ok('a rule for one post is made from the account’s imported posts and listed with its caption')
-    await openEditor(allPostsRule.getByRole('link', { name: 'Edit' }).click())
-    await page.getByRole('radio', { name: 'is any comment' }).check()
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.waitForURL(`${BASE}/replies`)
-    await allPostsRule.getByText('Any comment').waitFor()
-    ok('editing a rule switches it to any comment')
-    await allPostsRule.getByRole('button', { name: 'Pause' }).click()
-    await allPostsRule.getByText('Paused').waitFor()
-    await allPostsRule.getByRole('button', { name: 'Resume' }).click()
-    await allPostsRule.getByText('On', { exact: true }).waitFor()
-    ok('a rule pauses and resumes')
-    const postRule = studioReplies.getByRole('listitem', { name: `Rule: ${pickedCaption}` })
-    await postRule.getByRole('button', { name: 'Delete' }).click()
-    await postRule.getByRole('button', { name: 'Delete rule' }).click()
-    await postRule.waitFor({ state: 'detached' })
-    expectEqual(
-      'deleting asks first, then leaves only the all-posts rule, now for any comment',
-      JSON.stringify(replyRules().map((r) => [r.target, r.trigger, r.keywords, r.status])),
-      JSON.stringify([['all_posts', 'any_comment', '[]', 'active']]),
-    )
-
-    console.log('\nAuto replies: the webhook and public replies (fake Meta signs and delivers)')
-    const hook = `${BASE}/api/webhooks/instagram`
-    const challenge = await fetch(`${hook}?${new URLSearchParams({ 'hub.mode': 'subscribe', 'hub.verify_token': devVars.META_WEBHOOK_VERIFY_TOKEN!, 'hub.challenge': '4242' })}`)
-    expectEqual("the webhook answers Meta's verification with our verify token", `${challenge.status} ${await challenge.text()}`, '200 4242')
-    expectEqual(
-      'and refuses another verify token',
-      (await fetch(`${hook}?${new URLSearchParams({ 'hub.mode': 'subscribe', 'hub.verify_token': 'nope', 'hub.challenge': '1' })}`)).status,
-      403,
-    )
-    expectEqual('an unsigned delivery is refused', (await fetch(hook, { method: 'POST', body: '{"object":"instagram","entry":[]}' })).status, 401)
-    const fakeIg = (path: string, params: Record<string, string>) =>
-      fetch(`http://localhost:${FAKE_META_PORT}${path}?${new URLSearchParams(params)}`, { method: 'POST' }).then((r) => r.json())
-    const studioId = FAKE_INSTAGRAM_ACCOUNTS.studio.id
-    const studioPost = fakeInstagramMedia('studio')[0].id
-    // The hourly caps are per Instagram account, which every run shares: start each run with them empty.
-    d1Rows(`delete from reply_rate where key in ('public:${studioId}', 'private:${studioId}')`)
-    const igComment = (text: string, extra: Record<string, string> = {}) =>
-      fakeIg('/__fake/instagram/comment', { account: studioId, media: studioPost, from: '17841499999990001', username: 'maya_k', text, ...extra }) as Promise<{ commentId: string; status: number }>
-    const fakeSends = async () => (await (await fetch(`http://localhost:${FAKE_META_PORT}/__fake/instagram/sends`)).json()) as FakeSend[]
-    // The fake's comment ids start over each run, so every lookup is scoped to this run's user.
-    const thisBrand = `select b.id from brand b join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
-    const reply_events = () =>
-      d1Rows(
-        `select e.comment_id as comment, e.commenter_username as who, e.reply_state as state, e.reply_comment_id as replyId from reply_event e
-         join brand b on b.id = e.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by e.created_at`,
+      await connectMeta('Facebook', '+ Add a Facebook Page', (fake) => fake.getByRole('button', { name: 'Continue' }).click())
+      await facebook.getByText("Dana's Bakery is connected.").waitFor()
+      await facebook.getByText('5.4K followers').waitFor()
+      ok('connecting a Facebook Page lists it with its follower count')
+      expectEqual(
+        'connecting imports all 30 @dana.studio posts with covers and insight snapshots',
+        JSON.stringify(await metaImport('17841400123456789')),
+        JSON.stringify({ posts: 30, covers: 30, snapshots: 30, views: 46_500, kinds: 'carousel:feed,image:feed,video:reel' }),
       )
-    const loved = await igComment('Love this!')
-    expectEqual('a signed comment webhook is accepted', loved.status, 200)
-    const replied = await until('the public reply under the comment', async () => (await fakeSends()).find((x) => x.commentId === loved.commentId) ?? null, 30_000)
-    expectEqual(
-      'the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent',
-      JSON.stringify(await until('the event to read sent', () => { const e = reply_events(); return e[0]?.state === 'sent' ? e : null })),
-      JSON.stringify([{ comment: loved.commentId, who: 'maya_k', state: 'sent', replyId: replied.id }]),
-    )
-    expectEqual('the reply is one of the rule’s three', ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].includes(replied.message), true)
-    await fakeIg('/__fake/instagram/redeliver', { comment: loved.commentId })
-    await igComment('Love this again', {})
-    await igComment('my own comment', { from: studioId })
-    await igComment('a reply', { parent: loved.commentId, from: '17841499999990002' })
-    await new Promise((r) => setTimeout(r, 2_000))
-    expectEqual(
-      "a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing",
-      `${reply_events().length} ${(await fakeSends()).length}`,
-      '1 1',
-    )
-    await page.goto(`${BASE}/replies/activity`)
-    const activityRow = page.getByRole('listitem', { name: 'Comment by maya_k' })
-    await activityRow.getByText('“Love this!”').waitFor()
-    await activityRow.getByText('Replied').waitFor()
-    await shots(page, 'replies-activity')
-    ok('Activity lists the comment and that it was replied to')
+      expectEqual(
+        'the second shared Instagram account is imported too',
+        JSON.stringify(await metaImport('17841400123456790')),
+        JSON.stringify({ posts: 3, covers: 3, snapshots: 3, views: 600, kinds: 'carousel:feed,image:feed,video:reel' }),
+      )
+      expectEqual(
+        'connecting a Page imports its posts with their media types, and covers where the post has a picture',
+        JSON.stringify(await metaImport('61550000000001')),
+        JSON.stringify({ posts: 4, covers: 2, snapshots: 4, views: null, kinds: 'carousel:-,image:-,link:-,text:-' }),
+      )
 
-    console.log('\nAuto replies: a private message with a link')
-    await page.goto(`${BASE}/replies`)
-    await openEditor(page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }).click())
-    await page.getByLabel('Message').fill('Here’s the recipe, enjoy!')
-    await page.getByLabel('Link (optional)').fill('http://example.com/recipe')
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.getByRole('alert').filter({ hasText: 'Use an https:// link.' }).waitFor()
-    ok('the editor refuses a link that isn’t https')
-    await page.getByLabel('Link (optional)').fill('https://glendy.ai/recipe')
-    await page.getByRole('complementary', { name: 'Preview' }).getByText('https://glendy.ai/recipe').waitFor()
-    await shots(page, 'replies-rule-message')
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.waitForURL(`${BASE}/replies`)
-    await page.getByRole('listitem', { name: 'Rule: All posts' }).getByText('· sends a message').waitFor()
-    const recipeAsk = await igComment('Recipe please?', { from: '17841499999990011', username: 'joe.r' })
-    const privateMessage = await until(
-      'the private message',
-      async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === recipeAsk.commentId) ?? null,
-      30_000,
-    )
-    expectEqual(
-      'a matching comment gets the public reply, then one private message with the link on its own line',
-      `${(await fakeSends()).filter((x) => x.commentId === recipeAsk.commentId).map((x) => x.kind).join(',')} | ${privateMessage.message}`,
-      'public,private | Here’s the recipe, enjoy!\nhttps://glendy.ai/recipe',
-    )
-    expectEqual(
-      'D1 keeps the message id and the thread id Instagram gave the person',
-      JSON.stringify(
-        await until('the message to read sent', () => {
-          const [e] = d1Rows(`select dm_state as state, dm_message_id as id, dm_recipient_id as recipient from reply_event where brand_id in (${thisBrand}) and comment_id = '${recipeAsk.commentId}'`)
-          return e?.state === 'sent' ? e : null
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await page.waitForURL(`${BASE}/posts`)
+      await page.getByRole('heading', { name: 'Posts' }).waitFor()
+      await page.getByText(`${user.name} Studio`).waitFor()
+      await shots(page, 'analytics')
+      ok('finishing onboarding lands on /posts for the brand')
+      expectEqual(
+        'the analytics page lists every connected account with its newest posts, 24 at most',
+        await page.getByRole('region').evaluateAll((sections) =>
+          sections.map((s) => `${s.getAttribute('aria-label')}:${s.querySelectorAll('li').length}`).join(','),
+        ),
+        "TikTok @dana.kim:24,TikTok @dana.cooks:3,Instagram @dana.studio:24,Instagram @dana.makes:3,Facebook Dana's Bakery:4",
+      )
+      const covers = await page.locator('main li img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')!))
+      const coverStatuses = await Promise.all(covers.map((src) => page.request.get(`${BASE}${src}`).then((r) => r.status())))
+      expectEqual(
+        'every post cover on the page is served from R2 to its owner',
+        covers.length > 0 && coverStatuses.every((s) => s === 200),
+        true,
+      )
+      expectEqual(
+        'a cover is not served without a session',
+        (await fetch(`${BASE}${covers[0]}`)).status,
+        404,
+      )
+
+      const convertState = (region: string) =>
+        page.getByRole('region', { name: region }).locator('li').evaluateAll((cards) =>
+          cards.map((li) => {
+            const button = li.querySelector<HTMLAnchorElement | HTMLButtonElement>('a[href^="/carousels/new"], button')
+            const reason = button?.getAttribute('aria-describedby')
+            return `${button?.textContent}${button instanceof HTMLButtonElement && button.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
+          }),
+        )
+      expectEqual(
+        'a video post card on /posts offers Convert to carousel',
+        (await convertState('TikTok @dana.kim'))[0],
+        'Convert to carousel',
+      )
+      expectEqual(
+        'carousel, photo and text posts on /posts show Convert disabled with a short reason',
+        [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
+        'Convert to carousel (disabled): Already a carousel | Convert to carousel (disabled): No video to convert | Convert to carousel (disabled): Photos are already slides',
+      )
+      // In its own tab, so this page stays on /posts for the next step.
+      const convertHref = await page.getByRole('region', { name: 'TikTok @dana.kim' }).getByRole('link', { name: 'Convert to carousel' }).first().getAttribute('href')
+      const pickerTab = await page.context().newPage()
+      await pickerTab.goto(`${BASE}${convertHref}`)
+      expectEqual(
+        "a post card's Convert on /posts opens the picker with that video and its style picker",
+        await pickerTab
+          .getByRole('complementary', { name: 'Selected video' })
+          .getByRole('combobox', { name: /^Style/ })
+          .waitFor({ timeout: 10_000 })
+          .then(() => new URL(pickerTab.url()).searchParams.has('post'), () => false),
+        true,
+      )
+      await pickerTab.close()
+    }
+
+    if (new URL(page.url()).pathname === '/onboarding/connect') {
+      // The Meta block finishes onboarding; when --features skips it, finish here.
+      await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
+      await page.waitForURL(`${BASE}/posts`)
+    }
+
+    if (block('Publishing: uploading media', ['publish'])) {
+      // The sidebar no longer links Publish (#62), so the page is opened by its URL.
+      await page.goto(`${BASE}/publish`)
+      await page.getByText('@dana.kim').waitFor()
+      ok('/publish lists the connected accounts')
+      await hydrated(page, 'input[type=file]')
+      await shot(page, 'publish-empty')
+      const png = await samplePng(page)
+      await page.getByLabel('Video or photo').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
+      await page.getByAltText('Preview of your photo').waitFor()
+      await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
+      const [imageRow] = d1Rows(
+        `select m.kind, m.status, m.content_type as type, m.file_name as name, m.width, m.height from media m join brand b on b.id = m.brand_id
+         join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
+      )
+      expectEqual(
+        'a picked PNG is converted to JPEG in the browser before upload',
+        JSON.stringify(imageRow),
+        JSON.stringify({ kind: 'image', status: 'ready', type: 'image/jpeg', name: 'cover.jpg', width: 1080, height: 1350 }),
+      )
+      const video = await sampleVideo(page)
+      await page.getByLabel('Video or photo').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video })
+      await page.getByLabel('Preview of your video').waitFor()
+      await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
+      const [videoRow] = d1Rows(
+        `select m.id, m.brand_id as brandId, m.kind, m.status, m.content_type as type, m.size_bytes as size, m.width, m.height,
+           m.duration_ms between 3500 and 4500 as duration, m.upload_id as uploadId
+         from media m join brand b on b.id = m.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
+      )
+      expectEqual(
+        'an uploaded video is saved ready in D1 with its size, dimensions and duration',
+        JSON.stringify({ ...videoRow, id: undefined, brandId: undefined }),
+        JSON.stringify({ kind: 'video', status: 'ready', type: 'video/mp4', size: video.length, width: 720, height: 1280, duration: 1, uploadId: null }),
+      )
+      expectEqual('the video bytes are in the local R2 bucket under the brand', r2Object(`brands/${videoRow.brandId}/media/${videoRow.id}`).equals(video), true)
+      section('Publishing to TikTok (fake TikTok server)')
+      expectEqual('a TikTok account connected without video.publish is listed but blocked', await page.getByRole('radio', { name: /@dana\.cooks/ }).isDisabled(), true)
+      await page.getByRole('button', { name: 'Allow posting' }).first().waitFor()
+      ok('an account whose grant lacks posting offers Allow posting on /publish')
+      await shot(page, 'access-publish-allow')
+      expectEqual(
+        'an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts',
+        await page.getByRole('radio', { name: /@dana\.makes/ }).isDisabled(),
+        true,
+      )
+      await page.getByText('@dana.kim', { exact: true }).click()
+      const tiktokForm = page.getByRole('region', { name: 'TikTok settings' })
+      await tiktokForm.getByText('Posting to TikTok as Dana Kim').waitFor()
+      ok('choosing a TikTok account queries creator_info and shows the creator nickname')
+      const privacy = tiktokForm.getByRole('combobox', { name: /^Who can view this video/ })
+      const postButton = page.getByRole('button', { name: 'Post to TikTok' })
+      expectEqual(
+        'privacy has no default, and lists exactly the levels creator_info returned',
+        JSON.stringify([await privacy.textContent(), await (async () => {
+          await privacy.click()
+          const names = await tiktokForm.getByRole('option').allTextContents()
+          await page.keyboard.press('Escape')
+          return names
+        })()]),
+        JSON.stringify(['Choose who can view', ['Everyone', 'Friends', 'Only me']]),
+      )
+      expectEqual('Post stays disabled until a privacy level is chosen', await postButton.isDisabled(), true)
+      const interactions = ['Comment', 'Duet', 'Stitch'].map((name) => tiktokForm.getByRole('checkbox', { name: new RegExp(`^${name}`) }))
+      expectEqual(
+        'Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so',
+        JSON.stringify(await Promise.all(interactions.map(async (c) => [await c.isChecked(), await c.isDisabled()]))),
+        JSON.stringify([[false, false], [false, false], [false, true]]),
+      )
+      const disclose = tiktokForm.getByRole('switch', { name: 'Disclose video content' })
+      expectEqual('the content disclosure switch starts off', await disclose.isChecked(), false)
+      await pickOption(tiktokForm, 'Who can view this video', 'Only me')
+      await disclose.check()
+      await tiktokForm.getByText('You need to indicate if your content promotes yourself, a third party, or both.').waitFor()
+      // The form reports its settings after it renders, so give the button a moment to follow.
+      const disabledSoon = (button: typeof postButton) => until('the button to disable', async () => (await button.isDisabled()) || null, 5000).catch(() => false)
+      expectEqual('with disclosure on and nothing chosen, Post is disabled', await disabledSoon(postButton), true)
+      const brandedContent = tiktokForm.getByRole('checkbox', { name: /^Branded content/ })
+      expectEqual('Branded content is disabled while only the creator can view', await brandedContent.isDisabled(), true)
+      await pickOption(tiktokForm, 'Who can view this video', 'Everyone')
+      await brandedContent.check()
+      await tiktokForm.getByText("Your video will be labeled as 'Paid partnership'").waitFor()
+      await tiktokForm.getByRole('link', { name: 'Branded Content Policy' }).waitFor()
+      await shot(page, 'tiktok-branded-content')
+      await privacy.click()
+      expectEqual("with Branded content on, 'Only me' can't be chosen", await tiktokForm.getByRole('option', { name: /^Only me/ }).getAttribute('aria-disabled'), 'true')
+      await page.keyboard.press('Escape')
+      await brandedContent.uncheck()
+      await tiktokForm.getByRole('checkbox', { name: 'Your brand' }).check()
+      await tiktokForm.getByText("Your video will be labeled as 'Promotional content'").waitFor()
+      expectEqual(
+        'Your brand alone shows the Promotional content label and only the Music Usage Confirmation',
+        JSON.stringify(await tiktokForm.getByRole('link').allTextContents()),
+        JSON.stringify(['Music Usage Confirmation']),
+      )
+      await interactions[0].check()
+      await page.getByLabel('Title').fill('Verify post #glendy')
+      await shot(page, 'tiktok-settings')
+      await postButton.click()
+      await page.getByText('TikTok can take a few minutes to process your video before it shows on your profile.').waitFor()
+      ok('posting shows that TikTok may take a few minutes')
+      await page.getByRole('region', { name: 'This post' }).getByRole('link', { name: 'View the post' }).waitFor({ timeout: 60_000 })
+      await shot(page, 'tiktok-posted')
+      const [tiktokJob] = d1Rows(
+        `select j.status, j.remote_id as remoteId, j.permalink, j.error_code as error from publish_job j join brand b on b.id = j.brand_id
+         join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = 'tiktok' order by j.created_at desc limit 1`,
+      )
+      const sent = FAKE_TIKTOK_POSTS.at(-1)!
+      expectEqual(
+        'the job ends published with the post link, after polling the publish status',
+        JSON.stringify(tiktokJob),
+        JSON.stringify({ status: 'published', remoteId: sent.publishId, permalink: `https://www.tiktok.com/@dana.kim/video/${fakeTiktokPostId(sent.publishId)}`, error: null }),
+      )
+      expectEqual(
+        'TikTok received the chosen settings and the whole video by FILE_UPLOAD',
+        JSON.stringify({ ...sent.postInfo, bytes: Buffer.concat(sent.received).equals(video), type: sent.contentType, checks: sent.statusChecks }),
+        JSON.stringify({
+          title: 'Verify post #glendy',
+          privacy_level: 'PUBLIC_TO_EVERYONE',
+          disable_comment: false,
+          disable_duet: true,
+          disable_stitch: true,
+          brand_content_toggle: false,
+          brand_organic_toggle: true,
+          bytes: true,
+          type: 'video/mp4',
+          checks: 2,
         }),
-      ),
-      JSON.stringify({ state: 'sent', id: privateMessage.id, recipient: privateMessage.recipientId }),
-    )
-    await page.goto(`${BASE}/replies/activity`)
-    const joe = page.getByRole('listitem', { name: 'Comment by joe.r' })
-    await joe.getByText('Replied').waitFor()
-    await joe.getByText('Message sent').waitFor()
-    await shots(page, 'replies-activity-message')
-    ok('Activity shows the reply and the message')
+      )
+      section('Publishing to Instagram and a Facebook Page (fake Meta server)')
+      const thisPost = page.getByRole('region', { name: 'This post' })
+      async function postAndWait(button: string) {
+        await page.getByRole('button', { name: button }).click()
+        await thisPost.getByRole('link', { name: 'View the post' }).waitFor({ timeout: 60_000 })
+      }
+      async function pick(file: { name: string; mimeType: string; buffer: Buffer }, preview: () => Promise<void>) {
+        await page.getByLabel('Video or photo').setInputFiles(file)
+        await preview()
+        await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
+      }
+      const lastJob = (platform: string) =>
+        d1Rows(
+          `select j.status, j.permalink, j.platform_post_id as postId from publish_job j join brand b on b.id = j.brand_id
+           join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = '${platform}' order by j.created_at desc limit 1`,
+        )[0]
+      const received = () => {
+        const p = FAKE_META_POSTS.at(-1)!
+        return { kind: p.kind, account: p.accountId, caption: p.caption, type: p.contentType }
+      }
 
-    console.log('\nAuto replies: the hourly cap')
-    // Fill this hour's and the next hour's public window, so the test can't straddle an hour boundary.
-    const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000
-    d1Rows(`insert into reply_rate (key, window_start, count) values ('public:${studioId}', ${hour}, 300), ('public:${studioId}', ${hour + 3_600_000}, 300) on conflict (key, window_start) do update set count = 300`)
-    const capped = await igComment('Love it', { from: '17841499999990021', username: 'lee.w' })
-    const waiting = await until('the reply to wait for the cap', () => {
-      const [e] = d1Rows(`select reply_state as state, failure_code as code, wait_until as at from reply_event where brand_id in (${thisBrand}) and comment_id = '${capped.commentId}'`)
-      return e?.code === 'waiting_limit' ? e : null
-    })
-    expectEqual(
-      'a comment over the account’s hourly cap waits for the next window instead of sending',
-      `${String(waiting.state)} ${Number(waiting.at) > Date.now()} ${(await fakeSends()).some((x) => x.commentId === capped.commentId)}`,
-      'none true false',
-    )
-    await page.goto(`${BASE}/replies/activity`)
-    const lee = page.getByRole('listitem', { name: 'Comment by lee.w' })
-    await lee.getByText('Reply waiting').waitFor()
-    await lee.getByText(/Sends at/).waitFor()
-    await shots(page, 'replies-activity-waiting')
-    ok('Activity says the reply is waiting and when it goes out')
-    d1Rows(`delete from reply_rate where key = 'public:${studioId}'`)
+      await page.getByText('@dana.studio', { exact: true }).click()
+      await page.getByRole('region', { name: 'Instagram settings' }).getByText('This video posts as a Reel and shows in your feed.').waitFor()
+      await page.getByLabel('Caption').fill('Reel from Glendy')
+      await postAndWait('Post to Instagram')
+      await shot(page, 'instagram-reel-posted')
+      expectEqual(
+        'Instagram fetched the video from its signed Glendy URL and published it as a Reel',
+        JSON.stringify({ ...received(), same: FAKE_META_POSTS.at(-1)!.bytes.equals(video) }),
+        JSON.stringify({ kind: 'instagram_reel', account: '17841400123456789', caption: 'Reel from Glendy', type: 'video/mp4', same: true }),
+      )
+      expectEqual(
+        'the Reel job ends published with its Instagram permalink, after the container finished processing',
+        JSON.stringify(lastJob('instagram')),
+        JSON.stringify({ status: 'published', permalink: FAKE_META_POSTS.at(-1)!.permalink, postId: FAKE_META_POSTS.at(-1)!.id }),
+      )
 
-    console.log('\nAuto replies: Ask first, then the link after the tap')
-    await page.goto(`${BASE}/replies`)
-    await openEditor(page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }).click())
-    await page.getByRole('radio', { name: 'Ask first' }).check()
-    await page.getByLabel('First message').fill('Want the recipe? Tap below.')
-    await page.getByLabel('Button', { exact: true }).fill('Send it')
-    await page.getByLabel('Message with the link').fill('Here you go!')
-    await page.getByLabel('Link button', { exact: true }).fill('Open recipe')
-    const preview = page.getByRole('complementary', { name: 'Preview' })
-    await preview.getByText('After they tap').waitFor()
-    await preview.getByText('Open recipe').waitFor()
-    await shots(page, 'replies-rule-ask-first')
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.waitForURL(`${BASE}/replies`)
-    await page.getByRole('listitem', { name: 'Rule: All posts' }).getByText('· asks first, then sends a link').waitFor()
-    ok('the editor saves Ask first with both messages and buttons, and previews the conversation')
-    const ana = await igComment('Recipe!', { from: '17841499999990031', username: 'ana.p' })
-    const opening = await until(
-      'the button message',
-      async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === ana.commentId) ?? null,
-      30_000,
-    )
-    expectEqual(
-      'the private reply is the first message, with one button and no link yet',
-      JSON.stringify([opening.message, opening.button?.type, opening.button?.title]),
-      JSON.stringify(['Want the recipe? Tap below.', 'postback', 'Send it']),
-    )
-    const linkRow = () => d1Rows(`select link_state as state, postback_sender_id as sender from reply_event where brand_id in (${thisBrand}) and comment_id = '${ana.commentId}'`)[0]
-    await until('the link to wait for the tap', () => (linkRow()?.state === 'none' ? true : null))
-    await page.goto(`${BASE}/replies/activity`)
-    const anaRow = page.getByRole('listitem', { name: 'Comment by ana.p' })
-    await anaRow.getByText('Waiting for a tap').waitFor()
-    ok('Activity shows the message sent and the link waiting for a tap')
-    // The #44/#45 shape: a messaging_postbacks change whose mid is not the message's own, matched by sender and recipient.
-    await fakeIg('/__fake/instagram/tap', { comment: ana.commentId, format: 'changes', mid: 'other' })
-    const linkSend = await until(
-      'the link message',
-      async () => (await fakeSends()).find((x) => x.kind === 'link' && x.commentId === ana.commentId) ?? null,
-      30_000,
-    )
-    expectEqual(
-      'the tap, reported with another message id, brings the link message to whoever tapped, behind a link button',
-      JSON.stringify([linkSend.message, linkSend.recipientId, linkSend.button]),
-      JSON.stringify(['Here you go!', opening.recipientId, { type: 'web_url', title: 'Open recipe', url: 'https://glendy.ai/recipe' }]),
-    )
-    expectEqual(
-      'D1 records the link sent, to the tap’s sender',
-      JSON.stringify(await until('the link to read sent', () => (linkRow()?.state === 'sent' ? linkRow() : null))),
-      JSON.stringify({ state: 'sent', sender: opening.recipientId }),
-    )
-    await fakeIg('/__fake/instagram/tap', { comment: ana.commentId })
-    await new Promise((r) => setTimeout(r, 2_000))
-    expectEqual('tapping again sends nothing more', (await fakeSends()).filter((x) => x.kind === 'link' && x.commentId === ana.commentId).length, 1)
-    await page.reload()
-    await anaRow.getByText('Link sent').waitFor()
-    ok('Activity shows the link sent')
+      await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
+      const accounts = page.getByRole('region', { name: 'Account' })
+      await accounts.getByText('@dana.kim', { exact: true }).click()
+      await page.getByText("TikTok can't post a photo. Pick a video instead.").waitFor()
+      expectEqual('a photo with a TikTok account says TikTok posts videos only, and Post stays disabled', await page.getByRole('button', { name: 'Post to TikTok' }).isDisabled(), true)
+      await accounts.getByText('@dana.studio', { exact: true }).click()
+      await page.getByRole('region', { name: 'Instagram settings' }).getByText('This photo posts to your feed.').waitFor()
+      await page.getByLabel('Caption').fill('Photo from Glendy')
+      await postAndWait('Post to Instagram')
+      expectEqual(
+        'an Instagram photo is posted to the feed as the JPEG the browser made',
+        JSON.stringify({ ...received(), jpeg: FAKE_META_POSTS.at(-1)!.bytes.subarray(0, 2).toString('hex') }),
+        JSON.stringify({ kind: 'instagram_image', account: '17841400123456789', caption: 'Photo from Glendy', type: 'image/jpeg', jpeg: 'ffd8' }),
+      )
 
-    await fakeIg('/__fake/instagram/fail', { send: 'private', failure: 'template' })
-    const ben = await igComment('Recipe please', { from: '17841499999990041', username: 'ben.t' })
-    const asText = await until(
-      'the link as text',
-      async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === ben.commentId) ?? null,
-      30_000,
-    )
-    expectEqual(
-      'when Instagram refuses the button, the link goes out as text in the one private message',
-      JSON.stringify([asText.message, asText.button ?? null]),
-      JSON.stringify(['Here you go!\nhttps://glendy.ai/recipe', null]),
-    )
-    await until('the event to read sent as text', () => (d1Rows(`select link_failure_code as code from reply_event where brand_id in (${thisBrand}) and comment_id = '${ben.commentId}'`)[0]?.code === 'sent_as_text' ? true : null))
-    await page.goto(`${BASE}/replies/activity`)
-    // A change on server-rendered markup before hydration is lost.
-    await hydrated(page, 'main [role=combobox]')
-    await pickOption(page, 'Outcome', 'Link sent as text')
-    await page.waitForURL((url) => url.searchParams.get('outcome') === 'sent_as_text')
-    const filtered = page.getByRole('list', { name: 'Activity' }).getByRole('listitem')
-    await page.getByRole('listitem', { name: 'Comment by ana.p' }).waitFor({ state: 'detached' })
-    await page.getByRole('listitem', { name: 'Comment by ben.t' }).getByText('Link sent as text').waitFor()
-    expectEqual('the outcome filter keeps only the comment whose link went out as text', await filtered.count(), 1)
-    await shots(page, 'replies-activity-filtered')
-    ok('Activity filters by outcome')
+      const bakery = FAKE_PAGES.bakery.id
+      await page.getByText("Dana's Bakery", { exact: true }).click()
+      await page.getByRole('region', { name: 'Facebook settings' }).getByText('This photo posts to the Page.').waitFor()
+      await page.getByLabel('Caption').fill('Fresh from the oven')
+      await shot(page, 'facebook-photo')
+      await postAndWait('Post to Facebook')
+      expectEqual(
+        'a photo posts to the Facebook Page, and the job links to the Page post',
+        JSON.stringify({ ...received(), job: lastJob('facebook') }),
+        JSON.stringify({
+          kind: 'page_photo',
+          account: bakery,
+          caption: 'Fresh from the oven',
+          type: 'image/jpeg',
+          job: { status: 'published', permalink: `https://www.facebook.com/${FAKE_META_POSTS.at(-1)!.id}`, postId: FAKE_META_POSTS.at(-1)!.id },
+        }),
+      )
 
-    console.log('\nAuto replies: Reply to comments from a published Instagram post')
-    await page.goto(`${BASE}/publish`)
-    await hydrated(page, 'main button')
-    await page.getByRole('region', { name: 'Recent posts' }).getByRole('link', { name: 'Reply to comments' }).first().click()
-    await page.waitForURL((url) => url.pathname === '/replies/new' && url.searchParams.has('media'))
-    // The router keeps a numeric-looking string quoted, as JSON, so it reads back as a string.
-    const publishedMedia = String(JSON.parse(new URL(page.url()).searchParams.get('media')!))
-    await hydrated(page, 'form textarea')
-    await page.getByText('A post is chosen.').waitFor()
-    await page.getByLabel('Keywords').fill('reel')
-    await page.getByRole('button', { name: 'Save rule' }).click()
-    await page.waitForURL(`${BASE}/replies`)
-    expectEqual(
-      'a published Instagram post opens a new rule for that post, and it saves before the post is even imported',
+      await pick({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video }, () => page.getByLabel('Preview of your video').waitFor())
+      await page.getByRole('region', { name: 'Facebook settings' }).getByText('This video posts to the Page.').waitFor()
+      await postAndWait('Post to Facebook')
+      const pageVideo = FAKE_META_POSTS.at(-1)!
+      expectEqual(
+        'a video posts to the Page and the job waits for Facebook to process it',
+        JSON.stringify({ ...received(), same: pageVideo.bytes.equals(video), job: lastJob('facebook') }),
+        JSON.stringify({
+          kind: 'page_video',
+          account: bakery,
+          caption: 'Fresh from the oven',
+          type: 'video/mp4',
+          same: true,
+          job: { status: 'published', permalink: `https://www.facebook.com/${bakery}/videos/${pageVideo.id}/`, postId: pageVideo.id },
+        }),
+      )
+      await shot(page, 'facebook-video-posted')
+      const recentLinks = page.getByRole('region', { name: 'Recent posts' }).getByRole('link', { name: 'View the post' })
+      expectEqual(
+        'Recent posts keeps each job live until all five show as posted, each with its link',
+        await until('five posted jobs', async () => ((await recentLinks.count()) === 5 ? 5 : null), 15_000).catch(() => recentLinks.count()),
+        5,
+      )
+      const unsigned = await statusAndLocation(`/api/media/${videoRow.id}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
+      expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
+      const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
+      const part = (headers: Record<string, string>) =>
+        statusAndLocation(`/api/media/${videoRow.id}/parts/1`, { method: 'PUT', body: 'x', headers }).then((r) => r.status)
+      expectEqual(
+        'an upload part from another site, or without a session, is refused',
+        `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({})}`,
+        '403 401',
+      )
+    }
+
+    if (block('Video to carousel (fake Apify server)', ['carousels', 'takes', 'media-library'])) {
+      await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Carousels' }).click()
+      await page.waitForURL(`${BASE}/carousels`)
+      await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
+      ok('Carousels in the sidebar opens /carousels, which starts empty with the mascot')
+      await shots(page, 'carousels-empty')
+      await page.getByRole('link', { name: 'Convert a video' }).click()
+      await page.waitForURL(`${BASE}/carousels/new`)
+      await hydrated(page, 'main [role=group] button')
+      const accountChips = page.getByRole('group', { name: 'Account' })
+      const grid = page.getByRole('region', { name: 'Your posts' }).getByRole('listitem')
+      const convert = page.getByRole('button', { name: 'Convert to carousel' })
+      // A chip's pressed state renders with its account's posts; the URL changes before they load.
+      async function filterBy(name: string) {
+        await accountChips.getByRole('button', { name }).click()
+        await accountChips.getByRole('button', { name, pressed: true }).waitFor()
+      }
+      expectEqual(
+        'the picker filters by every connected account, and Convert waits for a pick',
+        // Accounts shared in one Meta login are created in the same second, so their order isn't fixed.
+        `${(await accountChips.getByRole('button').allTextContents()).sort().join(', ')} | ${await convert.isDisabled()}`,
+        "@dana.cooks · TikTok, @dana.kim · TikTok, @dana.makes · Instagram, @dana.studio · Instagram, All accounts, Dana's Bakery · Facebook | true",
+      )
+
+      await filterBy('@dana.studio · Instagram')
+      await grid.getByRole('button', { name: /^Carousel/ }).first().click()
+      await page.locator('#convert-reason').waitFor()
+      expectEqual(
+        'selecting a carousel keeps it selectable but disables Convert, with the reason linked by aria-describedby',
+        await convert.evaluate((b: HTMLButtonElement) => `${b.disabled} ${document.getElementById(b.getAttribute('aria-describedby')!)?.textContent}`),
+        "true This post is already a carousel, so there's nothing to convert. Pick a video instead.",
+      )
+      await shots(page, 'picker-blocked')
+
+      await filterBy('@dana.kim · TikTok')
+      expectEqual('the picker shows 24 posts at a time', await grid.count(), 24)
+      await page.getByRole('button', { name: 'Show older videos' }).click()
+      expectEqual(
+        'Show older videos adds the next page of @dana.kim posts',
+        await until('older posts', async () => ((await grid.count()) > 24 ? true : null), 10_000),
+        true,
+      )
+      const picked = LIVE_PLATFORM === 'instagram' ? { chip: '@dana.studio · Instagram', kind: /^Reel/, handle: '@dana.studio' } : { chip: '', kind: /^Video/, handle: '@dana.kim' }
+      if (picked.chip) await filterBy(picked.chip)
+      await grid.getByRole('button', { name: picked.kind }).first().click()
+      await page.waitForURL((url) => url.searchParams.has('post'))
+      await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
+      const stylePick = page.getByRole('complementary', { name: 'Selected video' }).getByRole('combobox', { name: /^Style/ })
+      const pickedLabel = async () => (await stylePick.innerText()).trim()
+      const styleList = page.getByRole('listbox', { name: 'Style' })
+      await stylePick.waitFor()
+      expectEqual('with no styles yet, the Style picker asks for one and Convert waits', `${await pickedLabel()} | ${await convert.isDisabled()}`, 'Pick a style | true')
+      await stylePick.focus()
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('End')
+      expectEqual(
+        'the Style picker opens from the keyboard, and End reaches New style…',
+        (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.endsWith('New style…'),
+        true,
+      )
+      await page.keyboard.press('Escape')
+      await styleList.waitFor({ state: 'detached' })
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      expectEqual('Enter picks None and enables Convert', `${await pickedLabel()} | ${await convert.isEnabled()}`, 'None | true')
+      await page.reload()
+      await hydrated(page, 'main [role=group] button')
+      await page.getByRole('complementary', { name: 'Selected video' }).getByText(picked.handle).first().waitFor()
+      ok('the pick lives in ?post=, so a reload keeps it')
+      await shots(page, 'picker-video')
+
+      // A verify run stopped midway leaves its conversion of this hub post and the files, which would skip the download.
+      const pickedPost = new URL(page.url()).searchParams.get('post')!
+      d1Rows(`delete from video_conversion where post_id = '${pickedPost}'`)
+      d1Rows(`delete from post_asset where post_id = '${pickedPost}'`)
+      if (LIVE_APIFY_URL) d1Rows(`update post set permalink = '${LIVE_APIFY_URL}', duration_ms = null where id = '${pickedPost}'`)
+      await stylePick.click()
+      await styleList.getByRole('option', { name: 'New style…' }).click()
+      const newStyle = page.getByRole('dialog', { name: 'New style' })
+      expectEqual(
+        'New style opens the full style editor in a dialog, with nothing to use until something is added',
+        await newStyle.getByRole('button', { name: 'Add something to use this style' }).isDisabled(),
+        true,
+      )
+      await newStyle.getByLabel('Style name').fill('Verify voice')
+      await newStyle.getByRole('textbox', { name: 'Instructions' }).fill(STYLE_MARKER)
+      await newStyle.getByLabel('Choose files').setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: await samplePng(page) })
+      await newStyle.getByRole('button', { name: 'Use this style' }).click()
+      await newStyle.waitFor({ state: 'detached' })
+      expectEqual('Use this style closes the dialog with the new style picked', await until('the new style to be picked', async () => ((await pickedLabel()) === 'Verify voice' ? true : null), 5_000), true)
+      expectEqual('the dialog saved the style before handing it back', d1Rows(`select title from carousel_style where instructions = '${STYLE_MARKER}'`)[0]?.title, 'Verify voice')
+      await shots(page, 'convert-style-picked')
+
+      // The eye on a style's row opens a quick look without leaving the page, then every detail, its written guide included.
+      const stylePreview = page.getByRole('dialog', { name: 'Verify voice' })
+      await stylePick.click()
+      await styleList.getByRole('option', { name: /^None/ }).click()
+      await styleList.waitFor({ state: 'detached' })
+      await stylePick.click()
+      await styleList.getByRole('button', { name: 'Preview Verify voice' }).click()
+      const toDetails = stylePreview.getByRole('button', { name: 'View all details' })
+      await toDetails.waitFor()
+      expectEqual(
+        'the eye opens a quick look at the style: its guide, a stack of its slides, and Use this style since None is picked',
+        `${await styleList.isVisible()} | ${await stylePreview.getByText(STYLE_MARKER).isVisible()} | ${await stylePreview.getByRole('button', { name: /Style slides · 1\. Showing slide 1 of 1/ }).count()} | ${await stylePreview.getByRole('button', { name: 'Use this style' }).isVisible()}`,
+        'false | true | 1 | true',
+      )
+      await shots(page, 'style-quick-look')
+      await toDetails.click()
+      const guide = stylePreview.getByRole('region', { name: 'Style guide' })
+      await guide.waitFor()
+      expectEqual(
+        'View all details shows the written style guide in full and the style slides, with a way back',
+        `${(await guide.innerText()).includes(STYLE_MARKER)} | ${await stylePreview.getByRole('list', { name: 'Style slides' }).getByRole('button').count()} | ${await stylePreview.getByRole('link', { name: 'Edit style' }).isVisible()}`,
+        'true | 1 | true',
+      )
+      await shots(page, 'style-details')
+      await stylePreview.getByRole('button', { name: 'Back to quick look' }).click()
+      await toDetails.waitFor()
+      ok('Back returns to the quick look')
+      await stylePreview.getByRole('button', { name: 'Use this style' }).click()
+      await stylePreview.waitFor({ state: 'detached' })
+      expectEqual('Use this style in the preview picks the style and closes the preview', await pickedLabel(), 'Verify voice')
+      // Park the mouse, or the list opens under it and hovering moves the active row.
+      await page.mouse.move(0, 0)
+      await stylePick.focus()
+      await page.keyboard.press('ArrowDown')
+      await styleList.waitFor()
+      expectEqual(
+        'the list opens on the picked style',
+        (await page.locator(`[id="${await stylePick.getAttribute('aria-activedescendant')}"]`).textContent())?.slice(0, 12),
+        'Verify voice',
+      )
+      await page.keyboard.press('ArrowRight')
+      const keyedPreview = page.getByRole('dialog', { name: 'Verify voice' })
+      await keyedPreview.waitFor()
+      ok('ArrowRight on a style in the open list previews it')
+      const desktop = page.viewportSize()!
+      await page.setViewportSize({ width: 390, height: 844 })
+      const sheetBox = (await keyedPreview.boundingBox())!
+      expectEqual('on a phone the preview is a bottom sheet', `${Math.round(sheetBox.width)} ${Math.round(sheetBox.y + sheetBox.height)}`, '390 844')
+      await page.setViewportSize(desktop)
+      await page.keyboard.press('Escape')
+      await keyedPreview.waitFor({ state: 'detached' })
+      await convert.click()
+      await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
+      const conversionId = new URL(page.url()).pathname.split('/').at(-2)!
+      const editorUrl = new RegExp(`^${BASE}/carousels/${conversionId}/[^/?]+$`)
+      const chip = page.locator('header [role=status]')
+      const slidesArea = page.getByRole('region', { name: 'Slides' })
+      const PREP = ['Grabbing the video and its cover', 'Listening for what you said', 'Watching it second by second']
+      const prepStep = await until(
+        'the prep step in the chip and under the cover',
+        async () => {
+          const step = (await chip.textContent())?.trim() ?? ''
+          return PREP.includes(step) && (await slidesArea.getByText(`${step}.`, { exact: true }).count()) === 1 ? step : null
+        },
+        10_000,
+      )
+      expectEqual(
+        "Convert opens the first carousel's editor at once, Glendy's panel holds the request, and the chip and the line under the cover say the video's prep step",
+        `${PREP.includes(prepStep)} ${(await page.getByRole('complementary', { name: 'Glendy' }).getByText(/Verify voice/).count()) > 0}`,
+        'true true',
+      )
+      await shots(page, 'editor-prep')
+      await chip.filter({ hasNotText: PREP[0] }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+      await shots(page, 'editor-prep-later')
+      // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
+      // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
+      // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
+      await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+      ok('the editor polls through the prep and the draft, then opens on it, on the same URL')
+      section('Carousel editor (on the draft, fake AI server)')
+      expectEqual(
+        "the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image",
+        await lastDraftStyle(),
+        'guidance + 1 image',
+      )
+      const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
+      if (block('Photo layers (Uploads seeded in D1 and local R2)', ['carousels', 'media-library'])) await verifyPhotoLayers({ page, base: BASE, conversionId, carouselId })
+      if (block('Export and Remove captions (a local Chrome as Browser Run, fake AI server)', ['carousels'])) await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
+      if (block('Slide takes (a local Chrome as Browser Run, fake AI server)', ['takes'])) await verifyTakes({ page, base: BASE, conversionId, carouselId })
+      if (block('Carousel assets, transcript, list and delete', ['carousels'])) {
+        const [converted] = d1Rows(
+          `select c.status, p.process_status as postStatus, p.scrape_run_id as runId, p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key,
+           a.size_bytes as size, a.duration_ms as durationMs from video_conversion c join post p on p.id = c.post_id
+           join post_asset a on a.post_id = c.post_id and a.role = 'video' where c.id = '${conversionId}'`,
+        )
+        const videoBytes = LIVE_APIFY_URL ? Number(converted?.size) : statSync('scripts/fixtures/talking.mp4').size
+        const durationMs = Number(converted?.durationMs)
+        if (LIVE_APIFY_URL) {
+          expectEqual('real Apify scraped the post: a video asset with bytes and a length', videoBytes > 0 && durationMs > 0, true)
+          ok(`Apify run ${String(converted?.runId)} cost usageTotalUsd ${String(converted?.cost)}`)
+        }
+        expectEqual(
+          'D1 holds the ready conversion, its post processed, and a video asset under the post the size of the downloaded file',
+          `${converted?.status} ${converted?.postStatus} ${String(converted?.key).startsWith('posts/')} ${converted?.size}`,
+          `ready ready true ${videoBytes}`,
+        )
+        expectEqual('the video is in the local R2 bucket', r2Object(String(converted.key)).length, videoBytes)
+        const assetPath = `/api/conversions/${conversionId}/assets/${String(converted.assetId)}`
+        await page.getByRole('button', { name: 'Original post' }).click()
+        const original = page.locator('#source-video video')
+        expectEqual(
+          'Original post plays the video from the asset route',
+          await page
+            .waitForFunction(() => document.querySelector<HTMLVideoElement>('#source-video video')!.readyState >= 1, null, { timeout: 15_000 })
+            .then(() => original.evaluate((v: HTMLVideoElement, ms) => `${new URL(v.src).pathname} ${Math.abs(v.duration - ms / 1000) < 1.5}`, durationMs)),
+          `${assetPath} true`,
+        )
+        await page.getByRole('button', { name: 'Close original post' }).click()
+        const ranged = await page.request.get(BASE + assetPath, { headers: { range: 'bytes=0-99' } })
+        expectEqual(
+          'the asset route answers a Range request with 206 and just those bytes',
+          `${ranged.status()} ${ranged.headers()['content-range']} ${ranged.headers()['accept-ranges']} ${(await ranged.body()).length} ${ranged.headers()['cache-control']}`,
+          `206 bytes 0-99/${videoBytes} bytes 100 private, max-age=3600`,
+        )
+        const [transcript] = d1Rows(`select language, has_speech as speech, text, srt from video_transcript where asset_id = '${String(converted.assetId)}'`)
+        expectEqual(
+          'the transcript row holds the whole video as one SRT file, cues numbered from 1',
+          /^1\n00:00:00,\d{3} --> \d{2}:\d{2}:\d{2},\d{3}\n/.test(String(transcript?.srt)) || transcript?.speech === 0,
+          true,
+        )
+        if (LIVE_APIFY_URL) expectEqual('Whisper saved a transcript of the real video', transcript !== undefined, true)
+        else {
+          expectEqual(
+            'Whisper transcribed the fixture: English speech with its words',
+            `${transcript?.language} ${transcript?.speech} ${/week in the bay/i.test(String(transcript?.text))} ${/founders/i.test(String(transcript?.text))}`,
+            'en 1 true true',
+          )
+        }
+        // One frame per second from 0 s, 16 to a sheet (src/server/carousel/media.ts).
+        const frameTotal = Math.ceil(durationMs / 1000)
+        const expectedSheets = Array.from({ length: Math.ceil(frameTotal / 16) }, (_, sheet) => ({
+          sheet,
+          startMs: sheet * 16_000,
+          frames: Math.min(16, frameTotal - sheet * 16),
+          columns: 4,
+          rows: 4,
+        }))
+        const sheets = d1Rows(`select sheet, start_ms as startMs, frame_count as frames, columns, rows, r2_key as key from storyboard_sheet where asset_id = '${String(converted.assetId)}' order by sheet`)
+        expectEqual(
+          `a ${frameTotal} s video gets ${expectedSheets.length} 4x4 sheets of ${expectedSheets.map((s) => s.frames).join(', ')} frames`,
+          JSON.stringify(sheets.map(({ key: _, ...sheet }) => sheet)),
+          JSON.stringify(expectedSheets),
+        )
+        expectEqual('each sheet is a JPEG in the local R2 bucket', sheets.map((s) => r2Object(String(s.key)).subarray(0, 2).toString('hex')).join(' '), expectedSheets.map(() => 'ffd8').join(' '))
+        const tile = sheets.length ? d1Rows(`select tile_width as w, tile_height as h from storyboard_sheet where asset_id = '${String(converted.assetId)}' limit 1`)[0] : { w: 0, h: 0 }
+        const sheetPath = (sheet: number) => `/api/conversions/${conversionId}/storyboards/${sheet}`
+        expectEqual(
+          'the storyboard route serves every sheet at 4 × 4 tiles',
+          await page.evaluate(
+            (paths) =>
+              Promise.all(
+                paths.map(
+                  (src) =>
+                    new Promise<string>((done) => {
+                      const img = Object.assign(new Image(), { src })
+                      img.onload = () => done(`${img.naturalWidth}x${img.naturalHeight}`)
+                      img.onerror = () => done('error')
+                    }),
+                ),
+              ).then((sizes) => sizes.join(', ')),
+            expectedSheets.map((s) => sheetPath(s.sheet)),
+          ),
+          expectedSheets.map(() => `${Number(tile.w) * 4}x${Number(tile.h) * 4}`).join(', '),
+        )
+        const lastFrames = expectedSheets.at(-1)!.frames
+        if (lastFrames < 16) {
+          expectEqual(
+            'the last sheet has its frames first and black empty cells after them',
+            await page.evaluate(
+              ({ src, n }) =>
+                new Promise<string>((done) => {
+                  const img = Object.assign(new Image(), { src })
+                  img.onload = () => {
+                    const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d')!
+                    c.drawImage(img, 0, 0)
+                    const cell = (i: number) => {
+                      const [r, g, b] = c.getImageData((((i % 4) + 0.5) * img.naturalWidth) / 4, ((Math.floor(i / 4) + 0.5) * img.naturalHeight) / 4, 1, 1).data
+                      return r + g + b < 40 ? 'black' : 'frame'
+                    }
+                    done([cell(0), cell(n), cell(15)].join(' '))
+                  }
+                }),
+              { src: sheetPath(expectedSheets.at(-1)!.sheet), n: lastFrames },
+            ),
+            'frame black black',
+          )
+        }
+
+
+        // A conversion that fails leaves the carousel Convert saved waiting for its video. Put one back in that state: the
+        // conversion failed, and a waiting carousel older than the drafts, so it is the first one the ready video writes.
+        d1Rows(`update video_conversion set status = 'failed', error_code = 'post_unavailable' where id = '${conversionId}'`)
+        const waitingId = crypto.randomUUID()
+        d1Rows(
+          `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at, updated_at) select '${waitingId}', conversion_id, brand_id, created_by_user_id, 'generating', 0, 0 from carousel where id = '${carouselId}'`,
+        )
+        const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
+        await page.goto(`${BASE}/carousels/${conversionId}`)
+        await page.getByRole('alert').getByText(failedCopy).waitFor()
+        ok('a failed conversion stays on its page, which says what went wrong and what to do')
+        await shots(page, 'failed')
+        await page.goto(`${BASE}/carousels`)
+        const rows = page.getByRole('main').getByRole('listitem')
+        expectEqual(
+          'the list shows the conversion with its status and error',
+          /Couldn't convert.*The post looks private or deleted/.test((await rows.allTextContents()).join(' | ')),
+          true,
+        )
+        await page.getByRole('link', { name: /Couldn't convert/ }).click()
+        await page.waitForURL(`${BASE}/carousels/${conversionId}`)
+        await page.getByRole('alert').getByText(failedCopy).waitFor()
+        ok('the list opens the failed conversion on its own page')
+        await page.goto(`${BASE}/carousels/${conversionId}/${waitingId}`)
+        await page.getByRole('alert').getByText(failedCopy).waitFor()
+        expectEqual(
+          "the waiting carousel's editor shows the video's failure with Try again, instead of Glendy at work",
+          `${await slidesArea.getByRole('button', { name: 'Try again' }).count()} ${await chip.count()}`,
+          '1 0',
+        )
+        await shots(page, 'editor-convert-failed')
+        await hydrated(page, 'section[aria-label=Slides] button')
+        await slidesArea.getByRole('button', { name: 'Try again' }).click()
+        await chip.waitFor()
+        ok('Try again retries the video, and the editor goes back to Glendy at work')
+        // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
+        // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
+        await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
+        expectEqual(
+          'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor',
+          JSON.stringify([
+            ...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`),
+            ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`),
+            ...d1Rows(`select status from carousel where id = '${waitingId}'`),
+          ]),
+          JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 3 }, { status: 'draft' }]),
+        )
+        await page.goto(`${BASE}/carousels`)
+        await rows.first().getByText('Ready', { exact: true }).waitFor()
+        ok('the list shows the ready conversion')
+        await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
+        expectEqual(
+          'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
+          `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${/3 carousels/.test((await rows.first().textContent()) ?? '')}`,
+          '3 0 true',
+        )
+        await shots(page, 'carousels-list')
+
+        await page.goto(`${BASE}/carousels/new`)
+        await hydrated(page, 'main [role=group] button')
+        await filterBy(picked.chip || '@dana.kim · TikTok')
+        await grid.getByRole('button', { name: /Converted/ }).first().click()
+        const made = page.getByRole('region', { name: 'From this video' })
+        await made.getByRole('link').first().waitFor()
+        await page.getByRole('button', { name: 'Convert to carousel' }).waitFor()
+        ok('a converted post is marked in the picker, lists its carousels, and can still make another')
+        await made.getByRole('link').first().click()
+        await page.waitForURL(editorUrl)
+        ok('a carousel in that list opens in the editor')
+
+        const stranger = await browser.newContext()
+        const strangerPage = await stranger.newPage()
+        await strangerPage.goto(`${BASE}/signup`)
+        await strangerPage.getByLabel('Email').fill(`verify+${run}-other@example.com`)
+        await strangerPage.getByLabel('Password').fill(user.password)
+        since = serverLog.length
+        await submitWhenTurnstileReady(strangerPage, 'Create account')
+        await strangerPage.getByLabel('Code').fill(await codeSentTo(() => serverLog, `verify+${run}-other@example.com`, since))
+        await strangerPage.getByRole('button', { name: 'Create account' }).click()
+        await strangerPage.waitForURL(`${BASE}/onboarding/you`)
+        expectEqual(
+          "another signed-in user, and a request without a session, get 404 for the conversion's video",
+          `${(await strangerPage.request.get(BASE + assetPath)).status()} ${(await fetch(BASE + assetPath)).status}`,
+          '404 404',
+        )
+        await stranger.close()
+
+        const held = heldInR2(conversionId)
+        // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
+        await page.goto(`${BASE}/carousels/${conversionId}`)
+        for (let left = 3; left > 0; left--) {
+          await page.waitForURL(editorUrl)
+          const before = page.url()
+          await page.locator('[data-canvas]').waitFor()
+          await page.getByRole('button', { name: 'Carousel menu' }).click()
+          await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+          await page.getByRole('button', { name: 'Yes, delete' }).click()
+          await page.waitForURL((url) => url.href !== before)
+        }
+        await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
+        ok('deleting the last carousel leaves the prepped video with Make slides and Delete')
+        await hydrated(page, 'main button')
+        await page.getByRole('button', { name: 'Make slides' }).click()
+        await page.waitForURL(editorUrl)
+        await page.locator('[data-canvas]').waitFor()
+        expectEqual("Make slides asks again with the conversion's message, and Glendy fetches the same style", await lastDraftStyle(), 'guidance + 1 image')
+        await page.getByRole('button', { name: 'Carousel menu' }).click()
+        await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+        await page.getByRole('button', { name: 'Yes, delete' }).click()
+        await page.getByRole('heading', { name: 'Your video is prepped' }).waitFor()
+        await hydrated(page, 'main button')
+        await page.getByRole('button', { name: 'Delete', exact: true }).click()
+        await page.getByRole('button', { name: 'Yes, delete' }).click()
+        await page.waitForURL(`${BASE}/carousels`)
+        await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
+        expectEqual(
+          'Delete asks first, removes the conversion, and returns to the empty list',
+          d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
+          0,
+        )
+        verifyR2Cleared(held)
+
+        await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).click()
+        await page.waitForURL(`${BASE}/posts`)
+      }
+    }
+
+    if (block('Managing connected accounts on /posts', ['analytics'])) {
+      // The blocks before it may be skipped (--features), so start from /posts.
+      await page.goto(`${BASE}/posts`)
+      const brandConnections = `select a.handle, a.display_name as name, c.status, (select count(*) from connection_token t where t.connection_id = c.id) as tokens
+        from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
+        join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
+      const connection = (handle: string) => d1Rows(`${brandConnections} and (a.handle = '${handle}' or a.display_name = '${handle}')`)
+      const fakeRevoked = async (port: number) => JSON.stringify(await (await fetch(`http://localhost:${port}/__fake/revoked`)).json())
+      // Earlier verify runs leave their brands connected to the same fake hub accounts, which would keep the TikTok grant
+      // in use. Disconnect theirs so this run sees the revoke.
       d1Rows(
-        `select count(*) as n from reply_rule r where r.brand_id in (${thisBrand}) and r.target = 'post' and r.media_id = '${publishedMedia}'
-         and exists (select 1 from publish_job j where j.brand_id = r.brand_id and j.platform_post_id = r.media_id and j.status = 'published')`,
-      )[0].n,
-      1,
-    )
+        `update social_connection set status = 'disconnected' where status <> 'disconnected' and brand_id in
+           (select b.id from brand b join user u on u.id = b.owner_user_id where u.email like 'verify+%' and u.email <> '${user.email}')`,
+      )
+      const states = (p: Page) =>
+        sheet(p)
+          .getByRole('listitem')
+          .evaluateAll((items) =>
+            items.filter((li) => li.hasAttribute('aria-label')).map((li) => `${li.getAttribute('aria-label')}=${li.querySelector('p + p')?.textContent?.split(' · ')[0]}`),
+          )
+          // Accounts shared in one login are created in the same second, so their order isn't fixed.
+          .then((list) => list.sort().join(','))
+      await page.getByRole('button', { name: 'All (5)' }).waitFor()
+      // @dana.cooks left posting off on its first consent screen, @dana.makes on a reconnect: both read off.
+      await page.getByRole('button', { name: /^Accounts\s*2$/ }).waitFor()
+      await openSheet(page)
+      expectEqual(
+        'the accounts sheet lists every connected account by platform with its state',
+        await states(page),
+        "@dana.cooks=Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from glendy.,@dana.kim=✓ Connected,@dana.makes=Posting is off: Instagram didn't allow it. Reconnect and allow publishing to post from glendy.,@dana.studio=✓ Connected,Dana's Bakery=✓ Connected",
+      )
+      const makesCover = await page
+        .getByRole('region', { name: 'Instagram @dana.makes' })
+        .locator('img')
+        .first()
+        .getAttribute('src')
 
-    await page.goto(`${BASE}/posts`)
-    // Log out next: a click on server-rendered markup before hydration is lost.
-    await hydrated(page, 'main button')
+      const other = await page.context().newPage()
+      await other.goto(`${BASE}/posts`)
+      await openSheet(other)
+      await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
+      await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your Posts page/i).waitFor()
+      await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+      await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
+      ok('disconnecting a TikTok account asks first, then confirms in the sheet')
+      expectEqual(
+        'D1 marks the connection disconnected and its sealed tokens are deleted',
+        JSON.stringify(connection('dana.cooks')),
+        JSON.stringify([{ handle: 'dana.cooks', name: 'Dana Cooks', status: 'disconnected', tokens: 0 }]),
+      )
+      expectEqual('the TikTok token is revoked at TikTok', await fakeRevoked(FAKE_TIKTOK_PORT), '["cooks"]')
+      await other.close()
 
-    console.log('\nReturning user')
-    await logOut(page)
-    expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
+      await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect' }).click()
+      await row(page, '@dana.makes').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+      await sheet(page).getByText('Disconnected @dana.makes.').waitFor()
+      // Sharing @dana.makes again during onboarding moved it to a login of its own, which nothing else holds.
+      expectEqual(
+        "an Instagram account's Meta login token is revoked once no other connection holds it",
+        await fakeRevoked(FAKE_META_PORT),
+        '[[{"kind":"instagram","key":"makes"}]]',
+      )
+      expectEqual("a disconnected account's covers are no longer served to the brand", (await page.request.get(`${BASE}${makesCover}`)).status(), 404)
 
-    // A click on server-rendered markup before hydration is lost, and the form never switches to the code.
-    await hydrated(page, 'button')
-    await page.getByRole('button', { name: 'Email me a login code instead' }).click()
-    await page.getByLabel('Email').fill(user.email)
-    since = serverLog.length
-    await submitWhenTurnstileReady(page, 'Email me a code')
-    const signInCode = await codeSentTo(() => serverLog, user.email, since)
-    ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
-    await page.getByLabel('Code').fill(signInCode)
-    await page.getByRole('button', { name: 'Log in' }).click()
-    await page.waitForURL(`${BASE}/posts`)
-    ok('email-code login sends a finished user straight to /posts')
+      d1Rows(
+        `update social_connection set status = 'needs_reauth' where id = (select c.id from social_connection c
+           join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id
+           where u.email = '${user.email}' and a.handle = 'dana.studio' and c.status = 'active')`,
+      )
+      await page.reload()
+      // The Accounts button counts the accounts that need attention.
+      await page.getByRole('button', { name: /^Accounts\s*1$/ }).waitFor()
+      await openSheet(page)
+      await row(page, '@dana.studio').getByText('Glendy lost access. Reconnect to keep syncing.').waitFor()
+      await shots(page, 'accounts-lost-access')
+      ok('an account that lost access says so and offers Reconnect')
+      await row(page, '@dana.studio').getByRole('link', { name: 'Reconnect' }).click()
+      await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+      await page.getByLabel('@dana.studio').check()
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+      await sheet(page).getByText('@dana.studio is connected.').waitFor()
+      ok('reconnecting returns to /posts with the sheet open on the result')
+      expectEqual(
+        'reconnecting brings the same connection back to active with a new token',
+        JSON.stringify(connection('dana.studio')),
+        JSON.stringify([{ handle: 'dana.studio', name: 'Dana Studio', status: 'active', tokens: 1 }]),
+      )
+      const kim = row(page, '@dana.kim')
+      const kimGrant = () =>
+        JSON.stringify(
+          d1Rows(
+            `select instr(' ' || c.scopes || ' ', ' video.publish ') > 0 as keepsPublishScope,
+               (select group_concat(feature, ',') from (select feature from social_connection_feature f where f.connection_id = c.id order by feature)) as features
+             from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
+             join user u on u.id = b.owner_user_id where u.email = '${user.email}' and a.handle = 'dana.kim' and c.status = 'active'`,
+          ),
+        )
+      await kim.getByRole('switch', { name: 'Publish posts' }).click()
+      await kim.getByRole('switch', { name: 'Publish posts', checked: false }).waitFor()
+      expectEqual(
+        "switching posting off changes only glendy's picks: no trip to TikTok, and its grant stays",
+        JSON.stringify([new URL(page.url()).pathname, kimGrant()]),
+        JSON.stringify(['/posts', JSON.stringify([{ keepsPublishScope: 1, features: 'view' }])]),
+      )
+      expectEqual('the last feature on stays on: its switch is disabled', await kim.getByRole('switch', { name: 'View posts' }).isDisabled(), true)
+      await shots(page, 'access-switches')
+      await kim.getByRole('switch', { name: 'Publish posts' }).click()
+      await kim.getByRole('switch', { name: 'Publish posts', checked: true }).waitFor()
+      expectEqual('switching posting on again while TikTok still grants it is instant too', kimGrant(), JSON.stringify([{ keepsPublishScope: 1, features: 'publish,view' }]))
+      await kim.getByRole('switch', { name: 'View posts' }).click()
+      await kim.getByRole('switch', { name: 'View posts', checked: false }).waitFor()
+      await page.keyboard.press('Escape')
+      const kimPosts = page.getByRole('region', { name: 'TikTok @dana.kim' })
+      await kimPosts.getByText(`${siteConfig.name} can't see these posts yet`).waitFor()
+      ok('with View posts switched off, Posts locks the account and says what to allow')
+      await shot(page, 'access-posts-locked')
+      await kimPosts.getByRole('button', { name: 'Turn on View posts' }).click()
+      await kimPosts.getByRole('listitem').first().waitFor()
+      ok('Turn on View posts brings the posts back without leaving the page')
+      await openSheet(page)
+      expectEqual(
+        "an Instagram account's View posts switch stays on, and says why",
+        [await row(page, '@dana.studio').getByRole('switch', { name: 'View posts' }).isDisabled(), await row(page, '@dana.studio').getByText('Always on: everything else needs it.').count()].join(),
+        'true,1',
+      )
+      await row(page, '@dana.studio').getByRole('switch', { name: 'Manage comments' }).click()
+      await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+      expectEqual(
+        "switching on a feature the grant lacks goes to Meta, asking for the picks plus that feature",
+        new URL(page.url()).searchParams.get('config_id'),
+        devVars.META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID,
+      )
+      await page.goto(`${BASE}/posts`)
+      await openSheet(page)
 
-    await logOut(page)
-    for (const legal of ['privacy', 'terms']) {
-      await page.goto(`${BASE}/${legal}`)
-      await shot(page, legal)
+      await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect' }).click()
+      await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+      await sheet(page).getByText("Disconnected Dana's Bakery.").waitFor()
+      expectEqual(
+        "a Facebook Page's login token is revoked at Meta when nothing else uses it",
+        await fakeRevoked(FAKE_META_PORT),
+        '[[{"kind":"instagram","key":"makes"}],[{"kind":"page","key":"bakery"}]]',
+      )
+      await page.keyboard.press('Escape')
+      await page.waitForURL(`${BASE}/posts`)
+      const remaining = 'TikTok @dana.kim,Instagram @dana.studio'
+      expectEqual(
+        'the analytics page now shows only the accounts still connected',
+        await until('the analytics page to drop the disconnected accounts', async () => {
+          const shown = await page.getByRole('region').evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label')).join(','))
+          return shown === remaining ? shown : null
+        }, 5_000),
+        remaining,
+      )
+
+      const profileRow = d1Profile(user.email)
+      expectEqual(
+        'D1 profile and brand rows persisted with the completion flag',
+        JSON.stringify(profileRow),
+        JSON.stringify({
+          verified: 1,
+          name: user.name,
+          useCase: 'manager',
+          heardFrom: 'friend',
+          updates: 1,
+          completed: 1,
+          brands: `${user.name} Studio`,
+        }),
+      )
+      expectEqual('finished user is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
+      expectEqual('finished user is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
+
+      section('App sidebar')
+      const nav = page.getByRole('navigation', { name: 'App' })
+      expectEqual(
+        'the sidebar marks Posts active and links to Carousels, Styles and Auto replies (the flag is on)',
+        await nav.locator('li > *').evaluateAll((items) =>
+          items
+            .map((el) =>
+              el.tagName === 'A' ? `${el.getAttribute('href')} ${el.getAttribute('aria-current') ?? 'idle'}` : `${el.textContent} locked`,
+            )
+            .join(', '),
+        ),
+        '/posts page, /carousels idle, /styles idle, /replies idle',
+      )
+      await page.getByRole('complementary').getByText(user.email).waitFor()
+      ok('the sidebar shows the signed-in account')
+      // A click on server-rendered markup before hydration can be lost.
+      await hydrated(page, 'main button')
+      await nav.getByRole('link', { name: 'Auto replies' }).click()
+      await page.getByRole('heading', { name: 'Auto replies', level: 1 }).waitFor()
+      expectEqual('Auto replies opens /replies', new URL(page.url()).pathname, '/replies')
+      await page.goto(`${BASE}/posts`)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await nav.getByRole('link', { name: 'Posts' }).waitFor()
+      expectEqual(
+        'on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways',
+        await page.evaluate(() => {
+          const bar = document.querySelector('aside')!.getBoundingClientRect()
+          const logOut = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Log out')!.getBoundingClientRect()
+          const nav = document.querySelector('nav[aria-label=App]')!.getBoundingClientRect()
+          return `${bar.top === 0 && bar.width === innerWidth} ${logOut.bottom <= nav.top && nav.bottom <= bar.bottom} ${document.documentElement.scrollWidth <= innerWidth}`
+        }),
+        'true true true',
+      )
+      await page.setViewportSize({ width: 1280, height: 720 })
     }
-    await page.goto(`${BASE}/login`)
-    await shots(page, 'login')
-    await page.getByLabel('Email').fill(user.email)
-    await page.getByLabel('Password').fill(user.password)
-    await submitWhenTurnstileReady(page, 'Log in')
-    await page.waitForURL(`${BASE}/posts`)
-    ok('password login sends a finished user straight to /posts')
-    await logOut(page)
 
-    console.log('\nSigning up again cannot replace an existing password')
-    await page.goto(`${BASE}/signup`)
-    await page.getByLabel('Email').fill(user.email)
-    await page.getByLabel('Password').fill('a-different-password-456')
-    since = serverLog.length
-    await submitWhenTurnstileReady(page, 'Create account')
-    const repeatCode = await codeSentTo(() => serverLog, user.email, since)
-    await page.getByLabel('Code').fill(repeatCode)
-    await page.getByRole('button', { name: 'Create account' }).click()
-    await page.waitForURL(`${BASE}/posts`)
-    ok('existing user who signs up again is just signed in (lands on /posts)')
-    await logOut(page)
-    await page.goto(`${BASE}/login`)
-    await page.getByLabel('Email').fill(user.email)
-    await page.getByLabel('Password').fill('a-different-password-456')
-    await submitWhenTurnstileReady(page, 'Log in')
-    await page.getByRole('alert').waitFor()
-    ok('the second sign-up password was not attached (login rejected)')
-    await page.getByLabel('Password').fill(user.password)
-    await submitWhenTurnstileReady(page, 'Log in')
-    await page.waitForURL(`${BASE}/posts`)
-    ok('the original password still works')
-    await logOut(page)
+    if (block('Auto replies: allow replies on an Instagram account (fake Meta)', ['replies'])) {
+      await page.goto(`${BASE}/replies`)
+      const studioReplies = page.getByRole('listitem', { name: '@dana.studio' })
+      await studioReplies.getByText('Replies off').waitFor()
+      await shots(page, 'replies-off')
+      ok('/replies lists the Instagram account with replies off and Allow replies')
+      async function allowReplies(choose: (fake: Page) => Promise<void>) {
+        await studioReplies.getByRole('link', { name: 'Allow replies' }).click()
+        await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
+        await choose(page)
+        await page.waitForURL((url) => url.origin === BASE && url.pathname === '/replies')
+      }
+      let consent = ''
+      await allowReplies(async (fake) => {
+        consent = await fakeConfig(fake)
+        await fake.getByLabel('@dana.studio').check()
+        await fake.getByLabel('instagram_manage_messages').uncheck()
+        await fake.getByRole('button', { name: 'Continue' }).click()
+      })
+      expectEqual(
+        "Allow replies asks for exactly the account's features plus comments: their own configuration",
+        consent,
+        'fake-instagram-view-publish-comments-config: instagram_basic instagram_content_publish instagram_manage_insights instagram_manage_comments instagram_manage_messages',
+      )
+      await page.getByText(/Instagram didn't allow both comments and messages for @dana.studio, so replies stay off/).waitFor()
+      await studioReplies.getByText('Replies off').waitFor()
+      const metaSubscriptions = async () => JSON.stringify(await (await fetch(`http://localhost:${FAKE_META_PORT}/__fake/subscriptions`)).json())
+      expectEqual('a partial grant leaves replies off and subscribes nothing', await metaSubscriptions(), '{}')
+      await fetch(`http://localhost:${FAKE_META_PORT}/__fake/subscribed-apps?fail=1`, { method: 'POST' })
+      await allowReplies(async (fake) => {
+        await fake.getByLabel('@dana.studio').check()
+        await fake.getByRole('button', { name: 'Continue' }).click()
+      })
+      await page.getByText("@dana.studio is connected, but Instagram hasn't confirmed comment notifications yet.", { exact: false }).waitFor()
+      await studioReplies.getByText('Not confirmed').waitFor()
+      await shots(page, 'replies-pending')
+      ok("when Meta doesn't confirm the subscription, the account says so and offers Try again")
+      await studioReplies.getByRole('button', { name: 'Try again' }).click()
+      await studioReplies.getByText('Replies on').waitFor()
+      await shots(page, 'replies-on')
+      expectEqual(
+        'Try again subscribes the account to comments, messages and button taps',
+        await metaSubscriptions(),
+        JSON.stringify({ '17841400123456789': 'comments,messages,messaging_postbacks' }),
+      )
+      expectEqual(
+        'the connection now holds posting and both reply permissions, and its features say so',
+        JSON.stringify(connectionGrant('dana.studio')),
+        JSON.stringify([
+          {
+            scopes: 'instagram_basic instagram_manage_insights instagram_content_publish instagram_manage_comments instagram_manage_messages',
+            features: 'publish replies view',
+            pending: null,
+          },
+        ]),
+      )
 
-    console.log('\nNo account needed: skip the connect step, then disconnect the last account')
-    const skipper = `verify+skip-${run}@example.com`
-    await page.goto(`${BASE}/signup`)
-    await page.getByLabel('Email').fill(skipper)
-    await page.getByLabel('Password').fill(user.password)
-    since = serverLog.length
-    await submitWhenTurnstileReady(page, 'Create account')
-    await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, skipper, since))
-    await page.getByRole('button', { name: 'Create account' }).click()
-    await page.waitForURL(`${BASE}/onboarding/you`)
-    await hydrated(page, 'input[name=displayName]')
-    await page.getByLabel('Your name').fill('Skip Person')
-    await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
-    await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
-    await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL(`${BASE}/onboarding/brand`)
-    await hydrated(page, 'input[name=brandName]')
-    await page.getByLabel('Brand name').fill('Skip Studio')
-    await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL(`${BASE}/onboarding/connect`)
-    await page.getByRole('button', { name: 'Skip for now' }).waitFor()
-    await hydrated(page, 'button')
-    await shots(page, 'onboarding-connect-skip')
-    await page.getByRole('button', { name: 'Skip for now' }).click()
-    await page.waitForURL(`${BASE}/posts`)
-    await page.getByText('No accounts connected yet.').waitFor()
-    await shots(page, 'posts-no-accounts')
-    ok('Skip for now finishes onboarding and lands on Posts with its no-accounts empty state')
-    for (const [path, empty] of [
-      ['/publish', 'No connected accounts yet. Connect one, and it shows up here.'],
-      ['/carousels/new', 'No connected accounts yet. Connect one, and its videos show up here.'],
-      ['/replies', 'No Instagram account yet'],
-    ]) {
-      await page.goto(`${BASE}${path}`)
-      await page.getByText(empty).waitFor()
-      await shots(page, `no-accounts${path.replaceAll('/', '-')}`)
+      section('Auto replies: rules')
+      await studioReplies.getByText('Nobody’s said the magic word yet').waitFor()
+      const replyRules = () =>
+        d1Rows(
+          `select r.target, r.media_id is not null as onePost, r.trigger, r.keywords, r.public_replies as replies, r.status
+           from reply_rule r join brand b on b.id = r.brand_id join user u on u.id = b.owner_user_id
+           where u.email = '${user.email}' order by r.created_at`,
+        )
+      async function openEditor(link: Promise<void>) {
+        await link
+        await page.waitForURL((url) => url.pathname.startsWith('/replies/'))
+        await hydrated(page, 'main form input')
+      }
+      await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
+      await page.getByLabel('Keywords').fill('link, Recipe')
+      await page.getByLabel('Try a comment').fill('Can I get the LINK?')
+      await page.getByRole('status').filter({ hasText: '✓ Matches “link”' }).waitFor()
+      await page.getByRole('complementary', { name: 'Preview' }).getByText('Thank you! 💙').waitFor()
+      await shots(page, 'replies-rule-new')
+      ok('the editor tests a comment with the same matcher the server uses, and previews the reply')
+      await page.getByLabel('Try a comment').fill('linked in bio')
+      await page.getByRole('status').filter({ hasText: 'No match' }).waitFor()
+      ok('a keyword matches whole words only ("linked" is not "link")')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      const allPostsRule = studioReplies.getByRole('listitem', { name: 'Rule: All posts' })
+      await allPostsRule.getByText('“link”, “recipe”').waitFor()
+      expectEqual(
+        'D1 holds the rule on, for all posts, with its keywords normalized',
+        JSON.stringify(replyRules()),
+        JSON.stringify([
+          { target: 'all_posts', onePost: 0, trigger: 'keywords', keywords: '["link","recipe"]', replies: '["Thank you! 💙","So glad you’re here!","Appreciate you ✨"]', status: 'active' },
+        ]),
+      )
+      await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
+      await page.getByLabel('Keywords').fill('link')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.getByRole('alert').filter({ hasText: 'This account already has a rule for all posts. Edit that one.' }).waitFor()
+      ok('a second all-posts rule for the account is refused with what to do instead')
+      await page.getByRole('radio', { name: 'One post' }).check()
+      await page.getByRole('button', { name: 'Choose post' }).click()
+      const firstPost = page.getByRole('list', { name: 'Posts' }).getByRole('button').first()
+      const pickedCaption = await firstPost.getAttribute('aria-label')
+      await firstPost.click()
+      await page.getByLabel('Keywords').fill('pasta')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      await studioReplies.getByRole('listitem', { name: `Rule: ${pickedCaption}` }).getByText('“pasta”').waitFor()
+      await shots(page, 'replies-rules')
+      ok('a rule for one post is made from the account’s imported posts and listed with its caption')
+      await openEditor(allPostsRule.getByRole('link', { name: 'Edit' }).click())
+      await page.getByRole('radio', { name: 'is any comment' }).check()
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      await allPostsRule.getByText('Any comment').waitFor()
+      ok('editing a rule switches it to any comment')
+      await allPostsRule.getByRole('button', { name: 'Pause' }).click()
+      await allPostsRule.getByText('Paused').waitFor()
+      await allPostsRule.getByRole('button', { name: 'Resume' }).click()
+      await allPostsRule.getByText('On', { exact: true }).waitFor()
+      ok('a rule pauses and resumes')
+      const postRule = studioReplies.getByRole('listitem', { name: `Rule: ${pickedCaption}` })
+      await postRule.getByRole('button', { name: 'Delete' }).click()
+      await postRule.getByRole('button', { name: 'Delete rule' }).click()
+      await postRule.waitFor({ state: 'detached' })
+      expectEqual(
+        'deleting asks first, then leaves only the all-posts rule, now for any comment',
+        JSON.stringify(replyRules().map((r) => [r.target, r.trigger, r.keywords, r.status])),
+        JSON.stringify([['all_posts', 'any_comment', '[]', 'active']]),
+      )
+
+      section('Auto replies: the webhook and public replies (fake Meta signs and delivers)')
+      const hook = `${BASE}/api/webhooks/instagram`
+      const challenge = await fetch(`${hook}?${new URLSearchParams({ 'hub.mode': 'subscribe', 'hub.verify_token': devVars.META_WEBHOOK_VERIFY_TOKEN!, 'hub.challenge': '4242' })}`)
+      expectEqual("the webhook answers Meta's verification with our verify token", `${challenge.status} ${await challenge.text()}`, '200 4242')
+      expectEqual(
+        'and refuses another verify token',
+        (await fetch(`${hook}?${new URLSearchParams({ 'hub.mode': 'subscribe', 'hub.verify_token': 'nope', 'hub.challenge': '1' })}`)).status,
+        403,
+      )
+      expectEqual('an unsigned delivery is refused', (await fetch(hook, { method: 'POST', body: '{"object":"instagram","entry":[]}' })).status, 401)
+      const fakeIg = (path: string, params: Record<string, string>) =>
+        fetch(`http://localhost:${FAKE_META_PORT}${path}?${new URLSearchParams(params)}`, { method: 'POST' }).then((r) => r.json())
+      const studioId = FAKE_INSTAGRAM_ACCOUNTS.studio.id
+      const studioPost = fakeInstagramMedia('studio')[0].id
+      // The hourly caps are per Instagram account, which every run shares: start each run with them empty.
+      d1Rows(`delete from reply_rate where key in ('public:${studioId}', 'private:${studioId}')`)
+      const igComment = (text: string, extra: Record<string, string> = {}) =>
+        fakeIg('/__fake/instagram/comment', { account: studioId, media: studioPost, from: '17841499999990001', username: 'maya_k', text, ...extra }) as Promise<{ commentId: string; status: number }>
+      const fakeSends = async () => (await (await fetch(`http://localhost:${FAKE_META_PORT}/__fake/instagram/sends`)).json()) as FakeSend[]
+      // The fake's comment ids start over each run, so every lookup is scoped to this run's user.
+      const reply_events = () =>
+        d1Rows(
+          `select e.comment_id as comment, e.commenter_username as who, e.reply_state as state, e.reply_comment_id as replyId from reply_event e
+           join brand b on b.id = e.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by e.created_at`,
+        )
+      const loved = await igComment('Love this!')
+      expectEqual('a signed comment webhook is accepted', loved.status, 200)
+      const replied = await until('the public reply under the comment', async () => (await fakeSends()).find((x) => x.commentId === loved.commentId) ?? null, 30_000)
+      expectEqual(
+        'the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent',
+        JSON.stringify(await until('the event to read sent', () => { const e = reply_events(); return e[0]?.state === 'sent' ? e : null })),
+        JSON.stringify([{ comment: loved.commentId, who: 'maya_k', state: 'sent', replyId: replied.id }]),
+      )
+      expectEqual('the reply is one of the rule’s three', ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].includes(replied.message), true)
+      await fakeIg('/__fake/instagram/redeliver', { comment: loved.commentId })
+      await igComment('Love this again', {})
+      await igComment('my own comment', { from: studioId })
+      await igComment('a reply', { parent: loved.commentId, from: '17841499999990002' })
+      await sleep(2_000)
+      expectEqual(
+        "a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing",
+        `${reply_events().length} ${(await fakeSends()).length}`,
+        '1 1',
+      )
+      await page.goto(`${BASE}/replies/activity`)
+      const activityRow = page.getByRole('listitem', { name: 'Comment by maya_k' })
+      await activityRow.getByText('“Love this!”').waitFor()
+      await activityRow.getByText('Replied').waitFor()
+      await shots(page, 'replies-activity')
+      ok('Activity lists the comment and that it was replied to')
+
+      section('Auto replies: a private message with a link')
+      await page.goto(`${BASE}/replies`)
+      await openEditor(page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }).click())
+      await page.getByLabel('Message').fill('Here’s the recipe, enjoy!')
+      await page.getByLabel('Link (optional)').fill('http://example.com/recipe')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.getByRole('alert').filter({ hasText: 'Use an https:// link.' }).waitFor()
+      ok('the editor refuses a link that isn’t https')
+      await page.getByLabel('Link (optional)').fill('https://glendy.ai/recipe')
+      await page.getByRole('complementary', { name: 'Preview' }).getByText('https://glendy.ai/recipe').waitFor()
+      await shots(page, 'replies-rule-message')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      await page.getByRole('listitem', { name: 'Rule: All posts' }).getByText('· sends a message').waitFor()
+      const recipeAsk = await igComment('Recipe please?', { from: '17841499999990011', username: 'joe.r' })
+      const privateMessage = await until(
+        'the private message',
+        async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === recipeAsk.commentId) ?? null,
+        30_000,
+      )
+      expectEqual(
+        'a matching comment gets the public reply, then one private message with the link on its own line',
+        `${(await fakeSends()).filter((x) => x.commentId === recipeAsk.commentId).map((x) => x.kind).join(',')} | ${privateMessage.message}`,
+        'public,private | Here’s the recipe, enjoy!\nhttps://glendy.ai/recipe',
+      )
+      expectEqual(
+        'D1 keeps the message id and the thread id Instagram gave the person',
+        JSON.stringify(
+          await until('the message to read sent', () => {
+            const [e] = d1Rows(`select dm_state as state, dm_message_id as id, dm_recipient_id as recipient from reply_event where brand_id in (${thisBrand}) and comment_id = '${recipeAsk.commentId}'`)
+            return e?.state === 'sent' ? e : null
+          }),
+        ),
+        JSON.stringify({ state: 'sent', id: privateMessage.id, recipient: privateMessage.recipientId }),
+      )
+      await page.goto(`${BASE}/replies/activity`)
+      const joe = page.getByRole('listitem', { name: 'Comment by joe.r' })
+      await joe.getByText('Replied').waitFor()
+      await joe.getByText('Message sent').waitFor()
+      await shots(page, 'replies-activity-message')
+      ok('Activity shows the reply and the message')
+
+      section('Auto replies: the hourly cap')
+      // Fill this hour's and the next hour's public window, so the test can't straddle an hour boundary.
+      const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000
+      d1Rows(`insert into reply_rate (key, window_start, count) values ('public:${studioId}', ${hour}, 300), ('public:${studioId}', ${hour + 3_600_000}, 300) on conflict (key, window_start) do update set count = 300`)
+      const capped = await igComment('Love it', { from: '17841499999990021', username: 'lee.w' })
+      const waiting = await until('the reply to wait for the cap', () => {
+        const [e] = d1Rows(`select reply_state as state, failure_code as code, wait_until as at from reply_event where brand_id in (${thisBrand}) and comment_id = '${capped.commentId}'`)
+        return e?.code === 'waiting_limit' ? e : null
+      })
+      expectEqual(
+        'a comment over the account’s hourly cap waits for the next window instead of sending',
+        `${String(waiting.state)} ${Number(waiting.at) > Date.now()} ${(await fakeSends()).some((x) => x.commentId === capped.commentId)}`,
+        'none true false',
+      )
+      await page.goto(`${BASE}/replies/activity`)
+      const lee = page.getByRole('listitem', { name: 'Comment by lee.w' })
+      await lee.getByText('Reply waiting').waitFor()
+      await lee.getByText(/Sends at/).waitFor()
+      await shots(page, 'replies-activity-waiting')
+      ok('Activity says the reply is waiting and when it goes out')
+      d1Rows(`delete from reply_rate where key = 'public:${studioId}'`)
+
+      section('Auto replies: Ask first, then the link after the tap')
+      await page.goto(`${BASE}/replies`)
+      await openEditor(page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }).click())
+      await page.getByRole('radio', { name: 'Ask first' }).check()
+      await page.getByLabel('First message').fill('Want the recipe? Tap below.')
+      await page.getByLabel('Button', { exact: true }).fill('Send it')
+      await page.getByLabel('Message with the link').fill('Here you go!')
+      await page.getByLabel('Link button', { exact: true }).fill('Open recipe')
+      const preview = page.getByRole('complementary', { name: 'Preview' })
+      await preview.getByText('After they tap').waitFor()
+      await preview.getByText('Open recipe').waitFor()
+      await shots(page, 'replies-rule-ask-first')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      await page.getByRole('listitem', { name: 'Rule: All posts' }).getByText('· asks first, then sends a link').waitFor()
+      ok('the editor saves Ask first with both messages and buttons, and previews the conversation')
+      const ana = await igComment('Recipe!', { from: '17841499999990031', username: 'ana.p' })
+      const opening = await until(
+        'the button message',
+        async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === ana.commentId) ?? null,
+        30_000,
+      )
+      expectEqual(
+        'the private reply is the first message, with one button and no link yet',
+        JSON.stringify([opening.message, opening.button?.type, opening.button?.title]),
+        JSON.stringify(['Want the recipe? Tap below.', 'postback', 'Send it']),
+      )
+      const linkRow = () => d1Rows(`select link_state as state, postback_sender_id as sender from reply_event where brand_id in (${thisBrand}) and comment_id = '${ana.commentId}'`)[0]
+      await until('the link to wait for the tap', () => (linkRow()?.state === 'none' ? true : null))
+      await page.goto(`${BASE}/replies/activity`)
+      const anaRow = page.getByRole('listitem', { name: 'Comment by ana.p' })
+      await anaRow.getByText('Waiting for a tap').waitFor()
+      ok('Activity shows the message sent and the link waiting for a tap')
+      // The #44/#45 shape: a messaging_postbacks change whose mid is not the message's own, matched by sender and recipient.
+      await fakeIg('/__fake/instagram/tap', { comment: ana.commentId, format: 'changes', mid: 'other' })
+      const linkSend = await until(
+        'the link message',
+        async () => (await fakeSends()).find((x) => x.kind === 'link' && x.commentId === ana.commentId) ?? null,
+        30_000,
+      )
+      expectEqual(
+        'the tap, reported with another message id, brings the link message to whoever tapped, behind a link button',
+        JSON.stringify([linkSend.message, linkSend.recipientId, linkSend.button]),
+        JSON.stringify(['Here you go!', opening.recipientId, { type: 'web_url', title: 'Open recipe', url: 'https://glendy.ai/recipe' }]),
+      )
+      expectEqual(
+        'D1 records the link sent, to the tap’s sender',
+        JSON.stringify(await until('the link to read sent', () => (linkRow()?.state === 'sent' ? linkRow() : null))),
+        JSON.stringify({ state: 'sent', sender: opening.recipientId }),
+      )
+      await fakeIg('/__fake/instagram/tap', { comment: ana.commentId })
+      await sleep(2_000)
+      expectEqual('tapping again sends nothing more', (await fakeSends()).filter((x) => x.kind === 'link' && x.commentId === ana.commentId).length, 1)
+      await page.reload()
+      await anaRow.getByText('Link sent').waitFor()
+      ok('Activity shows the link sent')
+
+      await fakeIg('/__fake/instagram/fail', { send: 'private', failure: 'template' })
+      const ben = await igComment('Recipe please', { from: '17841499999990041', username: 'ben.t' })
+      const asText = await until(
+        'the link as text',
+        async () => (await fakeSends()).find((x) => x.kind === 'private' && x.commentId === ben.commentId) ?? null,
+        30_000,
+      )
+      expectEqual(
+        'when Instagram refuses the button, the link goes out as text in the one private message',
+        JSON.stringify([asText.message, asText.button ?? null]),
+        JSON.stringify(['Here you go!\nhttps://glendy.ai/recipe', null]),
+      )
+      await until('the event to read sent as text', () => (d1Rows(`select link_failure_code as code from reply_event where brand_id in (${thisBrand}) and comment_id = '${ben.commentId}'`)[0]?.code === 'sent_as_text' ? true : null))
+      await page.goto(`${BASE}/replies/activity`)
+      // A change on server-rendered markup before hydration is lost.
+      await hydrated(page, 'main [role=combobox]')
+      await pickOption(page, 'Outcome', 'Link sent as text')
+      await page.waitForURL((url) => url.searchParams.get('outcome') === 'sent_as_text')
+      const filtered = page.getByRole('list', { name: 'Activity' }).getByRole('listitem')
+      await page.getByRole('listitem', { name: 'Comment by ana.p' }).waitFor({ state: 'detached' })
+      await page.getByRole('listitem', { name: 'Comment by ben.t' }).getByText('Link sent as text').waitFor()
+      expectEqual('the outcome filter keeps only the comment whose link went out as text', await filtered.count(), 1)
+      await shots(page, 'replies-activity-filtered')
+      ok('Activity filters by outcome')
     }
-    ok('with no accounts, Publish, Video to carousel and Auto replies each show their empty state')
 
-    await page.goto(`${BASE}/posts`)
-    await openSheet(page)
-    const sheetTiktok = sheet(page).getByRole('region', { name: 'TikTok accounts' })
-    await startPicked(sheetTiktok, '+ Add a TikTok account', 'TikTok')
-    await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
-    await page.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
-    await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
-    await sheet(page).getByText('@dana.cooks is connected.').waitFor()
-    ok('a creator who skipped connects an account later from Accounts on Posts')
-    await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
-    await shots(page, 'accounts-disconnect-last')
-    await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
-    await sheet(page).getByText('Disconnected @dana.cooks.').waitFor()
-    await shots(page, 'accounts-disconnected-last')
-    expectEqual(
-      "the brand's last account disconnects, leaving it with none",
-      JSON.stringify(
-        d1Rows(`select c.status from social_connection c join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${skipper}'`),
-      ),
-      JSON.stringify([{ status: 'disconnected' }]),
-    )
-    await page.keyboard.press('Escape')
-    await page.getByText('No accounts connected yet.').waitFor()
-    ok('Posts is back to its no-accounts empty state')
+    if (block('Auto replies: Reply to comments from a published Instagram post', ['publish'])) {
+      await page.goto(`${BASE}/publish`)
+      await hydrated(page, 'main button')
+      await page.getByRole('region', { name: 'Recent posts' }).getByRole('link', { name: 'Reply to comments' }).first().click()
+      await page.waitForURL((url) => url.pathname === '/replies/new' && url.searchParams.has('media'))
+      // The router keeps a numeric-looking string quoted, as JSON, so it reads back as a string.
+      const publishedMedia = String(JSON.parse(new URL(page.url()).searchParams.get('media')!))
+      await hydrated(page, 'form textarea')
+      await page.getByText('A post is chosen.').waitFor()
+      await page.getByLabel('Keywords').fill('reel')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      expectEqual(
+        'a published Instagram post opens a new rule for that post, and it saves before the post is even imported',
+        d1Rows(
+          `select count(*) as n from reply_rule r where r.brand_id in (${thisBrand}) and r.target = 'post' and r.media_id = '${publishedMedia}'
+           and exists (select 1 from publish_job j where j.brand_id = r.brand_id and j.platform_post_id = r.media_id and j.status = 'published')`,
+        )[0].n,
+        1,
+      )
+
+      await page.goto(`${BASE}/posts`)
+      // Log out next: a click on server-rendered markup before hydration is lost.
+      await hydrated(page, 'main button')
+    }
+
+    if (block('Returning user', ['login-guards', 'auth-onboarding'])) {
+      await logOut(page)
+      expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
+
+      // A click on server-rendered markup before hydration is lost, and the form never switches to the code.
+      await hydrated(page, 'button')
+      await page.getByRole('button', { name: 'Email me a login code instead' }).click()
+      await page.getByLabel('Email').fill(user.email)
+      since = serverLog.length
+      await submitWhenTurnstileReady(page, 'Email me a code')
+      const signInCode = await codeSentTo(() => serverLog, user.email, since)
+      ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
+      await page.getByLabel('Code').fill(signInCode)
+      await page.getByRole('button', { name: 'Log in' }).click()
+      await page.waitForURL(`${BASE}/posts`)
+      ok('email-code login sends a finished user straight to /posts')
+
+      await logOut(page)
+      for (const legal of ['privacy', 'terms']) {
+        await page.goto(`${BASE}/${legal}`)
+        await shot(page, legal)
+      }
+      await page.goto(`${BASE}/login`)
+      await shots(page, 'login')
+      await page.getByLabel('Email').fill(user.email)
+      await page.getByLabel('Password').fill(user.password)
+      await submitWhenTurnstileReady(page, 'Log in')
+      await page.waitForURL(`${BASE}/posts`)
+      ok('password login sends a finished user straight to /posts')
+      await logOut(page)
+
+      section('Signing up again cannot replace an existing password')
+      await page.goto(`${BASE}/signup`)
+      await page.getByLabel('Email').fill(user.email)
+      await page.getByLabel('Password').fill('a-different-password-456')
+      since = serverLog.length
+      await submitWhenTurnstileReady(page, 'Create account')
+      const repeatCode = await codeSentTo(() => serverLog, user.email, since)
+      await page.getByLabel('Code').fill(repeatCode)
+      await page.getByRole('button', { name: 'Create account' }).click()
+      await page.waitForURL(`${BASE}/posts`)
+      ok('existing user who signs up again is just signed in (lands on /posts)')
+      await logOut(page)
+      await page.goto(`${BASE}/login`)
+      await page.getByLabel('Email').fill(user.email)
+      await page.getByLabel('Password').fill('a-different-password-456')
+      await submitWhenTurnstileReady(page, 'Log in')
+      await page.getByRole('alert').waitFor()
+      ok('the second sign-up password was not attached (login rejected)')
+      await page.getByLabel('Password').fill(user.password)
+      await submitWhenTurnstileReady(page, 'Log in')
+      await page.waitForURL(`${BASE}/posts`)
+      ok('the original password still works')
+      await logOut(page)
+    }
+
+    if (block('No account needed: skip the connect step, then disconnect the last account', ['auth-onboarding'])) {
+      const skipper = `verify+skip-${run}@example.com`
+      await page.goto(`${BASE}/signup`)
+      await page.getByLabel('Email').fill(skipper)
+      await page.getByLabel('Password').fill(user.password)
+      since = serverLog.length
+      await submitWhenTurnstileReady(page, 'Create account')
+      await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, skipper, since))
+      await page.getByRole('button', { name: 'Create account' }).click()
+      await page.waitForURL(`${BASE}/onboarding/you`)
+      await hydrated(page, 'input[name=displayName]')
+      await page.getByLabel('Your name').fill('Skip Person')
+      await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
+      await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await page.waitForURL(`${BASE}/onboarding/brand`)
+      await hydrated(page, 'input[name=brandName]')
+      await page.getByLabel('Brand name').fill('Skip Studio')
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await page.waitForURL(`${BASE}/onboarding/connect`)
+      await page.getByRole('button', { name: 'Skip for now' }).waitFor()
+      await hydrated(page, 'button')
+      await shots(page, 'onboarding-connect-skip')
+      await page.getByRole('button', { name: 'Skip for now' }).click()
+      await page.waitForURL(`${BASE}/posts`)
+      await page.getByText('No accounts connected yet.').waitFor()
+      await shots(page, 'posts-no-accounts')
+      ok('Skip for now finishes onboarding and lands on Posts with its no-accounts empty state')
+      for (const [path, empty] of [
+        ['/publish', 'No connected accounts yet. Connect one, and it shows up here.'],
+        ['/carousels/new', 'No connected accounts yet. Connect one, and its videos show up here.'],
+        ['/replies', 'No Instagram account yet'],
+      ]) {
+        await page.goto(`${BASE}${path}`)
+        await page.getByText(empty).waitFor()
+        await shots(page, `no-accounts${path.replaceAll('/', '-')}`)
+      }
+      ok('with no accounts, Publish, Video to carousel and Auto replies each show their empty state')
+
+      await page.goto(`${BASE}/posts`)
+      await openSheet(page)
+      const sheetTiktok = sheet(page).getByRole('region', { name: 'TikTok accounts' })
+      await startPicked(sheetTiktok, '+ Add a TikTok account', 'TikTok')
+      await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
+      await page.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
+      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+      await sheet(page).getByText('@dana.cooks is connected.').waitFor()
+      ok('a creator who skipped connects an account later from Accounts on Posts')
+      await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
+      await shots(page, 'accounts-disconnect-last')
+      await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+      await sheet(page).getByText('Disconnected @dana.cooks.').waitFor()
+      await shots(page, 'accounts-disconnected-last')
+      expectEqual(
+        "the brand's last account disconnects, leaving it with none",
+        JSON.stringify(
+          d1Rows(`select c.status from social_connection c join brand b on b.id = c.brand_id join user u on u.id = b.owner_user_id where u.email = '${skipper}'`),
+        ),
+        JSON.stringify([{ status: 'disconnected' }]),
+      )
+      await page.keyboard.press('Escape')
+      await page.getByText('No accounts connected yet.').waitFor()
+      ok('Posts is back to its no-accounts empty state')
+    }
   } finally {
     await browser.close()
   }
 
-  console.log('\nRate limiting')
-  const codes: number[] = []
-  for (let i = 0; i < 8; i++) {
-    const res = await fetch(`${BASE}/api/auth/email-otp/send-verification-otp`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: BASE },
-      body: JSON.stringify({ email: `limit+${run}@example.com`, type: 'sign-in' }),
-    })
-    codes.push(res.status)
+  if (block('Rate limiting', ['login-guards'])) {
+    const codes: number[] = []
+    for (let i = 0; i < 8; i++) {
+      const res = await fetch(`${BASE}/api/auth/email-otp/send-verification-otp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE },
+        body: JSON.stringify({ email: `limit+${run}@example.com`, type: 'sign-in' }),
+      })
+      codes.push(res.status)
+    }
+    expectEqual(`OTP send endpoint returns 429 within 8 rapid calls (got ${codes.join(' ')})`, codes.includes(429), true)
   }
-  expectEqual(`OTP send endpoint returns 429 within 8 rapid calls (got ${codes.join(' ')})`, codes.includes(429), true)
 
-  console.log(`\nPASS: ${checksPassed()} checks`)
+  console.log(`\nPASS: ${checksPassed()} checks${selected ? ` (features: ${[...selected].join(', ')})` : ''}`)
 }
 
 main()
@@ -2007,7 +2058,12 @@ main()
     console.error('\n--- last dev server output ---\n' + serverLog.slice(-3000))
     process.exitCode = 1
   })
-  .finally(() => {
+  .finally(async () => {
+    console.log(`\n${timingTable()}`)
+    if (KEEP && process.exitCode) {
+      console.log(`\n--keep: ${BASE} is up on ${process.env.VERIFY_STATE}, signed up as ${user.email} / ${user.password}. Ctrl-C stops it.`)
+      await new Promise((resolve) => process.once('SIGINT', resolve))
+    }
     fakeTiktok.close()
     fakeMeta.close()
     fakeApify.close()

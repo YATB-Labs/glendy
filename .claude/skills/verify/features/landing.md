@@ -1,3 +1,21 @@
+---
+paths:
+  - 'src/routes/index.tsx'
+  - 'src/components/landing-*.tsx'
+  - 'src/components/founder.tsx'
+  - 'src/components/waitlist-form.tsx'
+  - 'src/components/carousel.tsx'
+  - 'src/lib/landing-demo.ts'
+  - 'src/lib/waitlist.ts'
+  - 'src/server/waitlist/**'
+  - 'src/server/showcase/**'
+  - 'src/routes/api/showcase/**'
+  - 'scripts/verify-landing.ts'
+run:
+  - npm run verify:landing
+  - npm run verify:flow -- --features landing
+---
+
 # Landing page
 
 The public page at `/` (`src/routes/index.tsx`) sells one outcome to solo TikTok and Instagram creators: double the views for zero additional work, because glendy turns every video into a carousel. Its copy lives in `landingCopy` in `src/lib/site.ts`. The demos run the app's own components (`src/components/landing-demo.tsx`) on real data from the showcase (`src/server/showcase/`), or on made-up data (`src/lib/landing-demo.ts`) when there is none.

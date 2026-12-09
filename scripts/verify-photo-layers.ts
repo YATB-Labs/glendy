@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import type { CarouselDoc, PhotoLayer } from '../src/lib/carousel-doc.ts'
-import { clock, d1Rows, expectEqual, ok, shot, until } from './verify-harness.ts'
+import { clock, state, d1Rows, expectEqual, ok, shot, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
@@ -35,7 +35,7 @@ async function seedUpload(page: Page, brandId: string, userId: string, name: key
   const key = `brands/${brandId}/library/${id}`
   const file = join(mkdtempSync(join(tmpdir(), 'glendy-upload-')), `verify-${name}.png`)
   writeFileSync(file, bytes)
-  execFileSync('npx', ['wrangler', 'r2', 'object', 'put', `glendy-media/${key}`, '--local', '--file', file, '--content-type', 'image/png'], { stdio: 'ignore' })
+  execFileSync('npx', ['wrangler', 'r2', 'object', 'put', `glendy-media/${key}`, '--local', '--persist-to', state(), '--file', file, '--content-type', 'image/png'], { stdio: 'ignore' })
   d1Rows(
     `insert into brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key, width, height)
      values ('${id}', '${brandId}', '${userId}', 'photo', 'upload', 'ready', 'verify-${name}.png', 'image/png', ${bytes.length}, '${key}', ${width}, ${height})`,

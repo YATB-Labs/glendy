@@ -24,7 +24,7 @@ export async function verifyTakes({ page, base, conversionId, carouselId }: { pa
   await page.waitForURL(new RegExp(`/carousels/${conversionId}/${carouselId}/slides/${before.id}`))
   await page.getByText('No versions on this slide yet').waitFor()
   await shots(page, 'takes-empty')
-  ok('Explore versions on the focused slide opens its focus room, empty, with the app nav hidden')
+  ok('Edit this slide on the focused slide opens its focus room, empty, with the app nav hidden')
 
   await fakeAi('/__fake/take-delay?ms=4000')
   await page.getByRole('button', { name: 'Show me new versions' }).click()

@@ -1,7 +1,17 @@
 // What every Workflow shares: its retry policy, starting an instance once, stopping one, and known failures that a
 // step returns as data instead of throwing, so Workflows doesn't retry what can't pass.
+import { env } from 'cloudflare:workers'
 
 export const RETRY = { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' } } as const
+
+/**
+ * The waits of a poll that checks up to `checks` times, 10 seconds apart. Local dev sets WORKFLOW_POLL_SECONDS lower,
+ * since the fake platforms answer at once; the poll then checks more often over the same total time.
+ */
+export function pollSchedule(checks: number) {
+  const seconds = Number(env.WORKFLOW_POLL_SECONDS) || 10
+  return { checks: Math.ceil((checks * 10) / seconds), waitMs: seconds * 1000 }
+}
 
 /** Starts the instance `id`, or finds the one already started, so a retried call never runs the work twice. */
 export async function startOnce<P>(binding: Workflow<P>, id: string, params: P) {

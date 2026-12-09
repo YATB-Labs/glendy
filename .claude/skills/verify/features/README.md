@@ -1,3 +1,32 @@
+---
+# A change to any of these paths runs the whole of verify:flow (scripts/verify-affected.ts).
+paths:
+  - 'drizzle/**'
+  - 'src/server/db/**'
+  - 'src/server/auth.ts'
+  - 'src/server/session.ts'
+  - 'src/server/viewer.ts'
+  - 'src/server/workflows.ts'
+  - 'src/server/r2-response.ts'
+  - 'src/server.ts'
+  - 'src/start.ts'
+  - 'src/router.tsx'
+  - 'src/routes/__root.tsx'
+  - 'src/components/ui.tsx'
+  - 'src/styles.css'
+  - 'wrangler.jsonc'
+  - 'vite.config.ts'
+  - 'package.json'
+  - 'package-lock.json'
+  - 'scripts/verify-flow.ts'
+  - 'scripts/verify-harness.ts'
+  - 'scripts/verify-state.ts'
+  - 'scripts/starter-styles-r2.ts'
+  - 'worker-configuration.d.ts'
+run:
+  - npm run verify:flow
+---
+
 # Glendy feature map
 
 | Feature | File | Harness |
@@ -14,7 +43,7 @@
 | Comment auto-replies (PostHog `comment-auto-reply`): access, rules, signed webhooks, public and private replies, caps, activity | [replies.md](replies.md) | `npm run verify:flow` and a local Worker with PostHog |
 | Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes, the first draft, and the carousel editor | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
 | Slide takes: the focus room, chat asks, Rounds and Tree, Try again, Use this version and Undo | [takes.md](takes.md) | `npm run verify:flow` (fake AI) |
-| Media library: the editor's Uploads tab, naming and search, rename, download and delete | [media-library.md](media-library.md) | Manual: local Worker, real AI Gateway, Playwright |
+| Media library: the editor's Uploads tab, naming and search, rename, download and delete | [media-library.md](media-library.md) | Manual: local Worker, real AI Gateway, Playwright; `verify:flow` covers photo layers from seeded uploads |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
 | Cloudflare migration config and copy commands | [cloudflare-migration.md](cloudflare-migration.md) | Local Wrangler and rclone fixtures |

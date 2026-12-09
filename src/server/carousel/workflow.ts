@@ -4,15 +4,14 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { ConversionError } from '#/lib/carousel'
 import { postProgress, processPost } from '#/server/posts/process'
-import { RETRY } from '#/server/workflows'
+import { pollSchedule, RETRY } from '#/server/workflows'
 import { startFirstCarousel } from './carousels'
 import { conversionForRun, updateConversion } from './conversions'
 import { findAsset } from './download'
 
 export type ConversionParams = { conversionId: string; attempt: number }
 
-const POLL_INTERVAL = '10 seconds'
-/** Long enough for a 30-minute video's 30 transcription chunks and 113 storyboard sheets. */
+/** 10 seconds apart, long enough for a 30-minute video's 30 transcription chunks and 113 storyboard sheets. */
 const POLLS = 360
 
 export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams> {
@@ -28,8 +27,9 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
 
     await step.do('process', RETRY, () => processPost(postId))
     let post = await step.do('post:0', () => postProgress(postId))
-    for (let n = 1; n <= POLLS && post && post.status !== 'ready' && post.status !== 'failed'; n++) {
-      await step.sleep(`post:${n}:wait`, POLL_INTERVAL)
+    const poll = pollSchedule(POLLS)
+    for (let n = 1; n <= poll.checks && post && post.status !== 'ready' && post.status !== 'failed'; n++) {
+      await step.sleep(`post:${n}:wait`, poll.waitMs)
       post = await step.do(`post:${n}`, () => postProgress(postId))
     }
     if (post?.status === 'failed') return fail(post.errorCode ?? 'unknown', post.errorDetail)

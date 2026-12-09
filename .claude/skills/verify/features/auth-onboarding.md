@@ -1,3 +1,18 @@
+---
+paths:
+  - 'src/routes/onboarding/**'
+  - 'src/routes/_guest/signup.tsx'
+  - 'src/server/onboarding.ts'
+  - 'src/server/profile.ts'
+  - 'src/server/brands.ts'
+  - 'src/server/email.ts'
+  - 'src/components/onboarding.tsx'
+  - 'src/components/auth-forms.tsx'
+  - 'src/lib/auth-client.ts'
+run:
+  - npm run verify:flow -- --features auth-onboarding
+---
+
 # Sign-up, email code and onboarding
 
 A new visitor creates an account with email and password, proves the email with a 6-digit code, and completes three onboarding steps (About you, Brand, Connect) before reaching `/analytics`.

@@ -6,7 +6,8 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { buffer } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 
-export const FAKE_TIKTOK_PORT = 3101
+// FAKE_PORT_BASE moves all four fakes (base+1..base+4), so two checkouts can verify at once.
+export const FAKE_TIKTOK_PORT = Number(process.env.FAKE_PORT_BASE ?? 3100) + 1
 
 const profile = (id: string, username: string, display_name: string, follower_count: number, video_count: number) => ({
   open_id: `open-${id}`,

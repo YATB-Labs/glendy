@@ -1,3 +1,17 @@
+---
+paths:
+  - 'src/server/social/**'
+  - '!src/server/social/tiktok*'
+  - 'src/server/sync/**'
+  - 'src/routes/api/auth/instagram*'
+  - 'src/routes/api/auth/facebook*'
+  - 'src/components/connect-card.tsx'
+  - 'src/lib/connect.ts'
+  - 'scripts/fake-meta.ts'
+run:
+  - npm run verify:flow -- --features meta
+---
+
 # Instagram and Facebook Page connect (Meta)
 
 On the Connect step, a user connects Instagram professional accounts and Facebook Pages through the Glendy Meta app's Facebook Login for Business: Meta's Instagram API with Unified Login for Instagram, and a Pages configuration for Facebook. One login can share several accounts; each becomes its own connection, and each starts the same import as TikTok (`features/tiktok.md`): the profile, every post with its metrics snapshot, and each cover copied into R2.

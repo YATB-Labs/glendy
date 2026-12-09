@@ -1,3 +1,15 @@
+---
+paths:
+  - 'scripts/cloudflare-migration.ts'
+  - 'scripts/cloudflare-r2-sync.ts'
+  - 'scripts/wrangler-config.ts'
+  - 'scripts/delta-d1.py'
+  - 'scripts/order-d1-export.py'
+  - '.claude/skills/verify/scripts/cloudflare-migration-fixture.sh'
+run:
+  - .claude/skills/verify/scripts/cloudflare-migration-fixture.sh
+---
+
 # Cloudflare migration CLI
 
 Use a fresh checkout with no local glendy database. Run `npm ci` first.

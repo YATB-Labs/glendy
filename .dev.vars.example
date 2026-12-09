@@ -65,3 +65,7 @@ APIFY_API_ORIGIN=http://localhost:3103
 # refuses a model call when both are empty. Locally the token stays empty.
 AI_GATEWAY_BASE_URL=http://localhost:3104
 AI_GATEWAY_TOKEN=
+
+# Workflows check a scrape, a post's processing and a platform's publish every 10 seconds. The fakes answer at once,
+# so locally they check every second.
+WORKFLOW_POLL_SECONDS=1

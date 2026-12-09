@@ -8,7 +8,8 @@
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
-// POST /__fake/edit-delay?ms=N holds each image edit N ms so the slide panel's working state can be seen and cancelled,
+// POST /__fake/hold-edits holds each image edit until POST /__fake/release-edits, which answers once every held edit
+// has been answered, so the slide panel's working state can be seen, reloaded and cancelled without a fixed wait,
 // and POST /__fake/slide-delay?ms=N spreads the write_slide inputs of each turn over N ms, so the draft's loading screen
 // shows layers arriving as the model writes them, the model thinks for a quarter of that before it writes, and its
 // words arrive 150 ms apart. A write_slide input and Glendy's words always stream in small pieces, as the API sends
@@ -29,7 +30,7 @@ import { createServer, type Server } from 'node:http'
 import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 
-export const FAKE_AI_PORT = 3104
+export const FAKE_AI_PORT = Number(process.env.FAKE_PORT_BASE ?? 3100) + 4
 const origin = `http://localhost:${FAKE_AI_PORT}`
 
 export type FakeAiRequest =
@@ -238,7 +239,8 @@ export function editJpeg(jpeg: Uint8Array) {
 export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let requests: FakeAiRequest[] = []
   let failNextEdit = false
-  let editDelayMs = 0
+  let holdEdits = false
+  let held: { release: () => void; answered: Promise<void> }[] = []
   let slideDelayMs = 0
   let stopNext: string | null = null
   let failNextTake = false
@@ -253,7 +255,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         requests = []
         cached.clear()
         failNextEdit = false
-        editDelayMs = 0
+        holdEdits = false
         slideDelayMs = 0
         stopNext = null
         failNextTake = false
@@ -280,9 +282,17 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         takeDelayMs = Number(url.searchParams.get('ms') ?? 0)
         return json(200, {})
       }
-      if (req.method === 'POST' && url.pathname === '/__fake/edit-delay') {
-        editDelayMs = Number(url.searchParams.get('ms') ?? 0)
+      if (req.method === 'POST' && url.pathname === '/__fake/hold-edits') {
+        holdEdits = true
         return json(200, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/__fake/release-edits') {
+        const released = held
+        held = []
+        holdEdits = false
+        for (const edit of released) edit.release()
+        await Promise.all(released.map((edit) => edit.answered))
+        return json(200, { released: released.length })
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
         const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
@@ -397,12 +407,16 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         if (!image) return json(400, { error: { message: 'images is required' } })
         const bytes = new Uint8Array(Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64'))
         requests.push({ provider: 'openai', model, prompt: input.prompt, imageBytes: bytes.length })
-        await new Promise((resolve) => setTimeout(resolve, editDelayMs))
+        let answer = () => {}
+        if (holdEdits) {
+          const released = new Promise<void>((release) => held.push({ release, answered: new Promise((done) => (answer = done)) }))
+          await released
+        }
         if (failNextEdit) {
           failNextEdit = false
-          return json(400, { error: { message: 'fake AI: the image model did not finish' } })
-        }
-        return json(200, { image: editJpeg(bytes).toString('base64') })
+          json(400, { error: { message: 'fake AI: the image model did not finish' } })
+        } else json(200, { image: editJpeg(bytes).toString('base64') })
+        return answer()
       }
       json(404, { error: { message: `fake AI has no ${req.method} ${url.pathname}` } })
     })().catch((error: unknown) => res.writeHead(500).end(String(error)))

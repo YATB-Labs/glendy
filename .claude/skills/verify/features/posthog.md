@@ -1,3 +1,11 @@
+---
+paths:
+  - 'src/server/posthog.ts'
+  - 'src/lib/posthog.ts'
+run:
+  - manual: this file
+---
+
 # Verify PostHog
 
 Set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` in `.env.local` for a test project or local capture endpoint. Start the local Worker and open `/privacy?test=discard#technical` in Chrome. In Network, confirm the PostHog flags request succeeds. Open the Terms of Service link and confirm you see one `$pageview` for each route, with the query and fragment removed from `$current_url`.
