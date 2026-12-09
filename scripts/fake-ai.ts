@@ -16,7 +16,7 @@
 // them. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
 // Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_slides sends an ask from the
 // editor to the slides its text numbers ("slide 1", "slides 1 and 3") with 1 take each, asks which slide when it
-// numbers none, and edits instead when it asks for "the frame at Ns": that frame full-bleed behind each slide;
+// numbers none, and edits instead when it asks for "the frame at Ns": that frame full-bleed in front of each slide;
 // plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
 // draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
 // check_take finds nothing wrong.
@@ -79,7 +79,7 @@ function fakeAskPlan(text: string) {
   const numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
   if (!numbers.length) return { reply: 'Which slide do you mean?', edits: [], slides: [] }
   const list = new Intl.ListFormat('en').format(numbers.map(String))
-  // "Put the frame at 2s on slide 1": a direct edit, the frame full-bleed and zoomed in behind everything.
+  // "Put the frame at 2s on slide 1": a direct edit, the frame full-bleed, zoomed in and faded, in front.
   const at = ask.match(/frame at (\d+(?:\.\d+)?)\s*s\b/i)
   if (at) {
     const slides = JSON.parse(text.split('canvas:\n')[1]?.split('\n\n')[0] ?? '[]') as { id: string; number: number }[]
@@ -87,7 +87,7 @@ function fakeAskPlan(text: string) {
     const source = `frame:${Math.round(Number(at[1]) * 1000)}`
     const edits = numbers.flatMap((n) => {
       const slide = slides.find((s) => s.number === n)
-      return slide ? [{ tool: 'add_photo', input: { slideId: slide.id, source, box: { left: 0, top: 0, width: 1080, height }, crop: { zoom: 1.5, cx: 0.5, cy: 0.4, rotation: 0 }, opacity: 0.85, index: 0 } }] : []
+      return slide ? [{ tool: 'add_photo', input: { slideId: slide.id, source, box: { left: 0, top: 0, width: 1080, height }, crop: { zoom: 1.5, cx: 0.5, cy: 0.4, rotation: 0 }, opacity: 0.85, index: null } }] : []
     })
     return { reply: `Added the frame at ${at[1]}s to slide${numbers.length > 1 ? 's' : ''} ${list}.`, edits, slides: [] }
   }

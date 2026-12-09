@@ -162,16 +162,16 @@ async function verifyDirectEdit({ page, carouselId }: { page: Page; carouselId: 
   await glendy.getByText('Added the frame at 2s to slide 2.').waitFor({ timeout: 30_000 })
   await until('slide 2 shows the frame', async () => ((await thumbPhotos()) > photosBefore ? true : null))
   const layers = () => (JSON.parse(String(row().doc)) as CarouselDoc).slides[1].layers
-  const back = layers()[0]
+  const front = layers().at(-1)
   expectEqual(
-    'an ask for a frame on a slide edits the carousel in place: one revision, a photo layer at the back, full-bleed, zoomed and faded, no version written',
-    `${Number(row().revision) - before} ${JSON.stringify({ type: back.type, x: back.x, y: back.y, w: back.w, opacity: back.opacity, zoom: back.type === 'photo' ? back.crop.zoom : null })} ${d1Rows(`select count(*) as n from take_request where ask_id = (select id from carousel_ask where carousel_id = '${carouselId}' order by rowid desc limit 1)`)[0].n}`,
+    'an ask for a frame on a slide edits the carousel in place: one revision, a photo layer in front, full-bleed, zoomed and faded, no version written',
+    `${Number(row().revision) - before} ${JSON.stringify({ type: front?.type, x: front?.x, y: front?.y, w: front?.w, opacity: front?.opacity, zoom: front?.type === 'photo' ? front.crop.zoom : null })} ${d1Rows(`select count(*) as n from take_request where ask_id = (select id from carousel_ask where carousel_id = '${carouselId}' order by rowid desc limit 1)`)[0].n}`,
     `1 {"type":"photo","x":0,"y":0,"w":1,"opacity":0.85,"zoom":1.5} 0`,
   )
-  await page.locator('[data-slide="2"]').first().click()
+  await page.locator('[data-canvas] [data-slide="2"]').scrollIntoViewIfNeeded()
   await glendy.getByText('Added the frame at 2s to slide 2.').scrollIntoViewIfNeeded()
   await shots(page, 'takes-direct-edit')
   await page.getByRole('button', { name: 'Undo' }).click()
-  await until('Undo takes the frame back off', async () => ((await thumbPhotos()) === photosBefore ? true : null))
+  await until('Undo takes the frame back off', async () => ((await thumbPhotos()) === photosBefore && Number(row().revision) === before + 2 ? true : null))
   expectEqual("one Undo takes back Glendy's whole edit", layers().some((l) => l.type === 'photo' && l.opacity === 0.85), false)
 }
