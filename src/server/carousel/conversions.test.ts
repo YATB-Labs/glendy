@@ -113,7 +113,7 @@ const tiktokVideo = {
   videoMeta: { coverUrl: 'https://cdn.test/cover.jpg', duration: 48, width: 1080, height: 1920 },
 }
 
-const sleeps: string[] = []
+const sleeps: (string | number)[] = []
 
 /** A Workflow step runner: each step once (twice for `rerun`), sleeps return at once, retries not simulated. */
 function inlineStep(rerun?: string) {
@@ -123,7 +123,7 @@ function inlineStep(rerun?: string) {
       if (name === rerun) await fn()
       return fn()
     },
-    sleep: async (_name: string, duration: string) => void sleeps.push(duration),
+    sleep: async (_name: string, duration: string | number) => void sleeps.push(duration),
   }
 }
 
@@ -334,7 +334,7 @@ describe('ConversionWorkflow', () => {
     const calls = stubNetwork({ expire: 1 })
     expect(await runWorkflow(await converted())).toEqual({ status: 'ready' })
     expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toHaveLength(2)
-    expect(sleeps.filter((d) => d !== '10 seconds')).toEqual(['30 seconds'])
+    expect(sleeps.filter((d) => typeof d === 'string')).toEqual(['30 seconds'])
     expect(postRow()).toMatchObject({ scrape_cost_usd: 0.008 })
   })
 
@@ -348,7 +348,7 @@ describe('ConversionWorkflow', () => {
     const calls = stubNetwork({ expire: 99 })
     expect(await runWorkflow(await converted())).toEqual({ status: 'failed', errorCode: 'download_failed' })
     expect(calls.filter((c) => c.startsWith('POST /v2/acts/'))).toHaveLength(4)
-    expect(sleeps.filter((d) => d !== '10 seconds')).toEqual(['30 seconds', '60 seconds', '120 seconds'])
+    expect(sleeps.filter((d) => typeof d === 'string')).toEqual(['30 seconds', '60 seconds', '120 seconds'])
     expect(rows(`SELECT count(*) AS n FROM post_asset WHERE role = 'video'`)).toEqual([{ n: 0 }])
   })
 

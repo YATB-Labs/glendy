@@ -1,6 +1,7 @@
 // What the verify scripts share: check reporting, polling, signing in, D1 and local R2 reads, screenshots.
-import { execFileSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { Locator, Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 
@@ -10,6 +11,48 @@ export type Doc = Omit<CarouselDoc, 'slides'> & { slides: (Omit<Slide, 'layers'>
 
 let passed = 0
 export const checksPassed = () => passed
+
+type Timing = { name: string; start: number; checks: number; store: number; storeCalls: number; poll: number; sleep: number }
+const timings: Timing[] = []
+const current = () => timings.at(-1)
+
+/** Starts a titled section of the journey; the timing table at the end splits wall time by section. */
+export function section(name: string) {
+  console.log(`\n${name}`)
+  timings.push({ name, start: performance.now(), checks: passed, store: 0, storeCalls: 0, poll: 0, sleep: 0 })
+}
+
+/** Per section: wall seconds, checks, and the seconds spent reading D1 and R2, `until` polling and fixed sleeps. */
+export function timingTable() {
+  const end = performance.now()
+  const s = (ms: number) => (ms / 1000).toFixed(1).padStart(6)
+  const rows = timings.map((t, i) => {
+    const wall = (timings[i + 1]?.start ?? end) - t.start
+    const checks = (timings[i + 1]?.checks ?? passed) - t.checks
+    return `${s(wall)} ${String(checks).padStart(4)} ${s(t.store)} (${String(t.storeCalls).padStart(3)}) ${s(t.poll)} ${s(t.sleep)}  ${t.name}`
+  })
+  return ['  wall checks  d1/r2(calls)  poll  sleep  section', ...rows].join('\n')
+}
+
+function timed<T>(run: () => T): T {
+  const started = performance.now()
+  try {
+    return run()
+  } finally {
+    const t = current()
+    if (t) {
+      t.store += performance.now() - started
+      t.storeCalls++
+    }
+  }
+}
+
+/** A fixed wait, counted in the timing table. Prefer `until` on real state. */
+export async function sleep(ms: number) {
+  await new Promise((r) => setTimeout(r, ms))
+  const t = current()
+  if (t) t.sleep += ms
+}
 
 export function ok(label: string) {
   passed++
@@ -24,13 +67,19 @@ export function expectEqual<T>(label: string, actual: T, expected: T) {
 }
 
 export async function until<T>(what: string, fn: () => Promise<T | null> | T | null, timeoutMs = 20_000): Promise<T> {
+  const started = performance.now()
   const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const value = await fn()
-    if (value !== null) return value
-    await new Promise((r) => setTimeout(r, 250))
+  try {
+    while (Date.now() < deadline) {
+      const value = await fn()
+      if (value !== null) return value
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw new Error(`timed out waiting for ${what}`)
+  } finally {
+    const t = current()
+    if (t) t.poll += performance.now() - started
   }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 export { clock } from '../src/lib/format.ts'
@@ -49,27 +98,46 @@ export async function submitWhenTurnstileReady(page: Page, button: string) {
   await submit.click()
 }
 
-export function d1Rows(sql: string) {
-  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', sql], {
-    encoding: 'utf8',
-  })
-  return JSON.parse(out)[0].results as Array<Record<string, unknown>>
-}
+/** The local Cloudflare state the dev server persists to: `vite dev` (vite.config.ts) and these reads must agree on it. */
+export const state = () => process.env.VERIFY_STATE ?? '.wrangler/state'
 
-export function r2Object(key: string) {
-  // Real videos run to tens of MB; the 1 MB default buffer fails with ENOBUFS.
-  return execFileSync('npx', ['wrangler', 'r2', 'object', 'get', `glendy-media/${key}`, '--local', '--pipe'], { maxBuffer: 256 * 1024 ** 2 })
-}
-
-/** Every local R2 key under a prefix. wrangler cannot list, so read miniflare's object table; `_` and `%` are escaped. */
-export function r2Keys(prefix: string) {
-  const dir = '.wrangler/state/v3/r2/miniflare-R2BucketObject'
+/**
+ * Opens the one SQLite file miniflare keeps for a binding, as `wrangler d1 execute --local` would, without spawning
+ * wrangler (most of a second per call). The files are in WAL mode, so reads see what the Worker has committed.
+ */
+function bindingDb(kind: 'd1/miniflare-D1DatabaseObject' | 'r2/miniflare-R2BucketObject') {
+  const dir = join(state(), 'v3', kind)
   const file = readdirSync(dir).find((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite')
-  if (!file) throw new Error(`no local R2 object table in ${dir}`)
-  const like = `${prefix.replace(/[\\%_]/g, '\\$&').replaceAll("'", "''")}%`
-  // Not -readonly: the table is in WAL mode, and once workerd closes it there is no -shm file, which a read-only open cannot create.
-  const out = execFileSync('sqlite3', ['-json', `${dir}/${file}`, `select key from _mf_objects where key like '${like}' escape '\\'`], { encoding: 'utf8' })
-  return out.trim() ? (JSON.parse(out) as { key: string }[]).map((r) => r.key) : []
+  if (!file) throw new Error(`no local ${kind} database in ${dir}`)
+  return new DatabaseSync(join(dir, file), { timeout: 10_000 })
+}
+let d1: DatabaseSync | undefined
+let r2: DatabaseSync | undefined
+
+export function d1Rows(sql: string) {
+  return timed(() => (d1 ??= bindingDb('d1/miniflare-D1DatabaseObject')).prepare(sql).all() as Array<Record<string, unknown>>)
+}
+
+/** A local R2 object's bytes, from miniflare's object table and blob files; a multipart object joins its parts. */
+export function r2Object(key: string) {
+  return timed(() => {
+    r2 ??= bindingDb('r2/miniflare-R2BucketObject')
+    const object = r2.prepare('select blob_id as blob from _mf_objects where key = ?').get(key) as { blob: string | null } | undefined
+    if (!object) throw new Error(`no local R2 object ${key}`)
+    const blobs = object.blob
+      ? [object.blob]
+      : (r2.prepare('select blob_id as blob from _mf_multipart_parts where object_key = ? order by part_number').all(key) as { blob: string }[]).map((p) => p.blob)
+    return Buffer.concat(blobs.map((blob) => readFileSync(join(state(), 'v3', 'r2', 'glendy-media', 'blobs', blob))))
+  })
+}
+
+/** Every local R2 key under a prefix. */
+export function r2Keys(prefix: string) {
+  return timed(() => {
+    r2 ??= bindingDb('r2/miniflare-R2BucketObject')
+    const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`
+    return (r2.prepare("select key from _mf_objects where key like ? escape '\\'").all(like) as { key: string }[]).map((r) => r.key)
+  })
 }
 
 /** With VERIFY_SHOTS=<dir>, saves a full-page screenshot there, for PR descriptions and review. */

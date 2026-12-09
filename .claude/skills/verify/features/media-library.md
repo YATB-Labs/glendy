@@ -1,3 +1,15 @@
+---
+paths:
+  - 'src/server/library/**'
+  - 'src/server/carousel/library-photos.ts'
+  - 'src/routes/api/brands/**'
+  - 'src/components/carousel-editor/uploads.tsx'
+  - 'scripts/verify-photo-layers.ts'
+run:
+  - npm run verify:flow -- --features media-library
+  - 'manual: upload, naming, search, rename, download and delete (below); verify:flow covers only photo layers from seeded uploads'
+---
+
 # Media library (Uploads)
 
 A brand's images, uploaded once and found again by searching, in the carousel editor's **Uploads** tab. Glendy names each upload with `claude-haiku-5-5` and indexes it in Vectorize for search by meaning. Design: `docs/design/media-library.md`.

@@ -9,7 +9,7 @@ import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 import { FAKE_COVER } from './fake-tiktok.ts'
 
-export const FAKE_APIFY_PORT = 3103
+export const FAKE_APIFY_PORT = Number(process.env.FAKE_PORT_BASE ?? 3100) + 3
 const VIDEO = readFileSync(fileURLToPath(new URL('./fixtures/talking.mp4', import.meta.url)))
 const origin = `http://localhost:${FAKE_APIFY_PORT}`
 

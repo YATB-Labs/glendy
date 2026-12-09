@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import { FAKE_COVER } from './fake-tiktok.ts'
 
-export const FAKE_META_PORT = 3102
+export const FAKE_META_PORT = Number(process.env.FAKE_PORT_BASE ?? 3100) + 2
 
 // Instagram account ids are above Number.MAX_SAFE_INTEGER and are sent unquoted here, to prove they survive.
 export const FAKE_INSTAGRAM_ACCOUNTS = {

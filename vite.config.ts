@@ -16,6 +16,8 @@ export default defineConfig(({ command }) => ({
   plugins: [
     cloudflare({
       viteEnvironment: { name: 'ssr' },
+      // verify:flow runs on its own copy of a migrated, seeded state (scripts/verify-state.ts).
+      persistState: process.env.VERIFY_STATE ? { path: process.env.VERIFY_STATE } : true,
       // The plugin appends this to wrangler.jsonc's list (its merge concatenates arrays).
       config: () => (command === 'serve' ? { secrets: { required: OPTIONAL_SECRETS } } : undefined),
     }),

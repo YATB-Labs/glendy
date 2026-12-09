@@ -1,3 +1,12 @@
+---
+paths:
+  - 'scripts/env.ts'
+  - 'scripts/env-drift.ts'
+  - '.dev.vars.example'
+run:
+  - npm run -s env:check -- --skip=infisical
+---
+
 # Env sync with Infisical
 
 Infisical project Glendy is the source of truth. `dev` feeds `.dev.vars`, and `prod` feeds the secrets on the Worker `glendy` in YK Labs. The code is `scripts/env.ts`, with the pure drift logic in `scripts/env-drift.ts`. The human guide is `docs/dev-setup.md`.

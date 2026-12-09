@@ -1,10 +1,24 @@
+---
+paths:
+  - 'src/server/publish/**'
+  - 'src/server/signing.ts'
+  - 'src/routes/_app/publish.tsx'
+  - 'src/routes/api/media/**'
+  - 'src/components/publish*.tsx'
+  - 'src/lib/publish.ts'
+  - 'src/lib/tiktok-publish.ts'
+  - 'src/lib/meta-publish.ts'
+run:
+  - npm run verify:flow -- --features publish
+---
+
 # Publishing
 
 On `/publish` a creator picks a connected account, uploads a video or photo, fills in the platform's settings and posts. Each post is a `publish_job` row that the `PUBLISH` Workflow moves through `queued → uploading → processing → published`, or to `failed` (the platform has no post) or `unconfirmed` (it may have one).
 
 ## Sub-features
 
-- Operations in `src/server/publish/`: `media.ts` (`startUpload`, `uploadPart`, `completeUpload`, `signedMediaUrl`, `serveSignedMedia`), `jobs.ts` (`listPublishTargets`, `createPublishJob`, `getPublishJob`, `listPublishJobs`), and the Workflow in `workflow.ts`. `functions.ts` holds the server functions the page calls. Each platform registers a `Publisher` in `platforms.ts`.
+- Operations in `src/server/publish/`: `media.ts` (`startUpload`, `uploadPart`, `completeUpload`, `signedMediaUrl`, `serveSignedMedia`), `jobs.ts` (`listPublishTargets`, `createPublishJob`, `getPublishJob`, `listPublishJobs`), and the Workflow in `workflow.ts`. `functions.ts` holds the server functions the page calls. Each platform's `Publisher` is in the `PUBLISHERS` registry in `publishers.ts`; `platforms.ts` holds the types.
 - Uploads are R2 multipart uploads through the Worker, 25 MiB per part, at `PUT /api/media/{id}/parts/{n}`. Images are redrawn as JPEG (at most 1440 px wide) in the browser before upload, because Instagram takes only JPEG.
 - `GET /api/media/{id}/file?expires&sig` serves a ready file for an hour, with Range support. The HMAC key is derived from `TOKEN_ENCRYPTION_KEY`. Anything wrong is a bare 404.
 - `createPublishJob` takes a client-chosen `jobId` and starts the Workflow under that id, so a doubled submit returns the same job and posts once.
@@ -15,15 +29,15 @@ On `/publish` a creator picks a connected account, uploads a video or photo, fil
 
 ## How to get to it (user POV)
 
-Finish onboarding, then choose Publish in the sidebar.
+Finish onboarding, then open `/publish` by its URL (the sidebar no longer links it), or a post's Reply to comments link from Recent posts there.
 
 ## Driving it with verify:flow
 
-Look for the `✓` lines under "Publishing: uploading media". The harness records a 4-second H.264 MP4 and draws a PNG in the page, so the repo holds no media fixtures. It checks the `media` row, the bytes in local R2, the PNG-to-JPEG conversion, the signed route's 404 for a bad signature, and the part route's 403 (cross-site) and 401 (no session).
+Look for the `✓` lines under "Publishing: uploading media". The harness records a 4-second H.264 MP4 and draws a PNG in the page, so the repo holds no media fixtures. It checks the `media` row, the bytes in local R2, and the PNG-to-JPEG conversion. The signed route's 404 for a bad signature and the part route's 403 (cross-site) and 401 (no session) print at the end of "Publishing to Instagram and a Facebook Page".
 
-Under "Publishing to TikTok", the harness checks every Direct Post rule on the form, posts with Everyone, Comment on and Your brand, and compares what the fake TikTok received (`FAKE_TIKTOK_POSTS`): the post_info flags, the bytes, the content type, and two status checks before `PUBLISH_COMPLETE`. `@dana.cooks` connects with `video.publish` unticked, so it shows as blocked. The fake's post id has 19 digits, which proves it survives `JSON.parse`.
+Under "Publishing to TikTok", the harness checks every Direct Post rule on the form, posts with Everyone, Comment on and Your brand, and compares what the fake TikTok received (`FAKE_TIKTOK_POSTS`): the post_info flags, the bytes, the content type, and two status checks before `PUBLISH_COMPLETE`. `@dana.cooks` connects with `video.publish` unticked, so it shows as blocked with Allow posting. The fake's post id has 19 digits, which proves it survives `JSON.parse`.
 
-Under "Publishing to Instagram and a Facebook Page", the harness posts the video as a Reel and the photo to `@dana.studio`, then the photo and the video to Dana's Bakery. With the photo picked, it also selects `@dana.kim` and checks that the page says TikTok can't post a photo and keeps Post disabled. The fake Meta fetches each file from the signed URL it was given, so the checks compare its bytes (`FAKE_META_POSTS`) with what was uploaded. They also check each job's permalink, and that "Recent posts" shows all five jobs as posted.
+Under "Publishing to Instagram and a Facebook Page", the harness posts the video as a Reel and the photo to `@dana.studio`, then the photo and the video to Dana's Bakery. With the photo picked, it also selects `@dana.kim` and checks that the page says TikTok can't post a photo and keeps Post disabled. The fake Meta fetches each file from the signed URL it was given, so the checks compare its bytes (`FAKE_META_POSTS`) with what was uploaded. They also check each job's permalink, and that "Recent posts" shows all five jobs as posted. `--features publish` also runs "Auto replies: Reply to comments from a published Instagram post", which starts a reply rule from one of these posts.
 
 ## Driving it against real TikTok (manual, needs the human)
 

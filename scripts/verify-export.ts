@@ -9,7 +9,7 @@ import type { Page } from 'playwright-core'
 import { EXPORT_SIZE } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
-import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, until } from './verify-harness.ts'
+import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, sleep, until } from './verify-harness.ts'
 import { verifyExportedPhotos } from './verify-photo-layers.ts'
 import type { CarouselDoc, PhotoLayer } from '../src/lib/carousel-doc.ts'
 
@@ -264,8 +264,8 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await photoShots('photo-failed')
 
   await fakeAi('/__fake/reset')
-  // Slow enough to see the working state, reload in the middle of it, and still find it working.
-  await fakeAi('/__fake/edit-delay?ms=20000')
+  // The fake holds the edit, so the working state stays up through a reload until the journey releases it.
+  await fakeAi('/__fake/hold-edits')
   await panel.getByRole('button', { name: 'Try again' }).click()
   await panel.getByText('Removing captions…').waitFor()
   expectEqual(
@@ -280,6 +280,7 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await openPhoto()
   await panel.getByText('Removing captions…').waitFor()
   ok('after a reload the photo panel picks the working edit back up from getPhotoVersions')
+  await fakeAi('/__fake/release-edits')
   const toast = page.getByRole('status').filter({ hasText: 'Captions removed from slide 1' })
   await toast.waitFor({ timeout: 60_000 })
   const done = newestEdit(slide.id)
@@ -329,13 +330,18 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   await toSlide(2)
   await openPhoto()
   const second = frameOf(2)
-  await fakeAi('/__fake/edit-delay?ms=6000')
+  await fakeAi('/__fake/hold-edits')
+  const editCalls = async () => ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as { provider: string }[]).filter((r) => r.provider === 'openai').length
+  const before = await editCalls()
   await panel.getByRole('button', { name: 'Remove captions', exact: true }).click()
+  // Cancel while the model call is in flight, held by the fake.
+  await until('the edit to reach the fake model', async () => ((await editCalls()) > before ? true : null))
   await panel.getByRole('button', { name: 'Cancel' }).click()
   await panel.getByRole('heading', { name: 'Captions in the photo?' }).waitFor()
   const cancelled = newestEdit(doc().slides[1].id)
-  // The fake still answers after 6 s; the Workflow, if it outlived terminate(), must throw the result away.
-  await page.waitForTimeout(8000)
+  // The fake answers now; a Workflow that outlived terminate() would apply it within moments, so give it one.
+  await fakeAi('/__fake/release-edits')
+  await sleep(1500)
   expectEqual(
     'Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept',
     `${cancelled.status} ${newestEdit(doc().slides[1].id).applied} ${d1Rows(`select count(*) as n from carousel_photo where id = 'ph_${String(cancelled.id).replaceAll('-', '')}'`)[0].n} ${frameOf(2).photoId === second.photoId} ${Number(row().revision) === revision}`,

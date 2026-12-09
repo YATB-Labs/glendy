@@ -1,3 +1,21 @@
+---
+paths:
+  - 'src/server/carousel/take*'
+  - 'src/routes/_app/carousels.$conversionId_.$carouselId_.slides.$slideId.tsx'
+  - 'src/components/carousel-editor/takes/**'
+  - 'src/components/carousel-editor/glendy-chat.tsx'
+  - 'src/lib/takes.ts'
+  - 'scripts/verify-takes.ts'
+  - 'scripts/fake-ai.ts'
+  - 'src/server/carousel/functions.ts'
+  - 'src/server/carousel/render.ts'
+  - 'src/server/carousel/keys.ts'
+  - 'src/routes/render.carousels.$carouselId.tsx'
+  - 'src/components/carousel-editor/editor.tsx'
+run:
+  - npm run verify:flow -- --features takes
+---
+
 # Slide takes
 
 A slide's focus room: ask Glendy in chat for takes on one slide, see them as Rounds or a Tree, use one and undo it. Ask from the editor's chat by naming slides, and open each slide's version with View edits. Design: `docs/design/slide-takes.md`.
@@ -6,7 +24,7 @@ A slide's focus room: ask Glendy in chat for takes on one slide, see them as Rou
 
 - Operations in `src/server/carousel/takes.ts` (`askForTakes`, `askGlendy`, `getCarouselChat`, `getSlideTakes`, `retryTake`, `useTake`) and the `CAROUSEL_ASK`, `TAKE_REQUEST` and `TAKE` Workflows in `take-workflows.ts`. Prompts, tools and `buildTake` are in `take-agent.ts`; `askTool` in `ai.ts` makes each forced-tool call, and streams `write_take` so its layers are saved to `slide_take.preview` as they arrive.
 - The route `src/routes/_app/carousels.$conversionId_.$carouselId_.slides.$slideId.tsx` and `src/components/carousel-editor/takes/` (`focus-room.tsx`, `takes-views.tsx`). **Edit this slide** is on the focused slide's label in the editor (`currentAction` on `Workspace`).
-- The one chat, `src/components/carousel-editor/glendy-chat.tsx`, in the editor's Glendy panel (`EditorChat` in `editor.tsx`, which sends with `askGlendy` and stays on the board) and in the room's (`FocusRoom`, on `EditorPage` from `chrome.tsx`).
+- The one chat, `src/components/carousel-editor/glendy-chat.tsx`, in the editor's Glendy panel (`EditorChat` in `editor.tsx`, which sends with the `askGlendyInChat` server function, a wrapper of `askGlendy`, and stays on the board) and in the room's (`FocusRoom`, on `EditorPage` from `chrome.tsx`).
 - Each take is rendered through the render route's take mode (`?take=…&attempt=…&token=…`) in Browser Run, a local Chrome in dev, and kept at `brands/{brand}/carousels/{id}/takes/{takeId}.jpg`.
 
 ## How to get to it (user POV)
@@ -15,7 +33,7 @@ Open a carousel in the editor, click a slide, then **Edit this slide** beside it
 
 ## Driving it with verify:flow
 
-Under "Slide takes", after Export and Remove captions, on the same carousel. The fake AI (`scripts/fake-ai.ts`) answers the forced tools: `plan_slides` sends an editor ask to the slides its text numbers ("slide 2", "slides 1 and 3"), 1 take named Light mode each, and asks "Which slide do you mean?" when it numbers none; `plan_takes` plans the count the ask names, 1 for a refinement of one take, else 3; `write_take` draws a colored background, keeps the parent's first layer and writes the take's name. It checks: Edit this slide opens the empty focus room; **Show me new versions** with `POST /__fake/take-delay?ms=4000` (the fake streams `write_take` over that time) shows takes writing, drawn layer by layer: a card and the large Preview each show Glendy's cursor (`[data-cursor]`, `[data-cursor-layer]` once a layer has arrived) before any take is ready, then 3 ready takes in Round 1 from a saved Original, and the fake's log shows one plan, then a write and a check per take; with `POST /__fake/fail-next-take`, refining Big number makes 1 take that fails, and **Try again** writes it as attempt 2; **Use this version** is one `slide.replace` revision that keeps the slide id, and the take reads "· in use"; the toast's **Undo** restores the slide; **Tree** shows the Original. Then, from the editor's chat: "Make the number huge" gets the question and nothing opens; "Edit slide 2 to make it light mode" stays on the board with the chip "Slide 2", one `ask` call in the fake's log and one round, and the chat card's **View edits** opens slide 2's room with the version picked, where **Use this version** is one revision; "Make slides 1 and 3 light mode", with `take-delay` at 6000, stays on the board with "Slide 1 · 1 writing" in the chat, both slides finish a round from their own `take_request` of the one ask, and slide 3's **View edits** opens its room. With `VERIFY_SHOTS` it saves `takes-empty`, `takes-writing`, `takes-round-1`, `takes-failed`, `takes-used`, `takes-tree`, `takes-ask-one`, `takes-ask-two` and `takes-ask-two-done`.
+Under "Slide takes", on the carousel the editor journey left (after Export and Remove captions in a full run; straight after the editor with `--features takes`). The fake AI (`scripts/fake-ai.ts`) answers the forced tools: `plan_slides` sends an editor ask to the slides its text numbers ("slide 2", "slides 1 and 3"), 1 take named Light mode each, and asks "Which slide do you mean?" when it numbers none; `plan_takes` plans the count the ask names, 1 for a refinement of one take, else 3; `write_take` draws a colored background, keeps the parent's first layer and writes the take's name. It checks: Edit this slide opens the empty focus room; **Show me new versions** with `POST /__fake/take-delay?ms=4000` (the fake streams `write_take` over that time) shows takes writing, drawn layer by layer: a card and the large Preview each show Glendy's cursor (`[data-cursor]`, `[data-cursor-layer]` once a layer has arrived) before any take is ready, then 3 ready takes in Round 1 from a saved Original, and the fake's log shows one plan, then a write and a check per take; with `POST /__fake/fail-next-take`, refining Big number makes 1 take that fails, and **Try again** writes it as attempt 2; **Use this version** is one `slide.replace` revision that keeps the slide id, and the take reads "· in use"; the toast's **Undo** restores the slide; **Tree** shows the Original. Then, from the editor's chat: "Make the number huge" gets the question and nothing opens; "Edit slide 2 to make it light mode" stays on the board with the chip "Slide 2", one `ask` call in the fake's log and one round, and the chat card's **View edits** opens slide 2's room with the version picked, where **Use this version** is one revision; "Make slides 1 and 3 light mode", with `take-delay` at 6000, stays on the board with "Slide 1 · 1 writing" in the chat, both slides finish a round from their own `take_request` of the one ask, and slide 3's **View edits** opens its room. With `VERIFY_SHOTS` it saves `takes-empty`, `takes-writing`, `takes-round-1`, `takes-failed`, `takes-used`, `takes-tree`, `takes-ask-one`, `takes-ask-two` and `takes-ask-two-done`.
 
 ## Against the real model (costs Haiku tokens)
 

@@ -27,6 +27,7 @@
     "env:push:prod": "node scripts/env.ts push:prod",
     "env:check": "node scripts/env.ts check",
     "verify:flow": "node scripts/verify-flow.ts",
+    "verify:affected": "node scripts/verify-affected.ts",
     "verify:styles": "node scripts/verify-styles.ts",
     "record:carousel": "node scripts/record-carousel.ts",
     "record:replies": "node scripts/record-replies.ts",
