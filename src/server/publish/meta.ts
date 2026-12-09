@@ -35,16 +35,14 @@ const pageToken = (token: string, pageId: string) =>
     throw new PublishFailure(errorFor(error), { definite: true })
   })
 
-/** Waits for Instagram to finish a container: a photo or video, or a carousel. ERROR and EXPIRED are its verdict that
- *  nothing will post. */
-const finished = (ctx: PublishContext, name: string, containerId: string) =>
+/** Waits for Instagram to finish containers: a photo or video, a carousel, or all of a carousel's children at once,
+ *  so a 20-slide carousel takes one poll, not 20. ERROR and EXPIRED are its verdict that nothing will post. */
+const finished = (ctx: PublishContext, name: string, containerIds: readonly string[]) =>
   ctx.poll(name, async (token) => {
-    const { statusCode, status } = await metaContainerStatus(token, containerId).catch(refuse)
-    if (statusCode === 'FINISHED') return true
-    if (statusCode === 'ERROR' || statusCode === 'EXPIRED') {
-      throw new PublishFailure('platform_rejected', { platformError: status ?? statusCode, definite: true })
-    }
-    return null
+    const statuses = await Promise.all(containerIds.map((id) => metaContainerStatus(token, id).catch(refuse)))
+    const failed = statuses.find(({ statusCode }) => statusCode === 'ERROR' || statusCode === 'EXPIRED')
+    if (failed) throw new PublishFailure('platform_rejected', { platformError: failed.status ?? failed.statusCode, definite: true })
+    return statuses.every(({ statusCode }) => statusCode === 'FINISHED') ? true : null
   })
 
 export const instagramPublisher: Publisher = {
@@ -67,7 +65,7 @@ export const instagramPublisher: Publisher = {
           )
         : await carouselContainer(ctx, igId)
     await ctx.progress('processing', containerId)
-    await finished(ctx, 'container', containerId)
+    await finished(ctx, 'container', [containerId])
     const mediaId = await ctx.do('publish', async (token) => metaInstagramPublish(token, igId, containerId).catch(refuse), {
       once: true,
     })
@@ -88,7 +86,7 @@ async function carouselContainer(ctx: PublishContext, igId: string) {
       ),
     )
   }
-  for (const [n, childId] of children.entries()) await finished(ctx, `child:${n}`, childId)
+  await finished(ctx, 'children', children)
   return ctx.do('carousel', async (token) => metaInstagramCarousel(token, igId, children, job.caption).catch(refuse))
 }
 

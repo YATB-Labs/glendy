@@ -11,7 +11,7 @@ export type PublishParams = { jobId: string }
 
 const RETRY = { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' } } as const
 const ONCE = { retries: { limit: 0, delay: '1 second' } } as const
-/** 90 checks, 10 seconds apart (pollSchedule keeps the 15 minutes when WORKFLOW_POLL_SECONDS is lower): 15 minutes. TikTok can take minutes to process; a slow platform ends unconfirmed. */
+/** 90 checks, 10 seconds apart (pollSchedule keeps the 15 minutes when WORKFLOW_POLL_SECONDS is lower): 15 minutes. TikTok can take minutes to process; a slow platform ends unconfirmed once the post call has run, and failed before it. */
 const POLL_LIMIT = 90
 
 type Failure = { code: PublishError; platformError: string | null; definite: boolean }
@@ -74,7 +74,8 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
           if (result !== null) return result
           await step.sleep(`${name}:wait:${n}`, schedule.waitMs)
         }
-        throw new PublishFailure('timed_out', { definite: false })
+        // Before the call that may post, nothing posted: the job failed. After it, the post may exist.
+        throw new PublishFailure('timed_out')
       },
     }
 

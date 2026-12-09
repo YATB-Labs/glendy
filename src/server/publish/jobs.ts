@@ -282,9 +282,16 @@ export async function createPublishJob(
         status: 'queued',
       })
       .onConflictDoNothing(),
+    // Only into the job this request just made: never into another user's job with the same id, and never a
+    // second list into a job a concurrent request already filled. One bound list, so 35 files stay under D1's
+    // 100 parameters a statement.
     db
       .insert(publishJobMedia)
-      .values(files.map((file, ordinal) => ({ jobId: input.jobId, ordinal, mediaId: file.id })))
+      .select(
+        sql`SELECT ${input.jobId}, key, value FROM json_each(${JSON.stringify(files.map((file) => file.id))})
+            WHERE EXISTS (SELECT 1 FROM ${publishJob} WHERE id = ${input.jobId} AND created_by_user_id = ${actor.userId} AND brand_id = ${input.brandId})
+              AND NOT EXISTS (SELECT 1 FROM ${publishJobMedia} WHERE job_id = ${input.jobId})`,
+      )
       .onConflictDoNothing(),
   ])
   const saved = await getPublishJob(actor, input)

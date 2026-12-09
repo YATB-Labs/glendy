@@ -554,9 +554,13 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (!sharedInstagram(igMedia[1])) return graphError()
       const mediaType = q.get('media_type')
       const item = q.get('is_carousel_item') === 'true'
+      // Like Graph: a carousel item is a photo or a plain VIDEO, never a Reel or a carousel, and takes no caption,
+      // share_to_feed or is_ai_generated; those belong on the carousel.
+      if (item && (mediaType === 'REELS' || mediaType === 'CAROUSEL')) return fail(100, 2207023, 'The media type is unknown')
+      if (item && ['caption', 'share_to_feed', 'is_ai_generated'].some((k) => q.has(k))) return fail(100, 0, 'Invalid parameter')
       if (mediaType === 'CAROUSEL') {
         const ids = (q.get('children') ?? '').split(',').filter(Boolean)
-        if (ids.length < 2 || ids.length > 20) return fail(100, 2207089, 'A carousel takes 2 to 20 children')
+        if (ids.length < 2 || ids.length > 20 || new Set(ids).size !== ids.length) return fail(100, 2207028, 'A carousel takes 2 to 20 children')
         const children = ids.map((id) => containers.get(id))
         if (children.some((c) => !c || c.igId !== igMedia[1] || !c.item)) return fail(100, 2207089, 'A child is not a carousel item of this account')
         // Instagram makes the carousel from finished children only.

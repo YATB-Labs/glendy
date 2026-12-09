@@ -244,11 +244,21 @@ describe('PublishWorkflow', () => {
     expect(await runWorkflow()).toEqual({ status })
   })
 
-  it('ends unconfirmed when the platform never finishes processing', async () => {
-    PUBLISHERS.tiktok!.run = async (ctx) => ctx.poll('status', async (): Promise<{ platformPostId: string; permalink: string } | null> => null)
+  it('ends unconfirmed when the platform never finishes processing a post', async () => {
+    PUBLISHERS.tiktok!.run = async (ctx) => {
+      await ctx.do('post', async () => 'pub-1', { once: true })
+      return ctx.poll('status', async (): Promise<{ platformPostId: string; permalink: string } | null> => null)
+    }
     await createPublishJob(dana, request())
     expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
     expect(job()).toMatchObject({ status: 'unconfirmed', error_code: 'timed_out' })
+  })
+
+  it('ends failed when the wait times out before the call that posts', async () => {
+    PUBLISHERS.tiktok!.run = async (ctx) => ctx.poll('draft', async (): Promise<{ platformPostId: string; permalink: string } | null> => null)
+    await createPublishJob(dana, request())
+    expect(await runWorkflow()).toEqual({ status: 'failed' })
+    expect(job()).toMatchObject({ status: 'failed', error_code: 'timed_out' })
   })
 
   it('does nothing for a job that already finished', async () => {
@@ -284,6 +294,20 @@ describe('carousels', () => {
       { ordinal: 2, media_id: 's3' },
     ])
     expect(await listPublishJobs(dana, { brandId: 'b1' })).toMatchObject({ ok: true, jobs: [{ id: jobId, mediaCount: 3 }] })
+  })
+
+  it("never adds files to another user's job that has the same id", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('ig2', 'instagram', '17841400000000002', 'eve');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c-ig2', 'b2', 'ig2', 'instagram', 'active', 'instagram_basic instagram_content_publish', 'u2', 0);
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes)
+        VALUES ('m8', 'b2', 'u2', 'image', 'ready', 'f.jpg', 'image/jpeg', 10);
+    `)
+    await createPublishJob(dana, ig({ settings: {}, mediaIds: ['s1'] }))
+    const eve = await createPublishJob({ userId: 'u2' }, ig({ settings: {}, brandId: 'b2', accountId: 'ig2', mediaIds: ['m7', 'm8'] }))
+    expect(eve).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT ordinal, media_id FROM publish_job_media`)).toEqual([{ ordinal: 0, media_id: 's1' }])
   })
 
   it('keeps one job and one list of files for a doubled submit', async () => {

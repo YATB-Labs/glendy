@@ -50,7 +50,14 @@ export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirect
 
 const tokenResponse = z.object({ access_token: z.string().min(1) })
 const graphError = z.object({
-  error: z.object({ code: z.number(), error_subcode: z.number().optional(), fbtrace_id: z.string().optional(), message: z.string().optional() }),
+  error: z.object({
+    code: z.number(),
+    error_subcode: z.number().optional(),
+    fbtrace_id: z.string().optional(),
+    message: z.string().optional(),
+    /** Meta's word that the same call may pass if made again, such as a timeout fetching the media (-2, 2207003). */
+    is_transient: z.boolean().optional(),
+  }),
 })
 const ERROR_KINDS: Record<number, PlatformError['kind']> = {
   190: 'auth_invalid',
@@ -61,6 +68,10 @@ const ERROR_KINDS: Record<number, PlatformError['kind']> = {
   17: 'rate_limited',
   32: 'rate_limited',
   613: 'rate_limited',
+  // Instagram's daily publishing limit (subcode 2207042).
+  9: 'rate_limited',
+  // Too many calls to a Page.
+  80001: 'rate_limited',
   80002: 'rate_limited',
 }
 
@@ -98,7 +109,7 @@ async function graph<T>(
   const ok = schema.safeParse(json)
   if (ok.success) return ok.data
   const error = graphError.safeParse(json)
-  const kind = (error.success && ERROR_KINDS[error.data.error.code]) || 'bad_response'
+  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || 'bad_response'
   const detail = error.success
     ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
     : {}

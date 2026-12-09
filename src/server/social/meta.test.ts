@@ -324,6 +324,33 @@ describe('publishing', () => {
     await expect(metaInstagramCarousel(token, studio, [item, single], '')).rejects.toMatchObject({ detail: { code: 100 } })
   })
 
+  it('refuses what Instagram refuses in a carousel item: a Reel, a caption, or a repeated child', async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    const post = (params: Record<string, string>) =>
+      fetch(new URL(`/v27.0/${studio}/media`, env.META_GRAPH_ORIGIN), {
+        method: 'POST',
+        body: new URLSearchParams({ access_token: token, is_carousel_item: 'true', ...params }),
+      }).then((r) => r.status)
+    expect(await post({ media_type: 'REELS', video_url: fileUrl('/two') })).toBe(400)
+    expect(await post({ image_url: fileUrl('/one'), caption: 'Hi' })).toBe(400)
+    const item = await metaInstagramContainer(token, studio, { kind: 'image', url: fileUrl('/one'), carouselItem: true })
+    await metaContainerStatus(token, item)
+    await expect(metaInstagramCarousel(token, studio, [item, item], '')).rejects.toMatchObject({ detail: { code: 100, subcode: 2207028 } })
+  })
+
+  it.each([
+    ["Instagram's daily publishing limit", { code: 9, error_subcode: 2207042 }, 'rate_limited'],
+    ["a Page's call limit", { code: 80001 }, 'rate_limited'],
+    ['an error Meta marks transient, such as a media download timeout', { code: -2, error_subcode: 2207003, is_transient: true }, 'transient'],
+  ])('maps %s', async (_, error, kind) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ error }), { status: 400 }))
+    try {
+      await expect(metaInstagramAccount('tok', studio)).rejects.toMatchObject({ kind })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
   it("keeps Graph's code and subcode when Instagram refuses a file", async () => {
     const token = await tokenFor({ instagram: ['studio'] })
     await expect(metaInstagramContainer(token, studio, { kind: 'image', url: fileUrl('/png'), caption: '' })).rejects.toMatchObject({
