@@ -36,7 +36,7 @@ const request = (over: Record<string, unknown> = {}) => ({
   jobId,
   brandId: 'b1',
   accountId: 'a1',
-  mediaId: 'm1',
+  mediaIds: ['m1'],
   caption: 'Hello',
   settings: { mode: 'fast' },
   ...over,
@@ -64,11 +64,18 @@ beforeEach(() => {
     INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes)
       VALUES ('m1', 'b1', 'u1', 'video', 'ready', 'a.mp4', 'video/mp4', 10),
              ('m2', 'b1', 'u1', 'image', 'ready', 'a.jpg', 'image/jpeg', 10),
-             ('m3', 'b1', 'u1', 'video', 'uploading', 'b.mp4', 'video/mp4', 10);
+             ('m3', 'b1', 'u1', 'video', 'uploading', 'b.mp4', 'video/mp4', 10),
+             ('m7', 'b2', 'u2', 'image', 'ready', 'e.jpg', 'image/jpeg', 10);
+    INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes, width, height)
+      VALUES ('s1', 'b1', 'u1', 'image', 'ready', 's1.jpg', 'image/jpeg', 10, 1080, 1350),
+             ('s2', 'b1', 'u1', 'image', 'ready', 's2.jpg', 'image/jpeg', 10, 1080, 1350),
+             ('s3', 'b1', 'u1', 'image', 'ready', 's3.jpg', 'image/jpeg', 10, 1080, 1350),
+             ('wide', 'b1', 'u1', 'image', 'ready', 'w.jpg', 'image/jpeg', 10, 3000, 1000);
   `)
   PUBLISHERS.tiktok = {
     scope: 'video.publish',
     kinds: ['video'],
+    maxItems: 1,
     settings: z.object({ mode: z.literal('fast') }),
     run: async (ctx) => {
       const remoteId = await ctx.do('init', async () => 'pub-1', { once: true })
@@ -104,9 +111,13 @@ describe('createPublishJob', () => {
   it.each([
     ['another user', { actor: { userId: 'u2' } }, 'not_found'],
     ['an account the brand has not connected', { accountId: 'a2' }, 'not_found'],
-    ['a file still uploading', { mediaId: 'm3' }, 'media_not_ready'],
-    ['a kind of file the platform takes no', { mediaId: 'm2' }, 'unsupported_media'],
+    ['a file still uploading', { mediaIds: ['m3'] }, 'media_not_ready'],
+    ['a kind of file the platform takes no', { mediaIds: ['m2'] }, 'unsupported_media'],
     ['settings the platform rejects', { settings: { mode: 'slow' } }, 'invalid_settings'],
+    ['a file of another brand', { mediaIds: ['m7'] }, 'not_found'],
+    ['a file nobody uploaded', { mediaIds: ['nope'] }, 'not_found'],
+    ['the same file twice', { mediaIds: ['m1', 'm1'] }, 'not_found'],
+    ['a file still uploading among others', { mediaIds: ['m1', 'm3'] }, 'media_not_ready'],
   ])('refuses %s', async (_, over, error) => {
     const { actor = dana, ...rest } = over as { actor?: typeof dana }
     expect(await createPublishJob(actor, request(rest))).toEqual({ ok: false, error })
@@ -128,10 +139,11 @@ describe('Reply to comments on a published post', () => {
       INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a2', 'instagram', '17841400000000001', 'dana.studio');
       INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
         VALUES ('c2', 'b1', 'a2', 'instagram', 'active', 'instagram_basic', 'u1', 0);
-      INSERT INTO publish_job (id, brand_id, social_account_id, platform, media_id, created_by_user_id, caption, settings, status, platform_post_id, created_at) VALUES
-        ('j1', 'b1', 'a2', 'instagram', 'm2', 'u1', '', '{}', 'published', '17900000000000001', 3),
-        ('j2', 'b1', 'a2', 'instagram', 'm2', 'u1', '', '{}', 'failed', NULL, 2),
-        ('j3', 'b1', 'a1', 'tiktok', 'm1', 'u1', '', '{}', 'published', 'p1', 1);
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status, platform_post_id, created_at) VALUES
+        ('j1', 'b1', 'a2', 'instagram', 'u1', '', '{}', 'published', '17900000000000001', 3),
+        ('j2', 'b1', 'a2', 'instagram', 'u1', '', '{}', 'failed', NULL, 2),
+        ('j3', 'b1', 'a1', 'tiktok', 'u1', '', '{}', 'published', 'p1', 1);
+      INSERT INTO publish_job_media (job_id, ordinal, media_id) VALUES ('j1', 0, 'm2'), ('j2', 0, 'm2'), ('j3', 0, 'm1');
     `)
     const replyTo = async () => {
       const result = await listPublishJobs(dana, { brandId: 'b1' })

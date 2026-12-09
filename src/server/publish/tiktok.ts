@@ -78,21 +78,23 @@ export const tiktokPublisher: Publisher = {
   scope: TIKTOK_PUBLISH_SCOPE,
   scopeRequested: tiktokPublishEnabled,
   kinds: ['video'],
+  maxItems: 1,
   settings: tiktokSettings,
-  async check(token, { media, settings }) {
+  async check(token, { media: [file], settings }) {
     try {
-      return tiktokProblem(await tiktokCreatorInfo(token), tiktokSettings.parse(settings), media.durationMs)
+      return tiktokProblem(await tiktokCreatorInfo(token), tiktokSettings.parse(settings), file.durationMs)
     } catch (error) {
       return tiktokError(error)
     }
   },
   async run(ctx) {
     const { job } = ctx
+    const [file] = job.media
     const s = tiktokSettings.parse(JSON.parse(job.settings))
     const init = await ctx.do('init', async (token) => {
       // Checked again right before posting: the creator may have changed a setting since the job was made.
       const creator = await tiktokCreatorInfo(token).catch(refuse)
-      const problem = tiktokProblem(creator, s, job.media.durationMs)
+      const problem = tiktokProblem(creator, s, file.durationMs)
       if (problem) {
         const detail = problem === 'video_too_long' ? `max ${minutes(creator.maxDurationSec * 1000)}` : null
         throw new PublishFailure(problem, { platformError: detail })
@@ -108,7 +110,7 @@ export const tiktokPublisher: Publisher = {
           brand_content_toggle: s.brandedContent,
           brand_organic_toggle: s.yourBrand,
         },
-        job.media.sizeBytes,
+        file.sizeBytes,
       ).catch(refuse)
     })
     await ctx.progress('uploading', init.publishId)
@@ -116,8 +118,8 @@ export const tiktokPublisher: Publisher = {
     await ctx.do(
       'upload',
       async () => {
-        await tiktokUpload(init.uploadUrl, job.media.sizeBytes, job.media.contentType, (range) =>
-          readMedia(job.brandId, job.media.id, range),
+        await tiktokUpload(init.uploadUrl, file.sizeBytes, file.contentType, (range) =>
+          readMedia(job.brandId, file.id, range),
         )
         return null
       },

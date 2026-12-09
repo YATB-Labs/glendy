@@ -668,3 +668,31 @@ describe('migration 0049', () => {
     expect(log.map((r) => [JSON.parse(r.ops), JSON.parse(r.inverse)])).toEqual([[[{ op: 'slide.add', after: null, slide: now }], []], [[unmoved], [unmoved]]])
   })
 })
+
+describe('migration 0051', () => {
+  it('moves each job\'s file to publish_job_media as ordinal 0 and keeps the job', () => {
+    const { db, pending } = migratedDb({ before: '0051' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'instagram', '17841400000000001', 'dana');
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes)
+        VALUES ('m1', 'b1', 'u1', 'image', 'ready', 'a.jpg', 'image/jpeg', 10), ('m2', 'b1', 'u1', 'image', 'ready', 'b.jpg', 'image/jpeg', 10);
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, media_id, created_by_user_id, caption, settings, status, platform_post_id)
+        VALUES ('j1', 'b1', 'a1', 'instagram', 'm1', 'u1', 'one', '{}', 'published', 'p1'), ('j2', 'b1', 'a1', 'instagram', 'm2', 'u1', 'two', '{}', 'failed', NULL);
+    `)
+    applyMigrations(db, pending)
+    expect(db.prepare(`SELECT job_id, ordinal, media_id FROM publish_job_media ORDER BY job_id`).all()).toEqual([
+      { job_id: 'j1', ordinal: 0, media_id: 'm1' },
+      { job_id: 'j2', ordinal: 0, media_id: 'm2' },
+    ])
+    expect(db.prepare(`SELECT id, caption, status, platform_post_id FROM publish_job ORDER BY id`).all()).toEqual([
+      { id: 'j1', caption: 'one', status: 'published', platform_post_id: 'p1' },
+      { id: 'j2', caption: 'two', status: 'failed', platform_post_id: null },
+    ])
+    expect(db.prepare(`SELECT name FROM pragma_table_info('publish_job') WHERE name = 'media_id'`).all()).toEqual([])
+    expect(db.prepare(`SELECT name FROM sqlite_master WHERE name = 'publish_job_media_seed'`).all()).toEqual([])
+    db.exec(`DELETE FROM publish_job WHERE id = 'j1'`)
+    expect(db.prepare(`SELECT count(*) AS n FROM publish_job_media`).get()).toEqual({ n: 1 })
+  })
+})

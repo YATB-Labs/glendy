@@ -37,17 +37,19 @@ const pageToken = (token: string, pageId: string) =>
 export const instagramPublisher: Publisher = {
   scope: 'instagram_content_publish',
   kinds: ['image', 'video'],
+  maxItems: 1,
   settings,
-  check: async (_token, { media }) => instagramProblem(media),
+  check: async (_token, { media }) => media.map(instagramProblem).find((problem) => problem !== null) ?? null,
   async run(ctx) {
     const { job } = ctx
+    const [file] = job.media
     const igId = job.platformAccountId
     await ctx.progress('uploading')
     // A container is a draft: a retry that makes a second one is harmless, because only one is published.
     const containerId = await ctx.do('container', async (token) =>
       metaInstagramContainer(token, igId, {
-        kind: job.media.kind,
-        url: await signedMediaUrl(job.media.id),
+        kind: file.kind,
+        url: await signedMediaUrl(file.id),
         caption: job.caption,
       }).catch(refuse),
     )
@@ -72,16 +74,18 @@ export const instagramPublisher: Publisher = {
 export const facebookPublisher: Publisher = {
   scope: 'pages_manage_posts',
   kinds: ['image', 'video'],
+  maxItems: 1,
   settings,
   async run(ctx) {
     const { job } = ctx
+    const [file] = job.media
     const pageId = job.platformAccountId
     await ctx.progress('uploading')
-    if (job.media.kind === 'image') {
+    if (file.kind === 'image') {
       const { postId } = await ctx.do(
         'photo',
         async (token) =>
-          metaPagePhoto(await pageToken(token, pageId), pageId, await signedMediaUrl(job.media.id), job.caption).catch(refuse),
+          metaPagePhoto(await pageToken(token, pageId), pageId, await signedMediaUrl(file.id), job.caption).catch(refuse),
         { once: true },
       )
       return { platformPostId: postId, permalink: `https://www.facebook.com/${postId}` }
@@ -89,7 +93,7 @@ export const facebookPublisher: Publisher = {
     const videoId = await ctx.do(
       'video',
       async (token) =>
-        metaPageVideo(await pageToken(token, pageId), pageId, await signedMediaUrl(job.media.id), job.caption).catch(refuse),
+        metaPageVideo(await pageToken(token, pageId), pageId, await signedMediaUrl(file.id), job.caption).catch(refuse),
       { once: true },
     )
     await ctx.progress('processing', videoId)
