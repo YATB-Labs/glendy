@@ -121,8 +121,12 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
 
   await composer.fill('Make it pop')
   await composer.press('Enter')
-  await questions.getByRole('button', { name: 'Reply in chat' }).click()
+  await questions.getByText('Which slide do you mean?').waitFor({ timeout: 30_000 })
+  await questions.focus()
+  await page.keyboard.press('Escape')
   await glendy.getByRole('button', { name: '1 question waiting ↑' }).waitFor()
+  expectEqual('Esc brings the composer back, focused, and saves nothing: the questions still wait', `${await composer.evaluate((el) => el === document.activeElement)} ${JSON.stringify(asked().at(-1))}`, 'true {"status":"waiting","answers":null,"reply":null}')
+  await shots(page, 'takes-questions-reply')
   await composer.fill('the cover, I guess')
   await composer.press('Enter')
   await chat.getByText('the cover, I guess', { exact: true }).waitFor({ timeout: 30_000 })

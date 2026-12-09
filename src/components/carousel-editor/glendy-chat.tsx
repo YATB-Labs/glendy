@@ -221,6 +221,8 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, composerC
           {composerChips}
           <textarea
             aria-label={`Message ${siteConfig.name}`}
+            // Back from the questions card (Esc or Reply in chat): the creator is here to type.
+            autoFocus={!!asked.open}
             rows={2}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

@@ -177,7 +177,7 @@ type CardProps = {
   /** Brings the composer back to answer in the creator's own words. */ onReply?: () => void
 }
 
-/** The questions, docked where the composer was: a tab per question, number keys to pick, Enter for the next, Esc to skip. */
+/** The questions, docked where the composer was: a tab per question, number keys to pick, Enter for the next, Esc to reply in the chat instead. */
 export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
   const { questions } = view
   const [drafts, setDrafts] = useState<Draft[]>(() => questions.map(() => EMPTY))
@@ -208,7 +208,8 @@ export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
         })
       : setTab(tab + 1)
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') return void send({ kind: 'skip' })
+    // Esc only hands the creator the composer: the questions keep waiting, nothing is saved.
+    if (e.key === 'Escape') return onReply?.()
     const typing = e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLInputElement && e.target.type === 'text')
     const n = Number(e.key)
     if (!typing && q.kind !== 'text' && Number.isInteger(n) && n >= 1 && n <= q.options.length + 1) {
@@ -287,15 +288,15 @@ export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
           {error}
         </p>
       )}
-      <div className="flex items-center gap-2 border-t border-zinc-100 pt-3">
+      <div className="flex items-center gap-1 border-t border-zinc-100 pt-3">
         {onReply && (
-          <button type="button" onClick={onReply} className="rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap text-zinc-500 hover:text-zinc-900">
-            Reply in chat
+          <button type="button" onClick={onReply} className="inline-flex items-center gap-1.5 rounded-full px-1 py-1 text-xs font-medium whitespace-nowrap text-zinc-500 hover:text-zinc-900">
+            Reply in chat <Kbd>Esc</Kbd>
           </button>
         )}
         <span className="flex-1" />
         <button type="button" disabled={sending} onClick={() => void send({ kind: 'skip' })} className={buttonClass('secondary', 'sm')}>
-          Skip <Kbd>Esc</Kbd>
+          Skip
         </button>
         <button type="button" onClick={next} disabled={sending || (q.kind !== 'text' && !done(q, d))} className={buttonClass('primary', 'sm')}>
           {last ? 'Send' : 'Next'}
@@ -351,7 +352,7 @@ function SomethingElse({
         onChange={(e) => update({ text: e.target.value })}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return
-          // Esc leaves the field first; a second Esc skips the questions.
+          // Esc leaves the field first; a second Esc goes to the chat.
           e.stopPropagation()
           e.currentTarget.blur()
           e.currentTarget.closest('section')?.focus()
