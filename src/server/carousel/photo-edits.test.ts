@@ -203,6 +203,7 @@ describe('removeCaptions and the PHOTO_EDIT Workflow', () => {
     // The new photo shows as it is, and the panel offers Remove captions again.
     expect(await getPhotoVersions(dana, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toEqual({
       ok: true,
+      photoId: 'ph_frame0002',
       original: { photoId: 'ph_frame0002', timeMs: 2000 },
       noCaptions: null,
       edit: null,

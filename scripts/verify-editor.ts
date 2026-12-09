@@ -78,11 +78,15 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
 
   await canvas.waitFor()
+  // The canvas draws only the slides on screen; zoomed out, all three are.
+  const zoomGroup = page.getByRole('group', { name: 'Zoom' })
+  for (let i = 0; i < 3; i++) await zoomGroup.getByRole('button', { name: 'Zoom out' }).click()
   expectEqual(
     'the editor opens on the draft: its title, and every slide drawn from its layers with no photo',
     `${await page.getByLabel('Carousel title').inputValue()} ${await page.locator('[data-workspace] [data-slide]').count()} ${await page.locator('[data-workspace] img[data-slide-photo]').count()}`,
     `${start.title} ${start.slides.length} 0`,
   )
+  await zoomGroup.getByRole('button', { name: 'Fit' }).click()
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
     "Glendy's panel takes the nav's place with the creator's message and the draft's note, and no app nav",

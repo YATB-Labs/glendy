@@ -196,9 +196,18 @@ async function verifyCaptions({ page, carouselId }: Ids) {
   }
   const inspector = page.getByRole('region', { name: 'Inspector' })
   const panel = inspector.getByRole('region', { name: 'Remove captions' })
+  /** Clears the selection, then Page Down from no slide picks slide 1, and each press after it the next one. */
   const toSlide = async (n: number) => {
-    await page.keyboard.press('Escape')
-    await page.keyboard.press(n === 1 ? 'PageUp' : 'PageDown')
+    // A focused panel control keeps Esc to itself.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    // Esc steps back one level a render: the layer, then the slide.
+    await until('no slide current', async () => {
+      if ((await inspector.count()) === 0) return true
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(150)
+      return null
+    })
+    for (let i = 0; i < n; i++) await page.keyboard.press('PageDown')
     await inspector.getByRole('heading', { name: `Slide ${n}`, exact: true }).waitFor()
   }
   /** Selects the current slide's frame photo layer, whose panel holds Remove captions. */

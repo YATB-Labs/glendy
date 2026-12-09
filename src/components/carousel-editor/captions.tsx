@@ -35,10 +35,12 @@ export function usePhotoEdits({ carouselId, slide, layer, sync }: { carouselId: 
     const l = sync.getState().doc.slides.find((s) => s.id === slideId)?.layers.find((x) => x.id === layerId)
     return l?.type === 'photo' ? l.photoId : undefined
   }
-  function readVersions(target: Target) {
-    const photoId = photoOf(target)
+  // The server reads its saved document, so queued edits go first, and the answer is filed under the photo it was for.
+  async function readVersions(target: Target) {
+    await sync.whenSaved()
     return fetchPhotoVersions({ data: { carouselId, ...target } }).then((result) => {
-      if (!photoId || !result.ok) return
+      if (!result.ok) return
+      const { photoId } = result
       setVersions((all) => ({ ...all, [versionsKey(target.layerId, photoId)]: { original: result.original, noCaptions: result.noCaptions } }))
       // An edit started here on this photo is at least as new as the read, and a read for a photo the layer left is stale.
       setEdits((all) => (photoOf(target) !== photoId || all[target.layerId]?.sourcePhotoId === photoId ? all : { ...all, [target.layerId]: result.edit }))
