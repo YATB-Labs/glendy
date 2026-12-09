@@ -19,7 +19,7 @@ const dos = (at: Date) => ({
   date: ((at.getFullYear() - 1980) << 9) | ((at.getMonth() + 1) << 5) | at.getDate(),
 })
 
-export function zip(files: { name: string; data: Uint8Array }[], at = new Date()): Uint8Array {
+export function zip(files: { name: string; data: Uint8Array }[], at = new Date()): Uint8Array<ArrayBuffer> {
   const { time, date } = dos(at)
   const locals: Uint8Array[] = []
   const centrals: Uint8Array[] = []
