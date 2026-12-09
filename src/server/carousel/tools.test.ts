@@ -47,38 +47,69 @@ beforeEach(async () => {
 
 const fromPhoto = 'photo:ph_frame0001'
 
+const revision = () => (harness.current.sqlite.prepare("SELECT revision FROM carousel WHERE id = 'c1'").get() as { revision: number }).revision
+const takeId = (result: unknown) => (result as { takeId: string }).takeId
+
 describe('the tool registry', () => {
-  it('names every tool once, each with an object input an MCP client can list', () => {
+  it('names every tool once, each with an object input an MCP client can list, and none that changes the carousel but use_version', () => {
     const names = TOOLS.map((t) => t.name)
     expect(new Set(names).size).toBe(names.length)
-    expect(names).toEqual(expect.arrayContaining(['get_carousel', 'add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_carousel', 'remove_captions', 'undo_carousel']))
+    expect(names).toEqual(expect.arrayContaining(['get_carousel', 'add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'remove_captions', 'list_versions', 'use_version']))
+    expect(names).not.toEqual(expect.arrayContaining(['edit_carousel']))
+    expect(names).not.toEqual(expect.arrayContaining(['undo_carousel']))
   })
 
-  it('adds a photo, zooms and fades it, reads it back with the words said at its moment, and undoes each change', async () => {
+  it('saves each edit as a new version, stacks one on another, and changes the carousel only when a version is used', async () => {
     const added = await runTool(dana, 'add_photo', { carouselId: 'c1', slideId: 'sl_slide0001', source: fromPhoto, box: null, crop: null, opacity: null, index: 0 })
-    expect(added).toMatchObject({ ok: true, revision: 2, layerId: expect.stringMatching(/^ly_/) })
-    const layerId = (added as { layerId: string }).layerId
-    expect(await runTool(dana, 'update_layer', { carouselId: 'c1', slideId: 'sl_slide0001', layerId, box: null, rotation: null, opacity: 0.5, crop: { zoom: 3, cx: 0.5, cy: 0.2, rotation: 0 } })).toMatchObject({ ok: true, revision: 3 })
-    const read = await runTool(dana, 'get_carousel', { carouselId: 'c1' })
-    expect(read).toMatchObject({
+    expect(added).toMatchObject({ ok: true, takeId: expect.stringMatching(/^tk_/), layerId: expect.stringMatching(/^ly_/) })
+    const { layerId } = added as { layerId: string }
+    const faded = await runTool(dana, 'update_layer', {
+      carouselId: 'c1',
+      slideId: 'sl_slide0001',
+      layerId,
+      fromTakeId: takeId(added),
+      name: 'Faded salt photo',
+      box: null,
+      rotation: null,
+      opacity: 0.5,
+      crop: { zoom: 3, cx: 0.5, cy: 0.2, rotation: 0 },
+    })
+    expect(faded).toMatchObject({ ok: true, parentTakeId: takeId(added) })
+    expect(revision()).toBe(1)
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({ slides: [{ layers: [{ id: 'ly_text0001' }] }] })
+    const versions = await runTool(dana, 'list_versions', { carouselId: 'c1', slideId: 'sl_slide0001' })
+    expect(versions).toMatchObject({
       ok: true,
-      revision: 3,
+      versions: [
+        { name: 'Original', origin: 'original', inUse: true },
+        { takeId: takeId(added), name: 'Photo added', status: 'ready', inUse: false },
+        { takeId: takeId(faded), name: 'Faded salt photo', parentTakeId: takeId(added), inUse: false },
+      ],
+    })
+
+    expect(await runTool(dana, 'use_version', { carouselId: 'c1', takeId: takeId(faded) })).toMatchObject({ ok: true, revision: 2 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      revision: 2,
       canvas: { width: 1080, height: 1350 },
       slides: [{ id: 'sl_slide0001', number: 1, layers: [{ id: layerId, type: 'photo', photoId: 'ph_frame0001', timeMs: 1000, said: 'Salt it.', opacity: 0.5, crop: { zoom: 3 } }, { id: 'ly_text0001', type: 'text' }] }],
     })
-    expect(await runTool(dana, 'undo_carousel', { carouselId: 'c1' })).toMatchObject({ ok: true })
-    expect(await runTool(dana, 'undo_carousel', { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
+    expect(((await runTool(dana, 'list_versions', { carouselId: 'c1', slideId: 'sl_slide0001' })) as { versions: { inUse: boolean }[] }).versions.map((v) => v.inUse)).toEqual([false, false, true])
   })
 
-  it('applies a retried batch once, and refuses bad input, an unknown tool and another creator', async () => {
+  it('makes a retried call once, keeps edit_slide to one slide, and refuses bad input, an unknown tool and another creator', async () => {
     const batchId = crypto.randomUUID()
     const call = { carouselId: 'c1', batchId, slideId: 'sl_slide0001', layerId: 'ly_text0001', box: { left: 0, top: 0, width: 540, height: 100 }, rotation: null, opacity: null, crop: null }
-    expect(await runTool(dana, 'update_layer', call)).toMatchObject({ ok: true, revision: 2 })
-    expect(await runTool(dana, 'update_layer', call)).toMatchObject({ ok: true, revision: 2 })
-    expect(await runTool(dana, 'update_layer', { ...call, crop: { zoom: 2, cx: 0.5, cy: 0.5, rotation: 0 } })).toEqual({ ok: false, error: 'not_a_photo' })
+    const first = await runTool(dana, 'update_layer', call)
+    expect(await runTool(dana, 'update_layer', call)).toEqual(first)
+    expect(harness.current.sqlite.prepare("SELECT count(*) AS n FROM slide_take WHERE origin = 'generated'").get()).toEqual({ n: 1 })
+    expect(await runTool(dana, 'update_layer', { ...call, batchId: undefined, crop: { zoom: 2, cx: 0.5, cy: 0.5, rotation: 0 } })).toEqual({ ok: false, error: 'not_a_photo' })
+    expect(await runTool(dana, 'edit_slide', { carouselId: 'c1', slideId: 'sl_slide0001', ops: [{ op: 'slide.remove', slideId: 'sl_slide0001' }] })).toEqual({ ok: false, error: 'not_one_slide' })
+    expect(await runTool(dana, 'update_layer', { ...call, batchId: undefined, fromTakeId: 'tk_nope' })).toEqual({ ok: false, error: 'take_not_found' })
     expect(await runTool(dana, 'add_photo', { carouselId: 'c1', slideId: 'sl_slide0001' })).toMatchObject({ ok: false, error: 'invalid_input' })
     expect(await runTool(dana, 'paint', {})).toEqual({ ok: false, error: 'unknown_tool' })
     expect(await runTool(eve, 'get_carousel', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await runTool(eve, 'remove_layer', { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_text0001' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(eve, 'use_version', { carouselId: 'c1', takeId: takeId(first) })).toEqual({ ok: false, error: 'take_not_found' })
+    expect(revision()).toBe(1)
   })
 })

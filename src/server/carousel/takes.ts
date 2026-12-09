@@ -19,7 +19,7 @@ import { sourceKey } from './agent-edits'
 import { AiFailure, askDraftModel, askTool, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { screenshotPages } from './browser'
 import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
-import { applyCarouselOps, owned, ownedDraft, sanitizeSlide } from './carousels'
+import { owned, ownedDraft, sanitizeSlide } from './carousels'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, toolCalls, type StoredMessage, type ToolCall } from './conversations'
 import type { PhotoLookup } from './draft-agent'
 import { takeImageKey } from './keys'
@@ -27,6 +27,7 @@ import { takeRenderUrl } from './render'
 import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
 import { agentView, resolvePhotos, runTool, transcriptOf } from './tools'
+import { ensureCurrentTake } from './versions'
 
 type Actor = { userId: string }
 
@@ -61,23 +62,6 @@ async function chatHistory(carouselId: string, except: string) {
 }
 
 const inUse = (takes: { id: string; status: string; hash: string | null }[], hash: string) => takes.filter((t) => t.status === 'ready' && t.hash === hash).at(-1)?.id ?? null
-
-async function ensureCurrentTake(carouselId: string, slide: Slide) {
-  const hash = await slideHash(slide)
-  const saved = await db
-    .select({ id: slideTake.id, status: slideTake.status, hash: slideTake.contentHash })
-    .from(slideTake)
-    .where(and(eq(slideTake.carouselId, carouselId), eq(slideTake.slideId, slide.id), eq(slideTake.contentHash, hash)))
-    .orderBy(asc(slideTake.createdAt), OLDEST_ROW)
-  const found = inUse(saved, hash)
-  if (found) return found
-  const id = `tk_${(await sha256(`${carouselId}.${slide.id}.${hash}`)).slice(0, 20)}`
-  await db
-    .insert(slideTake)
-    .values({ id, carouselId, slideId: slide.id, ordinal: 0, origin: 'original', name: 'Original', status: 'ready', slide, contentHash: hash })
-    .onConflictDoNothing()
-  return id
-}
 
 export const askForTakesInput = z.object({
   carouselId: z.string().min(1),
@@ -273,17 +257,6 @@ export async function retryTake(
   return { ok: true, take: takeView(view) }
 }
 
-export const useTakeInput = z.object({ takeId: z.string().min(1), batchId: z.uuid() })
-
-/** Puts a ready take in the carousel in place of its slide, as one revision by the actor that undoCarousel reverts. */
-export async function useTake(actor: Actor, input: z.infer<typeof useTakeInput>) {
-  const take = await ownedTake(actor, input.takeId)
-  if (!take) return { ok: false, error: 'not_found' } as const
-  if (take.status !== 'ready' || !take.slide) return { ok: false, error: 'take_not_ready' } as const
-  const result = await applyCarouselOps(actor, { carouselId: take.carouselId, batchId: input.batchId, ops: [{ op: 'slide.replace', slideId: take.slideId, slide: take.slide }] })
-  return result.ok ? ({ ok: true, revision: result.revision, doc: result.doc } as const) : result
-}
-
 /** The transcript and the newest uploads, for Glendy to pick photos from. */
 async function photoChoices(actor: Actor, c: { conversionId: string; brandId: string }): Promise<PhotoChoices> {
   const [lines, uploads] = await Promise.all([transcriptOf(c.conversionId), listBrandAssets(actor, { brandId: c.brandId, kind: 'photo', limit: 30 })])
@@ -381,7 +354,7 @@ async function makeVersions(run: AskRun, callId: string, raw: unknown) {
 async function runChatCall(run: AskRun, call: ToolCall): Promise<unknown> {
   if (call.name === 'make_versions') return makeVersions(run, call.id, call.input)
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
-  return runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) })
+  return runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
 }
 
 /**

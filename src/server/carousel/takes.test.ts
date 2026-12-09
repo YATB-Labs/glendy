@@ -48,7 +48,8 @@ vi.mock('./ai', async (original) => {
 vi.mock('./browser', () => ({ screenshotPages: async (urls: string[]) => urls.map(() => new Uint8Array([0xff, 0xd8, 9])) }))
 
 const { getCarousel, undoCarousel, writeDraft, applyCarouselOps } = await import('./carousels')
-const { askForTakes, askGlendy, getCarouselChat, getSlideTakes, retryTake, useTake } = await import('./takes')
+const { askForTakes, askGlendy, getCarouselChat, getSlideTakes, retryTake } = await import('./takes')
+const { useTake } = await import('./versions')
 const { CarouselAskWorkflow, TakeRequestWorkflow, TakeWorkflow } = await import('./take-workflows')
 const { AiFailure } = await import('./ai')
 
@@ -309,45 +310,60 @@ describe('askGlendy', () => {
     expect(r.chat.turns).toEqual(c.turns)
   })
 
-  it("changes the carousel with the editor's tools, each call one revision, and tells the model when a call fails", async () => {
+  it("saves each of Glendy's edits as a new version, tells the model when a call fails, and changes the carousel only with use_version", async () => {
     const source = 'photo:ph_frame0001'
     fake.chat = [
       say(
         null,
-        ['add_photo', { slideId: 'sl_slide0002', source, box: { left: 0, top: 0, width: 1080, height: 1350 }, crop: { zoom: 2, cx: 0.5, cy: 0.3, rotation: 0 }, opacity: null, index: null }],
+        ['add_photo', { slideId: 'sl_slide0002', source, box: { left: 0, top: 0, width: 1080, height: 1350 }, crop: { zoom: 2, cx: 0.5, cy: 0.3, rotation: 0 }, opacity: null, index: null, fromTakeId: null, name: 'Salt frame' }],
         ['replace_photo', { slideId: 'sl_slide0001', layerId: 'ly_text0001', source }],
         ['update_layer', { slideId: 'sl_slide0001', layerId: 'ly_text0001', box: null, rotation: null, opacity: 0.4, crop: null }],
       ),
-      say('Added the frame to slide 2 and faded the headline.'),
+      say('Made a version of slide 2 with the frame, and one of slide 1 with the headline faded.'),
     ]
     const before = await getCarousel(dana, { carouselId: 'c1' })
     if (!before.ok) throw new Error(before.error)
     const asked = await askAll('Put the frame on slide 2, zoomed in, and fade the headline')
     await drain()
     await drain()
+    const unchanged = await getCarousel(dana, { carouselId: 'c1' })
+    if (!unchanged.ok) throw new Error(unchanged.error)
+    expect(unchanged.carousel.revision).toBe(before.carousel.revision)
+    expect(unchanged.doc).toEqual(draft)
+    expect((await chat()).turns).toMatchObject([
+      {
+        id: asked.askId,
+        status: 'planned',
+        reply: 'Made a version of slide 2 with the frame, and one of slide 1 with the headline faded.',
+        rounds: [
+          { slideId: 'sl_slide0002', number: 1, takes: [{ name: 'Salt frame', status: 'ready', inUse: false, slide: { layers: [{ type: 'photo', photoId: 'ph_frame0001', x: 0, y: 0, w: 1, h: 1.25, crop: { zoom: 2, cy: 0.3 } }] } }] },
+          { slideId: 'sl_slide0001', number: 1, takes: [{ name: 'Layer adjusted', status: 'ready', inUse: false, slide: { layers: [{ id: 'ly_text0001', opacity: 0.4 }] } }] },
+        ],
+      },
+    ])
+    expect(sent(0)).toContain('\\"id\\":\\"ly_text0001\\"')
+    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"not_a_photo\\"}')
+
+    const [frame, faded] = rows("SELECT id FROM slide_take WHERE origin = 'generated' ORDER BY rowid") as { id: string }[]
+    fake.chat = [say(null, ['use_version', { takeId: frame.id }], ['use_version', { takeId: faded.id }]), say('Both are in the carousel.')]
+    await askAll('Use them both')
+    await drain()
     const after = await getCarousel(dana, { carouselId: 'c1' })
     if (!after.ok || !after.doc) throw new Error('no doc')
     expect(after.carousel.revision).toBe(before.carousel.revision + 2)
-    expect(after.doc.slides[1].layers).toMatchObject([{ type: 'photo', photoId: 'ph_frame0001', x: 0, y: 0, w: 1, h: 1.25, opacity: 1, crop: { zoom: 2, cy: 0.3 } }])
+    expect(after.doc.slides[1].layers).toMatchObject([{ type: 'photo', photoId: 'ph_frame0001' }])
     expect(after.doc.slides[0].layers[0]).toMatchObject({ id: 'ly_text0001', opacity: 0.4 })
-    expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Added the frame to slide 2 and faded the headline.', rounds: [] }])
-    expect(sent(0)).toContain('\\"id\\":\\"ly_text0001\\"')
-    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"not_a_photo\\"}')
-    expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 0 }])
+    expect((await chat()).turns[0].rounds.map((r) => r.takes[0].inUse)).toEqual([true, true])
     await undoCarousel(dana, { carouselId: 'c1' })
     expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
   })
 
   it('runs no call twice when a step is retried after its first results were saved', async () => {
-    fake.chat = [say(null, ['update_layer', { slideId: 'sl_slide0001', layerId: 'ly_text0001', box: null, rotation: null, opacity: 0.5, crop: null }]), new Error('503 overloaded'), say('Faded it.')]
-    const before = await getCarousel(dana, { carouselId: 'c1' })
-    if (!before.ok) throw new Error(before.error)
+    fake.chat = [say(null, ['update_layer', { slideId: 'sl_slide0001', layerId: 'ly_text0001', box: null, rotation: null, opacity: 0.5, crop: null }]), new Error('503 overloaded'), say('Made a faded version.')]
     await askAll('Fade the headline on slide 1')
     await drain()
-    const after = await getCarousel(dana, { carouselId: 'c1' })
-    if (!after.ok) throw new Error(after.error)
-    expect(after.carousel.revision).toBe(before.carousel.revision + 1)
-    expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Faded it.' }])
+    expect(rows("SELECT count(*) AS n FROM slide_take WHERE origin = 'generated'")).toEqual([{ n: 1 }])
+    expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Made a faded version.' }])
   })
 
   it('answers without opening anything when it cannot tell which slide, and the next ask sees that turn', async () => {

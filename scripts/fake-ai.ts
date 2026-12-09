@@ -16,8 +16,9 @@
 // them. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
 // The editor's chat is a tool loop too, told apart by its make_versions tool: its first turn sends an ask to the
 // slides its text numbers ("slide 1", "slides 1 and 3") with make_versions, 1 take each, asks which slide when it
-// numbers none, and calls add_photo instead when it asks for "the frame at Ns": that frame full-bleed in front of each
-// slide; its second turn answers. Slide takes call a forced tool (tool_choice.name), which the draft never does:
+// numbers none, calls add_photo instead when it asks for "the frame at Ns" (that frame full-bleed in front of each
+// slide, as a new version), and lists the slide's versions then calls use_version on the newest Glendy made when it
+// says "use"; its last turn answers. Slide takes call a forced tool (tool_choice.name), which the draft never does:
 // plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
 // draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
 // check_take finds nothing wrong.
@@ -75,32 +76,42 @@ const headline = (words: string, top: number) => ({
 const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
 const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
 
+/** The tool results a request carries, oldest first, as text. */
+const toolResults = (messages: Message[]) =>
+  messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result'))).map((b) => (Array.isArray(b.content) ? b.content.map((c) => c.text ?? '').join('') : String(b.content ?? '')))
+
 /**
- * A turn of the editor's chat loop. Turn 1 reads the creator's words: no slide number asks which slide, "the frame at
- * Ns" adds that frame to each slide named, full-bleed, zoomed in and faded, in front, and anything else makes 1 Light
- * mode version of each. Turn 2 answers.
+ * A turn of the editor's chat loop. No slide number asks which slide. "Use the new version" lists the slide's versions,
+ * then uses the newest one Glendy made. "The frame at Ns" adds that frame to each slide named, full-bleed, zoomed in and
+ * faded, in front, as a new version. Anything else makes 1 Light mode version of each. The last turn answers.
  */
 function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] } {
   const first = messages[0]?.content
   const blocks = (typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])).flatMap((b) => (b.type === 'text' && b.text ? [b.text] : []))
   const ask = blocks.at(-1) ?? ''
   const context = blocks.slice(0, -1).join('\n\n')
+  const turn = messages.filter((m) => m.role === 'assistant').length + 1
   const numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
   if (!numbers.length) return { say: 'Which slide do you mean?', calls: [] }
   const list = new Intl.ListFormat('en').format(numbers.map(String))
-  const at = ask.match(/frame at (\d+(?:\.\d+)?)\s*s\b/i)
-  if (messages.some((m) => m.role === 'assistant'))
-    return { say: at ? `Added the frame at ${at[1]}s to slide${numbers.length > 1 ? 's' : ''} ${list}.` : `One version of slide${numbers.length > 1 ? 's' : ''} ${list}.`, calls: [] }
-  if (!at) return { say: null, calls: [{ name: 'make_versions', input: { slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) } }] }
+  const plural = numbers.length > 1 ? 's' : ''
   const slides = JSON.parse(context.split('canvas:\n')[1]?.split('\n\n')[0] ?? '[]') as { id: string; number: number }[]
+  const ids = numbers.flatMap((n) => slides.find((s) => s.number === n)?.id ?? [])
+  if (/\buse\b/i.test(ask)) {
+    if (turn === 1) return { say: null, calls: ids.map((slideId) => ({ name: 'list_versions', input: { slideId } })) }
+    const newest = toolResults(messages).map((r) => (JSON.parse(r) as { versions?: { takeId: string; name: string; origin: string }[] }).versions?.filter((v) => v.origin === 'generated').at(-1))
+    if (turn === 2) return { say: null, calls: newest.flatMap((v) => (v ? [{ name: 'use_version', input: { takeId: v.takeId } }] : [])) }
+    return { say: `Slide${plural} ${list} now use${plural ? '' : 's'} ${newest.find(Boolean)?.name ?? 'it'}.`, calls: [] }
+  }
+  const at = ask.match(/frame at (\d+(?:\.\d+)?)\s*s\b/i)
+  if (turn > 1) return { say: at ? `Made a version of slide${plural} ${list} with the frame at ${at[1]}s.` : `One version of slide${plural} ${list}.`, calls: [] }
+  if (!at) return { say: null, calls: [{ name: 'make_versions', input: { slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) } }] }
   const height = Number(context.match(/on a 1080 × (\d+) canvas/)?.[1] ?? 1350)
   const source = `frame:${Math.round(Number(at[1]) * 1000)}`
+  const box = { left: 0, top: 0, width: 1080, height }
   return {
     say: null,
-    calls: numbers.flatMap((n) => {
-      const slide = slides.find((s) => s.number === n)
-      return slide ? [{ name: 'add_photo', input: { slideId: slide.id, source, box: { left: 0, top: 0, width: 1080, height }, crop: { zoom: 1.5, cx: 0.5, cy: 0.4, rotation: 0 }, opacity: 0.85, index: null } }] : []
-    }),
+    calls: ids.map((slideId) => ({ name: 'add_photo', input: { slideId, source, box, crop: { zoom: 1.5, cx: 0.5, cy: 0.4, rotation: 0 }, opacity: 0.85, index: null, fromTakeId: null, name: `Frame at ${at[1]}s` } })),
   }
 }
 
