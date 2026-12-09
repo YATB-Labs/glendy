@@ -4,12 +4,13 @@
 import { parsePartialJSON, type ContentPart, type JSONSchema, type ModelMessage, type StreamChunk, type TextPart, type Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import { DRAFT_TOOLS, turnTo, type BuildingSlide, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
-import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, round, type Aspect, type HtmlLayer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, clamp, DEFAULT_CROP, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { clock, plural } from '#/lib/format'
 import { FONTS } from '#/lib/fonts'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
 import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
+import { CropInput, PhotoSource, sourceKey, type ResolvedPhoto } from './agent-edits'
 import { sanitizeHtml } from './html'
 import { throttledSaves } from './throttle'
 
@@ -27,7 +28,8 @@ const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
 export const SLIDE_RULES = `# How a slide is drawn
 
 - A slide is a stack of layers, back to front, on a canvas whose size the request gives. Each layer is a box (left, top, width and height in px) with HTML drawn inside it. The HTML is laid out in a box exactly that many CSS px wide and tall, so make its outer element fill it: width:100%;height:100%;box-sizing:border-box.
-- Everything is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. There are no images: no <img>, no photos, no frames of the video, no emoji. When the video shows something worth showing, such as an app on screen, redraw what matters in code.
+- Everything but photos is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. No <img> and no emoji.
+- A photo is its own layer: set photo to a moment of the video ("frame:<ms>", picked from the transcript) or one of the creator's uploads ("upload:<id>"), and leave html empty. The photo covers its box; crop zooms and pans it inside the box. Use a frame when the moment itself is worth seeing, such as the creator's face for a hook, a product or a place. Redraw a screen or a chart in code instead, so it stays sharp. Put text over a photo only on a dark or blurred band that keeps it readable.
 - Inline styles only: no class, no <style>, no scripts or links, no url(...), nothing loaded from outside. Use CSS gradients, or SVG gradients referenced as fill="url(#id)".
 - Tags: div, span, p, b, strong, i, em, u, br, and svg with g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop and clipPath.
 - Fonts: only ${FONTS.join(', ')}, named in font-family. Use the look's display font for headlines and its body font for the rest, and its type sizes, colors and margin on every slide.
@@ -68,8 +70,15 @@ export const layerInput = z.object({
   top: z.number().describe('px from the top edge of the canvas.'),
   width: z.number().describe('px.'),
   height: z.number().describe('px.'),
-  html: z.string().describe("The layer's markup, laid out in a box exactly width × height CSS px."),
+  html: z.string().describe("The layer's markup, laid out in a box exactly width × height CSS px. Empty for a photo."),
+  photo: PhotoSource.nullable().default(null).describe('Makes the layer a photo instead of HTML. Null for an HTML layer.'),
+  crop: CropInput.nullable().default(null).describe("How a photo fills its box. Null shows the whole photo."),
+  opacity: z.number().nullable().default(null).describe('From 0 (invisible) to 1 (solid). Null is 1.'),
 })
+
+/** The photo a layer's source resolved to, looked up by the code that ran the model's calls. */
+export type PhotoLookup = (s: PhotoSource) => ResolvedPhoto | undefined
+const NO_PHOTOS: PhotoLookup = () => undefined
 
 const INPUTS = {
   list_styles: z.object({}),
@@ -141,10 +150,10 @@ export const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJ
 export const TOOLS: Tool[] = DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) }))
 
 /**
- * What every turn reads first, after the system prompt: the transcript, the storyboard sheets and the canvas. It never
+ * What every turn reads first, after the system prompt: the transcript, the storyboard sheets, the creator's uploads and the canvas. It never
  * changes during a run, so the cache holds it. A style comes later, when Glendy asks for it with get_style.
  */
-export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect): ContentPart[] {
+export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect, uploads: { uploadId: string; name: string }[] = []): ContentPart[] {
   const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
   const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
   return [
@@ -153,6 +162,7 @@ export function contextParts({ segments, sheets, durationMs }: DraftInput, aspec
       { type: 'text', content: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
       { type: 'image', source: { type: 'data', value: Buffer.from(sheet.jpeg).toString('base64'), mimeType: 'image/jpeg' } },
     ]),
+    { type: 'text', content: `The creator's uploaded photos, for photo layers:\n${uploads.length ? JSON.stringify(uploads) : '(none)'}` },
     { type: 'text', content: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
   ]
 }
@@ -213,7 +223,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 const idFrom = (prefix: string, callId: string, suffix = '') => `${prefix}_${callId.replace(/[^A-Za-z0-9]/g, '').slice(-12).padStart(8, '0')}${suffix}`
 
 /** Validates a call and works out what it does. Pure: the same state and call always come to the same thing. */
-export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durationMs: number): Checked {
+export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usage: Usage, durationMs: number, photos: PhotoLookup = NO_PHOTOS): Checked {
   const name = call.name as DraftTool
   const schema = INPUTS[name] as z.ZodType | undefined
   if (!schema) return { kind: 'error', text: `There is no tool named ${call.name}.` }
@@ -249,14 +259,14 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       const { index, layers } = parsed.data as z.infer<typeof INPUTS.write_slide>
       if (!state.plan) return { kind: 'error', text: 'Call set_outline first.' }
       if (index < 0 || index >= MAX_DRAFT_SLIDES) return { kind: 'error', text: `Slides are numbered 0 to ${MAX_DRAFT_SLIDES - 1}.` }
-      const { slide, dropped } = buildSlide(idFrom('sl', call.id), layers, aspect, call.id)
+      const { slide, dropped } = buildSlide(idFrom('sl', call.id), layers, aspect, call.id, photos)
       if (JSON.stringify(slide).length > MAX_SLIDE_BYTES) return { kind: 'error', text: `Slide ${index} is too big to save. Use fewer, simpler layers.` }
       const slides = pad(state.slides, index, null)
       slides[index] = slide
       const slideStatus = turnTo(pad(state.slideStatus, index + 1, 'queued'), index, 'designing')
       const text = [
         `Saved slide ${index}: ${plural(slide.layers.length, 'layer')}.`,
-        ...(dropped.length ? [`The sanitizer took out ${dropped.join(', ')}. Only the allowed tags, inline styles and no images.`] : []),
+        ...(dropped.length ? [`The sanitizer took out ${dropped.join(', ')}. Only the allowed tags and inline styles; a photo goes in its own layer.`] : []),
       ].join(' ')
       return { kind: 'edit', state: { ...state, slides, slideStatus }, text }
     }
@@ -298,37 +308,47 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
 }
 
 /**
- * One of the model's layers as a slide's layer, `i` its place: markup sanitized with no images, its box kept on the
- * canvas at its size, px turned into fractions. Null when its markup is too long. `dropped` collects what was taken out.
+ * One of the model's layers as a slide's layer, `i` its place: a photo layer when it names a photo `photos` found, else
+ * markup sanitized with no images. Its box is kept on the canvas at its size, px turned into fractions. Null when its
+ * markup is too long or its photo was not found. `dropped` collects what was taken out.
  */
-export function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: string, height: number, dropped?: Set<string>): HtmlLayer | null {
+export function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: string, height: number, dropped?: Set<string>, photos: PhotoLookup = NO_PHOTOS): Layer | null {
+  const id = idFrom('ly', callId, String(i).padStart(2, '0'))
+  const w = clamp(l.width, 1, DESIGN_WIDTH)
+  const h = clamp(l.height, 1, height)
+  const box = { x: round(clamp(l.left, 0, DESIGN_WIDTH - w) / DESIGN_WIDTH), y: round(clamp(l.top, 0, height - h) / height), w: round(w / DESIGN_WIDTH), h: round(h / DESIGN_WIDTH) }
+  const opacity = clamp(l.opacity ?? 1)
+  if (l.photo) {
+    const found = sourceKey(l.photo) ? photos(l.photo) : undefined
+    if (!found) {
+      dropped?.add(`photo layer "${l.name}" (photo is "frame:<ms>" inside the video, or "upload:<id>" from the list)`)
+      return null
+    }
+    const crop = l.crop ? { zoom: clamp(l.crop.zoom, 1, MAX_ZOOM), cx: clamp(l.crop.cx), cy: clamp(l.crop.cy), rotation: clamp(l.crop.rotation, -180, 180) } : DEFAULT_CROP
+    return { id, type: 'photo', ...box, rotation: 0, opacity, photoId: found.photoId, crop }
+  }
   const html = sanitizeHtml(l.html, { images: false })
   if (dropped) for (const what of removed(l.html, html)) dropped.add(what)
   if (html.length > MAX_HTML) {
     dropped?.add(`layer "${l.name}" (its markup is over ${MAX_HTML} characters)`)
     return null
   }
-  const w = clamp(l.width, 1, DESIGN_WIDTH)
-  const h = clamp(l.height, 1, height)
   return {
-    id: idFrom('ly', callId, String(i).padStart(2, '0')),
+    id,
     type: 'html',
-    x: round(clamp(l.left, 0, DESIGN_WIDTH - w) / DESIGN_WIDTH),
-    y: round(clamp(l.top, 0, height - h) / height),
-    w: round(w / DESIGN_WIDTH),
-    h: round(h / DESIGN_WIDTH),
+    ...box,
     rotation: 0,
-    opacity: 1,
+    opacity,
     name: l.name.slice(0, 80) || 'Layer',
     html,
   }
 }
 
 /** The model's layers as a slide. `dropped` names what the sanitizer took out, for the model. */
-function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: Aspect, callId: string): { slide: Slide; dropped: string[] } {
+function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: Aspect, callId: string, photos: PhotoLookup): { slide: Slide; dropped: string[] } {
   const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
   const dropped = new Set<string>()
-  const built = layers.slice(0, MAX_LAYERS).flatMap((l, i) => buildLayer(l, i, callId, height, dropped) ?? [])
+  const built = layers.slice(0, MAX_LAYERS).flatMap((l, i) => buildLayer(l, i, callId, height, dropped, photos) ?? [])
   return { slide: { id, layers: built }, dropped: [...dropped] }
 }
 
@@ -336,7 +356,7 @@ function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: As
 export const completeItems = (items: unknown, ended: boolean): unknown[] => (Array.isArray(items) ? items.slice(0, ended ? undefined : -1) : [])
 
 /** How much of a streaming write_slide call is built: the raw layers read, the valid ones among them, and their layers. */
-export type Built = { read: number; valid: number; layers: HtmlLayer[] }
+export type Built = { read: number; valid: number; layers: Layer[] }
 
 /**
  * What a write_slide call's input builds so far, from its input as it streams: its index once known, and its layers
@@ -462,11 +482,11 @@ function answered(history: StoredMessage[]) {
 }
 
 /** The draft as the history left it: every answered call that changed it, applied again in order. */
-export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number): { state: DraftState; usage: Usage } {
+export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number, photos: PhotoLookup = NO_PHOTOS): { state: DraftState; usage: Usage } {
   const usage: Usage = { renders: new Map(), frames: 0, sheets: 0 }
   let state: DraftState = { plan: null, slides: [], slideStatus: [] }
   for (const call of answered(history)) {
-    const checked = checkCall(state, call, aspect, usage, durationMs)
+    const checked = checkCall(state, call, aspect, usage, durationMs, photos)
     if ('state' in checked) state = checked.state
     if (call.failed) continue
     if (checked.kind === 'render') usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
@@ -475,6 +495,14 @@ export function replay(history: StoredMessage[], aspect: Aspect, durationMs: num
   }
   return { state, usage }
 }
+
+/** Every photo source the write_slide calls in `messages` name, for the Workflow to resolve before it replays them. */
+export const photoSources = (messages: StoredMessage[]): PhotoSource[] =>
+  messages.flatMap(toolCalls).flatMap((c) => {
+    if (c.name !== 'write_slide') return []
+    const parsed = INPUTS.write_slide.safeParse(c.input)
+    return parsed.success ? parsed.data.layers.flatMap((l) => (l.photo ? [l.photo] : [])) : []
+  })
 
 /** The images a message shows, by R2 key. */
 export const imageKeys = (message: StoredModelMessage) => (Array.isArray(message.content) ? message.content.flatMap((p) => (p.type === 'image' ? [p.source.key] : [])) : [])

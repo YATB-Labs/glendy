@@ -37,7 +37,8 @@ import {
   removeCaptions,
   removeCaptionsInput,
 } from './photo-edits'
-import { askForTakes, askForTakesInput, askGlendy, askGlendyInput, getCarouselChat, getCarouselChatInput, getSlideTakes, getSlideTakesInput, retryTake, retryTakeInput, useTake, useTakeInput } from './takes'
+import { askForTakes, askForTakesInput, askGlendy, askGlendyInput, getCarouselChat, getCarouselChatInput, getSlideTakes, getSlideTakesInput, retryTake, retryTakeInput } from './takes'
+import { useTake, useTakeInput } from './versions'
 import {
   convertPost,
   convertPostInput,

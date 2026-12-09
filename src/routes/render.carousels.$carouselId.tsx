@@ -62,8 +62,8 @@ function RenderSlide({ slide, aspect, width, photos }: Ok<typeof fetchRenderSlid
   return <CarouselSlide slide={slide} aspect={aspect} width={width} photoSrc={(id) => photos[id] ?? ''} />
 }
 
-/** A draft's written slides in rows of `columns`, each under its index as Glendy numbers them. A draft's slides have no photos. */
-function RenderSheet({ slides, aspect, columns, gap, label, tile, width, height }: Ok<typeof fetchRenderSheet>) {
+/** A draft's written slides in rows of `columns`, each under its index as Glendy numbers them. */
+function RenderSheet({ slides, photos, aspect, columns, gap, label, tile, width, height }: Ok<typeof fetchRenderSheet>) {
   useEffect(() => void markReady(slides.map((s) => s.slide)), [slides])
   return (
     <div className="grid content-start bg-zinc-200" style={{ width, height, padding: gap, gap, gridTemplateColumns: `repeat(${columns}, ${tile.width}px)` }}>
@@ -72,7 +72,7 @@ function RenderSheet({ slides, aspect, columns, gap, label, tile, width, height 
           <figcaption className="text-2xl font-bold text-zinc-900 tabular-nums" style={{ height: label }}>
             {index}
           </figcaption>
-          <CarouselSlide slide={slide} aspect={aspect} width={tile.width} photoSrc={() => ''} />
+          <CarouselSlide slide={slide} aspect={aspect} width={tile.width} photoSrc={(id) => photos[id] ?? ''} />
         </figure>
       ))}
     </div>

@@ -4,6 +4,7 @@
 // Chrome stands in for Browser Run to render each one.
 import type { Page } from 'playwright-core'
 import { FAKE_AI_PORT } from './fake-ai.ts'
+import type { CarouselDoc, Layer, Slide } from '../src/lib/carousel-doc.ts'
 import { type Doc, d1Rows, expectEqual, ok, shots, until } from './verify-harness.ts'
 
 const fakeAi = (path: string) => fetch(`http://localhost:${FAKE_AI_PORT}${path}`, { method: 'POST' })
@@ -110,9 +111,9 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
   expectEqual("the creator's message carries the chip of the slide Glendy understood", (await turn.locator('span span').allInnerTexts()).join(','), 'Slide 2')
   await shots(page, 'takes-ask-one')
   expectEqual(
-    'an ask from the editor for one slide stays on the board, with one plan call and one round from the slide as it is',
+    'an ask from the editor for one slide stays on the board: a make_versions turn and an answer, and one round from the slide as it is',
     `${new URL(page.url()).pathname} ${(await askCalls()) - before} ${JSON.stringify(d1Rows(`select slide_id, status from take_request where ask_id is not null`))} ${JSON.stringify(d1Rows(`select t.name, t.status from slide_take t join take_request r on r.id = t.request_id where r.ask_id is not null`))}`,
-    `/carousels/${conversionId}/${carouselId} 1 [{"slide_id":"${two.id}","status":"planned"}] [{"name":"Light mode","status":"ready"}]`,
+    `/carousels/${conversionId}/${carouselId} 2 [{"slide_id":"${two.id}","status":"planned"}] [{"name":"Light mode","status":"ready"}]`,
   )
   const revision = Number(d1Rows(`select revision from carousel where id = '${carouselId}'`)[0].revision)
   const answer = chat.getByRole('listitem').filter({ hasText: 'One version of slide 2.' })
@@ -145,4 +146,50 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
   ok("each slide's version has View edits, which opens that slide's room")
   await page.getByRole('link', { name: '← All slides' }).click()
   await page.locator('[data-canvas]').waitFor()
+  await verifyDirectEdit({ page, carouselId })
+}
+
+/**
+ * Glendy never edits a slide in place: an ask for a frame makes a version of the slide with it, and the carousel stays
+ * as it is until the creator asks Glendy to use it. That is one revision, which Undo takes back.
+ */
+async function verifyDirectEdit({ page, carouselId }: { page: Page; carouselId: string }) {
+  const glendy = page.getByRole('complementary', { name: 'Glendy' })
+  const composer = glendy.getByRole('textbox', { name: /^Message / })
+  const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
+  const thumbPhotos = () => page.locator('[data-slide="2"] [data-layer-box] img[data-slide-photo]').count()
+  const layers = () => (JSON.parse(String(row().doc)) as CarouselDoc).slides[1].layers
+  const look = (l: Layer | undefined) => JSON.stringify({ type: l?.type, x: l?.x, y: l?.y, w: l?.w, opacity: l?.opacity, zoom: l?.type === 'photo' ? l.crop.zoom : null })
+  const before = Number(row().revision)
+  const photosBefore = await thumbPhotos()
+
+  await composer.fill('Put the frame at 2s on slide 2')
+  await composer.press('Enter')
+  await glendy.getByText('Made a version of slide 2 with the frame at 2s.').waitFor({ timeout: 30_000 })
+  const made = d1Rows(
+    `select t.name, t.status, t.slide from slide_take t join take_request r on r.id = t.request_id where r.ask_id = (select id from carousel_ask where carousel_id = '${carouselId}' order by rowid desc limit 1)`,
+  )
+  const version = made[0]?.slide ? (JSON.parse(String(made[0].slide)) as Slide).layers.at(-1) : undefined
+  expectEqual(
+    'an ask for a frame on a slide makes one ready version with the photo in front, full-bleed, zoomed and faded, and leaves the carousel as it is',
+    `${made.length} ${made[0]?.name} ${made[0]?.status} ${look(version)} ${Number(row().revision) - before} ${layers().some((l) => l.type === 'photo' && l.opacity === 0.85)}`,
+    `1 Frame at 2s ready {"type":"photo","x":0,"y":0,"w":1,"opacity":0.85,"zoom":1.5} 0 false`,
+  )
+  await glendy.getByText('Made a version of slide 2 with the frame at 2s.').scrollIntoViewIfNeeded()
+  await shots(page, 'takes-direct-edit')
+
+  await composer.fill('Use the new version on slide 2')
+  await composer.press('Enter')
+  await glendy.getByText('Slide 2 now uses Frame at 2s.').waitFor({ timeout: 30_000 })
+  await until('slide 2 shows the frame', async () => ((await thumbPhotos()) > photosBefore ? true : null))
+  expectEqual('asked to use it, Glendy puts the version in the carousel as one revision', `${Number(row().revision) - before} ${look(layers().at(-1))}`, `1 {"type":"photo","x":0,"y":0,"w":1,"opacity":0.85,"zoom":1.5}`)
+  await glendy.getByText('Slide 2 now uses Frame at 2s.').scrollIntoViewIfNeeded()
+  // Esc clears the current layer then slide; PageDown twice brings slide 2 into view.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  for (const key of ['Escape', 'Escape', 'PageDown', 'PageDown']) await page.keyboard.press(key)
+  await page.locator('[data-slide="2"] button[aria-current="true"]').waitFor()
+  await shots(page, 'takes-use-version')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await until('Undo takes the version back out', async () => ((await thumbPhotos()) === photosBefore && Number(row().revision) === before + 2 ? true : null))
+  expectEqual('one Undo puts the slide back as it was', layers().some((l) => l.type === 'photo' && l.opacity === 0.85), false)
 }

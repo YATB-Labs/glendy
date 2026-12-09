@@ -14,9 +14,12 @@
 // shows layers arriving as the model writes them, the model thinks for a quarter of that before it writes, and its
 // words arrive 150 ms apart. A write_slide input and Glendy's words always stream in small pieces, as the API sends
 // them. POST /__fake/stop-next?reason=R ends the next turn with that stop reason, such as max_tokens.
-// Slide takes call a forced tool (tool_choice.name), which the draft never does: plan_slides sends an ask from the
-// editor to the slides its text numbers ("slide 1", "slides 1 and 3") with 1 take each, and asks which slide when it
-// numbers none; plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
+// The editor's chat is a tool loop too, told apart by its make_versions tool: its first turn sends an ask to the
+// slides its text numbers ("slide 1", "slides 1 and 3") with make_versions, 1 take each, asks which slide when it
+// numbers none, calls add_photo instead when it asks for "the frame at Ns" (that frame full-bleed in front of each
+// slide, as a new version), and lists the slide's versions then calls use_version on the newest Glendy made when it
+// says "use"; its last turn answers. Slide takes call a forced tool (tool_choice.name), which the draft never does:
+// plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
 // draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
 // check_take finds nothing wrong.
 // A forced tool asked to stream answers in 48-character input_json_delta pieces, as the API sends them.
@@ -71,14 +74,45 @@ const headline = (words: string, top: number) => ({
 })
 
 const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
-const TAKE_KIND = { plan_slides: 'ask', plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
+const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
 
-function fakeAskPlan(text: string) {
-  const ask = text.split('The creator says: ')[1] ?? ''
+/** The tool results a request carries, oldest first, as text. */
+const toolResults = (messages: Message[]) =>
+  messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result'))).map((b) => (Array.isArray(b.content) ? b.content.map((c) => c.text ?? '').join('') : String(b.content ?? '')))
+
+/**
+ * A turn of the editor's chat loop. No slide number asks which slide. "Use the new version" lists the slide's versions,
+ * then uses the newest one Glendy made. "The frame at Ns" adds that frame to each slide named, full-bleed, zoomed in and
+ * faded, in front, as a new version. Anything else makes 1 Light mode version of each. The last turn answers.
+ */
+function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] } {
+  const first = messages[0]?.content
+  const blocks = (typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])).flatMap((b) => (b.type === 'text' && b.text ? [b.text] : []))
+  const ask = blocks.at(-1) ?? ''
+  const context = blocks.slice(0, -1).join('\n\n')
+  const turn = messages.filter((m) => m.role === 'assistant').length + 1
   const numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
-  if (!numbers.length) return { reply: 'Which slide do you mean?', slides: [] }
+  if (!numbers.length) return { say: 'Which slide do you mean?', calls: [] }
   const list = new Intl.ListFormat('en').format(numbers.map(String))
-  return { reply: `One version of slide${numbers.length > 1 ? 's' : ''} ${list}.`, slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) }
+  const plural = numbers.length > 1 ? 's' : ''
+  const slides = JSON.parse(context.split('canvas:\n')[1]?.split('\n\n')[0] ?? '[]') as { id: string; number: number }[]
+  const ids = numbers.flatMap((n) => slides.find((s) => s.number === n)?.id ?? [])
+  if (/\buse\b/i.test(ask)) {
+    if (turn === 1) return { say: null, calls: ids.map((slideId) => ({ name: 'list_versions', input: { slideId } })) }
+    const newest = toolResults(messages).map((r) => (JSON.parse(r) as { versions?: { takeId: string; name: string; origin: string }[] }).versions?.filter((v) => v.origin === 'generated').at(-1))
+    if (turn === 2) return { say: null, calls: newest.flatMap((v) => (v ? [{ name: 'use_version', input: { takeId: v.takeId } }] : [])) }
+    return { say: `Slide${plural} ${list} now use${plural ? '' : 's'} ${newest.find(Boolean)?.name ?? 'it'}.`, calls: [] }
+  }
+  const at = ask.match(/frame at (\d+(?:\.\d+)?)\s*s\b/i)
+  if (turn > 1) return { say: at ? `Made a version of slide${plural} ${list} with the frame at ${at[1]}s.` : `One version of slide${plural} ${list}.`, calls: [] }
+  if (!at) return { say: null, calls: [{ name: 'make_versions', input: { slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) } }] }
+  const height = Number(context.match(/on a 1080 × (\d+) canvas/)?.[1] ?? 1350)
+  const source = `frame:${Math.round(Number(at[1]) * 1000)}`
+  const box = { left: 0, top: 0, width: 1080, height }
+  return {
+    say: null,
+    calls: ids.map((slideId) => ({ name: 'add_photo', input: { slideId, source, box, crop: { zoom: 1.5, cx: 0.5, cy: 0.4, rotation: 0 }, opacity: 0.85, index: null, fromTakeId: null, name: `Frame at ${at[1]}s` } })),
+  }
 }
 
 function fakePlan(text: string) {
@@ -295,16 +329,16 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return json(200, { released: released.length })
       }
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
-        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
+        const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { name?: string; strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
         const forced = body.tool_choice?.name
-        if (forced === 'plan_slides' || forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take') {
+        if (forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take') {
           const kind = TAKE_KIND[forced]
           const said = (typeof body.messages[0]?.content === 'string' ? [{ type: 'text', text: body.messages[0].content }] : (body.messages[0]?.content ?? [])).map((b) => b.text ?? '').join('\n')
           const failed = kind === 'take' && failNextTake
           if (failed) failNextTake = false
           requests.push({ provider: 'anthropic-tool', kind, model: body.model, failed })
           if (failed) return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'fake AI: the model refused this take' } })
-          const input = kind === 'ask' ? fakeAskPlan(said) : kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
+          const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
           const id = `msg_fake_${requests.length}`
           const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
           if (!body.stream) {
@@ -332,7 +366,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const height = Number(context.find((b) => b.text?.startsWith('The canvas is '))?.text?.match(/(\d+) px tall/)?.[1] ?? 1350)
         const styleTitle = context.filter((b) => b.type === 'text').at(-1)?.text?.match(/in my style, (.+)\.$/)?.[1] ?? null
         const results = body.messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result')))
-        const resultImages = results.reduce((n, r) => n + (r.content ?? []).filter((c) => c.type === 'image').length, 0)
+        const resultImages = results.reduce((n, r) => n + (Array.isArray(r.content) ? r.content : []).filter((c) => c.type === 'image').length, 0)
         const listed = results.flatMap((r) => r.content ?? []).find((c) => c.text?.startsWith("The creator's styles"))?.text ?? null
         const read = results.find((r) => r.content?.[0]?.text?.startsWith('The style "'))
         const style = read?.content?.[0].text ?? null
@@ -352,8 +386,10 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         parts.forEach((p, i) => p.breakpoint && cached.add(hashes[i]))
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
-        const { say, calls } = scriptedTurn(turn, lines, height, styleTitle, listed)
-        requests.push({
+        const chat = (body.tools ?? []).some((t) => t.name === 'make_versions')
+        const { say, calls } = chat ? fakeAskTurn(body.messages) : scriptedTurn(turn, lines, height, styleTitle, listed)
+        if (chat) requests.push({ provider: 'anthropic-tool', kind: 'ask', model: body.model, failed: false })
+        else requests.push({
           provider: 'anthropic',
           model: body.model,
           turn,

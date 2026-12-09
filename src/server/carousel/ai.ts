@@ -87,9 +87,9 @@ const strictTools: typeof fetch = (input, init) => {
 }
 
 /** The draft model and its provider's options: the one place to change for another model or provider. */
-async function draftModel() {
+async function draftModel(strict: boolean) {
   return {
-    adapter: createAnthropicChat(DRAFT_MODEL, GATEWAY_KEY, { ...(await gateway('anthropic')), fetch: strictTools }),
+    adapter: createAnthropicChat(DRAFT_MODEL, GATEWAY_KEY, { ...(await gateway('anthropic')), ...(strict && { fetch: strictTools }) }),
     // A turn's answer can hold a whole slide of markup, after the model's thinking.
     modelOptions: { max_tokens: 16_000 },
   }
@@ -106,16 +106,25 @@ export type DraftRequest = { threadId: string; systemPrompts: string[]; tools: T
  */
 export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string | null; usage?: TokenUsage }
 
+/** How a loop calls the model: strict tool schemas, and the code a final failure ends with. */
+export type LoopOptions = { strict: boolean; failure: AiFailure['code'] }
+const DRAFT_LOOP: LoopOptions = { strict: true, failure: 'script_failed' }
+/**
+ * The editor's chat sends every one of Glendy's tools (./ask-agent.ts). Strict schemas allow only so many optional and
+ * union fields in one request, so the tools go as they are, and each call's input is checked when it runs.
+ */
+export const CHAT_LOOP: LoopOptions = { strict: false, failure: 'takes_failed' }
+
 /**
  * One turn of the draft model: its whole answer to `request`, streamed so a long answer keeps the connection busy
  * through the gateway, with each chunk handed to `watch` as it arrives. No tool has `execute` and the loop stops after
  * one model call, so the Workflow runs the tool calls itself. Any failure is final or transient as `final` decides.
  */
-export async function askDraftModel(request: DraftRequest, watch?: (chunk: StreamChunk) => void): Promise<DraftAnswer> {
+export async function askDraftModel(request: DraftRequest, watch?: (chunk: StreamChunk) => void, loop: LoopOptions = DRAFT_LOOP): Promise<DraftAnswer> {
   let answer: DraftAnswer | undefined
   try {
     await chat({
-      ...(await draftModel()),
+      ...(await draftModel(loop.strict)),
       ...request,
       stream: false,
       agentLoopStrategy: maxIterations(1),
@@ -136,7 +145,7 @@ export async function askDraftModel(request: DraftRequest, watch?: (chunk: Strea
   } catch (error) {
     // The Anthropic adapter ends a cut-off answer with an error, and the answer goes with it.
     if ((error as { code?: unknown } | null)?.code === 'max_tokens') return { messages: [], finishReason: 'length' }
-    final('script_failed', error)
+    final(loop.failure, error)
   }
 }
 

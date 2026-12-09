@@ -84,7 +84,7 @@ export type SlideTakes = {
   inUseTakeId: string | null
 }
 
-/** What Glendy plans for an ask from the editor: its words, and the takes to write on each slide it means. */
+/** Glendy's answer to an ask from the editor: its last words, and the slides it started versions of. */
 export type AskPlan = { reply: string; slides: { slideId: string; takes: { name: string; direction: string }[] }[] }
 
 /** Glendy's answer to an ask: what it says, and the takes to write from each parent. */
@@ -94,6 +94,9 @@ export type RoundPlan = { reply: string; groups: { parentId: string; takes: { na
 export type RawPlan = { reply: string; groups: { parent: number; takes: { name: string; direction: string }[] }[] }
 
 const NAME_CHARS = 40
+
+/** A take's name as shown on its card: trimmed, at most 40 characters, "Version" when empty. */
+export const takeName = (name: string) => name.trim().slice(0, NAME_CHARS) || 'Version'
 
 /**
  * Bounds a plan: drops groups of unknown parents, merges groups of one parent, keeps 1 to 6 takes a parent and 12 a
@@ -105,7 +108,7 @@ export function clampPlan(raw: RawPlan, parentIds: readonly string[]): RoundPlan
   for (const group of raw.groups) {
     const parentId = parentIds[group.parent - 1]
     if (parentId === undefined) continue
-    const takes = group.takes.map((t) => ({ name: t.name.trim().slice(0, NAME_CHARS) || 'Version', direction: t.direction.trim() }))
+    const takes = group.takes.map((t) => ({ name: takeName(t.name), direction: t.direction.trim() }))
     merged.set(parentId, [...(merged.get(parentId) ?? []), ...takes])
   }
   let room = MAX_TAKES_PER_ROUND
