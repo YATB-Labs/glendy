@@ -37,6 +37,13 @@
     75% { transform: rotate(-3deg) scale(1.03); }
   }
 
+  /* Dots that hop in turn while Glendy names a new photo. Stagger them with animation-delay. */
+  --animate-hop: hop 1.1s ease-in-out infinite;
+  @keyframes hop {
+    0%, 55%, 100% { transform: translateY(0); }
+    25% { transform: translateY(-4px); }
+  }
+
   /* A light sweeping across a slide while Glendy works on its photo. */
   --animate-shimmer: shimmer 1.6s linear infinite;
   @keyframes shimmer {

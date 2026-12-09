@@ -238,7 +238,16 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
                 <AssetMenu asset={a} onRenamed={(name) => patch(a.id, (x) => ({ ...x, name }))} onDeleted={() => patch(a.id, () => null)} />
               </div>
               <p title={a.name} className="mx-0.5 mt-1.5 truncate text-xs font-medium text-zinc-800">
-                {ANALYZING.has(a.analysis) ? <span className="text-brand-700 motion-safe:animate-pulse">Glendy’s naming this…</span> : a.name}
+                {ANALYZING.has(a.analysis) ? (
+                  <span className="inline-flex h-4 items-center gap-[3px] align-top">
+                    <span className="sr-only">Naming photo</span>
+                    {[0, 140, 280].map((delay) => (
+                      <span key={delay} aria-hidden style={{ animationDelay: `${delay}ms` }} className="size-1 rounded-full bg-brand-500 motion-safe:animate-hop" />
+                    ))}
+                  </span>
+                ) : (
+                  a.name
+                )}
               </p>
               <p className="mx-0.5 text-[11px] text-zinc-500">{ago(new Date(a.createdAt))}</p>
             </li>
