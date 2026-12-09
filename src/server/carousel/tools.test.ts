@@ -51,12 +51,25 @@ const revision = () => (harness.current.sqlite.prepare("SELECT revision FROM car
 const takeId = (result: unknown) => (result as { takeId: string }).takeId
 
 describe('the tool registry', () => {
-  it('names every tool once, each with an object input an MCP client can list, and none that changes the carousel but use_version', () => {
+  it('names every tool once, each with an object input an MCP client can list', () => {
     const names = TOOLS.map((t) => t.name)
     expect(new Set(names).size).toBe(names.length)
-    expect(names).toEqual(expect.arrayContaining(['get_carousel', 'add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'remove_captions', 'list_versions', 'use_version']))
-    expect(names).not.toEqual(expect.arrayContaining(['edit_carousel']))
-    expect(names).not.toEqual(expect.arrayContaining(['undo_carousel']))
+    expect(names).toEqual(
+      expect.arrayContaining(['get_carousel', 'add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'edit_carousel', 'remove_captions', 'list_versions', 'use_version', 'undo_carousel', 'redo_carousel']),
+    )
+  })
+
+  it("adds, reorders and deletes slides and retitles the carousel directly, undoes it, and refuses a change to an existing slide's content", async () => {
+    const slide = { id: 'sl_slide0002', layers: [] }
+    expect(await runTool(dana, 'edit_carousel', { carouselId: 'c1', ops: [{ op: 'slide.add', after: 'sl_slide0001', slide }, { op: 'doc.setTitle', title: 'More salt' }] })).toMatchObject({ ok: true, revision: 2 })
+    expect(await runTool(dana, 'edit_carousel', { carouselId: 'c1', ops: [{ op: 'slide.move', slideId: 'sl_slide0002', toIndex: 0 }] })).toMatchObject({ ok: true, revision: 3 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({ title: 'More salt', slides: [{ id: 'sl_slide0002' }, { id: 'sl_slide0001' }] })
+    expect(await runTool(dana, 'edit_carousel', { carouselId: 'c1', ops: [{ op: 'slide.remove', slideId: 'sl_slide0002' }] })).toMatchObject({ ok: true, revision: 4 })
+    expect(await runTool(dana, 'edit_carousel', { carouselId: 'c1', ops: [{ op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_text0001' }] })).toEqual({ ok: false, error: 'slide_edit_needs_version' })
+    expect(await runTool(dana, 'edit_carousel', { carouselId: 'c1', ops: [{ op: 'slide.replace', slideId: 'sl_slide0001', slide: { id: 'sl_slide0001', layers: [] } }] })).toEqual({ ok: false, error: 'slide_edit_needs_version' })
+    expect(await runTool(dana, 'undo_carousel', { carouselId: 'c1' })).toMatchObject({ ok: true })
+    expect(await runTool(dana, 'redo_carousel', { carouselId: 'c1' })).toMatchObject({ ok: true })
+    expect(revision()).toBe(6)
   })
 
   it('saves each edit as a new version, stacks one on another, and changes the carousel only when a version is used', async () => {
