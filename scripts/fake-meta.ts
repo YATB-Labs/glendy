@@ -588,13 +588,13 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (container.status !== 'FINISHED' || container.item) return fail(9007, 2207027, 'Media ID is not available')
       container.status = 'PUBLISHED'
       const id = newId()
-      const kind = { video: 'instagram_reel', carousel: 'instagram_carousel', image: 'instagram_image' }[container.kind] as FakeMetaPost['kind']
+      const kind = ({ video: 'instagram_reel', carousel: 'instagram_carousel', image: 'instagram_image' } as const)[container.kind]
       const permalink = `https://www.instagram.com/${container.kind === 'video' ? 'reel' : 'p'}/fake${id.slice(-4)}/`
       const items = container.children?.map((childId) => {
         const child = containers.get(childId)!
         return { kind: child.kind as 'image' | 'video', ...child.file }
       })
-      FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink, ...(items ? { items } : {}) })
+      FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink, items })
       return json(200, { id })
     }
     const pageMedia = /^\/(\d+)\/(photos|videos)$/.exec(path)
