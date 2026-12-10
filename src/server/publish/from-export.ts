@@ -33,9 +33,8 @@ export async function mediaFromExport(actor: Actor, input: z.infer<typeof mediaF
   const idOf = (ordinal: number) => `${input.exportId}-${ordinal}`
 
   // A row exists only after its bytes do, so a slide with a row needs no copy.
-  const have = new Set(
-    (await db.select({ id: media.id }).from(media).where(inArray(media.id, slides.map((s) => idOf(s.ordinal))))).map((m) => m.id),
-  )
+  const ids = slides.map((s) => idOf(s.ordinal))
+  const have = new Set((await db.select({ id: media.id }).from(media).where(inArray(media.id, ids))).map((m) => m.id))
   const added: (typeof media.$inferInsert)[] = []
   for (const slide of slides.filter((s) => !have.has(idOf(s.ordinal)))) {
     const object = await env.MEDIA.get(slide.key)
@@ -59,7 +58,7 @@ export async function mediaFromExport(actor: Actor, input: z.infer<typeof mediaF
   const [first, ...rest] = added.map((row) => db.insert(media).values(row).onConflictDoNothing())
   if (first) await db.batch([first, ...rest])
 
-  const rows = await db.select(MEDIA_VIEW).from(media).where(inArray(media.id, slides.map((s) => idOf(s.ordinal))))
-  const posts = slides.flatMap((s) => rows.find((row) => row.id === idOf(s.ordinal)) ?? [])
+  const rows = await db.select(MEDIA_VIEW).from(media).where(inArray(media.id, ids))
+  const posts = ids.flatMap((id) => rows.find((row) => row.id === id) ?? [])
   return posts.length === slides.length ? { ok: true, media: posts } : { ok: false, error: 'not_found' }
 }

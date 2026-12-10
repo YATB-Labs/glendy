@@ -85,8 +85,9 @@ export function ShareSheet({
 }) {
   const { conversionId } = useSource()
   const [step, setStep] = useState<Step>({ at: 'start' })
-  const total = doc.slides.length
-  const [picked, setPicked] = useState(() => doc.slides.map((_, i) => i))
+  const all = doc.slides.map((_, i) => i)
+  const total = all.length
+  const [picked, setPicked] = useState(all)
   const [width, height] = EXPORT_SIZE[doc.aspect]
   const count = `${total} ${total === 1 ? 'slide' : 'slides'}`
   const rendering = step.at === 'rendering'
@@ -157,7 +158,7 @@ export function ShareSheet({
             <span aria-live="polite" className="tabular-nums">
               {picked.length} of {total}
             </span>
-            <button type="button" disabled={rendering} onClick={() => setPicked(picked.length === total ? [] : doc.slides.map((_, i) => i))} className={buttonClass('secondary', 'sm')}>
+            <button type="button" disabled={rendering} onClick={() => setPicked(picked.length === total ? [] : all)} className={buttonClass('secondary', 'sm')}>
               {picked.length === total ? 'Select none' : 'Select all'}
             </button>
           </div>
