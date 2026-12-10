@@ -6,12 +6,15 @@ paths:
   - 'src/components/styles.tsx'
   - 'src/components/style-*.tsx'
   - 'src/components/inspiration-carousels.tsx'
+  - 'src/components/made-carousels.tsx'
   - 'src/components/carousel-viewer.tsx'
   - 'src/lib/styles.ts'
   - 'src/lib/style-session.ts'
   - 'scripts/verify-styles.ts'
+  - 'scripts/verify-share-style.ts'
 run:
   - npm run verify:styles
+  - npm run verify:flow -- --features carousels
 ---
 
 # Carousel Styles
@@ -25,6 +28,7 @@ On `/styles` (labelled **Carousel Styles**) a creator keeps saved styles: a titl
 - A library card's fan (`listStyles` `fan`) alternates uploaded images with the first slide of each ready inspiration carousel, up to three.
 - Starter styles (`src/server/styles/starters.ts`): five ready-made styles whose slides live in `public/starter-styles/<slug>/`. `saveBrand` (`src/server/brands.ts`) adds them to a new brand. Each copy has `carousel_style.starter_slug` (unique per brand), and its image rows carry `asset:/starter-styles/<slug>/slide-NN.jpg#<imageId>` keys: the image route redirects them to the static file, removal never touches R2, and `styleSnapshot` hands the draft model the shared R2 copy at `starter-styles/<slug>/slide-NN.jpg`, which `npm run starters:r2` (`--remote` for production) puts there. `listStyles` returns `starters`, the ones the brand lacks, and `restoreStarters` (server fn `addStarters`) adds them back; the library shows them under **Starter styles** with Add and Add all.
 - Inspiration carousel cards (`src/components/inspiration-carousels.tsx`) show one row of previews sized by the card's container width, with "+N" when slides don't fit, and a ⋯ menu holding Open on the platform and Remove from style. Clicking a ready card opens `CarouselViewer` (`src/components/carousel-viewer.tsx`): a right side sheet from 640px, a bottom sheet below.
+- Made in glendy (`src/components/made-carousels.tsx`, operations in `src/server/styles/made-carousels.ts`, table `carousel_style_carousel`): carousels made in glendy, saved into a style from Share's **Save as style** tab or the section's **Add a carousel** dialog. A link names the carousel and its revision; the slides are that revision's export, so the card shows Drawing… until the export is ready. Up to 10 a style. `verify:flow`'s Share: Save as style block (`scripts/verify-share-style.ts`) drives both entry points and Remove from style.
 - Pages: `src/routes/_app/styles.index.tsx` (library and empty state), `styles.new.tsx` (nothing is created until the first change), `styles.$styleId.tsx` (the editor). `src/components/styles.tsx` draws them; `src/lib/style-session.ts` is the editor's working copy: debounced saves of only the changed fields, three uploads at a time with Retry, and one queue for removals and the slide order.
 
 ## How to get to it (user POV)
