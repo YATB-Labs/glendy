@@ -802,14 +802,14 @@ async function main() {
       await page.getByRole('region', { name: 'This post' }).getByRole('link', { name: 'View the post' }).waitFor({ timeout: 60_000 })
       await shot(page, 'tiktok-posted')
       const [tiktokJob] = d1Rows(
-        `select j.status, j.remote_id as remoteId, j.permalink, j.error_code as error from publish_job j join brand b on b.id = j.brand_id
+        `select j.status, j.remote_id as remoteId, j.permalink, j.error_code as error, j.carousel_export_id as exportId from publish_job j join brand b on b.id = j.brand_id
          join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = 'tiktok' order by j.created_at desc limit 1`,
       )
       const sent = FAKE_TIKTOK_POSTS.at(-1)!
       expectEqual(
-        'the job ends published with the post link, after polling the publish status',
+        'the job ends published with the post link, after polling the publish status, linked to no carousel since the video was uploaded as is',
         JSON.stringify(tiktokJob),
-        JSON.stringify({ status: 'published', remoteId: sent.publishId, permalink: `https://www.tiktok.com/@dana.kim/video/${fakeTiktokPostId(sent.publishId)}`, error: null }),
+        JSON.stringify({ status: 'published', remoteId: sent.publishId, permalink: `https://www.tiktok.com/@dana.kim/video/${fakeTiktokPostId(sent.publishId)}`, error: null, exportId: null }),
       )
       expectEqual(
         'TikTok received the chosen settings and the whole video by FILE_UPLOAD',

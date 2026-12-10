@@ -50,7 +50,7 @@ export type PostStep =
       jobs: JobView[]
       errors: Errors
       /** What a Try again posts to one account, with that account's settings. */
-      request: { mediaIds: string[]; caption: string; settings: AccountSettings }
+      request: { carouselExportId: string; mediaIds: string[]; caption: string; settings: AccountSettings }
       /** The brand's first export: the milestone the done state celebrates. */
       first: boolean
     }
@@ -112,7 +112,7 @@ export async function postCarousel(p: {
   try {
     const slides = await mediaFromCarouselExport({ data: { exportId: rendered.export.id, ordinals: p.picked } })
     if (!slides.ok) return { at: 'failed', error: 'unknown' }
-    const request = { mediaIds: slides.media.map((m) => m.id), caption: p.caption, settings: p.settings }
+    const request = { carouselExportId: rendered.export.id, mediaIds: slides.media.map((m) => m.id), caption: p.caption, settings: p.settings }
     const results = await Promise.all(
       p.accounts.map((a) =>
         publishPost({

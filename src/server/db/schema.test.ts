@@ -696,3 +696,34 @@ describe('migration 0051', () => {
     expect(db.prepare(`SELECT count(*) AS n FROM publish_job_media`).get()).toEqual({ n: 1 })
   })
 })
+
+describe('migration 0052', () => {
+  it("links each job to the export its first file was copied from, and leaves uploaded files' jobs unlinked", () => {
+    const { db, pending } = migratedDb({ before: '0052' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'instagram', '17841400000000001', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'instagram', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_export (id, carousel_id, revision, aspect, status) VALUES ('ex-1', 'c1', 1, '4:5', 'ready');
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES
+        ('ex-1-1', 'b1', 'u1', 'image', 'ready', 'a.jpg', 'image/jpeg', 10), ('ex-1-0', 'b1', 'u1', 'image', 'ready', 'b.jpg', 'image/jpeg', 10),
+        ('ex-1-cover', 'b1', 'u1', 'image', 'ready', 'c.jpg', 'image/jpeg', 10), ('m1', 'b1', 'u1', 'image', 'ready', 'd.jpg', 'image/jpeg', 10);
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status) VALUES
+        ('j1', 'b1', 'a1', 'instagram', 'u1', '', '{}', 'published'), ('j2', 'b1', 'a1', 'instagram', 'u1', '', '{}', 'failed'),
+        ('j3', 'b1', 'a1', 'instagram', 'u1', '', '{}', 'failed');
+      INSERT INTO publish_job_media (job_id, ordinal, media_id) VALUES
+        ('j1', 0, 'ex-1-1'), ('j1', 1, 'ex-1-0'), ('j2', 0, 'm1'), ('j2', 1, 'ex-1-0'), ('j3', 0, 'ex-1-cover');
+    `)
+    applyMigrations(db, pending)
+    expect(db.prepare(`SELECT id, carousel_export_id FROM publish_job ORDER BY id`).all()).toEqual([
+      { id: 'j1', carousel_export_id: 'ex-1' },
+      { id: 'j2', carousel_export_id: null },
+      { id: 'j3', carousel_export_id: null },
+    ])
+    db.exec(`DELETE FROM carousel_export`)
+    expect(db.prepare(`SELECT count(*) AS n FROM publish_job WHERE carousel_export_id IS NULL`).get()).toEqual({ n: 3 })
+  })
+})

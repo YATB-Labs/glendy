@@ -180,6 +180,11 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     JSON.stringify([mediaOf(String(job.id)), mediaOf(String(pageJob.id)), mediaOf(String(tiktokJob.id))]),
     JSON.stringify([pickedMedia, pickedMedia, pickedMedia]),
   )
+  expectEqual(
+    'every job links to the export the Share dialog made, and through it to this carousel',
+    JSON.stringify(d1Rows(`select j.carousel_export_id as exportId, e.carousel_id as carouselId from publish_job j join carousel_export e on e.id = j.carousel_export_id where j.id in (${jobs.map((j) => `'${String(j.id)}'`).join(',')})`)),
+    JSON.stringify(jobs.map(() => ({ exportId: exported.id, carouselId }))),
+  )
   expectEqual('the export is of the saved revision', Number(exported.revision), Number(row().revision))
   const files = d1Rows(`select kind, status, content_type as type, file_name as name from media where id in (${pickedMedia.map((m) => `'${m}'`).join(',')}) order by id`)
   const base1 = String(row().title).replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'
