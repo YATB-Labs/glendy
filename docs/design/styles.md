@@ -86,7 +86,7 @@ If the first thing added is an image or instructions, the style is created as "U
 - **Slides you love:** a grid of 4:5 tiles, 6 across on desktop and 3 on phones, with a "6 of 20" count. The first tile has a **Cover** pill, because it fronts the library card and the picker. A dashed **Add slides** tile ends the grid.
 - **Instructions:** one full-width textarea, 10 rows tall and resizable. Instructions save after a pause in typing and on blur.
 
-- **Made in Glendy:** the carousels saved into the style, each a card with its title, a slide strip, and a menu (Open carousel, Remove from style). A carousel still drawing shows grey tiles and the section polls until it is ready; a failed one has **Try again**, which saves it again. **Add a carousel** opens a dialog of the brand's finished carousels; picking one saves it with every slide. The Share sheet's **Save as style** tab adds to the same section ([carousel editor](carousel-editor.md#export-and-download)).
+- **Made in Glendy:** the carousels saved into the style, each a card with its title, a slide strip, and a menu (Open carousel, Remove from style). A card shows the carousel's newest finished export, so a Download from the editor shows here with no new save. A carousel with no finished export yet shows grey tiles while one draws, and the section polls until it is ready; if the newest export failed it has **Try again**, which draws a fresh export and keeps the slides picked for this style. **Add a carousel** opens a dialog of the brand's finished carousels; picking one saves it with every slide. The Share sheet's **Save as style** tab adds to the same section, into several styles at once ([carousel editor](carousel-editor.md#export-and-download)).
 
 Slides come first because dropping screenshots is the easiest way to start. Instructions follow and say why those slides work.
 
@@ -245,19 +245,18 @@ A reference slide. A row exists only once its bytes are in R2, like `post_asset`
 
 ### `carousel_style_carousel`
 
-A carousel made in Glendy and saved into a style: the third section of a style, beside the uploaded images and the linked TikTok and Instagram posts (`carousel_style_post`). It links the carousel's export; nothing is copied.
+A carousel made in Glendy and saved into a style: the third section of a style, beside the uploaded images and the linked TikTok and Instagram posts (`carousel_style_post`). It links the carousel, not a revision or an export: the style shows the carousel's newest `ready` export, so it follows each Download. Nothing is copied.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `style_id` | text fk `carousel_style` cascade | Part of the primary key |
 | `carousel_id` | text fk `carousel` cascade | Part of the primary key, so a carousel is in a style once |
-| `revision` | int | The revision saved. Its slides are the unique `(carousel_id, revision)` row of `carousel_export`. Linked by revision, not export id, because `exportCarousel` deletes and recreates a failed export |
-| `slide_ordinals` | text JSON, null | The picked slides, 0-based and sorted. Null is every slide |
+| `slide_ordinals` | text JSON, null | The picked slides, 0-based and sorted. Null is every slide. They apply by position to whichever export is shown; a pick past that export's slide count is skipped |
 | `added_by_user_id` | text fk `user` | |
 | `created_at` | ms | Orders the section, oldest first |
 
-- Index `(carousel_id)`, for the cascade. At most 10 rows a style (`MAX_CAROUSELS`, counted apart from the linked posts), checked inside the insert like `addInspirationCarousel`, so concurrent saves can't pass it. Saving a carousel the style already holds updates its revision and slides and is never refused.
-- No status column. The state comes from the export: `rendering` is `drawing`, `ready` is `ready`, and `failed` or no export is `failed`.
+- Index `(carousel_id)`, for the cascade. At most 10 rows a style (`MAX_CAROUSELS`, counted apart from the linked posts), checked inside the insert like `addInspirationCarousel`, so concurrent saves can't pass it. Saving a carousel the style already holds updates its slides and is never refused.
+- No status column. The shown export is the carousel's newest `ready` one, else its newest of any status (`shownExportId`). The state comes from it: `rendering` is `drawing`, `ready` is `ready`, and `failed` or no export is `failed`.
 - The slides stream from `/api/exports/{exportId}/images/{ordinal}`, which checks ownership.
 
 ### R2 layout (`MEDIA` bucket)
@@ -286,7 +285,8 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 | `removeStyleImage` | `styleId`, `imageId` | `{ ok: true }` | none (idempotent) |
 | `reorderStyleImages` | `styleId`, `imageIds` (every image id of the style, in the new order) | `StyleImageView[]` | `not_found`, `invalid_order` |
 | `styleImageKey` | `styleId`, `imageId` | The R2 key and content type | `not_found` |
-| `saveCarouselToStyle` (`made-carousels.ts`) | `carouselId`, `revision?`, `slides?` (0-based; all when omitted), `target`: `{ kind: 'new', styleId, title }` or `{ kind: 'existing', styleId }` | `styleId`, `MadeCarouselView`, `created` | `not_found`, `not_draft`, `bad_slides`, `too_many_styles`, `too_long`, `too_many_carousels` |
+| `saveCarouselToStyles` (`made-carousels.ts`) | `carouselId`, `slides?` (0-based; all when omitted), `add`: `{ kind: 'new', styleId, title }` or `{ kind: 'existing', styleId }` each, `remove`: style ids | `results`: per style `{ styleId, title, outcome: 'saved', carousel: MadeCarouselView }`, `{ …, outcome: 'removed' }` or `{ …, error }` | `not_found`, `not_draft`, `bad_slides` for the call; per style `not_found`, `too_many_styles`, `too_long`, `too_many_carousels` |
+| `carouselStyleLinks` | `carouselId` | `links`: `{ styleId, addedAt, slideOrdinals }` of the brand's styles that hold the carousel | `not_found`, `not_draft` |
 | `removeMadeCarousel` | `styleId`, `carouselId` | `{ ok: true }` | none (idempotent) |
 
 - **Idempotent creates.** `createStyle` and `addStyleImage` take client-made ids, so a double submit or a retried upload returns the existing row with `created: false`.
@@ -294,8 +294,10 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 - **Uploads** go through `POST /api/styles/$styleId/images/$imageId` with the file as the body and `content-type` and `x-file-name` headers. The route refuses a `content-length` over 10 MB before reading the body. `addStyleImage` checks the type, size and header, puts the bytes in R2, then inserts the row at the end. Error codes map to 4xx JSON `{ error }`.
 - **Deleting** removes the R2 prefix and then the row (images cascade).
 
-- **Saving a carousel** (`saveCarouselToStyle`) checks the carousel with `ownedDraft`, makes the style for `new` with `createStyle` (a client-made id, so a double submit is one style), requires an existing style to belong to the carousel's brand, then starts the carousel's export with `exportCarousel` (or reuses the one for that revision) and upserts the link at the export's revision. It returns at once, without waiting for the render. Saving again replaces the revision and slides, so it is also the retry of a failed export.
-- `madeCarousels(styleId)` (in `made-carousel-view.ts`, so `styles.ts` doesn't import the export code) returns `MadeCarouselView[]`: `{ carouselId, conversionId, title, revision, exportId, state, slides: { ordinal, url }[], addedAt }`. The slides are listed only when `ready`.
+- **Saving a carousel** (`saveCarouselToStyles`) checks the carousel with `ownedDraft`, then handles each target on its own: `new` makes the style with `createStyle` (a client-made id, so a double submit is one style), `existing` must belong to the carousel's brand, and the link is upserted. One full style reports `too_many_carousels` and the others still save. Names in `remove` are unlinked, idempotently. When something was saved and the carousel has no export that is `ready` or `rendering` (none, or only failed ones), it starts one with `exportCarousel` at the latest revision. Otherwise it starts nothing: new exports come from Download. It returns at once, without waiting for the render. Saving again replaces the slides.
+- **Try again** on a failed card calls `exportCarousel`, not a re-save, so the slides picked for the style stay.
+- `carouselStyleLinks` is the read behind the Share list: when the carousel was added to each style and its slides, so Save can stay disabled when nothing would change.
+- `madeCarousels(styleId)` (in `made-carousel-view.ts`, so `styles.ts` doesn't import the export code) returns `MadeCarouselView[]`: `{ carouselId, conversionId, title, exportId, state, slides: { ordinal, url }[], addedAt }`. The slides are listed only when `ready`.
 
 `StyleView` is `{ id, brandId, title, instructions, starter, images: { id, width, height, ordinal }[], inspirationCarousels, madeCarousels, isEmpty, createdAt, updatedAt }`. `StyleListItem` counts the made carousels in `carouselCount`, lists their ids in `madeCarouselIds`, and its fan can show the first picked slide of a ready one (`{ kind: 'made', id: exportId, ordinal }`).
 

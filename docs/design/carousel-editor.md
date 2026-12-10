@@ -282,10 +282,17 @@ The shape belongs to the document (`doc.setAspect`) and not to the export, becau
 
 ### Save as style
 
-The third tab keeps the pick in a carousel style (`share-style.tsx`; the data is in [styles](styles.md#carousel_style_carousel)). Under the strip a two-way switch chooses **+ New style** (one name field, filled with the carousel's title) or **Add to a style** (a radio list of the brand's styles from `fetchStyles`, each with a cover and a short count). A style that already holds 10 carousels made in Glendy is disabled and says "Full"; one that already holds this carousel says "Saved", and saving again replaces it with the latest edit. The button reads "Save as a new style" or "Save to {style}" and is disabled with no slide picked.
+The third tab keeps the pick in any number of carousel styles at once (`share-style.tsx`; the data is in [styles](styles.md#carousel_style_carousel)). Under the strip, **Styles** with "N selected" on the right heads one checklist of rows, each a checkbox (`role="checkbox"`, keyboard operable):
 
-- **One call.** The click waits for `sync.whenSaved()`, then calls `saveToStyle` (over `saveCarouselToStyle`) with the saved revision and the picked slides, omitted when all are picked. The server starts the carousel's export, or reuses the one for that revision, and links it; the sheet does not wait for the render. A retry reuses the same new-style id, so it is one style.
-- **Done.** The mascot is happy and the sheet says "Saved to {style}" with a line on whether the slides are drawing or ready, and **Open the style** goes to `/styles/$styleId`. A failure shows the error code's copy and **Try again**.
+- **+ New style** is the first row, a dashed tile. Clicking it makes it a checked row holding one name field, filled with the carousel's title (at most 60 characters); unchecking it folds it back.
+- Styles that already hold this carousel are pinned next, checked: the style's cover with the carousel's cover over its corner, the title, "Saved {date} · N slides", a **Saved** pill and the check. Unchecking one gives it a thin red ring, "Comes out when you save" and a grey pill; nothing changes until Save.
+- Other styles show a cover, the title and their counts. A checked row has a 2px brand ring, a pale brand fill and a filled check, so the choice reads at a glance.
+- A style that already holds 10 carousels made in Glendy is last, disabled, "Full · 10 carousels", with a dashed check.
+
+The one button reads **Save to selected styles**. It is disabled until a check changes or the slides picked differ from what is saved, and with no slide picked.
+
+- **One call.** The click waits for `sync.whenSaved()`, then calls `saveToStyle` (over `saveCarouselToStyles`) once with the picked slides (omitted when all are picked), the styles to add to and the styles to remove from. The list and the saved slides come from `fetchStyles` and `fetchCarouselStyleLinks`. Each style succeeds or fails on its own. A style shows the carousel's newest finished export, so the save starts an export only when the carousel has none that is finished or drawing; a later Download then shows in every style that holds it, with no new save. The sheet does not wait for the render. A retry reuses the same new-style id, so it is one style.
+- **Done.** The mascot is happy. Several saved: "Saved to N styles", "Drawing the slides now." while any draws, and a row per style with **Open ›** to `/styles/$styleId`. One saved: "Saved to {style}" and **Open {style}**, with "Took it out of {style}." when one was removed. Only removals: "Took it out of {style}". If some failed: "Saved to K of N styles", an alert with each failed style's reason, and **Back to styles**, which returns to the list with the ticks kept.
 
 ### One renderer
 
