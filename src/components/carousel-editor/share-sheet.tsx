@@ -1,5 +1,6 @@
 // Share (docs/design/carousel-editor.md, "Export and download"): the slides in order to pick from, which both tabs use,
-// at the carousel's own shape. Download renders the saved revision once and downloads the pick; Post sends the pick to connected accounts.
+// at the carousel's own shape. Download renders the saved revision once and downloads the pick; Post sends the pick to connected accounts;
+// Save as style keeps the pick in a carousel style.
 import { useCallback, useRef, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -8,6 +9,7 @@ import { Button, buttonClass } from '#/components/ui'
 import { EXPORT_SIZE, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
 import { siteConfig } from '#/lib/site'
+import { MAX_TITLE } from '#/lib/styles'
 import type { ExportView } from '#/server/carousel/exports'
 import { Confetti } from './confetti'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
@@ -24,6 +26,7 @@ import {
   type AccountSettings,
   type PostStep,
 } from './share-post'
+import { StyleForm, StyleSaved, sendStyle, styleLabel, styleReady, useBrandStyles, type StyleChoice, type StyleStep } from './share-style'
 import { useSource } from './shared'
 
 type Step = { at: 'start' } | { at: 'rendering' } | { at: 'ready'; export: ExportView } | { at: 'failed'; error: Failure }
@@ -49,13 +52,14 @@ const downloadLabel = (n: number) => (n === 0 ? 'Pick a slide' : n === 1 ? 'Down
 const TABS = [
   ['download', 'Download'],
   ['post', 'Post'],
+  ['style', 'Save as style'],
 ] as const
 type Tab = (typeof TABS)[number][0]
 
-/** Download | Post, as a WAI-ARIA tab list: the arrow keys move between the two. */
+/** Download | Post | Save as style, as a WAI-ARIA tab list: the arrow keys move between them. */
 function Tabs({ tab, disabled, onTab }: { tab: Tab; disabled: boolean; onTab: (tab: Tab) => void }) {
   return (
-    <div role="tablist" aria-label="Share" className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-zinc-100 p-1">
+    <div role="tablist" aria-label="Share" className="mt-4 grid grid-cols-3 gap-1 rounded-full bg-zinc-100 p-1">
       {TABS.map(([id, label]) => (
         <button
           key={id}
@@ -69,11 +73,12 @@ function Tabs({ tab, disabled, onTab }: { tab: Tab; disabled: boolean; onTab: (t
           onClick={() => onTab(id)}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-            const other = TABS.find(([t]) => t !== id)![0]
+            const at = TABS.findIndex(([t]) => t === id)
+            const other = TABS[(at + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0]
             onTab(other)
             document.getElementById(`share-tab-${other}`)?.focus()
           }}
-          className="h-9 rounded-full text-sm font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
+          className="h-9 truncate rounded-full px-2 text-sm font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
         >
           {label}
         </button>
@@ -112,6 +117,12 @@ export function ShareSheet({
   const [off, setOff] = useState<string[]>([])
   const [settings, setSettings] = useState<AccountSettings>({})
   const setAccountSettings = useCallback((id: string, value: unknown | null) => setSettings((now) => ({ ...now, [id]: value })), [])
+  // Save as style: the choice lives here too. `newStyleId` is made once, so a retried save is the same new style.
+  const [styleStep, setStyleStep] = useState<StyleStep>({ at: 'form' })
+  const [styleChoice, setStyleChoice] = useState<StyleChoice>({ mode: 'new', name: doc.title.slice(0, MAX_TITLE), styleId: null })
+  const [newStyleId] = useState(() => crypto.randomUUID())
+  const [styles, reloadStyles] = useBrandStyles(brandId)
+  const saving = styleStep.at === 'saving'
   const [targets, reloadTargets] = useShareTargets(brandId)
   const running = useRunningPosts(brandId, carouselId)
   const post: PostStep = chosenPost ?? resumedPost(running, targets) ?? { at: 'compose' }
@@ -126,6 +137,13 @@ export function ShareSheet({
     if (!done.ok) return setStep({ at: 'failed', error: done.error })
     download(downloadUrl(done.export, picked))
     setStep({ at: 'ready', export: done.export })
+  }
+
+  async function startStyle() {
+    setStyleStep({ at: 'saving' })
+    const next = await sendStyle({ carouselId, sync, picked, total, choice: styleChoice, newId: newStyleId, styles })
+    if (next.at === 'failed') reloadStyles()
+    setStyleStep(next)
   }
 
   async function startPost() {
@@ -154,6 +172,8 @@ export function ShareSheet({
             {downloadLabel(picked.length)}
           </a>
         </div>
+      ) : styleStep.at === 'saved' ? (
+        <StyleSaved step={styleStep} />
       ) : post.at === 'sending' || post.at === 'posting' ? (
         <PostProgress
           step={post}
@@ -172,12 +192,12 @@ export function ShareSheet({
           <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
             Share
           </h2>
-          <Tabs tab={tab} disabled={rendering} onTab={setTab} />
+          <Tabs tab={tab} disabled={rendering || saving} onTab={setTab} />
           <div className="mt-4 flex items-center justify-end gap-3 text-sm text-zinc-600">
             <span aria-live="polite" className="tabular-nums">
               {picked.length} of {total}
             </span>
-            <button type="button" disabled={rendering} onClick={() => setPicked(picked.length === total ? [] : all)} className={buttonClass('secondary', 'sm')}>
+            <button type="button" disabled={rendering || saving} onClick={() => setPicked(picked.length === total ? [] : all)} className={buttonClass('secondary', 'sm')}>
               {picked.length === total ? 'Select none' : 'Select all'}
             </button>
           </div>
@@ -190,7 +210,7 @@ export function ShareSheet({
                     type="button"
                     aria-pressed={on}
                     aria-label={`Slide ${i + 1}`}
-                    disabled={rendering}
+                    disabled={rendering || saving}
                     onClick={() => toggle(i)}
                     className="relative block cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-default"
                   >
@@ -222,6 +242,17 @@ export function ShareSheet({
                   {rendering ? `Drawing ${count} at full size. A few seconds each.` : ''}
                 </p>
               </>
+            ) : tab === 'style' ? (
+              <div className="mt-4">
+                <StyleForm
+                  carouselId={carouselId}
+                  styles={styles}
+                  choice={styleChoice}
+                  failure={styleStep.at === 'failed' ? styleStep.error : null}
+                  onChoice={setStyleChoice}
+                  onReload={reloadStyles}
+                />
+              </div>
             ) : (
               <div className="mt-4">
                 <PostForm
@@ -242,6 +273,10 @@ export function ShareSheet({
           {tab === 'download' ? (
             <Button onClick={() => void run()} disabled={rendering || picked.length === 0} className="mt-6">
               {rendering ? 'Exporting…' : step.at === 'failed' ? 'Try again' : downloadLabel(picked.length)}
+            </Button>
+          ) : tab === 'style' ? (
+            <Button onClick={() => void startStyle()} disabled={saving || picked.length === 0 || !styleReady(styles, styleChoice, carouselId)} className="mt-6">
+              {saving ? 'Saving…' : styleStep.at === 'failed' ? 'Try again' : styleLabel(styles, styleChoice, picked.length)}
             </Button>
           ) : (
             <Button onClick={() => void startPost()} disabled={chosen.length === 0 || picked.length === 0 || !settingsReady(chosen, settings)} className="mt-6">
