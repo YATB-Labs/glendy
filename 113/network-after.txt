@@ -1,0 +1,2 @@
+after desktop: 200 /site/founder/thomas.jpg image/jpeg cache-control="public, max-age=31536000, immutable" alt="Thomas (YourAverageTechBro)" natural=256x256
+after mobile: 200 /site/founder/thomas.jpg image/jpeg cache-control="public, max-age=31536000, immutable" alt="Thomas (YourAverageTechBro)" natural=256x256
