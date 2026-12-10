@@ -247,7 +247,7 @@ export function MediaPicker({ upload, pick }: { upload: Upload; pick: (file: Fil
 }
 
 export const STATUS_LABEL: Record<PublishStatus, string> = {
-  preparing: 'Getting slides ready',
+  preparing: 'Exporting carousel',
   queued: 'Queued',
   uploading: 'Sending to the platform',
   processing: 'The platform is processing it',
