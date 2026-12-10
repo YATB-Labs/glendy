@@ -231,7 +231,7 @@ function PublishPage() {
     setError(null)
     setJob(null)
     const result = await post({
-      data: { jobId, brandId: brand.id, accountId: target.accountId, mediaId: media.id, caption, settings },
+      data: { jobId, brandId: brand.id, accountId: target.accountId, mediaIds: [media.id], caption, settings },
     }).catch(() => null)
     setPending(false)
     if (!result) return setError(ERROR_MESSAGE.unknown)

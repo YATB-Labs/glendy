@@ -559,7 +559,8 @@ export const media = sqliteTable(
   (t) => [index('media_brand_idx').on(t.brandId, t.createdAt)],
 )
 
-// One attempt to publish one media file to one account. The PUBLISH Workflow moves it through its statuses.
+// One attempt to publish an ordered list of media files (publish_job_media) to one account: one file is a post, more
+// than one is a carousel. The PUBLISH Workflow moves it through its statuses.
 export const publishJob = sqliteTable(
   'publish_job',
   {
@@ -569,9 +570,6 @@ export const publishJob = sqliteTable(
       .references(() => brand.id, { onDelete: 'cascade' }),
     socialAccountId: text('social_account_id').notNull(),
     platform: text('platform', { enum: PLATFORMS }).notNull(),
-    mediaId: text('media_id')
-      .notNull()
-      .references(() => media.id, { onDelete: 'cascade' }),
     createdByUserId: text('created_by_user_id')
       .notNull()
       .references(() => user.id),
@@ -598,6 +596,21 @@ export const publishJob = sqliteTable(
     }).onDelete('cascade'),
     index('publish_job_brand_idx').on(t.brandId, t.createdAt),
   ],
+)
+
+// The files a job posts, in order. Ordinal 0 is the first photo of a carousel.
+export const publishJobMedia = sqliteTable(
+  'publish_job_media',
+  {
+    jobId: text('job_id')
+      .notNull()
+      .references(() => publishJob.id, { onDelete: 'cascade' }),
+    ordinal: integer('ordinal').notNull(),
+    mediaId: text('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.jobId, t.ordinal] })],
 )
 
 // A file Glendy downloaded from a post. Hangs off the hub post, so every brand and retry reuses it. A row exists

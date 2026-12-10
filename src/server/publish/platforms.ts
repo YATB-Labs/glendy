@@ -15,7 +15,8 @@ export type JobForRun = {
   /** TikTok union_id, Instagram account id, Facebook Page id. */
   platformAccountId: string
   handle: string | null
-  media: MediaView
+  /** What the job posts, in order: one file, or the slides of a carousel. */
+  media: MediaView[]
   caption: string
   /** As saved: JSON text that the publisher's `settings` schema accepted. */
   settings: string
@@ -45,12 +46,14 @@ export type Publisher = {
   /** The granted scope that lets Glendy post for the account. */
   scope: string
   kinds: readonly MediaKind[]
+  /** How many files one post takes: 1, or a carousel's limit. */
+  maxItems: number
   settings: z.ZodType
   /** Whether a reconnect would ask for `scope` now. When it wouldn't, an account without it shows as unsupported
    *  rather than asking the creator to reconnect. */
   scopeRequested?: () => boolean
   /** Checks a request with the platform before the job exists, so the creator hears about a problem at once. */
-  check?: (token: string, request: { media: MediaView; caption: string; settings: unknown }) => Promise<PublishError | null>
+  check?: (token: string, request: { media: MediaView[]; caption: string; settings: unknown }) => Promise<PublishError | null>
   run: (ctx: PublishContext) => Promise<Published>
 }
 

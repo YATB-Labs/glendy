@@ -16,7 +16,7 @@ export const PART_BYTES = 25 * 1024 ** 2
 const URL_TTL_S = 60 * 60
 
 // Grouped by brand, so deleting a brand's files is one prefix delete.
-const mediaKey = (brandId: string, mediaId: string) => `brands/${brandId}/media/${mediaId}`
+export const mediaKey = (brandId: string, mediaId: string) => `brands/${brandId}/media/${mediaId}`
 
 const partCount = (size: number) => Math.max(1, Math.ceil(size / PART_BYTES))
 const partSize = (size: number, partNumber: number) =>

@@ -50,7 +50,14 @@ export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirect
 
 const tokenResponse = z.object({ access_token: z.string().min(1) })
 const graphError = z.object({
-  error: z.object({ code: z.number(), error_subcode: z.number().optional(), fbtrace_id: z.string().optional(), message: z.string().optional() }),
+  error: z.object({
+    code: z.number(),
+    error_subcode: z.number().optional(),
+    fbtrace_id: z.string().optional(),
+    message: z.string().optional(),
+    /** Meta's word that the same call may pass if made again, such as a timeout fetching the media (-2, 2207003). */
+    is_transient: z.boolean().optional(),
+  }),
 })
 const ERROR_KINDS: Record<number, PlatformError['kind']> = {
   190: 'auth_invalid',
@@ -61,6 +68,10 @@ const ERROR_KINDS: Record<number, PlatformError['kind']> = {
   17: 'rate_limited',
   32: 'rate_limited',
   613: 'rate_limited',
+  // Instagram's daily publishing limit (subcode 2207042).
+  9: 'rate_limited',
+  // Too many calls to a Page.
+  80001: 'rate_limited',
   80002: 'rate_limited',
 }
 
@@ -98,7 +109,7 @@ async function graph<T>(
   const ok = schema.safeParse(json)
   if (ok.success) return ok.data
   const error = graphError.safeParse(json)
-  const kind = (error.success && ERROR_KINDS[error.data.error.code]) || 'bad_response'
+  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || 'bad_response'
   const detail = error.success
     ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
     : {}
@@ -418,17 +429,30 @@ export async function metaPagePosts(accessToken: string, pageId: string, cursor:
 // Publishing (Content Publishing for Instagram, Pages API for Facebook). Docs: docs/app-review/meta.md.
 const created = z.object({ id: z.string().min(1) })
 
-/** An Instagram media container: a photo for the feed, or a video as a Reel. Meta fetches `mediaUrl` itself. */
+/** An Instagram media container: a photo for the feed, or a video as a Reel. Meta fetches `url` itself. With
+ *  `carouselItem`, a child of a carousel (metaInstagramCarousel): the caption goes on the carousel, and a video is
+ *  a plain `VIDEO`, not a Reel. */
 export async function metaInstagramContainer(
   accessToken: string,
   igId: string,
-  media: { kind: 'image' | 'video'; url: string; caption: string },
+  media: { kind: 'image' | 'video'; url: string } & ({ caption: string } | { carouselItem: true }),
 ) {
   const params: Record<string, string> =
-    media.kind === 'image'
-      ? { image_url: media.url }
-      : { media_type: 'REELS', video_url: media.url, share_to_feed: 'true' }
-  const { id } = await graph(`/${igId}/media`, { ...params, caption: media.caption, access_token: accessToken }, created, 'POST')
+    'carouselItem' in media
+      ? { ...(media.kind === 'image' ? { image_url: media.url } : { media_type: 'VIDEO', video_url: media.url }), is_carousel_item: 'true' }
+      : {
+          ...(media.kind === 'image' ? { image_url: media.url } : { media_type: 'REELS', video_url: media.url, share_to_feed: 'true' }),
+          caption: media.caption,
+        }
+  const { id } = await graph(`/${igId}/media`, { ...params, access_token: accessToken }, created, 'POST')
+  return id
+}
+
+/** The container of a carousel, made of the containers `metaInstagramContainer` made with `carouselItem` (2 to 20,
+ *  in the order they show). Poll it with metaContainerStatus, then publish it like any container. */
+export async function metaInstagramCarousel(accessToken: string, igId: string, childIds: readonly string[], caption: string) {
+  const params = { media_type: 'CAROUSEL', children: childIds.join(','), caption, access_token: accessToken }
+  const { id } = await graph(`/${igId}/media`, params, created, 'POST')
   return id
 }
 

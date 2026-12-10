@@ -15,8 +15,17 @@ const DROP_TABLE = /DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?[`"]?(\w+)[`"]?/gi
 // (2026-12-05): under the same approval, it deletes every board before it drops the conversation tables. 0027 rebuilds
 // glendy_turn without carousel_id (2026-12-05) while no table references it: glendy_task, the first, is created after.
 // 0041 reverts the boards work (2026-12-07, Thomas's call): it deletes every board and carousel before it drops or
-// rebuilds their tables, and the one rebuild that keeps rows, carousel_style_image, has no child table.
-const ALLOWED = new Set(['0013_post_hub.sql', '0025_boards_and_sources.sql', '0026_board_chat.sql', '0027_glendy_tasks.sql', '0041_revert_carousel_boards.sql'])
+// rebuilds their tables, and the one rebuild that keeps rows, carousel_style_image, has no child table. 0051 rebuilds
+// publish_job without media_id (2026-12-09) while no table references it: publish_job_media, the first, is created after,
+// and every job keeps its row and its file.
+const ALLOWED = new Set([
+  '0013_post_hub.sql',
+  '0025_boards_and_sources.sql',
+  '0026_board_chat.sql',
+  '0027_glendy_tasks.sql',
+  '0041_revert_carousel_boards.sql',
+  '0051_publish_job_media.sql',
+])
 
 export function unsafeDrops(migrations: readonly Migration[]): string[] {
   const referenced = new Set(migrations.flatMap((m) => [...m.sql.matchAll(REFERENCES)].map((r) => r[1])))

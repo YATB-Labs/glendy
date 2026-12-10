@@ -1,11 +1,11 @@
 // Publish jobs: the operations behind every publishing client, and the row writes the PUBLISH Workflow makes.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, media, publishJob, socialAccount, socialConnection } from '#/server/db/schema'
+import { brand, media, publishJob, publishJobMedia, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
@@ -17,6 +17,8 @@ import { errorFor, publishToken, type JobForRun, type Published } from './platfo
 import { PUBLISHERS } from './publishers'
 
 const MAX_CAPTION = 2200
+/** The most files any platform takes in one post; each Publisher.maxItems is at most this. */
+const MAX_MEDIA = 20
 
 export type PublishTarget = {
   accountId: SocialAccountId
@@ -26,6 +28,8 @@ export type PublishTarget = {
   avatarUrl: string | null
   /** What the platform can post: a video, a photo, or both. */
   kinds: readonly MediaKind[]
+  /** How many files one post takes: 1, or the limit of a carousel. */
+  maxItems: number
   /** Why the account can't be posted to, or null when it can. */
   blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
   connectionId: ConnectionId
@@ -79,6 +83,7 @@ export async function listPublishTargets(
       connectionId: row.connectionId as ConnectionId,
       accountId: row.accountId as SocialAccountId,
       kinds: publisher.kinds,
+      maxItems: publisher.maxItems,
       blocked,
       reconnectFeatures: wanted.includes('publish') && comboAvailable(row.platform, wanted, repliesEnabled) ? wanted : null,
       access:
@@ -95,7 +100,10 @@ export type JobView = {
   platform: Platform
   accountId: SocialAccountId
   accountName: string | null
+  /** The kind of the first file. */
   mediaKind: MediaView['kind']
+  /** How many files the post has: more than one is a carousel. */
+  mediaCount: number
   caption: string
   status: PublishStatus
   permalink: string | null
@@ -115,6 +123,7 @@ const jobViews = () =>
       handle: socialAccount.handle,
       displayName: socialAccount.displayName,
       mediaKind: media.kind,
+      mediaCount: sql<number>`(select count(*) from ${publishJobMedia} where ${publishJobMedia.jobId} = ${publishJob.id})`,
       caption: publishJob.caption,
       status: publishJob.status,
       permalink: publishJob.permalink,
@@ -126,7 +135,8 @@ const jobViews = () =>
     })
     .from(publishJob)
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
-    .innerJoin(media, eq(media.id, publishJob.mediaId))
+    .innerJoin(publishJobMedia, and(eq(publishJobMedia.jobId, publishJob.id), eq(publishJobMedia.ordinal, 0)))
+    .innerJoin(media, eq(media.id, publishJobMedia.mediaId))
     .innerJoin(brand, eq(brand.id, publishJob.brandId))
     .leftJoin(
       socialConnection,
@@ -189,7 +199,12 @@ export const createPublishJobInput = z.object({
   jobId: z.uuid(),
   brandId: z.string().min(1),
   accountId: z.string().min(1),
-  mediaId: z.string().min(1),
+  /** The files to post, in order. More than one is a carousel, for a platform that takes it (Publisher.maxItems). */
+  mediaIds: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(MAX_MEDIA)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'duplicate' }),
   caption: z.string().max(MAX_CAPTION),
   settings: z.unknown(),
 })
@@ -225,21 +240,25 @@ export async function createPublishJob(
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
   if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
 
-  const file = await db
+  const rows = await db
     .select()
     .from(media)
-    .where(and(eq(media.id, input.mediaId), eq(media.brandId, input.brandId)))
-    .get()
-  if (!file) return { ok: false, error: 'not_found' }
-  if (file.status !== 'ready') return { ok: false, error: 'media_not_ready' }
-  if (!publisher.kinds.includes(file.kind)) return { ok: false, error: 'unsupported_media' }
+    .where(and(inArray(media.id, input.mediaIds), eq(media.brandId, input.brandId)))
+  const byId = new Map(rows.map((file) => [file.id, file]))
+  // In the order asked for. An id the brand doesn't have, or a repeated one, leaves the list short.
+  const files = [...new Set(input.mediaIds)].flatMap((id) => byId.get(id) ?? [])
+  if (files.length !== input.mediaIds.length) return { ok: false, error: 'not_found' }
+  if (files.some((file) => file.status !== 'ready')) return { ok: false, error: 'media_not_ready' }
+  if (files.length > publisher.maxItems || files.some((file) => !publisher.kinds.includes(file.kind))) {
+    return { ok: false, error: 'unsupported_media' }
+  }
   const settings = publisher.settings.safeParse(input.settings)
   if (!settings.success) return { ok: false, error: 'invalid_settings' }
 
   if (publisher.check) {
     try {
       const problem = await publisher.check(await publishToken(input.accountId as SocialAccountId, publisher.scope), {
-        media: file,
+        media: files,
         caption: input.caption,
         settings: settings.data,
       })
@@ -249,20 +268,32 @@ export async function createPublishJob(
     }
   }
 
-  await db
-    .insert(publishJob)
-    .values({
-      id: input.jobId,
-      brandId: input.brandId,
-      socialAccountId: input.accountId,
-      platform: connection.platform,
-      mediaId: file.id,
-      createdByUserId: actor.userId,
-      caption: input.caption,
-      settings: settings.data,
-      status: 'queued',
-    })
-    .onConflictDoNothing()
+  await db.batch([
+    db
+      .insert(publishJob)
+      .values({
+        id: input.jobId,
+        brandId: input.brandId,
+        socialAccountId: input.accountId,
+        platform: connection.platform,
+        createdByUserId: actor.userId,
+        caption: input.caption,
+        settings: settings.data,
+        status: 'queued',
+      })
+      .onConflictDoNothing(),
+    // Only into the job this request just made: never into another user's job with the same id, and never a
+    // second list into a job a concurrent request already filled. One bound list, so 35 files stay under D1's
+    // 100 parameters a statement.
+    db
+      .insert(publishJobMedia)
+      .select(
+        sql`SELECT ${input.jobId}, key, value FROM json_each(${JSON.stringify(files.map((file) => file.id))})
+            WHERE EXISTS (SELECT 1 FROM ${publishJob} WHERE id = ${input.jobId} AND created_by_user_id = ${actor.userId} AND brand_id = ${input.brandId})
+              AND NOT EXISTS (SELECT 1 FROM ${publishJobMedia} WHERE job_id = ${input.jobId})`,
+      )
+      .onConflictDoNothing(),
+  ])
   const saved = await getPublishJob(actor, input)
   if (!saved.ok) return { ok: false, error: 'not_found' }
   await startWorkflow(input.jobId)
@@ -290,16 +321,20 @@ export async function jobForRun(jobId: string): Promise<JobForRun | null> {
       caption: publishJob.caption,
       settings: publishJob.settings,
       status: publishJob.status,
-      media: MEDIA_VIEW,
     })
     .from(publishJob)
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
-    .innerJoin(media, eq(media.id, publishJob.mediaId))
     .where(eq(publishJob.id, jobId))
     .get()
   if (!row || FINAL_STATUSES.has(row.status)) return null
+  const files = await db
+    .select(MEDIA_VIEW)
+    .from(publishJobMedia)
+    .innerJoin(media, eq(media.id, publishJobMedia.mediaId))
+    .where(eq(publishJobMedia.jobId, jobId))
+    .orderBy(asc(publishJobMedia.ordinal))
   const { status: _, ...job } = row
-  return { ...job, settings: JSON.stringify(job.settings), socialAccountId: job.socialAccountId as SocialAccountId }
+  return { ...job, media: files, settings: JSON.stringify(job.settings), socialAccountId: job.socialAccountId as SocialAccountId }
 }
 
 /** Moves a job forward. Never moves a job out of a final status. */

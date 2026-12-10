@@ -150,19 +150,17 @@ describe('a rule for a post the brand published', () => {
   it('takes a post published there through glendy, without "View posts" and before it is imported', async () => {
     harness.current.sqlite.exec(`
       UPDATE social_connection SET scopes = 'instagram_basic instagram_content_publish instagram_manage_comments instagram_manage_messages' WHERE id = 'c1';
-      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES ('m1', 'b1', 'u1', 'image', 'ready', 'a.jpg', 'image/jpeg', 1);
-      INSERT INTO publish_job (id, brand_id, social_account_id, platform, media_id, created_by_user_id, caption, settings, status, platform_post_id) VALUES
-        ('j1', 'b1', 'a1', 'instagram', 'm1', 'u1', '', '{}', 'published', '17900000000000009'),
-        ('j2', 'b1', 'a1', 'instagram', 'm1', 'u1', '', '{}', 'failed', '17900000000000010');
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status, platform_post_id) VALUES
+        ('j1', 'b1', 'a1', 'instagram', 'u1', '', '{}', 'published', '17900000000000009'),
+        ('j2', 'b1', 'a1', 'instagram', 'u1', '', '{}', 'failed', '17900000000000010');
     `)
     expect(await create({ target: 'post', mediaId: '17900000000000009' })).toMatchObject({ ok: true })
     expect(await create({ target: 'post', mediaId: '17900000000000010' })).toEqual({ ok: false, error: 'not_found' })
     // Only the brand's own job, to this account.
     harness.current.sqlite.exec(`
-      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES ('m2', 'b2', 'u2', 'image', 'ready', 'a.jpg', 'image/jpeg', 1);
-      INSERT INTO publish_job (id, brand_id, social_account_id, platform, media_id, created_by_user_id, caption, settings, status, platform_post_id) VALUES
-        ('j3', 'b2', 'a1', 'instagram', 'm2', 'u2', '', '{}', 'published', '17900000000000011'),
-        ('j4', 'b1', 'a2', 'instagram', 'm1', 'u1', '', '{}', 'published', '17900000000000012');
+      INSERT INTO publish_job (id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status, platform_post_id) VALUES
+        ('j3', 'b2', 'a1', 'instagram', 'u2', '', '{}', 'published', '17900000000000011'),
+        ('j4', 'b1', 'a2', 'instagram', 'u1', '', '{}', 'published', '17900000000000012');
     `)
     expect(await create({ target: 'post', mediaId: '17900000000000011' })).toEqual({ ok: false, error: 'not_found' })
     expect(await create({ target: 'post', mediaId: '17900000000000012' })).toEqual({ ok: false, error: 'not_found' })
