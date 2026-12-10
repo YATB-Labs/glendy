@@ -116,15 +116,7 @@ export async function postCarousel(p: {
     const results = await Promise.all(
       p.accounts.map((a) =>
         publishPost({
-          data: {
-            jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()),
-            brandId: p.brandId,
-            accountId: a.accountId,
-            carouselExportId: request.carouselExportId,
-            mediaIds: request.mediaIds,
-            caption: request.caption,
-            settings: settingsOf(a, p.settings),
-          },
+          data: { jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()), brandId: p.brandId, accountId: a.accountId, ...request, settings: settingsOf(a, p.settings) },
         }),
       ),
     )
@@ -401,9 +393,8 @@ function Posting({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 
   async function retry(target: PublishTarget) {
     const id = target.accountId
     setRetrying((now) => [...now, id])
-    const { carouselExportId, mediaIds, caption, settings } = step.request
     const result = await publishPost({
-      data: { jobId: crypto.randomUUID(), brandId, accountId: id, carouselExportId, mediaIds, caption, settings: settingsOf(target, settings) },
+      data: { jobId: crypto.randomUUID(), brandId, accountId: id, ...step.request, settings: settingsOf(target, step.request.settings) },
     }).catch(() => null)
     setRetrying((now) => now.filter((a) => a !== id))
     if (result?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), result.job])

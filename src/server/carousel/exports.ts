@@ -148,17 +148,15 @@ const fileBase = (title: string) => title.replace(/[^\p{L}\p{N} ._-]+/gu, '').tr
 export async function exportImage(actor: Actor, input: z.input<typeof exportImageInput>) {
   const parsed = exportImageInput.safeParse(input)
   const row = parsed.success ? await ownedExport(actor, parsed.data.exportId) : undefined
-  const image =
-    parsed.success && row?.status === 'ready'
-      ? await db
-          .select({ key: carouselExportImage.r2Key })
-          .from(carouselExportImage)
-          .where(and(eq(carouselExportImage.exportId, row.id), eq(carouselExportImage.ordinal, parsed.data.ordinal)))
-          .get()
-      : undefined
-  return image && row && parsed.success
-    ? ({ ok: true, key: image.key, contentType: 'image/jpeg', filename: `${fileBase(row.title)}-${String(parsed.data.ordinal + 1).padStart(2, '0')}.jpg` } as const)
-    : ({ ok: false, error: 'not_found' } as const)
+  if (!parsed.success || row?.status !== 'ready') return { ok: false, error: 'not_found' } as const
+  const { ordinal } = parsed.data
+  const image = await db
+    .select({ key: carouselExportImage.r2Key })
+    .from(carouselExportImage)
+    .where(and(eq(carouselExportImage.exportId, row.id), eq(carouselExportImage.ordinal, ordinal)))
+    .get()
+  if (!image) return { ok: false, error: 'not_found' } as const
+  return { ok: true, key: image.key, contentType: 'image/jpeg', filename: `${fileBase(row.title)}-${String(ordinal + 1).padStart(2, '0')}.jpg` } as const
 }
 
 /** The chosen slides of a ready export the actor owns, in the order asked for: where each JPEG lives in R2 and its
