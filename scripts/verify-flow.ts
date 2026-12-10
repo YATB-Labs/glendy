@@ -11,6 +11,7 @@ import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyTakes } from './verify-takes.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifySharePost } from './verify-share-post.ts'
+import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
@@ -1177,6 +1178,7 @@ async function main() {
       if (block('Export and Remove captions (a local Chrome as Browser Run, fake AI server)', ['carousels'])) await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
       // Before Slide takes and the assets block, which carry the check that fails on main (Try again retries the same conversion).
       if (block('Share: Post to connected accounts (a local Chrome as Browser Run, fake Meta server)', ['carousels'])) await verifySharePost({ page, base: BASE, conversionId, carouselId })
+      if (block('Share: Save as style, and Add a carousel on the style page (a local Chrome as Browser Run)', ['carousels'])) await verifyShareStyle({ page, base: BASE, conversionId, carouselId })
       if (block('Slide takes (a local Chrome as Browser Run, fake AI server)', ['takes'])) await verifyTakes({ page, base: BASE, conversionId, carouselId })
       if (block('Carousel assets, transcript, list and delete', ['carousels'])) {
         const [converted] = d1Rows(

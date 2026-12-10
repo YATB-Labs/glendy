@@ -43,9 +43,9 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
 
   await openPost()
   expectEqual(
-    'Share has a Download | Post tab list with Download first, the slides under it for both, and no size to change',
+    'Share has a Download | Post | Save as style tab list with Download first, the slides under it for both, and no size to change',
     `${await sheet.getByRole('tablist', { name: 'Share' }).getByRole('tab').allTextContents()} ${await sheet.getByRole('tab', { name: 'Post' }).getAttribute('aria-selected')} ${await slideButtons.count()} ${await sheet.getByRole('combobox').count()}`,
-    `Download,Post true ${n} 0`,
+    `Download,Post,Save as style true ${n} 0`,
   )
   await sheet.getByRole('tab', { name: 'Download' }).focus()
   await page.keyboard.press('ArrowRight')

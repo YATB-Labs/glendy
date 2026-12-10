@@ -5,8 +5,9 @@ import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSiz
 import { ownedBrand } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
-import { brand, carouselStyle, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
+import { brand, carouselExportImage, carouselStyle, carouselStyleCarousel, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
 import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
+import { madeCarousels, shownExportId, type MadeCarouselView } from './made-carousel-view'
 import { addStarterStyles, isStarterAssetKey, STARTER_SLUGS, starterObjectKey, starterOffers, type StarterOffer } from './starters'
 
 type Actor = { userId: string }
@@ -18,7 +19,7 @@ const CARD_INSTRUCTIONS_CHARS = 300
 
 export function ownedStyle(userId: string, styleId: string) {
   return db
-    .select({ id: carouselStyle.id, brandId: carouselStyle.brandId })
+    .select({ id: carouselStyle.id, brandId: carouselStyle.brandId, title: carouselStyle.title })
     .from(carouselStyle)
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
     .where(and(eq(carouselStyle.id, styleId), eq(brand.ownerUserId, userId)))
@@ -38,12 +39,14 @@ export type StyleImageView = { id: string; width: number; height: number; ordina
 
 export type StyleView = {
   id: string
+  brandId: string
   title: string
   instructions: string
   /** Added from one of Glendy's starters, so deleting it can be undone from the library. */
   starter: boolean
   images: StyleImageView[]
   inspirationCarousels: InspirationCarouselView[]
+  madeCarousels: MadeCarouselView[]
   isEmpty: boolean
   createdAt: Date
   updatedAt: Date
@@ -51,7 +54,7 @@ export type StyleView = {
 
 async function styleView(styleId: string): Promise<StyleView | null> {
   const row = await db
-    .select({ id: carouselStyle.id, title: carouselStyle.title, instructions: carouselStyle.instructions, starterSlug: carouselStyle.starterSlug, createdAt: carouselStyle.createdAt, updatedAt: carouselStyle.updatedAt })
+    .select({ id: carouselStyle.id, brandId: carouselStyle.brandId, title: carouselStyle.title, instructions: carouselStyle.instructions, starterSlug: carouselStyle.starterSlug, createdAt: carouselStyle.createdAt, updatedAt: carouselStyle.updatedAt })
     .from(carouselStyle)
     .where(eq(carouselStyle.id, styleId))
     .get()
@@ -62,8 +65,15 @@ async function styleView(styleId: string): Promise<StyleView | null> {
     .from(carouselStyleImage)
     .where(eq(carouselStyleImage.styleId, styleId))
     .orderBy(asc(carouselStyleImage.ordinal))
-  const carousels = await inspirationCarousels(styleId)
-  return { ...fields, starter: starterSlug !== null, images, inspirationCarousels: carousels, isEmpty: images.length === 0 && carousels.length === 0 && row.instructions === '' }
+  const [carousels, made] = await Promise.all([inspirationCarousels(styleId), madeCarousels(styleId)])
+  return {
+    ...fields,
+    starter: starterSlug !== null,
+    images,
+    inspirationCarousels: carousels,
+    madeCarousels: made,
+    isEmpty: images.length === 0 && carousels.length === 0 && made.length === 0 && row.instructions === '',
+  }
 }
 
 export const listStylesInput = z.object({
@@ -71,7 +81,8 @@ export const listStylesInput = z.object({
   brandId: z.string().min(1).optional(),
 })
 
-export type StyleFanTile = { kind: 'image' | 'slide'; id: string }
+/** A fan tile: an uploaded image, a slide of an inspiration carousel, or a slide of a carousel made in Glendy (its export's image). */
+export type StyleFanTile = { kind: 'image' | 'slide'; id: string } | { kind: 'made'; id: string; ordinal: number }
 
 export type StyleListItem = {
   id: string
@@ -79,7 +90,9 @@ export type StyleListItem = {
   instructions: string
   imageCount: number
   carouselCount: number
-  /** Up to three tiles for the card: uploaded images and the first slide of each ready inspiration carousel, alternating. */
+  /** The carousels made in Glendy this style holds, so a Share sheet can say which style already has one. */
+  madeCarouselIds: string[]
+  /** Up to three tiles for the card: uploaded images the first slide of each ready inspiration carousel, and of each ready carousel made in Glendy, in turn. */
   fan: StyleFanTile[]
   isEmpty: boolean
   /** Added from one of Glendy's starters. */
@@ -89,7 +102,8 @@ export type StyleListItem = {
 }
 
 const ids = z.array(z.string())
-const interleave = <T>(a: T[], b: T[]) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter((t): t is T => t !== undefined)
+const madeTiles = z.array(z.object({ id: z.string(), ordinal: z.number() }))
+const interleave = <T>(...lists: T[][]) => Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) => lists.map((l) => l[i])).flat().filter((t): t is T => t !== undefined)
 
 export async function listStyles(
   actor: Actor,
@@ -114,7 +128,8 @@ export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
       updatedAt: carouselStyle.updatedAt,
       // Spelled out: drizzle writes no table alias in a subquery, and i.id would shadow carousel_style.id.
       imageCount: sql<number>`(select count(*) from ${carouselStyleImage} i where i.style_id = carousel_style.id)`,
-      carouselCount: sql<number>`(select count(*) from ${carouselStylePost} l where l.style_id = carousel_style.id)`,
+      carouselCount: sql<number>`(select count(*) from ${carouselStylePost} l where l.style_id = carousel_style.id) + (select count(*) from ${carouselStyleCarousel} m where m.style_id = carousel_style.id)`,
+      madeIds: sql<string>`(select json_group_array(m.carousel_id) from ${carouselStyleCarousel} m where m.style_id = carousel_style.id)`,
       fan: sql<string>`(select json_group_array(id) from (select i.id from ${carouselStyleImage} i where i.style_id = carousel_style.id order by i.ordinal limit 3))`,
       // The first image slide of each ready linked carousel, oldest link first. Readiness matches inspirationState.
       slides: sql<string>`(select json_group_array(id) from (
@@ -123,16 +138,25 @@ export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
         join ${postAsset} a on a.post_id = l.post_id and a.role = 'image'
           and a.ordinal = (select min(f.ordinal) from ${postAsset} f where f.post_id = l.post_id and f.role = 'image')
         where l.style_id = carousel_style.id order by l.created_at, l.post_id limit 3))`,
+      // The first picked slide of each ready carousel made in Glendy, oldest first. Readiness matches madeCarouselState.
+      made: sql<string>`(select json_group_array(json_object('id', export_id, 'ordinal', ordinal)) from (
+        select e.id as export_id, (select min(x.ordinal) from ${carouselExportImage} x where x.export_id = e.id
+          and (m.slide_ordinals is null or x.ordinal in (select value from json_each(m.slide_ordinals)))) as ordinal
+        from ${carouselStyleCarousel} m
+        join carousel_export e on e.id = ${shownExportId('m.carousel_id')} and e.status = 'ready'
+        where m.style_id = carousel_style.id and ordinal is not null order by m.created_at, m.carousel_id limit 3))`,
     })
     .from(carouselStyle)
     .where(eq(carouselStyle.brandId, brandId))
     .orderBy(desc(carouselStyle.updatedAt), desc(carouselStyle.id))
-  return rows.map(({ fan, slides, starterSlug, ...row }) => ({
+  return rows.map(({ fan, slides, made, madeIds, starterSlug, ...row }) => ({
     ...row,
+    madeCarouselIds: ids.parse(JSON.parse(madeIds)),
     starter: starterSlug !== null,
     fan: interleave<StyleFanTile>(
       ids.parse(JSON.parse(fan)).map((id) => ({ kind: 'image' as const, id })),
       ids.parse(JSON.parse(slides)).map((id) => ({ kind: 'slide' as const, id })),
+      madeTiles.parse(JSON.parse(made)).map((tile) => ({ kind: 'made' as const, ...tile })),
     ).slice(0, 3),
     isEmpty: row.imageCount === 0 && row.carouselCount === 0 && row.instructions === '',
   }))
@@ -378,7 +402,7 @@ export type StyleSnapshot = { id: string; title: string; instructions: string; r
 
 /**
  * A brand's style for the model: its title and instructions, and the R2 keys of its reference images, the
- * uploaded ones by ordinal and then the slides of its ready inspiration carousels in link order. Null when the style
+ * uploaded ones by ordinal and then the slides of its ready carousels made in Glendy, then those of its ready inspiration carousels, each in link order. Null when the style
  * is not that brand's, so a caller checks ownership and snapshots in one call.
  */
 export async function styleSnapshot(brandId: string, styleId: string): Promise<StyleSnapshot | null> {
@@ -397,6 +421,14 @@ export async function styleSnapshot(brandId: string, styleId: string): Promise<S
   const rows = slideIds.length ? await db.select({ id: postAsset.id, key: postAsset.r2Key, contentType: postAsset.contentType }).from(postAsset).where(inArray(postAsset.id, slideIds)) : []
   const byId = new Map(rows.map((r) => [r.id, { key: r.key, contentType: r.contentType }]))
   const slides = slideIds.flatMap((id) => byId.get(id) ?? [])
+  const madeSlides = (await madeCarousels(styleId)).flatMap((c) => c.slides.map((s) => ({ exportId: c.exportId as string, ordinal: s.ordinal })))
+  const madeRows = madeSlides.length
+    ? await db
+        .select({ exportId: carouselExportImage.exportId, ordinal: carouselExportImage.ordinal, key: carouselExportImage.r2Key })
+        .from(carouselExportImage)
+        .where(inArray(carouselExportImage.exportId, [...new Set(madeSlides.map((s) => s.exportId))]))
+    : []
+  const made = madeSlides.flatMap((s) => madeRows.find((r) => r.exportId === s.exportId && r.ordinal === s.ordinal) ?? []).map(({ key }) => ({ key, contentType: 'image/jpeg' }))
   const uploaded = images.map((i) => (isStarterAssetKey(i.key) ? { ...i, key: starterObjectKey(i.key) } : i))
-  return { ...style, references: [...uploaded, ...slides].slice(0, MAX_REFERENCES) }
+  return { ...style, references: [...uploaded, ...made, ...slides].slice(0, MAX_REFERENCES) }
 }

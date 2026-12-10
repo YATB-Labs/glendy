@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dots, InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
+import { MadeCarousels } from '#/components/made-carousels'
 import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
@@ -44,11 +45,12 @@ const TILT = [
   'rotate-6 translate-x-1/3 motion-safe:group-hover:rotate-12 motion-safe:group-hover:translate-x-1/2',
 ]
 
-const tileUrl = (styleId: string, tile: StyleFanTile) => (tile.kind === 'image' ? styleImageUrl(styleId, tile.id) : slideUrl(styleId, tile.id))
+const tileUrl = (styleId: string, tile: StyleFanTile) =>
+  tile.kind === 'image' ? styleImageUrl(styleId, tile.id) : tile.kind === 'made' ? `/api/exports/${tile.id}/images/${tile.ordinal}` : slideUrl(styleId, tile.id)
 
 /** A style's first image as a small straight thumbnail, for lists too tight for the fan. */
-export function StyleCover({ styleId, tile }: { styleId: string; tile: StyleFanTile }) {
-  return <img src={tileUrl(styleId, tile)} alt="" loading="lazy" className="aspect-[4/5] w-6 rounded-md bg-zinc-100 object-cover" />
+export function StyleCover({ styleId, tile, className = 'w-6' }: { styleId: string; tile: StyleFanTile; className?: string }) {
+  return <img src={tileUrl(styleId, tile)} alt="" loading="lazy" className={`aspect-[4/5] rounded-md bg-zinc-100 object-cover ${className}`} />
 }
 
 function Fan({ srcs }: { srcs: string[] }) {
@@ -539,6 +541,7 @@ export function StyleEditor({
       </div>
 
       <InspirationCarousels styleId={id} initial={initial?.inspirationCarousels ?? []} ensureCreated={session.ensureCreated} />
+      <MadeCarousels styleId={id} brandId={initial?.brandId} initial={initial?.madeCarousels ?? []} ensureCreated={session.ensureCreated} />
 
       <section aria-labelledby="slides-heading" className="mt-10">
         <div className="flex items-baseline justify-between gap-3">
