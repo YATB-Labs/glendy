@@ -86,6 +86,8 @@ If the first thing added is an image or instructions, the style is created as "U
 - **Slides you love:** a grid of 4:5 tiles, 6 across on desktop and 3 on phones, with a "6 of 20" count. The first tile has a **Cover** pill, because it fronts the library card and the picker. A dashed **Add slides** tile ends the grid.
 - **Instructions:** one full-width textarea, 10 rows tall and resizable. Instructions save after a pause in typing and on blur.
 
+- **Made in Glendy:** the carousels saved into the style, each a card with its title, a slide strip, and a menu (Open carousel, Remove from style). A carousel still drawing shows grey tiles and the section polls until it is ready; a failed one has **Try again**, which saves it again. **Add a carousel** opens a dialog of the brand's finished carousels; picking one saves it with every slide. The Share sheet's **Save as style** tab adds to the same section ([carousel editor](carousel-editor.md#export-and-download)).
+
 Slides come first because dropping screenshots is the easiest way to start. Instructions follow and say why those slides work.
 
 ### 5. Delete
@@ -241,6 +243,23 @@ A reference slide. A row exists only once its bytes are in R2, like `post_asset`
 - An integer `ordinal` keeps the order easy to read. A style holds at most 20 images, so `reorderStyleImages` rewrites them all in one batch.
 - The follow-up adds `note` (text, null) for "what I love about this one", which the model reads beside the image.
 
+### `carousel_style_carousel`
+
+A carousel made in Glendy and saved into a style: the third section of a style, beside the uploaded images and the linked TikTok and Instagram posts (`carousel_style_post`). It links the carousel's export; nothing is copied.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `style_id` | text fk `carousel_style` cascade | Part of the primary key |
+| `carousel_id` | text fk `carousel` cascade | Part of the primary key, so a carousel is in a style once |
+| `revision` | int | The revision saved. Its slides are the unique `(carousel_id, revision)` row of `carousel_export`. Linked by revision, not export id, because `exportCarousel` deletes and recreates a failed export |
+| `slide_ordinals` | text JSON, null | The picked slides, 0-based and sorted. Null is every slide |
+| `added_by_user_id` | text fk `user` | |
+| `created_at` | ms | Orders the section, oldest first |
+
+- Index `(carousel_id)`, for the cascade. At most 10 rows a style (`MAX_CAROUSELS`, counted apart from the linked posts), checked inside the insert like `addInspirationCarousel`, so concurrent saves can't pass it. Saving a carousel the style already holds updates its revision and slides and is never refused.
+- No status column. The state comes from the export: `rendering` is `drawing`, `ready` is `ready`, and `failed` or no export is `failed`.
+- The slides stream from `/api/exports/{exportId}/images/{ordinal}`, which checks ownership.
+
 ### R2 layout (`MEDIA` bucket)
 
 ```
@@ -267,13 +286,18 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 | `removeStyleImage` | `styleId`, `imageId` | `{ ok: true }` | none (idempotent) |
 | `reorderStyleImages` | `styleId`, `imageIds` (every image id of the style, in the new order) | `StyleImageView[]` | `not_found`, `invalid_order` |
 | `styleImageKey` | `styleId`, `imageId` | The R2 key and content type | `not_found` |
+| `saveCarouselToStyle` (`made-carousels.ts`) | `carouselId`, `revision?`, `slides?` (0-based; all when omitted), `target`: `{ kind: 'new', styleId, title }` or `{ kind: 'existing', styleId }` | `styleId`, `MadeCarouselView`, `created` | `not_found`, `not_draft`, `bad_slides`, `too_many_styles`, `too_long`, `too_many_carousels` |
+| `removeMadeCarousel` | `styleId`, `carouselId` | `{ ok: true }` | none (idempotent) |
 
 - **Idempotent creates.** `createStyle` and `addStyleImage` take client-made ids, so a double submit or a retried upload returns the existing row with `created: false`.
 - **Partial updates.** `updateStyle` writes only the fields it is given, so a title save never overwrites instructions typed in another tab.
 - **Uploads** go through `POST /api/styles/$styleId/images/$imageId` with the file as the body and `content-type` and `x-file-name` headers. The route refuses a `content-length` over 10 MB before reading the body. `addStyleImage` checks the type, size and header, puts the bytes in R2, then inserts the row at the end. Error codes map to 4xx JSON `{ error }`.
 - **Deleting** removes the R2 prefix and then the row (images cascade).
 
-`StyleView` is `{ id, title, instructions, starter, images: { id, width, height, ordinal }[], isEmpty, createdAt, updatedAt }`.
+- **Saving a carousel** (`saveCarouselToStyle`) checks the carousel with `ownedDraft`, makes the style for `new` with `createStyle` (a client-made id, so a double submit is one style), requires an existing style to belong to the carousel's brand, then starts the carousel's export with `exportCarousel` (or reuses the one for that revision) and upserts the link at the export's revision. It returns at once, without waiting for the render. Saving again replaces the revision and slides, so it is also the retry of a failed export.
+- `madeCarousels(styleId)` (in `made-carousel-view.ts`, so `styles.ts` doesn't import the export code) returns `MadeCarouselView[]`: `{ carouselId, conversionId, title, revision, exportId, state, slides: { ordinal, url }[], addedAt }`. The slides are listed only when `ready`.
+
+`StyleView` is `{ id, brandId, title, instructions, starter, images: { id, width, height, ordinal }[], inspirationCarousels, madeCarousels, isEmpty, createdAt, updatedAt }`. `StyleListItem` counts the made carousels in `carouselCount`, lists their ids in `madeCarouselIds`, and its fan can show the first picked slide of a ready one (`{ kind: 'made', id: exportId, ordinal }`).
 
 ## Handing off to generation
 
@@ -281,7 +305,7 @@ Built. No style is linked to a conversion or a carousel. The creator's message n
 
 - `video_conversion.message` is the message composed at convert time, or null for the default request. `convertPost` takes `message` and sets it on insert and on the retry of a failed conversion that sends one. A conversion already in progress or ready keeps its message.
 - `generateCarousel` takes `message` too, and it defaults to the conversion's, so the first draft and every later **Make slides** ask the same thing. Message 0 of the draft's conversation is that text, and a retry keeps it.
-- Glendy calls `list_styles`, picks the style whose title the message names, and calls `get_style`. `styleSnapshot(brandId, styleId)` in `styles.ts` reads the title, the instructions and the R2 keys of the references for the run's brand only. The references are the style's uploaded images by ordinal, then every image slide of its ready inspiration carousels in link order, at most 20, stored in the tool result as keys, not copies.
+- Glendy calls `list_styles`, picks the style whose title the message names, and calls `get_style`. `styleSnapshot(brandId, styleId)` in `styles.ts` reads the title, the instructions and the R2 keys of the references for the run's brand only. The references are the style's uploaded images by ordinal, then the picked slides of its ready carousels made in Glendy (their export JPEGs), then every image slide of its ready inspiration carousels, each in link order, at most 20, stored in the tool result as keys, not copies.
 - A style renamed or deleted after convert time is not found by its old name, and Glendy goes on with a clean look. The R2 prefix of a deleted style goes with it, so a reference that is gone mid-run goes out as a line of text. No image model sees the references: slide photos are video frames, and Remove captions edits one photo with nothing else changed.
 
 Shortcuts, named in `analysis.ts` and `styles.ts`:
