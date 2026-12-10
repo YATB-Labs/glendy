@@ -24,6 +24,7 @@ import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
 import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
+import { Route as SiteSplatRouteImport } from './routes/site.$'
 import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
 import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
@@ -133,6 +134,11 @@ const OnboardingYouRoute = OnboardingYouRouteImport.update({
   id: '/you',
   path: '/you',
   getParentRoute: () => OnboardingRouteRoute,
+} as any)
+const SiteSplatRoute = SiteSplatRouteImport.update({
+  id: '/site/$',
+  path: '/site/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppCarouselsIndexRoute = AppCarouselsIndexRouteImport.update({
   id: '/carousels/',
@@ -343,6 +349,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
+  '/site/$': typeof SiteSplatRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
@@ -393,6 +400,7 @@ export interface FileRoutesByTo {
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
+  '/site/$': typeof SiteSplatRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
@@ -447,6 +455,7 @@ export interface FileRoutesById {
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
+  '/site/$': typeof SiteSplatRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/_app/carousels/new': typeof AppCarouselsNewRoute
@@ -500,6 +509,7 @@ export interface FileRouteTypes {
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
+    | '/site/$'
     | '/onboarding/'
     | '/carousels/$conversionId'
     | '/carousels/new'
@@ -550,6 +560,7 @@ export interface FileRouteTypes {
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
+    | '/site/$'
     | '/onboarding'
     | '/carousels/$conversionId'
     | '/carousels/new'
@@ -603,6 +614,7 @@ export interface FileRouteTypes {
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
+    | '/site/$'
     | '/onboarding/'
     | '/_app/carousels/$conversionId'
     | '/_app/carousels/new'
@@ -650,6 +662,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
   DevMascotRoute: typeof DevMascotRoute
+  SiteSplatRoute: typeof SiteSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
@@ -777,6 +790,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/onboarding/you'
       preLoaderRoute: typeof OnboardingYouRouteImport
       parentRoute: typeof OnboardingRouteRoute
+    }
+    '/site/$': {
+      id: '/site/$'
+      path: '/site/$'
+      fullPath: '/site/$'
+      preLoaderRoute: typeof SiteSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/carousels/': {
       id: '/_app/carousels/'
@@ -1174,6 +1194,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
   DevMascotRoute: DevMascotRoute,
+  SiteSplatRoute: SiteSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,

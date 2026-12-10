@@ -51,6 +51,9 @@ try {
     check((await page.getByText('Placeholder', { exact: true }).count()) === 0, `${name}: no placeholder cards are left`)
     const broken = await page.evaluate(() => [...document.images].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src))
     check(broken.length === 0, `${name}: every image loads${broken.length ? ` (broken: ${broken.join(', ')})` : ''}`)
+    const photoSrc = (await page.locator('#founder').getByRole('img', { name: copy.founder.byline }).getAttribute('src')) ?? ''
+    const photo = await page.request.get(new URL(photoSrc, BASE).href)
+    check(photoSrc.startsWith('/site/') && photo.ok() && /immutable/.test(photo.headers()['cache-control'] ?? ''), `${name}: the founder photo streams from R2 at ${photoSrc}, cached as immutable`)
     const hero = page.getByRole('figure', { name: copy.heroArt.label })
     check(await hero.isVisible(), `${name}: the video-to-carousel art has a text alternative`)
     // The page clips sideways overflow, so a too-wide hero would not scroll; it would run off the screen instead.

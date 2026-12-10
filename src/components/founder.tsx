@@ -50,7 +50,7 @@ export function Founder({ covers }: { covers: string[] }) {
             ))}
           </div>
           <div className="mt-8 flex items-center gap-4">
-            <img src="/landing/thomas.jpg" alt="" width={52} height={52} className="size-13 shrink-0 rounded-full object-cover ring-2 ring-brand-500 ring-offset-2" />
+            <img src="/site/founder/thomas.jpg" alt={copy.byline} width={52} height={52} className="size-13 shrink-0 rounded-full object-cover ring-2 ring-brand-500 ring-offset-2" />
             <p className="min-w-0 font-semibold text-zinc-900">{copy.byline}</p>
           </div>
         </article>
