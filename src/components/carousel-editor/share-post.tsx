@@ -50,7 +50,7 @@ export type PostStep =
       jobs: JobView[]
       errors: Errors
       /** What a Try again posts to one account, with that account's settings. */
-      request: { mediaIds: string[]; caption: string; settings: AccountSettings }
+      request: { carouselExportId: string; mediaIds: string[]; caption: string; settings: AccountSettings }
       /** The brand's first export: the milestone the done state celebrates. */
       first: boolean
     }
@@ -112,7 +112,7 @@ export async function postCarousel(p: {
   try {
     const slides = await mediaFromCarouselExport({ data: { exportId: rendered.export.id, ordinals: p.picked } })
     if (!slides.ok) return { at: 'failed', error: 'unknown' }
-    const request = { mediaIds: slides.media.map((m) => m.id), caption: p.caption, settings: p.settings }
+    const request = { carouselExportId: rendered.export.id, mediaIds: slides.media.map((m) => m.id), caption: p.caption, settings: p.settings }
     const results = await Promise.all(
       p.accounts.map((a) =>
         publishPost({
@@ -120,6 +120,7 @@ export async function postCarousel(p: {
             jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()),
             brandId: p.brandId,
             accountId: a.accountId,
+            carouselExportId: request.carouselExportId,
             mediaIds: request.mediaIds,
             caption: request.caption,
             settings: settingsOf(a, p.settings),
@@ -400,9 +401,9 @@ function Posting({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 
   async function retry(target: PublishTarget) {
     const id = target.accountId
     setRetrying((now) => [...now, id])
-    const { mediaIds, caption, settings } = step.request
+    const { carouselExportId, mediaIds, caption, settings } = step.request
     const result = await publishPost({
-      data: { jobId: crypto.randomUUID(), brandId, accountId: id, mediaIds, caption, settings: settingsOf(target, settings) },
+      data: { jobId: crypto.randomUUID(), brandId, accountId: id, carouselExportId, mediaIds, caption, settings: settingsOf(target, settings) },
     }).catch(() => null)
     setRetrying((now) => now.filter((a) => a !== id))
     if (result?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), result.job])
