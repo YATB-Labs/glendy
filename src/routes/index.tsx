@@ -10,7 +10,7 @@ import { DEMO_SHOWCASE } from '#/lib/landing-demo'
 import { getShowcase } from '#/server/showcase/functions'
 import { getPublicConfig } from '#/server/viewer'
 import { WaitlistForm } from '#/components/waitlist-form'
-import { landingCopy as copy, siteConfig } from '#/lib/site'
+import { founderPhoto, landingCopy as copy, siteConfig } from '#/lib/site'
 
 // The demos draw slides, so the page links the fonts slides use.
 export const Route = createFileRoute('/')({
@@ -97,7 +97,7 @@ function Landing() {
               </a>
             </div>
             <p className="mt-8 flex items-center justify-center gap-2.5 text-sm text-pretty text-zinc-600">
-              <img src="/landing/thomas.jpg" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
+              <img src={founderPhoto} alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
               {hero.proof}
             </p>
           </div>

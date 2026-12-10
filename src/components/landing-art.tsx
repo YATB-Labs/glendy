@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { BuildDemo, FeedPost } from '#/components/landing-demo'
-import { landingCopy } from '#/lib/site'
+import { founderPhoto, landingCopy } from '#/lib/site'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -52,7 +52,7 @@ function VideoPhone({ carousel }: { carousel: ShowcaseCarousel }) {
         <span className="border-b-2 border-white pb-0.5 text-white">For You</span>
       </div>
       <div aria-hidden className="absolute right-2.5 bottom-24 flex flex-col items-center gap-4">
-        <img src="/landing/thomas.jpg" alt="" className="size-8 rounded-full border-[1.5px] border-white object-cover" />
+        <img src={founderPhoto} alt="" className="size-8 rounded-full border-[1.5px] border-white object-cover" />
         <svg viewBox="0 0 24 24" className={RAIL_ICON}><path d="M12 20.5s-7.5-4.6-9.6-9.2C1 8 3 4.5 6.4 4.5c2.1 0 3.6 1.2 4.6 2.8 1-1.6 2.5-2.8 4.6-2.8C19 4.5 21 8 19.6 11.3c-2.1 4.6-7.6 9.2-7.6 9.2z" /></svg>
         <svg viewBox="0 0 24 24" className={RAIL_ICON}><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z" /></svg>
         <svg viewBox="0 0 24 24" className={RAIL_ICON}><path d="M14 5l7 7-7 7M21 12H9a6 6 0 0 0-6 6" /></svg>

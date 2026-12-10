@@ -1,7 +1,7 @@
 // The landing page's "who's making this" section: a letter from Thomas on a soft card, with covers of his
 // latest TikToks taped around it, his video counts as stickers that link to his profiles, and glendy peeking over.
 import { GlendyMark } from '#/components/glendy-mark'
-import { landingCopy } from '#/lib/site'
+import { founderPhoto, landingCopy } from '#/lib/site'
 
 const copy = landingCopy.founder
 const plus = (n: number, notation?: 'compact') => `${new Intl.NumberFormat('en-US', { notation }).format(n)}+`
@@ -50,7 +50,7 @@ export function Founder({ covers }: { covers: string[] }) {
             ))}
           </div>
           <div className="mt-8 flex items-center gap-4">
-            <img src="/site/founder/thomas.jpg" alt={copy.byline} width={52} height={52} className="size-13 shrink-0 rounded-full object-cover ring-2 ring-brand-500 ring-offset-2" />
+            <img src={founderPhoto} alt={copy.byline} width={52} height={52} className="size-13 shrink-0 rounded-full object-cover ring-2 ring-brand-500 ring-offset-2" />
             <p className="min-w-0 font-semibold text-zinc-900">{copy.byline}</p>
           </div>
         </article>
