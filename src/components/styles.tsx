@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { ago } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dots, InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
+import { MadeCarousels } from '#/components/made-carousels'
 import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
@@ -540,6 +541,7 @@ export function StyleEditor({
       </div>
 
       <InspirationCarousels styleId={id} initial={initial?.inspirationCarousels ?? []} ensureCreated={session.ensureCreated} />
+      <MadeCarousels styleId={id} brandId={initial?.brandId} initial={initial?.madeCarousels ?? []} ensureCreated={session.ensureCreated} />
 
       <section aria-labelledby="slides-heading" className="mt-10">
         <div className="flex items-baseline justify-between gap-3">

@@ -39,6 +39,7 @@ export type StyleImageView = { id: string; width: number; height: number; ordina
 
 export type StyleView = {
   id: string
+  brandId: string
   title: string
   instructions: string
   /** Added from one of Glendy's starters, so deleting it can be undone from the library. */
@@ -53,7 +54,7 @@ export type StyleView = {
 
 async function styleView(styleId: string): Promise<StyleView | null> {
   const row = await db
-    .select({ id: carouselStyle.id, title: carouselStyle.title, instructions: carouselStyle.instructions, starterSlug: carouselStyle.starterSlug, createdAt: carouselStyle.createdAt, updatedAt: carouselStyle.updatedAt })
+    .select({ id: carouselStyle.id, brandId: carouselStyle.brandId, title: carouselStyle.title, instructions: carouselStyle.instructions, starterSlug: carouselStyle.starterSlug, createdAt: carouselStyle.createdAt, updatedAt: carouselStyle.updatedAt })
     .from(carouselStyle)
     .where(eq(carouselStyle.id, styleId))
     .get()
@@ -89,6 +90,8 @@ export type StyleListItem = {
   instructions: string
   imageCount: number
   carouselCount: number
+  /** The carousels made in Glendy this style holds, so a Share sheet can say which style already has one. */
+  madeCarouselIds: string[]
   /** Up to three tiles for the card: uploaded images the first slide of each ready inspiration carousel, and of each ready carousel made in Glendy, in turn. */
   fan: StyleFanTile[]
   isEmpty: boolean
@@ -126,6 +129,7 @@ export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
       // Spelled out: drizzle writes no table alias in a subquery, and i.id would shadow carousel_style.id.
       imageCount: sql<number>`(select count(*) from ${carouselStyleImage} i where i.style_id = carousel_style.id)`,
       carouselCount: sql<number>`(select count(*) from ${carouselStylePost} l where l.style_id = carousel_style.id) + (select count(*) from ${carouselStyleCarousel} m where m.style_id = carousel_style.id)`,
+      madeIds: sql<string>`(select json_group_array(m.carousel_id) from ${carouselStyleCarousel} m where m.style_id = carousel_style.id)`,
       fan: sql<string>`(select json_group_array(id) from (select i.id from ${carouselStyleImage} i where i.style_id = carousel_style.id order by i.ordinal limit 3))`,
       // The first image slide of each ready linked carousel, oldest link first. Readiness matches inspirationState.
       slides: sql<string>`(select json_group_array(id) from (
@@ -145,8 +149,9 @@ export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
     .from(carouselStyle)
     .where(eq(carouselStyle.brandId, brandId))
     .orderBy(desc(carouselStyle.updatedAt), desc(carouselStyle.id))
-  return rows.map(({ fan, slides, made, starterSlug, ...row }) => ({
+  return rows.map(({ fan, slides, made, madeIds, starterSlug, ...row }) => ({
     ...row,
+    madeCarouselIds: ids.parse(JSON.parse(madeIds)),
     starter: starterSlug !== null,
     fan: interleave<StyleFanTile>(
       ids.parse(JSON.parse(fan)).map((id) => ({ kind: 'image' as const, id })),

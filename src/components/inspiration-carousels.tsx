@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { CarouselViewer, type ViewerCarousel } from '#/components/carousel-viewer'
 import { CARD, INPUT, buttonClass } from '#/components/ui'
 import type { PostError } from '#/lib/carousel'
@@ -167,15 +167,16 @@ const TIERS = [
 const shownAt = (slots: number, total: number) => (total <= slots ? total : slots - 1)
 const tierClass = (visible: (slots: number) => boolean) => TIERS.map((t) => (visible(t.slots) ? t.show : t.hide)).join(' ')
 
-const TILE = 'aspect-[4/5] w-16 flex-none overflow-hidden rounded-xl bg-zinc-100'
+export const TILE = 'aspect-[4/5] w-16 flex-none overflow-hidden rounded-xl bg-zinc-100'
 
-function SlideStrip({ styleId, slides }: { styleId: string; slides: InspirationCarouselView['slides'] }) {
+/** A carousel's slides as a row of small tiles, with "+N" for what doesn't fit the card's width. */
+export function SlideStrip({ slides }: { slides: { key: string; src: string }[] }) {
   const total = slides.length
   return (
     <ul aria-hidden className="flex gap-2">
       {slides.slice(0, TIERS.at(-1)!.slots).map((s, i) => (
-        <li key={s.assetId} className={`${TILE} ${tierClass((slots) => i < shownAt(slots, total))}`}>
-          <img src={slideUrl(styleId, s.assetId)} alt="" loading="lazy" className="size-full object-cover" />
+        <li key={s.key} className={`${TILE} ${tierClass((slots) => i < shownAt(slots, total))}`}>
+          <img src={s.src} alt="" loading="lazy" className="size-full object-cover" />
         </li>
       ))}
       {TIERS.filter((t) => total > t.slots).map((t) => (
@@ -197,9 +198,12 @@ export function Dots() {
   )
 }
 
-function CardMenu({ label, link, onRemove }: { label: string; link: { href: string; label: string }; onRemove: () => void }) {
+export const MENU_ITEM = 'flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
+
+/** A card's "more" menu: what `children` adds (menu items styled with MENU_ITEM), then Remove from style. */
+export function CardMenu({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const item = 'flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
+  const item = MENU_ITEM
   return (
     <div
       className="relative z-10"
@@ -223,9 +227,9 @@ function CardMenu({ label, link, onRemove }: { label: string; link: { href: stri
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div role="menu" aria-label={label} className={`absolute top-full right-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
-            <a role="menuitem" href={link.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}>
-              {link.label} ↗
-            </a>
+            <div role="none" onClick={() => setOpen(false)}>
+              {children}
+            </div>
             <button type="button" role="menuitem" onClick={() => (setOpen(false), onRemove())} className={`${item} text-red-700`}>
               Remove from style
             </button>
@@ -271,9 +275,13 @@ function CarouselCard({
           </div>
           {c.caption && <p className="truncate text-sm text-zinc-600">{c.caption}</p>}
         </div>
-        <CardMenu label={handle} link={{ href: c.permalink, label: `Open on ${PLATFORM[c.platform]}` }} onRemove={onRemove} />
+        <CardMenu label={handle} onRemove={onRemove}>
+          <a role="menuitem" href={c.permalink} target="_blank" rel="noreferrer" className={MENU_ITEM}>
+            Open on {PLATFORM[c.platform]} ↗
+          </a>
+        </CardMenu>
       </div>
-      {viewable && <SlideStrip styleId={styleId} slides={c.slides} />}
+      {viewable && <SlideStrip slides={c.slides.map((s) => ({ key: s.assetId, src: slideUrl(styleId, s.assetId) }))} />}
       {c.state === 'processing' && (
         <div aria-hidden className="flex gap-2">
           {[0, 1, 2].map((i) => (

@@ -7,6 +7,8 @@ import { carousel, carouselExport, carouselExportImage, carouselStyleCarousel } 
 
 export type MadeCarouselView = {
   carouselId: string
+  /** The conversion the carousel belongs to, which its editor's route names. */
+  conversionId: string
   title: string
   /** The revision saved. */
   revision: number
@@ -22,6 +24,7 @@ export async function madeCarousels(styleId: string, carouselId?: string): Promi
   const rows = await db
     .select({
       carouselId: carouselStyleCarousel.carouselId,
+      conversionId: carousel.conversionId,
       title: carousel.title,
       revision: carouselStyleCarousel.revision,
       slideOrdinals: carouselStyleCarousel.slideOrdinals,

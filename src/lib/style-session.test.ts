@@ -44,11 +44,13 @@ function fakeServer(images: string[] = []) {
 
 const view = (images: string[]): StyleView => ({
   id: 'style-1',
+  brandId: 'b1',
   title: 'Cozy',
   instructions: '',
   starter: false,
   images: images.map((id, ordinal) => ({ id, ordinal, width: 1080, height: 1350 })),
-  inspirationCarousels: [], madeCarousels: [],
+  inspirationCarousels: [],
+  madeCarousels: [],
   isEmpty: images.length === 0,
   createdAt: new Date(0),
   updatedAt: new Date(0),
