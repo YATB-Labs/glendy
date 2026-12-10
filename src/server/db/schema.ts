@@ -1192,6 +1192,28 @@ export const carouselStylePost = sqliteTable(
   (t) => [primaryKey({ columns: [t.styleId, t.postId] })],
 )
 
+// A carousel made in Glendy, saved into a style. It links the carousel's export at `revision` (the unique
+// carousel_export row), not the export id, because a failed export is deleted and recreated. State is derived from the
+// export. `slideOrdinals` are the picked slides (0-based, sorted); null is every slide.
+export const carouselStyleCarousel = sqliteTable(
+  'carousel_style_carousel',
+  {
+    styleId: text('style_id')
+      .notNull()
+      .references(() => carouselStyle.id, { onDelete: 'cascade' }),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    slideOrdinals: text('slide_ordinals', { mode: 'json' }).$type<number[]>(),
+    addedByUserId: text('added_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.styleId, t.carouselId] }), index('carousel_style_carousel_carousel_idx').on(t.carouselId)],
+)
+
 // A brand's rule for answering comments on one Instagram connection: on every post, or on one (by its Instagram media id,
 // as the comment webhook names it). Only `status` is the person's switch; whether it can run (the flag, the connection,
 // its grant) is derived at each read and send, so a reconnect resumes it (src/server/replies/rules.ts).

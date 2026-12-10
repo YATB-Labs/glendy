@@ -379,6 +379,13 @@
       "when": 1796867983189,
       "tag": "0053_preparing_publish_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1796915773251,
+      "tag": "0054_carousel_style_carousel",
+      "breakpoints": true
     }
   ]
 }
