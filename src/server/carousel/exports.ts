@@ -1,7 +1,7 @@
 // Export (docs/design/carousel-editor.md, "Export and download"): every slide rendered to a 1080-wide JPEG by the
 // editor's own slide component in Browser Run, plus a zip of them, once per carousel revision.
 import { env } from 'cloudflare:workers'
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { ExportError, ExportStatus } from '#/lib/carousel'
 import { CarouselDoc, type Aspect } from '#/lib/carousel-doc'
@@ -10,6 +10,7 @@ import { brand, carousel, carouselExport, carouselExportImage } from '#/server/d
 import { startOnce } from '#/server/workflows'
 import { ownedDraft } from './carousels'
 import { deleteAll, exportDocKey, exportPrefix, exportZipKey } from './keys'
+import { zip } from './zip'
 
 type Actor = { userId: string }
 
@@ -140,27 +141,60 @@ export async function getExport(actor: Actor, input: z.infer<typeof getExportInp
 
 export const exportImageInput = z.object({ exportId: z.string().min(1), ordinal: z.coerce.number().int().min(0) })
 
-/** Where a ready export's slide image (ordinal 0 is the first) lives in R2, for the route that streams it. */
+/** The carousel's title as a file name: letters, digits and a few marks, at most 80 characters. */
+const fileBase = (title: string) => title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'
+
+/** Where a ready export's slide image (ordinal 0 is the first) lives in R2, and its download name, `<title>-NN.jpg`. */
 export async function exportImage(actor: Actor, input: z.input<typeof exportImageInput>) {
   const parsed = exportImageInput.safeParse(input)
   const row = parsed.success ? await ownedExport(actor, parsed.data.exportId) : undefined
-  const image =
-    parsed.success && row?.status === 'ready'
-      ? await db
-          .select({ key: carouselExportImage.r2Key })
-          .from(carouselExportImage)
-          .where(and(eq(carouselExportImage.exportId, row.id), eq(carouselExportImage.ordinal, parsed.data.ordinal)))
-          .get()
-      : undefined
-  return image ? ({ ok: true, key: image.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
+  if (!parsed.success || row?.status !== 'ready') return { ok: false, error: 'not_found' } as const
+  const { ordinal } = parsed.data
+  const image = await db
+    .select({ key: carouselExportImage.r2Key })
+    .from(carouselExportImage)
+    .where(and(eq(carouselExportImage.exportId, row.id), eq(carouselExportImage.ordinal, ordinal)))
+    .get()
+  if (!image) return { ok: false, error: 'not_found' } as const
+  return { ok: true, key: image.key, contentType: 'image/jpeg', filename: `${fileBase(row.title)}-${String(ordinal + 1).padStart(2, '0')}.jpg` } as const
 }
 
-/** Where a ready export's zip lives in R2, and the file name to download it as: the carousel's title. */
-export async function exportZip(actor: Actor, input: { exportId: string }) {
-  const row = await ownedExport(actor, input.exportId)
+/** The route's `?slides=0,2,5`: slide ordinals, 0-based, comma-separated. Anything else is left for exportZip to refuse. */
+export const slidesFromQuery = (query: string | null) => (query === null ? undefined : query.split(',').map((n) => (/^\d{1,4}$/.test(n) ? Number(n) : NaN)))
+
+export const exportZipInput = z.object({
+  exportId: z.string().min(1),
+  /** The slides to zip, as 0-based ordinals, in any order and without repeats. Omitted: all of them. */
+  slides: z.array(z.number().int().min(0)).min(1).optional(),
+})
+
+/**
+ * The zip of a ready export and the file name to download it as: the carousel's title. All slides is the zip stored with
+ * the export, as a key to stream. A subset is zipped on request from the stored JPEGs, each named by its slide number
+ * (`03.jpg` for ordinal 2), so the files match the editor. A slide that is not in the export, or listed twice, is `bad_slides`.
+ */
+export async function exportZip(actor: Actor, input: z.input<typeof exportZipInput>) {
+  const parsed = exportZipInput.safeParse(input)
+  if (!parsed.success) return { ok: false, error: input.slides === undefined ? 'not_found' : 'bad_slides' } as const
+  const row = await ownedExport(actor, parsed.data.exportId)
   if (row?.status !== 'ready') return { ok: false, error: 'not_found' } as const
-  const name = row.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'
-  return { ok: true, key: exportZipKey(row), contentType: 'application/zip', filename: `${name}.zip` } as const
+  const filename = `${fileBase(row.title)}.zip`
+  const { slides } = parsed.data
+  if (!slides) return { ok: true, key: exportZipKey(row), contentType: 'application/zip', filename } as const
+  const images = await db
+    .select({ ordinal: carouselExportImage.ordinal, key: carouselExportImage.r2Key })
+    .from(carouselExportImage)
+    .where(and(eq(carouselExportImage.exportId, row.id), inArray(carouselExportImage.ordinal, slides)))
+    .orderBy(asc(carouselExportImage.ordinal))
+  if (new Set(slides).size !== slides.length || images.length !== slides.length) return { ok: false, error: 'bad_slides' } as const
+  const files = await Promise.all(
+    images.map(async (image) => {
+      const object = await env.MEDIA.get(image.key)
+      return object && { name: `${String(image.ordinal + 1).padStart(2, '0')}.jpg`, data: new Uint8Array(await object.arrayBuffer()) }
+    }),
+  )
+  if (files.some((file) => !file)) return { ok: false, error: 'not_found' } as const
+  return { ok: true, body: zip(files.filter((file) => file !== null)), contentType: 'application/zip', filename } as const
 }
 
 // Row reads and writes for the EXPORT Workflow.

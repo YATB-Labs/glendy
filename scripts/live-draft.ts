@@ -101,9 +101,9 @@ async function draft(style: string) {
   await sleep(4000)
   await page.screenshot({ path: join(dir, 'editor.png') })
   if (status === 'draft') {
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('button', { name: 'Share', exact: true }).click()
     const download = page.waitForEvent('download', { timeout: 180_000 })
-    await page.getByRole('dialog').getByRole('button', { name: 'Export and download' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Download/ }).click()
     await (await download).saveAs(join(dir, 'slides.zip'))
     execFileSync('unzip', ['-o', '-q', join(dir, 'slides.zip'), '-d', join(dir, 'slides')])
   }

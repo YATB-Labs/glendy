@@ -15,7 +15,6 @@ import type { CarouselDoc, PhotoLayer } from '../src/lib/carousel-doc.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
-const BEST_FOR = { '4:5': 'best for Instagram and Facebook', '1:1': 'best for square grids and Facebook', '9:16': 'best for TikTok photo posts and Stories' } as const
 const fakeAi = (path: string) => fetch(`http://localhost:${FAKE_AI_PORT}${path}`, { method: 'POST' })
 
 const size = (jpeg: Uint8Array) => {
@@ -37,19 +36,30 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
   const exports = () => d1Rows(`select id, revision, aspect, status from carousel_export where carousel_id = '${carouselId}' order by rowid`)
   const dir = mkdtempSync(join(tmpdir(), 'glendy-export-'))
 
-  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const openShare = () => page.getByRole('button', { name: 'Share', exact: true }).click()
+  await openShare()
   const sheet = page.getByRole('dialog')
+  const n = doc.slides.length
+  const slideButtons = sheet.getByRole('list', { name: 'Slides in order' }).getByRole('button')
+  const pressed = async () => (await slideButtons.evaluateAll((all) => all.map((b) => b.getAttribute('aria-pressed')))).join(' ')
   expectEqual(
-    'Export opens a sheet with every slide in order and the size for the shape',
-    `${await sheet.getByRole('list', { name: 'Slides in order' }).getByRole('listitem').count()} ${await sheet.getByText(`${doc.aspect} · `).textContent()}`,
-    `${doc.slides.length} ${doc.aspect} · ${width} × ${height} JPEG · ${BEST_FOR[doc.aspect]}`,
+    'Share opens a dialog with every slide in order, all picked, and no size to change or Keep editing button',
+    `${await slideButtons.count()} ${await pressed()} ${await sheet.getByText(`${n} of ${n}`).count()} ${await sheet.getByRole('combobox').count()} ${await sheet.getByRole('button', { name: 'Keep editing' }).count()}`,
+    `${n} ${Array(n).fill('true').join(' ')} 1 0 0`,
   )
-  await shots(page, 'export-sheet')
+  await shots(page, 'share-sheet')
+  /** Closes the dialog with its ×, Escape, or a click on the backdrop, and waits for it to go. */
+  const closeWith = async (how: '×' | 'Escape' | 'a click outside') => {
+    if (how === '×') await sheet.getByRole('button', { name: 'Close' }).click()
+    else if (how === 'Escape') await page.keyboard.press('Escape')
+    else await page.mouse.click(5, 5)
+    await until(`${how} to close the dialog`, async () => ((await sheet.count()) === 0 ? true : null))
+  }
 
-  /** Presses Export and download and returns the zip the browser downloaded. */
+  /** Presses the sheet's download button and returns the file the browser downloaded. */
   const exportAndDownload = async (name: string) => {
     const downloaded = page.waitForEvent('download', { timeout: 120_000 })
-    await sheet.getByRole('button', { name: 'Export and download' }).click()
+    await sheet.getByRole('button', { name: /^Download/ }).click()
     const download = await downloaded
     const path = join(dir, name)
     await download.saveAs(path)
@@ -60,10 +70,10 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
   const [row] = exports()
   expectEqual(
     "the zip downloads, named after the carousel, and the sheet celebrates the brand's first export",
-    `${first.filename} ${await sheet.getByRole('link', { name: 'Download .zip' }).getAttribute('href')}`,
+    `${first.filename} ${await sheet.getByRole('link', { name: `Download ${n} slides (.zip)` }).getAttribute('href')}`,
     `${doc.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'}.zip /api/exports/${String(row?.id)}/zip`,
   )
-  await shots(page, 'export-success')
+  await shots(page, 'share-success')
   const prefix = `brands/${String(carousel.brandId)}/carousels/${carouselId}/exports/${String(row.id)}`
   expectEqual(
     'D1 holds one ready carousel_export of the saved revision, ',
@@ -94,7 +104,7 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
 
   // The exported slide 1 against the editor's own drawing of it: both scaled to 54 px wide, the mean difference per
   // color channel inside the edge. Then the yellow text the editor journey placed, looked for where its layer sits in the JPEG.
-  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await closeWith('×')
   await page.mouse.move(1, 1)
   // The zoom control floats over the canvas; it is editor chrome, so it is hidden for the shot.
   const editorPng = await page.locator('[data-canvas]').screenshot({ style: '[aria-label="Zoom"] { visibility: hidden !important }' })
@@ -152,30 +162,75 @@ async function verifyExport({ page, conversionId, carouselId }: Ids) {
   expectEqual(`exported slide 1 matches the editor's slide 1 (mean difference ${compared.diff.toFixed(1)} of 255 at 54 px wide, under 12)`, compared.diff < 12, true)
   expectEqual(`the yellow text is drawn where its layer sits (${compared.hits} yellow pixels in its box)`, compared.hits > 200, true)
 
-  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await openShare()
   const again = await exportAndDownload('again.zip')
   await sheet.getByRole('heading', { name: 'Your first carousel is ready' }).waitFor()
-  expectEqual('a second Export with no edits returns the same export: one row, the same zip', `${exports().length} ${Buffer.compare(again.bytes, first.bytes)}`, '1 0')
+  expectEqual('a second Share with no edits returns the same export: one row, the same zip', `${exports().length} ${Buffer.compare(again.bytes, first.bytes)}`, '1 0')
 
-  await page.getByRole('button', { name: 'Keep editing' }).click()
+  // Picking slides: a subset downloads as a zip of just those slides, one slide as a single JPEG named after the carousel.
+  const base = doc.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'carousel'
+  const slideBytes = (i: number) => r2Object(String(images[i]?.key))
+  await closeWith('Escape')
+  await openShare()
+  await slideButtons.nth(1).click()
+  expectEqual(
+    'clicking a slide takes it out of the pick: aria-pressed flips, the count and the button follow',
+    `${await pressed()} ${await sheet.getByText(`${n - 1} of ${n}`).count()} ${await sheet.getByRole('button', { name: 'Select all' }).count()}`,
+    `${Array.from({ length: n }, (_, i) => String(i !== 1)).join(' ')} 1 1`,
+  )
+  await shots(page, 'share-subset')
+  const subset = await exportAndDownload('subset.zip')
+  await sheet.getByRole('heading', { name: 'Your first carousel is ready' }).waitFor()
+  const kept = names.filter((_, i) => i !== 1)
+  const subsetOut = join(dir, 'subset')
+  execFileSync('unzip', ['-q', subset.path, '-d', subsetOut])
+  expectEqual(
+    `a subset downloads as ${base}.zip holding only ${kept.join(' and ')}, the same bytes as R2, and the export is still the one row`,
+    `${subset.filename} ${execFileSync('unzip', ['-Z1', subset.path], { encoding: 'utf8' }).trim().split('\n').join(' ')} ${kept.every((name) => Buffer.compare(readFileSync(join(subsetOut, name)), slideBytes(names.indexOf(name))) === 0)} ${exports().length}`,
+    `${base}.zip ${kept.join(' ')} true 1`,
+  )
+  expectEqual(
+    'the success state offers the same pick again',
+    await sheet.getByRole('link', { name: `Download ${n - 1} slides (.zip)` }).getAttribute('href'),
+    `/api/exports/${String(row.id)}/zip?slides=${kept.map((name) => names.indexOf(name)).join(',')}`,
+  )
+  await shots(page, 'share-success-subset')
+
+  await closeWith('a click outside')
+  await openShare()
+  await sheet.getByRole('button', { name: 'Select none' }).click()
+  expectEqual('Select none empties the pick and the download waits for a slide', `${await pressed()} ${await sheet.getByRole('button', { name: 'Pick a slide' }).isDisabled()}`, `${Array(n).fill('false').join(' ')} true`)
+  await slideButtons.nth(n - 1).click()
+  expectEqual('with one slide picked the button says Download slide', await sheet.getByRole('button', { name: 'Download slide', exact: true }).count(), 1)
+  await shots(page, 'share-one')
+  const one = await exportAndDownload('one.jpg')
+  await sheet.getByRole('heading', { name: 'Your first carousel is ready' }).waitFor()
+  expectEqual(
+    `one slide downloads as ${base}-${String(n).padStart(2, '0')}.jpg, a JPEG of that slide at the export size, the same bytes as R2`,
+    `${one.filename} ${size(one.bytes)} ${Buffer.compare(one.bytes, slideBytes(n - 1)) === 0} ${await sheet.getByRole('link', { name: 'Download slide', exact: true }).getAttribute('href')}`,
+    `${base}-${String(n).padStart(2, '0')}.jpg ${width}x${height} true /api/exports/${String(row.id)}/images/${n - 1}?download=1`,
+  )
+  const bad = await page.request.get(`${page.url().split('/carousels')[0]}/api/exports/${String(row.id)}/zip?slides=0,0`)
+  expectEqual('a pick the export does not have is refused with 400', bad.status(), 400)
+
+  await closeWith('×')
   const title = page.getByLabel('Carousel title')
   await title.fill(`${doc.title} v2`)
   await title.press('Enter')
-  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await openShare()
   await exportAndDownload('edited.zip')
   await sheet.getByRole('heading', { name: 'Your carousel is ready' }).waitFor()
   const latest = Number(d1Rows(`select revision from carousel where id = '${carouselId}'`)[0].revision)
   expectEqual(
-    'after an edit, Export flushes it first and renders the new revision, as a plain "Your carousel is ready"',
+    'after an edit, Share flushes it first and renders the new revision, as a plain "Your carousel is ready"',
     JSON.stringify(exports().map((e) => [e.revision, e.status])),
     JSON.stringify([
       [Number(carousel.revision), 'ready'],
       [latest, 'ready'],
     ]),
   )
-  await page.getByRole('button', { name: 'Keep editing' }).click()
-  await until('the sheet to close', async () => ((await sheet.count()) === 0 ? true : null))
-  ok('Keep editing closes the sheet')
+  await closeWith('Escape')
+  ok('×, Escape and a click outside each close the dialog')
 }
 
 async function verifyCaptions({ page, carouselId }: Ids) {

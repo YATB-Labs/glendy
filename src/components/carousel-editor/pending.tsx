@@ -112,7 +112,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
               {chipOf(progress, prep)}
             </span>
             <button type="button" disabled className={buttonClass('primary', 'sm')}>
-              Export
+              Share
             </button>
           </>
         )}

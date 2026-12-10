@@ -271,7 +271,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
   expectEqual(
     'a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls',
-    `${await page.getByRole('button', { name: 'Try again' }).count()} ${await page.getByText('Even beans have off days.').count()} ${await page.getByRole('button', { name: 'Export' }).count()}`,
+    `${await page.getByRole('button', { name: 'Try again' }).count()} ${await page.getByText('Even beans have off days.').count()} ${await page.getByRole('button', { name: 'Share' }).count()}`,
     '1 1 0',
   )
   await shots(page, 'editor-failed')
@@ -341,14 +341,14 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   await shot(page, 'editor-thinking')
   await chip.filter({ hasText: 'Designing slide 3' }).waitFor({ timeout: 30_000 })
   expectEqual(
-    "once that turn is saved, Glendy's panel shows slide 1's fix done, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Export waits",
+    "once that turn is saved, Glendy's panel shows slide 1's fix done, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Share waits",
     [
       await panel.locator('[data-step=done]', { hasText: 'Fixed slide 1' }).count(),
       await slot(1).locator('[data-layer-box]').count(),
       await slot(1).locator('[data-old-version]').count(),
       await slot(2).locator('[data-layer-box]').count(),
       await slots.locator('li[aria-current=step] > p:text-is("Slide 3")').count(),
-      await page.getByRole('button', { name: 'Export' }).isDisabled(),
+      await page.getByRole('button', { name: 'Share' }).isDisabled(),
     ].join(' | '),
     '1 | 3 | 0 | 3 | 1 | true',
   )

@@ -25,7 +25,7 @@ vi.mock('./browser', () => ({
 }))
 
 const { applyCarouselOps, deleteCarousel, writeDraft } = await import('./carousels')
-const { exportCarousel, exportImage, exportZip, getExport } = await import('./exports')
+const { exportCarousel, exportImage, exportZip, getExport, slidesFromQuery } = await import('./exports')
 const { renderPhotoKey, renderSlide, renderToken } = await import('./render')
 const { ExportWorkflow } = await import('./export-workflow')
 
@@ -145,7 +145,7 @@ describe('exportCarousel and the EXPORT Workflow', () => {
       },
     })
     const prefix = `brands/b1/carousels/c1/exports/${started.id}`
-    expect(await exportImage(dana, { exportId: started.id, ordinal: '1' })).toEqual({ ok: true, key: `${prefix}/02.jpg`, contentType: 'image/jpeg' })
+    expect(await exportImage(dana, { exportId: started.id, ordinal: '1' })).toEqual({ ok: true, key: `${prefix}/02.jpg`, contentType: 'image/jpeg', filename: 'Week in the Bay São Paulo-02.jpg' })
     expect(await exportZip(dana, { exportId: started.id })).toEqual({ ok: true, key: `${prefix}/carousel.zip`, contentType: 'application/zip', filename: 'Week in the Bay São Paulo.zip' })
 
     const dir = mkdtempSync(join(tmpdir(), 'glendy-export-'))
@@ -154,6 +154,37 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     execFileSync('unzip', ['-q', join(dir, 'export.zip'), '-d', join(dir, 'out')])
     expect(readFileSync(join(dir, 'out', '01.jpg'), 'utf8')).toBe(`jpeg of ${urls[0]}`)
     expect(readFileSync(join(dir, 'out', '02.jpg'), 'utf8')).toBe(`jpeg of ${urls[1]}`)
+  })
+
+  it('zips only the chosen slides, named by their slide numbers, and refuses slides it does not have', async () => {
+    const started = await exported()
+    await runWorkflow(started.id)
+    /** Writes a built zip to disk and runs unzip on it. */
+    const unzip = (file: Awaited<ReturnType<typeof exportZip>>, ...args: string[]) => {
+      if (!file.ok || !('body' in file) || !file.body) throw new Error('expected a built zip')
+      const path = join(mkdtempSync(join(tmpdir(), 'glendy-subset-')), 'subset.zip')
+      writeFileSync(path, file.body)
+      return execFileSync('unzip', [...args, path], { encoding: 'utf8' })
+    }
+    const names = (file: Awaited<ReturnType<typeof exportZip>>) => unzip(file, '-Z1').trim().split('\n')
+    const prefix = `brands/b1/carousels/c1/exports/${started.id}`
+    const [, second] = fake.sessions[0].urls
+
+    const subset = await exportZip(dana, { exportId: started.id, slides: [1] })
+    expect(names(subset)).toEqual(['02.jpg'])
+    expect(subset).toMatchObject({ contentType: 'application/zip', filename: 'Week in the Bay São Paulo.zip' })
+    expect(unzip(subset, '-p')).toBe(`jpeg of ${second}`)
+
+    // Any order comes out in slide order; every slide is the stored zip, not a rebuilt one.
+    expect(names(await exportZip(dana, { exportId: started.id, slides: [1, 0] }))).toEqual(['01.jpg', '02.jpg'])
+    expect(await exportZip(dana, { exportId: started.id, slides: undefined })).toMatchObject({ ok: true, key: `${prefix}/carousel.zip` })
+
+    for (const slides of [[2], [0, 0], [], [-1], [0.5], slidesFromQuery('a'), slidesFromQuery('1,')]) {
+      expect(await exportZip(dana, { exportId: started.id, slides })).toEqual({ ok: false, error: 'bad_slides' })
+    }
+    expect(slidesFromQuery(null)).toBeUndefined()
+    expect(slidesFromQuery('0,2,5')).toEqual([0, 2, 5])
+    expect(await exportZip(eve, { exportId: started.id, slides: [0] })).toEqual({ ok: false, error: 'not_found' })
   })
 
   it('exports a revision once: a double click or a retry returns the same export, and a new revision exports anew', async () => {

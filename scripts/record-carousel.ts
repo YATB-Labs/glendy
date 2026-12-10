@@ -26,6 +26,8 @@ const OUT = resolve(process.env.OUT ?? `.pr-artifacts/${branch}`)
 mkdirSync(OUT, { recursive: true })
 const raw = mkdtempSync(join(tmpdir(), 'glendy-record-'))
 const DESKTOP = { width: 1280, height: 800 }
+// FLOWS=e-export films only those flows. a-draft makes the carousel every later flow opens, so it always runs.
+const ONLY = process.env.FLOWS?.split(',')
 const PHONE = { width: 390, height: 844 }
 
 const fakes = [await startFakeTiktok(), await startFakeApify(), await startFakeAi()]
@@ -115,6 +117,7 @@ async function signUpAndConnect(browser: Browser) {
 
 /** Records one flow in a fresh signed-in context, then writes <name>.mp4 and <name>-preview.gif. */
 async function record(browser: Browser, storageState: BrowserContextOptions['storageState'], name: string, options: BrowserContextOptions, flow: (page: Page) => Promise<void>) {
+  if (ONLY && !ONLY.includes(name) && name !== 'a-draft') return
   console.log(`recording ${name}`)
   const size = options.viewport!
   const context = await browser.newContext({ ...options, storageState, acceptDownloads: true, recordVideo: { dir: raw, size } })
@@ -162,6 +165,8 @@ async function main() {
       const post = new URL(page.url()).searchParams.get('post')!
       d1Rows(`delete from video_conversion where post_id = '${post}'`)
       d1Rows(`delete from post_asset where post_id = '${post}'`)
+      // Without its assets the post must process again, or a rerun converts a ready post with no video.
+      d1Rows(`update post set process_status = null, processed_at = null where id = '${post}'`)
       await click(page, page.getByRole('combobox', { name: /^Style/ }))
       await click(page, page.getByRole('option', { name: /^None/ }))
       await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
@@ -253,19 +258,24 @@ async function main() {
 
     await record(browser, storageState, 'e-export', desktop, async (page) => {
       await openEditor(page)
-      await click(page, page.getByRole('button', { name: 'Export', exact: true }), 1800)
+      await click(page, page.getByRole('button', { name: 'Share', exact: true }), 1800)
       const sheet = page.getByRole('dialog')
+      // Slide 2 out, back in, and out again: the button counts the picked slides, and the zip skips 02.jpg.
+      await click(page, sheet.getByRole('button', { name: 'Slide 2', exact: true }), 1200)
+      await click(page, sheet.getByRole('button', { name: 'Slide 2', exact: true }), 1200)
+      await click(page, sheet.getByRole('button', { name: 'Slide 2', exact: true }), 1500)
       const downloaded = page.waitForEvent('download', { timeout: 120_000 })
-      await click(page, sheet.getByRole('button', { name: 'Export and download' }), 0)
+      await click(page, sheet.getByRole('button', { name: /^Download/ }), 0)
       const zip = join(raw, 'carousel.zip')
       await (await downloaded).saveAs(zip)
       await sheet.getByRole('heading', { name: /carousel is ready/ }).waitFor()
       await beat(page, 3000)
-      await click(page, sheet.getByRole('button', { name: 'Keep editing' }))
+      await click(page, sheet.getByRole('button', { name: 'Close' }))
       await page.mouse.move(1, 1)
       await beat(page, 400)
       const slide = join(raw, 'editor-slide.png')
       await canvas(page).screenshot({ path: slide })
+      if (execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).includes('02.jpg')) throw new Error('slide 2 was left out but is in the zip')
       execFileSync('unzip', ['-o', '-q', zip, '01.jpg', '-d', raw])
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', slide, '-i', join(raw, '01.jpg'), '-filter_complex', '[0]scale=-2:720,pad=iw+40:ih:0:0:white[a];[1]scale=-2:720[b];[a][b]hstack', join(OUT, 'export-vs-editor.png')])
     })
