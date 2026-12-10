@@ -95,7 +95,7 @@ async function carouselContainer(ctx: PublishContext, igId: string) {
 export const facebookPublisher: Publisher = {
   scope: 'pages_manage_posts',
   kinds: ['image', 'video'],
-  // The Pages API states no limit for a multi-photo post; this matches Instagram's carousel and MAX_MEDIA.
+  // The Pages API states no limit for a multi-photo post; this matches Instagram's carousel.
   maxItems: 20,
   settings,
   // A post of more than one file attaches photos (Page Feed's attached_media), so it takes no video.

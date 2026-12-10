@@ -15,7 +15,7 @@ export const mediaFromExportInput = z.object({
   ordinals: z
     .array(z.number().int().min(0))
     .min(1)
-    .max(20)
+    .max(35)
     .refine((ordinals) => new Set(ordinals).size === ordinals.length, { message: 'duplicate' }),
 })
 

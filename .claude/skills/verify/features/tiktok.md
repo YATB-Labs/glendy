@@ -32,6 +32,8 @@ On `/onboarding/connect`, choose "+ Add a TikTok account", approve on TikTok, an
 
 `npm run verify:flow` starts `scripts/fake-tiktok.ts` on port 3101 and needs `.dev.vars` to point `TIKTOK_AUTH_ORIGIN` and `TIKTOK_API_ORIGIN` at `http://localhost:3101`, as `.dev.vars.example` does. The fake has two accounts: `@dana.kim` with 45 videos and `@dana.cooks` with 3. Look for the `✓` lines under "Connecting TikTok", including "the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each" and "the cover is stored in the local R2 bucket under the post's key".
 
+The fake also takes photo posts at `/v2/post/publish/content/init/` (`media_type: PHOTO`, `DIRECT_POST`): it refuses anything but `PULL_FROM_URL`, 0 or more than 35 images, a bad cover index, Duet or Stitch flags, and an image URL whose host is not a verified domain (`FAKE_TIKTOK_VERIFIED_DOMAINS`, `glendy.ai` and its subdomains plus `localhost`, the only host where http passes) with `url_ownership_unverified`. It then pulls each URL without following redirects, reports `PROCESSING_DOWNLOAD` while it does, and fails the post with `photo_pull_failed` or `file_format_check_failed` (not JPEG or WebP), else records the images in order on the post (`FAKE_TIKTOK_POSTS[n].photos`). The Share journey in `features/carousels.md` posts a carousel through it.
+
 ## Driving it against real TikTok (manual, needs the human)
 
 TikTok only redirects to registered https URLs, so a live connect goes through the Cloudflare Tunnel at `https://dev.glendy.ai` and the Glendy Dev sandbox app (client key `sbawmmvyeppkq1gpz3`, redirect `https://dev.glendy.ai/api/auth/tiktok/callback`). Do the prerequisites in order. Don't start the connect until the human confirms each one.
@@ -48,6 +50,8 @@ Then the human signs in at `https://dev.glendy.ai` (email code or password; Goog
 npx wrangler d1 execute DB --local --json --command "select a.last_synced_at, a.post_count, (select count(*) from post p where p.social_account_id = a.id) as posts, (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers from social_account a where a.handle = '<handle>'"
 npx wrangler r2 object get "glendy-media/<cover_key>" --local --pipe | file -
 ```
+
+To post a photo carousel for real, also: keep `TIKTOK_PUBLISH_ENABLED=true` and connect with `video.publish` ticked; keep `BETTER_AUTH_URL` on `https://dev.glendy.ai`, because TikTok pulls each photo from a signed `${BETTER_AUTH_URL}/api/media/{id}/file` URL and refuses a host outside the verified `glendy.ai` domain (`url_ownership_unverified`); and pick Only me while the app is unaudited, which posts only private and to a private account (`unaudited_client_can_only_post_to_private_accounts`). A private post finishes with no public id, so its row has no View post link.
 
 Expect `posts` near `post_count` (TikTok lists only public posts), `covers` near `posts`, and the R2 object to be an image. A cover whose TikTok URL returns an error stays null and is retried on the next sync. The server log shows `Skipped a cover` for it.
 

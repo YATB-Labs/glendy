@@ -17,7 +17,7 @@ import { errorFor, publishToken, type JobForRun, type Published } from './platfo
 import { PUBLISHERS } from './publishers'
 
 /** The most files any platform takes in one post; each Publisher.maxItems is at most this. */
-const MAX_MEDIA = 20
+const MAX_MEDIA = 35
 
 export type PublishTarget = {
   accountId: SocialAccountId

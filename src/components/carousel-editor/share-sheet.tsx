@@ -1,6 +1,6 @@
 // Share (docs/design/carousel-editor.md, "Export and download"): the slides in order to pick from, which both tabs use,
 // at the carousel's own shape. Download renders the saved revision once and downloads the pick; Post sends the pick to connected accounts.
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
@@ -11,7 +11,7 @@ import { siteConfig } from '#/lib/site'
 import type { ExportView } from '#/server/carousel/exports'
 import { Confetti } from './confetti'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
-import { PostForm, PostProgress, choicesFor, postCarousel, postLabel, useShareTargets, type PostStep } from './share-post'
+import { PostForm, PostProgress, choicesFor, postCarousel, postLabel, settingsReady, useShareTargets, type AccountSettings, type PostStep } from './share-post'
 import { useSource } from './shared'
 
 type Step = { at: 'start' } | { at: 'rendering' } | { at: 'ready'; export: ExportView } | { at: 'failed'; error: Failure }
@@ -97,6 +97,8 @@ export function ShareSheet({
   const [post, setPost] = useState<PostStep>({ at: 'compose' })
   const [caption, setCaption] = useState('')
   const [off, setOff] = useState<string[]>([])
+  const [settings, setSettings] = useState<AccountSettings>({})
+  const setAccountSettings = useCallback((id: string, value: unknown | null) => setSettings((now) => ({ ...now, [id]: value })), [])
   const [targets, reloadTargets] = useShareTargets(brandId)
   const choices = choicesFor(targets, { count: picked.length, aspect: doc.aspect }, off)
   const chosen = choices.filter((c) => c.on).map((c) => c.target)
@@ -113,10 +115,10 @@ export function ShareSheet({
 
   async function startPost() {
     // The same choices are the same attempt, so a retried click asks for the same jobs.
-    const key = JSON.stringify([chosen.map((a) => a.accountId), picked, caption, doc.aspect])
+    const key = JSON.stringify([chosen.map((a) => a.accountId), picked, caption, doc.aspect, settings])
     if (attempt.current?.key !== key) attempt.current = { key, ids: {} }
     setPost({ at: 'exporting', accounts: chosen })
-    const next = await postCarousel({ carouselId, brandId, sync, picked, accounts: chosen, caption, jobIds: attempt.current.ids })
+    const next = await postCarousel({ carouselId, brandId, sync, picked, accounts: chosen, caption, settings, jobIds: attempt.current.ids })
     if (next.at === 'posting') attempt.current = null
     setPost(next)
   }
@@ -212,6 +214,7 @@ export function ShareSheet({
                   failure={post.at === 'failed' ? post.error : null}
                   onToggle={(id) => setOff((now) => (now.includes(id) ? now.filter((a) => a !== id) : [...now, id]))}
                   onCaption={setCaption}
+                  onSettings={setAccountSettings}
                   onReload={reloadTargets}
                 />
               </div>
@@ -222,7 +225,7 @@ export function ShareSheet({
               {rendering ? 'Exporting…' : step.at === 'failed' ? 'Try again' : downloadLabel(picked.length)}
             </Button>
           ) : (
-            <Button onClick={() => void startPost()} disabled={chosen.length === 0 || picked.length === 0} className="mt-6">
+            <Button onClick={() => void startPost()} disabled={chosen.length === 0 || picked.length === 0 || !settingsReady(chosen, settings)} className="mt-6">
               {postLabel(chosen, picked.length)}
             </Button>
           )}

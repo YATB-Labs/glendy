@@ -867,8 +867,12 @@ async function main() {
       await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
       const accounts = page.getByRole('region', { name: 'Account' })
       await accounts.getByText('@dana.kim', { exact: true }).click()
-      await page.getByText("TikTok can't post a photo. Pick a video instead.").waitFor()
-      expectEqual('a photo with a TikTok account says TikTok posts videos only, and Post stays disabled', await page.getByRole('button', { name: 'Post to TikTok' }).isDisabled(), true)
+      await tiktokForm.getByRole('combobox', { name: /^Who can view this photo/ }).waitFor()
+      expectEqual(
+        'a photo with a TikTok account shows the photo post settings: Comment but no Duet or Stitch, and Post waits for a privacy choice',
+        `${await tiktokForm.getByLabel('Comment').count()} ${await tiktokForm.getByLabel('Duet').count()} ${await tiktokForm.getByLabel('Stitch').count()} ${await page.getByRole('button', { name: 'Post to TikTok' }).isDisabled()}`,
+        '1 0 0 true',
+      )
       await accounts.getByText('@dana.studio', { exact: true }).click()
       await page.getByRole('region', { name: 'Instagram settings' }).getByText('This photo posts to your feed.').waitFor()
       await page.getByLabel('Caption').fill('Photo from Glendy')

@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -8,6 +9,7 @@ import {
   TIKTOK_SCOPES,
   tiktokCreatorInfo,
   tiktokExchangeCode,
+  tiktokInitPhotos,
   tiktokInitVideo,
   tiktokListPosts,
   tiktokProfile,
@@ -24,8 +26,18 @@ const redirectUri = 'http://localhost/callback'
 beforeAll(() => {
   Object.assign(env, { TIKTOK_API_ORIGIN: origin, TIKTOK_CLIENT_KEY: 'key', TIKTOK_CLIENT_SECRET: 'secret' })
 })
+/** Where the photos live: localhost, which the fake counts as a verified domain. */
+const photos = createServer((req, res) => {
+  const type = { '/1.jpg': 'image/jpeg', '/2.webp': 'image/webp', '/3.png': 'image/png' }[req.url ?? '']
+  if (req.url === '/moved.jpg') return void res.writeHead(302, { location: '/1.jpg' }).end()
+  if (!type) return void res.writeHead(404).end()
+  res.writeHead(200, { 'content-type': type }).end(Buffer.from(req.url ?? ''))
+}).listen(0)
+const photoUrl = (path: string) => `http://localhost:${(photos.address() as AddressInfo).port}${path}`
+
 afterAll(() => {
   server.close()
+  photos.close()
 })
 
 async function accessTokenFor(account: keyof typeof FAKE_TIKTOK_ACCOUNTS, scopes: readonly string[] = TIKTOK_SCOPES) {
@@ -147,5 +159,65 @@ describe('Direct Post', () => {
 
   it('reports a token without video.publish as a missing scope', async () => {
     await expect(tiktokCreatorInfo(await accessTokenFor('dana'))).rejects.toMatchObject({ kind: 'scope_missing' })
+  })
+})
+
+describe('Direct Post of photos', () => {
+  const info = { description: 'Three slides #fyp', privacy_level: 'SELF_ONLY', disable_comment: true, auto_add_music: true, brand_content_toggle: false, brand_organic_toggle: false } as const
+  const publishToken = () => accessTokenFor('dana', [...TIKTOK_SCOPES, TIKTOK_PUBLISH_SCOPE])
+
+  /** Polls the fake until the post leaves PROCESSING_DOWNLOAD. */
+  async function settled(token: string, publishId: string) {
+    for (;;) {
+      const status = await tiktokPublishStatus(token, publishId)
+      if (status.status !== 'PROCESSING_DOWNLOAD') return status
+    }
+  }
+
+  it('pulls each photo in order and completes the post, which as private has no public id', async () => {
+    const token = await publishToken()
+    const urls = [photoUrl('/2.webp'), photoUrl('/1.jpg')]
+    const publishId = await tiktokInitPhotos(token, info, urls)
+    expect(await settled(token, publishId)).toEqual({ status: 'PUBLISH_COMPLETE', failReason: null, postId: null })
+    const post = FAKE_TIKTOK_POSTS.find((p) => p.publishId === publishId)!
+    expect(post.photos!.map((p) => [p.url, p.contentType, p.bytes.toString()])).toEqual([
+      [urls[0], 'image/webp', '/2.webp'],
+      [urls[1], 'image/jpeg', '/1.jpg'],
+    ])
+    expect(post.postInfo).toEqual(info)
+  })
+
+  it.each([
+    ['a host that is not a verified domain', ['https://cdn.example.com/1.jpg'], 'url_ownership_unverified'],
+    ['a subdomain-lookalike of a verified domain', ['https://evilglendy.ai/1.jpg'], 'url_ownership_unverified'],
+    ['http anywhere but localhost', ['http://dev.glendy.ai/1.jpg'], 'invalid_param'],
+    ['no photos', [], 'invalid_param'],
+    ['more than 35 photos', Array.from({ length: 36 }, () => photoUrl('/1.jpg')), 'invalid_param'],
+  ])('refuses %s at init, before anything posts', async (_, urls, code) => {
+    const before = FAKE_TIKTOK_POSTS.length
+    await expect(tiktokInitPhotos(await publishToken(), info, urls)).rejects.toMatchObject({ kind: 'bad_response', detail: { code } })
+    expect(FAKE_TIKTOK_POSTS.length).toBe(before)
+  })
+
+  it('accepts a subdomain of a verified domain', async () => {
+    await expect(tiktokInitPhotos(await publishToken(), info, ['https://dev.glendy.ai/api/media/1/file'])).resolves.toMatch(/^p_pub_url~v2\./)
+  })
+
+  it.each([
+    ['a PNG', '/3.png', 'file_format_check_failed'],
+    ['a URL that redirects', '/moved.jpg', 'photo_pull_failed'],
+  ])('fails the post when a photo is %s', async (_, path, failReason) => {
+    const token = await publishToken()
+    const publishId = await tiktokInitPhotos(token, info, [photoUrl('/1.jpg'), photoUrl(path)])
+    expect(await settled(token, publishId)).toEqual({ status: 'FAILED', failReason, postId: null })
+  })
+
+  it('takes photos only by PULL_FROM_URL', async () => {
+    const response = await fetch(new URL('/v2/post/publish/content/init/', origin), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await publishToken()}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ post_info: info, source_info: { source: 'FILE_UPLOAD', photo_images: [photoUrl('/1.jpg')], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO' }),
+    })
+    expect(await response.json()).toMatchObject({ error: { code: 'invalid_param' } })
   })
 })

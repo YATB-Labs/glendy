@@ -31,6 +31,8 @@ export const PUBLISH_ERRORS = [
   'privacy_not_allowed',
   'interaction_disabled',
   'video_too_long',
+  // TikTok takes photos up to 1080p.
+  'photo_too_large',
   // Instagram's limits on what it takes.
   'video_too_short',
   'file_too_large',

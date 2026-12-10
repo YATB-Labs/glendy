@@ -100,9 +100,9 @@ describe('mediaFromExport', () => {
     expect(puts).toEqual([])
   })
 
-  it('takes 1 to 20 distinct slides', () => {
+  it('takes 1 to 35 distinct slides', () => {
     const parse = (ordinals: number[]) => mediaFromExportInput.safeParse({ exportId: 'e1', ordinals }).success
     const many = (n: number) => Array.from({ length: n }, (_, i) => i)
-    expect([parse([]), parse([0]), parse(many(20)), parse(many(21)), parse([1, 1]), parse([-1])]).toEqual([false, true, true, false, false, false])
+    expect([parse([]), parse([0]), parse(many(35)), parse(many(36)), parse([1, 1]), parse([-1])]).toEqual([false, true, true, false, false, false])
   })
 })

@@ -12,6 +12,7 @@ const creator: TiktokCreator = {
   maxDurationSec: 60,
 }
 const base = {
+  kind: 'video',
   privacyLevel: 'PUBLIC_TO_EVERYONE',
   allowComment: true,
   allowDuet: false,
@@ -37,6 +38,18 @@ describe('tiktokSettings', () => {
   })
 })
 
+const photos = { kind: 'image', privacyLevel: 'PUBLIC_TO_EVERYONE', allowComment: false, disclose: false, yourBrand: false, brandedContent: false, autoAddMusic: true } as const
+const photo = (width: number, height: number) => ({ kind: 'image' as const, durationMs: null, width, height })
+const video = (durationMs: number) => ({ kind: 'video' as const, durationMs, width: 1080, height: 1920 })
+
+describe('tiktokSettings for photos', () => {
+  it('takes a music choice and no Duet or Stitch, which photo posts lack', () => {
+    expect(tiktokSettings.safeParse(photos).success).toBe(true)
+    expect(tiktokSettings.safeParse({ ...photos, autoAddMusic: undefined }).success).toBe(false)
+    expect(tiktokSettings.safeParse({ ...base, autoAddMusic: true, kind: undefined }).success).toBe(false)
+  })
+})
+
 describe('tiktokProblem', () => {
   it.each([
     ['a privacy level creator_info did not offer', { privacyLevel: 'MUTUAL_FOLLOW_FRIENDS' as const }, 30_000, 'privacy_not_allowed'],
@@ -44,14 +57,26 @@ describe('tiktokProblem', () => {
     ['a video over the maximum duration', {}, 60_001, 'video_too_long'],
     ['settings within every limit', {}, 60_000, null],
   ])('reports %s', (_, over, durationMs, problem) => {
-    expect(tiktokProblem(creator, { ...base, ...over }, durationMs)).toBe(problem)
+    expect(tiktokProblem(creator, { ...base, ...over }, [video(durationMs)])).toBe(problem)
+  })
+
+  it.each([
+    ['35 slides at 1080 × 1920', Array.from({ length: 35 }, () => photo(1080, 1920)), photos, null],
+    ['a video among photos', [photo(1080, 1350), video(1000)], photos, 'unsupported_media'],
+    ['two videos', [video(1000), video(1000)], base, 'unsupported_media'],
+    ['photo settings for a video', [video(1000)], photos, 'invalid_settings'],
+    ['video settings for photos', [photo(1080, 1350)], base, 'invalid_settings'],
+    ['a photo over 1080p', [photo(1080, 1350), photo(1440, 1800)], photos, 'photo_too_large'],
+    ['a privacy level creator_info did not offer', [photo(1080, 1080)], { ...photos, privacyLevel: 'FOLLOWER_OF_CREATOR' as const }, 'privacy_not_allowed'],
+  ])('for a photo post, reports %s', (_, media, settings, problem) => {
+    expect(tiktokProblem(creator, settings, media)).toBe(problem)
   })
 })
 
 describe('disclosureLabel', () => {
   it("labels branded content 'Paid partnership', also with Your brand, and Your brand alone 'Promotional content'", () => {
-    expect(disclosureLabel({ yourBrand: true, brandedContent: false })).toBe("Your video will be labeled as 'Promotional content'")
-    expect(disclosureLabel({ yourBrand: false, brandedContent: true })).toBe("Your video will be labeled as 'Paid partnership'")
-    expect(disclosureLabel({ yourBrand: true, brandedContent: true })).toBe("Your video will be labeled as 'Paid partnership'")
+    expect(disclosureLabel({ yourBrand: true, brandedContent: false }, 'video')).toBe("Your video will be labeled as 'Promotional content'")
+    expect(disclosureLabel({ yourBrand: false, brandedContent: true }, 'video')).toBe("Your video will be labeled as 'Paid partnership'")
+    expect(disclosureLabel({ yourBrand: true, brandedContent: true }, 'image')).toBe("Your photo will be labeled as 'Paid partnership'")
   })
 })

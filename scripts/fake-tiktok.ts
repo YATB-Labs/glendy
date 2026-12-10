@@ -1,5 +1,5 @@
-// A stand-in for TikTok's OAuth, user-info, video-list and Content Posting (Direct Post) endpoints, for local
-// development and verify:flow.
+// A stand-in for TikTok's OAuth, user-info, video-list and Content Posting (Direct Post of a video or photos) endpoints,
+// for local development and verify:flow.
 // TikTok only redirects to registered https URLs, so the real one can't be used from localhost.
 // Point TIKTOK_AUTH_ORIGIN and TIKTOK_API_ORIGIN in .dev.vars at it. Usage: npm run fake:tiktok
 import { createServer, type IncomingMessage, type Server } from 'node:http'
@@ -66,7 +66,8 @@ const CREATOR_SETTINGS: Record<AccountKey, { comment_disabled: boolean; duet_dis
 }
 const PRIVACY_OPTIONS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY']
 
-/** Each Direct Post the fake received, for verify:flow to compare with what the creator chose. */
+/** Each Direct Post the fake received, for verify:flow to compare with what the creator chose. A photo post has no
+ *  upload (size 0): `photos` is what the fake pulled from its URLs, in order, once the pull ends. */
 export type FakeTiktokPost = {
   publishId: string
   account: AccountKey
@@ -75,11 +76,39 @@ export type FakeTiktokPost = {
   received: Buffer[]
   contentType: string | undefined
   statusChecks: number
+  photos?: { url: string; bytes: Buffer; contentType: string | null }[]
+  /** A photo post's pull: running, done, or the fail_reason TikTok reports. */
+  pull?: 'downloading' | 'done' | 'photo_pull_failed' | 'file_format_check_failed'
 }
 export const FAKE_TIKTOK_POSTS: FakeTiktokPost[] = []
 export const fakeTiktokPostId = (publishId: string) => `73000000000000000${publishId.split('.').at(-1)!.padStart(2, '0')}`
 
-export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
+/** Domains verified for the fake app, as under Manage URL properties: a domain covers its subdomains. localhost
+ *  stands in for the app's origin in development, where http is allowed too. */
+export const FAKE_TIKTOK_VERIFIED_DOMAINS = ['glendy.ai', 'localhost']
+
+/** Why TikTok refuses a photo URL at content/init, or null. https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide */
+function photoUrlProblem(raw: unknown, verified: readonly string[]) {
+  const url = URL.parse(String(raw))
+  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost'))) return 'invalid_param'
+  return verified.some((domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)) ? null : 'url_ownership_unverified'
+}
+
+/** Pulls a photo post's images in order, without following redirects, as TikTok does. JPEG and WebP only. */
+async function pullPhotos(post: FakeTiktokPost, urls: string[]) {
+  const photos: NonNullable<FakeTiktokPost['photos']> = []
+  for (const url of urls) {
+    const response = await fetch(url, { redirect: 'error' }).catch(() => null)
+    if (!response?.ok) return void (post.pull = 'photo_pull_failed')
+    const contentType = response.headers.get('content-type')
+    photos.push({ url, bytes: Buffer.from(await response.arrayBuffer()), contentType })
+    if (contentType !== 'image/jpeg' && contentType !== 'image/webp') return void (post.pull = 'file_format_check_failed')
+  }
+  post.photos = photos
+  post.pull = 'done'
+}
+
+export function startFakeTiktok(port = FAKE_TIKTOK_PORT, { verifiedDomains = FAKE_TIKTOK_VERIFIED_DOMAINS } = {}): Promise<Server> {
   const codes = new Map<string, { account: AccountKey; scopes: string[] }>()
   const accessTokens = new Map<string, { account: AccountKey; scopes: string[] }>()
   const refreshTokens = new Map<string, { account: AccountKey; scopes: string[] }>()
@@ -249,14 +278,61 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT): Promise<Server> {
       return apiOk({ publish_id: publishId, upload_url: `http://${req.headers.host}/__fake/upload/${encodeURIComponent(publishId)}` })
     }
 
+    // A photo post: only PULL_FROM_URL, 1 to 35 images from verified domains. TikTok starts the post here.
+    // https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post
+    if (req.method === 'POST' && url.pathname === '/v2/post/publish/content/init/') {
+      const request = JSON.parse(await body(req)) as {
+        post_info?: Record<string, unknown>
+        source_info?: { source?: string; photo_images?: unknown[]; photo_cover_index?: number }
+        post_mode?: string
+        media_type?: string
+      }
+      const postInfo = request.post_info ?? {}
+      const images = request.source_info?.photo_images ?? []
+      const cover = request.source_info?.photo_cover_index ?? -1
+      if (
+        request.media_type !== 'PHOTO' ||
+        request.post_mode !== 'DIRECT_POST' ||
+        request.source_info?.source !== 'PULL_FROM_URL' ||
+        images.length < 1 ||
+        images.length > 35 ||
+        cover < 0 ||
+        cover >= images.length ||
+        String(postInfo.title ?? '').length > 90 ||
+        String(postInfo.description ?? '').length > 4000 ||
+        'disable_duet' in postInfo ||
+        'disable_stitch' in postInfo
+      ) {
+        return apiError(400, 'invalid_param')
+      }
+      if (!PRIVACY_OPTIONS.includes(String(postInfo.privacy_level))) return apiError(403, 'privacy_level_option_mismatch')
+      const refused = images.map((image) => photoUrlProblem(image, verifiedDomains)).find(Boolean)
+      if (refused) return apiError(refused === 'invalid_param' ? 400 : 403, refused)
+      const post: FakeTiktokPost = {
+        publishId: `p_pub_url~v2.${FAKE_TIKTOK_POSTS.length + 1}`,
+        account: account!,
+        postInfo,
+        size: 0,
+        received: [],
+        contentType: undefined,
+        statusChecks: 0,
+        pull: 'downloading',
+      }
+      FAKE_TIKTOK_POSTS.push(post)
+      void pullPhotos(post, images.map(String))
+      return apiOk({ publish_id: post.publishId })
+    }
+
     if (req.method === 'POST' && url.pathname === '/v2/post/publish/status/fetch/') {
       const { publish_id } = JSON.parse(await body(req)) as { publish_id: string }
       const post = FAKE_TIKTOK_POSTS.find((p) => p.publishId === publish_id && p.account === account)
       if (!post) return apiError(400, 'invalid_publish_id')
+      if (post.pull === 'downloading') return apiOk({ status: 'PROCESSING_DOWNLOAD' })
+      if (post.pull && post.pull !== 'done') return apiOk({ status: 'FAILED', fail_reason: post.pull })
       const uploaded = post.received.reduce((n, b) => n + b.length, 0)
       if (uploaded < post.size) return apiOk({ status: 'PROCESSING_UPLOAD', uploaded_bytes: uploaded })
       // Processing takes one more check, so the Workflow's polling is exercised.
-      if (post.statusChecks++ === 0) return apiOk({ status: 'PROCESSING_UPLOAD', uploaded_bytes: uploaded })
+      if (post.statusChecks++ === 0) return apiOk(post.pull ? { status: 'PROCESSING_DOWNLOAD' } : { status: 'PROCESSING_UPLOAD', uploaded_bytes: uploaded })
       const isPublic = post.postInfo.privacy_level === 'PUBLIC_TO_EVERYONE'
       const done = apiOk({ status: 'PUBLISH_COMPLETE', ...(isPublic ? { publicaly_available_post_id: ['ID'] } : {}) })
       // A bare 19-digit id, as TikTok sends it: above Number.MAX_SAFE_INTEGER.
