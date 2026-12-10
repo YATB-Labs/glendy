@@ -1,0 +1,14 @@
+platform    status               caption              export   carousel  files
+---------  ---------  -----------------------------  --------  --------  -----
+tiktok     published  Verify post #glendy                                    1
+instagram  published  Reel from Glendy                                       1
+instagram  published  Photo from Glendy                                      1
+facebook   published  Fresh from the oven                                    1
+facebook   published  Fresh from the oven                                    1
+instagram  published  Carousel from Glendy                                   3
+instagram  published  Carousel from the Share sheet  a9f1679e  4abe6bb7      3
+tiktok     published  Carousel from the Share sheet  a9f1679e  4abe6bb7      3
+facebook   published  Carousel from the Share sheet  a9f1679e  4abe6bb7      3
+instagram  failed     Second try                     a9f1679e  4abe6bb7      4
+instagram  published  Second try                     a9f1679e  4abe6bb7      4
+instagram  failed     Third try                      a9f1679e  4abe6bb7      4
