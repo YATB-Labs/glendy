@@ -247,6 +247,7 @@ export function MediaPicker({ upload, pick }: { upload: Upload; pick: (file: Fil
 }
 
 export const STATUS_LABEL: Record<PublishStatus, string> = {
+  preparing: 'Exporting carousel',
   queued: 'Queued',
   uploading: 'Sending to the platform',
   processing: 'The platform is processing it',
@@ -276,6 +277,7 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   platform_unavailable: "The platform isn't responding right now. Try again in a minute.",
   platform_rejected: 'The platform turned this post down.',
   timed_out: 'The platform took too long to confirm the post.',
+  render_failed: "The slides didn't finish drawing, so nothing was posted. Try again.",
   unknown: 'Something went wrong while posting. Check the account before trying again.',
 }
 
@@ -326,6 +328,7 @@ export function useJob(initial: JobView | null) {
 }
 
 export const STATUS_TONE: Record<PublishStatus, string> = {
+  preparing: 'text-zinc-600',
   queued: 'text-zinc-600',
   uploading: 'text-brand-700',
   processing: 'text-brand-700',
