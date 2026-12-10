@@ -34,6 +34,7 @@ export async function verifyShareStyle({ page, base, conversionId, carouselId }:
   const kept = Array.from({ length: n }, (_, i) => i).filter((i) => i !== 1)
 
   await openStyleTab()
+  await sheet.getByRole('checkbox', { name: 'New style' }).waitFor() // the styles load after the tab opens
   expectEqual('nothing is selected at first, so Save is disabled', `${await sheet.getByText('0 selected').isVisible()} | ${await save.isEnabled()}`, 'true | false')
   // + New style becomes a checked row named after the carousel; a starter style is ticked beside it.
   await sheet.getByRole('checkbox', { name: 'New style' }).click()
@@ -94,4 +95,7 @@ export async function verifyShareStyle({ page, base, conversionId, carouselId }:
   await card.waitFor({ state: 'detached' })
   expectEqual('Remove from style unlinks it from the starter only', links().map((l) => l.title).join(' | '), name)
   expectEqual('the carousel and its export stay after Remove', d1Rows(`select count(*) as n from carousel_export where carousel_id = '${carouselId}' and revision = ${carousel.revision}`)[0].n, 1)
+  // The next block starts in the editor, where this one began.
+  await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
+  await page.locator('[data-canvas]').waitFor()
 }

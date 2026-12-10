@@ -179,7 +179,7 @@ export function StyleForm({
           {selectedCount(styles, choice)} selected
         </span>
       </div>
-      <div role="group" aria-labelledby="share-styles" className="mt-2 flex max-h-[40dvh] flex-col gap-1.5 overflow-y-auto p-1 sm:max-h-72">
+      <div role="group" aria-labelledby="share-styles" className="mt-2 flex max-h-[40dvh] flex-col gap-1.5 overflow-y-auto p-1 sm:max-h-[min(18rem,max(10rem,calc(100dvh-29rem)))]">
         <NewStyleRow choice={choice} onChoice={onChoice} />
         {rowsOf(styles, choice).map((row) => (
           <StyleRow key={row.style.id} row={row} total={total} cover={cover} onToggle={() => toggle(row.style.id, !row.checked)} />
@@ -246,7 +246,7 @@ function StyleRow({ row, total, cover, onToggle }: { row: Row; total: number; co
       <span className={`relative shrink-0 ${link && !checked ? 'opacity-60' : ''}`}>
         {style.fan[0] ? <StyleCover styleId={style.id} tile={style.fan[0]} className="w-8" /> : <span aria-hidden className="block h-10 w-8 rounded-lg bg-zinc-100" />}
         {link && (
-          <span className={`absolute -right-1.5 -bottom-1 overflow-hidden rounded-[4px] ring-2 ${checked ? 'ring-brand-50' : 'ring-white'}`}>{cover(18)}</span>
+          <span aria-hidden className={`absolute -right-1.5 -bottom-1 overflow-hidden rounded-[4px] ring-2 ${checked ? 'ring-brand-50' : 'ring-white'}`}>{cover(18)}</span>
         )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -298,7 +298,7 @@ export function StyleResult({ step, styles, cover, onBack }: { step: Extract<Sty
             : null
   const coverOf = (styleId: string) => {
     const tile = styles.at === 'ready' ? styles.styles.find((s) => s.id === styleId)?.fan[0] : undefined
-    return tile ? <StyleCover styleId={styleId} tile={tile} className="w-7" /> : <span className="block overflow-hidden rounded-md">{cover(28)}</span>
+    return tile ? <StyleCover styleId={styleId} tile={tile} className="w-7" /> : <span aria-hidden className="block overflow-hidden rounded-md">{cover(28)}</span>
   }
   return (
     <div className="flex flex-col items-center text-center">
