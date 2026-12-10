@@ -8,7 +8,7 @@ import { completeMediaUpload, getPublishedPost, startMediaUpload } from '#/serve
 import type { Platform } from '#/server/social/types'
 import { GlendyMark } from './glendy-mark'
 import { CARD, FormError } from './ui'
-import { clock } from '#/lib/format'
+import { clock, plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
 export type SettingsFormProps = {
@@ -246,7 +246,7 @@ export function MediaPicker({ upload, pick }: { upload: Upload; pick: (file: Fil
   )
 }
 
-const STATUS_LABEL: Record<PublishStatus, string> = {
+export const STATUS_LABEL: Record<PublishStatus, string> = {
   queued: 'Queued',
   uploading: 'Sending to the platform',
   processing: 'The platform is processing it',
@@ -278,24 +278,53 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   unknown: 'Something went wrong while posting. Check the account before trying again.',
 }
 
-/** Polls a job until it reaches a final status. */
-export function useJob(initial: JobView | null) {
-  const fetchJob = useServerFn(getPublishedPost)
-  const [job, setJob] = useState(initial)
-  const id = job?.id
-  const final = !job || FINAL_STATUSES.has(job.status)
-  useEffect(() => {
-    if (!id || final) return
-    const timer = setInterval(async () => {
-      const result = await fetchJob({ data: { jobId: id } }).catch(() => null)
-      if (result?.ok) setJob(result.job)
-    }, 3000)
-    return () => clearInterval(timer)
-  }, [id, final, fetchJob])
-  return [job, setJob] as const
+export const BLOCKED: Record<NonNullable<PublishTarget['blocked']>, string> = {
+  needs_reauth: 'Reconnect to post',
+  missing_scope: 'Reconnect and allow posting',
+  unsupported: 'Posting coming soon',
 }
 
-const STATUS_TONE: Record<PublishStatus, string> = {
+/** Where Reconnect goes: the platform's consent for the features that include posting, or Posts when glendy can't ask
+ *  for exactly that selection, where the person picks under Accounts. */
+export const reconnectHref = (target: Pick<PublishTarget, 'platform' | 'connectionId' | 'reconnectFeatures'>, brandId: string) =>
+  target.reconnectFeatures
+    ? `/api/auth/${target.platform}?${new URLSearchParams([
+        ['brand', brandId],
+        ['return', 'app'],
+        ['connection', target.connectionId],
+        ...target.reconnectFeatures.map((f) => ['feature', f]),
+      ])}`
+    : '/posts'
+
+/** What an unconfirmed post says beside its error: the platform may have posted it. */
+export const UNCONFIRMED_NOTE = 'It may have posted anyway. Check the account before you post it again.'
+
+export const isLive = (status: PublishStatus) => !FINAL_STATUSES.has(status)
+
+/** Polls every job that isn't final until each one is. */
+export function useJobs(initial: JobView[]) {
+  const fetchJob = useServerFn(getPublishedPost)
+  const [jobs, setJobs] = useState(initial)
+  const live = jobs.filter((j) => isLive(j.status)).map((j) => j.id).join()
+  useEffect(() => {
+    if (!live) return
+    const timer = setInterval(async () => {
+      const results = await Promise.all(live.split(',').map((jobId) => fetchJob({ data: { jobId } }).catch(() => null)))
+      const fresh = new Map(results.flatMap((r) => (r?.ok ? [[r.job.id, r.job] as const] : [])))
+      setJobs((now) => now.map((j) => fresh.get(j.id) ?? j))
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [live, fetchJob])
+  return [jobs, setJobs] as const
+}
+
+/** Polls a job until it reaches a final status. */
+export function useJob(initial: JobView | null) {
+  const [jobs, setJobs] = useJobs(initial ? [initial] : [])
+  return [jobs[0] ?? null, (job: JobView | null) => setJobs(job ? [job] : [])] as const
+}
+
+export const STATUS_TONE: Record<PublishStatus, string> = {
   queued: 'text-zinc-600',
   uploading: 'text-brand-700',
   processing: 'text-brand-700',
@@ -303,8 +332,6 @@ const STATUS_TONE: Record<PublishStatus, string> = {
   failed: 'text-red-700',
   unconfirmed: 'text-amber-700',
 }
-
-const isLive = (status: PublishStatus) => !FINAL_STATUSES.has(status)
 
 function StatusLabel({ status }: { status: PublishStatus }) {
   return (
@@ -348,7 +375,7 @@ export function JobStatus({ job, processingNote }: { job: JobView; processingNot
       </div>
       {isLive(job.status) && processingNote && <p className="text-zinc-600">{processingNote}</p>}
       {job.errorCode && <p className="text-zinc-700">{ERROR_MESSAGE[job.errorCode]}</p>}
-      {job.status === 'unconfirmed' && <p className="text-zinc-700">It may have posted anyway. Check the account before you post it again.</p>}
+      {job.status === 'unconfirmed' && <p className="text-zinc-700">{UNCONFIRMED_NOTE}</p>}
       {job.permalink && <PostLink href={job.permalink} />}
       {job.replyTo && (
         <p>
@@ -376,7 +403,7 @@ export function RecentJob({ job: initial }: { job: JobView }) {
           </span>
         </p>
         <p className="mt-0.5 truncate text-zinc-600">
-          {j.mediaKind === 'video' ? 'Video' : 'Photo'}
+          {j.mediaCount > 1 ? `Carousel · ${plural(j.mediaCount, 'slide')}` : j.mediaKind === 'video' ? 'Video' : 'Photo'}
           {j.caption ? ` · ${j.caption}` : ''}
         </p>
         {j.errorCode && <p className="mt-1 text-xs text-zinc-600">{ERROR_MESSAGE[j.errorCode]}</p>}

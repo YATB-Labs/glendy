@@ -1,27 +1,18 @@
-// Share (docs/design/carousel-editor.md, "Export and download"): the slides in order to pick from, then one export of
-// the saved revision at the carousel's own shape, polled until it is ready, and the download of the picked slides.
-import { useState, type CSSProperties } from 'react'
+// Share (docs/design/carousel-editor.md, "Export and download"): the slides in order to pick from, which both tabs use,
+// at the carousel's own shape. Download renders the saved revision once and downloads the pick; Post sends the pick to connected accounts.
+import { useRef, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass } from '#/components/ui'
-import type { ExportError } from '#/lib/carousel'
 import { EXPORT_SIZE, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
-import type { ExportView } from '#/server/carousel/exports'
-import { fetchExport, startExport } from '#/server/carousel/functions'
-import { useSource } from './shared'
 import { siteConfig } from '#/lib/site'
-
-type Failure = ExportError | 'not_found' | 'not_draft' | 'unreachable'
-
-const FAILURE_COPY: Record<Failure, string> = {
-  render_failed: "A slide didn't finish drawing.",
-  unknown: `Something went wrong on ${siteConfig.name}'s side.`,
-  not_found: 'This carousel is gone. It may have been deleted.',
-  not_draft: "This carousel can't be exported right now.",
-  unreachable: `${siteConfig.name} couldn't reach the server.`,
-}
+import type { ExportView } from '#/server/carousel/exports'
+import { Confetti } from './confetti'
+import { FAILURE_COPY, renderExport, type Failure } from './share-export'
+import { PostForm, PostProgress, choicesFor, postCarousel, postLabel, useShareTargets, type PostStep } from './share-post'
+import { useSource } from './shared'
 
 type Step = { at: 'start' } | { at: 'rendering' } | { at: 'ready'; export: ExportView } | { at: 'failed'; error: Failure }
 
@@ -43,9 +34,55 @@ function download(url: string | null) {
 
 const downloadLabel = (n: number) => (n === 0 ? 'Pick a slide' : n === 1 ? 'Download slide' : `Download ${n} slides (.zip)`)
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const TABS = [
+  ['download', 'Download'],
+  ['post', 'Post'],
+] as const
+type Tab = (typeof TABS)[number][0]
 
-export function ShareSheet({ carouselId, doc, sync, onClose }: { carouselId: string; doc: CarouselDoc; sync: CarouselSync; onClose: () => void }) {
+/** Download | Post, as a WAI-ARIA tab list: the arrow keys move between the two. */
+function Tabs({ tab, disabled, onTab }: { tab: Tab; disabled: boolean; onTab: (tab: Tab) => void }) {
+  return (
+    <div role="tablist" aria-label="Share" className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-zinc-100 p-1">
+      {TABS.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          id={`share-tab-${id}`}
+          aria-selected={tab === id}
+          aria-controls="share-panel"
+          tabIndex={tab === id ? 0 : -1}
+          disabled={disabled}
+          onClick={() => onTab(id)}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+            const other = TABS.find(([t]) => t !== id)![0]
+            onTab(other)
+            document.getElementById(`share-tab-${other}`)?.focus()
+          }}
+          className="h-9 rounded-full text-sm font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function ShareSheet({
+  carouselId,
+  brandId,
+  doc,
+  sync,
+  onClose,
+}: {
+  carouselId: string
+  brandId: string
+  doc: CarouselDoc
+  sync: CarouselSync
+  onClose: () => void
+}) {
   const { conversionId } = useSource()
   const [step, setStep] = useState<Step>({ at: 'start' })
   const all = doc.slides.map((_, i) => i)
@@ -54,28 +91,34 @@ export function ShareSheet({ carouselId, doc, sync, onClose }: { carouselId: str
   const [width, height] = EXPORT_SIZE[doc.aspect]
   const count = `${total} ${total === 1 ? 'slide' : 'slides'}`
   const rendering = step.at === 'rendering'
+  const [tab, setTab] = useState<Tab>('download')
+  // Post: the creator's choices live here so they survive a switch to Download. `off` holds the accounts turned off, so
+  // every postable account is picked until then.
+  const [post, setPost] = useState<PostStep>({ at: 'compose' })
+  const [caption, setCaption] = useState('')
+  const [off, setOff] = useState<string[]>([])
+  const [targets, reloadTargets] = useShareTargets(brandId)
+  const choices = choicesFor(targets, { count: picked.length, aspect: doc.aspect }, off)
+  const chosen = choices.filter((c) => c.on).map((c) => c.target)
+  const attempt = useRef<{ key: string; ids: Record<string, string> } | null>(null)
   const toggle = (i: number) => setPicked((now) => (now.includes(i) ? now.filter((n) => n !== i) : [...now, i].sort((a, b) => a - b)))
 
   async function run() {
     setStep({ at: 'rendering' })
-    try {
-      // The export renders what the server has, so the last edit goes first.
-      await sync.whenSaved()
-      const started = await startExport({ data: { carouselId, revision: sync.getState().revision } })
-      if (!started.ok) return setStep({ at: 'failed', error: started.error })
-      let current = started.export
-      while (current.status === 'rendering') {
-        await wait(1000)
-        const polled = await fetchExport({ data: { exportId: current.id } })
-        if (!polled.ok) return setStep({ at: 'failed', error: polled.error })
-        current = polled.export
-      }
-      if (current.status === 'failed' || !current.zipUrl) return setStep({ at: 'failed', error: current.errorCode ?? 'unknown' })
-      download(downloadUrl(current, picked))
-      setStep({ at: 'ready', export: current })
-    } catch {
-      setStep({ at: 'failed', error: 'unreachable' })
-    }
+    const done = await renderExport(carouselId, sync)
+    if (!done.ok) return setStep({ at: 'failed', error: done.error })
+    download(downloadUrl(done.export, picked))
+    setStep({ at: 'ready', export: done.export })
+  }
+
+  async function startPost() {
+    // The same choices are the same attempt, so a retried click asks for the same jobs.
+    const key = JSON.stringify([chosen.map((a) => a.accountId), picked, caption, doc.aspect])
+    if (attempt.current?.key !== key) attempt.current = { key, ids: {} }
+    setPost({ at: 'exporting', accounts: chosen })
+    const next = await postCarousel({ carouselId, brandId, sync, picked, accounts: chosen, caption, jobIds: attempt.current.ids })
+    if (next.at === 'posting') attempt.current = null
+    setPost(next)
   }
 
   return (
@@ -94,11 +137,21 @@ export function ShareSheet({ carouselId, doc, sync, onClose }: { carouselId: str
             {downloadLabel(picked.length)}
           </a>
         </div>
+      ) : post.at === 'exporting' || post.at === 'posting' ? (
+        <PostProgress
+          step={post}
+          brandId={brandId}
+          onDownload={() => {
+            setPost({ at: 'compose' })
+            setTab('download')
+          }}
+        />
       ) : (
         <>
           <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
             Share
           </h2>
+          <Tabs tab={tab} disabled={rendering} onTab={setTab} />
           <div className="mt-4 flex items-center justify-end gap-3 text-sm text-zinc-600">
             <span aria-live="polite" className="tabular-nums">
               {picked.length} of {total}
@@ -136,36 +189,45 @@ export function ShareSheet({ carouselId, doc, sync, onClose }: { carouselId: str
               )
             })}
           </ol>
-          {step.at === 'failed' && (
-            <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-              {siteConfig.name} couldn't export your carousel. {FAILURE_COPY[step.error]} Your slides are unchanged, so try again.
-            </p>
+          <div role="tabpanel" id="share-panel" aria-labelledby={`share-tab-${tab}`}>
+            {tab === 'download' ? (
+              <>
+                {step.at === 'failed' && (
+                  <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+                    {siteConfig.name} couldn't export your carousel. {FAILURE_COPY[step.error]} Your slides are unchanged, so try again.
+                  </p>
+                )}
+                <p role="status" className="mt-4 text-sm text-zinc-600 empty:hidden">
+                  {rendering ? `Drawing ${count} at full size. A few seconds each.` : ''}
+                </p>
+              </>
+            ) : (
+              <div className="mt-4">
+                <PostForm
+                  brandId={brandId}
+                  targets={targets}
+                  choices={choices}
+                  aspect={doc.aspect}
+                  caption={caption}
+                  failure={post.at === 'failed' ? post.error : null}
+                  onToggle={(id) => setOff((now) => (now.includes(id) ? now.filter((a) => a !== id) : [...now, id]))}
+                  onCaption={setCaption}
+                  onReload={reloadTargets}
+                />
+              </div>
+            )}
+          </div>
+          {tab === 'download' ? (
+            <Button onClick={() => void run()} disabled={rendering || picked.length === 0} className="mt-6">
+              {rendering ? 'Exporting…' : step.at === 'failed' ? 'Try again' : downloadLabel(picked.length)}
+            </Button>
+          ) : (
+            <Button onClick={() => void startPost()} disabled={chosen.length === 0 || picked.length === 0} className="mt-6">
+              {postLabel(chosen, picked.length)}
+            </Button>
           )}
-          <p role="status" className="mt-4 text-sm text-zinc-600 empty:hidden">
-            {rendering ? `Drawing ${count} at full size. A few seconds each.` : ''}
-          </p>
-          <Button onClick={() => void run()} disabled={rendering || picked.length === 0} className="mt-6">
-            {rendering ? 'Exporting…' : step.at === 'failed' ? 'Try again' : downloadLabel(picked.length)}
-          </Button>
         </>
       )}
     </Dialog>
-  )
-}
-
-// Brand colors and neutrals only, as classes, so the palette stays in styles.css.
-const CONFETTI = ['bg-brand-500', 'bg-brand-100', 'bg-amber-300', 'bg-pink-400', 'bg-emerald-400', 'bg-brand-600']
-
-/** A one-time burst from behind the mascot, for the brand's first export. Hidden when motion is reduced. */
-function Confetti() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute top-16 left-1/2 hidden motion-safe:block">
-      {Array.from({ length: 18 }, (_, i) => {
-        const angle = Math.PI * (0.1 + (0.8 * i) / 17)
-        const reach = 110 + (i % 3) * 40
-        const style = { '--to-x': `${Math.cos(angle) * reach * -1}px`, '--to-y': `${Math.sin(angle) * -reach + 90}px`, '--spin': `${(i % 2 ? 1 : -1) * (180 + i * 25)}deg` } as CSSProperties
-        return <span key={i} className={`absolute size-2 animate-confetti rounded-[2px] ${CONFETTI[i % CONFETTI.length]}`} style={style} />
-      })}
-    </div>
   )
 }

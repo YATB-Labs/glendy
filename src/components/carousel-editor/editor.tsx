@@ -643,7 +643,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         {announcement}
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
-      {sharing && <ShareSheet carouselId={carousel.id} doc={doc} sync={sync} onClose={() => setSharing(false)} />}
+      {sharing && <ShareSheet carouselId={carousel.id} brandId={carousel.brandId} doc={doc} sync={sync} onClose={() => setSharing(false)} />}
     </EditorPage>
     </Photos>
   )

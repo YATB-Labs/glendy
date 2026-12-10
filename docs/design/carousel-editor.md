@@ -17,7 +17,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers Glendy draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts and brand fonts, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
 | Export | 1080-wide JPEGs at 4:5, 1:1 or 9:16, downloaded as a zip | Video slides, PDF |
-| Publish | None. The creator posts the downloaded images | Hosting and carousel publishing (a separate workstream) |
+| Publish | Share's Post tab posts the pick to connected accounts: Instagram carousels today | Facebook and TikTok carousels, scheduling |
 | Agents | Every operation exists headless, with an MCP-ready schema. The draft's progress and its conversation are readable while it is written | Agentic editing in new conversations, MCP server, a composer in Glendy's panel |
 
 ## From a prepared video to a draft
@@ -243,12 +243,15 @@ Phones get the whole editor, on the same infinite canvas.
 
 ## Export and download
 
-v1 ends at a download. Hosting the images and publishing carousels to Instagram, Facebook and TikTok is a separate workstream that will start from the export records below.
+A finished carousel leaves the editor two ways: a download, and a post to the brand's connected accounts. Both start from the export records below.
 
-**Share** (the header's one primary button) opens a dialog headed "Share", the shared `Dialog` in `src/components/sheet.tsx`: a centered card on desktop and a bottom sheet on phones, closed by its ×, Escape or a click outside. Its Download part is what v1 ships:
+**Share** (the header's one primary button) opens a dialog headed "Share", the shared `Dialog` in `src/components/sheet.tsx`: a centered card on desktop and a bottom sheet on phones, closed by its ×, Escape or a click outside at any time. A **Download | Post** tab list sits under the heading (`role="tablist"`, the arrow keys move between the tabs). The slides above the tab's content are shared by both tabs:
 
-- The slides in order, each a toggle (`aria-pressed`, a check badge, a ring when picked, dimmed when not). All are picked to start, "N of M" sits on the right with **Select all** or **Select none**, and a deselected slide stays out of the download. The pick is a sorted list of 0-based slide ordinals; it is never saved, and it only applies to the download.
+- The slides in order, each a toggle (`aria-pressed`, a check badge, a ring when picked, dimmed when not). All are picked to start, "N of M" sits on the right with **Select all** or **Select none**, and a deselected slide stays out of the download and the post. The pick is a sorted list of 0-based slide ordinals held by the dialog; it is never saved.
 - There is no size to choose. The export is the board's shape at the size below; to change it, the creator uses the header's shape control.
+
+**Download** is what v1 shipped:
+
 - The full-width button reads **Download N slides (.zip)**, or **Download slide** for one, and is disabled with none picked. It renders the saved revision, as below, then downloads the pick.
 
 | Shape | Size | For |
@@ -263,6 +266,16 @@ The shape belongs to the document (`doc.setAspect`) and not to the export, becau
 - The export always renders every slide, once per revision. The pick applies only to the download: `GET /api/exports/{id}/zip` is the stored zip, `?slides=0,2,5` (0-based, comma-separated) zips just those slides on request from the stored JPEGs, named by slide number (`03.jpg` for ordinal 2) to match the editor, and `GET /api/exports/{id}/images/{ordinal}?download=1` sends one JPEG as `<title>-NN.jpg`. A slide the export lacks, or a repeat, is `bad_slides` (HTTP 400). The routes share one RFC 6266 `content-disposition`.
 - When the export finishes, the browser starts the download of the pick, and the dialog turns into the success state: "Your first carousel is ready", the mascot wiggling, then the full-width download button again for the same pick. The first export a brand makes is the milestone, so it may get a confetti burst (`motion-safe:` only). Later exports say "Your carousel is ready" with no confetti.
 - The zip holds `01.jpg` to `NN.jpg`, so the images sort in slide order wherever they land.
+
+### Post
+
+**Post** sends the pick to the accounts the brand has connected. Glendy is approved to post through Instagram's API only, so Instagram is the one place a carousel goes today, but every connected account shows, and one that can't take this carousel is disabled with its reason.
+
+- **Accounts.** `getShareTargets` (a GET adapter over `listPublishTargets` for the carousel's brand) lists every live connection as a chip: avatar, platform badge and handle, a toggle (`aria-pressed`), enabled only when `postable(account, { count, aspect })` in `src/lib/share-post.ts` returns null. That function is one ordered table of reasons: the account's own block (`needs_reauth`, `missing_scope`, `unsupported`, with the copy and the Reconnect link that `/publish` uses, built from the connection's `reconnectFeatures`), then `no_carousel` (the platform takes no photos, or fewer files than slides: TikTok posts videos, a Facebook Page takes one file, so one slide goes to a Page as a photo), then `aspect` (Instagram takes photos from 4:5 to 1.91:1, so a 9:16 carousel can't go there, found with `instagramProblem` at the export size). A disabled chip's reason sits under the chips; the aspect one says to change the shape at the top of the editor. Every postable account is picked until the creator turns it off, so a carousel reshaped to 4:5 picks Instagram again. **+ Connect** is a plain link to Accounts on Posts, so the editor's unsent-edit warning still applies. With no connected account the tab shows an empty state with the mascot and the same link.
+- **Caption** is a `TEXTAREA` with an `n / 2200` counter. The button reads **Post to Instagram** for one account (the platform's name), **Post to N accounts** for more, **Pick a slide** with none picked, and is disabled with no account picked.
+- **One click, in order.** The sheet calls existing operations and holds no posting logic: it saves the last edit and exports the saved revision (the same `renderExport` as Download, polled the same way), turns the pick into media with `mediaFromExport({ exportId, ordinals })`, then calls `publishPost` for each account with a client-chosen job id, the media ids in slide order, the caption and no settings. The ids are made once per attempt (the same accounts, pick, caption and shape), so a click repeated after a failure asks for the same jobs and nothing posts twice. A headless client or an MCP tool makes the same calls.
+- **State.** The sheet's Post step is `compose`, `exporting`, `posting` (the jobs made, and for an account whose job could not be made, its error code) or `failed` (the export or the copy of the slides did not finish, with the same copy as Download and Try again on the button). While exporting or posting the sheet drops the tabs and slides and shows one row per account: avatar, handle and status. **Drawing slides** while exporting, then the job's status as it moves (`useJobs` polls every job that isn't final), then **Posted** with **View post ↗** to the permalink.
+- **Done.** When every job is published the mascot is happy and the sheet says "Your carousel is live", with "Your first carousel is live" and the confetti burst when this is the brand's first export (`ExportView.first`, as Download does). Each row can end differently: `needs_reauth` and `missing_scope` offer **Reconnect**; `unconfirmed` shows the error and "It may have posted anyway. Check the account before you post it again." with no retry; any other failure shows `ERROR_MESSAGE[code]` and **Try again**, which makes a new job (a new id) from the same media for that account only. With a failure or an unconfirmed post, a full-width **Download instead** switches to the Download tab with the pick, caption and accounts kept. Closing the dialog mid-export or while jobs run leaves them going on the server, and Recent posts on `/publish` lists them, a carousel as "Carousel · N slides".
 
 ### One renderer
 
@@ -312,7 +325,7 @@ Changes from the Phase 1 sketch, and why:
 
 - **Crop is `{ zoom, cx, cy, rotation }`, not a box.** The crop names a zoom and a focus point, so it stays valid when the shape changes. A box would need to be recomputed for every shape. A turned picture covers its frame's bounding box in the picture's own axes, so zoom 1 still covers at any turn. `src/lib/carousel-geometry.ts` converts between a crop and the picture's place on the slide for crop mode's gestures.
 - **No `slide.script` or `transcriptRange`.** The words live in the text layers, and a photo's "what you said" comes from the transcript at its row's `time_ms`. Two copies of the script would drift apart the first time someone edited one.
-- **No `caption`.** v1 ends at a download, so there is no post to caption. The publishing workstream adds `caption` and `doc.setCaption`.
+- **No `caption`.** A caption belongs to a post, not to the carousel: Share's Post tab holds it for that post and `publishPost` saves it on the job, so the document has no `caption` and no `doc.setCaption`.
 - **No `role` on text layers.** A slide holds any number of text boxes, as in Canva, and none is "the headline". An agent finds text by its words and position, and styling several texts at once comes with multi-select.
 - **A layer points at a photo, not at a time.** What a photo layer renders is a stored image. Remove captions, uploads, and later generated images only point the layer at another photo, so the document never changes shape for them. The moment lives on the photo's row alone, so it never goes stale in the document.
 - **A slide has no photo of its own.** Slides once had a `photo` and the ops `slide.setPhoto` and `slide.setCrop`, and photo layers a copy of the moment, `timeMs`. Migration 0049 removed all three, from documents, drafts, takes and the revision log, and deleted the slide photos rather than turning them into layers, since Glendy was unreleased.
@@ -498,7 +511,7 @@ Revision 1 is the generated draft (`system`, empty ops). The log explains how th
 | Table | Columns | Notes |
 | --- | --- | --- |
 | `carousel_export` | `id`, `carousel_id` fk cascade, `revision`, `aspect`, `status` (`rendering`, `ready`, `failed`), `error_code`, `zip_r2_key` (unused: the zip has a fixed key), `created_at`, `finished_at` | Unique `(carousel_id, revision)`: one export per revision |
-| `carousel_export_image` | `export_id` fk cascade, `ordinal`, `r2_key`, `width`, `height` | pk `(export_id, ordinal)`. The publishing workstream turns these into `media` rows or posts them directly |
+| `carousel_export_image` | `export_id` fk cascade, `ordinal`, `r2_key`, `width`, `height` | pk `(export_id, ordinal)`. `mediaFromExport` copies the picked ones into `media` rows, which a post uses |
 
 `carousel_status`, `actor_via`, `photo_origin`, `photo_edit_status`, `message_role` and the export status are lookup tables, as the README requires.
 
@@ -573,7 +586,7 @@ Thomas answered two rounds of questions on 2026-11-16 and more on 2026-11-18. Wh
 3. **The export matches the editor exactly,** so it renders in Browser Rendering, not Satori.
 4. **Fonts.** TikTok Sans only. Custom fonts come later.
 5. **Default text style.** TikTok Sans, white, black outline, no background.
-6. **Download only.** Hosting and publishing are a separate workstream.
+6. **Posting goes through the publish jobs.** Share's Post tab calls the same operations as `/publish` (`mediaFromExport`, `publishPost`), so a slide is a `media` row like any upload and the editor holds no hosting or publishing code.
 7. **No cap** on versions per conversion.
 8. **Slides show stored photos.** A frame is cut when the draft is generated and when the creator presses Use this moment. Dragging the timeline only previews. (On 2026-11-16 frames were cut only at export. Thomas reversed that on 2026-11-18, so the slide points at the image it renders.)
 9. **Phones get full editing,** on a Canva-style infinite canvas that desktop shares.

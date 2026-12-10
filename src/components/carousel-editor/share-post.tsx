@@ -1,0 +1,412 @@
+// Post (docs/design/carousel-editor.md, "Export and download"): choose the accounts, write a caption, then one Post click
+// runs the operations in order. The saved revision is exported, the picked slides become media, each account gets one
+// publish job, and the sheet follows the jobs until they end. The sheet may close meanwhile: the jobs run on the server.
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { GlendyMark } from '#/components/glendy-mark'
+import { PlatformBadge } from '#/components/platform-badge'
+import {
+  BLOCKED,
+  ERROR_MESSAGE,
+  PLATFORM_LABEL,
+  STATUS_LABEL,
+  STATUS_TONE,
+  UNCONFIRMED_NOTE,
+  isLive,
+  reconnectHref,
+  targetName,
+  useJobs,
+} from '#/components/publish'
+import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
+import type { Aspect } from '#/lib/carousel-doc'
+import type { CarouselSync } from '#/lib/carousel-sync'
+import { plural } from '#/lib/format'
+import { MAX_CAPTION, type PublishError } from '#/lib/publish'
+import { siteConfig } from '#/lib/site'
+import { postable, type PostBlock } from '#/lib/share-post'
+import { getShareTargets, mediaFromCarouselExport, publishPost } from '#/server/publish/functions'
+import type { JobView, PublishTarget } from '#/server/publish/jobs'
+import { Confetti } from './confetti'
+import { FAILURE_COPY, renderExport, type Failure } from './share-export'
+
+type Errors = Partial<Record<string, PublishError>>
+
+/** Where a Post is: choosing, drawing the slides, following its jobs, or stopped before any job. */
+export type PostStep =
+  | { at: 'compose' }
+  | { at: 'exporting'; accounts: PublishTarget[] }
+  | {
+      at: 'posting'
+      accounts: PublishTarget[]
+      /** The jobs made so far. An account whose job could not be made has an entry in `errors` instead. */
+      jobs: JobView[]
+      errors: Errors
+      /** What a Try again posts to one account. */
+      request: { mediaIds: string[]; caption: string }
+      /** The brand's first export: the milestone the done state celebrates. */
+      first: boolean
+    }
+  | { at: 'failed'; error: Failure }
+
+type Targets = { at: 'loading' } | { at: 'ready'; targets: PublishTarget[] } | { at: 'failed' }
+
+/** The brand's accounts, fetched when the sheet opens. */
+export function useShareTargets(brandId: string) {
+  const [targets, setTargets] = useState<Targets>({ at: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let ignore = false
+    getShareTargets({ data: { brandId } })
+      .then((result) => !ignore && setTargets(result.ok ? { at: 'ready', targets: result.targets } : { at: 'failed' }))
+      .catch(() => !ignore && setTargets({ at: 'failed' }))
+    return () => {
+      ignore = true
+    }
+  }, [brandId, attempt])
+  const reload = () => {
+    setTargets({ at: 'loading' })
+    setAttempt((n) => n + 1)
+  }
+  return [targets, reload] as const
+}
+
+/** An account as the chips show it: why it can't take this carousel, and whether it is picked. Every postable
+ *  account is picked until the creator turns it off. */
+export type Choice = { target: PublishTarget; block: PostBlock | null; on: boolean }
+
+export function choicesFor(targets: Targets, carousel: { count: number; aspect: Aspect }, off: string[]): Choice[] {
+  if (targets.at !== 'ready') return []
+  return targets.targets.map((target) => {
+    const block = postable(target, carousel)
+    return { target, block, on: block === null && !off.includes(target.accountId) }
+  })
+}
+
+export const postLabel = (accounts: PublishTarget[], count: number) =>
+  count === 0 ? 'Pick a slide' : accounts.length === 0 ? 'Post' : accounts.length === 1 ? `Post to ${PLATFORM_LABEL[accounts[0].platform]}` : `Post to ${accounts.length} accounts`
+
+/**
+ * One Post click. Each step is an existing operation. `jobIds` holds one job id per account for this attempt, filled as
+ * accounts need them, so a click repeated after a failure asks for the same jobs and nothing posts twice.
+ */
+export async function postCarousel(p: {
+  carouselId: string
+  brandId: string
+  sync: CarouselSync
+  picked: number[]
+  accounts: PublishTarget[]
+  caption: string
+  jobIds: Record<string, string>
+}): Promise<PostStep> {
+  const rendered = await renderExport(p.carouselId, p.sync)
+  if (!rendered.ok) return { at: 'failed', error: rendered.error }
+  try {
+    const slides = await mediaFromCarouselExport({ data: { exportId: rendered.export.id, ordinals: p.picked } })
+    if (!slides.ok) return { at: 'failed', error: 'unknown' }
+    const request = { mediaIds: slides.media.map((m) => m.id), caption: p.caption }
+    const results = await Promise.all(
+      p.accounts.map((a) =>
+        publishPost({ data: { jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()), brandId: p.brandId, accountId: a.accountId, ...request, settings: {} } }),
+      ),
+    )
+    return {
+      at: 'posting',
+      accounts: p.accounts,
+      jobs: results.flatMap((r) => (r.ok ? [r.job] : [])),
+      errors: Object.fromEntries(results.flatMap((r, i) => (r.ok ? [] : [[p.accounts[i].accountId, r.error]]))),
+      request,
+      first: rendered.export.first,
+    }
+  } catch {
+    return { at: 'failed', error: 'unreachable' }
+  }
+}
+
+function Avatar({ target, dim = false }: { target: PublishTarget; dim?: boolean }) {
+  return (
+    <span className="relative flex size-9 shrink-0">
+      {target.avatarUrl ? (
+        <img src={target.avatarUrl} alt="" referrerPolicy="no-referrer" className={`size-9 rounded-full bg-zinc-100 object-cover ${dim ? 'opacity-50 grayscale' : ''}`} />
+      ) : (
+        <span className={`flex size-9 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600 uppercase ${dim ? 'opacity-50' : ''}`}>
+          {targetName(target).replace('@', '').charAt(0)}
+        </span>
+      )}
+      <PlatformBadge platform={target.platform} />
+    </span>
+  )
+}
+
+const LINK = 'font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500'
+
+/** What each reason says. The aspect one is about the carousel's shape. */
+const REASON: Record<PostBlock, (aspect: Aspect) => string> = {
+  needs_reauth: () => BLOCKED.needs_reauth,
+  missing_scope: () => BLOCKED.missing_scope,
+  unsupported: () => BLOCKED.unsupported,
+  no_carousel: () => "Can't post carousels yet",
+  aspect: (aspect) => `Instagram carousels can't be ${aspect}. Change the shape at the top of the editor.`,
+}
+
+export function PostForm({
+  brandId,
+  targets,
+  choices,
+  aspect,
+  caption,
+  failure,
+  onToggle,
+  onCaption,
+  onReload,
+}: {
+  brandId: string
+  targets: Targets
+  choices: Choice[]
+  aspect: Aspect
+  caption: string
+  failure: Failure | null
+  onToggle: (accountId: string) => void
+  onCaption: (caption: string) => void
+  onReload: () => void
+}) {
+  const captionId = useId()
+  if (targets.at === 'loading') {
+    return (
+      <p role="status" className="text-sm text-zinc-600">
+        Loading your accounts…
+      </p>
+    )
+  }
+  if (targets.at === 'failed') {
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+        {siteConfig.name} couldn't load your accounts.
+        <button type="button" onClick={onReload} className={buttonClass('secondary', 'sm')}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+  if (choices.length === 0) {
+    return (
+      <div className="flex flex-col items-center rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-8 text-center">
+        <GlendyMark size={48} />
+        <p className="mt-3 text-sm font-medium text-zinc-900">No accounts to post to yet</p>
+        <a href="/posts" className={`mt-4 ${buttonClass('secondary', 'sm')}`}>
+          Connect an account
+        </a>
+      </div>
+    )
+  }
+  const stopped = choices.filter((c) => c.block)
+  return (
+    <div>
+      <div role="group" aria-label="Accounts" className="flex flex-wrap gap-2">
+        {choices.map(({ target, block, on }) => (
+          <button
+            key={target.accountId}
+            type="button"
+            aria-pressed={on}
+            aria-describedby={block ? `reason-${target.accountId}` : undefined}
+            disabled={block !== null}
+            onClick={() => onToggle(target.accountId)}
+            className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pr-4 pl-1.5 text-sm text-zinc-900 transition-colors not-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
+          >
+            <Avatar target={target} dim={block !== null} />
+            <span className="truncate">
+              <span className="sr-only">{PLATFORM_LABEL[target.platform]} </span>
+              {targetName(target)}
+            </span>
+            {on && (
+              <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0 fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+                <path d="m3.5 8.5 3 3 6-7" />
+              </svg>
+            )}
+          </button>
+        ))}
+        <a
+          href="/posts"
+          className="inline-flex h-12 items-center rounded-full border border-dashed border-zinc-300 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+        >
+          + Connect
+        </a>
+      </div>
+      {stopped.length > 0 && (
+        <ul className="mt-3 space-y-1 text-xs text-zinc-600">
+          {stopped.map(({ target, block }) => (
+            <li key={target.accountId} id={`reason-${target.accountId}`}>
+              <span className="font-medium text-zinc-700">{targetName(target)}</span> · {REASON[block!](aspect)}{' '}
+              {(block === 'needs_reauth' || block === 'missing_scope') && (
+                <a href={reconnectHref(target, brandId)} className={LINK}>
+                  Reconnect
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <label htmlFor={captionId} className="mt-5 block text-sm font-medium text-zinc-700">
+        Caption
+      </label>
+      <textarea
+        id={captionId}
+        value={caption}
+        maxLength={MAX_CAPTION}
+        rows={3}
+        placeholder="Write a caption"
+        onChange={(e) => onCaption(e.target.value)}
+        className={`mt-1.5 resize-y ${TEXTAREA}`}
+      />
+      <p className="mt-1 text-right text-xs text-zinc-400 tabular-nums">
+        {caption.length} / {MAX_CAPTION}
+      </p>
+      {failure && (
+        <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          {siteConfig.name} couldn't post your carousel. {FAILURE_COPY[failure]} Your slides are unchanged, so try again.
+        </p>
+      )}
+    </div>
+  )
+}
+
+const Spinner = () => <span aria-hidden className="size-5 shrink-0 rounded-full border-2 border-brand-100 border-t-brand-600 motion-safe:animate-spin" />
+
+function Row({ target, text, tone, action }: { target: PublishTarget; text: string; tone: string; action: ReactNode }) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <Avatar target={target} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-zinc-900">{targetName(target)}</p>
+        <p role="status" className={`text-xs ${tone}`}>
+          {text}
+        </p>
+      </div>
+      {action}
+    </li>
+  )
+}
+
+function Progress({ mood, title, confetti = false, rows, children }: { mood: 'thinking' | 'happy' | 'error'; title: string; confetti?: boolean; rows: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center text-center">
+      {confetti && <Confetti />}
+      <GlendyMark size={72} mood={mood} />
+      <h2 id="share-heading" className="mt-4 text-xl font-semibold tracking-tight">
+        {title}
+      </h2>
+      <ul className={`mt-6 w-full divide-y divide-zinc-100 overflow-hidden text-left ${CARD}`}>{rows}</ul>
+      {children}
+    </div>
+  )
+}
+
+export function PostProgress({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 'exporting' | 'posting' }>; brandId: string; onDownload: () => void }) {
+  if (step.at === 'exporting') {
+    return (
+      <Progress
+        mood="thinking"
+        title="Posting…"
+        rows={step.accounts.map((target) => (
+          <Row key={target.accountId} target={target} text="Drawing slides" tone={STATUS_TONE.processing} action={<Spinner />} />
+        ))}
+      />
+    )
+  }
+  return <Posting step={step} brandId={brandId} onDownload={onDownload} />
+}
+
+type Outcome = 'live' | 'published' | 'failed' | 'unconfirmed'
+type RowData = { target: PublishTarget; job: JobView | null; code: PublishError | null; outcome: Outcome; retrying: boolean }
+
+/** What an account's row says. */
+function statusOf({ target, job, code, outcome, retrying }: RowData) {
+  if (retrying) return { text: 'Posting…', tone: STATUS_TONE.queued }
+  switch (outcome) {
+    case 'published':
+      return { text: STATUS_LABEL.published, tone: STATUS_TONE.published }
+    case 'live': {
+      const status = job?.status ?? 'queued'
+      return { text: status === 'processing' ? `${PLATFORM_LABEL[target.platform]} is processing ${plural(job?.mediaCount ?? 0, 'slide')}` : STATUS_LABEL[status], tone: STATUS_TONE[status] }
+    }
+    case 'failed':
+      return { text: ERROR_MESSAGE[code ?? 'unknown'], tone: STATUS_TONE.failed }
+    case 'unconfirmed':
+      return { text: [code && ERROR_MESSAGE[code], UNCONFIRMED_NOTE].filter(Boolean).join(' '), tone: STATUS_TONE.unconfirmed }
+  }
+}
+
+function Posting({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 'posting' }>; brandId: string; onDownload: () => void }) {
+  const [jobs, setJobs] = useJobs(step.jobs)
+  const [errors, setErrors] = useState(step.errors)
+  const [retrying, setRetrying] = useState<string[]>([])
+
+  // The newest news about an account wins: a job that could not be made came after the job it replaces.
+  const rows = step.accounts.map((target): RowData => {
+    const job = jobs.find((j) => j.accountId === target.accountId) ?? null
+    const error = errors[target.accountId] ?? null
+    const retry = retrying.includes(target.accountId)
+    const live = retry || (!error && job !== null && isLive(job.status))
+    const outcome: Outcome = live ? 'live' : error || job?.status === 'failed' ? 'failed' : job?.status === 'unconfirmed' ? 'unconfirmed' : 'published'
+    return { target, job, code: error ?? job?.errorCode ?? null, outcome, retrying: retry }
+  })
+  const count = (outcome: Outcome) => rows.filter((r) => r.outcome === outcome).length
+
+  /** A new job for one account, from the same slides. */
+  async function retry(target: PublishTarget) {
+    const id = target.accountId
+    setRetrying((now) => [...now, id])
+    const result = await publishPost({ data: { jobId: crypto.randomUUID(), brandId, accountId: id, ...step.request, settings: {} } }).catch(() => null)
+    setRetrying((now) => now.filter((a) => a !== id))
+    if (result?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), result.job])
+    setErrors((now) => ({ ...now, [id]: result?.ok ? undefined : (result?.error ?? 'unknown') }))
+  }
+
+  /** What a row offers: a spinner while it works, the post once it's up, or how to go on after a failure. */
+  function actionOf({ target, job, code, outcome }: RowData) {
+    if (outcome === 'live') return <Spinner />
+    if (outcome === 'published' && job?.permalink) {
+      return (
+        <a href={job.permalink} target="_blank" rel="noreferrer" className={`${LINK} shrink-0 text-sm`}>
+          View post ↗
+        </a>
+      )
+    }
+    if (outcome !== 'failed') return null
+    return code === 'needs_reauth' || code === 'missing_scope' ? (
+      <a href={reconnectHref(target, brandId)} className={`${buttonClass('secondary', 'sm')} shrink-0`}>
+        Reconnect
+      </a>
+    ) : (
+      <button type="button" onClick={() => void retry(target)} className={`${buttonClass('secondary', 'sm')} shrink-0`}>
+        Try again
+      </button>
+    )
+  }
+
+  const live = count('live') > 0
+  const stopped = !live && count('failed') + count('unconfirmed') > 0
+  const title = live
+    ? 'Posting…'
+    : count('failed')
+      ? `${plural(count('failed'), 'post')} didn't go out`
+      : stopped
+        ? 'Check before you post again'
+        : step.first
+          ? 'Your first carousel is live'
+          : 'Your carousel is live'
+  return (
+    <Progress
+      mood={live ? 'thinking' : stopped ? 'error' : 'happy'}
+      title={title}
+      confetti={!live && !stopped && step.first}
+      rows={rows.map((row) => (
+        <Row key={row.target.accountId} target={row.target} {...statusOf(row)} action={actionOf(row)} />
+      ))}
+    >
+      {stopped && (
+        <Button onClick={onDownload} className="mt-6">
+          Download instead
+        </Button>
+      )}
+    </Progress>
+  )
+}
