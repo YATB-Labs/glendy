@@ -100,7 +100,7 @@ export type JobView = {
   accountId: SocialAccountId
   accountName: string | null
   /** The kind of the first file. */
-  mediaKind: MediaView['kind']
+  mediaKind: MediaKind
   /** How many files the post has: more than one is a carousel. */
   mediaCount: number
   caption: string
@@ -124,8 +124,9 @@ const jobViews = () =>
       accountId: publishJob.socialAccountId,
       handle: socialAccount.handle,
       displayName: socialAccount.displayName,
-      mediaKind: media.kind,
-      mediaCount: sql<number>`(select count(*) from ${publishJobMedia} where ${publishJobMedia.jobId} = ${publishJob.id})`,
+      // A preparing carousel job has no files yet: its slide numbers count, and slides are images.
+      mediaKind: sql<MediaKind>`coalesce(${media.kind}, 'image')`,
+      mediaCount: sql<number>`coalesce(nullif((select count(*) from ${publishJobMedia} where ${publishJobMedia.jobId} = ${publishJob.id}), 0), json_array_length(${publishJob.slideOrdinals}), 0)`,
       caption: publishJob.caption,
       status: publishJob.status,
       permalink: publishJob.permalink,
@@ -139,8 +140,8 @@ const jobViews = () =>
     })
     .from(publishJob)
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
-    .innerJoin(publishJobMedia, and(eq(publishJobMedia.jobId, publishJob.id), eq(publishJobMedia.ordinal, 0)))
-    .innerJoin(media, eq(media.id, publishJobMedia.mediaId))
+    .leftJoin(publishJobMedia, and(eq(publishJobMedia.jobId, publishJob.id), eq(publishJobMedia.ordinal, 0)))
+    .leftJoin(media, eq(media.id, publishJobMedia.mediaId))
     .innerJoin(brand, eq(brand.id, publishJob.brandId))
     .leftJoin(carouselExport, eq(carouselExport.id, publishJob.carouselExportId))
     .leftJoin(
@@ -239,22 +240,6 @@ export async function createPublishJob(
   }
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
 
-  const connection = await db
-    .select({ connectionId: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
-    .from(socialConnection)
-    .where(
-      and(
-        eq(socialConnection.brandId, input.brandId),
-        eq(socialConnection.socialAccountId, input.accountId),
-        inArray(socialConnection.status, ['active', 'needs_reauth']),
-      ),
-    )
-    .get()
-  if (!connection) return { ok: false, error: 'not_found' }
-  const publisher = PUBLISHERS[connection.platform]
-  if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
-  if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
-
   const rows = await db
     .select()
     .from(media)
@@ -275,24 +260,8 @@ export async function createPublishJob(
     const copied = new Set(slides.map((slide) => exportMediaId(exportId, slide.ordinal)))
     if (!input.mediaIds.every((id) => copied.has(id))) return { ok: false, error: 'not_found' }
   }
-  if (files.length > publisher.maxItems || files.some((file) => !publisher.kinds.includes(file.kind))) {
-    return { ok: false, error: 'unsupported_media' }
-  }
-  const settings = publisher.settings.safeParse(input.settings)
-  if (!settings.success) return { ok: false, error: 'invalid_settings' }
-
-  if (publisher.check) {
-    try {
-      const problem = await publisher.check(await publishToken(input.accountId as SocialAccountId, publisher.scope), {
-        media: files,
-        caption: input.caption,
-        settings: settings.data,
-      })
-      if (problem) return { ok: false, error: problem }
-    } catch (error) {
-      return { ok: false, error: errorFor(error) }
-    }
-  }
+  const checked = await checkAccount({ ...input, files })
+  if (!checked.ok) return checked
 
   await db.batch([
     db
@@ -301,25 +270,15 @@ export async function createPublishJob(
         id: input.jobId,
         brandId: input.brandId,
         socialAccountId: input.accountId,
-        platform: connection.platform,
+        platform: checked.platform,
         createdByUserId: actor.userId,
         caption: input.caption,
-        settings: settings.data,
+        settings: checked.settings,
         status: 'queued',
         carouselExportId: input.carouselExportId,
       })
       .onConflictDoNothing(),
-    // Only into the job this request just made: never into another user's job with the same id, and never a
-    // second list into a job a concurrent request already filled. One bound list, so 35 files stay under D1's
-    // 100 parameters a statement.
-    db
-      .insert(publishJobMedia)
-      .select(
-        sql`SELECT ${input.jobId}, key, value FROM json_each(${JSON.stringify(files.map((file) => file.id))})
-            WHERE EXISTS (SELECT 1 FROM ${publishJob} WHERE id = ${input.jobId} AND created_by_user_id = ${actor.userId} AND brand_id = ${input.brandId})
-              AND NOT EXISTS (SELECT 1 FROM ${publishJobMedia} WHERE job_id = ${input.jobId})`,
-      )
-      .onConflictDoNothing(),
+    insertJobMedia({ jobId: input.jobId, userId: actor.userId, brandId: input.brandId }, files),
   ])
   const saved = await getPublishJob(actor, input)
   if (!saved.ok) return { ok: false, error: 'not_found' }
@@ -327,8 +286,70 @@ export async function createPublishJob(
   return saved
 }
 
+/**
+ * Every check of one account against a post before anything is saved: the brand's live connection to it, its grant to
+ * post, the platform's limits on the files, the settings, and the publisher's own check with the platform.
+ */
+export async function checkAccount(request: {
+  brandId: string
+  accountId: string
+  files: MediaView[]
+  caption: string
+  settings: unknown
+}): Promise<{ ok: true; platform: Platform; settings: unknown } | { ok: false; error: PublishError }> {
+  const connection = await db
+    .select({ connectionId: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
+    .from(socialConnection)
+    .where(
+      and(
+        eq(socialConnection.brandId, request.brandId),
+        eq(socialConnection.socialAccountId, request.accountId),
+        inArray(socialConnection.status, ['active', 'needs_reauth']),
+      ),
+    )
+    .get()
+  if (!connection) return { ok: false, error: 'not_found' }
+  const publisher = PUBLISHERS[connection.platform]
+  if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
+  if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
+  const { files } = request
+  if (files.length > publisher.maxItems || files.some((file) => !publisher.kinds.includes(file.kind))) {
+    return { ok: false, error: 'unsupported_media' }
+  }
+  const settings = publisher.settings.safeParse(request.settings)
+  if (!settings.success) return { ok: false, error: 'invalid_settings' }
+  if (publisher.check) {
+    try {
+      const problem = await publisher.check(await publishToken(request.accountId as SocialAccountId, publisher.scope), {
+        media: files,
+        caption: request.caption,
+        settings: settings.data,
+      })
+      if (problem) return { ok: false, error: problem }
+    } catch (error) {
+      return { ok: false, error: errorFor(error) }
+    }
+  }
+  return { ok: true, platform: connection.platform, settings: settings.data }
+}
+
+/**
+ * A job's files, in order. Only into a job of this user and brand, so never into another user's job with the same id,
+ * and only into a job with none, so never a second list from a concurrent request. One bound list, so 35 files stay
+ * under D1's 100 parameters a statement.
+ */
+export const insertJobMedia = (job: { jobId: string; userId: string; brandId: string }, files: readonly { id: string }[]) =>
+  db
+    .insert(publishJobMedia)
+    .select(
+      sql`SELECT ${job.jobId}, key, value FROM json_each(${JSON.stringify(files.map((file) => file.id))})
+          WHERE EXISTS (SELECT 1 FROM ${publishJob} WHERE id = ${job.jobId} AND created_by_user_id = ${job.userId} AND brand_id = ${job.brandId})
+            AND NOT EXISTS (SELECT 1 FROM ${publishJobMedia} WHERE job_id = ${job.jobId})`,
+    )
+    .onConflictDoNothing()
+
 /** The instance id is the job id, so starting a job twice finds the first instance instead of posting twice. */
-async function startWorkflow(jobId: string) {
+export async function startWorkflow(jobId: string) {
   await env.PUBLISH.create({ id: jobId, params: { jobId } }).catch((error: unknown) => {
     // Miniflare says "already exists"; the error code is instance.already_exists.
     if (!/already.exists/i.test(String(error))) throw error

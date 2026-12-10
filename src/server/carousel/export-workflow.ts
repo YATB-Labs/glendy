@@ -1,10 +1,12 @@
 // ExportWorkflow (docs/design/carousel-editor.md, "One renderer"): one Browser Run session screenshots every slide on
 // the render route, then the JPEGs go into a zip in the same folder. Each step is safe to rerun: it rewrites the same R2 keys.
+// The last step, on every ending, starts the carousel posts waiting on the export, or fails them (startPreparedJobs).
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { ExportError } from '#/lib/carousel'
 import { EXPORT_SIZE } from '#/lib/carousel-doc'
 import { screenshotPages } from './browser'
 import { RETRY as RETRIES } from '#/server/workflows'
+import { startPreparedJobs } from '#/server/publish/carousel-post'
 import { exportForRun, failExport, finishExport, type ExportImage, type ExportParams } from './exports'
 import { exportImageKey, exportZipKey } from './keys'
 import { renderToken, renderUrl } from './render'
@@ -16,6 +18,14 @@ const RETRY = { retries: { ...RETRIES.retries, limit: 2 } } as const
 export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
   async run(event: WorkflowEvent<ExportParams>, step: WorkflowStep) {
     const { exportId } = event.payload
+    try {
+      return await this.render(exportId, step)
+    } finally {
+      await step.do('posts', RETRY, () => startPreparedJobs(exportId))
+    }
+  }
+
+  private async render(exportId: string, step: WorkflowStep) {
     const stage: { error: ExportError } = { error: 'unknown' }
     try {
       const run = await step.do('load', RETRY, () => exportForRun(exportId))

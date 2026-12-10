@@ -149,9 +149,10 @@ export const mediaKind = lookupTable('media_kind', MEDIA_KINDS)
 export const MEDIA_STATUSES = ['uploading', 'ready'] as const
 export const mediaStatus = lookupTable('media_status', MEDIA_STATUSES)
 
-// queued → uploading → processing → published. `failed` means the platform definitely has no post;
-// `unconfirmed` means it may have one (an error after it took the media, or polling gave up), so never retry blindly.
-export const PUBLISH_STATUSES = ['queued', 'uploading', 'processing', 'published', 'failed', 'unconfirmed'] as const
+// (preparing →) queued → uploading → processing → published. A carousel's job is `preparing` while its export renders.
+// `failed` means the platform definitely has no post; `unconfirmed` means it may have one (an error after it took the
+// media, or polling gave up), so never retry blindly.
+export const PUBLISH_STATUSES = ['preparing', 'queued', 'uploading', 'processing', 'published', 'failed', 'unconfirmed'] as const
 export const publishStatus = lookupTable('publish_status', PUBLISH_STATUSES)
 
 // What a downloaded file is to its post. `audio` is Instagram's separate music track.
@@ -589,6 +590,9 @@ export const publishJob = sqliteTable(
     platformError: text('platform_error'),
     // The carousel export whose slides the job posts, or null for files uploaded as they are.
     carouselExportId: text('carousel_export_id').references(() => carouselExport.id, { onDelete: 'set null' }),
+    // The export's slides to post, in order (0 is the first), while the job is `preparing`. publish_job_media is what
+    // was posted. Deleting the export fails its preparing jobs (trigger in migration 0053), so none waits forever.
+    slideOrdinals: text('slide_ordinals', { mode: 'json' }).$type<number[]>(),
     ...timestamps,
   },
   (t) => [

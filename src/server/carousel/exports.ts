@@ -62,7 +62,7 @@ const ownedExport = (actor: Actor, exportId: string) =>
     .get()
 
 /** The brand's earliest ready export. finished_at has whole seconds, so insertion order breaks a tie. */
-const firstReady = (brandId: string) =>
+export const firstReady = (brandId: string) =>
   db
     .select({ id: carouselExport.id })
     .from(carouselExport)
