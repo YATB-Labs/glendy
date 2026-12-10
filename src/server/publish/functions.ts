@@ -9,10 +9,11 @@ import {
   getPublishJob,
   getPublishJobInput,
   listPublishJobs,
+  listPublishJobsInput,
   listPublishTargets,
   listPublishTargetsInput,
 } from './jobs'
-import { mediaFromExport, mediaFromExportInput } from './from-export'
+import { postCarousel, postCarouselInput } from './carousel-post'
 import { completeUpload, completeUploadInput, startUpload, startUploadInput } from './media'
 import { getTiktokCreator, getTiktokCreatorInput } from './tiktok'
 
@@ -47,10 +48,15 @@ export const completeMediaUpload = createServerFn({ method: 'POST' })
   .validator(completeUploadInput)
   .handler(async ({ data }) => completeUpload(await actor(), data))
 
-/** A finished carousel's slides as media to post: pass their ids to publishPost. */
-export const mediaFromCarouselExport = createServerFn({ method: 'POST' })
-  .validator(mediaFromExportInput)
-  .handler(async ({ data }) => mediaFromExport(await actor(), data))
+/** Posts a carousel's slides to accounts: the jobs exist when it returns, and post once the slides are drawn. */
+export const publishCarousel = createServerFn({ method: 'POST' })
+  .validator(postCarouselInput)
+  .handler(async ({ data }) => postCarousel(await actor(), data))
+
+/** A brand's posts, or one carousel's, newest first. */
+export const getPublishJobs = createServerFn({ method: 'GET' })
+  .validator(listPublishJobsInput)
+  .handler(async ({ data }) => listPublishJobs(await actor(), data))
 
 export const publishPost = createServerFn({ method: 'POST' })
   .validator(createPublishJobInput)

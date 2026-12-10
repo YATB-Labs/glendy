@@ -11,7 +11,19 @@ import { siteConfig } from '#/lib/site'
 import type { ExportView } from '#/server/carousel/exports'
 import { Confetti } from './confetti'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
-import { PostForm, PostProgress, choicesFor, postCarousel, postLabel, settingsReady, useShareTargets, type AccountSettings, type PostStep } from './share-post'
+import {
+  PostForm,
+  PostProgress,
+  choicesFor,
+  postLabel,
+  resumedPost,
+  sendPost,
+  settingsReady,
+  useRunningPosts,
+  useShareTargets,
+  type AccountSettings,
+  type PostStep,
+} from './share-post'
 import { useSource } from './shared'
 
 type Step = { at: 'start' } | { at: 'rendering' } | { at: 'ready'; export: ExportView } | { at: 'failed'; error: Failure }
@@ -92,13 +104,16 @@ export function ShareSheet({
   const rendering = step.at === 'rendering'
   const [tab, setTab] = useState<Tab>('download')
   // Post: the creator's choices live here so they survive a switch to Download. `off` holds the accounts turned off, so
-  // every postable account is picked until then.
-  const [post, setPost] = useState<PostStep>({ at: 'compose' })
+  // every postable account is picked until then. Until the creator acts, the sheet follows this carousel's posts that
+  // are still going, from an earlier opening.
+  const [chosenPost, setPost] = useState<PostStep | null>(null)
   const [caption, setCaption] = useState('')
   const [off, setOff] = useState<string[]>([])
   const [settings, setSettings] = useState<AccountSettings>({})
   const setAccountSettings = useCallback((id: string, value: unknown | null) => setSettings((now) => ({ ...now, [id]: value })), [])
   const [targets, reloadTargets] = useShareTargets(brandId)
+  const running = useRunningPosts(brandId, carouselId)
+  const post: PostStep = chosenPost ?? resumedPost(running, targets) ?? { at: 'compose' }
   const choices = choicesFor(targets, { count: picked.length, aspect: doc.aspect }, off)
   const chosen = choices.filter((c) => c.on).map((c) => c.target)
   const attempt = useRef<{ key: string; ids: Record<string, string> } | null>(null)
@@ -116,8 +131,8 @@ export function ShareSheet({
     // The same choices are the same attempt, so a retried click asks for the same jobs.
     const key = JSON.stringify([chosen.map((a) => a.accountId), picked, caption, doc.aspect, settings])
     if (attempt.current?.key !== key) attempt.current = { key, ids: {} }
-    setPost({ at: 'exporting', accounts: chosen })
-    const next = await postCarousel({ carouselId, brandId, sync, picked, accounts: chosen, caption, settings, jobIds: attempt.current.ids })
+    setPost({ at: 'sending', accounts: chosen })
+    const next = await sendPost({ carouselId, sync, picked, accounts: chosen, caption, settings, jobIds: attempt.current.ids })
     if (next.at === 'posting') attempt.current = null
     setPost(next)
   }
@@ -138,13 +153,17 @@ export function ShareSheet({
             {downloadLabel(picked.length)}
           </a>
         </div>
-      ) : post.at === 'exporting' || post.at === 'posting' ? (
+      ) : post.at === 'sending' || post.at === 'posting' ? (
         <PostProgress
           step={post}
           brandId={brandId}
           onDownload={() => {
             setPost({ at: 'compose' })
             setTab('download')
+          }}
+          onCompose={() => {
+            setPost({ at: 'compose' })
+            setTab('post')
           }}
         />
       ) : (

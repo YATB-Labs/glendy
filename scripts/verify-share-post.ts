@@ -131,12 +131,35 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   )
   await shots(page, 'share-post-caption')
 
-  // Post: the saved revision is exported, the picked slides become media, Instagram, the Page and TikTok get one job each.
+  // Post: one call saves a preparing job each for Instagram, the Page and TikTok while the server draws the slides. The
+  // dialog closes at once: the server owns the post, so the jobs still end published.
+  const exportsBefore = d1Rows(`select id from carousel_export where carousel_id = '${carouselId}'`).map((e) => String(e.id))
   await postButton.click()
   await sheet.getByRole('heading', { name: 'Posting…' }).waitFor()
-  await sheet.getByText('Drawing slides').first().waitFor()
-  expectEqual('while the slides draw the dialog shows one row per account, "Drawing slides", and its × to close', `${await sheet.getByRole('listitem').count()} ${await sheet.getByRole('button', { name: 'Close' }).count()}`, '3 1')
+  await sheet.getByText('Getting slides ready').first().waitFor()
+  expectEqual('right after Post the dialog shows one row per account, "Getting slides ready", and its × to close', `${await sheet.getByRole('listitem').count()} ${await sheet.getByRole('button', { name: 'Close' }).count()}`, '3 1')
   await shots(page, 'share-post-posting')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await until('the dialog to close', async () => ((await sheet.count()) === 0 ? true : null))
+  const saved = await until('the Post call to save one job per account', () => {
+    const now = jobsWith('Carousel from the Share sheet')
+    return now.length === 3 ? now : null
+  })
+  const drawing = d1Rows(`select id, status from carousel_export where carousel_id = '${carouselId}' order by rowid desc limit 1`)[0]
+  expectEqual(
+    'with the dialog closed, the jobs wait as preparing on a new export of the saved revision that is still drawing',
+    `${saved.map((j) => j.status).join()} ${exportsBefore.includes(String(drawing.id))} ${drawing.status}`,
+    'preparing,preparing,preparing false rendering',
+  )
+  // Share again shows the posts still going, in the same rows, until they are live.
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await sheet.getByRole('heading', { name: 'Posting…' }).waitFor()
+  expectEqual(
+    'Share opened again follows the posts still going: one row per account and no tabs',
+    `${await sheet.getByRole('listitem').count()} ${await sheet.getByRole('tablist').count()}`,
+    '3 0',
+  )
+  await shots(page, 'share-post-reopened')
   await sheet.getByRole('heading', { name: /^Your (first )?carousel is live$/ }).waitFor({ timeout: 120_000 })
   const postedRow = sheet.getByRole('listitem').filter({ hasText: `@${studio.username}` })
   const pageRow = sheet.getByRole('listitem').filter({ hasText: bakery.name })
@@ -337,4 +360,18 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await until('Undo to put the document back', async () => (String(row().doc) === before ? true : null))
   ok('Undo twice puts the carousel back as it was before Share')
+
+  // Download only: the new revision's export draws and ends ready, and no job waits on it or starts from it.
+  const jobCount = () => Number(d1Rows(`select count(*) as n from publish_job`)[0].n)
+  const jobsBefore = jobCount()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await sheet.getByRole('button', { name: /^Download \d+ slides/ }).click()
+  await sheet.getByRole('heading', { name: /carousel is ready$/ }).waitFor({ timeout: 120_000 })
+  const downloaded = d1Rows(`select id, revision, status from carousel_export where carousel_id = '${carouselId}' order by rowid desc limit 1`)[0]
+  expectEqual(
+    'a Download-only export of the new revision ends ready and starts no publish job',
+    `${Number(downloaded.revision) === Number(row().revision)} ${downloaded.status} ${d1Rows(`select count(*) as n from publish_job where carousel_export_id = '${String(downloaded.id)}'`)[0].n} ${jobCount() - jobsBefore}`,
+    'true ready 0 0',
+  )
+  await sheet.getByRole('button', { name: 'Close' }).click()
 }

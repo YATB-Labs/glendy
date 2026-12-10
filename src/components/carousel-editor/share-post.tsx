@@ -1,6 +1,6 @@
 // Post (docs/design/carousel-editor.md, "Export and download"): choose the accounts, write a caption, then one Post click
-// runs the operations in order. The saved revision is exported, the picked slides become media, each account gets one
-// publish job, and the sheet follows the jobs until they end. The sheet may close meanwhile: the jobs run on the server.
+// saves the edits and makes one server call, which saves a publish job per account. The server draws the slides and
+// posts them; the sheet only follows the jobs, so it may close at any time. Reopened, it follows the ones still going.
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PlatformBadge } from '#/components/platform-badge'
@@ -24,10 +24,10 @@ import { plural } from '#/lib/format'
 import { MAX_CAPTION, type PublishError } from '#/lib/publish'
 import { siteConfig } from '#/lib/site'
 import { postable, type PostBlock } from '#/lib/share-post'
-import { getShareTargets, mediaFromCarouselExport, publishPost } from '#/server/publish/functions'
+import { getPublishJobs, getShareTargets, publishCarousel } from '#/server/publish/functions'
 import type { JobView, PublishTarget } from '#/server/publish/jobs'
 import { Confetti } from './confetti'
-import { FAILURE_COPY, renderExport, type Failure } from './share-export'
+import { FAILURE_COPY, type Failure } from './share-export'
 
 type Errors = Partial<Record<string, PublishError>>
 /** Each account's settings for its platform, by account id: null until the creator makes every required choice. */
@@ -39,18 +39,21 @@ const settingsOf = (account: PublishTarget, settings: AccountSettings) => (accou
 /** Whether every chosen account has its settings. */
 export const settingsReady = (accounts: PublishTarget[], settings: AccountSettings) => accounts.every((a) => settingsOf(a, settings) !== null)
 
-/** Where a Post is: choosing, drawing the slides, following its jobs, or stopped before any job. */
+/** What one Post sends, and what a Try again sends again for one account. */
+type PostRequest = { carouselId: string; revision: number; ordinals: number[]; caption: string; settings: AccountSettings }
+
+/** Where a Post is: choosing, sending, following its jobs, or stopped before any job. */
 export type PostStep =
   | { at: 'compose' }
-  | { at: 'exporting'; accounts: PublishTarget[] }
+  | { at: 'sending'; accounts: PublishTarget[] }
   | {
       at: 'posting'
       accounts: PublishTarget[]
       /** The jobs made so far. An account whose job could not be made has an entry in `errors` instead. */
       jobs: JobView[]
       errors: Errors
-      /** What a Try again posts to one account, with that account's settings. */
-      request: { carouselExportId: string; mediaIds: string[]; caption: string; settings: AccountSettings }
+      /** Null for the posts the sheet found running when it opened: Try again goes back to the Post tab. */
+      request: PostRequest | null
       /** The brand's first export: the milestone the done state celebrates. */
       first: boolean
     }
@@ -78,6 +81,31 @@ export function useShareTargets(brandId: string) {
   return [targets, reload] as const
 }
 
+/** This carousel's posts still on their way when the sheet opens, the newest per account, or null until known. */
+export function useRunningPosts(brandId: string, carouselId: string) {
+  const [running, setRunning] = useState<JobView[] | null>(null)
+  useEffect(() => {
+    let ignore = false
+    getPublishJobs({ data: { brandId, carouselId } })
+      .then((result) => {
+        const live = result.ok ? result.jobs.filter((job) => isLive(job.status)) : []
+        if (!ignore) setRunning(live.filter((job, i) => live.findIndex((j) => j.accountId === job.accountId) === i))
+      })
+      .catch(() => !ignore && setRunning([]))
+    return () => {
+      ignore = true
+    }
+  }, [brandId, carouselId])
+  return running
+}
+
+/** The sheet's view of posts it found running: one row per account it can still show. */
+export function resumedPost(running: JobView[] | null, targets: Targets): PostStep | null {
+  if (!running?.length || targets.at !== 'ready') return null
+  const accounts = targets.targets.filter((t) => running.some((job) => job.accountId === t.accountId))
+  return accounts.length ? { at: 'posting', accounts, jobs: running, errors: {}, request: null, first: false } : null
+}
+
 /** An account as the chips show it: why it can't take this carousel, and whether it is picked. Every postable
  *  account is picked until the creator turns it off. */
 export type Choice = { target: PublishTarget; block: PostBlock | null; on: boolean }
@@ -93,13 +121,16 @@ export function choicesFor(targets: Targets, carousel: { count: number; aspect: 
 export const postLabel = (accounts: PublishTarget[], count: number) =>
   count === 0 ? 'Pick a slide' : accounts.length === 0 ? 'Post' : accounts.length === 1 ? `Post to ${PLATFORM_LABEL[accounts[0].platform]}` : `Post to ${accounts.length} accounts`
 
+/** A Post for these accounts, or a Try again for one: saves one job per account. */
+const send = (request: PostRequest, targets: { accountId: string; jobId: string; settings: unknown }[]) =>
+  publishCarousel({ data: { carouselId: request.carouselId, revision: request.revision, ordinals: request.ordinals, caption: request.caption, targets } })
+
 /**
- * One Post click. Each step is an existing operation. `jobIds` holds one job id per account for this attempt, filled as
+ * One Post click: saves the last edit, then one call. `jobIds` holds one job id per account for this attempt, filled as
  * accounts need them, so a click repeated after a failure asks for the same jobs and nothing posts twice.
  */
-export async function postCarousel(p: {
+export async function sendPost(p: {
   carouselId: string
-  brandId: string
   sync: CarouselSync
   picked: number[]
   accounts: PublishTarget[]
@@ -107,34 +138,21 @@ export async function postCarousel(p: {
   settings: AccountSettings
   jobIds: Record<string, string>
 }): Promise<PostStep> {
-  const rendered = await renderExport(p.carouselId, p.sync)
-  if (!rendered.ok) return { at: 'failed', error: rendered.error }
   try {
-    const slides = await mediaFromCarouselExport({ data: { exportId: rendered.export.id, ordinals: p.picked } })
-    if (!slides.ok) return { at: 'failed', error: 'unknown' }
-    const request = { carouselExportId: rendered.export.id, mediaIds: slides.media.map((m) => m.id), caption: p.caption, settings: p.settings }
-    const results = await Promise.all(
-      p.accounts.map((a) =>
-        publishPost({
-          data: {
-            jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()),
-            brandId: p.brandId,
-            accountId: a.accountId,
-            carouselExportId: request.carouselExportId,
-            mediaIds: request.mediaIds,
-            caption: request.caption,
-            settings: settingsOf(a, p.settings),
-          },
-        }),
-      ),
+    await p.sync.whenSaved()
+    const request = { carouselId: p.carouselId, revision: p.sync.getState().revision, ordinals: p.picked, caption: p.caption, settings: p.settings }
+    const result = await send(
+      request,
+      p.accounts.map((a) => ({ accountId: a.accountId, jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()), settings: settingsOf(a, p.settings) })),
     )
+    if (!result.ok) return { at: 'failed', error: result.error }
     return {
       at: 'posting',
       accounts: p.accounts,
-      jobs: results.flatMap((r) => (r.ok ? [r.job] : [])),
-      errors: Object.fromEntries(results.flatMap((r, i) => (r.ok ? [] : [[p.accounts[i].accountId, r.error]]))),
+      jobs: result.posts.flatMap((post) => (post.ok ? [post.job] : [])),
+      errors: Object.fromEntries(result.posts.flatMap((post) => (post.ok ? [] : [[post.accountId, post.error]]))),
       request,
-      first: rendered.export.first,
+      first: result.first,
     }
   } catch {
     return { at: 'failed', error: 'unreachable' }
@@ -339,19 +357,29 @@ function Progress({ mood, title, confetti = false, rows, children }: { mood: 'th
   )
 }
 
-export function PostProgress({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 'exporting' | 'posting' }>; brandId: string; onDownload: () => void }) {
-  if (step.at === 'exporting') {
+export function PostProgress({
+  step,
+  brandId,
+  onDownload,
+  onCompose,
+}: {
+  step: Extract<PostStep, { at: 'sending' | 'posting' }>
+  brandId: string
+  onDownload: () => void
+  onCompose: () => void
+}) {
+  if (step.at === 'sending') {
     return (
       <Progress
         mood="thinking"
         title="Posting…"
         rows={step.accounts.map((target) => (
-          <Row key={target.accountId} target={target} text="Drawing slides" tone={STATUS_TONE.processing} action={<Spinner />} />
+          <Row key={target.accountId} target={target} text={STATUS_LABEL.preparing} tone={STATUS_TONE.preparing} action={<Spinner />} />
         ))}
       />
     )
   }
-  return <Posting step={step} brandId={brandId} onDownload={onDownload} />
+  return <Posting step={step} brandId={brandId} onDownload={onDownload} onCompose={onCompose} />
 }
 
 type Outcome = 'live' | 'published' | 'failed' | 'unconfirmed'
@@ -381,7 +409,7 @@ function statusOf({ target, job, code, outcome, retrying }: RowData) {
   }
 }
 
-function Posting({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 'posting' }>; brandId: string; onDownload: () => void }) {
+function Posting({ step, brandId, onDownload, onCompose }: { step: Extract<PostStep, { at: 'posting' }>; brandId: string; onDownload: () => void; onCompose: () => void }) {
   const [jobs, setJobs] = useJobs(step.jobs)
   const [errors, setErrors] = useState(step.errors)
   const [retrying, setRetrying] = useState<string[]>([])
@@ -397,17 +425,17 @@ function Posting({ step, brandId, onDownload }: { step: Extract<PostStep, { at: 
   })
   const count = (outcome: Outcome) => rows.filter((r) => r.outcome === outcome).length
 
-  /** A new job for one account, from the same slides. */
+  /** A new job for one account, from the same slides. A post the sheet found running goes back to the Post tab. */
   async function retry(target: PublishTarget) {
+    const { request } = step
+    if (!request) return onCompose()
     const id = target.accountId
     setRetrying((now) => [...now, id])
-    const { carouselExportId, mediaIds, caption, settings } = step.request
-    const result = await publishPost({
-      data: { jobId: crypto.randomUUID(), brandId, accountId: id, carouselExportId, mediaIds, caption, settings: settingsOf(target, settings) },
-    }).catch(() => null)
+    const result = await send(request, [{ accountId: id, jobId: crypto.randomUUID(), settings: settingsOf(target, request.settings) }]).catch(() => null)
+    const [posted] = result?.ok ? result.posts : []
     setRetrying((now) => now.filter((a) => a !== id))
-    if (result?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), result.job])
-    setErrors((now) => ({ ...now, [id]: result?.ok ? undefined : (result?.error ?? 'unknown') }))
+    if (posted?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), posted.job])
+    setErrors((now) => ({ ...now, [id]: posted?.ok ? undefined : (posted?.error ?? 'unknown') }))
   }
 
   /** What a row offers: a spinner while it works, the post once it's up, or how to go on after a failure. */
