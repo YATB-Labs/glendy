@@ -68,7 +68,7 @@ vi.mock('#/server/social/tiktok', async (importOriginal) => ({
   tiktokPublishStatus: async () => tt.statuses.shift() ?? { status: 'PUBLISH_COMPLETE', failReason: null, postId: '7300000000000000001' },
 }))
 
-const { createPublishJob, createPublishJobInput, listPublishJobs, listPublishTargets } = await import('./jobs')
+const { createPublishJob, createPublishJobInput, getPublishJob, listPublishJobs, listPublishTargets } = await import('./jobs')
 const { PublishFailure } = await import('./platforms')
 const { PUBLISHERS } = await import('./publishers')
 const { tiktokPublisher } = await import('./tiktok')
@@ -380,6 +380,72 @@ describe('carousels', () => {
   it('lists how many files each account takes', async () => {
     const result = await listPublishTargets(dana, { brandId: 'b1' })
     expect(result.ok && result.targets.map((t) => [t.platform, t.maxItems])).toEqual([['tiktok', 1], ['instagram', 20], ['facebook', 20]])
+  })
+
+  describe('made from a carousel', () => {
+    const second = '00000000-0000-4000-8000-000000000002'
+    const third = '00000000-0000-4000-8000-000000000003'
+    const fromExport = (over: Record<string, unknown> = {}) => ig({ settings: {}, carouselExportId: 'e1', mediaIds: ['e1-1', 'e1-0'], ...over })
+    const listed = async (carouselId?: string) => {
+      const result = await listPublishJobs(dana, { brandId: 'b1', carouselId })
+      return result.ok && result.jobs.map((j) => j.id).sort()
+    }
+
+    beforeEach(() => {
+      // k1 and k2 are Dana's carousels, k3 is Eve's. Slides copied from an export are media `<export id>-<ordinal>`.
+      // e3-0 is in Dana's brand only so that the brand check is what refuses it.
+      harness.current.sqlite.exec(`
+        INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES
+          ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1), ('p2', 'tiktok', 'a1', 'v2', 'https://x.co/v2', 'video', 2);
+        INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES
+          ('vc1', 'b1', 'p1', 'u1', 'ready'), ('vc2', 'b1', 'p2', 'u1', 'ready'), ('vc3', 'b2', 'p1', 'u2', 'ready');
+        INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title) VALUES
+          ('k1', 'vc1', 'b1', 'u1', 'draft', 'One'), ('k2', 'vc2', 'b1', 'u1', 'draft', 'Two'), ('k3', 'vc3', 'b2', 'u2', 'draft', 'Eve');
+        INSERT INTO carousel_export (id, carousel_id, revision, aspect, status, finished_at) VALUES
+          ('e1', 'k1', 1, '4:5', 'ready', 1), ('e2', 'k2', 1, '4:5', 'ready', 1), ('e3', 'k3', 1, '4:5', 'ready', 1);
+        INSERT INTO carousel_export_image (export_id, ordinal, r2_key, width, height) VALUES
+          ('e1', 0, 'x/01.jpg', 1080, 1350), ('e1', 1, 'x/02.jpg', 1080, 1350), ('e2', 0, 'y/01.jpg', 1080, 1350), ('e3', 0, 'z/01.jpg', 1080, 1350);
+        INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes, width, height) VALUES
+          ('e1-0', 'b1', 'u1', 'image', 'ready', 'One-01.jpg', 'image/jpeg', 10, 1080, 1350),
+          ('e1-1', 'b1', 'u1', 'image', 'ready', 'One-02.jpg', 'image/jpeg', 10, 1080, 1350),
+          ('e2-0', 'b1', 'u1', 'image', 'ready', 'Two-01.jpg', 'image/jpeg', 10, 1080, 1350),
+          ('e3-0', 'b1', 'u1', 'image', 'ready', 'Eve-01.jpg', 'image/jpeg', 10, 1080, 1350);
+      `)
+    })
+
+    it('saves the export on the job and reports its carousel, while uploaded files link to none', async () => {
+      expect(await createPublishJob(dana, fromExport())).toMatchObject({ ok: true, job: { id: jobId, carouselExportId: 'e1', carouselId: 'k1' } })
+      expect(await createPublishJob(dana, ig({ jobId: second, settings: {} }))).toMatchObject({ ok: true, job: { id: second, carouselExportId: null, carouselId: null } })
+      expect(rows(`SELECT id, carousel_export_id FROM publish_job ORDER BY id`)).toEqual([
+        { id: jobId, carousel_export_id: 'e1' },
+        { id: second, carousel_export_id: null },
+      ])
+      expect(await getPublishJob(dana, { jobId })).toMatchObject({ ok: true, job: { carouselExportId: 'e1', carouselId: 'k1' } })
+    })
+
+    it.each([
+      ['an export of another brand', { carouselExportId: 'e3', mediaIds: ['e3-0'] }],
+      ['an export nobody made', { carouselExportId: 'nope', mediaIds: ['e1-0'] }],
+      ['a file the export did not make', { mediaIds: ['e1-0', 's1'] }],
+      ["another export's slide", { carouselExportId: 'e2', mediaIds: ['e2-0', 'e1-0'] }],
+    ])('refuses %s, and saves nothing', async (_, over) => {
+      expect(await createPublishJob(dana, fromExport(over))).toEqual({ ok: false, error: 'not_found' })
+      expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+      expect(created).toEqual([])
+    })
+
+    it("lists one carousel's posts", async () => {
+      await createPublishJob(dana, fromExport())
+      await createPublishJob(dana, fromExport({ jobId: second, carouselExportId: 'e2', mediaIds: ['e2-0'] }))
+      await createPublishJob(dana, ig({ jobId: third, settings: {} }))
+      expect([await listed('k1'), await listed('k2'), await listed('k3'), await listed()]).toEqual([[jobId], [second], [], [jobId, second, third]])
+    })
+
+    it('keeps the job, unlinked, when its export goes', async () => {
+      await createPublishJob(dana, fromExport())
+      harness.current.sqlite.exec(`DELETE FROM carousel_export WHERE id = 'e1'`)
+      expect(await getPublishJob(dana, { jobId })).toMatchObject({ ok: true, job: { id: jobId, mediaCount: 2, carouselExportId: null, carouselId: null } })
+    })
   })
 
   describe('posted by the Workflow', () => {

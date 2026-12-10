@@ -5,14 +5,14 @@ import { z } from 'zod'
 import { FINAL_STATUSES, MAX_CAPTION, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, media, publishJob, publishJobMedia, socialAccount, socialConnection } from '#/server/db/schema'
+import { brand, carousel, carouselExport, carouselExportImage, media, publishJob, publishJobMedia, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
-import { MEDIA_VIEW, type MediaView } from './media'
+import { exportMediaId, MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
 import { PUBLISHERS } from './publishers'
 
@@ -109,6 +109,9 @@ export type JobView = {
   errorCode: PublishError | null
   /** A published Instagram post's "Reply to comments": the brand's connection to the account and the post's media id. */
   replyTo: { connectionId: string; mediaId: string } | null
+  /** The carousel export the post was made from, and its carousel; null for files uploaded as they are. */
+  carouselExportId: string | null
+  carouselId: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -129,6 +132,8 @@ const jobViews = () =>
       errorCode: publishJob.errorCode,
       platformPostId: publishJob.platformPostId,
       connectionId: socialConnection.id,
+      carouselExportId: publishJob.carouselExportId,
+      carouselId: carouselExport.carouselId,
       createdAt: publishJob.createdAt,
       updatedAt: publishJob.updatedAt,
     })
@@ -137,6 +142,7 @@ const jobViews = () =>
     .innerJoin(publishJobMedia, and(eq(publishJobMedia.jobId, publishJob.id), eq(publishJobMedia.ordinal, 0)))
     .innerJoin(media, eq(media.id, publishJobMedia.mediaId))
     .innerJoin(brand, eq(brand.id, publishJob.brandId))
+    .leftJoin(carouselExport, eq(carouselExport.id, publishJob.carouselExportId))
     .leftJoin(
       socialConnection,
       and(
@@ -177,17 +183,25 @@ export async function getPublishJob(
   return row ? { ok: true, job: toView(row, repliesEnabled) } : { ok: false, error: 'not_found' }
 }
 
-export const listPublishJobsInput = z.object({ brandId: z.string().min(1), limit: z.number().int().min(1).max(100).default(20) })
+export const listPublishJobsInput = z.object({
+  brandId: z.string().min(1),
+  /** Only the posts made from this carousel's exports. */
+  carouselId: z.string().min(1).optional(),
+  limit: z.number().int().min(1).max(100).default(20),
+})
 
 /** The brand's jobs, newest first. */
 export async function listPublishJobs(
   actor: Actor,
   input: z.input<typeof listPublishJobsInput>,
 ): Promise<{ ok: true; jobs: JobView[] } | { ok: false; error: 'not_found' }> {
-  const { brandId, limit } = listPublishJobsInput.parse(input)
+  const { brandId, carouselId, limit } = listPublishJobsInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
   const [rows, repliesEnabled] = await Promise.all([
-    jobViews().where(eq(publishJob.brandId, brandId)).orderBy(desc(publishJob.createdAt)).limit(limit),
+    jobViews()
+      .where(and(eq(publishJob.brandId, brandId), carouselId === undefined ? undefined : eq(carouselExport.carouselId, carouselId)))
+      .orderBy(desc(publishJob.createdAt))
+      .limit(limit),
     commentAutoReplyEnabledForUser(actor.userId),
   ])
   return { ok: true, jobs: rows.map((row) => toView(row, repliesEnabled)) }
@@ -206,6 +220,8 @@ export const createPublishJobInput = z.object({
     .refine((ids) => new Set(ids).size === ids.length, { message: 'duplicate' }),
   caption: z.string().max(MAX_CAPTION),
   settings: z.unknown(),
+  /** The brand's carousel export whose slides mediaIds are (mediaFromExport), so the post links to its carousel. */
+  carouselExportId: z.string().min(1).optional(),
 })
 
 export type CreatePublishJobResult = { ok: true; job: JobView } | { ok: false; error: PublishError }
@@ -248,6 +264,17 @@ export async function createPublishJob(
   const files = [...new Set(input.mediaIds)].flatMap((id) => byId.get(id) ?? [])
   if (files.length !== input.mediaIds.length) return { ok: false, error: 'not_found' }
   if (files.some((file) => file.status !== 'ready')) return { ok: false, error: 'media_not_ready' }
+  if (input.carouselExportId !== undefined) {
+    const exportId = input.carouselExportId
+    const slides = await db
+      .select({ ordinal: carouselExportImage.ordinal })
+      .from(carouselExportImage)
+      .innerJoin(carouselExport, eq(carouselExport.id, carouselExportImage.exportId))
+      .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
+      .where(and(eq(carouselExport.id, exportId), eq(carousel.brandId, input.brandId)))
+    const copied = new Set(slides.map((slide) => exportMediaId(exportId, slide.ordinal)))
+    if (!input.mediaIds.every((id) => copied.has(id))) return { ok: false, error: 'not_found' }
+  }
   if (files.length > publisher.maxItems || files.some((file) => !publisher.kinds.includes(file.kind))) {
     return { ok: false, error: 'unsupported_media' }
   }
@@ -279,6 +306,7 @@ export async function createPublishJob(
         caption: input.caption,
         settings: settings.data,
         status: 'queued',
+        carouselExportId: input.carouselExportId,
       })
       .onConflictDoNothing(),
     // Only into the job this request just made: never into another user's job with the same id, and never a

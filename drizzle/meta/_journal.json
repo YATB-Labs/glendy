@@ -365,6 +365,13 @@
       "when": 1796845466680,
       "tag": "0051_publish_job_media",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1796862681632,
+      "tag": "0052_publish_job_carousel_export",
+      "breakpoints": true
     }
   ]
 }

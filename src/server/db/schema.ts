@@ -587,6 +587,8 @@ export const publishJob = sqliteTable(
     errorCode: text('error_code').$type<PublishError>(),
     // The platform's own error code or fail reason, for support. Never shown as copy.
     platformError: text('platform_error'),
+    // The carousel export whose slides the job posts, or null for files uploaded as they are.
+    carouselExportId: text('carousel_export_id').references(() => carouselExport.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   (t) => [
@@ -595,6 +597,7 @@ export const publishJob = sqliteTable(
       foreignColumns: [socialAccount.id, socialAccount.platform],
     }).onDelete('cascade'),
     index('publish_job_brand_idx').on(t.brandId, t.createdAt),
+    index('publish_job_carousel_export_idx').on(t.carouselExportId),
   ],
 )
 

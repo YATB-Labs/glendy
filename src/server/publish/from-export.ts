@@ -7,7 +7,7 @@ import { exportSlides } from '#/server/carousel/exports'
 import { db } from '#/server/db/client'
 import { media } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
-import { MEDIA_VIEW, mediaKey, type MediaView } from './media'
+import { exportMediaId, MEDIA_VIEW, mediaKey, type MediaView } from './media'
 
 export const mediaFromExportInput = z.object({
   exportId: z.string().min(1),
@@ -30,7 +30,7 @@ export async function mediaFromExport(actor: Actor, input: z.infer<typeof mediaF
   const found = await exportSlides(actor, input)
   if (!found.ok) return found
   const { brandId, title, slides } = found
-  const idOf = (ordinal: number) => `${input.exportId}-${ordinal}`
+  const idOf = (ordinal: number) => exportMediaId(input.exportId, ordinal)
 
   // A row exists only after its bytes do, so a slide with a row needs no copy.
   const have = new Set(

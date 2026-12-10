@@ -18,6 +18,10 @@ const URL_TTL_S = 60 * 60
 // Grouped by brand, so deleting a brand's files is one prefix delete.
 export const mediaKey = (brandId: string, mediaId: string) => `brands/${brandId}/media/${mediaId}`
 
+/** The media id of an export's slide. Fixed, so copying a slide twice finds the first copy, and a job's files show which
+ *  export they came from. */
+export const exportMediaId = (exportId: string, ordinal: number) => `${exportId}-${ordinal}`
+
 const partCount = (size: number) => Math.max(1, Math.ceil(size / PART_BYTES))
 const partSize = (size: number, partNumber: number) =>
   partNumber < partCount(size) ? PART_BYTES : size - PART_BYTES * (partCount(size) - 1)
