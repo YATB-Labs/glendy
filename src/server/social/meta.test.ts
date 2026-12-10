@@ -10,7 +10,9 @@ import {
   metaInstagramContainer,
   metaInstagramPermalink,
   metaInstagramPublish,
+  metaPageMultiPhoto,
   metaPageToken,
+  metaPageUnpublishedPhoto,
   metaPageVideo,
   metaPageVideoStatus,
   metaExchangeCode,
@@ -369,6 +371,22 @@ describe('publishing', () => {
       videoStatus: 'ready',
       permalink: `https://www.facebook.com/61550000000001/videos/${videoId}/`,
     })
+  })
+
+  it('posts unpublished Page photos as one feed post, in the order attached, and uses each photo once', async () => {
+    const page = '61550000000001'
+    const pageToken = await metaPageToken(await tokenFor({ page: ['bakery'] }), page)
+    const [one, two] = [await metaPageUnpublishedPhoto(pageToken, page, fileUrl('/one')), await metaPageUnpublishedPhoto(pageToken, page, fileUrl('/two'))]
+    // An unpublished photo is not on the Page until a post attaches it.
+    expect(FAKE_META_POSTS.some((p) => p.id.endsWith(one) || p.id.endsWith(two))).toBe(false)
+    const postId = await metaPageMultiPhoto(pageToken, page, [two, one], 'Two slides')
+    expect(postId).toMatch(new RegExp(`^${page}_\\d{18}$`))
+    const post = FAKE_META_POSTS.find((p) => p.id === postId)
+    expect(post).toMatchObject({ kind: 'page_photos', accountId: page, caption: 'Two slides', permalink: `https://www.facebook.com/${postId}` })
+    expect(post?.items?.map((i) => i.url)).toEqual([fileUrl('/two'), fileUrl('/one')])
+    await expect(metaPageMultiPhoto(pageToken, page, [one], '')).rejects.toMatchObject({ detail: { code: 100 } })
+    await expect(metaPageMultiPhoto(pageToken, page, ['17900000000000999'], '')).rejects.toMatchObject({ detail: { code: 100 } })
+    await expect(metaPageMultiPhoto(pageToken, page, [], '')).rejects.toMatchObject({ detail: { code: 100 } })
   })
 
   it('passes an AbortSignal timeout on Graph calls and maps aborts to transient errors', async () => {

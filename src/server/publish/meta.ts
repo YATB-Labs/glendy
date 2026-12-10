@@ -8,8 +8,10 @@ import {
   metaInstagramContainer,
   metaInstagramPermalink,
   metaInstagramPublish,
+  metaPageMultiPhoto,
   metaPagePhoto,
   metaPageToken,
+  metaPageUnpublishedPhoto,
   metaPageVideo,
   metaPageVideoStatus,
 } from '#/server/social/meta'
@@ -93,13 +95,34 @@ async function carouselContainer(ctx: PublishContext, igId: string) {
 export const facebookPublisher: Publisher = {
   scope: 'pages_manage_posts',
   kinds: ['image', 'video'],
-  maxItems: 1,
+  // The Pages API states no limit for a multi-photo post; this matches Instagram's carousel and MAX_MEDIA.
+  maxItems: 20,
   settings,
+  // A post of more than one file attaches photos (Page Feed's attached_media), so it takes no video.
+  check: async (_token, { media }) => (media.length > 1 && media.some((file) => file.kind !== 'image') ? 'unsupported_media' : null),
   async run(ctx) {
     const { job } = ctx
     const [file] = job.media
     const pageId = job.platformAccountId
     await ctx.progress('uploading')
+    if (job.media.length > 1) {
+      // An unpublished photo is a draft: a retry that uploads a second one is harmless, because Facebook deletes
+      // the ones no post attaches after about 24 hours.
+      const photoIds: string[] = []
+      for (const [n, photo] of job.media.entries()) {
+        photoIds.push(
+          await ctx.do(`photo:${n}`, async (token) =>
+            metaPageUnpublishedPhoto(await pageToken(token, pageId), pageId, await signedMediaUrl(photo.id)).catch(refuse),
+          ),
+        )
+      }
+      const postId = await ctx.do(
+        'post',
+        async (token) => metaPageMultiPhoto(await pageToken(token, pageId), pageId, photoIds, job.caption).catch(refuse),
+        { once: true },
+      )
+      return { platformPostId: postId, permalink: `https://www.facebook.com/${postId}` }
+    }
     if (file.kind === 'image') {
       const { postId } = await ctx.do(
         'photo',

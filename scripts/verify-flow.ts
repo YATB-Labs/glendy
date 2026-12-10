@@ -939,8 +939,8 @@ async function main() {
       const [{ id: bakeryId }] = d1Rows(`select a.id from social_account a where a.platform = 'facebook'`)
       const carouselRequest = (accountId: unknown) => ({ jobId: crypto.randomUUID(), brandId, accountId, mediaIds: slides, caption: 'Carousel from Glendy', settings: {} })
       expectEqual(
-        'a Facebook Page takes one file, so three are refused and no job is made',
-        JSON.stringify([await publishFn('publishPost', carouselRequest(bakeryId)), d1Rows(`select count(*) as n from publish_job where caption = 'Carousel from Glendy'`)[0].n]),
+        'a Facebook post of more than one file takes photos only, so a photo and a video are refused and no job is made',
+        JSON.stringify([await publishFn('publishPost', { ...carouselRequest(bakeryId), mediaIds: [slides[0], videoRow.id] }), d1Rows(`select count(*) as n from publish_job where caption = 'Carousel from Glendy'`)[0].n]),
         JSON.stringify([{ ok: false, error: 'unsupported_media' }, 0]),
       )
       const carouselJob = carouselRequest(studioId)
