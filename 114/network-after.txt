@@ -1,0 +1,2 @@
+after desktop: hero avatars ["/site/founder/thomas.jpg 256x256","/site/founder/thomas.jpg 256x256"]; responses ["200 /site/founder/thomas.jpg cache-control=\"public, max-age=31536000, immutable\""]
+after mobile: hero avatars ["/site/founder/thomas.jpg 256x256","/site/founder/thomas.jpg 256x256"]; responses ["200 /site/founder/thomas.jpg cache-control=\"public, max-age=31536000, immutable\""]
