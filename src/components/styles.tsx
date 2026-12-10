@@ -44,7 +44,8 @@ const TILT = [
   'rotate-6 translate-x-1/3 motion-safe:group-hover:rotate-12 motion-safe:group-hover:translate-x-1/2',
 ]
 
-const tileUrl = (styleId: string, tile: StyleFanTile) => (tile.kind === 'image' ? styleImageUrl(styleId, tile.id) : slideUrl(styleId, tile.id))
+const tileUrl = (styleId: string, tile: StyleFanTile) =>
+  tile.kind === 'image' ? styleImageUrl(styleId, tile.id) : tile.kind === 'made' ? `/api/exports/${tile.id}/images/${tile.ordinal}` : slideUrl(styleId, tile.id)
 
 /** A style's first image as a small straight thumbnail, for lists too tight for the fan. */
 export function StyleCover({ styleId, tile }: { styleId: string; tile: StyleFanTile }) {

@@ -48,7 +48,7 @@ const view = (images: string[]): StyleView => ({
   instructions: '',
   starter: false,
   images: images.map((id, ordinal) => ({ id, ordinal, width: 1080, height: 1350 })),
-  inspirationCarousels: [],
+  inspirationCarousels: [], madeCarousels: [],
   isEmpty: images.length === 0,
   createdAt: new Date(0),
   updatedAt: new Date(0),

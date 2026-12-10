@@ -25,6 +25,7 @@ import {
   removeInspirationCarousel,
   retryInspirationCarousel,
 } from './inspiration'
+import { removeMadeCarousel, removeMadeCarouselInput, saveCarouselToStyle, saveCarouselToStyleInput } from './made-carousels'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -71,3 +72,11 @@ export const retryCarousel = createServerFn({ method: 'POST' })
 export const addStarters = createServerFn({ method: 'POST' })
   .validator(restoreStartersInput)
   .handler(async ({ data }) => restoreStarters(await actor(), data))
+
+export const saveToStyle = createServerFn({ method: 'POST' })
+  .validator(saveCarouselToStyleInput)
+  .handler(async ({ data }) => saveCarouselToStyle(await actor(), data))
+
+export const removeMadeFromStyle = createServerFn({ method: 'POST' })
+  .validator(removeMadeCarouselInput)
+  .handler(async ({ data }) => removeMadeCarousel(await actor(), data))

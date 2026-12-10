@@ -1,0 +1,58 @@
+// The read side of a style's carousels made in Glendy, apart from the operations so that styles.ts can show them
+// without importing the export machinery.
+import { and, asc, eq, inArray } from 'drizzle-orm'
+import { madeCarouselState, type MadeCarouselState } from '#/lib/styles'
+import { db } from '#/server/db/client'
+import { carousel, carouselExport, carouselExportImage, carouselStyleCarousel } from '#/server/db/schema'
+
+export type MadeCarouselView = {
+  carouselId: string
+  title: string
+  /** The revision saved. */
+  revision: number
+  exportId: string | null
+  state: MadeCarouselState
+  /** The picked slides in order, once `ready`. */
+  slides: { ordinal: number; url: string }[]
+  addedAt: Date
+}
+
+/** The style's carousels made in Glendy, oldest first, or one of them. */
+export async function madeCarousels(styleId: string, carouselId?: string): Promise<MadeCarouselView[]> {
+  const rows = await db
+    .select({
+      carouselId: carouselStyleCarousel.carouselId,
+      title: carousel.title,
+      revision: carouselStyleCarousel.revision,
+      slideOrdinals: carouselStyleCarousel.slideOrdinals,
+      addedAt: carouselStyleCarousel.createdAt,
+      exportId: carouselExport.id,
+      status: carouselExport.status,
+    })
+    .from(carouselStyleCarousel)
+    .innerJoin(carousel, eq(carousel.id, carouselStyleCarousel.carouselId))
+    .leftJoin(carouselExport, and(eq(carouselExport.carouselId, carouselStyleCarousel.carouselId), eq(carouselExport.revision, carouselStyleCarousel.revision)))
+    .where(and(eq(carouselStyleCarousel.styleId, styleId), carouselId ? eq(carouselStyleCarousel.carouselId, carouselId) : undefined))
+    .orderBy(asc(carouselStyleCarousel.createdAt), asc(carouselStyleCarousel.carouselId))
+  const readyIds = rows.flatMap((r) => (r.status === 'ready' && r.exportId ? [r.exportId] : []))
+  const images = readyIds.length
+    ? await db
+        .select({ exportId: carouselExportImage.exportId, ordinal: carouselExportImage.ordinal })
+        .from(carouselExportImage)
+        .where(inArray(carouselExportImage.exportId, readyIds))
+        .orderBy(asc(carouselExportImage.ordinal))
+    : []
+  return rows.map(({ slideOrdinals, status, ...row }) => {
+    const state = madeCarouselState(status)
+    return {
+      ...row,
+      state,
+      slides:
+        state === 'ready'
+          ? images
+              .filter((i) => i.exportId === row.exportId && (!slideOrdinals || slideOrdinals.includes(i.ordinal)))
+              .map(({ ordinal }) => ({ ordinal, url: `/api/exports/${row.exportId}/images/${ordinal}` }))
+          : [],
+    }
+  })
+}

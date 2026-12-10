@@ -1,5 +1,5 @@
 import type { POST_MEDIA_TYPES } from '#/server/db/schema'
-import type { PostProcessStatus } from './carousel'
+import type { ExportStatus, PostProcessStatus } from './carousel'
 import { jpegSize } from './jpeg'
 import { siteConfig } from './site'
 
@@ -23,6 +23,8 @@ export const STYLE_ERRORS = [
   'invalid_order',
   'unsupported_url',
   'too_many_carousels',
+  'not_draft',
+  'bad_slides',
 ] as const
 export type StyleError = (typeof STYLE_ERRORS)[number]
 type PostMediaType = (typeof POST_MEDIA_TYPES)[number]
@@ -47,6 +49,8 @@ export const STYLE_ERROR_COPY: Record<StyleError, string> = {
   invalid_order: "Couldn't move that slide. Reload and try again.",
   unsupported_url: 'Paste a link to one TikTok or Instagram post, like tiktok.com/@name/photo/… or instagram.com/p/….',
   too_many_carousels: "That's 10 carousels, plenty to learn from. Remove one to add another.",
+  not_draft: "That carousel isn't finished drawing yet. Try again in a moment.",
+  bad_slides: "Those slides aren't in the carousel any more. Reload and pick again.",
 }
 
 /** Where an inspiration carousel stands, from its post: still downloading, failed, ready, or a post that isn't a carousel. */
@@ -58,6 +62,12 @@ export function inspirationState(post: { processStatus: PostProcessStatus | null
   if (post.processStatus === 'failed') return 'failed'
   return post.processStatus === 'ready' ? 'ready' : 'processing'
 }
+
+/** Where a carousel made in Glendy stands in a style, from its export: still drawing, ready, or failed (or never started). */
+export type MadeCarouselState = 'drawing' | 'ready' | 'failed'
+
+export const madeCarouselState = (exportStatus: ExportStatus | null): MadeCarouselState =>
+  exportStatus === 'rendering' ? 'drawing' : exportStatus === 'ready' ? 'ready' : 'failed'
 
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
 
