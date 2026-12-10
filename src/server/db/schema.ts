@@ -1192,9 +1192,9 @@ export const carouselStylePost = sqliteTable(
   (t) => [primaryKey({ columns: [t.styleId, t.postId] })],
 )
 
-// A carousel made in Glendy, saved into a style. It links the carousel's export at `revision` (the unique
-// carousel_export row), not the export id, because a failed export is deleted and recreated. State is derived from the
-// export. `slideOrdinals` are the picked slides (0-based, sorted); null is every slide.
+// A carousel made in Glendy, saved into a style. It names the carousel, not an export or a revision: the style shows the
+// carousel's newest ready export, and its state is derived from the newest export (src/server/styles/made-carousel-view.ts).
+// `slideOrdinals` are the picked slides (0-based, sorted); null is every slide.
 export const carouselStyleCarousel = sqliteTable(
   'carousel_style_carousel',
   {
@@ -1204,7 +1204,6 @@ export const carouselStyleCarousel = sqliteTable(
     carouselId: text('carousel_id')
       .notNull()
       .references(() => carousel.id, { onDelete: 'cascade' }),
-    revision: integer('revision').notNull(),
     slideOrdinals: text('slide_ordinals', { mode: 'json' }).$type<number[]>(),
     addedByUserId: text('added_by_user_id')
       .notNull()

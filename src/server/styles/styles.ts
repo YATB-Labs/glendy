@@ -7,7 +7,7 @@ import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { brand, carouselExportImage, carouselStyle, carouselStyleCarousel, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
 import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
-import { madeCarousels, type MadeCarouselView } from './made-carousel-view'
+import { madeCarousels, shownExportId, type MadeCarouselView } from './made-carousel-view'
 import { addStarterStyles, isStarterAssetKey, STARTER_SLUGS, starterObjectKey, starterOffers, type StarterOffer } from './starters'
 
 type Actor = { userId: string }
@@ -19,7 +19,7 @@ const CARD_INSTRUCTIONS_CHARS = 300
 
 export function ownedStyle(userId: string, styleId: string) {
   return db
-    .select({ id: carouselStyle.id, brandId: carouselStyle.brandId })
+    .select({ id: carouselStyle.id, brandId: carouselStyle.brandId, title: carouselStyle.title })
     .from(carouselStyle)
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
     .where(and(eq(carouselStyle.id, styleId), eq(brand.ownerUserId, userId)))
@@ -143,7 +143,7 @@ export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
         select e.id as export_id, (select min(x.ordinal) from ${carouselExportImage} x where x.export_id = e.id
           and (m.slide_ordinals is null or x.ordinal in (select value from json_each(m.slide_ordinals)))) as ordinal
         from ${carouselStyleCarousel} m
-        join carousel_export e on e.carousel_id = m.carousel_id and e.revision = m.revision and e.status = 'ready'
+        join carousel_export e on e.id = ${shownExportId('m.carousel_id')} and e.status = 'ready'
         where m.style_id = carousel_style.id and ordinal is not null order by m.created_at, m.carousel_id limit 3))`,
     })
     .from(carouselStyle)
