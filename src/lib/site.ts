@@ -10,6 +10,9 @@ export const siteConfig = {
   description: `${name} turns every TikTok or Instagram video you post into a carousel. Two posts for the price of one, reaching two different crowds.`,
 } as const
 
+/** Thomas's headshot, in R2 (src/routes/site.$.ts). Its bytes are cached as immutable, so a new photo needs a new key. */
+export const founderPhoto = '/site/founder/thomas.jpg'
+
 // Thomas's followers and videos on each platform, rounded down so they stay true as he grows. On December 2, 2026 his
 // public profiles showed 202.1K TikTok followers and 825 videos, 210K YouTube subscribers and 495 videos, and 133K
 // Instagram followers; he puts his Instagram posts at about 700.
