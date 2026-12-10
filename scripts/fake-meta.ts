@@ -384,7 +384,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       return json(200, { status })
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail-carousel') {
-      failNextCarousel = q.get('off') !== '1'
+      failNextCarousel = true
       return json(200, { failNextCarousel })
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail') {
