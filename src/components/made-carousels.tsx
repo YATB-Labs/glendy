@@ -1,5 +1,5 @@
 // The style page's "Made in Glendy": carousels the creator made here and saved into the style, from the editor's Share
-// sheet or from the Add a carousel dialog below. Their slides are the carousel's export, drawn once per saved revision.
+// sheet or from the Add a carousel dialog below. Their slides are the carousel's newest ready export, so a style follows each Download.
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
@@ -10,7 +10,7 @@ import { CARD, buttonClass } from '#/components/ui'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 import { MAX_CAROUSELS, STYLE_ERROR_COPY, type MadeCarouselState, type StyleError } from '#/lib/styles'
-import { fetchCarousels } from '#/server/carousel/functions'
+import { fetchCarousels, startExport } from '#/server/carousel/functions'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import { fetchStyle, removeMadeFromStyle, saveToStyle } from '#/server/styles/functions'
 import type { MadeCarouselView } from '#/server/styles/made-carousel-view'
@@ -66,7 +66,8 @@ export function MadeCarousels({
   }, [drawing, styleId])
 
   async function retry(carouselId: string) {
-    await saveToStyle({ data: { carouselId, target: { kind: 'existing', styleId } } }).catch(() => null)
+    // A fresh export, not a re-save, which would reset the slides picked for this style.
+    await startExport({ data: { carouselId } }).catch(() => null)
     await refresh()
   }
 
@@ -191,10 +192,11 @@ function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: 
     if (pending) return
     setPending(carouselId)
     setError(null)
-    const result = await saveToStyle({ data: { carouselId, target: { kind: 'existing', styleId } } }).catch(() => null)
-    if (result?.ok) return onSaved()
+    const result = await saveToStyle({ data: { carouselId, add: [{ kind: 'existing', styleId }] } }).catch(() => null)
+    const failure = result && (result.ok ? result.results.find((r) => 'error' in r) : result)
+    if (result?.ok && !failure) return onSaved()
     setPending(null)
-    setError(result ? result.error : 'unreachable')
+    setError(failure && 'error' in failure ? failure.error : 'unreachable')
   }
 
   return (

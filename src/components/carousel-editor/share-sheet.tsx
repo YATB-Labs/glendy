@@ -26,7 +26,7 @@ import {
   type AccountSettings,
   type PostStep,
 } from './share-post'
-import { StyleForm, StyleSaved, sendStyle, styleLabel, styleReady, useBrandStyles, type StyleChoice, type StyleStep } from './share-style'
+import { StyleForm, StyleResult, afterResults, planStyle, sendStyle, styleReady, useBrandStyles, type StyleChoice, type StyleStep } from './share-style'
 import { useSource } from './shared'
 
 type Step = { at: 'start' } | { at: 'rendering' } | { at: 'ready'; export: ExportView } | { at: 'failed'; error: Failure }
@@ -119,9 +119,12 @@ export function ShareSheet({
   const setAccountSettings = useCallback((id: string, value: unknown | null) => setSettings((now) => ({ ...now, [id]: value })), [])
   // Save as style: the choice lives here too. `newStyleId` is made once, so a retried save is the same new style.
   const [styleStep, setStyleStep] = useState<StyleStep>({ at: 'form' })
-  const [styleChoice, setStyleChoice] = useState<StyleChoice>({ mode: 'new', name: doc.title.slice(0, MAX_TITLE), styleId: null })
+  const [styleChoice, setStyleChoice] = useState<StyleChoice>({ newStyle: { on: false, name: doc.title.slice(0, MAX_TITLE) }, overrides: {} })
   const [newStyleId] = useState(() => crypto.randomUUID())
-  const [styles, reloadStyles] = useBrandStyles(brandId)
+  const [styles, reloadStyles] = useBrandStyles(brandId, carouselId)
+  const styleCover = (w: number) => (
+    <CarouselSlide slide={doc.slides[0]} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(conversionId, id)} />
+  )
   const saving = styleStep.at === 'saving'
   const [targets, reloadTargets] = useShareTargets(brandId)
   const running = useRunningPosts(brandId, carouselId)
@@ -141,8 +144,8 @@ export function ShareSheet({
 
   async function startStyle() {
     setStyleStep({ at: 'saving' })
-    const next = await sendStyle({ carouselId, sync, picked, total, choice: styleChoice, newId: newStyleId, styles })
-    if (next.at === 'failed') reloadStyles()
+    const next = await sendStyle({ carouselId, sync, picked, total, plan: planStyle(styles, styleChoice, newStyleId, picked, total) })
+    if (next.at !== 'result' || next.results.some((r) => 'error' in r)) reloadStyles()
     setStyleStep(next)
   }
 
@@ -172,8 +175,16 @@ export function ShareSheet({
             {downloadLabel(picked.length)}
           </a>
         </div>
-      ) : styleStep.at === 'saved' ? (
-        <StyleSaved step={styleStep} />
+      ) : styleStep.at === 'result' ? (
+        <StyleResult
+          step={styleStep}
+          styles={styles}
+          cover={styleCover}
+          onBack={() => {
+            setStyleChoice(afterResults(styleChoice, styleStep.results, newStyleId))
+            setStyleStep({ at: 'form' })
+          }}
+        />
       ) : post.at === 'sending' || post.at === 'posting' ? (
         <PostProgress
           step={post}
@@ -245,9 +256,10 @@ export function ShareSheet({
             ) : tab === 'style' ? (
               <div className="mt-4">
                 <StyleForm
-                  carouselId={carouselId}
                   styles={styles}
                   choice={styleChoice}
+                  total={total}
+                  cover={styleCover}
                   failure={styleStep.at === 'failed' ? styleStep.error : null}
                   onChoice={setStyleChoice}
                   onReload={reloadStyles}
@@ -275,8 +287,8 @@ export function ShareSheet({
               {rendering ? 'Exporting…' : step.at === 'failed' ? 'Try again' : downloadLabel(picked.length)}
             </Button>
           ) : tab === 'style' ? (
-            <Button onClick={() => void startStyle()} disabled={saving || picked.length === 0 || !styleReady(styles, styleChoice, carouselId)} className="mt-6">
-              {saving ? 'Saving…' : styleStep.at === 'failed' ? 'Try again' : styleLabel(styles, styleChoice, picked.length)}
+            <Button onClick={() => void startStyle()} disabled={saving || !styleReady(styles, styleChoice, newStyleId, picked, total)} className="mt-6">
+              {saving ? 'Saving…' : 'Save to selected styles'}
             </Button>
           ) : (
             <Button onClick={() => void startPost()} disabled={chosen.length === 0 || picked.length === 0 || !settingsReady(chosen, settings)} className="mt-6">

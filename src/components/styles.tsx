@@ -49,8 +49,8 @@ const tileUrl = (styleId: string, tile: StyleFanTile) =>
   tile.kind === 'image' ? styleImageUrl(styleId, tile.id) : tile.kind === 'made' ? `/api/exports/${tile.id}/images/${tile.ordinal}` : slideUrl(styleId, tile.id)
 
 /** A style's first image as a small straight thumbnail, for lists too tight for the fan. */
-export function StyleCover({ styleId, tile }: { styleId: string; tile: StyleFanTile }) {
-  return <img src={tileUrl(styleId, tile)} alt="" loading="lazy" className="aspect-[4/5] w-6 rounded-md bg-zinc-100 object-cover" />
+export function StyleCover({ styleId, tile, className = 'w-6' }: { styleId: string; tile: StyleFanTile; className?: string }) {
+  return <img src={tileUrl(styleId, tile)} alt="" loading="lazy" className={`aspect-[4/5] rounded-md bg-zinc-100 object-cover ${className}`} />
 }
 
 function Fan({ srcs }: { srcs: string[] }) {
