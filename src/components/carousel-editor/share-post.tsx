@@ -121,10 +121,6 @@ export function choicesFor(targets: Targets, carousel: { count: number; aspect: 
 export const postLabel = (accounts: PublishTarget[], count: number) =>
   count === 0 ? 'Pick a slide' : accounts.length === 0 ? 'Post' : accounts.length === 1 ? `Post to ${PLATFORM_LABEL[accounts[0].platform]}` : `Post to ${accounts.length} accounts`
 
-/** A Post for these accounts, or a Try again for one: saves one job per account. */
-const send = (request: PostRequest, targets: { accountId: string; jobId: string; settings: unknown }[]) =>
-  publishCarousel({ data: { carouselId: request.carouselId, revision: request.revision, ordinals: request.ordinals, caption: request.caption, targets } })
-
 /**
  * One Post click: saves the last edit, then one call. `jobIds` holds one job id per account for this attempt, filled as
  * accounts need them, so a click repeated after a failure asks for the same jobs and nothing posts twice.
@@ -141,10 +137,8 @@ export async function sendPost(p: {
   try {
     await p.sync.whenSaved()
     const request = { carouselId: p.carouselId, revision: p.sync.getState().revision, ordinals: p.picked, caption: p.caption, settings: p.settings }
-    const result = await send(
-      request,
-      p.accounts.map((a) => ({ accountId: a.accountId, jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()), settings: settingsOf(a, p.settings) })),
-    )
+    const targets = p.accounts.map((a) => ({ accountId: a.accountId, jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()), settings: settingsOf(a, p.settings) }))
+    const result = await publishCarousel({ data: { ...request, targets } })
     if (!result.ok) return { at: 'failed', error: result.error }
     return {
       at: 'posting',
@@ -431,7 +425,9 @@ function Posting({ step, brandId, onDownload, onCompose }: { step: Extract<PostS
     if (!request) return onCompose()
     const id = target.accountId
     setRetrying((now) => [...now, id])
-    const result = await send(request, [{ accountId: id, jobId: crypto.randomUUID(), settings: settingsOf(target, request.settings) }]).catch(() => null)
+    const result = await publishCarousel({
+      data: { ...request, targets: [{ accountId: id, jobId: crypto.randomUUID(), settings: settingsOf(target, request.settings) }] },
+    }).catch(() => null)
     const [posted] = result?.ok ? result.posts : []
     setRetrying((now) => now.filter((a) => a !== id))
     if (posted?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), posted.job])
