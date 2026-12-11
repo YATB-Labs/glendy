@@ -13,8 +13,11 @@ import {
   metaPageMultiPhoto,
   metaPageToken,
   metaPageUnpublishedPhoto,
-  metaPageVideo,
-  metaPageVideoStatus,
+  metaPageReelFinish,
+  metaPageReelStart,
+  metaPageReelStatus,
+  metaPageReelUpload,
+  metaPageVideoPermalink,
   metaExchangeCode,
   metaGrantedScopes,
   metaInstagramAccount,
@@ -361,16 +364,44 @@ describe('publishing', () => {
     })
   })
 
-  it('posts a Page video with the Page token and reports processing, then ready with an absolute permalink', async () => {
-    const token = await tokenFor({ page: ['bakery'] })
-    const pageToken = await metaPageToken(token, '61550000000001')
-    const videoId = await metaPageVideo(pageToken, '61550000000001', fileUrl('/mp4'), 'Hi')
-    expect(await metaPageVideoStatus(pageToken, videoId)).toMatchObject({ state: 'processing' })
-    expect(await metaPageVideoStatus(pageToken, videoId)).toEqual({
-      state: 'ready',
-      videoStatus: 'ready',
-      permalink: `https://www.facebook.com/61550000000001/videos/${videoId}/`,
-    })
+  it('posts a Reel: Meta fetches the file at the upload URL, then finish publishes it, processing, then ready', async () => {
+    const page = '61550000000001'
+    const pageToken = await metaPageToken(await tokenFor({ page: ['bakery'] }), page)
+    const { videoId, uploadUrl } = await metaPageReelStart(pageToken, page)
+    // An 18-digit id, past Number.MAX_SAFE_INTEGER, kept exact.
+    expect(videoId).toMatch(/^\d{18}$/)
+    await expect(metaPageReelFinish(pageToken, page, videoId, 'Hi')).rejects.toMatchObject({ detail: { code: 100 } })
+    await expect(metaPageReelUpload('PAGEfake.other', uploadUrl, fileUrl('/mp4'))).rejects.toMatchObject({ kind: 'auth_invalid' })
+    await metaPageReelUpload(pageToken, uploadUrl, fileUrl('/mp4'))
+    await metaPageReelFinish(pageToken, page, videoId, 'Hi')
+    expect(await metaPageReelStatus(pageToken, videoId)).toEqual({ state: 'processing', reason: null })
+    expect(await metaPageReelStatus(pageToken, videoId)).toEqual({ state: 'ready', reason: null })
+    expect(await metaPageVideoPermalink(pageToken, videoId)).toBe(`https://www.facebook.com/reel/${videoId}/`)
+    expect(FAKE_META_POSTS.find((p) => p.id === videoId)).toMatchObject({ kind: 'page_reel', accountId: page, caption: 'Hi', url: fileUrl('/mp4') })
+  })
+
+  it('sends the Page token only to Meta upload host or the Graph origin', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    try {
+      await expect(metaPageReelUpload('tok', 'https://evil.example/video-upload/1', fileUrl('/mp4'))).rejects.toMatchObject({ kind: 'bad_response' })
+      await expect(metaPageReelUpload('tok', 'http://rupload.facebook.com/video-upload/1', fileUrl('/mp4'))).rejects.toMatchObject({ kind: 'bad_response' })
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it.each([
+    ['a processing error', { video_status: 'processing', processing_phase: { status: 'not_started', error: { message: 'Resolution too low.' } } }, 'Resolution too low.'],
+    ['a failed upload', { video_status: 'upload_failed', uploading_phase: { status: 'error' } }, 'upload_failed'],
+    ['a publishing error', { video_status: 'ready', publishing_phase: { status: 'error', error: { message: 'Not allowed' } } }, 'Not allowed'],
+  ])("reads %s as the Reel's failure, with Meta's reason", async (_, status, reason) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ status })))
+    try {
+      expect(await metaPageReelStatus('tok', '1')).toEqual({ state: 'failed', reason })
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 
   it('posts unpublished Page photos as one feed post, in the order attached, and uses each photo once', async () => {

@@ -1,7 +1,7 @@
 // Instagram (Content Publishing through Facebook Login for Business) and Facebook Pages. Both fetch the file
 // from a signed Glendy URL. Docs and the review requirements: docs/app-review/meta.md.
 import { z } from 'zod'
-import { instagramProblem } from '#/lib/meta-publish'
+import { facebookProblem, instagramProblem } from '#/lib/meta-publish'
 import {
   metaContainerStatus,
   metaInstagramCarousel,
@@ -12,8 +12,11 @@ import {
   metaPagePhoto,
   metaPageToken,
   metaPageUnpublishedPhoto,
-  metaPageVideo,
-  metaPageVideoStatus,
+  metaPageReelFinish,
+  metaPageReelStart,
+  metaPageReelStatus,
+  metaPageReelUpload,
+  metaPageVideoPermalink,
 } from '#/server/social/meta'
 import { PlatformError } from '#/server/social/types'
 import { signedMediaUrl } from './media'
@@ -98,8 +101,9 @@ export const facebookPublisher: Publisher = {
   // The Pages API states no limit for a multi-photo post; this matches Instagram's carousel.
   maxItems: 20,
   settings,
-  // A post of more than one file attaches photos (Page Feed's attached_media), so it takes no video.
-  check: async (_token, { media }) => (media.length > 1 && media.some((file) => file.kind !== 'image') ? 'unsupported_media' : null),
+  // A post of more than one file attaches photos (Page Feed's attached_media), so it takes no video. One video is a Reel.
+  check: async (_token, { media }) =>
+    media.length > 1 ? (media.some((file) => file.kind !== 'image') ? 'unsupported_media' : null) : facebookProblem(media[0]),
   async run(ctx) {
     const { job } = ctx
     const [file] = job.media
@@ -132,20 +136,30 @@ export const facebookPublisher: Publisher = {
       )
       return { platformPostId: postId, permalink: `https://www.facebook.com/${postId}` }
     }
-    const videoId = await ctx.do(
-      'video',
-      async (token) =>
-        metaPageVideo(await pageToken(token, pageId), pageId, await signedMediaUrl(file.id), job.caption).catch(refuse),
+    // An upload session is a draft until finish publishes it, so start and upload are safe to retry.
+    const reel = await ctx.do('reel:start', async (token) => metaPageReelStart(await pageToken(token, pageId), pageId).catch(refuse))
+    await ctx.do('reel:upload', async (token) => {
+      await metaPageReelUpload(await pageToken(token, pageId), reel.uploadUrl, await signedMediaUrl(file.id)).catch(refuse)
+      return true
+    })
+    await ctx.do(
+      'reel:finish',
+      async (token) => {
+        await metaPageReelFinish(await pageToken(token, pageId), pageId, reel.videoId, job.caption).catch(refuse)
+        return true
+      },
       { once: true },
     )
-    await ctx.progress('processing', videoId)
-    const { permalink } = await ctx.poll('video', async (token) => {
-      const status = await metaPageVideoStatus(await metaPageToken(token, pageId).catch(refuse), videoId).catch(refuse)
-      if (status.state === 'failed') {
-        throw new PublishFailure('platform_rejected', { platformError: status.videoStatus, definite: true })
-      }
-      return status.state === 'ready' ? { permalink: status.permalink } : null
+    await ctx.progress('processing', reel.videoId)
+    await ctx.poll('reel', async (token) => {
+      const status = await metaPageReelStatus(await metaPageToken(token, pageId).catch(refuse), reel.videoId).catch(refuse)
+      if (status.state === 'failed') throw new PublishFailure('platform_rejected', { platformError: status.reason, definite: true })
+      return status.state === 'ready' ? true : null
     })
-    return { platformPostId: videoId, permalink }
+    // The Reel is live; a failed permalink read must not fail the job.
+    const permalink = await ctx
+      .do('reel:permalink', async (token) => metaPageVideoPermalink(await metaPageToken(token, pageId), reel.videoId))
+      .catch(() => null)
+    return { platformPostId: reel.videoId, permalink }
   },
 }

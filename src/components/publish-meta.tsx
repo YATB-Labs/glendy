@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
-import { instagramProblem, NO_SETTINGS } from '#/lib/meta-publish'
+import { facebookProblem, instagramProblem, NO_SETTINGS } from '#/lib/meta-publish'
 import { ERROR_MESSAGE, targetName, type SettingsFormProps } from './publish'
 
 /** Instagram and Facebook take nothing beyond the caption, so the form says where the post goes and checks the
- *  file against Instagram's limits. */
+ *  file against the platform's limits. */
 export function MetaSettingsForm({ target, media, onChange }: SettingsFormProps) {
-  const problem = target.platform === 'instagram' && media ? instagramProblem(media) : null
+  const problem = media ? (target.platform === 'instagram' ? instagramProblem : facebookProblem)(media) : null
   useEffect(() => onChange(problem ? null : NO_SETTINGS), [onChange, problem])
   const where =
     target.platform === 'instagram'
@@ -13,7 +13,7 @@ export function MetaSettingsForm({ target, media, onChange }: SettingsFormProps)
         ? 'This video posts as a Reel and shows in your feed.'
         : 'This photo posts to your feed.'
       : media?.kind === 'video'
-        ? 'This video posts to the Page.'
+        ? 'This video posts to the Page as a Reel.'
         : 'This photo posts to the Page.'
   return (
     <section aria-label={`${target.platform === 'instagram' ? 'Instagram' : 'Facebook'} settings`} className="space-y-3 text-sm">
