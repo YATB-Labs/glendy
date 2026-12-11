@@ -166,6 +166,19 @@ describe('postCarousel', () => {
     expect(await getPost(dana, { postId })).toMatchObject({ ok: true, post: { mediaCount: 2, cover: { mediaId: `${exportIdOf()}-2` }, media: [{ id: `${exportIdOf()}-2` }, { id: `${exportIdOf()}-0` }] } })
   })
 
+  it("posts an account's own caption in place of the shared one, checked against its platform", async () => {
+    const result = await posted({
+      targets: [
+        { accountId: 'ig1', jobId: igJob, caption: 'Just for Instagram', settings: {} },
+        { accountId: 'fb1', jobId: fbJob, caption: 'x'.repeat(2201), settings: {} },
+      ],
+    })
+    expect(result.posts).toMatchObject([{ ok: true, job: { caption: 'Just for Instagram' } }, { ok: false, error: 'caption_too_long' }])
+    expect(rows(`SELECT caption FROM publish_post`)).toEqual([{ caption: 'Three tips' }])
+    await runExport(exportIdOf())
+    expect(rows(`SELECT caption, status FROM publish_job`)).toEqual([{ caption: 'Just for Instagram', status: 'queued' }])
+  })
+
   it('adds an account to the same post when Post is sent again with a new account', async () => {
     await posted({ targets: [{ accountId: 'ig1', jobId: igJob, settings: {} }] })
     await posted({ targets: [{ accountId: 'fb1', jobId: fbJob, settings: {} }] })
