@@ -1,0 +1,226 @@
+Dev server start
+Server-side guards and auth hardening
+  ✓ landing renders
+  ✓ landing has the waitlist form
+  ✓ anonymous /posts redirects to /login
+  ✓ anonymous /onboarding redirects to /login
+  ✓ direct password sign-up endpoint is disabled
+  ✓ unused code-sending endpoint /send-verification-email is disabled
+  ✓ unused code-sending endpoint /email-otp/verify-email is disabled
+  ✓ unused code-sending endpoint /email-otp/request-password-reset is disabled
+  ✓ unused code-sending endpoint /forget-password/email-otp is disabled
+  ✓ sending a code without a Turnstile token is rejected
+  ✓ cross-site server function call is blocked by CSRF middleware
+  ✓ Google button hidden to match .dev.vars
+Brand assets and social tags
+  ✓ landing head has icon, manifest, theme, OG and Twitter tags
+  ✓ landing shows the Glendy mascot
+  ✓ /favicon.ico serves image/x-icon
+  ✓ /favicon-32.png serves image/png
+  ✓ /apple-touch-icon.png serves image/png
+  ✓ /android-chrome-512x512.png serves image/png
+  ✓ /site.webmanifest serves application/manifest+json
+  ✓ /og-image.png serves image/png
+  ✓ /brand/glendy-1024.png serves image/png
+Waitlist: join from the landing page, twice
+  ✓ joining the waitlist shows the joined message
+  ✓ the waitlist keeps one row, lowercased, from the hero form
+  ✓ joining again sends no second confirmation email
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 549014)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on /onboarding/you after entering the code
+  ✓ unfinished user is sent from /posts to step 1
+  ✓ unfinished user is sent from /login to step 1
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+Connecting TikTok (fake TikTok server)
+  ✓ with no account connected yet, the connect step offers Skip for now
+  ✓ the TikTok picker offers viewing and posting, both on, and no comment replies
+  ✓ an empty selection turns Continue off
+  ✓ turning posting off asks TikTok for the viewing scopes only
+  ✓ cancelling on TikTok shows the neutral message
+  ✓ posting only asks TikTok for posting and the basic profile, nothing to read videos
+  ✓ unticking the basic profile, which says which account it is, is refused with the missing-scope message
+  ✓ connecting @dana.kim lists it with its follower count
+  ✓ D1 holds an active connection keyed on union_id, with sealed tokens
+  ✓ the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each
+  ✓ the cover is stored in the local R2 bucket under the post's key
+  ✓ connecting the same account again keeps one connection
+  ✓ unticking video.publish still connects, because posting is optional
+  ✓ a second TikTok account becomes a second connection
+  ✓ replaying a used callback URL is refused as expired
+  ✓ D1 still has exactly two live TikTok connections
+Connecting Instagram and Facebook Pages (fake Meta server)
+  ✓ view only asks Meta for the view configuration, without posting
+  ✓ cancelling on Meta shows the neutral message
+  ✓ picking all three asks for their own configuration, the only kind that holds the comment and message permissions
+  ✓ on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices
+  ✓ a login that shares no Instagram account says so
+  ✓ one Meta login connects both shared Instagram accounts
+  ✓ D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token
+  ✓ sharing the same Instagram account again keeps one connection
+  ✓ a reconnect that leaves out a picked feature says so on return
+  ✓ a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features
+  ✓ connecting a Facebook Page lists it with its follower count
+  ✓ connecting imports all 30 @dana.studio posts with covers and insight snapshots
+  ✓ the second shared Instagram account is imported too
+  ✓ connecting a Page imports its posts with their media types, and covers where the post has a picture
+  ✓ finishing onboarding lands on /posts for the brand
+  ✓ the analytics page lists every connected account with its newest posts, 24 at most
+  ✓ every post cover on the page is served from R2 to its owner
+  ✓ a cover is not served without a session
+  ✓ a video post card on /posts offers Convert to carousel
+  ✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
+  ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+Publishing: uploading media
+  ✓ with no posts yet, the month is empty and today holds the mascot and New post
+  ✓ /publish lists the connected accounts
+  ✓ a picked PNG is converted to JPEG in the browser before upload
+  ✓ an uploaded video is saved ready in D1 with its size, dimensions and duration
+  ✓ the video bytes are in the local R2 bucket under the brand
+Publishing to TikTok (fake TikTok server)
+  ✓ a TikTok account connected without video.publish is listed but blocked
+  ✓ an account whose grant lacks posting offers Allow posting on /publish
+  ✓ an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts
+  ✓ choosing a TikTok account queries creator_info and shows the creator nickname
+  ✓ privacy has no default, and lists exactly the levels creator_info returned
+  ✓ Post stays disabled until a privacy level is chosen
+  ✓ Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so
+  ✓ the content disclosure switch starts off
+  ✓ with disclosure on and nothing chosen, Post is disabled
+  ✓ Branded content is disabled while only the creator can view
+  ✓ with Branded content on, 'Only me' can't be chosen
+  ✓ Your brand alone shows the Promotional content label and only the Music Usage Confirmation
+  ✓ posting shows that TikTok may take a few minutes
+  ✓ the job ends published with the post link, after polling the publish status, linked to no carousel since the video was uploaded as is
+  ✓ TikTok received the chosen settings and the whole video by FILE_UPLOAD
+Publishing to Instagram and a Facebook Page (fake Meta server)
+  ✓ Instagram fetched the video from its signed Glendy URL and published it as a Reel
+  ✓ the Reel job ends published with its Instagram permalink, after the container finished processing
+  ✓ a photo with a TikTok account shows the photo post settings: Comment but no Duet or Stitch, and Post waits for a privacy choice
+  ✓ an Instagram photo is posted to the feed as the JPEG the browser made
+  ✓ a photo posts to the Facebook Page, and the job links to the Page post
+  ✓ a video posts to the Page as a Reel: Meta fetches it at the upload URL, finish publishes it, and the job waits for processing
+  ✓ Recent posts keeps each job live until all five show as posted, each with its link
+  ✓ a video over 90 seconds is refused for a Facebook Page, since a Reel runs 3 to 90 seconds, and Post stays disabled
+Posting a carousel to Instagram (fake Meta server)
+  ✓ a Facebook post of more than one file takes photos only, so a photo and a video are refused and no post or job is made
+  ✓ Instagram takes three photos as one job
+  ✓ D1 keeps the carousel photos in the order asked for
+  ✓ the carousel job ends published with its Instagram permalink
+  ✓ Instagram fetched each slide from its signed Glendy URL, in order, and published them as one carousel
+  ✓ posting the same job again is the same job, not a second carousel
+  ✓ GET /api/publish-posts/:postId reads the post: published to Instagram as a carousel, its three photos in order
+  ✓ GET /api/brands/:brandId/publish-posts lists it among the published uploads
+  ✓ a media URL without a valid signature is a 404
+  ✓ an upload part from another site, or without a session, is refused
+Content calendar
+  ✓ the month opens from the sidebar, today showing 2 of its 7 posts and "+5 more"
+  ✓ "+N more" lists every post of the day, the refused one as Didn't post
+  ✓ the @dana.kim chip puts its id in the URL and leaves only its TikTok post on today
+  ✓ Week stacks all 7 of today's posts in its column (?range=week)
+  ✓ List shows every post under Today, newest first
+  ✓ the Status picker puts failed in the URL and leaves the refused post
+  ✓ the sheet shows the three photos, the caption with Copy, and the refused account with its reason and Try again
+  ✓ Try again makes a second job on the same post, which posts; the row turns Posted with its link
+  ✓ after Try again, the post leaves the Didn't post filter
+  ✓ a phone shows the week strip with today picked and its posts below, and no month grid
+  ✓ a post opens as a bottom sheet on a phone
+(skipped) Video to carousel (fake Apify server)
+Managing connected accounts on /posts
+  ✓ the accounts sheet lists every connected account by platform with its state
+  ✓ disconnecting a TikTok account asks first, then confirms in the sheet
+  ✓ D1 marks the connection disconnected and its sealed tokens are deleted
+  ✓ the TikTok token is revoked at TikTok
+  ✓ an Instagram account's Meta login token is revoked once no other connection holds it
+  ✓ a disconnected account's covers are no longer served to the brand
+  ✓ an account that lost access says so and offers Reconnect
+  ✓ reconnecting returns to /posts with the sheet open on the result
+  ✓ reconnecting brings the same connection back to active with a new token
+  ✓ switching posting off changes only glendy's picks: no trip to TikTok, and its grant stays
+  ✓ the last feature on stays on: its switch is disabled
+  ✓ switching posting on again while TikTok still grants it is instant too
+  ✓ with View posts switched off, Posts locks the account and says what to allow
+  ✓ Turn on View posts brings the posts back without leaving the page
+  ✓ an Instagram account's View posts switch stays on, and says why
+  ✓ switching on a feature the grant lacks goes to Meta, asking for the picks plus that feature
+  ✓ a Facebook Page's login token is revoked at Meta when nothing else uses it
+  ✓ the analytics page now shows only the accounts still connected
+  ✓ D1 profile and brand rows persisted with the completion flag
+  ✓ finished user is sent from /onboarding to /posts
+  ✓ finished user is sent from /signup to /posts
+App sidebar
+  ✓ the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles and Auto replies (the flag is on)
+  ✓ the sidebar shows the signed-in account
+  ✓ Auto replies opens /replies
+  ✓ on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways
+Auto replies: allow replies on an Instagram account (fake Meta)
+  ✓ /replies lists the Instagram account with replies off and Allow replies
+  ✓ Allow replies asks for exactly the account's features plus comments: their own configuration
+  ✓ a partial grant leaves replies off and subscribes nothing
+  ✓ when Meta doesn't confirm the subscription, the account says so and offers Try again
+  ✓ Try again subscribes the account to comments, messages and button taps
+  ✓ the connection now holds posting and both reply permissions, and its features say so
+Auto replies: rules
+  ✓ the editor tests a comment with the same matcher the server uses, and previews the reply
+  ✓ a keyword matches whole words only ("linked" is not "link")
+  ✓ D1 holds the rule on, for all posts, with its keywords normalized
+  ✓ a second all-posts rule for the account is refused with what to do instead
+  ✓ a rule for one post is made from the account’s imported posts and listed with its caption
+  ✓ editing a rule switches it to any comment
+  ✓ a rule pauses and resumes
+  ✓ deleting asks first, then leaves only the all-posts rule, now for any comment
+Auto replies: the webhook and public replies (fake Meta signs and delivers)
+  ✓ the webhook answers Meta's verification with our verify token
+  ✓ and refuses another verify token
+  ✓ an unsigned delivery is refused
+  ✓ a signed comment webhook is accepted
+  ✓ the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent
+  ✓ the reply is one of the rule’s three
+  ✓ a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing
+  ✓ Activity lists the comment and that it was replied to
+Auto replies: a private message with a link
+  ✓ the editor refuses a link that isn’t https
+  ✓ a matching comment gets the public reply, then one private message with the link on its own line
+  ✓ D1 keeps the message id and the thread id Instagram gave the person
+  ✓ Activity shows the reply and the message
+Auto replies: the hourly cap
+  ✓ a comment over the account’s hourly cap waits for the next window instead of sending
+  ✓ Activity says the reply is waiting and when it goes out
+Auto replies: Ask first, then the link after the tap
+  ✓ the editor saves Ask first with both messages and buttons, and previews the conversation
+  ✓ the private reply is the first message, with one button and no link yet
+  ✓ Activity shows the message sent and the link waiting for a tap
+  ✓ the tap, reported with another message id, brings the link message to whoever tapped, behind a link button
+  ✓ D1 records the link sent, to the tap’s sender
+  ✓ tapping again sends nothing more
+  ✓ Activity shows the link sent
+  ✓ when Instagram refuses the button, the link goes out as text in the one private message
+  ✓ the outcome filter keeps only the comment whose link went out as text
+  ✓ Activity filters by outcome
+(skipped) Auto replies: Reply to comments from a published Instagram post
+Returning user
+  ✓ after log out, /posts redirects to /login
+  ✓ sign-in code sent through EMAIL binding (code 659585)
+  ✓ email-code login sends a finished user straight to /posts
+  ✓ password login sends a finished user straight to /posts
+Signing up again cannot replace an existing password
+  ✓ existing user who signs up again is just signed in (lands on /posts)
+  ✓ the second sign-up password was not attached (login rejected)
+  ✓ the original password still works
+No account needed: skip the connect step, then disconnect the last account
+  ✓ Skip for now finishes onboarding and lands on Posts with its no-accounts empty state
+  ✓ with no accounts, Publish, Video to carousel and Auto replies each show their empty state
+  ✓ with no accounts, the calendar offers Connect an account in its filter row and in today, and the chip opens Accounts
+  ✓ a creator who skipped connects an account later from Accounts on Posts
+  ✓ the brand's last account disconnects, leaving it with none
+  ✓ Posts is back to its no-accounts empty state
+Rate limiting
+  ✓ OTP send endpoint returns 429 within 8 rapid calls (got 400 400 429 429 429 429 429 429)
+PASS: 199 checks (features: login-guards, brand, landing, auth-onboarding, analytics, replies, calendar)
