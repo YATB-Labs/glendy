@@ -1,0 +1,434 @@
+// New post (the content calendar spec, "composer"): drop photos and videos, put them in order, pick the accounts and
+// what each says, then Post. A Dialog shaped like the Share sheet; a bottom sheet on phones. Files upload while the
+// creator writes, a few at a time; carousel photos are cropped to the shape at Post time.
+import { Link, useRouter } from '@tanstack/react-router'
+import { useEffect, useReducer, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { GlendyMark } from '#/components/glendy-mark'
+import { ERROR_MESSAGE } from '#/components/publish'
+import { Dialog } from '#/components/sheet'
+import { Button, buttonClass } from '#/components/ui'
+import { clock, plural } from '#/lib/format'
+import { MEDIA_TYPES, type MediaContentType, type PublishError } from '#/lib/publish'
+import { siteConfig } from '#/lib/site'
+import { publishPost } from '#/server/publish/functions'
+import type { PostDetail } from '#/server/publish/posts'
+import {
+  SHAPES,
+  UPLOAD_ERROR,
+  choicesFor,
+  composerReducer,
+  cropOf,
+  emptyComposer,
+  fromPost,
+  hasShape,
+  mediaFacts,
+  pickOnly,
+  postTargets,
+  type ComposerAction,
+  type ComposerState,
+  type Item,
+} from './composer-state'
+import { PostForm, postLabel, useShareTargets } from './post-form'
+import { PostProgress, type PostStep } from './post-progress'
+import { cropTo, isPhoto, isVideo, jpegName, readVideo, toJpeg, uploadBlob } from './upload'
+
+/** Files uploading at once: enough to keep the connection busy, few enough to leave room for the rest of the page. */
+const POOL = 3
+const ACCEPT = 'image/*,video/mp4,video/quicktime'
+
+/** Uploads picked files a few at a time; removing a file or closing the dialog stops its upload. */
+function useUploads(brandId: string, dispatch: (action: ComposerAction) => void) {
+  const queue = useRef<Item[]>([])
+  const running = useRef(0)
+  const aborts = useRef(new Map<string, AbortController>())
+  const urls = useRef(new Set<string>())
+
+  useEffect(() => {
+    const [all, made] = [aborts.current, urls.current]
+    return () => {
+      all.forEach((a) => a.abort())
+      made.forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [])
+
+  const objectUrl = (blob: Blob) => {
+    const url = URL.createObjectURL(blob)
+    urls.current.add(url)
+    return url
+  }
+
+  async function upload(item: Item, signal: AbortSignal) {
+    const file = item.file!
+    try {
+      if (file.size > MEDIA_TYPES.video.maxBytes) return dispatch({ type: 'failed', key: item.key, failed: 'too_large' })
+      const read =
+        item.kind === 'image'
+          ? await toJpeg(file).then(({ blob, width, height }) => ({ blob, poster: null, previewUrl: objectUrl(blob), meta: { fileName: jpegName(file.name), contentType: 'image/jpeg' as const, durationMs: null, width, height } }))
+          : await readVideo(file).then(({ poster, ...size }) => ({ blob: file, poster, previewUrl: poster && objectUrl(poster), meta: { fileName: file.name, contentType: file.type as MediaContentType, ...size } }))
+      signal.throwIfAborted()
+      const { blob, meta } = read
+      dispatch({ type: 'read', key: item.key, previewUrl: read.previewUrl, facts: { kind: item.kind, sizeBytes: blob.size, durationMs: meta.durationMs, width: meta.width, height: meta.height } })
+      if (blob.size > MEDIA_TYPES[item.kind].maxBytes) return dispatch({ type: 'failed', key: item.key, failed: 'too_large' })
+      const mediaId = await uploadBlob(brandId, blob, meta, signal, (progress) => dispatch({ type: 'progress', key: item.key, progress }))
+      if (read.poster) await fetch(`/api/media/${mediaId}/poster`, { method: 'PUT', body: read.poster, signal }).catch(() => {})
+      dispatch({ type: 'uploaded', key: item.key, mediaId })
+    } catch {
+      if (!signal.aborted) dispatch({ type: 'failed', key: item.key, failed: 'upload' })
+    }
+  }
+
+  function pump() {
+    while (running.current < POOL && queue.current.length) {
+      const item = queue.current.shift()!
+      const abort = new AbortController()
+      aborts.current.set(item.key, abort)
+      running.current++
+      void upload(item, abort.signal).finally(() => {
+        running.current--
+        aborts.current.delete(item.key)
+        pump()
+      })
+    }
+  }
+
+  return {
+    /** Adds the photos and videos among `files`; says how many it couldn't take. */
+    add(files: File[]) {
+      const items = files
+        .filter((file) => isPhoto(file) || isVideo(file))
+        .map((file): Item => ({ key: crypto.randomUUID(), kind: isPhoto(file) ? 'image' : 'video', file, previewUrl: null, facts: null, progress: 0, mediaId: null, failed: null, crops: {} }))
+      dispatch({ type: 'add', items })
+      queue.current.push(...items)
+      pump()
+      return files.length - items.length
+    },
+    remove(item: Item) {
+      queue.current = queue.current.filter((i) => i.key !== item.key)
+      aborts.current.get(item.key)?.abort()
+      if (item.previewUrl && urls.current.delete(item.previewUrl)) URL.revokeObjectURL(item.previewUrl)
+      dispatch({ type: 'remove', key: item.key })
+    },
+  }
+}
+
+/** "carousel · 4 photos, 2 videos", "video · 0:48", "photo". */
+function kindLabel(items: Item[]) {
+  const videos = items.filter((i) => i.kind === 'video')
+  if (items.length === 1) return videos.length ? ['▶', `video${videos[0].facts?.durationMs ? ` · ${clock(videos[0].facts.durationMs)}` : ''}`] : ['▢', 'photo']
+  const photos = items.length - videos.length
+  return ['❐', `carousel · ${[photos && plural(photos, 'photo'), videos.length && plural(videos.length, 'video')].filter(Boolean).join(', ')}`]
+}
+
+function FileInput({ label, onFiles }: { label: string; onFiles: (files: File[]) => void }) {
+  return (
+    <input
+      type="file"
+      multiple
+      accept={ACCEPT}
+      aria-label={label}
+      className="sr-only"
+      onChange={(e) => {
+        onFiles([...(e.target.files ?? [])])
+        e.target.value = ''
+      }}
+    />
+  )
+}
+
+/** The files: a drop zone until there are some, then the post's kind, the shape switch, + to add more, and the tiles
+ *  in order. A tile drags (or moves with the arrow keys) to reorder, and its × removes it. */
+function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerState; dispatch: (a: ComposerAction) => void; onFiles: (files: File[]) => void; onRemove: (item: Item) => void }) {
+  const [over, setOver] = useState(false)
+  const drag = useRef<{ key: string; pointerId: number; startX: number; from: number; mids: number[]; active: boolean } | null>(null)
+  const [dragging, setDragging] = useState<{ key: string; dx: number; target: number } | null>(null)
+  const tiles = useRef(new Map<string, HTMLLIElement>())
+  const drop = {
+    onDragOver: (e: DragEvent) => {
+      if (!e.dataTransfer.types.includes('Files')) return
+      e.preventDefault()
+      setOver(true)
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault()
+      setOver(false)
+      onFiles([...e.dataTransfer.files])
+    },
+  }
+
+  if (state.items.length === 0) {
+    return (
+      <label
+        {...drop}
+        className={`mt-5 flex cursor-pointer flex-col items-center rounded-3xl border-2 border-dashed px-6 py-12 text-center transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-500 ${
+          over ? 'border-brand-500 bg-brand-50/60' : 'border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50'
+        }`}
+      >
+        <FileInput label="Photos or videos" onFiles={onFiles} />
+        <GlendyMark size={48} mood={over ? 'happy' : 'idle'} />
+        <span className="mt-3 text-sm font-medium text-zinc-900">
+          Drop photos or videos, or <span className="text-brand-700">browse</span>
+        </span>
+      </label>
+    )
+  }
+
+  const [icon, label] = kindLabel(state.items)
+  const targetAt = (d: NonNullable<typeof drag.current>, x: number) => d.mids.filter((m, j) => j !== d.from && m < x).length
+  const from = dragging ? state.items.findIndex((i) => i.key === dragging.key) : -1
+  // While one tile is dragged, the tiles it passes make room.
+  const shift = (i: number) => (!dragging ? 0 : from < dragging.target && i > from && i <= dragging.target ? -1 : from > dragging.target && i >= dragging.target && i < from ? 1 : 0)
+
+  function down(e: PointerEvent<HTMLButtonElement>, key: string, at: number) {
+    if (e.button !== 0) return
+    const mids = state.items.map((i) => {
+      const r = tiles.current.get(i.key)!.getBoundingClientRect()
+      return r.left + r.width / 2
+    })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { key, pointerId: e.pointerId, startX: e.clientX, from: at, mids, active: false }
+  }
+  function move(e: PointerEvent<HTMLButtonElement>) {
+    const d = drag.current
+    if (!d || e.pointerId !== d.pointerId || (!d.active && Math.abs(e.clientX - d.startX) < 4)) return
+    d.active = true
+    setDragging({ key: d.key, dx: e.clientX - d.startX, target: targetAt(d, e.clientX) })
+  }
+  function up(e: PointerEvent<HTMLButtonElement>) {
+    const d = drag.current
+    drag.current = null
+    setDragging(null)
+    if (d?.active && e.type === 'pointerup') dispatch({ type: 'move', key: d.key, to: targetAt(d, e.clientX) })
+  }
+  function keys(e: KeyboardEvent, key: string, at: number) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    dispatch({ type: 'move', key, to: at + (e.key === 'ArrowLeft' ? -1 : 1) })
+  }
+
+  return (
+    <div {...drop} className={`mt-4 rounded-3xl ${over ? 'ring-2 ring-brand-500' : ''}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-50 pr-3 pl-2.5 text-[13px] font-semibold whitespace-nowrap text-brand-700">
+          <span aria-hidden>{icon}</span>
+          {label}
+        </span>
+        <span className="flex-1" />
+        {hasShape(state.items) && (
+          <div role="radiogroup" aria-label="Slide shape" className="inline-flex gap-0.5 rounded-full bg-zinc-100 p-0.5">
+            {SHAPES.map((shape) => (
+              <button
+                key={shape}
+                type="button"
+                role="radio"
+                aria-checked={state.shape === shape}
+                onClick={() => dispatch({ type: 'shape', shape })}
+                className="h-8 cursor-pointer rounded-full px-3 text-xs font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm"
+              >
+                {shape}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className={`${buttonClass('secondary', 'sm')} size-11 cursor-pointer px-0 text-lg sm:size-9 has-focus-visible:outline-2 has-focus-visible:outline-brand-500`}>
+          <FileInput label="Add files" onFiles={onFiles} />
+          <span aria-hidden>+</span>
+        </label>
+      </div>
+      <ol aria-label="Files in order, drag to reorder" className="mt-3 flex gap-2 overflow-x-auto px-0.5 pt-2 pb-1">
+        {state.items.map((item, i) => {
+          const crop = cropOf(state, item)
+          const lifted = dragging?.key === item.key
+          const dx = lifted ? dragging.dx : shift(i) * 68
+          const uploading = item.mediaId === null && item.failed === null
+          const what = item.kind === 'video' ? 'a video' : 'a photo'
+          return (
+            <li
+              key={item.key}
+              ref={(el) => void (el ? tiles.current.set(item.key, el) : tiles.current.delete(item.key))}
+              className={`relative shrink-0 ${lifted ? 'z-10' : 'motion-safe:transition-transform'}`}
+              style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
+            >
+              <button
+                type="button"
+                aria-label={`File ${i + 1}, ${what}`}
+                aria-roledescription="sortable"
+                title={item.failed ? UPLOAD_ERROR[item.failed] : undefined}
+                onPointerDown={(e) => down(e, item.key, i)}
+                onPointerMove={move}
+                onPointerUp={up}
+                onPointerCancel={up}
+                onKeyDown={(e) => keys(e, item.key, i)}
+                className={`relative block w-15 cursor-grab touch-none overflow-hidden rounded-xl bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing ${
+                  crop === '1:1' ? 'h-15' : 'h-[75px]'
+                } ${item.failed ? 'ring-2 ring-red-500' : ''} ${lifted ? 'shadow-lg' : ''}`}
+              >
+                {item.previewUrl ? (
+                  <img src={item.previewUrl} alt="" draggable={false} className="size-full object-cover" />
+                ) : (
+                  <span className={`block size-full ${item.kind === 'video' ? 'bg-zinc-700' : 'bg-brand-100'} ${uploading ? 'motion-safe:animate-pulse' : ''}`} />
+                )}
+                {item.kind === 'video' && item.facts?.durationMs && (
+                  <span className="absolute bottom-1 left-1 rounded-full bg-zinc-900/75 px-1.5 text-[11px] font-semibold text-white">{clock(item.facts.durationMs)}</span>
+                )}
+                {uploading && (
+                  <span role="progressbar" aria-label={`Uploading file ${i + 1}`} aria-valuenow={Math.round(item.progress * 100)} className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-white/70">
+                    <span className="block h-full rounded-full bg-brand-600 transition-[width]" style={{ width: `${Math.round(item.progress * 100)}%` }} />
+                  </span>
+                )}
+                {item.failed && <span className="absolute inset-0 flex items-center justify-center bg-red-50/80 text-lg font-semibold text-red-700">!</span>}
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove file ${i + 1}`}
+                onClick={() => onRemove(item)}
+                className="absolute -top-1.5 -right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-white text-sm text-zinc-600 shadow ring-1 ring-zinc-200 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+              >
+                ×
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+const COMPOSE_ERROR = (error: PublishError | 'unreachable') =>
+  error === 'unreachable' ? `${siteConfig.name} couldn't reach the server. Check your connection and try again.` : ERROR_MESSAGE[error]
+
+export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string; prefill: PostDetail | null; onClose: () => void }) {
+  const router = useRouter()
+  const [state, dispatch] = useReducer(composerReducer, prefill, (p) => (p ? fromPost(p) : emptyComposer()))
+  const [targets, reloadTargets] = useShareTargets(brandId)
+  const uploads = useUploads(brandId, dispatch)
+  const [step, setStep] = useState<PostStep | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  // A click while one is sending does nothing; the same choices again reuse the same post and job ids.
+  const sending = useRef(false)
+  const attempt = useRef<{ key: string; postId: string; jobIds: Record<string, string> } | null>(null)
+  const sent = useRef<{ request: { postId: string; brandId: string; mediaIds: string[]; caption: string }; targets: ReturnType<typeof postTargets> } | null>(null)
+
+  // A Post again picks the accounts the post went to, once the brand's accounts are known.
+  const picked = useRef(false)
+  useEffect(() => {
+    if (picked.current || !prefill || targets.at !== 'ready') return
+    picked.current = true
+    dispatch({ type: 'off', off: pickOnly(targets.targets, prefill.accounts.map((a) => a.accountId)) })
+  }, [prefill, targets])
+
+  const media = mediaFacts(state)
+  const choices = choicesFor(targets.at === 'ready' ? targets.targets : [], state, media)
+  const active = choices.filter((c) => c.active)
+  const uploading = state.items.some((i) => i.mediaId === null && i.failed === null)
+  const failed = state.items.filter((i) => i.failed).length
+  const ready = state.items.length > 0 && !uploading && failed === 0 && active.length > 0 && active.every((c) => !c.needs)
+
+  function addFiles(files: File[]) {
+    setError(uploads.add(files) ? 'Pick photos, or MP4 or MOV videos.' : null)
+  }
+
+  /** Crops each photo that needs it to the shape (once per shape), then one call makes the post and its jobs. */
+  async function post() {
+    if (sending.current || !ready) return
+    sending.current = true
+    setError(null)
+    setStep({ at: 'sending', accounts: active.map((c) => c.target) })
+    try {
+      const mediaIds: string[] = []
+      for (const item of state.items) {
+        const shape = cropOf(state, item)
+        let id = shape ? item.crops[shape] : item.mediaId
+        if (shape && !id) {
+          const source: Blob = item.file ?? (await (await fetch(`/api/media/${item.mediaId}/file`)).blob())
+          const { blob, width, height } = await cropTo(source, shape)
+          const meta = { fileName: jpegName(item.file?.name ?? 'photo', `-${shape.replace(':', 'x')}`), contentType: 'image/jpeg' as const, durationMs: null, width, height }
+          id = await uploadBlob(brandId, blob, meta, new AbortController().signal, () => {})
+          dispatch({ type: 'cropped', key: item.key, shape, mediaId: id })
+        }
+        mediaIds.push(id!)
+      }
+      const key = JSON.stringify([mediaIds, state.caption, active.map((c) => [c.target.accountId, c.customized && c.caption, c.settings])])
+      if (attempt.current?.key !== key) attempt.current = { key, postId: crypto.randomUUID(), jobIds: {} }
+      const request = { postId: attempt.current.postId, brandId, mediaIds, caption: state.caption }
+      const payload = postTargets(active, attempt.current.jobIds)
+      const result = await publishPost({ data: { ...request, targets: payload } })
+      if (!result.ok) {
+        setStep(null)
+        return setError(COMPOSE_ERROR(result.error))
+      }
+      sent.current = { request, targets: payload }
+      attempt.current = null
+      setStep({
+        at: 'posting',
+        accounts: active.map((c) => c.target),
+        jobs: result.results.flatMap((r) => (r.ok ? [r.job] : [])),
+        errors: Object.fromEntries(result.results.flatMap((r) => (r.ok ? [] : [[r.accountId, r.error]]))),
+        first: result.first,
+      })
+      void router.invalidate()
+    } catch {
+      setStep(null)
+      setError(COMPOSE_ERROR('unreachable'))
+    } finally {
+      sending.current = false
+    }
+  }
+
+  async function retryMissing(target: { accountId: string }, jobId: string) {
+    const last = sent.current
+    const again = last?.targets.find((t) => t.accountId === target.accountId)
+    if (!last || !again) return null
+    const result = await publishPost({ data: { ...last.request, targets: [{ ...again, jobId }] } })
+    return result.ok ? result.results[0] : null
+  }
+
+  return (
+    <Dialog labelledBy="share-heading" onClose={onClose}>
+      {step ? (
+        <PostProgress
+          step={step}
+          brandId={brandId}
+          noun="post"
+          retryMissing={retryMissing}
+          onCompose={() => setStep(null)}
+          footer={() => (
+            <>
+              <Link to="/calendar" onClick={onClose} className={`mt-6 w-full ${buttonClass('secondary')}`}>
+                See it in your calendar
+              </Link>
+              <p className="mt-3 text-xs text-zinc-500">Close any time. It keeps posting.</p>
+            </>
+          )}
+        />
+      ) : (
+        <>
+          <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
+            New post
+          </h2>
+          <MediaStrip state={state} dispatch={dispatch} onFiles={addFiles} onRemove={uploads.remove} />
+          {failed > 0 && (
+            <p role="alert" className="mt-2 text-xs text-red-700">
+              {plural(failed, 'file')} didn't upload. Remove {failed === 1 ? 'it' : 'them'} and add {failed === 1 ? 'it' : 'them'} again.
+            </p>
+          )}
+          {state.items.length > 0 && (
+            <div className="mt-5">
+              <PostForm brandId={brandId} targets={targets} choices={choices} media={media} state={state} dispatch={dispatch} onReload={reloadTargets} />
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+              {error}
+            </p>
+          )}
+          {state.items.length > 0 && (
+            <Button onClick={() => void post()} disabled={!ready} className="mt-6">
+              {postLabel(active)}
+            </Button>
+          )}
+        </>
+      )}
+    </Dialog>
+  )
+}

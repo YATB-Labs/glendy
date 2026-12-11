@@ -5,11 +5,12 @@ import { AccountsSheet } from '#/components/accounts-sheet'
 import { useRefreshWhile } from '#/components/carousel'
 import { AccountChips, ListFilters } from '#/components/calendar/filters'
 import { PostSheet } from '#/components/calendar/post-sheet'
+import { ComposerDialog } from '#/components/composer/composer-dialog'
 import { ListView, MonthGrid, PhoneWeek, WeekGrid } from '#/components/calendar/views'
 import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
 import { byDay, calendarSearch, dateOf, dayOf, step, visibleDays, windowOf, type CalendarSearch, type Day, type Range } from '#/lib/calendar'
-import type { PostView } from '#/server/publish/posts'
+import type { PostDetail, PostView } from '#/server/publish/posts'
 import { getPosts } from '#/server/publish/functions'
 import { getAccounts } from '#/server/social/functions'
 
@@ -52,6 +53,8 @@ function CalendarPage() {
   const today = useToday()
   const [open, setOpen] = useState<PostView | null>(null)
   const [accountsOpen, setAccountsOpen] = useState(false)
+  // The composer while open: empty, or a Post again's post.
+  const [composer, setComposer] = useState<{ prefill: PostDetail | null } | null>(null)
   // Pages after the first in the list, for the loader data they follow: a reload or a filter change drops them.
   const [more, setMore] = useState<{ after: typeof data; posts: PostView[]; cursor: string | null } | null>(null)
   const loading = useRef(false)
@@ -89,15 +92,20 @@ function CalendarPage() {
     setOpen(null)
     setAccountsOpen(true)
   }
+  function postAgain(post: PostDetail) {
+    setOpen(null)
+    setComposer({ prefill: post })
+  }
+  const newPost = hasAccounts ? () => setComposer({ prefill: null }) : null
 
   const empty =
     data.posts.length === 0 ? (
       <div className="flex min-h-24 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand-500/60 bg-brand-50/60 p-2 text-center">
         <GlendyMark size={32} />
         {hasAccounts ? (
-          <Link to="/publish" className="text-xs font-medium text-brand-700 hover:underline">
+          <button type="button" onClick={() => setComposer({ prefill: null })} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline">
             + New post
-          </Link>
+          </button>
         ) : (
           <button type="button" onClick={() => setAccountsOpen(true)} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline">
             Connect an account
@@ -121,9 +129,9 @@ function CalendarPage() {
             </Link>
           </>
         )}
-        <Link to="/publish" className={buttonClass('primary', 'sm')}>
+        <button type="button" onClick={() => (hasAccounts ? setComposer({ prefill: null }) : setAccountsOpen(true))} className={buttonClass('primary', 'sm')}>
           + New post
-        </Link>
+        </button>
       </div>
 
       {view === 'list' ? (
@@ -145,9 +153,9 @@ function CalendarPage() {
           <AccountChips accounts={data.accounts.accounts} picked={search.accounts} onChange={set} onConnect={() => setAccountsOpen(true)} />
           <div className="hidden flex-1 flex-col md:flex">
             {range === 'month' ? (
-              <MonthGrid days={days} month={dateOf(anchor).getMonth()} posts={perDay} today={today} empty={empty} onOpen={setOpen} />
+              <MonthGrid days={days} month={dateOf(anchor).getMonth()} posts={perDay} today={today} empty={empty} onOpen={setOpen} onNew={newPost} />
             ) : (
-              <WeekGrid days={days} posts={perDay} today={today} empty={empty} onOpen={setOpen} />
+              <WeekGrid days={days} posts={perDay} today={today} empty={empty} onOpen={setOpen} onNew={newPost} />
             )}
           </div>
           <div className="md:hidden">
@@ -157,7 +165,8 @@ function CalendarPage() {
         </>
       )}
 
-      <PostSheet post={open} onClose={() => setOpen(null)} onReconnect={reconnect} />
+      <PostSheet post={open} onClose={() => setOpen(null)} onReconnect={reconnect} onPostAgain={postAgain} />
+      {composer && <ComposerDialog brandId={data.accounts.brand.id} prefill={composer.prefill} onClose={() => setComposer(null)} />}
       <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} list={data.accounts} result={{}} />
     </main>
   )

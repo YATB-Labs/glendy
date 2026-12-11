@@ -18,15 +18,17 @@ const RECONNECT: ReadonlySet<PublishError> = new Set(['needs_reauth', 'missing_s
 
 /** The sheet over the calendar. `post` shows at once; its files and accounts follow, and stay current while any account
  *  is still posting. */
-export function PostSheet({ post, onClose, onReconnect }: { post: PostView | null; onClose: () => void; onReconnect: () => void }) {
+type Props = { post: PostView | null; onClose: () => void; onReconnect: () => void; onPostAgain: (post: PostDetail) => void }
+
+export function PostSheet({ post, ...rest }: Props) {
   return (
-    <Sheet open={post !== null} onClose={onClose} labelledBy="post-title" wide>
-      {post && <Detail key={post.id} post={post} onClose={onClose} onReconnect={onReconnect} />}
+    <Sheet open={post !== null} onClose={rest.onClose} labelledBy="post-title" wide>
+      {post && <Detail key={post.id} post={post} {...rest} />}
     </Sheet>
   )
 }
 
-function Detail({ post, onClose, onReconnect }: { post: PostView; onClose: () => void; onReconnect: () => void }) {
+function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: PostView }) {
   const router = useRouter()
   const fetchPost = useServerFn(getPublishPost)
   const retry = useServerFn(retryPost)
@@ -84,7 +86,7 @@ function Detail({ post, onClose, onReconnect }: { post: PostView; onClose: () =>
             detail.media.map((file, i) => (
               <li key={file.id} className="flex-none text-center text-xs text-zinc-500">
                 {file.kind === 'video' ? (
-                  <video src={`/api/media/${file.id}/file`} controls preload="metadata" playsInline aria-label={`File ${i + 1}, a video`} className="h-56 rounded-2xl bg-zinc-900" />
+                  <video src={`/api/media/${file.id}/file`} poster={`/api/media/${file.id}/poster`} controls preload="metadata" playsInline aria-label={`File ${i + 1}, a video`} className="h-56 rounded-2xl bg-zinc-900" />
                 ) : (
                   <img src={`/api/media/${file.id}/file`} alt={`File ${i + 1}`} className="h-28 w-22 rounded-2xl bg-zinc-100 object-cover sm:h-36 sm:w-28" />
                 )}
@@ -157,20 +159,21 @@ function Detail({ post, onClose, onReconnect }: { post: PostView; onClose: () =>
           })}
         </ul>
       </div>
-      {(download || post.conversionId) && (
-        <div className="flex flex-none gap-2 border-t border-zinc-100 px-6 py-4">
-          {post.source === 'carousel' && post.conversionId && post.carouselId && (
-            <Link to="/carousels/$conversionId/$carouselId" params={{ conversionId: post.conversionId, carouselId: post.carouselId }} className={buttonClass('secondary')}>
-              Open in editor
-            </Link>
-          )}
-          {download && (
-            <a href={download} download className={buttonClass('secondary')}>
-              Download
-            </a>
-          )}
-        </div>
-      )}
+      <div className="flex flex-none flex-wrap gap-2 border-t border-zinc-100 px-6 py-4">
+        <button type="button" disabled={!detail?.media.length} onClick={() => detail && onPostAgain(detail)} className={buttonClass('secondary')}>
+          Post again
+        </button>
+        {post.source === 'carousel' && post.conversionId && post.carouselId && (
+          <Link to="/carousels/$conversionId/$carouselId" params={{ conversionId: post.conversionId, carouselId: post.carouselId }} className={buttonClass('secondary')}>
+            Open in editor
+          </Link>
+        )}
+        {download && (
+          <a href={download} download className={buttonClass('secondary')}>
+            Download
+          </a>
+        )}
+      </div>
     </>
   )
 }

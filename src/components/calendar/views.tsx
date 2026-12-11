@@ -41,17 +41,24 @@ export const accountName = (a: PostView['accounts'][number]) =>
   a.accountName ? (a.platform === 'facebook' ? a.accountName : `@${a.accountName}`) : PLATFORM_LABEL[a.platform]
 export const SOURCE_LABEL = { carousel: `Made in ${siteConfig.name}`, upload: 'Upload' } as const
 
-/** The post's first file: a play tile for a video, a soft pulse while a carousel's slides are drawn. */
+/** A video's poster frame under a play mark; the play tile alone until it loads, or when the video has none. */
+function VideoThumb({ mediaId, className }: { mediaId: string | null; className: string }) {
+  const [shown, setShown] = useState(false)
+  return (
+    <span className={`relative flex flex-none items-center justify-center overflow-hidden bg-zinc-700 ${className}`}>
+      {mediaId && (
+        <img src={`/api/media/${mediaId}/poster`} alt="" loading="lazy" onLoad={() => setShown(true)} className={`absolute inset-0 size-full object-cover ${shown ? '' : 'invisible'}`} />
+      )}
+      <svg aria-hidden viewBox="0 0 16 16" className="relative size-1/3 max-h-4 max-w-4 fill-white drop-shadow">
+        <path d="M5 3.5v9l7-4.5z" />
+      </svg>
+    </span>
+  )
+}
+
+/** The post's first file: a video's poster, a soft pulse while a carousel's slides are drawn. */
 export function Thumb({ post, className }: { post: PostView; className: string }) {
-  if (post.cover.kind === 'video') {
-    return (
-      <span className={`flex flex-none items-center justify-center bg-zinc-700 ${className}`}>
-        <svg aria-hidden viewBox="0 0 16 16" className="size-1/3 max-h-4 max-w-4 fill-white">
-          <path d="M5 3.5v9l7-4.5z" />
-        </svg>
-      </span>
-    )
-  }
+  if (post.cover.kind === 'video') return <VideoThumb mediaId={post.cover.mediaId} className={className} />
   const src = post.cover.mediaId ? `/api/media/${post.cover.mediaId}/file` : post.cover.exportId && `/api/exports/${post.cover.exportId}/images/0`
   if (!src || post.status === 'posting') return <span className={`flex-none bg-brand-100 motion-safe:animate-pulse ${className}`} />
   return <img src={src} alt="" loading="lazy" className={`flex-none bg-zinc-100 object-cover ${className}`} />
@@ -142,7 +149,21 @@ export function PostRow({ post, onOpen, detail }: { post: PostView; onOpen: Open
 
 /** The month grid. A day shows two posts and "+N more", which lists the rest; `empty` fills today's cell when there
  *  are no posts at all. */
-export function MonthGrid({ days, month, posts, today, empty, onOpen }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost }) {
+/** A day's + : a new post, on today only, since a post goes out when it's made. */
+function NewOnDay({ onNew }: { onNew: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="New post on this day"
+      onClick={onNew}
+      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-dashed border-zinc-400 bg-white text-sm text-zinc-600 hover:border-brand-500 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
+    >
+      +
+    </button>
+  )
+}
+
+export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: (() => void) | null }) {
   return (
     <div className="mt-3 flex flex-1 flex-col">
       <div className="grid grid-cols-7 text-xs font-medium text-zinc-500">
@@ -159,10 +180,13 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen }: { days: 
           const outside = date.getMonth() !== month
           return (
             <section key={day} aria-label={longDay.format(date)} className={`flex min-w-0 flex-col gap-0.5 border-r border-b border-zinc-100 p-1.5 ${outside ? 'bg-zinc-50' : ''}`}>
-              <span
-                className={`inline-flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-xs font-semibold ${day === today ? 'bg-brand-600 text-white' : outside ? 'text-zinc-400' : 'text-zinc-700'}`}
-              >
-                {date.getDate()}
+              <span className="flex items-center justify-between">
+                <span
+                  className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold ${day === today ? 'bg-brand-600 text-white' : outside ? 'text-zinc-400' : 'text-zinc-700'}`}
+                >
+                  {date.getDate()}
+                </span>
+                {day === today && !empty && onNew && <NewOnDay onNew={onNew} />}
               </span>
               {day === today && empty}
               {items.slice(0, 2).map((post) => (
@@ -202,7 +226,7 @@ function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen
 }
 
 /** A week: one column per day, every post stacked. */
-export function WeekGrid({ days, posts, today, empty, onOpen }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost }) {
+export function WeekGrid({ days, posts, today, empty, onOpen, onNew }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: (() => void) | null }) {
   return (
     <div className="mt-6 grid flex-1 grid-cols-7 gap-2">
       {days.map((day) => {
@@ -214,6 +238,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen }: { days: Day[]; p
               <span className="text-xs font-medium text-zinc-500">{weekday.format(date)}</span>
               <span className={`text-xl font-semibold ${day === today ? 'text-brand-700' : ''}`}>{date.getDate()}</span>
               {items.length > 0 && <span className="ml-auto text-xs text-zinc-500">{items.length}</span>}
+              {day === today && !empty && onNew && <NewOnDay onNew={onNew} />}
             </header>
             {day === today && empty}
             {items.map((post) => (
