@@ -93,7 +93,7 @@ function paged<T extends { id: string }>(items: T[], after: string | null, limit
 
 /** Each post the fake published, with the bytes it fetched from the URL Glendy gave it, for verify:flow. */
 export type FakeMetaPost = {
-  kind: 'instagram_image' | 'instagram_reel' | 'instagram_carousel' | 'page_photo' | 'page_photos' | 'page_video'
+  kind: 'instagram_image' | 'instagram_reel' | 'instagram_carousel' | 'page_photo' | 'page_photos' | 'page_reel'
   accountId: string
   id: string
   caption: string
@@ -116,7 +116,7 @@ async function fetchMedia(url: string) {
   }
 }
 
-const bareIds = (json: string) => json.replace(/"(id|recipient_id)":"(\d{16,})"/g, '"$1":$2')
+const bareIds = (json: string) => json.replace(/"(id|recipient_id|video_id)":"(\d{16,})"/g, '"$1":$2')
 
 /** What a fake Instagram comment needs. `parentId` makes it a reply. `idField`: Instagram Login delivers the comment's
  *  id as `id`, Unified Login's examples as `comment_id`. */
@@ -228,7 +228,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     status: string
   }
   const containers = new Map<string, Container>()
-  const videos = new Map<string, { post: FakeMetaPost; checks: number }>()
+  /** Reel upload sessions: the file Meta fetched once uploaded, the post once finished. */
+  const reels = new Map<string, { pageId: string; file: File | null; post: FakeMetaPost | null; checks: number }>()
   /** Photos uploaded with published=false, not on the Page until a feed post attaches them. */
   const unpublished = new Map<string, { pageId: string; file: File; used: boolean }>()
   let lastId = 0
@@ -609,24 +610,46 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink, items })
       return json(200, { id })
     }
-    const pageMedia = /^\/(\d+)\/(photos|videos)$/.exec(path)
+    const pageMedia = /^\/(\d+)\/photos$/.exec(path)
     if (req.method === 'POST' && pageMedia) {
       if (pageToken !== `PAGEfake.${pageMedia[1]}`) return graphError()
-      const file = await fetchMedia(q.get(pageMedia[2] === 'photos' ? 'url' : 'file_url') ?? '')
-      if (!file) return fail(pageMedia[2] === 'photos' ? 324 : 389, 0, 'Unable to fetch the file from the URL')
+      const file = await fetchMedia(q.get('url') ?? '')
+      if (!file) return fail(324, 0, 'Unable to fetch the file from the URL')
       const id = newId()
-      if (pageMedia[2] === 'photos' && q.get('published') === 'false') {
+      if (q.get('published') === 'false') {
         unpublished.set(id, { pageId: pageMedia[1], file: { ...file, url: q.get('url')! }, used: false })
         return json(200, { id })
       }
-      if (pageMedia[2] === 'photos') {
-        const postId = `${pageMedia[1]}_${id}`
-        FAKE_META_POSTS.push({ kind: 'page_photo', accountId: pageMedia[1], id: postId, caption: q.get('caption') ?? '', ...file, permalink: `https://www.facebook.com/${postId}` })
-        return json(200, { id, post_id: postId })
+      const postId = `${pageMedia[1]}_${id}`
+      FAKE_META_POSTS.push({ kind: 'page_photo', accountId: pageMedia[1], id: postId, caption: q.get('caption') ?? '', ...file, permalink: `https://www.facebook.com/${postId}` })
+      return json(200, { id, post_id: postId })
+    }
+    // A Reel: start a session, upload the file to rupload (here, this server) by file_url, then finish to publish it.
+    const videoReels = /^\/(\d+)\/video_reels$/.exec(path)
+    if (req.method === 'POST' && videoReels) {
+      const pageId = videoReels[1]
+      if (pageToken !== `PAGEfake.${pageId}`) return graphError()
+      if (q.get('upload_phase') === 'start') {
+        const id = newId()
+        reels.set(id, { pageId, file: null, post: null, checks: 0 })
+        return json(200, { video_id: id, upload_url: `http://${req.headers.host}/video-upload/v27.0/${id}` })
       }
-      const post: FakeMetaPost = { kind: 'page_video', accountId: pageMedia[1], id, caption: q.get('description') ?? '', ...file, permalink: `https://www.facebook.com/${pageMedia[1]}/videos/${id}/` }
-      videos.set(id, { post, checks: 0 })
-      return json(200, { id })
+      const id = q.get('video_id') ?? ''
+      const reel = reels.get(id)
+      if (q.get('upload_phase') !== 'finish' || q.get('video_state') !== 'PUBLISHED') return fail(100, 0, 'Invalid parameter')
+      if (!reel || reel.pageId !== pageId || !reel.file) return fail(100, 0, 'The video is not an uploaded Reel of this Page')
+      reel.post ??= { kind: 'page_reel', accountId: pageId, id, caption: q.get('description') ?? '', ...reel.file, permalink: `https://www.facebook.com/reel/${id}/` }
+      return json(200, { success: true })
+    }
+    const upload = /^\/video-upload\/(?:v\d+\.\d+\/)?(\d+)$/.exec(url.pathname)
+    if (req.method === 'POST' && upload) {
+      const reel = reels.get(upload[1])
+      if (!reel || req.headers.authorization !== `OAuth PAGEfake.${reel.pageId}`) return graphError()
+      const fileUrl = String(req.headers.file_url ?? '')
+      const file = await fetchMedia(fileUrl)
+      if (!file) return fail(100, 0, 'Unable to fetch the file from file_url')
+      reel.file = { ...file, url: fileUrl }
+      return json(200, { success: true })
     }
     // A multi-photo post: attached_media[0..n] each name an unpublished photo of this Page, used once.
     const feed = /^\/(\d+)\/feed$/.exec(path)
@@ -665,16 +688,17 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (!sharedInstagram(published.accountId)) return graphError()
       return json(200, { permalink: published.permalink, id: node })
     }
-    const video = videos.get(node)
-    if (req.method === 'GET' && video) {
-      if (pageToken !== `PAGEfake.${video.post.accountId}`) return graphError()
-      if (video.checks++ === 0) return json(200, { status: { video_status: 'processing', publishing_phase: { status: 'not_started' } }, id: node })
-      if (!FAKE_META_POSTS.includes(video.post)) FAKE_META_POSTS.push(video.post)
-      return json(200, {
-        status: { video_status: 'ready', publishing_phase: { status: 'complete' } },
-        permalink_url: new URL(video.post.permalink).pathname,
-        id: node,
-      })
+    const reel = reels.get(node)
+    if (req.method === 'GET' && reel) {
+      if (pageToken !== `PAGEfake.${reel.pageId}`) return graphError()
+      if (fields.includes('permalink_url')) return reel.post ? json(200, { permalink_url: new URL(reel.post.permalink).pathname, id: node }) : graphError()
+      // A finished Reel takes one more check to process, so the Workflow's polling is exercised.
+      if (!reel.post || reel.checks++ === 0) {
+        const uploaded = reel.file ? 'complete' : 'not_started'
+        return json(200, { status: { video_status: 'processing', uploading_phase: { status: uploaded }, publishing_phase: { status: 'not_started' } }, id: node })
+      }
+      if (!FAKE_META_POSTS.includes(reel.post)) FAKE_META_POSTS.push(reel.post)
+      return json(200, { status: { video_status: 'ready', publishing_phase: { status: 'completed', publish_status: 'published' } }, id: node })
     }
     const pageNode = /^\/(\d+)$/.exec(path)
     if (req.method === 'GET' && pageNode && sharedPage(pageNode[1])) {

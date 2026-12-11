@@ -12,9 +12,15 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
 
-/** What Meta's Graph API was asked, in order, what the fake containers answer, and which Page photo upload
- *  (counting from 1) Facebook refuses. */
-const graph = vi.hoisted(() => ({ calls: [] as string[], statuses: new Map<string, string>(), next: 0, refusePhoto: 0 }))
+/** What Meta's Graph API was asked, in order, what the fake containers answer, which Page photo upload
+ *  (counting from 1) Facebook refuses, and what a Reel's finish, status and permalink calls answer or throw. */
+const graph = vi.hoisted(() => ({
+  calls: [] as string[],
+  statuses: new Map<string, string>(),
+  next: 0,
+  refusePhoto: 0,
+  reel: { finishError: null as Error | null, failure: null as string | null, permalinkError: null as Error | null },
+}))
 vi.mock('#/server/social/meta', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#/server/social/meta')>()),
   metaInstagramContainer: async (_token: string, _igId: string, media: { kind: string; url: string }) => {
@@ -39,6 +45,18 @@ vi.mock('#/server/social/meta', async (importOriginal) => ({
     return id
   },
   metaPageMultiPhoto: async (_token: string, _pageId: string, ids: string[], message: string) => (graph.calls.push(`feed [${ids}] ${message}`), 'page_post-2'),
+  metaPageReelStart: async () => (graph.calls.push('reel start'), { videoId: '179000000000000001', uploadUrl: 'https://rupload.facebook.com/video-upload/v27.0/179000000000000001' }),
+  metaPageReelUpload: async (_token: string, uploadUrl: string, fileUrl: string) => void graph.calls.push(`reel upload ${uploadUrl} ${fileUrl}`),
+  metaPageReelFinish: async (_token: string, _pageId: string, videoId: string, description: string) => {
+    if (graph.reel.finishError) throw graph.reel.finishError
+    graph.calls.push(`reel finish ${videoId} ${description}`)
+  },
+  metaPageReelStatus: async () =>
+    graph.reel.failure ? { state: 'failed', reason: graph.reel.failure } : { state: 'ready', reason: null },
+  metaPageVideoPermalink: async (_token: string, videoId: string) => {
+    if (graph.reel.permalinkError) throw graph.reel.permalinkError
+    return `https://www.facebook.com/reel/${videoId}/`
+  },
 }))
 
 /** What TikTok was asked, the creator it reports, and what status/fetch and content/init answer. */
@@ -117,6 +135,7 @@ beforeEach(() => {
   graph.statuses.clear()
   graph.next = 0
   graph.refusePhoto = 0
+  graph.reel = { finishError: null, failure: null, permalinkError: null }
   tt.calls.length = 0
   tt.privacyLevels = ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']
   tt.statuses.length = 0
@@ -138,6 +157,10 @@ beforeEach(() => {
              ('s2', 'b1', 'u1', 'image', 'ready', 's2.jpg', 'image/jpeg', 10, 1080, 1350),
              ('s3', 'b1', 'u1', 'image', 'ready', 's3.jpg', 'image/jpeg', 10, 1080, 1350),
              ('wide', 'b1', 'u1', 'image', 'ready', 'w.jpg', 'image/jpeg', 10, 3000, 1000);
+    INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes, duration_ms)
+      VALUES ('v3', 'b1', 'u1', 'video', 'ready', 'v3.mp4', 'video/mp4', 10, 3000),
+             ('v2', 'b1', 'u1', 'video', 'ready', 'v2.mp4', 'video/mp4', 10, 2999),
+             ('v91', 'b1', 'u1', 'video', 'ready', 'v91.mp4', 'video/mp4', 10, 90_001);
   `)
   PUBLISHERS.tiktok = {
     scope: 'video.publish',
@@ -503,6 +526,57 @@ describe('carousels', () => {
       expect(await runWorkflow()).toEqual({ status: 'published' })
       expect(graph.calls).toEqual([expect.stringMatching(new RegExp(`^page photo ${signed('s1')} Hello$`))])
       expect(job()).toMatchObject({ status: 'published', platform_post_id: 'page_post-1', permalink: 'https://www.facebook.com/page_post-1' })
+    })
+
+    describe('a single video to a Facebook Page, as a Reel', () => {
+      const reel = () => ig({ accountId: 'fb1', settings: {}, mediaIds: ['v3'] })
+
+      it('starts a session, has Meta fetch the file, publishes it once, and links the Reel', async () => {
+        await createPublishJob(dana, reel())
+        expect(await runWorkflow()).toEqual({ status: 'published' })
+        expect(graph.calls).toEqual([
+          'reel start',
+          expect.stringMatching(new RegExp(`^reel upload https://rupload.facebook.com/video-upload/v27.0/179000000000000001 ${signed('v3')}$`)),
+          'reel finish 179000000000000001 Hello',
+        ])
+        expect(job()).toEqual({
+          status: 'published',
+          remote_id: '179000000000000001',
+          platform_post_id: '179000000000000001',
+          permalink: 'https://www.facebook.com/reel/179000000000000001/',
+          error_code: null,
+          platform_error: null,
+        })
+      })
+
+      it.each([
+        ['under 3 seconds', 'v2', 'video_too_short'],
+        ['over 90 seconds', 'v91', 'video_too_long'],
+      ])('refuses a video %s, and saves nothing', async (_, id, error) => {
+        expect(await createPublishJob(dana, ig({ accountId: 'fb1', settings: {}, mediaIds: [id] }))).toEqual({ ok: false, error })
+        expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+      })
+
+      it('ends unconfirmed when finish gets no answer, since the Reel may be live', async () => {
+        graph.reel.finishError = new PlatformError('transient')
+        await createPublishJob(dana, reel())
+        expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
+        expect(job()).toMatchObject({ status: 'unconfirmed', error_code: 'platform_unavailable' })
+      })
+
+      it("fails the job with Meta's reason when processing or publishing errors", async () => {
+        graph.reel.failure = 'Resolution too low.'
+        await createPublishJob(dana, reel())
+        expect(await runWorkflow()).toEqual({ status: 'failed' })
+        expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'Resolution too low.' })
+      })
+
+      it('still ends published, with no link, when the permalink read fails', async () => {
+        graph.reel.permalinkError = new PlatformError('bad_response')
+        await createPublishJob(dana, reel())
+        expect(await runWorkflow()).toEqual({ status: 'published' })
+        expect(job()).toMatchObject({ status: 'published', platform_post_id: '179000000000000001', permalink: null })
+      })
     })
 
     it('fails the job, posting nothing, when Instagram rejects the carousel', async () => {

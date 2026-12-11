@@ -58,7 +58,7 @@ This review covers analytics and posting only, so the two existing configuration
 
 - Meta's permission reference lists `pages_show_list` and `pages_read_engagement` as dependencies of `instagram_content_publish`. The Pages configuration requests both, so the app as a whole asks for them. If a live Instagram post fails with a permission error (Graph code 10 or 200), add both to the Instagram configuration too.
 
-`publish_video` is not requested. Meta's Pages guide mentions it for video, but the `/{page-id}/videos` reference requires only `pages_manage_posts`, and Meta's permission reference describes `publish_video` as covering live video. A live Page video post is the test. If it fails with a permission error, add `publish_video`.
+`publish_video` is not requested. The Reels Publishing guide asks only for `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`.
 
 ## What Glendy sends
 
@@ -69,9 +69,9 @@ This review covers analytics and posting only, so the two existing configuration
 | Instagram carousel (2 to 20 photos or videos) | One `POST /{ig-id}/media` per file with `is_carousel_item=true` and `image_url`, or `media_type=VIDEO` and `video_url`. Then one `POST /{ig-id}/media` with `media_type=CAROUSEL`, `children` (the container ids, comma separated, in order) and `caption`. | Polls each child, then the carousel container, until `FINISHED`. Then publishes like the photo. A child that ends `ERROR` or `EXPIRED` fails the job before the carousel container exists. A carousel counts as one post against the 100 a day. |
 | Page photo | `POST /{page-id}/photos` with `url`, `caption` and `published=true` | Done when Graph returns `post_id`. Links to `https://www.facebook.com/{post_id}`. |
 | Page multi-photo post (2 to 20 photos) | One `POST /{page-id}/photos` per photo with `url` and `published=false`. Then one `POST /{page-id}/feed` with `message` and `attached_media[n]={"media_fbid":"<photo id>"}`, in order. | Done when the feed post returns its `id`. Links to `https://www.facebook.com/{id}`. A refused upload fails the job before the feed post. Facebook deletes unpublished photos that no post attaches after about 24 hours, so a retried upload leaves nothing behind. Meta states no limit on attached photos; Glendy takes 20, like an Instagram carousel. A post of more than one file takes no video. |
-| Page video | `POST /{page-id}/videos` with `file_url`, `description` and `published=true` | Polls `GET /{video}?fields=status,permalink_url` until `video_status=ready` and the publishing phase is complete. |
+| Page Reel (one video) | `POST /{page-id}/video_reels` with `upload_phase=start`, then `POST` the returned `upload_url` (rupload.facebook.com) with headers `Authorization: OAuth <page token>` and `file_url`, then `POST /{page-id}/video_reels` with `upload_phase=finish`, `video_id`, `video_state=PUBLISHED` and `description` | Polls `GET /{video}?fields=status` until the publishing phase completes; a phase error fails the job with Meta's message. Then reads `permalink_url`. A Reel runs 3 to 90 seconds; Meta allows 30 API-published Reels per Page per 24 hours. [Reels Publishing](https://developers.facebook.com/documentation/video-api/guides/reels-publishing) |
 
-Meta fetches every file from a signed Glendy URL that works for one hour (`/api/media/{id}/file`). The bucket stays private. The browser redraws every photo as a JPEG at most 1440 px wide, because Instagram takes only JPEG. Before a job starts, Glendy refuses an Instagram photo (or a carousel with one) outside 4:5 to 1.91:1, and a Reel under 3 seconds, over 15 minutes or over 300 MB.
+Meta fetches every file from a signed Glendy URL that works for one hour (`/api/media/{id}/file`). The bucket stays private. The browser redraws every photo as a JPEG at most 1440 px wide, because Instagram takes only JPEG. Before a job starts, Glendy refuses an Instagram photo (or a carousel with one) outside 4:5 to 1.91:1, and a Reel under 3 seconds, over 15 minutes or over 300 MB. It refuses a Facebook Reel under 3 or over 90 seconds.
 
 A post that Meta may have accepted, but that Glendy couldn't confirm, ends `unconfirmed`, never retried. Examples are a network error on `media_publish` and a video that is still processing after 15 minutes.
 
@@ -111,7 +111,7 @@ Meta's requirement for `instagram_content_publish` is to "demonstrate the comple
 - [ ] Business Verification complete for the business that owns the app.
 - [ ] `https://glendy.ai/api/auth/instagram/callback` and `https://glendy.ai/api/auth/facebook/callback` in the Valid OAuth Redirect URIs.
 - [ ] Privacy Policy URL, Terms URL, a data deletion URL or callback, an app icon and a category set on the app.
-- [ ] One live post of each kind (Instagram photo, Instagram Reel, Page photo, Page video) on the dev tunnel (done) and again on production. This confirms the system user token can publish and settles the `publish_video` and dependency questions above.
+- [ ] One live post of each kind (Instagram photo, Instagram Reel, Page photo, Page Reel) on the dev tunnel (done) and again on production. This confirms the system user token can publish and settles the `publish_video` and dependency questions above.
 - [ ] Screencasts A and B recorded, plus the analytics thread's screencast for `instagram_manage_insights` and `pages_read_engagement`.
 - [ ] Test credentials in the submission: a Glendy login and a Facebook test user, or an account with a role on the app, that can reach a Page and an Instagram professional account.
 

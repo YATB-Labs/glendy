@@ -2,8 +2,10 @@
 // Starts its own `vite dev` on a fresh copy of a migrated, seeded local state (scripts/verify-state.ts), drives installed
 // Chrome, reads OTP codes from the Email Service binding's local log, and reads D1 and R2 from that state's files.
 // Usage: npm run verify:flow   (needs .dev.vars)
-import { spawn } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
@@ -152,6 +154,17 @@ async function sampleVideo(page: Page) {
     return btoa(binary)
   })
   return Buffer.from(base64, 'base64')
+}
+
+/** A 91-second 360x640 H.264 MP4 at 1 fps from the local ffmpeg: past a Facebook Reel's 90 seconds, and too long to
+ *  record in the page. */
+function longVideo() {
+  const dir = mkdtempSync(join(tmpdir(), 'glendy-long-'))
+  const file = join(dir, 'long.mp4')
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x548cff:s=360x640:r=1:d=91', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file])
+  const bytes = readFileSync(file)
+  rmSync(dir, { recursive: true })
+  return bytes
 }
 
 /** A 1080x1350 PNG drawn in the page. */
@@ -903,19 +916,19 @@ async function main() {
       )
 
       await pick({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video }, () => page.getByLabel('Preview of your video').waitFor())
-      await page.getByRole('region', { name: 'Facebook settings' }).getByText('This video posts to the Page.').waitFor()
+      await page.getByRole('region', { name: 'Facebook settings' }).getByText('This video posts to the Page as a Reel.').waitFor()
       await postAndWait('Post to Facebook')
       const pageVideo = FAKE_META_POSTS.at(-1)!
       expectEqual(
-        'a video posts to the Page and the job waits for Facebook to process it',
+        'a video posts to the Page as a Reel: Meta fetches it at the upload URL, finish publishes it, and the job waits for processing',
         JSON.stringify({ ...received(), same: pageVideo.bytes.equals(video), job: lastJob('facebook') }),
         JSON.stringify({
-          kind: 'page_video',
+          kind: 'page_reel',
           account: bakery,
           caption: 'Fresh from the oven',
           type: 'video/mp4',
           same: true,
-          job: { status: 'published', permalink: `https://www.facebook.com/${bakery}/videos/${pageVideo.id}/`, postId: pageVideo.id },
+          job: { status: 'published', permalink: `https://www.facebook.com/reel/${pageVideo.id}/`, postId: pageVideo.id },
         }),
       )
       await shot(page, 'facebook-video-posted')
@@ -925,6 +938,15 @@ async function main() {
         await until('five posted jobs', async () => ((await recentLinks.count()) === 5 ? 5 : null), 15_000).catch(() => recentLinks.count()),
         5,
       )
+      await pick({ name: 'long.mp4', mimeType: 'video/mp4', buffer: longVideo() }, () => page.getByText('long.mp4').first().waitFor())
+      const facebookAlert = page.getByRole('region', { name: 'Facebook settings' }).getByRole('alert')
+      await facebookAlert.waitFor()
+      expectEqual(
+        'a video over 90 seconds is refused for a Facebook Page, since a Reel runs 3 to 90 seconds, and Post stays disabled',
+        JSON.stringify({ alert: await facebookAlert.textContent(), disabled: await page.getByRole('button', { name: 'Post to Facebook' }).isDisabled() }),
+        JSON.stringify({ alert: 'This video is longer than the account can post. Trim it and try again.', disabled: true }),
+      )
+      await shot(page, 'facebook-reel-too-long')
       section('Posting a carousel to Instagram (fake Meta server)')
       // Until the carousel editor posts, a headless client calls the operations: the client build of the publish
       // server functions calls the Worker over RPC. The brand's three newest photos, posted out of upload order.

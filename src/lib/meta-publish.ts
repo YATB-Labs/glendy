@@ -17,5 +17,13 @@ export function instagramProblem(file: File): Extract<PublishError, 'bad_aspect_
   return null
 }
 
+/** Why Facebook would refuse a single video, which goes up as a Reel of 3 to 90 seconds, or null. Photos pass.
+ *  https://developers.facebook.com/documentation/video-api/guides/reels-publishing */
+export function facebookProblem(file: File): Extract<PublishError, 'video_too_short' | 'video_too_long'> | null {
+  if (file.kind !== 'video' || file.durationMs === null) return null
+  if (file.durationMs < 3000) return 'video_too_short'
+  return file.durationMs > 90_000 ? 'video_too_long' : null
+}
+
 /** Instagram and Facebook take no settings beyond the caption. */
 export const NO_SETTINGS = {}
