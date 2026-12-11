@@ -1,0 +1,9 @@
+
+ RUN  v5.1.0 /Users/agent2/.t3/worktrees/glendy/t3-publish-hub-ux
+
+
+ Test Files  12 passed (12)
+      Tests  230 passed (230)
+   Start at  21:43:21
+   Duration  2.69s (tests 67%, import 30%, transform 3%)
+

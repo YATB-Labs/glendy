@@ -1,0 +1,194 @@
+
+> verify:flow
+> node scripts/verify-flow.ts --features publish,meta
+
+local state: .wrangler/verify/run-1796956930864
+
+Dev server start
+dev server up on http://localhost:3200
+
+(skipped) Server-side guards and auth hardening
+
+(skipped) Brand assets and social tags
+
+(skipped) Waitlist: join from the landing page, twice
+
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 551834)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on /onboarding/you after entering the code
+  ✓ unfinished user is sent from /posts to step 1
+  ✓ unfinished user is sent from /login to step 1
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+
+Connecting TikTok (fake TikTok server)
+  ✓ with no account connected yet, the connect step offers Skip for now
+  ✓ the TikTok picker offers viewing and posting, both on, and no comment replies
+  ✓ an empty selection turns Continue off
+  ✓ turning posting off asks TikTok for the viewing scopes only
+  ✓ cancelling on TikTok shows the neutral message
+  ✓ posting only asks TikTok for posting and the basic profile, nothing to read videos
+  ✓ unticking the basic profile, which says which account it is, is refused with the missing-scope message
+  ✓ connecting @dana.kim lists it with its follower count
+  ✓ D1 holds an active connection keyed on union_id, with sealed tokens
+  ✓ the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each
+  ✓ the cover is stored in the local R2 bucket under the post's key
+  ✓ connecting the same account again keeps one connection
+  ✓ unticking video.publish still connects, because posting is optional
+  ✓ a second TikTok account becomes a second connection
+  ✓ replaying a used callback URL is refused as expired
+  ✓ D1 still has exactly two live TikTok connections
+
+Connecting Instagram and Facebook Pages (fake Meta server)
+  ✓ view only asks Meta for the view configuration, without posting
+  ✓ cancelling on Meta shows the neutral message
+  ✓ picking all three asks for their own configuration, the only kind that holds the comment and message permissions
+  ✓ on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices
+  ✓ a login that shares no Instagram account says so
+  ✓ one Meta login connects both shared Instagram accounts
+  ✓ D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token
+  ✓ sharing the same Instagram account again keeps one connection
+  ✓ a reconnect that leaves out a picked feature says so on return
+  ✓ a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features
+  ✓ connecting a Facebook Page lists it with its follower count
+  ✓ connecting imports all 30 @dana.studio posts with covers and insight snapshots
+  ✓ the second shared Instagram account is imported too
+  ✓ connecting a Page imports its posts with their media types, and covers where the post has a picture
+  ✓ finishing onboarding lands on /posts for the brand
+  ✓ the analytics page lists every connected account with its newest posts, 24 at most
+  ✓ every post cover on the page is served from R2 to its owner
+  ✓ a cover is not served without a session
+  ✓ a video post card on /posts offers Convert to carousel
+  ✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
+  ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+
+Publishing: uploading media
+  ✓ /publish lists the connected accounts
+  ✓ a picked PNG is converted to JPEG in the browser before upload
+  ✓ an uploaded video is saved ready in D1 with its size, dimensions and duration
+  ✓ the video bytes are in the local R2 bucket under the brand
+
+Publishing to TikTok (fake TikTok server)
+  ✓ a TikTok account connected without video.publish is listed but blocked
+  ✓ an account whose grant lacks posting offers Allow posting on /publish
+  ✓ an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts
+  ✓ choosing a TikTok account queries creator_info and shows the creator nickname
+  ✓ privacy has no default, and lists exactly the levels creator_info returned
+  ✓ Post stays disabled until a privacy level is chosen
+  ✓ Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so
+  ✓ the content disclosure switch starts off
+  ✓ with disclosure on and nothing chosen, Post is disabled
+  ✓ Branded content is disabled while only the creator can view
+  ✓ with Branded content on, 'Only me' can't be chosen
+  ✓ Your brand alone shows the Promotional content label and only the Music Usage Confirmation
+  ✓ posting shows that TikTok may take a few minutes
+  ✓ the job ends published with the post link, after polling the publish status, linked to no carousel since the video was uploaded as is
+  ✓ TikTok received the chosen settings and the whole video by FILE_UPLOAD
+
+Publishing to Instagram and a Facebook Page (fake Meta server)
+  ✓ Instagram fetched the video from its signed Glendy URL and published it as a Reel
+  ✓ the Reel job ends published with its Instagram permalink, after the container finished processing
+  ✓ a photo with a TikTok account shows the photo post settings: Comment but no Duet or Stitch, and Post waits for a privacy choice
+  ✓ an Instagram photo is posted to the feed as the JPEG the browser made
+  ✓ a photo posts to the Facebook Page, and the job links to the Page post
+  ✓ a video posts to the Page as a Reel: Meta fetches it at the upload URL, finish publishes it, and the job waits for processing
+  ✓ Recent posts keeps each job live until all five show as posted, each with its link
+  ✓ a video over 90 seconds is refused for a Facebook Page, since a Reel runs 3 to 90 seconds, and Post stays disabled
+
+Posting a carousel to Instagram (fake Meta server)
+  ✓ a Facebook post of more than one file takes photos only, so a photo and a video are refused and no job is made
+  ✓ Instagram takes three photos as one job
+  ✓ D1 keeps the carousel photos in the order asked for
+  ✓ the carousel job ends published with its Instagram permalink
+  ✓ Instagram fetched each slide from its signed Glendy URL, in order, and published them as one carousel
+  ✓ posting the same job again is the same job, not a second carousel
+  ✓ a media URL without a valid signature is a 404
+  ✓ an upload part from another site, or without a session, is refused
+
+(skipped) Video to carousel (fake Apify server)
+
+(skipped) Managing connected accounts on /posts
+
+Auto replies: allow replies on an Instagram account (fake Meta)
+  ✓ /replies lists the Instagram account with replies off and Allow replies
+  ✓ Allow replies asks for exactly the account's features plus comments: their own configuration
+  ✓ a partial grant leaves replies off and subscribes nothing
+  ✓ when Meta doesn't confirm the subscription, the account says so and offers Try again
+  ✓ Try again subscribes the account to comments, messages and button taps
+  ✓ the connection now holds posting and both reply permissions, and its features say so
+
+Auto replies: rules
+  ✓ the editor tests a comment with the same matcher the server uses, and previews the reply
+  ✓ a keyword matches whole words only ("linked" is not "link")
+  ✓ D1 holds the rule on, for all posts, with its keywords normalized
+  ✓ a second all-posts rule for the account is refused with what to do instead
+  ✓ a rule for one post is made from the account’s imported posts and listed with its caption
+  ✓ editing a rule switches it to any comment
+  ✓ a rule pauses and resumes
+  ✓ deleting asks first, then leaves only the all-posts rule, now for any comment
+
+Auto replies: the webhook and public replies (fake Meta signs and delivers)
+  ✓ the webhook answers Meta's verification with our verify token
+  ✓ and refuses another verify token
+  ✓ an unsigned delivery is refused
+  ✓ a signed comment webhook is accepted
+  ✓ the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent
+  ✓ the reply is one of the rule’s three
+  ✓ a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing
+  ✓ Activity lists the comment and that it was replied to
+
+Auto replies: a private message with a link
+  ✓ the editor refuses a link that isn’t https
+  ✓ a matching comment gets the public reply, then one private message with the link on its own line
+  ✓ D1 keeps the message id and the thread id Instagram gave the person
+  ✓ Activity shows the reply and the message
+
+Auto replies: the hourly cap
+  ✓ a comment over the account’s hourly cap waits for the next window instead of sending
+  ✓ Activity says the reply is waiting and when it goes out
+
+Auto replies: Ask first, then the link after the tap
+  ✓ the editor saves Ask first with both messages and buttons, and previews the conversation
+  ✓ the private reply is the first message, with one button and no link yet
+  ✓ Activity shows the message sent and the link waiting for a tap
+  ✓ the tap, reported with another message id, brings the link message to whoever tapped, behind a link button
+  ✓ D1 records the link sent, to the tap’s sender
+  ✓ tapping again sends nothing more
+  ✓ Activity shows the link sent
+  ✓ when Instagram refuses the button, the link goes out as text in the one private message
+  ✓ the outcome filter keeps only the comment whose link went out as text
+  ✓ Activity filters by outcome
+
+Auto replies: Reply to comments from a published Instagram post
+  ✓ a published Instagram post opens a new rule for that post, and it saves before the post is even imported
+
+(skipped) Returning user
+
+(skipped) No account needed: skip the connect step, then disconnect the last account
+
+(skipped) Rate limiting
+
+PASS: 123 checks (features: publish, meta)
+
+  wall checks  d1/r2(calls)  poll  sleep  section
+   9.1    0    0.0 (  0)    8.6    0.0  Dev server start
+   5.5   12    0.0 (  1)    2.0    0.0  New user: sign up -> verify email -> onboarding -> app
+   2.2   16    0.0 (  5)    0.0    0.0  Connecting TikTok (fake TikTok server)
+   4.0   21    0.0 (  5)    0.0    0.0  Connecting Instagram and Facebook Pages (fake Meta server)
+   4.4    4    0.0 (  3)    0.0    0.0  Publishing: uploading media
+   4.9   15    0.0 (  1)    0.3    0.0  Publishing to TikTok (fake TikTok server)
+  14.2    8    0.0 (  3)    0.0    0.0  Publishing to Instagram and a Facebook Page (fake Meta server)
+   1.5    8    0.0 ( 13)    1.3    0.0  Posting a carousel to Instagram (fake Meta server)
+   2.1    6    0.0 (  1)    0.0    0.0  Auto replies: allow replies on an Instagram account (fake Meta)
+   2.0    8    0.0 (  2)    0.0    0.0  Auto replies: rules
+   2.9    8    0.0 (  3)    0.3    2.0  Auto replies: the webhook and public replies (fake Meta signs and delivers)
+   1.5    4    0.0 (  1)    0.3    0.0  Auto replies: a private message with a link
+   0.8    2    0.0 (  4)    0.3    0.0  Auto replies: the hourly cap
+   4.6   10    0.0 (  4)    0.8    2.0  Auto replies: Ask first, then the link after the tap
+   0.4    1    0.0 (  1)    0.0    0.0  Auto replies: Reply to comments from a published Instagram post
