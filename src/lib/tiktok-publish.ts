@@ -2,6 +2,7 @@
 // form (client) and the TikTok publisher (server), so the server refuses what the form would never send.
 // https://developers.tiktok.com/doc/content-sharing-guidelines
 import { z } from 'zod'
+import { coverFrame } from './meta-publish'
 import type { MediaKind, PublishError } from './publish'
 import { whatAccountGets, type MediaFacts, type TargetReason } from './publish-rules'
 
@@ -40,7 +41,8 @@ const common = {
 /** A video post's settings, or a photo post's: `kind` is the kind of file the post is made of. */
 export const tiktokSettings = z
   .discriminatedUnion('kind', [
-    z.object({ kind: z.literal('video'), ...common, allowDuet: z.boolean(), allowStitch: z.boolean() }),
+    // TikTok takes a cover only as a moment of the video (post_info.video_cover_timestamp_ms).
+    z.object({ kind: z.literal('video'), ...common, allowDuet: z.boolean(), allowStitch: z.boolean(), cover: coverFrame.optional() }),
     // Photo posts have no Duet or Stitch (guideline 2c). auto_add_music adds TikTok's recommended music:
     // https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post
     z.object({ kind: z.literal('image'), ...common, autoAddMusic: z.boolean() }),

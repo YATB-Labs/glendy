@@ -1,10 +1,11 @@
 // New post (the content calendar spec, "composer"): drop photos and videos, put them in order, pick the accounts and
 // what each says, then Post. A Dialog shaped like the Share sheet; a bottom sheet on phones. Files upload while the
-// creator writes, a few at a time; carousel photos are cropped to the shape at Post time.
+// creator writes, a few at a time; carousel photos are cropped to the shape at Post time, and a Facebook frame cover is
+// cut from the video to a JPEG then.
 import { Link, useRouter } from '@tanstack/react-router'
-import { useEffect, useReducer, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
-import { ERROR_MESSAGE } from '#/components/publish'
+import { ERROR_MESSAGE, targetName } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass } from '#/components/ui'
 import { clock, plural } from '#/lib/format'
@@ -28,9 +29,10 @@ import {
   type ComposerState,
   type Item,
 } from './composer-state'
+import { CoverStep } from './cover-step'
 import { PostForm, postLabel, useShareTargets } from './post-form'
 import { PostProgress, type PostStep } from './post-progress'
-import { cropTo, isPhoto, isVideo, jpegName, readVideo, toJpeg, uploadBlob } from './upload'
+import { cropTo, frameJpeg, isPhoto, isVideo, jpegName, readVideo, toJpeg, uploadBlob } from './upload'
 
 /** Files uploading at once: enough to keep the connection busy, few enough to leave room for the rest of the page. */
 const POOL = 3
@@ -324,6 +326,18 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
   const failed = state.items.filter((i) => i.failed).length
   const ready = state.items.length > 0 && !uploading && failed === 0 && active.length > 0 && active.every((c) => !c.needs)
 
+  // A single video has a cover: a frame of the picked file (or the saved one on a Post again), or a photo.
+  const [only] = state.items
+  const video = state.items.length === 1 && only.kind === 'video' && only.facts?.durationMs ? { item: only, durationMs: only.facts.durationMs } : null
+  const videoSource = video?.item.file ?? video?.item.mediaId ?? null
+  const videoSrc = useMemo(() => (videoSource instanceof Blob ? URL.createObjectURL(videoSource) : videoSource ? `/api/media/${videoSource}/file` : null), [videoSource])
+  useEffect(() => () => void (videoSrc?.startsWith('blob:') && URL.revokeObjectURL(videoSrc)), [videoSrc])
+  const [coverFor, setCoverFor] = useState<string | null>(null)
+  const coverChoice = coverFor === 'all' ? null : active.find((c) => c.target.accountId === coverFor)
+  const showCover = video && videoSrc && (coverFor === 'all' || coverChoice) ? { src: videoSrc, durationMs: video.durationMs } : null
+  // The JPEG cut from each frame for Facebook, by video and moment, so a retried Post doesn't cut and upload again.
+  const frameJpegs = useRef(new Map<string, string>())
+
   function addFiles(files: File[]) {
     setError(uploads.add(files) ? 'Pick photos, or MP4 or MOV videos.' : null)
   }
@@ -348,10 +362,26 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
         }
         mediaIds.push(id!)
       }
-      const key = JSON.stringify([mediaIds, state.caption, active.map((c) => [c.target.accountId, c.customized && c.caption, c.settings])])
+      const jpegs: Record<number, string> = {}
+      for (const c of active) {
+        if (c.target.platform !== 'facebook' || c.cover?.kind !== 'frame' || !video || !videoSrc) continue
+        const { ms } = c.cover
+        const cut = `${video.item.key}:${ms}`
+        if (!frameJpegs.current.has(cut)) {
+          // A frame the browser can't cut leaves the Page on Meta's default cover.
+          const jpeg = await frameJpeg(videoSrc, ms).catch(() => null)
+          if (jpeg) {
+            const meta = { fileName: `cover-${ms}.jpg`, contentType: 'image/jpeg' as const, durationMs: null, width: jpeg.width, height: jpeg.height }
+            frameJpegs.current.set(cut, await uploadBlob(brandId, jpeg.blob, meta, new AbortController().signal, () => {}))
+          }
+        }
+        const id = frameJpegs.current.get(cut)
+        if (id) jpegs[ms] = id
+      }
+      const key = JSON.stringify([mediaIds, state.caption, postTargets(active, {}, jpegs).map(({ jobId: _, ...t }) => t)])
       if (attempt.current?.key !== key) attempt.current = { key, postId: crypto.randomUUID(), jobIds: {} }
       const request = { postId: attempt.current.postId, brandId, mediaIds, caption: state.caption }
-      const payload = postTargets(active, attempt.current.jobIds)
+      const payload = postTargets(active, attempt.current.jobIds, jpegs)
       const result = await publishPost({ data: { ...request, targets: payload } })
       if (!result.ok) {
         setStep(null)
@@ -384,7 +414,7 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
   }
 
   return (
-    <Dialog labelledBy="share-heading" onClose={onClose}>
+    <Dialog labelledBy={showCover && !step ? 'cover-heading' : 'share-heading'} onClose={onClose}>
       {step ? (
         <PostProgress
           step={step}
@@ -403,30 +433,60 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
         />
       ) : (
         <>
-          <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
-            New post
-          </h2>
-          <MediaStrip state={state} dispatch={dispatch} onFiles={addFiles} onRemove={uploads.remove} />
-          {failed > 0 && (
-            <p role="alert" className="mt-2 text-xs text-red-700">
-              {plural(failed, 'file')} didn't upload. Remove {failed === 1 ? 'it' : 'them'} and add {failed === 1 ? 'it' : 'them'} again.
-            </p>
+          {showCover && (
+            <CoverStep
+              key={coverFor}
+              brandId={brandId}
+              forWhom={coverChoice ? targetName(coverChoice.target) : 'all accounts'}
+              video={showCover}
+              cover={coverChoice ? coverChoice.cover : state.cover}
+              framesOnly={coverChoice?.target.platform === 'tiktok'}
+              grid={!coverChoice || coverChoice.target.platform === 'instagram'}
+              keepsOwn={coverChoice ? [] : active.filter((c) => c.ownCover).map((c) => targetName(c.target))}
+              keepsFrame={coverChoice ? [] : active.filter((c) => c.target.platform === 'tiktok' && !c.ownCover).map((c) => targetName(c.target))}
+              onBack={() => setCoverFor(null)}
+              onUse={(cover) => {
+                dispatch(coverChoice ? { type: 'accountCover', accountId: coverChoice.target.accountId, cover } : { type: 'cover', cover })
+                setCoverFor(null)
+              }}
+            />
           )}
-          {state.items.length > 0 && (
-            <div className="mt-5">
-              <PostForm brandId={brandId} targets={targets} choices={choices} media={media} state={state} dispatch={dispatch} onReload={reloadTargets} />
-            </div>
-          )}
-          {error && (
-            <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-              {error}
-            </p>
-          )}
-          {state.items.length > 0 && (
-            <Button onClick={() => void post()} disabled={!ready} className="mt-6">
-              {postLabel(active)}
-            </Button>
-          )}
+          {/* Hidden, not unmounted, under the cover step, so TikTok's forms keep their choices. */}
+          <div hidden={showCover !== null}>
+            <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
+              New post
+            </h2>
+            <MediaStrip state={state} dispatch={dispatch} onFiles={addFiles} onRemove={uploads.remove} />
+            {failed > 0 && (
+              <p role="alert" className="mt-2 text-xs text-red-700">
+                {plural(failed, 'file')} didn't upload. Remove {failed === 1 ? 'it' : 'them'} and add {failed === 1 ? 'it' : 'them'} again.
+              </p>
+            )}
+            {state.items.length > 0 && (
+              <div className="mt-5">
+                <PostForm
+                  brandId={brandId}
+                  reel={video && videoSrc ? { src: videoSrc, poster: video.item.previewUrl, onChoose: setCoverFor } : undefined}
+                  targets={targets}
+                  choices={choices}
+                  media={media}
+                  state={state}
+                  dispatch={dispatch}
+                  onReload={reloadTargets}
+                />
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+                {error}
+              </p>
+            )}
+            {state.items.length > 0 && (
+              <Button onClick={() => void post()} disabled={!ready} className="mt-6">
+                {postLabel(active)}
+              </Button>
+            )}
+          </div>
         </>
       )}
     </Dialog>

@@ -133,6 +133,8 @@ async function postVideo(ctx: PublishContext, s: Extract<TiktokSettings, { kind:
         disable_stitch: !s.allowStitch,
         brand_content_toggle: s.brandedContent,
         brand_organic_toggle: s.yourBrand,
+        // The first frame when unset: https://developers.tiktok.com/doc/content-posting-api-reference-direct-post
+        ...(s.cover ? { video_cover_timestamp_ms: s.cover.ms } : {}),
       },
       file.sizeBytes,
     ).catch(refuse)

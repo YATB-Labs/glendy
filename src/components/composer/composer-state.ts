@@ -1,11 +1,12 @@
 // The composer's state (docs: the content calendar spec, "composer"): the files in order, the carousel shape, which
-// accounts are turned off, the shared caption and each account's own caption and settings. What each account gets is
+// accounts are turned off, the shared caption and cover, and each account's own caption, cover and settings. What each account gets is
 // derived from it on every render with the shared rules (whatAccountGets), never stored, so an account that can't take
 // the files greys out and keeps its pick and its overrides: fix the files and it comes back as it was.
 import type { MediaKind } from '#/lib/publish'
 import { whatAccountGets, type MediaFacts, type PostFormat, type TargetReason } from '#/lib/publish-rules'
-import { NO_SETTINGS } from '#/lib/meta-publish'
+import type { Cover, Trial } from '#/lib/meta-publish'
 import type { PublishTarget } from '#/server/publish/jobs'
+import type { Platform } from '#/server/social/types'
 import type { PostDetail } from '#/server/publish/posts'
 
 export const SHAPES = ['4:5', '1:1'] as const
@@ -29,8 +30,9 @@ export type Item = {
   crops: Partial<Record<Shape, string>>
 }
 
-/** An account's own choices. A caption of undefined uses the shared one; settings are null until complete. */
-export type AccountDraft = { caption?: string; settings?: unknown | null }
+/** An account's own choices. A caption or cover of undefined uses the shared one; settings (TikTok's) are null until
+ *  complete; a trial (Instagram's) is on when set. */
+export type AccountDraft = { caption?: string; settings?: unknown | null; cover?: Cover; trial?: Trial }
 
 export type ComposerState = {
   items: Item[]
@@ -40,6 +42,8 @@ export type ComposerState = {
   /** 'all', or the account whose tab is open. */
   tab: string
   caption: string
+  /** The shared cover of a single video; null for its first frame. */
+  cover: Cover | null
   accounts: Partial<Record<string, AccountDraft>>
 }
 
@@ -60,8 +64,13 @@ export type ComposerAction =
   /** undefined: Use shared. */
   | { type: 'accountCaption'; accountId: string; caption: string | undefined }
   | { type: 'settings'; accountId: string; settings: unknown | null }
+  | { type: 'cover'; cover: Cover | null }
+  /** undefined: Use shared. */
+  | { type: 'accountCover'; accountId: string; cover: Cover | undefined }
+  /** undefined: off. */
+  | { type: 'trial'; accountId: string; trial: Trial | undefined }
 
-export const emptyComposer = (): ComposerState => ({ items: [], shape: '4:5', off: [], tab: 'all', caption: '', accounts: {} })
+export const emptyComposer = (): ComposerState => ({ items: [], shape: '4:5', off: [], tab: 'all', caption: '', cover: null, accounts: {} })
 
 /** A Post again: the post's files, its shared caption, and each account's own caption where it had one. Which accounts
  *  are picked waits for the brand's accounts (pickOnly). TikTok's settings are asked for again, as its guidelines want. */
@@ -139,6 +148,12 @@ export function composerReducer(state: ComposerState, action: ComposerAction): C
       return patchAccount(state, action.accountId, { caption: action.caption })
     case 'settings':
       return patchAccount(state, action.accountId, { settings: action.settings })
+    case 'cover':
+      return { ...state, cover: action.cover }
+    case 'accountCover':
+      return patchAccount(state, action.accountId, { cover: action.cover })
+    case 'trial':
+      return patchAccount(state, action.accountId, { trial: action.trial })
   }
 }
 
@@ -179,11 +194,23 @@ export type Choice = {
   /** Picked, and able to take the files: it gets a job. */
   active: boolean
   caption: string
+  ownCaption: boolean
+  /** A single video's cover, the account's own or the shared one; null for the first frame. TikTok takes only a frame. */
+  cover: Cover | null
+  ownCover: boolean
+  /** Instagram's trial reel, for a single video. */
+  trial: Trial | null
+  /** Anything of its own: the tab's blue dot. */
   customized: boolean
   /** What it needs before Post: TikTok's settings, or a shorter caption. */
   needs: 'settings' | 'caption_too_long' | null
+  /** TikTok's settings form; null until complete. */
   settings: unknown | null
 }
+
+/** A cover the video can have: a frame within it, or for Instagram and Facebook an image. */
+const coverFits = (cover: Cover | null | undefined, platform: Platform, video: MediaFacts) =>
+  cover && (cover.kind === 'frame' ? cover.ms < (video.durationMs ?? 0) : platform !== 'tiktok') ? cover : null
 
 /** Each account as the chips and tabs show it, and what Post sends. */
 export function choicesFor(targets: PublishTarget[], state: ComposerState, media: readonly MediaFacts[]): Choice[] {
@@ -195,7 +222,12 @@ export function choicesFor(targets: PublishTarget[], state: ComposerState, media
     const format = gets?.ok ? gets.format : null
     const captionMax = gets?.ok ? gets.captionMax : 2200
     const caption = draft?.caption ?? state.caption
-    const settings = target.platform === 'tiktok' ? (draft?.settings ?? null) : NO_SETTINGS
+    const settings = target.platform === 'tiktok' ? (draft?.settings ?? null) : {}
+    // A shared image leaves TikTok on its frame.
+    const video = media.length === 1 && media[0].kind === 'video' ? media[0] : null
+    const ownCover = video ? coverFits(draft?.cover, target.platform, video) : null
+    const cover = video ? (ownCover ?? coverFits(state.cover, target.platform, video)) : null
+    const trial = video && target.platform === 'instagram' ? (draft?.trial ?? null) : null
     return {
       target,
       format,
@@ -203,7 +235,11 @@ export function choicesFor(targets: PublishTarget[], state: ComposerState, media
       block,
       active: block === null && !state.off.includes(id),
       caption,
-      customized: draft?.caption !== undefined,
+      ownCaption: draft?.caption !== undefined,
+      cover,
+      ownCover: ownCover !== null,
+      trial,
+      customized: draft?.caption !== undefined || ownCover !== null || trial !== null,
       needs: settings === null ? 'settings' : caption.length > captionMax ? 'caption_too_long' : null,
       settings,
     }
@@ -213,15 +249,27 @@ export function choicesFor(targets: PublishTarget[], state: ComposerState, media
 /** The tab to show: the one picked while its account is still active, else All. */
 export const shownTab = (state: ComposerState, choices: Choice[]) => (choices.some((c) => c.active && c.target.accountId === state.tab) ? state.tab : 'all')
 
+/** An account's settings as its publisher takes them. Facebook takes a frame as the JPEG cut from it (`frameJpegs`). */
+function settingsOf({ target, cover, trial, settings }: Choice, frameJpegs: Partial<Record<number, string>>) {
+  switch (target.platform) {
+    case 'tiktok':
+      return cover ? { ...(settings as object), cover } : settings
+    case 'instagram':
+      return { ...(cover ? { cover } : {}), ...(trial ? { trial } : {}) }
+    case 'facebook':
+      return cover ? { cover: cover.kind === 'frame' ? { kind: 'image', mediaId: frameJpegs[cover.ms] } : cover } : {}
+  }
+}
+
 /** What one Post sends for each active account: its own caption only where it has one. */
-export const postTargets = (choices: Choice[], jobIds: Record<string, string>) =>
+export const postTargets = (choices: Choice[], jobIds: Record<string, string>, frameJpegs: Partial<Record<number, string>> = {}) =>
   choices
     .filter((c) => c.active)
     .map((c) => ({
       accountId: c.target.accountId,
       jobId: (jobIds[c.target.accountId] ??= crypto.randomUUID()),
-      ...(c.customized ? { caption: c.caption } : {}),
-      settings: c.settings,
+      ...(c.ownCaption ? { caption: c.caption } : {}),
+      settings: settingsOf(c, frameJpegs),
     }))
 
 export const FORMAT_LABEL: Record<PostFormat, string> = {

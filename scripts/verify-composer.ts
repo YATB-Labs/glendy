@@ -88,6 +88,20 @@ function composer(page: Page) {
 export async function verifyComposer({ page, base, thisBrand, png, video, longVideo }: Args) {
   const c = composer(page)
   const { dialog, chip, tiles, tab } = c
+  const coverRow = () => dialog.locator('div.flex.items-center.gap-3').filter({ hasText: /^Cover/ }).first()
+  /** Opens the cover step from `button`, moves the scrubber a second along per `presses` by keyboard to `seconds`, and
+   *  uses that frame. */
+  async function pickFrame(button: string, presses: number, seconds: number, shot: string) {
+    await dialog.getByRole('button', { name: button }).click()
+    await dialog.getByRole('heading', { name: 'Cover' }).waitFor()
+    const strip = dialog.locator('[style*="data:image/jpeg"]')
+    await until('the filmstrip cut from the video', async () => ((await strip.count()) > 3 ? true : null), 15_000)
+    for (let n = 0; n < presses; n++) await dialog.getByRole('slider', { name: 'Cover frame' }).press('ArrowRight')
+    await dialog.getByText(`Previewing 0:0${seconds}`).waitFor()
+    await shots(page, shot)
+    await dialog.getByRole('button', { name: 'Use this frame' }).click()
+    await dialog.getByRole('heading', { name: 'New post' }).waitFor()
+  }
   const [{ id: brandId }] = d1Rows(thisBrand)
   const [{ id: bakeryId }] = d1Rows(`select a.id from social_account a where a.platform = 'facebook'`)
   const newest = (kind: string) =>
@@ -176,6 +190,10 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
     JSON.stringify(['true/on reel', 'true/on reel', 'true/on video', 1, true]),
   )
   await dialog.getByLabel('Caption', { exact: true }).fill('Verify post #glendy')
+  // A frame of the video as the shared cover: the scrubber over frames the browser cut from the picked file.
+  expectEqual('the cover starts on the first frame', await coverRow().textContent(), 'CoverFirst frameChoose')
+  await pickFrame('Choose cover', 1, 1, 'composer-cover-video')
+  expectEqual('Use this frame sets the shared cover', await coverRow().textContent(), 'CoverFrame at 0:01Change')
   await waiting.click()
   expectEqual('the amber pill opens @dana.kim’s tab', await tab('@dana.kim').getAttribute('aria-selected'), 'true')
 
@@ -233,19 +251,56 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
   )
   await interactions[0].check()
   expectEqual("TikTok's tab shows the shared caption until it gets its own", await dialog.getByLabel('Caption for @dana.kim').inputValue(), 'Verify post #glendy')
+  expectEqual("TikTok's tab shows the shared frame", await coverRow().textContent(), 'CoverFrame at 0:01 · same as AllPick a frame')
+  await dialog.getByRole('button', { name: 'Pick a frame cover' }).click()
+  expectEqual("TikTok's cover step has frames only: no upload", await dialog.getByRole('radiogroup', { name: 'Cover from' }).count(), 0)
+  await dialog.getByRole('button', { name: 'Back' }).click()
+  // It opens on the shared frame, a second in.
+  await pickFrame('Pick a frame cover', 1, 2, 'composer-cover-tiktok')
+  expectEqual(
+    "@dana.kim's own frame, with its TikTok settings kept while the cover step was open",
+    JSON.stringify([await coverRow().textContent(), await tiktokForm.getByRole('checkbox', { name: 'Your brand' }).isChecked()]),
+    JSON.stringify(['CoverFrame at 0:02 · Use sharedPick a frame', true]),
+  )
   await shots(page, 'composer-tiktok-tab')
 
   // @dana.studio gets its own caption; the others keep the shared one.
   await tab('@dana.studio').click()
   await dialog.getByLabel('Caption for @dana.studio').fill('Reel from Glendy')
-  await dialog.getByRole('button', { name: 'Use shared' }).waitFor()
+  await dialog.getByRole('button', { name: 'Use shared' }).first().waitFor()
+  await dialog.getByRole('button', { name: 'Choose cover' }).click()
+  await dialog.getByRole('radio', { name: 'Upload' }).click()
+  await dialog.getByLabel('Cover photo').setInputFiles({ name: 'studio.png', mimeType: 'image/png', buffer: png })
+  const useCover = dialog.getByRole('button', { name: 'Use this cover' })
+  await until('the cover photo to upload', async () => ((await useCover.isEnabled()) ? true : null), 30_000)
+  await shots(page, 'composer-cover-upload')
+  await useCover.click()
+  const trial = dialog.getByRole('switch', { name: 'Trial reel' })
+  const shareIfGood = dialog.getByRole('switch', { name: 'Share with followers if it does well' })
+  expectEqual('trial reel starts off, with no nested switch', JSON.stringify([await trial.isChecked(), await shareIfGood.count()]), JSON.stringify([false, 0]))
+  await trial.check()
+  expectEqual('turning trial reel on shows "Share with followers if it does well", on', await shareIfGood.isChecked(), true)
+  await shareIfGood.uncheck()
+  expectEqual(
+    "@dana.studio's own photo cover, and its chip says trial reel",
+    JSON.stringify([await coverRow().textContent(), await c.state(/dana\.studio/)]),
+    JSON.stringify(['CoverYour photo · Use sharedChange', 'true/on trial reel']),
+  )
   await shots(page, 'composer-account-tab')
   await tab('All').click()
   expectEqual(
-    'back on All: the shared caption, "1 customized", and Post to 3 accounts ready',
-    JSON.stringify([await dialog.getByLabel('Caption', { exact: true }).inputValue(), await dialog.getByText('1 customized').count(), await postButton.isEnabled()]),
+    'back on All: the shared caption, "2 customized", and Post to 3 accounts ready',
+    JSON.stringify([await dialog.getByLabel('Caption', { exact: true }).inputValue(), await dialog.getByText('2 customized').count(), await postButton.isEnabled()]),
     JSON.stringify(['Verify post #glendy', 1, true]),
   )
+  await dialog.getByRole('button', { name: 'Change cover' }).click()
+  await dialog.getByRole('radio', { name: 'Upload' }).click()
+  expectEqual(
+    "All's upload says which accounts keep their own cover",
+    JSON.stringify(await dialog.getByRole('listitem').allTextContents()),
+    JSON.stringify(['@dana.kim · keeps its own cover.', '@dana.studio · keeps its own cover.']),
+  )
+  await dialog.getByRole('button', { name: 'Back' }).click()
   await shots(page, 'composer-all-tab')
 
   await postButton.click()
@@ -259,6 +314,20 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
   await shots(page, 'composer-posted')
   const [post] = d1Rows(`select id, caption, source from publish_post where brand_id in (${thisBrand}) order by created_at desc, rowid desc limit 1`)
   const jobs = d1Rows(`select platform, caption, status from publish_job where post_id = '${post.id}' order by platform`)
+  const coverRowOf = (name: string) => d1Rows(`select id, content_type as type, status from media where brand_id in (${thisBrand}) and file_name = '${name}' order by rowid desc limit 1`)[0]
+  const [studioCover, frameCover] = [coverRowOf('studio-cover.jpg'), coverRowOf('cover-1000.jpg')]
+  const settingsOf = (platform: string) => JSON.parse(String(d1Rows(`select settings from publish_job where post_id = '${post.id}' and platform = '${platform}'`)[0].settings))
+  expectEqual(
+    "each job's settings in D1: Instagram's photo and a trial left to share by hand, the Page's frame as a JPEG cut in the browser, TikTok's own frame",
+    JSON.stringify([settingsOf('instagram'), settingsOf('facebook'), settingsOf('tiktok').cover, studioCover.type, frameCover.type]),
+    JSON.stringify([
+      { cover: { kind: 'image', mediaId: studioCover.id }, trial: { shareIfGood: false } },
+      { cover: { kind: 'image', mediaId: frameCover.id } },
+      { kind: 'frame', ms: 2000 },
+      'image/jpeg',
+      'image/jpeg',
+    ]),
+  )
   expectEqual(
     "one upload post with a job per account: @dana.studio's own caption, the shared one for the others",
     JSON.stringify([post.caption, post.source, jobs]),
@@ -285,6 +354,7 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
       disable_stitch: true,
       brand_content_toggle: false,
       brand_organic_toggle: true,
+      video_cover_timestamp_ms: 2000,
       bytes: true,
       type: 'video/mp4',
       link: `https://www.tiktok.com/@dana.kim/video/${fakeTiktokPostId(String(tiktokJob.remoteId))}`,
@@ -298,6 +368,22 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
       ['Reel from Glendy', 'video/mp4', true],
       ['Verify post #glendy', 'video/mp4', true],
     ]),
+  )
+  const igReel = metaPost('instagram_reel')
+  const pageReel = metaPost('page_reel')
+  const thumbnail = typeof pageReel.thumbnail === 'object' ? pageReel.thumbnail : null
+  expectEqual(
+    "Instagram's REELS container got the uploaded photo by cover_url, trial_params MANUAL and no share_to_feed; the Page's Reel got the frame JPEG at /thumbnails",
+    JSON.stringify([
+      igReel.reel?.thumbOffset,
+      igReel.reel?.cover?.bytes.equals(r2Object(`brands/${brandId}/media/${studioCover.id}`)),
+      igReel.reel?.trialParams,
+      igReel.reel?.shareToFeed,
+      thumbnail?.bytes.equals(r2Object(`brands/${brandId}/media/${frameCover.id}`)),
+      thumbnail?.type,
+      thumbnail?.preferred,
+    ]),
+    JSON.stringify([null, true, '{"graduation_strategy":"MANUAL"}', null, true, 'image/jpeg', 'true']),
   )
 
   await dialog.getByRole('link', { name: 'See it in your calendar' }).click()
@@ -367,7 +453,10 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
   )
   await shots(page, 'composer-reel-too-long')
   await c.close()
-  if (process.env.VERIFY_RECORD) await record(page, base, process.env.VERIFY_RECORD)
+  if (process.env.VERIFY_RECORD) {
+    await record(page, base, process.env.VERIFY_RECORD)
+    await recordCover(page, base, process.env.VERIFY_RECORD, video, png)
+  }
   return { videoId: String(videoRow.id), bakeryId }
 }
 
@@ -407,12 +496,63 @@ async function record(page: Page, base: string, dir: string) {
   await pause(1800)
   await c.dialog.getByRole('link', { name: 'See it in your calendar' }).click()
   await pause(2000)
+  await saveFilm(film, dir, 'composer')
+}
+
+/** Closes the filming page's context and keeps its video as `<name>.mp4` and `<name>.gif` in `dir`. */
+async function saveFilm(film: Page, dir: string, name: string) {
   const video = film.video()!
-  await context.close()
-  const mp4 = join(dir, 'composer.mp4')
+  await film.context().close()
+  const mp4 = join(dir, `${name}.mp4`)
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', await video.path(), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4])
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp4, '-vf', 'fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer', join(dir, 'composer.gif')])
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp4, '-vf', 'fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer', join(dir, `${name}.gif`)])
   rmSync(await video.path())
-  ok(`filmed the composer journey to ${mp4}`)
+  ok(`filmed ${name} to ${mp4}`)
+}
+
+/** Films a reel's cover: a frame for every account, a photo and a trial reel for @dana.studio, then Post. */
+async function recordCover(page: Page, base: string, dir: string, video: Buffer, png: Buffer) {
+  const size = { width: 1280, height: 900 }
+  const context = await page.context().browser()!.newContext({ storageState: await page.context().storageState(), viewport: size, recordVideo: { dir, size } })
+  const film = await context.newPage()
+  const c = composer(film)
+  const pause = (ms = 1000) => film.waitForTimeout(ms)
+  await film.goto(`${base}/calendar`)
+  await hydrated(film, 'main button')
+  await c.open()
+  await c.add([{ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video }], 'Photos or videos')
+  await c.chip(/dana\.kim/).click()
+  await c.dialog.getByLabel('Caption', { exact: true }).pressSequentially('Cover picked, trial on.', { delay: 30 })
+  await pause(600)
+  await c.dialog.getByRole('button', { name: 'Choose cover' }).click()
+  await until('the filmstrip', async () => ((await c.dialog.locator('[style*="data:image/jpeg"]').count()) > 3 ? true : null), 15_000)
+  await pause(800)
+  const track = (await c.dialog.getByRole('slider', { name: 'Cover frame' }).locator('..').boundingBox())!
+  await film.mouse.move(track.x + 4, track.y + track.height / 2)
+  await film.mouse.down()
+  await film.mouse.move(track.x + track.width * 0.6, track.y + track.height / 2, { steps: 30 })
+  await film.mouse.up()
+  await pause()
+  await c.dialog.getByRole('button', { name: 'Use this frame' }).click()
+  await pause()
+  await c.tab('@dana.studio').click()
+  await pause(600)
+  await c.dialog.getByRole('button', { name: 'Choose cover' }).click()
+  await pause(600)
+  await c.dialog.getByRole('radio', { name: 'Upload' }).click()
+  await c.dialog.getByLabel('Cover photo').setInputFiles({ name: 'film.png', mimeType: 'image/png', buffer: png })
+  const use = c.dialog.getByRole('button', { name: 'Use this cover' })
+  await until('the cover photo', async () => ((await use.isEnabled()) ? true : null), 30_000)
+  await pause()
+  await use.click()
+  await pause(600)
+  await c.dialog.getByRole('switch', { name: 'Trial reel' }).check()
+  await pause()
+  await c.tab('All').click()
+  await pause(600)
+  await c.dialog.getByRole('button', { name: /^Post to/ }).click()
+  await c.dialog.getByRole('heading', { name: /is live$/ }).waitFor({ timeout: 120_000 })
+  await pause(2000)
+  await saveFilm(film, dir, 'reel-cover')
 }
 

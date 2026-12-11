@@ -1,6 +1,6 @@
 // Instagram (Content Publishing through Facebook Login for Business) and Facebook Pages. Both fetch the file
 // from a signed Glendy URL. Docs and the review requirements: docs/app-review/meta.md.
-import { z } from 'zod'
+import { facebookSettings, instagramSettings, type InstagramSettings } from '#/lib/meta-publish'
 import {
   metaContainerStatus,
   metaInstagramCarousel,
@@ -16,12 +16,13 @@ import {
   metaPageReelStatus,
   metaPageReelUpload,
   metaPageVideoPermalink,
+  metaPageVideoThumbnail,
+  type ReelOptions,
 } from '#/server/social/meta'
 import { PlatformError } from '#/server/social/types'
-import { signedMediaUrl } from './media'
+import { readMedia, signedMediaUrl } from './media'
 import { errorFor, PublishFailure, type PublishContext, type Publisher } from './platforms'
 
-const settings = z.object({}).strict()
 
 /** Rethrows a Graph error as a PublishFailure that keeps Meta's code and subcode. Transient errors pass through,
  *  for the Workflow to retry or, in a `once` call, to leave the job unconfirmed. */
@@ -49,19 +50,28 @@ const finished = (ctx: PublishContext, name: string, containerIds: readonly stri
     return statuses.every(({ statusCode }) => statusCode === 'FINISHED') ? true : null
   })
 
+/** A reel's cover and trial as Instagram takes them; an image cover is fetched from a signed URL. */
+async function reelOptions({ cover, trial }: InstagramSettings): Promise<ReelOptions> {
+  return {
+    ...(cover?.kind === 'frame' ? { thumbOffsetMs: cover.ms } : cover ? { coverUrl: await signedMediaUrl(cover.mediaId) } : {}),
+    ...(trial ? { graduation: trial.shareIfGood ? 'SS_PERFORMANCE' : 'MANUAL' } : {}),
+  }
+}
+
 export const instagramPublisher: Publisher = {
   scope: 'instagram_content_publish',
-  settings,
+  settings: instagramSettings,
   async run(ctx) {
     const { job } = ctx
     const [first] = job.media
     const igId = job.platformAccountId
+    const settings = instagramSettings.parse(JSON.parse(job.settings))
     await ctx.progress('uploading')
     // A container is a draft: a retry that makes a second one is harmless, because only one is published.
     const containerId =
       job.media.length === 1
         ? await ctx.do('container', async (token) =>
-            metaInstagramContainer(token, igId, { kind: first.kind, url: await signedMediaUrl(first.id), caption: job.caption }).catch(refuse),
+            metaInstagramContainer(token, igId, { kind: first.kind, url: await signedMediaUrl(first.id), caption: job.caption, reel: await reelOptions(settings) }).catch(refuse),
           )
         : await carouselContainer(ctx, igId)
     await ctx.progress('processing', containerId)
@@ -92,7 +102,7 @@ async function carouselContainer(ctx: PublishContext, igId: string) {
 
 export const facebookPublisher: Publisher = {
   scope: 'pages_manage_posts',
-  settings,
+  settings: facebookSettings,
   async run(ctx) {
     const { job } = ctx
     const [file] = job.media
@@ -147,6 +157,20 @@ export const facebookPublisher: Publisher = {
       if (status.state === 'failed') throw new PublishFailure('platform_rejected', { platformError: status.reason, definite: true })
       return status.state === 'ready' ? true : null
     })
+    const { cover } = facebookSettings.parse(JSON.parse(job.settings))
+    if (cover) {
+      // The Reel is live with its default cover: a refused thumbnail is logged and never fails the job. Meta documents
+      // the edge for videos, not Reels, and with permissions beyond pages_manage_posts, so a refusal is expected.
+      await ctx.do('reel:thumbnail', async (token) => {
+        try {
+          await metaPageVideoThumbnail(await metaPageToken(token, pageId), reel.videoId, await readMedia(job.brandId, cover.mediaId))
+          return true
+        } catch (error) {
+          console.warn('facebook reel thumbnail refused', error instanceof PlatformError ? JSON.stringify(error.detail) : String(error))
+          return false
+        }
+      })
+    }
     // The Reel is live; a failed permalink read must not fail the job.
     const permalink = await ctx
       .do('reel:permalink', async (token) => metaPageVideoPermalink(await metaPageToken(token, pageId), reel.videoId))

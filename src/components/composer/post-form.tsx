@@ -1,12 +1,15 @@
 // The form both the composer and the Share sheet's Post tab post with: a chip per account saying what it gets (or why
 // it can't, greyed), then Buffer-style tabs: All holds the shared caption, and each picked account can have its own
-// caption and, for TikTok, the settings its guidelines require. It reads plain media facts, so it doesn't care whether
-// the files are uploads or a carousel's slides.
+// caption and, for TikTok, the settings its guidelines require. A single video also has a cover (shared on All, or an
+// account's own) and, on Instagram, a trial switch. It reads plain media facts, so it doesn't care whether the files are
+// uploads or a carousel's slides.
 import { useCallback, useEffect, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
 import { TiktokSettingsForm } from '#/components/publish-tiktok'
-import { buttonClass, TEXTAREA } from '#/components/ui'
+import { buttonClass, SWITCH, TEXTAREA } from '#/components/ui'
+import { clock } from '#/lib/format'
+import type { Cover } from '#/lib/meta-publish'
 import { PLATFORM_RULES, type MediaFacts } from '#/lib/publish-rules'
 import { siteConfig } from '#/lib/site'
 import { getShareTargets } from '#/server/publish/functions'
@@ -78,8 +81,13 @@ function reasonText(platform: Platform, block: PostBlock, files: number) {
 
 const NEEDS: Record<NonNullable<Choice['needs']>, string> = { settings: 'finish its TikTok settings', caption_too_long: 'caption too long' }
 
+/** A single video's cover choices: the video to show a frame of, and the cover step to open for a tab. */
+export type ReelCover = { src: string; poster: string | null; onChoose: (tab: string) => void }
+
 type Props = {
   brandId: string
+  /** Set for a single video. */
+  reel?: ReelCover
   targets: Targets
   choices: Choice[]
   media: readonly MediaFacts[]
@@ -91,7 +99,7 @@ type Props = {
   children?: ReactNode
 }
 
-export function PostForm({ brandId, targets, choices, media, state, dispatch, onReload, reasons = {}, children }: Props) {
+export function PostForm({ brandId, reel, targets, choices, media, state, dispatch, onReload, reasons = {}, children }: Props) {
   if (targets.at === 'loading') {
     return (
       <p role="status" className="text-sm text-zinc-600">
@@ -129,7 +137,7 @@ export function PostForm({ brandId, targets, choices, media, state, dispatch, on
   return (
     <div>
       <div role="group" aria-label="Accounts" className="flex flex-wrap gap-2">
-        {choices.map(({ target, block, active: on, format }) => (
+        {choices.map(({ target, block, active: on, format, trial }) => (
           <button
             key={target.accountId}
             type="button"
@@ -147,7 +155,7 @@ export function PostForm({ brandId, targets, choices, media, state, dispatch, on
               </span>
               {(format || block) && (
                 <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
-                  {block ? shortReason(target.platform, block) : FORMAT_LABEL[format!]}
+                  {block ? shortReason(target.platform, block) : trial ? 'trial reel' : FORMAT_LABEL[format!]}
                 </span>
               )}
             </span>
@@ -177,7 +185,11 @@ export function PostForm({ brandId, targets, choices, media, state, dispatch, on
 
       {active.length > 0 && <Tabs active={active} tab={tab} onTab={(t) => dispatch({ type: 'tab', tab: t })} />}
       <div role="tabpanel" id="post-panel" aria-labelledby={`post-tab-${tab}`} className="mt-4">
-        {tab === 'all' ? <AllTab active={active} state={state} dispatch={dispatch} /> : <AccountTab choice={active.find((c) => c.target.accountId === tab)!} dispatch={dispatch} />}
+        {tab === 'all' ? (
+          <AllTab active={active} state={state} dispatch={dispatch} reel={reel} />
+        ) : (
+          <AccountTab choice={active.find((c) => c.target.accountId === tab)!} dispatch={dispatch} reel={reel} />
+        )}
         {tiktoks.map((c) => (
           <div key={c.target.accountId} hidden={tab !== c.target.accountId} className="mt-5 border-t border-zinc-100 pt-5">
             <TiktokSlot brandId={brandId} target={c.target} media={media} dispatch={dispatch} />
@@ -242,8 +254,38 @@ const counter = (length: number, max: number) => (
   </p>
 )
 
-function AllTab({ active, state, dispatch }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction> }) {
-  const shared = active.filter((c) => !c.customized)
+/** A cover's word: the first frame, a moment, or a photo. */
+const coverText = (cover: Cover | null) => (!cover ? 'First frame' : cover.kind === 'frame' ? `Frame at ${clock(cover.ms)}` : 'Your photo')
+
+function CoverThumb({ reel, cover }: { reel: ReelCover; cover: Cover | null }) {
+  const size = 'h-12 w-[27px] shrink-0 rounded-lg bg-zinc-700 object-cover'
+  if (cover?.kind === 'image') return <img src={`/api/media/${cover.mediaId}/file`} alt="" className={size} />
+  // A media fragment shows the frame at that moment.
+  if (cover) return <video key={cover.ms} src={`${reel.src}#t=${cover.ms / 1000}`} muted playsInline preload="metadata" aria-hidden className={size} />
+  return reel.poster ? <img src={reel.poster} alt="" className={size} /> : <span aria-hidden className={`block ${size}`} />
+}
+
+/** The cover row: the cover, what it is, and the button that opens the cover step. */
+function CoverRow({ reel, cover, detail, action, onChoose }: { reel: ReelCover; cover: Cover | null; detail?: ReactNode; action: string; onChoose: () => void }) {
+  return (
+    <div className="flex items-center gap-3">
+      <CoverThumb reel={reel} cover={cover} />
+      <p className="min-w-0 flex-1 text-sm leading-tight">
+        <span className="block font-medium text-zinc-700">Cover</span>
+        <span className="text-xs text-zinc-500">
+          {coverText(cover)}
+          {detail}
+        </span>
+      </p>
+      <button type="button" onClick={onChoose} aria-label={`${action} cover`} className={buttonClass('secondary', 'sm')}>
+        {action}
+      </button>
+    </div>
+  )
+}
+
+function AllTab({ active, state, dispatch, reel }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction>; reel?: ReelCover }) {
+  const shared = active.filter((c) => !c.ownCaption)
   const max = shared.length ? Math.min(...shared.map((c) => c.captionMax)) : 2200
   const customized = active.filter((c) => c.customized).length
   const needing = active.filter((c) => c.needs)
@@ -261,6 +303,11 @@ function AllTab({ active, state, dispatch }: { active: Choice[]; state: Composer
         className={`mt-1.5 resize-y ${TEXTAREA}`}
       />
       {counter(state.caption.length, max)}
+      {reel && (
+        <div className="mt-3 border-t border-zinc-100 pt-4">
+          <CoverRow reel={reel} cover={state.cover} action={state.cover ? 'Change' : 'Choose'} onChoose={() => reel.onChoose('all')} />
+        </div>
+      )}
       {(customized > 0 || needing.length > 0) && (
         <p className="mt-2 flex flex-wrap gap-1.5">
           {customized > 0 && <span className="inline-flex h-6 items-center rounded-full bg-brand-100 px-2.5 text-xs font-semibold text-brand-700">{customized} customized</span>}
@@ -280,15 +327,16 @@ function AllTab({ active, state, dispatch }: { active: Choice[]; state: Composer
   )
 }
 
-/** An account's own caption: the shared one until edited here; Use shared drops it. */
-function AccountTab({ choice, dispatch }: { choice: Choice; dispatch: Dispatch<ComposerAction> }) {
+/** An account's own caption and cover: the shared ones until changed here; Use shared drops them. Instagram's trial reel. */
+function AccountTab({ choice, dispatch, reel }: { choice: Choice; dispatch: Dispatch<ComposerAction>; reel?: ReelCover }) {
   const id = choice.target.accountId
   const name = targetName(choice.target)
+  const { trial } = choice
   return (
     <>
       <div className="flex items-center gap-2 text-sm font-medium text-zinc-700">
         <label htmlFor={`caption-${id}`}>Caption</label>
-        {choice.customized ? (
+        {choice.ownCaption ? (
           <button type="button" onClick={() => dispatch({ type: 'accountCaption', accountId: id, caption: undefined })} className={`ml-auto cursor-pointer text-xs ${LINK}`}>
             Use shared
           </button>
@@ -303,10 +351,54 @@ function AccountTab({ choice, dispatch }: { choice: Choice; dispatch: Dispatch<C
         rows={3}
         placeholder="Write a caption"
         onChange={(e) => dispatch({ type: 'accountCaption', accountId: id, caption: e.target.value })}
-        className={`mt-1.5 resize-y ${TEXTAREA} ${choice.customized ? '' : 'bg-zinc-50 text-zinc-500'}`}
+        className={`mt-1.5 resize-y ${TEXTAREA} ${choice.ownCaption ? '' : 'bg-zinc-50 text-zinc-500'}`}
       />
       {counter(choice.caption.length, choice.captionMax)}
+      {reel && (
+        <div className="mt-3 space-y-4 border-t border-zinc-100 pt-4">
+          <CoverRow
+            reel={reel}
+            cover={choice.cover}
+            detail={
+              choice.ownCover ? (
+                <>
+                  {' · '}
+                  <button type="button" onClick={() => dispatch({ type: 'accountCover', accountId: id, cover: undefined })} className={`cursor-pointer ${LINK}`}>
+                    Use shared
+                  </button>
+                </>
+              ) : (
+                ' · same as All'
+              )
+            }
+            action={choice.target.platform === 'tiktok' ? 'Pick a frame' : choice.ownCover ? 'Change' : 'Choose'}
+            onChoose={() => reel.onChoose(id)}
+          />
+          {choice.target.platform === 'instagram' && (
+            <div>
+              <Switch label="Trial reel" hint="Shows to non-followers first" checked={trial !== null} onChange={(on) => dispatch({ type: 'trial', accountId: id, trial: on ? { shareIfGood: true } : undefined })} />
+              {trial && (
+                <div className="mt-3 border-l-2 border-zinc-100 pl-3">
+                  <Switch label="Share with followers if it does well" checked={trial.shareIfGood} onChange={(shareIfGood) => dispatch({ type: 'trial', accountId: id, trial: { shareIfGood } })} />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </>
+  )
+}
+
+function Switch({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-6 text-sm">
+      <span>
+        <span className="block font-medium text-zinc-700">{label}</span>
+        {hint && <span className="block text-xs text-zinc-500">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} className={SWITCH} />
+    </label>
   )
 }
 

@@ -20,13 +20,14 @@ const graph = vi.hoisted(() => ({
   statuses: new Map<string, string>(),
   next: 0,
   refusePhoto: 0,
-  reel: { finishError: null as Error | null, failure: null as string | null, permalinkError: null as Error | null },
+  reel: { finishError: null as Error | null, failure: null as string | null, permalinkError: null as Error | null, thumbnailError: null as Error | null },
 }))
 vi.mock('#/server/social/meta', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#/server/social/meta')>()),
-  metaInstagramContainer: async (_token: string, _igId: string, media: { kind: string; url: string }) => {
+  metaInstagramContainer: async (_token: string, _igId: string, media: { kind: string; url: string; reel?: object }) => {
     const id = `c${++graph.next}`
-    graph.calls.push(`${'carouselItem' in media ? 'item' : 'single'} ${id} ${media.kind} ${media.url}`)
+    const reel = media.reel && Object.keys(media.reel).length ? ` ${JSON.stringify(media.reel)}` : ''
+    graph.calls.push(`${'carouselItem' in media ? 'item' : 'single'} ${id} ${media.kind} ${media.url}${reel}`)
     return id
   },
   metaInstagramCarousel: async (_token: string, _igId: string, children: string[], caption: string) => {
@@ -54,6 +55,10 @@ vi.mock('#/server/social/meta', async (importOriginal) => ({
   },
   metaPageReelStatus: async () =>
     graph.reel.failure ? { state: 'failed', reason: graph.reel.failure } : { state: 'ready', reason: null },
+  metaPageVideoThumbnail: async (_token: string, videoId: string, jpeg: ArrayBuffer) => {
+    if (graph.reel.thumbnailError) throw graph.reel.thumbnailError
+    graph.calls.push(`thumbnail ${videoId} ${jpeg.byteLength} bytes`)
+  },
   metaPageVideoPermalink: async (_token: string, videoId: string) => {
     if (graph.reel.permalinkError) throw graph.reel.permalinkError
     return `https://www.facebook.com/reel/${videoId}/`
@@ -99,6 +104,7 @@ let createFails = false
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
   BETTER_AUTH_URL: 'https://glendy.test',
+  MEDIA: { get: async () => ({ arrayBuffer: async () => new ArrayBuffer(3) }) },
   PUBLISH: {
     create: async ({ id }: { id: string }) => {
       if (createFails) throw new Error('Workflows is unavailable')
@@ -145,7 +151,7 @@ beforeEach(() => {
   graph.statuses.clear()
   graph.next = 0
   graph.refusePhoto = 0
-  graph.reel = { finishError: null, failure: null, permalinkError: null }
+  graph.reel = { finishError: null, failure: null, permalinkError: null, thumbnailError: null }
   tt.calls.length = 0
   tt.privacyLevels = ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']
   tt.statuses.length = 0
@@ -513,6 +519,57 @@ describe('carousels', () => {
         await postOne(dana, reel())
         expect(await runWorkflow()).toEqual({ status: 'published' })
         expect(job()).toMatchObject({ status: 'published', platform_post_id: '179000000000000001', permalink: null })
+      })
+    })
+
+    describe("a reel's cover and trial", () => {
+      const reel = (accountId: string, settings: unknown) => ig({ accountId, settings, mediaIds: ['v3'] })
+
+      it.each([
+        ['a cover on a carousel', ig({ settings: { cover: { kind: 'frame', ms: 0 } } })],
+        ['a trial on a photo', ig({ settings: { trial: { shareIfGood: true } }, mediaIds: ['s1'] })],
+        ['a frame past the end of the video', reel('ig1', { cover: { kind: 'frame', ms: 3000 } })],
+        ["another brand's image", reel('ig1', { cover: { kind: 'image', mediaId: 'm7' } })],
+        ['an image still uploading', reel('ig1', { cover: { kind: 'image', mediaId: 'm3' } })],
+        ['an image that is not a JPEG', reel('ig1', { cover: { kind: 'image', mediaId: 'png' } })],
+        ["an image over Instagram's 8 MB", reel('ig1', { cover: { kind: 'image', mediaId: 'big' } })],
+        ['a frame cover for Facebook, which takes an image', reel('fb1', { cover: { kind: 'frame', ms: 0 } })],
+        ['a trial reel on Facebook', reel('fb1', { trial: { shareIfGood: true } })],
+      ])('refuses %s, and saves nothing', async (_, over) => {
+        harness.current.sqlite.exec(`
+          INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES
+            ('png', 'b1', 'u1', 'image', 'ready', 'c.png', 'image/png', 10), ('big', 'b1', 'u1', 'image', 'ready', 'c.jpg', 'image/jpeg', 9000000);
+        `)
+        expect(await postOne(dana, over)).toEqual({ ok: false, error: 'invalid_settings' })
+        expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+      })
+
+      it('sends Instagram a frame as thumb_offset, and a trial that waits to be shared', async () => {
+        await postOne(dana, reel('ig1', { cover: { kind: 'frame', ms: 1200 }, trial: { shareIfGood: false } }))
+        expect(await runWorkflow()).toEqual({ status: 'published' })
+        expect(graph.calls[0]).toMatch(new RegExp(`^single c1 video ${signed('v3')} \\{"thumbOffsetMs":1200,"graduation":"MANUAL"\\}$`))
+      })
+
+      it('sends Instagram an image as a signed cover_url, and a trial shared if it does well', async () => {
+        await postOne(dana, reel('ig1', { cover: { kind: 'image', mediaId: 'm2' }, trial: { shareIfGood: true } }))
+        expect(await runWorkflow()).toEqual({ status: 'published' })
+        expect(graph.calls[0]).toMatch(new RegExp(`^single c1 video ${signed('v3')} \\{"coverUrl":"${signed('m2')}","graduation":"SS_PERFORMANCE"\\}$`))
+      })
+
+      it("sets the Page Reel's thumbnail once it is published", async () => {
+        await postOne(dana, reel('fb1', { cover: { kind: 'image', mediaId: 'm2' } }))
+        expect(await runWorkflow()).toEqual({ status: 'published' })
+        expect(graph.calls.slice(2)).toEqual(['reel finish 179000000000000001 Hello', 'thumbnail 179000000000000001 3 bytes'])
+      })
+
+      it.each([
+        ['refuses it', new PlatformError('scope_missing', { code: 200 })],
+        ['never answers', new PlatformError('transient')],
+      ])('still ends published, with the default cover, when Meta %s', async (_, error) => {
+        graph.reel.thumbnailError = error
+        await postOne(dana, reel('fb1', { cover: { kind: 'image', mediaId: 'm2' } }))
+        expect(await runWorkflow()).toEqual({ status: 'published' })
+        expect(job()).toMatchObject({ status: 'published', platform_post_id: '179000000000000001', permalink: 'https://www.facebook.com/reel/179000000000000001/' })
       })
     })
 

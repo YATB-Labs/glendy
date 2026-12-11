@@ -729,7 +729,7 @@ async function main() {
           return fns[fn]({ data: input })
         }, [name, data] as const) as Promise<T>
       type Posted = { ok: true; results: ({ ok: true; job: { mediaKind: string; mediaCount: number } } | { ok: false; error: string })[] } | { ok: false; error: string }
-      const newest = d1Rows(`select m.id from media m where m.brand_id in (${thisBrand}) and m.kind = 'image' order by m.created_at desc, m.rowid desc limit 3`).map((r) => String(r.id))
+      const newest = d1Rows(`select m.id from media m where m.brand_id in (${thisBrand}) and m.kind = 'image' and m.file_name not like '%cover%' order by m.created_at desc, m.rowid desc limit 3`).map((r) => String(r.id))
       const slides = [newest[1], newest[0], newest[2]]
       const [{ id: brandId }] = d1Rows(thisBrand)
       const [{ id: studioId }] = d1Rows(`select a.id from social_account a where a.platform = 'instagram' and a.platform_account_id = '17841400123456789'`)

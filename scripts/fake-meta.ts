@@ -4,7 +4,7 @@
 import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { text } from 'node:stream/consumers'
+import { buffer } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import { FAKE_COVER } from './fake-tiktok.ts'
@@ -103,6 +103,10 @@ export type FakeMetaPost = {
   permalink: string
   /** A carousel's or multi-photo post's files in order, each with the URL Glendy gave for it. */
   items?: { url: string; kind: 'image' | 'video'; bytes: Buffer; contentType: string | null }[]
+  /** An Instagram Reel's options as sent, with the cover image fetched from cover_url. */
+  reel?: { thumbOffset: string | null; cover: { bytes: Buffer; contentType: string | null } | null; trialParams: string | null; shareToFeed: string | null }
+  /** A Page Reel's thumbnail as POST /{video-id}/thumbnails sent it, or `refused` when the fake refused it. */
+  thumbnail?: { bytes: Buffer; type: string; preferred: string | null } | 'refused'
 }
 export const FAKE_META_POSTS: FakeMetaPost[] = []
 
@@ -212,8 +216,10 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   // Comment auto-replies: each account's subscribed fields, and a switch that fails the next subscribe.
   const subscriptions = new Map<string, string>()
   let failNextSubscribe = false
-  // Posting: a switch that makes the next carousel container fail, as Instagram does for a post it refuses.
+  // Posting: a switch that makes the next carousel container fail, as Instagram does for a post it refuses, and one that
+  // refuses the next Page video thumbnail, as Graph does without pages_manage_engagement.
   let failNextCarousel = false
+  let failNextThumbnail = false
   const revoked: Asset[][] = []
   type File = { url: string; bytes: Buffer; contentType: string | null }
   /** `item`: a child of a carousel, which can only be posted inside one. A carousel has its children's ids. */
@@ -226,6 +232,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     children?: string[]
     checks: number
     status: string
+    reel?: FakeMetaPost['reel']
   }
   const containers = new Map<string, Container>()
   /** Reel upload sessions: the file Meta fetched once uploaded, the post once finished. */
@@ -243,8 +250,18 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     const url = new URL(req.url ?? '/', `http://localhost:${port}`)
     const q = url.searchParams
     const path = url.pathname.replace(/^\/v\d+\.\d+/, '')
-    // Graph takes POST parameters as a form body.
-    if (req.method === 'POST') for (const [k, v] of new URLSearchParams(await text(req))) q.set(k, v)
+    // Graph takes POST parameters as a form body; a file upload as multipart, whose files go in `files`.
+    const files = new Map<string, Blob>()
+    if (req.method === 'POST') {
+      const body = await buffer(req)
+      const type = req.headers['content-type'] ?? ''
+      if (type.startsWith('multipart/form-data')) {
+        for (const [k, v] of await new Response(body, { headers: { 'content-type': type } }).formData()) {
+          if (typeof v === 'string') q.set(k, v)
+          else files.set(k, v)
+        }
+      } else for (const [k, v] of new URLSearchParams(body.toString())) q.set(k, v)
+    }
 
     if (req.method === 'GET' && path === '/dialog/oauth') {
       const hidden = ['redirect_uri', 'state']
@@ -389,6 +406,10 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     if (req.method === 'POST' && path === '/__fake/instagram/fail-carousel') {
       failNextCarousel = true
       return json(200, { failNextCarousel })
+    }
+    if (req.method === 'POST' && path === '/__fake/facebook/fail-thumbnail') {
+      failNextThumbnail = true
+      return json(200, { failNextThumbnail })
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail') {
       nextFailure[q.get('send') as FakeSend['kind']] = q.get('failure') as Failure
@@ -590,8 +611,14 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const file = await fetchMedia(mediaUrl)
       if (!file) return fail(9004, 2207052, 'Media could not be fetched from this URI')
       if (!video && file.contentType !== 'image/jpeg') return fail(36001, 2207005, 'The image format is not supported')
+      // Like Graph: trial_params only on a Reel; cover_url is fetched, and must be a JPEG.
+      if (q.has('trial_params') && !reel) return fail(100, 0, 'Invalid parameter')
+      const coverUrl = reel ? q.get('cover_url') : null
+      const cover = coverUrl ? await fetchMedia(coverUrl) : null
+      if (coverUrl && cover?.contentType !== 'image/jpeg') return fail(9004, 2207052, 'The cover could not be fetched from this URI')
+      const options = reel ? { thumbOffset: q.get('thumb_offset'), cover, trialParams: q.get('trial_params'), shareToFeed: q.get('share_to_feed') } : undefined
       const id = newId()
-      containers.set(id, { igId: igMedia[1], kind: video ? 'video' : 'image', item, caption: q.get('caption') ?? '', file: { ...file, url: mediaUrl }, checks: 0, status: 'IN_PROGRESS' })
+      containers.set(id, { igId: igMedia[1], kind: video ? 'video' : 'image', item, caption: q.get('caption') ?? '', file: { ...file, url: mediaUrl }, checks: 0, status: 'IN_PROGRESS', reel: options })
       return json(200, { id })
     }
     const igPublish = /^\/(\d+)\/media_publish$/.exec(path)
@@ -607,7 +634,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
         const child = containers.get(childId)!
         return { kind: child.kind as 'image' | 'video', ...child.file }
       })
-      FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink, items })
+      FAKE_META_POSTS.push({ kind, accountId: container.igId, id, caption: container.caption, ...container.file, permalink, items, ...(container.reel ? { reel: container.reel } : {}) })
       return json(200, { id })
     }
     const pageMedia = /^\/(\d+)\/photos$/.exec(path)
@@ -639,6 +666,21 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (q.get('upload_phase') !== 'finish' || q.get('video_state') !== 'PUBLISHED') return fail(100, 0, 'Invalid parameter')
       if (!reel || reel.pageId !== pageId || !reel.file) return fail(100, 0, 'The video is not an uploaded Reel of this Page')
       reel.post ??= { kind: 'page_reel', accountId: pageId, id, caption: q.get('description') ?? '', ...reel.file, permalink: `https://www.facebook.com/reel/${id}/` }
+      return json(200, { success: true })
+    }
+    // A Page video's thumbnail, as a JPEG file. The Reel must be published.
+    const thumbnails = /^\/(\d+)\/thumbnails$/.exec(path)
+    if (req.method === 'POST' && thumbnails) {
+      const reel = reels.get(thumbnails[1])
+      if (!reel?.post || pageToken !== `PAGEfake.${reel.pageId}`) return graphError()
+      if (failNextThumbnail) {
+        failNextThumbnail = false
+        reel.post.thumbnail = 'refused'
+        return fail(200, 0, 'Requires pages_manage_engagement permission to manage the object')
+      }
+      const source = files.get('source')
+      if (!source) return fail(100, 0, 'Invalid parameter')
+      reel.post.thumbnail = { bytes: Buffer.from(await source.arrayBuffer()), type: source.type, preferred: q.get('is_preferred') }
       return json(200, { success: true })
     }
     const upload = /^\/video-upload\/(?:v\d+\.\d+\/)?(\d+)$/.exec(url.pathname)
