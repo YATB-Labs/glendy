@@ -136,11 +136,13 @@ export const facebookPublisher: Publisher = {
       )
       return { platformPostId: postId, permalink: `https://www.facebook.com/${postId}` }
     }
-    // An upload session is a draft until finish publishes it, so start and upload are safe to retry.
-    const reel = await ctx.do('reel:start', async (token) => metaPageReelStart(await pageToken(token, pageId), pageId).catch(refuse))
-    await ctx.do('reel:upload', async (token) => {
-      await metaPageReelUpload(await pageToken(token, pageId), reel.uploadUrl, await signedMediaUrl(file.id)).catch(refuse)
-      return true
+    // An upload session is a draft until finish publishes it, so a retry safely opens a fresh one rather than
+    // reusing a session Meta may still be fetching into.
+    const reel = await ctx.do('reel:upload', async (token) => {
+      const page = await pageToken(token, pageId)
+      const session = await metaPageReelStart(page, pageId).catch(refuse)
+      await metaPageReelUpload(page, session.uploadUrl, await signedMediaUrl(file.id)).catch(refuse)
+      return session
     })
     await ctx.do(
       'reel:finish',

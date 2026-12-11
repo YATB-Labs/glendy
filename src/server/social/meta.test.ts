@@ -394,6 +394,7 @@ describe('publishing', () => {
   it.each([
     ['a processing error', { video_status: 'processing', processing_phase: { status: 'not_started', error: { message: 'Resolution too low.' } } }, 'Resolution too low.'],
     ['a failed upload', { video_status: 'upload_failed', uploading_phase: { status: 'error' } }, 'upload_failed'],
+    ['an upload error list', { video_status: 'processing', uploading_phase: { status: 'in_progress', errors: [{ message: 'File not found.' }] } }, 'File not found.'],
     ['a publishing error', { video_status: 'ready', publishing_phase: { status: 'error', error: { message: 'Not allowed' } } }, 'Not allowed'],
   ])("reads %s as the Reel's failure, with Meta's reason", async (_, status, reason) => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ status })))

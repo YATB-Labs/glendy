@@ -87,6 +87,7 @@ function parseJson(text: string): unknown {
 }
 
 const GRAPH_TIMEOUT_MS = 15_000
+const UPLOAD_TIMEOUT_MS = 5 * 60_000
 
 async function graph<T>(
   path: string,
@@ -101,10 +102,10 @@ async function graph<T>(
 }
 
 /** Makes a Graph request and parses its answer, mapping a timeout, a 5xx or Graph's error body to a PlatformError. */
-async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>): Promise<T> {
+async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeoutMs = GRAPH_TIMEOUT_MS): Promise<T> {
   let response: Response
   try {
-    response = await fetch(url, { ...init, signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) })
+    response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
   } catch {
     throw new PlatformError('transient')
   }
@@ -526,7 +527,8 @@ export async function metaPageReelUpload(pageAccessToken: string, uploadUrl: str
   const url = new URL(uploadUrl)
   const meta = url.protocol === 'https:' && url.hostname === 'rupload.facebook.com'
   if (!meta && url.origin !== new URL(env.META_GRAPH_ORIGIN).origin) throw new PlatformError('bad_response')
-  await send(url, { method: 'POST', headers: { Authorization: `OAuth ${pageAccessToken}`, file_url: fileUrl } }, succeeded)
+  // Meta fetches the whole file before it answers, so a large video needs far longer than a Graph call.
+  await send(url, { method: 'POST', headers: { Authorization: `OAuth ${pageAccessToken}`, file_url: fileUrl } }, succeeded, UPLOAD_TIMEOUT_MS)
 }
 
 /** Publishes the uploaded Reel on the Page. Meta answers only `success`; poll metaPageReelStatus. Its limit of 30
@@ -540,7 +542,9 @@ export async function metaPageReelFinish(pageAccessToken: string, pageId: string
   )
 }
 
-const phase = z.object({ status: z.string().nullish(), error: z.object({ message: z.string().nullish() }).nullish() }).nullish()
+const phaseError = z.object({ message: z.string().nullish() })
+// The uploading phase reports `errors` (a list); the others `error`.
+const phase = z.object({ status: z.string().nullish(), error: phaseError.nullish(), errors: z.array(phaseError).nullish() }).nullish()
 const reelStatus = z.object({
   status: z.object({ video_status: z.string(), uploading_phase: phase, processing_phase: phase, publishing_phase: phase }),
 })
@@ -549,9 +553,9 @@ const reelStatus = z.object({
 export async function metaPageReelStatus(pageAccessToken: string, videoId: string) {
   const { status } = await graph(`/${videoId}`, { fields: 'status', access_token: pageAccessToken }, reelStatus)
   const phases = [status.uploading_phase, status.processing_phase, status.publishing_phase]
-  const failed = phases.find((p) => p?.status === 'error' || p?.error)
+  const failed = phases.find((p) => p?.status === 'error' || p?.error || p?.errors?.length)
   if (failed || ['error', 'upload_failed', 'expired'].includes(status.video_status)) {
-    return { state: 'failed' as const, reason: failed?.error?.message ?? status.video_status }
+    return { state: 'failed' as const, reason: failed?.error?.message ?? failed?.errors?.[0]?.message ?? status.video_status }
   }
   // Meta's guide names the finished phase `completed`; Graph has also answered `complete`.
   const published = ['complete', 'completed'].includes(status.publishing_phase?.status ?? '')
