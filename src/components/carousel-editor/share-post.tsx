@@ -24,7 +24,7 @@ import { plural } from '#/lib/format'
 import { MAX_CAPTION, type PublishError } from '#/lib/publish'
 import { siteConfig } from '#/lib/site'
 import { postable, type PostBlock } from '#/lib/share-post'
-import { getPublishJobs, getShareTargets, publishCarousel } from '#/server/publish/functions'
+import { getPublishJobs, getShareTargets, publishCarousel, retryPost } from '#/server/publish/functions'
 import type { JobView, PublishTarget } from '#/server/publish/jobs'
 import { Confetti } from './confetti'
 import { FAILURE_COPY, type Failure } from './share-export'
@@ -39,8 +39,8 @@ const settingsOf = (account: PublishTarget, settings: AccountSettings) => (accou
 /** Whether every chosen account has its settings. */
 export const settingsReady = (accounts: PublishTarget[], settings: AccountSettings) => accounts.every((a) => settingsOf(a, settings) !== null)
 
-/** What one Post sends, and what a Try again sends again for one account. */
-type PostRequest = { carouselId: string; revision: number; ordinals: number[]; caption: string; settings: AccountSettings }
+/** What one Post sends, and what a Try again sends again for an account that got no job. */
+type PostRequest = { postId: string; carouselId: string; revision: number; ordinals: number[]; caption: string; settings: AccountSettings }
 
 /** Where a Post is: choosing, sending, following its jobs, or stopped before any job. */
 export type PostStep =
@@ -52,7 +52,7 @@ export type PostStep =
       /** The jobs made so far. An account whose job could not be made has an entry in `errors` instead. */
       jobs: JobView[]
       errors: Errors
-      /** Null for the posts the sheet found running when it opened: Try again goes back to the Post tab. */
+      /** Null for the posts the sheet found running when it opened. */
       request: PostRequest | null
       /** The brand's first export: the milestone the done state celebrates. */
       first: boolean
@@ -122,10 +122,11 @@ export const postLabel = (accounts: PublishTarget[], count: number) =>
   count === 0 ? 'Pick a slide' : accounts.length === 0 ? 'Post' : accounts.length === 1 ? `Post to ${PLATFORM_LABEL[accounts[0].platform]}` : `Post to ${accounts.length} accounts`
 
 /**
- * One Post click: saves the last edit, then one call. `jobIds` holds one job id per account for this attempt, filled as
- * accounts need them, so a click repeated after a failure asks for the same jobs and nothing posts twice.
+ * One Post click: saves the last edit, then one call. `postId` and `jobIds`, one job id per account filled as accounts
+ * need them, belong to this attempt, so a click repeated after a failure asks for the same post and nothing posts twice.
  */
 export async function sendPost(p: {
+  postId: string
   carouselId: string
   sync: CarouselSync
   picked: number[]
@@ -136,7 +137,7 @@ export async function sendPost(p: {
 }): Promise<PostStep> {
   try {
     await p.sync.whenSaved()
-    const request = { carouselId: p.carouselId, revision: p.sync.getState().revision, ordinals: p.picked, caption: p.caption, settings: p.settings }
+    const request = { postId: p.postId, carouselId: p.carouselId, revision: p.sync.getState().revision, ordinals: p.picked, caption: p.caption, settings: p.settings }
     const targets = p.accounts.map((a) => ({ accountId: a.accountId, jobId: (p.jobIds[a.accountId] ??= crypto.randomUUID()), settings: settingsOf(a, p.settings) }))
     const result = await publishCarousel({ data: { ...request, targets } })
     if (!result.ok) return { at: 'failed', error: result.error }
@@ -170,13 +171,20 @@ function Avatar({ target, dim = false }: { target: PublishTarget; dim?: boolean 
 
 const LINK = 'font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500'
 
-/** What each reason says. The aspect one is about the carousel's shape. */
-const REASON: Record<PostBlock, (aspect: Aspect) => string> = {
-  needs_reauth: () => BLOCKED.needs_reauth,
-  missing_scope: () => BLOCKED.missing_scope,
-  unsupported: () => BLOCKED.unsupported,
-  no_carousel: () => "Can't post carousels yet",
-  aspect: (aspect) => `Instagram carousels can't be ${aspect}. Change the shape at the top of the editor.`,
+/** What a reason says about this carousel. The aspect one is about its shape. */
+function reasonText(block: PostBlock, aspect: Aspect) {
+  switch (block) {
+    case 'needs_reauth':
+    case 'missing_scope':
+    case 'unsupported':
+      return BLOCKED[block]
+    case 'bad_aspect_ratio':
+      return `Instagram carousels can't be ${aspect}. Change the shape at the top of the editor.`
+    case 'too_many_files':
+      return 'Takes fewer slides. Pick fewer to post here.'
+    default:
+      return ERROR_MESSAGE[block]
+  }
 }
 
 export function PostForm({
@@ -268,7 +276,7 @@ export function PostForm({
         <ul className="mt-3 space-y-1 text-xs text-zinc-600">
           {stopped.map(({ target, block }) => (
             <li key={target.accountId} id={`reason-${target.accountId}`}>
-              <span className="font-medium text-zinc-700">{targetName(target)}</span> · {REASON[block!](aspect)}{' '}
+              <span className="font-medium text-zinc-700">{targetName(target)}</span> · {reasonText(block!, aspect)}{' '}
               {(block === 'needs_reauth' || block === 'missing_scope') && (
                 <a href={reconnectHref(target, brandId)} className={LINK}>
                   Reconnect
@@ -419,19 +427,25 @@ function Posting({ step, brandId, onDownload, onCompose }: { step: Extract<PostS
   })
   const count = (outcome: Outcome) => rows.filter((r) => r.outcome === outcome).length
 
-  /** A new job for one account, from the same slides. A post the sheet found running goes back to the Post tab. */
-  async function retry(target: PublishTarget) {
+  /** A new job for one account on the same post: like its failed job, or, for an account that got none, from this
+   *  Post's request. Without either, back to the Post tab. */
+  async function retry(target: PublishTarget, job: JobView | null) {
     const { request } = step
-    if (!request) return onCompose()
     const id = target.accountId
+    const jobId = crypto.randomUUID()
+    if (!job?.postId && !request) return onCompose()
     setRetrying((now) => [...now, id])
-    const result = await publishCarousel({
-      data: { ...request, targets: [{ accountId: id, jobId: crypto.randomUUID(), settings: settingsOf(target, request.settings) }] },
-    }).catch(() => null)
-    const [posted] = result?.ok ? result.posts : []
+    const posted = await (job?.postId
+      ? retryPost({ data: { postId: job.postId, accountId: id, jobId } })
+      : publishCarousel({ data: { ...request!, targets: [{ accountId: id, jobId, settings: settingsOf(target, request!.settings) }] } }).then((result) =>
+          result.ok ? result.posts[0] : null,
+        )
+    ).catch(() => null)
     setRetrying((now) => now.filter((a) => a !== id))
     if (posted?.ok) setJobs((now) => [...now.filter((j) => j.accountId !== id), posted.job])
-    setErrors((now) => ({ ...now, [id]: posted?.ok ? undefined : (posted?.error ?? 'unknown') }))
+    // not_failed: the job moved on since the sheet last looked; the poll shows where.
+    const error = posted?.ok ? undefined : !posted || posted.error === 'not_failed' ? 'unknown' : posted.error
+    setErrors((now) => ({ ...now, [id]: error }))
   }
 
   /** What a row offers: a spinner while it works, the post once it's up, or how to go on after a failure. */
@@ -450,7 +464,7 @@ function Posting({ step, brandId, onDownload, onCompose }: { step: Extract<PostS
         Reconnect
       </a>
     ) : (
-      <button type="button" onClick={() => void retry(target)} className={`${buttonClass('secondary', 'sm')} shrink-0`}>
+      <button type="button" onClick={() => void retry(target, job)} className={`${buttonClass('secondary', 'sm')} shrink-0`}>
         Try again
       </button>
     )

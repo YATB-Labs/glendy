@@ -199,9 +199,7 @@ function PublishPage() {
   const target = targets.find((t) => t.accountId === accountId) ?? null
   const ui = target ? PLATFORM_UI[target.platform] : undefined
   const media = upload.state === 'ready' ? upload.media : null
-  // Say an account can't take the file before Post rather than after the server refuses it.
-  const wrongKind = target && media && !target.kinds.includes(media.kind) ? media.kind : null
-  const canPost = Boolean(target && !target.blocked && media && !wrongKind && settings !== null && !pending)
+  const canPost = Boolean(target && !target.blocked && media && settings !== null && !pending)
   // Every account is blocked, and the switches can say why: the page is locked until one can post.
   const locked = targets.length > 0 && targets.every((t) => t.blocked) && targets.some((t) => t.access)
   const waitingFor = !target ? 'Choose an account to post to.' : !media ? 'Add a video or photo.' : settings === null ? 'Finish the settings above.' : null
@@ -218,12 +216,14 @@ function PublishPage() {
     setError(null)
     setJob(null)
     const result = await post({
-      data: { jobId, brandId: brand.id, accountId: target.accountId, mediaIds: [media.id], caption, settings },
+      data: { postId: jobId, brandId: brand.id, mediaIds: [media.id], caption, targets: [{ accountId: target.accountId, jobId, settings }] },
     }).catch(() => null)
     setPending(false)
+    const [posted] = result?.ok ? result.results : []
     if (!result) return setError(ERROR_MESSAGE.unknown)
     if (!result.ok) return setError(ERROR_MESSAGE[result.error])
-    setJob(result.job)
+    if (!posted.ok) return setError(ERROR_MESSAGE[posted.error])
+    setJob(posted.job)
     setJobId(crypto.randomUUID())
     await router.invalidate()
   }
@@ -279,12 +279,6 @@ function PublishPage() {
         <div inert={locked} className={`space-y-10 ${locked ? 'opacity-45' : ''}`}>
           <Section id="media" title="Media" hint={`It uploads to ${siteConfig.name} first. Nothing reaches the platform until you post.`}>
             <MediaPicker upload={upload} pick={(file) => void pick(file)} />
-            {target && wrongKind && (
-              <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-                {PLATFORM_LABEL[target.platform]} can't post a {wrongKind === 'image' ? 'photo' : 'video'}. Pick a{' '}
-                {wrongKind === 'image' ? 'video' : 'photo'} instead.
-              </p>
-            )}
           </Section>
 
           <Section id="details" title="Details" hint={target ? undefined : 'Choose an account to see its options.'}>

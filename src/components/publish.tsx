@@ -260,6 +260,8 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   not_found: "That account or file isn't available any more. Reload the page and try again.",
   media_not_ready: 'The file is still uploading. Wait for it to finish, then post.',
   unsupported_media: "This account can't take that kind of file.",
+  too_many_files: 'This account takes fewer files in one post. Remove some to post here.',
+  caption_too_long: "The caption is longer than this account takes. Shorten it and try again.",
   invalid_settings: 'Some settings are missing or not allowed. Check them and try again.',
   cannot_post_now: "TikTok says this account can't post right now. Try again later.",
   account_must_be_private:

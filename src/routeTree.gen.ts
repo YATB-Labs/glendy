@@ -39,6 +39,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as ApiPublishPostsPostIdRouteImport } from './routes/api/publish-posts/$postId'
 import { Route as ApiWebhooksInstagramRouteImport } from './routes/api/webhooks/instagram'
 import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
 import { Route as AppCarouselsConversionIdCarouselIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId'
@@ -46,6 +47,7 @@ import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/f
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
 import { Route as ApiBrandsBrandIdAssetsRouteImport } from './routes/api/brands/$brandId.assets'
+import { Route as ApiBrandsBrandIdPublishPostsRouteImport } from './routes/api/brands/$brandId.publish-posts'
 import { Route as ApiExportsExportIdZipRouteImport } from './routes/api/exports/$exportId.zip'
 import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
@@ -211,6 +213,11 @@ const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
   path: '/api/auth/tiktok',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublishPostsPostIdRoute = ApiPublishPostsPostIdRouteImport.update({
+  id: '/api/publish-posts/$postId',
+  path: '/api/publish-posts/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksInstagramRoute = ApiWebhooksInstagramRouteImport.update({
   id: '/api/webhooks/instagram',
   path: '/api/webhooks/instagram',
@@ -249,6 +256,12 @@ const ApiBrandsBrandIdAssetsRoute = ApiBrandsBrandIdAssetsRouteImport.update({
   path: '/api/brands/$brandId/assets',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBrandsBrandIdPublishPostsRoute =
+  ApiBrandsBrandIdPublishPostsRouteImport.update({
+    id: '/api/brands/$brandId/publish-posts',
+    path: '/api/brands/$brandId/publish-posts',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiExportsExportIdZipRoute = ApiExportsExportIdZipRouteImport.update({
   id: '/api/exports/$exportId/zip',
   path: '/api/exports/$exportId/zip',
@@ -362,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
@@ -372,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
   '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
+  '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
@@ -413,6 +428,7 @@ export interface FileRoutesByTo {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
@@ -423,6 +439,7 @@ export interface FileRoutesByTo {
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
   '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
+  '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
@@ -468,6 +485,7 @@ export interface FileRoutesById {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
@@ -478,6 +496,7 @@ export interface FileRoutesById {
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
   '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
+  '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
@@ -522,6 +541,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
     | '/render/carousels/$carouselId'
     | '/carousels/'
@@ -532,6 +552,7 @@ export interface FileRouteTypes {
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
     | '/api/brands/$brandId/assets'
+    | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
@@ -573,6 +594,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
     | '/render/carousels/$carouselId'
     | '/carousels'
@@ -583,6 +605,7 @@ export interface FileRouteTypes {
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
     | '/api/brands/$brandId/assets'
+    | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
@@ -627,6 +650,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
     | '/render/carousels/$carouselId'
     | '/_app/carousels/'
@@ -637,6 +661,7 @@ export interface FileRouteTypes {
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
     | '/api/brands/$brandId/assets'
+    | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
     | '/api/posts/$postId/cover'
@@ -667,9 +692,11 @@ export interface RootRouteChildren {
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  ApiPublishPostsPostIdRoute: typeof ApiPublishPostsPostIdRoute
   ApiWebhooksInstagramRoute: typeof ApiWebhooksInstagramRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
   ApiBrandsBrandIdAssetsRoute: typeof ApiBrandsBrandIdAssetsRouteWithChildren
+  ApiBrandsBrandIdPublishPostsRoute: typeof ApiBrandsBrandIdPublishPostsRoute
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
@@ -896,6 +923,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthTiktokRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/publish-posts/$postId': {
+      id: '/api/publish-posts/$postId'
+      path: '/api/publish-posts/$postId'
+      fullPath: '/api/publish-posts/$postId'
+      preLoaderRoute: typeof ApiPublishPostsPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/instagram': {
       id: '/api/webhooks/instagram'
       path: '/api/webhooks/instagram'
@@ -943,6 +977,13 @@ declare module '@tanstack/react-router' {
       path: '/api/brands/$brandId/assets'
       fullPath: '/api/brands/$brandId/assets'
       preLoaderRoute: typeof ApiBrandsBrandIdAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/brands/$brandId/publish-posts': {
+      id: '/api/brands/$brandId/publish-posts'
+      path: '/api/brands/$brandId/publish-posts'
+      fullPath: '/api/brands/$brandId/publish-posts'
+      preLoaderRoute: typeof ApiBrandsBrandIdPublishPostsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/exports/$exportId/zip': {
@@ -1199,9 +1240,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  ApiPublishPostsPostIdRoute: ApiPublishPostsPostIdRoute,
   ApiWebhooksInstagramRoute: ApiWebhooksInstagramRoute,
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
   ApiBrandsBrandIdAssetsRoute: ApiBrandsBrandIdAssetsRouteWithChildren,
+  ApiBrandsBrandIdPublishPostsRoute: ApiBrandsBrandIdPublishPostsRoute,
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,
   ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,

@@ -1,6 +1,6 @@
 // What publishing needs from each platform, and the registry of platforms that can publish.
 import type { z } from 'zod'
-import type { MediaKind, PublishError } from '#/lib/publish'
+import type { PublishError } from '#/lib/publish'
 import { neededScopes } from '#/server/social/features'
 import { tiktokRefresh } from '#/server/social/tiktok'
 import { getAccessToken } from '#/server/social/tokens'
@@ -45,14 +45,12 @@ export type Published = { platformPostId: string | null; permalink: string | nul
 export type Publisher = {
   /** The granted scope that lets Glendy post for the account. */
   scope: string
-  kinds: readonly MediaKind[]
-  /** How many files one post takes: 1, or a carousel's limit. */
-  maxItems: number
   settings: z.ZodType
   /** Whether a reconnect would ask for `scope` now. When it wouldn't, an account without it shows as unsupported
    *  rather than asking the creator to reconnect. */
   scopeRequested?: () => boolean
-  /** Checks a request with the platform before the job exists, so the creator hears about a problem at once. */
+  /** Checks a request with the platform before the job exists, so the creator hears about a problem at once. What the
+   *  platform takes of the files is checked before, by whatAccountGets (src/lib/publish-rules.ts). */
   check?: (token: string, request: { media: MediaView[]; caption: string; settings: unknown }) => Promise<PublishError | null>
   run: (ctx: PublishContext) => Promise<Published>
 }

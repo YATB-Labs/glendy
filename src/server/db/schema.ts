@@ -155,6 +155,10 @@ export const mediaStatus = lookupTable('media_status', MEDIA_STATUSES)
 export const PUBLISH_STATUSES = ['preparing', 'queued', 'uploading', 'processing', 'published', 'failed', 'unconfirmed'] as const
 export const publishStatus = lookupTable('publish_status', PUBLISH_STATUSES)
 
+// Where a post's media came from: a carousel made in glendy, or files the creator uploaded.
+export const POST_SOURCES = ['carousel', 'upload'] as const
+export const postSource = lookupTable('post_source', POST_SOURCES)
+
 // What a downloaded file is to its post. `audio` is Instagram's separate music track.
 export const ASSET_ROLES = ['video', 'image', 'audio', 'cover'] as const
 export const assetRole = lookupTable('asset_role', ASSET_ROLES)
@@ -231,6 +235,7 @@ export const LOOKUP_TABLES = [
   [mediaKind, MEDIA_KINDS],
   [mediaStatus, MEDIA_STATUSES],
   [publishStatus, PUBLISH_STATUSES],
+  [postSource, POST_SOURCES],
   [assetRole, ASSET_ROLES],
   [postProcessStatus, POST_PROCESS_STATUSES],
   [conversionStatus, CONVERSION_STATUSES],
@@ -560,6 +565,29 @@ export const media = sqliteTable(
   (t) => [index('media_brand_idx').on(t.brandId, t.createdAt)],
 )
 
+// One Post click: the media, the shared caption, and the accounts it went to, one publish_job each (a Try again adds one).
+export const publishPost = sqliteTable(
+  'publish_post',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    source: text('source', { enum: POST_SOURCES })
+      .notNull()
+      .references(() => postSource.code),
+    // The carousel export a `carousel` post posts.
+    carouselExportId: text('carousel_export_id').references(() => carouselExport.id, { onDelete: 'set null' }),
+    // The shared caption. Each job keeps the caption it posted (an account's own, or this one).
+    caption: text('caption').notNull(),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [index('publish_post_brand_time_idx').on(t.brandId, t.createdAt, t.id)],
+)
+
 // One attempt to publish an ordered list of media files (publish_job_media) to one account: one file is a post, more
 // than one is a carousel. The PUBLISH Workflow moves it through its statuses.
 export const publishJob = sqliteTable(
@@ -593,6 +621,9 @@ export const publishJob = sqliteTable(
     // The export's slides to post, in order (0 is the first), while the job is `preparing`. publish_job_media is what
     // was posted. Deleting the export fails its preparing jobs (trigger in migration 0053), so none waits forever.
     slideOrdinals: text('slide_ordinals', { mode: 'json' }).$type<number[]>(),
+    // The post the job belongs to. Nullable only because SQLite can't add a NOT NULL column without a rebuild: every
+    // job has one (migration 0056 gave the older jobs theirs).
+    postId: text('post_id').references(() => publishPost.id, { onDelete: 'cascade' }),
     ...timestamps,
   },
   (t) => [
@@ -602,6 +633,7 @@ export const publishJob = sqliteTable(
     }).onDelete('cascade'),
     index('publish_job_brand_idx').on(t.brandId, t.createdAt),
     index('publish_job_carousel_export_idx').on(t.carouselExportId),
+    index('publish_job_post_idx').on(t.postId, t.createdAt),
   ],
 )
 

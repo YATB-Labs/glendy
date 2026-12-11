@@ -131,7 +131,7 @@ export function ShareSheet({
   const post: PostStep = chosenPost ?? resumedPost(running, targets) ?? { at: 'compose' }
   const choices = choicesFor(targets, { count: picked.length, aspect: doc.aspect }, off)
   const chosen = choices.filter((c) => c.on).map((c) => c.target)
-  const attempt = useRef<{ key: string; ids: Record<string, string> } | null>(null)
+  const attempt = useRef<{ key: string; postId: string; ids: Record<string, string> } | null>(null)
   const toggle = (i: number) => setPicked((now) => (now.includes(i) ? now.filter((n) => n !== i) : [...now, i].sort((a, b) => a - b)))
 
   async function run() {
@@ -152,9 +152,9 @@ export function ShareSheet({
   async function startPost() {
     // The same choices are the same attempt, so a retried click asks for the same jobs.
     const key = JSON.stringify([chosen.map((a) => a.accountId), picked, caption, doc.aspect, settings])
-    if (attempt.current?.key !== key) attempt.current = { key, ids: {} }
+    if (attempt.current?.key !== key) attempt.current = { key, postId: crypto.randomUUID(), ids: {} }
     setPost({ at: 'sending', accounts: chosen })
-    const next = await sendPost({ carouselId, sync, picked, accounts: chosen, caption, settings, jobIds: attempt.current.ids })
+    const next = await sendPost({ postId: attempt.current.postId, carouselId, sync, picked, accounts: chosen, caption, settings, jobIds: attempt.current.ids })
     if (next.at === 'posting') attempt.current = null
     setPost(next)
   }

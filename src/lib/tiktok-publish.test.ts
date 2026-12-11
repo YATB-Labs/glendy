@@ -39,8 +39,8 @@ describe('tiktokSettings', () => {
 })
 
 const photos = { kind: 'image', privacyLevel: 'PUBLIC_TO_EVERYONE', allowComment: false, disclose: false, yourBrand: false, brandedContent: false, autoAddMusic: true } as const
-const photo = (width: number, height: number) => ({ kind: 'image' as const, durationMs: null, width, height })
-const video = (durationMs: number) => ({ kind: 'video' as const, durationMs, width: 1080, height: 1920 })
+const photo = (width: number, height: number) => ({ kind: 'image' as const, sizeBytes: 1, durationMs: null, width, height })
+const video = (durationMs: number) => ({ kind: 'video' as const, sizeBytes: 1, durationMs, width: 1080, height: 1920 })
 
 describe('tiktokSettings for photos', () => {
   it('takes a music choice and no Duet or Stitch, which photo posts lack', () => {

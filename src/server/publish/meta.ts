@@ -1,7 +1,6 @@
 // Instagram (Content Publishing through Facebook Login for Business) and Facebook Pages. Both fetch the file
 // from a signed Glendy URL. Docs and the review requirements: docs/app-review/meta.md.
 import { z } from 'zod'
-import { facebookProblem, instagramProblem } from '#/lib/meta-publish'
 import {
   metaContainerStatus,
   metaInstagramCarousel,
@@ -52,11 +51,7 @@ const finished = (ctx: PublishContext, name: string, containerIds: readonly stri
 
 export const instagramPublisher: Publisher = {
   scope: 'instagram_content_publish',
-  kinds: ['image', 'video'],
-  // Content Publishing: up to 20 photos and videos in one carousel.
-  maxItems: 20,
   settings,
-  check: async (_token, { media }) => media.map(instagramProblem).find((problem) => problem !== null) ?? null,
   async run(ctx) {
     const { job } = ctx
     const [first] = job.media
@@ -97,13 +92,7 @@ async function carouselContainer(ctx: PublishContext, igId: string) {
 
 export const facebookPublisher: Publisher = {
   scope: 'pages_manage_posts',
-  kinds: ['image', 'video'],
-  // The Pages API states no limit for a multi-photo post; this matches Instagram's carousel.
-  maxItems: 20,
   settings,
-  // A post of more than one file attaches photos (Page Feed's attached_media), so it takes no video. One video is a Reel.
-  check: async (_token, { media }) =>
-    media.length > 1 ? (media.some((file) => file.kind !== 'image') ? 'unsupported_media' : null) : facebookProblem(media[0]),
   async run(ctx) {
     const { job } = ctx
     const [file] = job.media

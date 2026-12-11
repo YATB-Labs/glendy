@@ -3,6 +3,7 @@ paths:
   - 'src/server/library/**'
   - 'src/server/carousel/library-photos.ts'
   - 'src/routes/api/brands/**'
+  - '!src/routes/api/brands/$brandId.publish-posts.ts'
   - 'src/components/carousel-editor/uploads.tsx'
   - 'scripts/verify-photo-layers.ts'
 run:
