@@ -1,0 +1,549 @@
+
+> verify:flow
+> node scripts/verify-flow.ts
+
+local state: .wrangler/verify/run-1796962520810
+
+Dev server start
+dev server up on http://localhost:3200
+
+Server-side guards and auth hardening
+  ✓ landing renders
+  ✓ landing has the waitlist form
+  ✓ anonymous /posts redirects to /login
+  ✓ anonymous /onboarding redirects to /login
+  ✓ direct password sign-up endpoint is disabled
+  ✓ unused code-sending endpoint /send-verification-email is disabled
+  ✓ unused code-sending endpoint /email-otp/verify-email is disabled
+  ✓ unused code-sending endpoint /email-otp/request-password-reset is disabled
+  ✓ unused code-sending endpoint /forget-password/email-otp is disabled
+  ✓ sending a code without a Turnstile token is rejected
+  ✓ cross-site server function call is blocked by CSRF middleware
+  ✓ Google button hidden to match .dev.vars
+
+Brand assets and social tags
+  ✓ landing head has icon, manifest, theme, OG and Twitter tags
+  ✓ landing shows the Glendy mascot
+  ✓ /favicon.ico serves image/x-icon
+  ✓ /favicon-32.png serves image/png
+  ✓ /apple-touch-icon.png serves image/png
+  ✓ /android-chrome-512x512.png serves image/png
+  ✓ /site.webmanifest serves application/manifest+json
+  ✓ /og-image.png serves image/png
+  ✓ /brand/glendy-1024.png serves image/png
+
+Waitlist: join from the landing page, twice
+  ✓ joining the waitlist shows the joined message
+  ✓ the waitlist keeps one row, lowercased, from the hero form
+  ✓ joining again sends no second confirmation email
+
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 084864)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on /onboarding/you after entering the code
+  ✓ unfinished user is sent from /posts to step 1
+  ✓ unfinished user is sent from /login to step 1
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+
+Connecting TikTok (fake TikTok server)
+  ✓ with no account connected yet, the connect step offers Skip for now
+  ✓ the TikTok picker offers viewing and posting, both on, and no comment replies
+  ✓ an empty selection turns Continue off
+  ✓ turning posting off asks TikTok for the viewing scopes only
+  ✓ cancelling on TikTok shows the neutral message
+  ✓ posting only asks TikTok for posting and the basic profile, nothing to read videos
+  ✓ unticking the basic profile, which says which account it is, is refused with the missing-scope message
+  ✓ connecting @dana.kim lists it with its follower count
+  ✓ D1 holds an active connection keyed on union_id, with sealed tokens
+  ✓ the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each
+  ✓ the cover is stored in the local R2 bucket under the post's key
+  ✓ connecting the same account again keeps one connection
+  ✓ unticking video.publish still connects, because posting is optional
+  ✓ a second TikTok account becomes a second connection
+  ✓ replaying a used callback URL is refused as expired
+  ✓ D1 still has exactly two live TikTok connections
+
+Connecting Instagram and Facebook Pages (fake Meta server)
+  ✓ view only asks Meta for the view configuration, without posting
+  ✓ cancelling on Meta shows the neutral message
+  ✓ picking all three asks for their own configuration, the only kind that holds the comment and message permissions
+  ✓ on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices
+  ✓ a login that shares no Instagram account says so
+  ✓ one Meta login connects both shared Instagram accounts
+  ✓ D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token
+  ✓ sharing the same Instagram account again keeps one connection
+  ✓ a reconnect that leaves out a picked feature says so on return
+  ✓ a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features
+  ✓ connecting a Facebook Page lists it with its follower count
+  ✓ connecting imports all 30 @dana.studio posts with covers and insight snapshots
+  ✓ the second shared Instagram account is imported too
+  ✓ connecting a Page imports its posts with their media types, and covers where the post has a picture
+  ✓ finishing onboarding lands on /posts for the brand
+  ✓ the analytics page lists every connected account with its newest posts, 24 at most
+  ✓ every post cover on the page is served from R2 to its owner
+  ✓ a cover is not served without a session
+  ✓ a video post card on /posts offers Convert to carousel
+  ✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
+  ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+
+Publishing: the composer (fake TikTok and Meta servers)
+  ✓ with no posts yet, the month is empty and today holds the mascot and New post
+  ✓ /publish redirects to the content calendar
+  ✓ a dropped PNG is converted to JPEG in the browser before upload
+  ✓ a video dropped with it is saved ready in D1 with its size, dimensions and duration
+  ✓ the video bytes are in the local R2 bucket under the brand, with a JPEG poster frame beside them
+  ✓ with a photo and a video, @dana.studio gets a carousel; the Page and @dana.kim grey out, and the accounts without posting say Reconnect
+  ✓ removing the video brings the Page and @dana.kim back, picked, with what each makes of one photo
+  ✓ one video is a Reel on Instagram and the Page and a video on TikTok; All says @dana.kim needs its settings and Post waits
+  ✓ the amber pill opens @dana.kim’s tab
+  ✓ @dana.kim's tab queries creator_info and shows the creator nickname
+  ✓ privacy has no default, and lists exactly the levels creator_info returned
+  ✓ Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so
+  ✓ the content disclosure switch starts off
+  ✓ with disclosure on and nothing chosen, Post is disabled
+  ✓ Branded content is disabled while only the creator can view
+  ✓ with Branded content on, 'Only me' can't be chosen
+  ✓ Your brand alone shows the Promotional content label and only the Music Usage Confirmation
+  ✓ TikTok's tab shows the shared caption until it gets its own
+  ✓ back on All: the shared caption, "1 customized", and Post to 3 accounts ready
+  ✓ the first post ever: each account says it posted and what it got, TikTok with the note its guidelines require
+  ✓ one upload post with a job per account: @dana.studio's own caption, the shared one for the others
+  ✓ TikTok received the chosen settings and the whole video by FILE_UPLOAD, and the job links to it
+  ✓ Instagram took the video as a Reel with its own caption, and the Page as a Reel with the shared one, both fetched from the signed URL
+  ✓ See it in your calendar closes the composer on today's cell, where the post shows its video's poster frame
+  ✓ three photos make a carousel, a multi-photo post and a TikTok photo post, and the 1:1 switch squares the tiles
+  ✓ each job posts the photos cropped to 1:1 in the order they were put in
+  ✓ Instagram got one CAROUSEL of the three and the Page one multi-photo post, in that order
+  ✓ a video over 90 seconds greys out the Page, since a Reel runs 3 to 90 seconds
+
+Posting a carousel to Instagram (fake Meta server)
+  ✓ a Facebook post of more than one file takes photos only, so a photo and a video are refused and no post or job is made
+  ✓ Instagram takes three photos as one job
+  ✓ D1 keeps the carousel photos in the order asked for
+  ✓ the carousel job ends published with its Instagram permalink
+  ✓ Instagram fetched each slide from its signed Glendy URL, in order, and published them as one carousel
+  ✓ posting the same job again is the same job, not a second carousel
+  ✓ GET /api/publish-posts/:postId reads the post: published to Instagram as a carousel, its three photos in order
+  ✓ GET /api/brands/:brandId/publish-posts lists it among the published uploads
+  ✓ a media URL without a valid signature is a 404
+  ✓ an upload part from another site, or without a session, is refused
+
+Content calendar
+  ✓ the month opens from the sidebar, today showing 2 of its 4 posts, "+2 more" and New post on this day
+  ✓ "+N more" lists every post of the day, the refused one as Didn't post
+  ✓ the @dana.kim chip puts its id in the URL and leaves only its TikTok post on today
+  ✓ Week stacks all 4 of today's posts in its column (?range=week)
+  ✓ List shows every post under Today, newest first
+  ✓ the Status picker puts failed in the URL and leaves the refused post
+  ✓ the sheet shows the three photos, the caption with Copy, and the refused account with its reason and Try again
+  ✓ Try again makes a second job on the same post, which posts; the row turns Posted with its link
+  ✓ after Try again, the post leaves the Didn't post filter
+  ✓ a phone shows the week strip with today picked and its posts below, and no month grid
+  ✓ a post opens as a bottom sheet on a phone
+
+Video to carousel (fake Apify server)
+  ✓ Carousels in the sidebar opens /carousels, which starts empty with the mascot
+  ✓ the picker filters by every connected account, and Convert waits for a pick
+  ✓ selecting a carousel keeps it selectable but disables Convert, with the reason linked by aria-describedby
+  ✓ the picker shows 24 posts at a time
+  ✓ Show older videos adds the next page of @dana.kim posts
+  ✓ with no styles yet, the Style picker asks for one and Convert waits
+  ✓ the Style picker opens from the keyboard, and End reaches New style…
+  ✓ Enter picks None and enables Convert
+  ✓ the pick lives in ?post=, so a reload keeps it
+  ✓ New style opens the full style editor in a dialog, with nothing to use until something is added
+  ✓ Use this style closes the dialog with the new style picked
+  ✓ the dialog saved the style before handing it back
+  ✓ the eye opens a quick look at the style: its guide, a stack of its slides, and Use this style since None is picked
+  ✓ View all details shows the written style guide in full and the style slides, with a way back
+  ✓ Back returns to the quick look
+  ✓ Use this style in the preview picks the style and closes the preview
+  ✓ the list opens on the picked style
+  ✓ ArrowRight on a style in the open list previews it
+  ✓ on a phone the preview is a bottom sheet
+  ✓ Convert opens the first carousel's editor at once, Glendy's panel holds the request, and the chip and the line under the cover say the video's prep step
+  ✓ the editor polls through the prep and the draft, then opens on it, on the same URL
+
+Carousel editor (on the draft, fake AI server)
+  ✓ the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image
+  ✓ D1 holds one carousel, a draft at revision 1 by Haiku, its progress cleared
+  ✓ the draft is three slides, each drawn in html layers
+  ✓ the run is saved as the carousel's first conversation, "Convert to carousel": the request, then nine turns of answers and tool results
+  ✓ Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key
+  ✓ the sanitizer took the image, the class and the url() out of the first write of slide 1, and told the model
+  ✓ render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation
+  ✓ each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix
+  ✓ the editor opens on the draft: its title, and every slide drawn from its layers with no photo
+  ✓ Glendy's panel takes the nav's place with the creator's message and the draft's note, and no app nav
+  ✓ and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary
+  ✓ the rail's Back swaps the app's nav into the panel's place, and Glendy on the rail swaps it back
+  ✓ with no photo from the video selected there is no frame timeline
+  ✓ one gesture, one revision (2)
+  ✓ Text adds a text layer to the current slide as one layer.add
+  ✓ one gesture, one revision (3)
+  ✓ typing in place and pressing Esc saves the words as one layer.update
+  ✓ one gesture, one revision (4)
+  ✓ dragging the text moves it up as one layer.update on release
+  ✓ one gesture, one revision (5)
+  ✓ picking a swatch in the layer panel sets the text color
+  ✓ one gesture, one revision (6)
+  ✓ Add slide puts a slide after the current one with just "Your words here"
+  ✓ one gesture, one revision (7)
+  ✓ Duplicate puts a copy with new ids after it
+  ✓ one gesture, one revision (8)
+  ✓ ⌥← moves the slide left
+  ✓ one gesture, one revision (9)
+  ✓ Delete removes it
+  ✓ one gesture, one revision (10)
+  ✓ the slide shape control sets the aspect
+  ✓ one click on slide 1's text opens its words in the layer panel
+  ✓ one gesture, one revision (11)
+  ✓ the layer panel's Text field writes its text layer
+  ✓ after a reload the editor shows every change: the shape, the words, the moved yellow text
+  ✓ one gesture, one revision (12)
+  ✓ Undo asks the server: a new revision that undoes the text edit, and the page shows the old words
+  ✓ one gesture, one revision (13)
+  ✓ Redo undoes the undo: the words come back
+  ✓ the Inspector lists slide 1's layers front to back, the text added last on top, with the slide itself as the last row
+  ✓ one gesture, one revision (14)
+  ✓ dragging a layer's grip one row down is one layer.move, and the stack shows the new order
+  ✓ one gesture, one revision (15)
+  ✓ ArrowUp on the grip brings the layer forward again as one layer.move
+  ✓ selecting a text layer in the stack shows its Text, Color and Arrange sections
+  ✓ one gesture, one revision (16)
+  ✓ picking the Pill preset is one layer.update: a black pill and no outline
+  ✓ one gesture, one revision (17)
+  ✓ and the Outline preset puts the black outline back with no pill
+  ✓ a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls
+  ✓ mid-build, slide 2 shows the layers written so far, fewer than its 3, with Glendy's cursor on the newest or drawing the next; the Layers panel lists what arrived; slide 1's fix shows over its old version
+  ✓ and Glendy's panel is a live chat of that work: its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way
+  ✓ then the cursor draws slide 2's last layer
+  ✓ once that turn's calls ran, Glendy thinks about the next one under its steps, now done
+  ✓ once that turn is saved, Glendy's panel shows slide 1's fix done, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Share waits
+  ✓ Try again writes the draft again under a new attempt, and the editor opens on it
+  ✓ a draft that asks waits with its questions docked in the panel
+  ✓ once answered, the draft writes on and the editor opens, with the answers in the chat
+  ✓ at 390px the bottom tool bar has no Frame tool with no photo from the video selected
+  ✓ and its Edit tool opens the Edit sheet with the inspector
+  ✓ at 390px a tap on a canvas layer with no sheet open opens the Layers sheet, with that layer's row current and visible in it
+  ✓ picking the row opens the Edit sheet on that layer's properties
+  ✓ the Edit sheet's Layers button goes back to the Layers sheet
+  ✓ and the Layers tool closes the sheet
+
+Photo layers (Uploads seeded in D1 and local R2)
+  ✓ the Uploads tab offers Pick a moment from the video above the brand’s photos, and the Elements tab has no photo
+  ✓ one gesture, one revision (18)
+  ✓ a click on an upload copies it into the carousel’s photos and adds it to the selected slide as one layer.add of a photo layer from Uploads, centered, at the photo’s shape
+  ✓ it lands selected, with "Added to Slide 3 · Undo", a "Photo · verify-magenta" row, its source and Replace in the inspector, and no frame timeline
+  ✓ one gesture, one revision (19)
+  ✓ picking the same upload again reuses its one copy
+  ✓ one gesture, one revision (20)
+  ✓ Undo on the toast takes the second one off
+  ✓ with no slide selected a click asks which slide, one number per slide, and hovering a number outlines that slide
+  ✓ Cancel closes it and changes nothing
+  ✓ one gesture, one revision (21)
+  ✓ picking a number adds the photo to that slide, and selects the slide and the new layer
+  ✓ one gesture, one revision (22)
+  ✓ one gesture, one revision (23)
+  ✓ Pick a moment cuts a frame at the slide’s place in the video, its moment on the photo’s row, and adds it as a photo layer, selected, with the frame timeline docked for it and no toast over it
+  ✓ dragging the handle previews the moment inside the photo layer, not under the slide, says it is not saved yet, and saves nothing
+  ✓ one gesture, one revision (24)
+  ✓ Use this moment cuts that frame, with its moment on its row, and puts it in the layer as one layer.update of the photo
+  ✓ the frame is a JPEG in the local R2 bucket under the conversion
+  ✓ the photo route serves the JPEG with a long private cache
+  ✓ a request without a session gets 404 for a photo
+  ✓ one gesture, one revision (25)
+  ✓ one gesture, one revision (26)
+  ✓ Replace → From your uploads turns a click into a swap: one layer.update of the photo, same box and place in the stack
+  ✓ after the swap a click adds again
+  ✓ one gesture, one revision (27)
+  ✓ swapping back reuses the first copy
+  ✓ one gesture, one revision (28)
+  ✓ a tile dropped on a slide adds it where it lands
+  ✓ one gesture, one revision (29)
+  ✓ a tile dropped on a photo layer swaps it
+  ✓ one gesture, one revision (30)
+  ✓ Replace → From the video turns an upload into a frame, and the frame timeline docks for it
+  ✓ one gesture, one revision (31)
+  ✓ selecting the upload again takes the timeline away
+  ✓ a selected photo gets Canva’s box: four corners, four sides and a turn handle, drawn outside the slide’s clip
+  ✓ one gesture, one revision (32)
+  ✓ a corner scales the photo and keeps its shape and its opposite corner: one layer.update of x, y, w and h
+  ✓ one gesture, one revision (33)
+  ✓ a side crops the photo, as in Canva: the frame narrows, its height stays, and the picture stays where it was
+  ✓ one gesture, one revision (34)
+  ✓ the turn handle turns the photo, snapping to 90°, as one layer.update of rotation
+  ✓ one gesture, one revision (35)
+  ✓ Undo turns it back
+  ✓ a double-click opens crop mode: the whole picture past the frame, Done, and no transform box
+  ✓ nothing saves while cropping
+  ✓ one gesture, one revision (36)
+  ✓ Done saves the crop once: the frame narrower from its left side, the picture turned 45° and still covering it, as one layer.update
+  ✓ Enter opens crop mode and Esc leaves it, keeping the photo selected and saving nothing untouched
+  ✓ one gesture, one revision (36)
+  ✓ the photo panel’s Crop button opens crop mode too
+  ✓ slide 3’s thumbnail draws its photo layer
+  ✓ slide 3 ends with the magenta upload on top, for Export
+
+Export and Remove captions (a local Chrome as Browser Run, fake AI server)
+  ✓ Share opens a dialog with every slide in order, all picked, and no size to change or Keep editing button
+  ✓ the zip downloads, named after the carousel, and the sheet celebrates the brand's first export
+  ✓ D1 holds one ready carousel_export of the saved revision, 
+  ✓ one carousel_export_image per slide, in order, each a JPEG in R2 at the export size
+  ✓ the downloaded zip is the one in R2
+  ✓ the zip holds 01.jpg to 04.jpg, each 1080 wide at the 1:1 shape and the same bytes as R2
+  ✓ the export has the magenta upload on slide 3
+  ✓ exported slide 3 shows the photo layer in its box (98% magenta, over 80%)
+  ✓ exported slide 1 matches the editor's slide 1 (mean difference 8.3 of 255 at 54 px wide, under 12)
+  ✓ the yellow text is drawn where its layer sits (20066 yellow pixels in its box)
+  ✓ a second Share with no edits returns the same export: one row, the same zip
+  ✓ clicking a slide takes it out of the pick: aria-pressed flips, the count and the button follow
+  ✓ a subset downloads as Hi Im Dana. I spent a week in the bay talking to founders..zip holding only 01.jpg and 03.jpg and 04.jpg, the same bytes as R2, and the export is still the one row
+  ✓ the success state offers the same pick again
+  ✓ Select none empties the pick and the download waits for a slide
+  ✓ with one slide picked the button says Download slide
+  ✓ one slide downloads as Hi Im Dana. I spent a week in the bay talking to founders.-04.jpg, a JPEG of that slide at the export size, the same bytes as R2
+  ✓ a pick the export does not have is refused with 400
+  ✓ after an edit, Share flushes it first and renders the new revision, as a plain "Your carousel is ready"
+  ✓ ×, Escape and a click outside each close the dialog
+  ✓ a slide with no photo from the video offers no Remove captions
+  ✓ one pick, one revision (38)
+  ✓ one pick, one revision (39)
+  ✓ a frame photo layer's panel says it is from the video and shows the Captions in the photo? card with Remove captions
+  ✓ a model failure shows the clear copy and Try again; D1 has the edit of that layer failed with edit_failed and the photo unchanged
+  ✓ while it works the photo shimmers with "Removing captions…" and the panel says About 20 seconds with Cancel
+  ✓ after a reload the photo panel picks the working edit back up from getPhotoVersions
+  ✓ when it finishes the layer shows the No captions photo without a reload: the edit is ready and applied as one layer.update, its photo an edit of the frame at the same moment in R2 from the fake model
+  ✓ one pick, one revision (41)
+  ✓ Undo on the toast puts the original back as one layer.update
+  ✓ the panel lists the Original and No captions versions, Original in the layer, and a quiet Remove captions from the other photo from the video that has not run
+  ✓ picking a version only compares it in the layer and saves nothing
+  ✓ Back to current shows the layer photo again and saves nothing
+  ✓ one pick, one revision (42)
+  ✓ Use this version puts No captions in the layer as one layer.update
+  ✓ one pick, one revision (43)
+  ✓ comparing Original and using it switches back as one layer.update
+  ✓ Cancel stops it: the edit is cancelled, nothing is applied, and no photo is kept
+  ✓ one pick, one revision (44)
+  ✓ after Use this moment the layer shows the new frame and the panel offers Remove captions again, with nothing run
+
+Share: Post to connected accounts (a local Chrome as Browser Run, fake Meta server)
+  ✓ Share has a Download | Post | Save as style tab list with Download first, the slides under it for both, and no size to change
+  ✓ the arrow keys move between the tabs
+  ✓ one chip per connected account: @dana.studio, the Page and @dana.kim are picked; @dana.makes and @dana.cooks lack posting
+  ✓ each reason sits under the chips: Reconnect where posting was not allowed
+  ✓ Reconnect leads to Meta with posting asked for, and for TikTok to its consent or to Accounts on Posts
+  ✓ + Connect leads to Accounts on Posts
+  ✓ with no slide picked Post waits for one
+  ✓ with @dana.kim picked the Post tab shows its TikTok settings, and Post to 3 accounts waits for a privacy level
+  ✓ All counts the shared caption against the tightest limit, says one account has its own, and Post counts the accounts once TikTok has its privacy level
+  ✓ right after Post the dialog shows one row per account, "Exporting carousel", and its × to close
+  ✓ with the dialog closed, the jobs wait as preparing on a new export of the saved revision that is still drawing
+  ✓ Share opened again follows the posts still going: one row per account and no tabs
+  ✓ TikTok's row says Posted with the note its guidelines require, and View post ↗ to the photo post
+  ✓ each row says Posted with View post ↗ to its permalink: the Instagram carousel and the Facebook post
+  ✓ D1 has one published job per account with its caption, the Page its own, and its permalink
+  ✓ every job posts the picked slides of the latest export, in order, as media
+  ✓ every job links to the export the Share dialog made, and through it to this carousel
+  ✓ the export is of the saved revision
+  ✓ each slide is a ready JPEG named after the carousel and its number
+  ✓ the fake Meta saw a CAROUSEL of those slides in order, each fetched from its signed URL with the exported JPEG, and the caption
+  ✓ the fake Meta saw one Facebook post of those slides in order, each uploaded unpublished from its signed URL with the exported JPEG, and the Page's own caption
+  ✓ the fake TikTok saw one photo post of those slides in order, each pulled from its signed URL with the exported JPEG, the caption as its description and the chosen settings
+  ✓ a refused post ends failed: the row gives the platform_rejected copy with Try again and the sheet offers Download instead
+  ✓ Try again is a new job from the same slides: the failed one stays, the new one is published with its permalink on the row
+  ✓ Download instead shows the Download tab with the pick, and the Post tab still has its caption and accounts
+  ✓ at 9:16 Instagram is disabled with its reason, and the Page and TikTok still take the carousel
+  ✓ back at 4:5 Instagram is enabled and picked again
+  ✓ Undo twice puts the carousel back as it was before Share
+  ✓ a Download-only export of the new revision ends ready and starts no publish job
+
+Share: Save as style, and Add a carousel on the style page (a local Chrome as Browser Run)
+  ✓ nothing is selected at first, so Save is disabled
+  ✓ + New style turns into a name field filled with the carousel title
+  ✓ two styles are selected
+  ✓ one link to each style, with the picked slides
+  ✓ its slide strip shows the export images
+  ✓ 2 are selected and Save has nothing to change
+  ✓ an unchecked saved style says it comes out
+  ✓ only the first style still links the carousel
+  ✓ the starter style now links the carousel too
+  ✓ Remove from style unlinks it from the starter only
+  ✓ the carousel and its export stay after Remove
+
+Slide takes (a local Chrome as Browser Run, fake AI server)
+  ✓ Edit this slide on the focused slide opens its focus room, empty, with the app nav hidden
+  ✓ no version is ready while its layers are drawn
+  ✓ a version being written is drawn layer by layer by Glendy's cursor, on its card and large in the preview
+  ✓ an open ask makes 3 takes from the slide as it is, saved as the Original, and each is ready
+  ✓ one plan, then a write and a check for each take
+  ✓ refining one take makes 1, and Try again writes it again as attempt 2
+  ✓ Use this version is one slide.replace revision that keeps the slide id
+  ✓ Undo puts the slide back as it was, and in use moves back to the Original
+  ✓ the Tree view draws the same takes from the Original down
+  ✓ All slides goes back to the editor
+  ✓ an ask that names no slide puts the question in a card over the composer, and the ask waits
+  ✓ Something else sends the creator's words, Glendy goes on from them, and nothing opens or starts
+  ✓ Esc brings the composer back, focused, and saves nothing: the questions still wait
+  ✓ Reply in chat answers the waiting questions in the creator's own words instead of starting another ask
+  ✓ Skip tells Glendy to go on without answers
+  ✓ the creator's message carries the chip of the slide Glendy understood
+  ✓ an ask from the editor for one slide stays on the board: a make_versions turn and an answer, and one round from the slide as it is
+  ✓ View edits opens the version picked in its slide's room, and Use this version puts it in the carousel as one revision
+  ✓ an ask from the editor for two slides stays on the board, with each slide writing
+  ✓ both slides finish their round, each from its own take_request of the one ask, and the board stays open
+  ✓ each slide's version has View edits, which opens that slide's room
+  ✓ an ask for a frame on a slide makes one ready version with the photo in front, full-bleed, zoomed and faded, and leaves the carousel as it is
+  ✓ asked to use it, Glendy puts the version in the carousel as one revision
+
+FAIL after 363 passing checks:
+  timed out waiting for Undo takes the version back out
+
+--- last dev server output ---
+promptTokens: 11399, completionTokens: 1, totalTokens: 11400 }
+}
+Ask turn {
+  askId: 'ca_0580dba03e09',
+  turn: 2,
+  finish: 'tool_calls',
+  usage: {
+    promptTokens: 11509,
+    completionTokens: 1,
+    totalTokens: 11510,
+    promptTokensDetails: { cachedTokens: 11399 }
+  }
+}
+Ask turn {
+  askId: 'ca_5d381940da65',
+  turn: 1,
+  finish: 'tool_calls',
+  usage: { promptTokens: 11417, completionTokens: 1, totalTokens: 11418 }
+}
+Ask turn {
+  askId: 'ca_5d381940da65',
+  turn: 2,
+  finish: 'tool_calls',
+  usage: {
+    promptTokens: 11527,
+    completionTokens: 1,
+    totalTokens: 11528,
+    promptTokensDetails: { cachedTokens: 11417 }
+  }
+}
+Ask turn {
+  askId: 'ca_b381824693f5',
+  turn: 1,
+  finish: 'tool_calls',
+  usage: { promptTokens: 11436, completionTokens: 1, totalTokens: 11437 }
+}
+Ask turn {
+  askId: 'ca_b381824693f5',
+  turn: 2,
+  finish: 'tool_calls',
+  usage: {
+    promptTokens: 11545,
+    completionTokens: 1,
+    totalTokens: 11546,
+    promptTokensDetails: { cachedTokens: 11436 }
+  }
+}
+Ask turn {
+  askId: 'ca_cf30a94ab3f7',
+  turn: 1,
+  finish: 'tool_calls',
+  usage: { promptTokens: 11458, completionTokens: 1, totalTokens: 11459 }
+}
+Ask turn {
+  askId: 'ca_cf30a94ab3f7',
+  turn: 2,
+  finish: 'tool_calls',
+  usage: {
+    promptTokens: 11547,
+    completionTokens: 1,
+    totalTokens: 11548,
+    promptTokensDetails: { cachedTokens: 11458 }
+  }
+}
+Ask turn {
+  askId: 'ca_217930da2958',
+  turn: 1,
+  finish: 'tool_calls',
+  usage: { promptTokens: 11567, completionTokens: 1, totalTokens: 11568 }
+}
+Ask turn {
+  askId: 'ca_217930da2958',
+  turn: 2,
+  finish: 'tool_calls',
+  usage: {
+    promptTokens: 11690,
+    completionTokens: 1,
+    totalTokens: 11691,
+    promptTokensDetails: { cachedTokens: 11567 }
+  }
+}
+Ask turn {
+  askId: 'ca_3fdfe09ffead',
+  turn: 1,
+  finish: 'tool_calls',
+  usage: { promptTokens: 11588, completionTokens: 1, totalTokens: 11589 }
+}
+Ask turn {
+  askId: 'ca_3fdfe09ffead',
+  turn: 2,
+  finish: 'tool_calls',
+  usage: {
+    promptTokens: 11728,
+    completionTokens: 1,
+    totalTokens: 11729,
+    promptTokensDetails: { cachedTokens: 11588 }
+  }
+}
+Ask turn {
+  askId: 'ca_0278f0c6450e',
+  turn: 1,
+  finish: 'tool_calls',
+  usage: { promptTokens: 11613, completionTokens: 1, totalTokens: 11614 }
+}
+Ask turn {
+  askId: 'ca_0278f0c6450e',
+  turn: 2,
+  finish: 'tool_calls',
+  usage: {
+    promptTokens: 11824,
+    completionTokens: 1,
+    totalTokens: 11825,
+    promptTokensDetails: { cachedTokens: 11613 }
+  }
+}
+Ask turn {
+  askId: 'ca_0278f0c6450e',
+  turn: 3,
+  finish: 'tool_calls',
+  usage: { promptTokens: 11973, completionTokens: 1, totalTokens: 11974 }
+}
+
+
+  wall checks  d1/r2(calls)  poll  sleep  section
+   9.1    0    0.0 (  0)    9.1    0.0  Dev server start
+   0.1   12    0.0 (  0)    0.0    0.0  Server-side guards and auth hardening
+   0.3    9    0.0 (  0)    0.0    0.0  Brand assets and social tags
+   4.9    3    0.0 (  1)    4.1    0.0  Waitlist: join from the landing page, twice
+   3.1   12    0.0 (  1)    1.8    0.0  New user: sign up -> verify email -> onboarding -> app
+   1.8   16    0.0 (  5)    0.0    0.0  Connecting TikTok (fake TikTok server)
+   2.6   21    0.0 (  5)    0.0    0.0  Connecting Instagram and Facebook Pages (fake Meta server)
+  14.3   28    0.0 ( 12)    1.3    0.0  Publishing: the composer (fake TikTok and Meta servers)
+   1.4   10    0.0 ( 13)    1.3    0.0  Posting a carousel to Instagram (fake Meta server)
+   6.5   11    0.0 (  5)    1.3    0.0  Content calendar
+  11.5   21    0.0 (  3)    0.4    0.0  Video to carousel (fake Apify server)
+  41.6   64    0.0 ( 95)    4.0    0.0  Carousel editor (on the draft, fake AI server)
+  10.1   53    0.0 (124)    5.5    0.0  Photo layers (Uploads seeded in D1 and local R2)
+  17.5   40    0.0 ( 74)    6.8    1.5  Export and Remove captions (a local Chrome as Browser Run, fake AI server)
+  22.2   29    0.0 ( 44)    0.8    0.0  Share: Post to connected accounts (a local Chrome as Browser Run, fake Meta server)
+   1.5   11    0.0 (  7)    0.1    0.0  Share: Save as style, and Add a carousel on the style page (a local Chrome as Browser Run)
+  40.2   23    0.0 ( 32)   20.5    0.0  Slide takes (a local Chrome as Browser Run, fake AI server)
