@@ -12,7 +12,7 @@ const RETURN_PATH: Record<ReturnTo, string> = {
   app: '/posts',
   settings: '/posts',
   replies: '/replies',
-  publish: '/publish',
+  publish: '/calendar',
 }
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } })

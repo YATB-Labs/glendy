@@ -18,7 +18,7 @@ run:
 
 - The URL holds everything (`calendarSearch` in `src/lib/calendar.ts`): `view` (calendar, list), `range` (month, week), `date` (YYYY-MM-DD, today when unset), and the filters `accounts`, `statuses`, `sources`. The loader fetches the visible days a day wider each side; the browser puts each post on its local day after hydration, and marks today.
 - A month cell shows two posts and "+N more", a popover of the whole day. Over the calendar the filters are account chips and a status legend; over the list, a Picker each for accounts, status and source, and Clear. The list pages with Load more (`nextCursor`).
-- Empty: the same calendar with nothing on it; today holds the mascot and "+ New post" (to `/publish` until PR 4's composer). With no account connected, the filter row is one "+ Connect an account" chip, and today offers Connect an account; both open the accounts sheet.
+- Empty: the same calendar with nothing on it; today holds the mascot and "+ New post", which opens the composer (`features/publish.md`). With no account connected, the filter row is one "+ Connect an account" chip, and today offers Connect an account; both open the accounts sheet.
 - While a post is posting, the page reloads its data every 3 s; an open sheet reads its post again every 3 s while an account is still going.
 - Thumbnails: a file through `GET /api/media/{id}/file` without a signature (the owner's session, Range support, `?download=1`), a carousel still drawing its slides through `/api/exports/{id}/images/0`, a video as a play tile.
 

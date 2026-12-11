@@ -51,6 +51,7 @@ import { Route as ApiBrandsBrandIdAssetsRouteImport } from './routes/api/brands/
 import { Route as ApiBrandsBrandIdPublishPostsRouteImport } from './routes/api/brands/$brandId.publish-posts'
 import { Route as ApiExportsExportIdZipRouteImport } from './routes/api/exports/$exportId.zip'
 import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$mediaId.file'
+import { Route as ApiMediaMediaIdPosterRouteImport } from './routes/api/media/$mediaId.poster'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
 import { Route as ApiShowcasePostIdCoverRouteImport } from './routes/api/showcase/$postId.cover'
 import { Route as ApiBrandsBrandIdAssetsAssetIdRouteImport } from './routes/api/brands/$brandId.assets.$assetId'
@@ -278,6 +279,11 @@ const ApiMediaMediaIdFileRoute = ApiMediaMediaIdFileRouteImport.update({
   path: '/api/media/$mediaId/file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMediaMediaIdPosterRoute = ApiMediaMediaIdPosterRouteImport.update({
+  id: '/api/media/$mediaId/poster',
+  path: '/api/media/$mediaId/poster',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPostsPostIdCoverRoute = ApiPostsPostIdCoverRouteImport.update({
   id: '/api/posts/$postId/cover',
   path: '/api/posts/$postId/cover',
@@ -396,6 +402,7 @@ export interface FileRoutesByFullPath {
   '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
+  '/api/media/$mediaId/poster': typeof ApiMediaMediaIdPosterRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
@@ -450,6 +457,7 @@ export interface FileRoutesByTo {
   '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
+  '/api/media/$mediaId/poster': typeof ApiMediaMediaIdPosterRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
@@ -508,6 +516,7 @@ export interface FileRoutesById {
   '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
   '/api/media/$mediaId/file': typeof ApiMediaMediaIdFileRoute
+  '/api/media/$mediaId/poster': typeof ApiMediaMediaIdPosterRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
@@ -565,6 +574,7 @@ export interface FileRouteTypes {
     | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
+    | '/api/media/$mediaId/poster'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
     | '/api/brands/$brandId/assets/$assetId'
@@ -619,6 +629,7 @@ export interface FileRouteTypes {
     | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
+    | '/api/media/$mediaId/poster'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
     | '/api/brands/$brandId/assets/$assetId'
@@ -676,6 +687,7 @@ export interface FileRouteTypes {
     | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
     | '/api/media/$mediaId/file'
+    | '/api/media/$mediaId/poster'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
     | '/api/brands/$brandId/assets/$assetId'
@@ -711,6 +723,7 @@ export interface RootRouteChildren {
   ApiBrandsBrandIdPublishPostsRoute: typeof ApiBrandsBrandIdPublishPostsRoute
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
   ApiMediaMediaIdFileRoute: typeof ApiMediaMediaIdFileRoute
+  ApiMediaMediaIdPosterRoute: typeof ApiMediaMediaIdPosterRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
   ApiShowcasePostIdCoverRoute: typeof ApiShowcasePostIdCoverRoute
   ApiConversionsConversionIdAssetsAssetIdRoute: typeof ApiConversionsConversionIdAssetsAssetIdRoute
@@ -1019,6 +1032,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMediaMediaIdFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/media/$mediaId/poster': {
+      id: '/api/media/$mediaId/poster'
+      path: '/api/media/$mediaId/poster'
+      fullPath: '/api/media/$mediaId/poster'
+      preLoaderRoute: typeof ApiMediaMediaIdPosterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/posts/$postId/cover': {
       id: '/api/posts/$postId/cover'
       path: '/api/posts/$postId/cover'
@@ -1268,6 +1288,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBrandsBrandIdPublishPostsRoute: ApiBrandsBrandIdPublishPostsRoute,
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,
   ApiMediaMediaIdFileRoute: ApiMediaMediaIdFileRoute,
+  ApiMediaMediaIdPosterRoute: ApiMediaMediaIdPosterRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
   ApiShowcasePostIdCoverRoute: ApiShowcasePostIdCoverRoute,
   ApiConversionsConversionIdAssetsAssetIdRoute:

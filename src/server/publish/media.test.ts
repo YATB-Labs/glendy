@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { PART_BYTES, completeUpload, serveOwnedMedia, serveSignedMedia, signedMediaUrl, startUpload, uploadPart } = await import('./media')
+const { PART_BYTES, completeUpload, savePoster, serveOwnedMedia, serveOwnedPoster, serveSignedMedia, signedMediaUrl, startUpload, uploadPart } = await import('./media')
 
 /** An in-memory stand-in for the parts of the R2 binding that media.ts uses. */
 type Bytes = Uint8Array<ArrayBuffer>
@@ -37,6 +37,7 @@ Object.assign(env, {
     createMultipartUpload: async (key: string) => (pending.set(key, new Map()), multipart(key)),
     resumeMultipartUpload: (key: string) => multipart(key),
     delete: async (key: string) => objects.delete(key),
+    put: async (key: string, body: ArrayBuffer) => void objects.set(key, new Uint8Array(body)),
     get: async (key: string, options: { range?: Headers }) => {
       const data = objects.get(key)
       if (!data) return null
@@ -155,5 +156,26 @@ describe("the owner's media route", () => {
     const { mediaId } = await uploaded(10)
     expect((await get({ userId: 'u2' }, mediaId)).status).toBe(404)
     expect((await get(null, mediaId)).status).toBe(404)
+  })
+})
+
+describe("a video's poster", () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3]).buffer
+  const get = (actor: { userId: string } | null, mediaId: string) => serveOwnedPoster(actor, mediaId, new Request(`https://glendy.test/api/media/${mediaId}/poster`))
+
+  it('saves a JPEG for its owner, which reads it back, and is a 404 before one is saved', async () => {
+    const { mediaId } = await uploaded(10)
+    expect((await get(dana, mediaId)).status).toBe(404)
+    expect(await savePoster(dana, mediaId, jpeg)).toEqual({ ok: true })
+    const served = await get(dana, mediaId)
+    expect([served.status, [...new Uint8Array(await served.arrayBuffer())]]).toEqual([200, [0xff, 0xd8, 1, 2, 3]])
+  })
+
+  it('refuses anything but a JPEG, and anyone but the owner', async () => {
+    const { mediaId } = await uploaded(10)
+    expect(await savePoster(dana, mediaId, new Uint8Array([0x89, 0x50]).buffer)).toEqual({ ok: false, error: 'bad_poster' })
+    expect(await savePoster({ userId: 'u2' }, mediaId, jpeg)).toEqual({ ok: false, error: 'not_found' })
+    await savePoster(dana, mediaId, jpeg)
+    expect((await get({ userId: 'u2' }, mediaId)).status).toBe(404)
   })
 })

@@ -1,6 +1,6 @@
 # Meta app review: Instagram and Facebook Page publishing, and comment auto-replies
 
-This page lists the permissions the Glendy Meta app requests and how `/publish` uses the two publishing permissions. It also gives the screencast steps for each permission. [Comment auto-replies](#comment-auto-replies) are a separate review, with their own configurations, webhook and checklist. The app is **Glendy**, app ID `1158787256848622`, in Development mode.
+This page lists the permissions the Glendy Meta app requests and how the composer (New post on the content calendar) uses the two publishing permissions. It also gives the screencast steps for each permission. [Comment auto-replies](#comment-auto-replies) are a separate review, with their own configurations, webhook and checklist. The app is **Glendy**, app ID `1158787256848622`, in Development mode.
 
 ## How Glendy connects
 
@@ -45,11 +45,11 @@ Publishing added no permission and no configuration change. Both publishing perm
 | Permission | Access | Used for | Screencast |
 | --- | --- | --- | --- |
 | `instagram_basic` | Advanced | Read the connected account's profile and media list. | [A](#a-instagram_basic-and-instagram_content_publish) |
-| `instagram_content_publish` | Advanced | Publish a photo to the feed, or a video as a Reel, from `/publish`. | [A](#a-instagram_basic-and-instagram_content_publish) |
+| `instagram_content_publish` | Advanced | Publish a photo to the feed, a carousel, or a video as a Reel, from the composer. | [A](#a-instagram_basic-and-instagram_content_publish) |
 | `instagram_manage_insights` | Advanced | Post and account insights on the analytics page. | Analytics thread |
 | `pages_show_list` | Advanced | List the Pages the creator shares at login. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
 | `pages_read_engagement` | Advanced | Read the Page's posts and engagement for analytics, and read a published post or video back after publishing. It is also a dependency of `instagram_content_publish`. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
-| `pages_manage_posts` | Advanced | Publish a photo or a video to the Page from `/publish`. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
+| `pages_manage_posts` | Advanced | Publish a photo, several photos or a video to the Page from the composer. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
 | `business_management` | Advanced | Facebook Login for Business shares assets through a business portfolio. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
 
 Advanced Access needs Business Verification for the business that owns the app.
@@ -71,7 +71,7 @@ This review covers analytics and posting only, so the two existing configuration
 | Page multi-photo post (2 to 20 photos) | One `POST /{page-id}/photos` per photo with `url` and `published=false`. Then one `POST /{page-id}/feed` with `message` and `attached_media[n]={"media_fbid":"<photo id>"}`, in order. | Done when the feed post returns its `id`. Links to `https://www.facebook.com/{id}`. A refused upload fails the job before the feed post. Facebook deletes unpublished photos that no post attaches after about 24 hours, so a retried upload leaves nothing behind. Meta states no limit on attached photos; Glendy takes 20, like an Instagram carousel. A post of more than one file takes no video. |
 | Page Reel (one video) | `POST /{page-id}/video_reels` with `upload_phase=start`, then `POST` the returned `upload_url` (rupload.facebook.com) with headers `Authorization: OAuth <page token>` and `file_url`, then `POST /{page-id}/video_reels` with `upload_phase=finish`, `video_id`, `video_state=PUBLISHED` and `description` | Polls `GET /{video}?fields=status` until the publishing phase completes; a phase error fails the job with Meta's message. Then reads `permalink_url`. A Reel runs 3 to 90 seconds; Meta allows 30 API-published Reels per Page per 24 hours. [Reels Publishing](https://developers.facebook.com/documentation/video-api/guides/reels-publishing) |
 
-Meta fetches every file from a signed Glendy URL that works for one hour (`/api/media/{id}/file`). The bucket stays private. The browser redraws every photo as a JPEG at most 1440 px wide, because Instagram takes only JPEG. Before a job starts, Glendy refuses an Instagram photo (or a carousel with one) outside 4:5 to 1.91:1, and a Reel under 3 seconds, over 15 minutes or over 300 MB. It refuses a Facebook Reel under 3 or over 90 seconds.
+Meta fetches every file from a signed Glendy URL that works for one hour (`/api/media/{id}/file`). The bucket stays private. The browser redraws every photo as a JPEG at most 1080 px wide, because Instagram takes only JPEG. Before a job starts, Glendy refuses an Instagram photo (or a carousel with one) outside 4:5 to 1.91:1, and a Reel under 3 seconds, over 15 minutes or over 300 MB. It refuses a Facebook Reel under 3 or over 90 seconds.
 
 A post that Meta may have accepted, but that Glendy couldn't confirm, ends `unconfirmed`, never retried. Examples are a network error on `media_publish` and a video that is still processing after 15 minutes.
 

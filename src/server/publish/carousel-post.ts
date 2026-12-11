@@ -5,7 +5,8 @@
 import { and, eq, inArray, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { EXPORT_SIZE } from '#/lib/carousel-doc'
-import { MAX_CAPTION, type PublishError } from '#/lib/publish'
+import type { PublishError } from '#/lib/publish'
+import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { ownedDraft } from '#/server/carousel/carousels'
 import { exportCarousel, firstReady } from '#/server/carousel/exports'
 import { db } from '#/server/db/client'
@@ -25,13 +26,16 @@ export const postCarouselInput = z.object({
   revision: z.number().int().min(1),
   /** The slides to post, in order. 0 is the first slide. */
   ordinals: mediaFromExportInput.shape.ordinals,
-  caption: z.string().max(MAX_CAPTION),
+  /** The shared caption; each account checks it, or its own, against its platform's limit. */
+  caption: z.string().max(LONGEST_CAPTION),
   targets: z
     .array(
       z.object({
         accountId: z.string().min(1),
         /** Chosen by the client, so a retried or doubled Post returns the same job instead of posting twice. */
         jobId: z.uuid(),
+        /** The account's own caption, in place of the shared one. */
+        caption: z.string().max(LONGEST_CAPTION).optional(),
         settings: z.unknown(),
       }),
     )
@@ -72,7 +76,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
     input.targets.map(async (target) => {
       const existing = await getPublishJob(actor, target)
       if (existing.ok) return sameJob(existing.job, input.postId, target.accountId) ? ({ ok: true, existing: true } as const) : ({ ok: false, error: 'job_conflict' } as const)
-      const result = await checkAccount({ brandId, accountId: target.accountId, files: slides, caption: input.caption, settings: target.settings })
+      const result = await checkAccount({ brandId, accountId: target.accountId, files: slides, caption: target.caption ?? input.caption, settings: target.settings })
       return result.ok ? { ...result, existing: false } : result
     }),
   )
@@ -94,7 +98,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
                 socialAccountId: target.accountId,
                 platform: check.platform,
                 createdByUserId: actor.userId,
-                caption: input.caption,
+                caption: target.caption ?? input.caption,
                 settings: check.settings,
                 status: 'preparing',
                 carouselExportId: exported.export.id,

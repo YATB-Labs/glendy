@@ -1,5 +1,5 @@
 // The content calendar (/calendar) for verify:flow: every post made through glendy in month, week and list views, the
-// filters in the URL, a post's sheet with Try again, and the phone layout. Runs after "Publishing", whose posts it shows,
+// filters in the URL, a post's sheet with Try again, and the phone layout. Runs after the composer block, whose posts it shows,
 // on the same brand: the fake TikTok, Instagram and Facebook accounts are connected.
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -18,8 +18,8 @@ export async function verifyCalendarEmpty(page: Page, base: string) {
   await page.goto(`${base}/calendar`)
   await hydrated(page, 'main a')
   const today = page.getByRole('region', { name: await todayLabel(page) })
-  await today.getByRole('link', { name: '+ New post' }).waitFor()
-  expectEqual('with no posts yet, the month is empty and today holds the mascot and New post', await page.getByRole('region').getByRole('button').count(), 0)
+  await today.getByRole('button', { name: '+ New post' }).waitFor()
+  expectEqual('with no posts yet, the month is empty and today holds the mascot and New post', await page.getByRole('region').getByRole('button').count(), 1)
   await shots(page, 'calendar-empty')
 }
 
@@ -50,7 +50,7 @@ export async function verifyCalendar({ page, base, brandId, studioId, danaKimId,
   const label = await todayLabel(page)
   const today = page.getByRole('region', { name: label })
   await today.getByRole('button', { name: `+${total - 2} more` }).waitFor()
-  expectEqual(`the month opens from the sidebar, today showing 2 of its ${total} posts and "+${total - 2} more"`, await today.getByRole('button').count(), 3)
+  expectEqual(`the month opens from the sidebar, today showing 2 of its ${total} posts, "+${total - 2} more" and New post on this day`, await today.getByRole('button').count(), 4)
   await shots(page, 'calendar-month')
   await today.getByRole('button', { name: `+${total - 2} more` }).click()
   const popover = page.locator('[popover]:popover-open')
@@ -66,7 +66,7 @@ export async function verifyCalendar({ page, base, brandId, studioId, danaKimId,
   const chips = page.getByRole('group', { name: 'Filter by account' })
   await chips.getByRole('button', { name: '@dana.kim' }).click()
   await page.waitForURL((url) => url.searchParams.has('accounts'))
-  await until('the filtered month', async () => ((await today.getByRole('button').count()) === 1 ? true : null))
+  await until('the filtered month', async () => ((await today.getByRole('button').count()) === 2 ? true : null))
   expectEqual(
     'the @dana.kim chip puts its id in the URL and leaves only its TikTok post on today',
     JSON.stringify([search(page).accounts, await today.getByRole('button', { name: /TikTok/ }).count()]),
@@ -77,7 +77,7 @@ export async function verifyCalendar({ page, base, brandId, studioId, danaKimId,
 
   await page.getByRole('navigation', { name: 'Range' }).getByRole('link', { name: 'Week' }).click()
   await page.waitForURL((url) => url.searchParams.get('range') === 'week')
-  await until('the week', async () => ((await today.getByRole('button').count()) === total ? true : null))
+  await until('the week', async () => ((await today.getByRole('button').count()) === total + 1 ? true : null))
   ok(`Week stacks all ${total} of today's posts in its column (?range=week)`)
   await shots(page, 'calendar-week')
 

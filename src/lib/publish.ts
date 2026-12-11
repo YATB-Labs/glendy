@@ -16,9 +16,6 @@ export type MediaContentType = (typeof MEDIA_CONTENT_TYPES)[number]
 export const mediaKindOf = (contentType: MediaContentType): MediaKind =>
   (MEDIA_TYPES.image.contentTypes as readonly string[]).includes(contentType) ? 'image' : 'video'
 
-/** The caption box's cap: the shortest limit of any account (publish-rules.ts), so one caption fits them all. */
-export const MAX_CAPTION = 2200
-
 export const PUBLISH_ERRORS = [
   'not_found',
   'media_not_ready',

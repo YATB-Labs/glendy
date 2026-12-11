@@ -13,13 +13,14 @@ import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyTakes } from './verify-takes.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifySharePost } from './verify-share-post.ts'
+import { verifyComposer } from './verify-composer.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
-import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
-import { FAKE_COVER, FAKE_TIKTOK_PORT, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from './fake-tiktok.ts'
+import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
+import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 import { landingCopy, siteConfig } from '../src/lib/site.ts'
 import { freshState } from './verify-state.ts'
 
@@ -715,241 +716,9 @@ async function main() {
       await page.waitForURL(`${BASE}/posts`)
     }
 
-    if (block('Publishing: uploading media', ['publish', 'calendar'])) {
+    if (block('Publishing: the composer (fake TikTok and Meta servers)', ['publish', 'calendar'])) {
       if (wants('calendar')) await verifyCalendarEmpty(page, BASE)
-      // The sidebar no longer links Publish (#62), so the page is opened by its URL.
-      await page.goto(`${BASE}/publish`)
-      await page.getByText('@dana.kim').waitFor()
-      ok('/publish lists the connected accounts')
-      await hydrated(page, 'input[type=file]')
-      await shot(page, 'publish-empty')
-      const png = await samplePng(page)
-      await page.getByLabel('Video or photo').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
-      await page.getByAltText('Preview of your photo').waitFor()
-      await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
-      const [imageRow] = d1Rows(
-        `select m.kind, m.status, m.content_type as type, m.file_name as name, m.width, m.height from media m join brand b on b.id = m.brand_id
-         join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
-      )
-      expectEqual(
-        'a picked PNG is converted to JPEG in the browser before upload',
-        JSON.stringify(imageRow),
-        JSON.stringify({ kind: 'image', status: 'ready', type: 'image/jpeg', name: 'cover.jpg', width: 1080, height: 1350 }),
-      )
-      const video = await sampleVideo(page)
-      await page.getByLabel('Video or photo').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video })
-      await page.getByLabel('Preview of your video').waitFor()
-      await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
-      const [videoRow] = d1Rows(
-        `select m.id, m.brand_id as brandId, m.kind, m.status, m.content_type as type, m.size_bytes as size, m.width, m.height,
-           m.duration_ms between 3500 and 4500 as duration, m.upload_id as uploadId
-         from media m join brand b on b.id = m.brand_id join user u on u.id = b.owner_user_id where u.email = '${user.email}' order by m.created_at desc limit 1`,
-      )
-      expectEqual(
-        'an uploaded video is saved ready in D1 with its size, dimensions and duration',
-        JSON.stringify({ ...videoRow, id: undefined, brandId: undefined }),
-        JSON.stringify({ kind: 'video', status: 'ready', type: 'video/mp4', size: video.length, width: 720, height: 1280, duration: 1, uploadId: null }),
-      )
-      expectEqual('the video bytes are in the local R2 bucket under the brand', r2Object(`brands/${videoRow.brandId}/media/${videoRow.id}`).equals(video), true)
-      section('Publishing to TikTok (fake TikTok server)')
-      expectEqual('a TikTok account connected without video.publish is listed but blocked', await page.getByRole('radio', { name: /@dana\.cooks/ }).isDisabled(), true)
-      await page.getByRole('button', { name: 'Allow posting' }).first().waitFor()
-      ok('an account whose grant lacks posting offers Allow posting on /publish')
-      await shot(page, 'access-publish-allow')
-      expectEqual(
-        'an Instagram account that declined publishing on a reconnect is blocked too: the latest grant counts',
-        await page.getByRole('radio', { name: /@dana\.makes/ }).isDisabled(),
-        true,
-      )
-      await page.getByText('@dana.kim', { exact: true }).click()
-      const tiktokForm = page.getByRole('region', { name: 'TikTok settings' })
-      await tiktokForm.getByText('Posting to TikTok as Dana Kim').waitFor()
-      ok('choosing a TikTok account queries creator_info and shows the creator nickname')
-      const privacy = tiktokForm.getByRole('combobox', { name: /^Who can view this video/ })
-      const postButton = page.getByRole('button', { name: 'Post to TikTok' })
-      expectEqual(
-        'privacy has no default, and lists exactly the levels creator_info returned',
-        JSON.stringify([await privacy.textContent(), await (async () => {
-          await privacy.click()
-          const names = await tiktokForm.getByRole('option').allTextContents()
-          await page.keyboard.press('Escape')
-          return names
-        })()]),
-        JSON.stringify(['Choose who can view', ['Everyone', 'Friends', 'Only me']]),
-      )
-      expectEqual('Post stays disabled until a privacy level is chosen', await postButton.isDisabled(), true)
-      const interactions = ['Comment', 'Duet', 'Stitch'].map((name) => tiktokForm.getByRole('checkbox', { name: new RegExp(`^${name}`) }))
-      expectEqual(
-        'Comment, Duet and Stitch start off, and Stitch is disabled because creator_info says so',
-        JSON.stringify(await Promise.all(interactions.map(async (c) => [await c.isChecked(), await c.isDisabled()]))),
-        JSON.stringify([[false, false], [false, false], [false, true]]),
-      )
-      const disclose = tiktokForm.getByRole('switch', { name: 'Disclose video content' })
-      expectEqual('the content disclosure switch starts off', await disclose.isChecked(), false)
-      await pickOption(tiktokForm, 'Who can view this video', 'Only me')
-      await disclose.check()
-      await tiktokForm.getByText('You need to indicate if your content promotes yourself, a third party, or both.').waitFor()
-      // The form reports its settings after it renders, so give the button a moment to follow.
-      const disabledSoon = (button: typeof postButton) => until('the button to disable', async () => (await button.isDisabled()) || null, 5000).catch(() => false)
-      expectEqual('with disclosure on and nothing chosen, Post is disabled', await disabledSoon(postButton), true)
-      const brandedContent = tiktokForm.getByRole('checkbox', { name: /^Branded content/ })
-      expectEqual('Branded content is disabled while only the creator can view', await brandedContent.isDisabled(), true)
-      await pickOption(tiktokForm, 'Who can view this video', 'Everyone')
-      await brandedContent.check()
-      await tiktokForm.getByText("Your video will be labeled as 'Paid partnership'").waitFor()
-      await tiktokForm.getByRole('link', { name: 'Branded Content Policy' }).waitFor()
-      await shot(page, 'tiktok-branded-content')
-      await privacy.click()
-      expectEqual("with Branded content on, 'Only me' can't be chosen", await tiktokForm.getByRole('option', { name: /^Only me/ }).getAttribute('aria-disabled'), 'true')
-      await page.keyboard.press('Escape')
-      await brandedContent.uncheck()
-      await tiktokForm.getByRole('checkbox', { name: 'Your brand' }).check()
-      await tiktokForm.getByText("Your video will be labeled as 'Promotional content'").waitFor()
-      expectEqual(
-        'Your brand alone shows the Promotional content label and only the Music Usage Confirmation',
-        JSON.stringify(await tiktokForm.getByRole('link').allTextContents()),
-        JSON.stringify(['Music Usage Confirmation']),
-      )
-      await interactions[0].check()
-      await page.getByLabel('Title').fill('Verify post #glendy')
-      await shot(page, 'tiktok-settings')
-      await postButton.click()
-      await page.getByText('TikTok can take a few minutes to process your video before it shows on your profile.').waitFor()
-      ok('posting shows that TikTok may take a few minutes')
-      await page.getByRole('region', { name: 'This post' }).getByRole('link', { name: 'View the post' }).waitFor({ timeout: 60_000 })
-      await shot(page, 'tiktok-posted')
-      const [tiktokJob] = d1Rows(
-        `select j.status, j.remote_id as remoteId, j.permalink, j.error_code as error, j.carousel_export_id as exportId from publish_job j join brand b on b.id = j.brand_id
-         join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = 'tiktok' order by j.created_at desc limit 1`,
-      )
-      const sent = FAKE_TIKTOK_POSTS.at(-1)!
-      expectEqual(
-        'the job ends published with the post link, after polling the publish status, linked to no carousel since the video was uploaded as is',
-        JSON.stringify(tiktokJob),
-        JSON.stringify({ status: 'published', remoteId: sent.publishId, permalink: `https://www.tiktok.com/@dana.kim/video/${fakeTiktokPostId(sent.publishId)}`, error: null, exportId: null }),
-      )
-      expectEqual(
-        'TikTok received the chosen settings and the whole video by FILE_UPLOAD',
-        JSON.stringify({ ...sent.postInfo, bytes: Buffer.concat(sent.received).equals(video), type: sent.contentType, checks: sent.statusChecks }),
-        JSON.stringify({
-          title: 'Verify post #glendy',
-          privacy_level: 'PUBLIC_TO_EVERYONE',
-          disable_comment: false,
-          disable_duet: true,
-          disable_stitch: true,
-          brand_content_toggle: false,
-          brand_organic_toggle: true,
-          bytes: true,
-          type: 'video/mp4',
-          checks: 2,
-        }),
-      )
-      section('Publishing to Instagram and a Facebook Page (fake Meta server)')
-      const thisPost = page.getByRole('region', { name: 'This post' })
-      async function postAndWait(button: string) {
-        await page.getByRole('button', { name: button }).click()
-        await thisPost.getByRole('link', { name: 'View the post' }).waitFor({ timeout: 60_000 })
-      }
-      async function pick(file: { name: string; mimeType: string; buffer: Buffer }, preview: () => Promise<void>) {
-        await page.getByLabel('Video or photo').setInputFiles(file)
-        await preview()
-        await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: 30_000 })
-      }
-      const lastJob = (platform: string) =>
-        d1Rows(
-          `select j.status, j.permalink, j.platform_post_id as postId from publish_job j join brand b on b.id = j.brand_id
-           join user u on u.id = b.owner_user_id where u.email = '${user.email}' and j.platform = '${platform}' order by j.created_at desc limit 1`,
-        )[0]
-      const received = () => {
-        const p = FAKE_META_POSTS.at(-1)!
-        return { kind: p.kind, account: p.accountId, caption: p.caption, type: p.contentType }
-      }
-
-      await page.getByText('@dana.studio', { exact: true }).click()
-      await page.getByRole('region', { name: 'Instagram settings' }).getByText('This video posts as a Reel and shows in your feed.').waitFor()
-      await page.getByLabel('Caption').fill('Reel from Glendy')
-      await postAndWait('Post to Instagram')
-      await shot(page, 'instagram-reel-posted')
-      expectEqual(
-        'Instagram fetched the video from its signed Glendy URL and published it as a Reel',
-        JSON.stringify({ ...received(), same: FAKE_META_POSTS.at(-1)!.bytes.equals(video) }),
-        JSON.stringify({ kind: 'instagram_reel', account: '17841400123456789', caption: 'Reel from Glendy', type: 'video/mp4', same: true }),
-      )
-      expectEqual(
-        'the Reel job ends published with its Instagram permalink, after the container finished processing',
-        JSON.stringify(lastJob('instagram')),
-        JSON.stringify({ status: 'published', permalink: FAKE_META_POSTS.at(-1)!.permalink, postId: FAKE_META_POSTS.at(-1)!.id }),
-      )
-
-      await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
-      const accounts = page.getByRole('region', { name: 'Account' })
-      await accounts.getByText('@dana.kim', { exact: true }).click()
-      await tiktokForm.getByRole('combobox', { name: /^Who can view this photo/ }).waitFor()
-      expectEqual(
-        'a photo with a TikTok account shows the photo post settings: Comment but no Duet or Stitch, and Post waits for a privacy choice',
-        `${await tiktokForm.getByLabel('Comment').count()} ${await tiktokForm.getByLabel('Duet').count()} ${await tiktokForm.getByLabel('Stitch').count()} ${await page.getByRole('button', { name: 'Post to TikTok' }).isDisabled()}`,
-        '1 0 0 true',
-      )
-      await accounts.getByText('@dana.studio', { exact: true }).click()
-      await page.getByRole('region', { name: 'Instagram settings' }).getByText('This photo posts to your feed.').waitFor()
-      await page.getByLabel('Caption').fill('Photo from Glendy')
-      await postAndWait('Post to Instagram')
-      expectEqual(
-        'an Instagram photo is posted to the feed as the JPEG the browser made',
-        JSON.stringify({ ...received(), jpeg: FAKE_META_POSTS.at(-1)!.bytes.subarray(0, 2).toString('hex') }),
-        JSON.stringify({ kind: 'instagram_image', account: '17841400123456789', caption: 'Photo from Glendy', type: 'image/jpeg', jpeg: 'ffd8' }),
-      )
-
-      const bakery = FAKE_PAGES.bakery.id
-      await page.getByText("Dana's Bakery", { exact: true }).click()
-      await page.getByRole('region', { name: 'Facebook settings' }).getByText('This photo posts to the Page.').waitFor()
-      await page.getByLabel('Caption').fill('Fresh from the oven')
-      await shot(page, 'facebook-photo')
-      await postAndWait('Post to Facebook')
-      expectEqual(
-        'a photo posts to the Facebook Page, and the job links to the Page post',
-        JSON.stringify({ ...received(), job: lastJob('facebook') }),
-        JSON.stringify({
-          kind: 'page_photo',
-          account: bakery,
-          caption: 'Fresh from the oven',
-          type: 'image/jpeg',
-          job: { status: 'published', permalink: `https://www.facebook.com/${FAKE_META_POSTS.at(-1)!.id}`, postId: FAKE_META_POSTS.at(-1)!.id },
-        }),
-      )
-
-      await pick({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: video }, () => page.getByLabel('Preview of your video').waitFor())
-      await page.getByRole('region', { name: 'Facebook settings' }).getByText('This video posts to the Page as a Reel.').waitFor()
-      await postAndWait('Post to Facebook')
-      const pageVideo = FAKE_META_POSTS.at(-1)!
-      expectEqual(
-        'a video posts to the Page as a Reel: Meta fetches it at the upload URL, finish publishes it, and the job waits for processing',
-        JSON.stringify({ ...received(), same: pageVideo.bytes.equals(video), job: lastJob('facebook') }),
-        JSON.stringify({
-          kind: 'page_reel',
-          account: bakery,
-          caption: 'Fresh from the oven',
-          type: 'video/mp4',
-          same: true,
-          job: { status: 'published', permalink: `https://www.facebook.com/reel/${pageVideo.id}/`, postId: pageVideo.id },
-        }),
-      )
-      await shot(page, 'facebook-video-posted')
-      const recentLinks = page.getByRole('region', { name: 'Recent posts' }).getByRole('link', { name: 'View the post' })
-      expectEqual(
-        'Recent posts keeps each job live until all five show as posted, each with its link',
-        await until('five posted jobs', async () => ((await recentLinks.count()) === 5 ? 5 : null), 15_000).catch(() => recentLinks.count()),
-        5,
-      )
-      await pick({ name: 'long.mp4', mimeType: 'video/mp4', buffer: longVideo() }, () => page.getByText('long.mp4').first().waitFor())
-      const facebookAlert = page.getByRole('region', { name: 'Facebook settings' }).getByRole('alert')
-      await facebookAlert.waitFor()
-      expectEqual(
-        'a video over 90 seconds is refused for a Facebook Page, since a Reel runs 3 to 90 seconds, and Post stays disabled',
-        JSON.stringify({ alert: await facebookAlert.textContent(), disabled: await page.getByRole('button', { name: 'Post to Facebook' }).isDisabled() }),
-        JSON.stringify({ alert: 'This video is longer than the account can post. Trim it and try again.', disabled: true }),
-      )
-      await shot(page, 'facebook-reel-too-long')
+      const { videoId } = await verifyComposer({ page, base: BASE, thisBrand, png: await samplePng(page), video: await sampleVideo(page), longVideo })
       section('Posting a carousel to Instagram (fake Meta server)')
       // Until the carousel editor posts, a headless client calls the operations: the client build of the publish
       // server functions calls the Worker over RPC. The brand's three newest photos, posted out of upload order.
@@ -960,8 +729,6 @@ async function main() {
           return fns[fn]({ data: input })
         }, [name, data] as const) as Promise<T>
       type Posted = { ok: true; results: ({ ok: true; job: { mediaKind: string; mediaCount: number } } | { ok: false; error: string })[] } | { ok: false; error: string }
-      await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
-      await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
       const newest = d1Rows(`select m.id from media m where m.brand_id in (${thisBrand}) and m.kind = 'image' order by m.created_at desc, m.rowid desc limit 3`).map((r) => String(r.id))
       const slides = [newest[1], newest[0], newest[2]]
       const [{ id: brandId }] = d1Rows(thisBrand)
@@ -975,10 +742,10 @@ async function main() {
       expectEqual(
         'a Facebook post of more than one file takes photos only, so a photo and a video are refused and no post or job is made',
         JSON.stringify([
-          await publishFn('publishPost', { ...refused, mediaIds: [slides[0], videoRow.id] }),
+          await publishFn('publishPost', { ...refused, mediaIds: [slides[0], videoId] }),
           d1Rows(`select (select count(*) from publish_job where caption = 'Carousel from Glendy') + (select count(*) from publish_post where id = '${refused.postId}') as n`)[0].n,
         ]),
-        JSON.stringify([{ ok: true, postId: refused.postId, results: [{ accountId: bakeryId, ok: false, error: 'unsupported_media' }] }, 0]),
+        JSON.stringify([{ ok: true, postId: refused.postId, results: [{ accountId: bakeryId, ok: false, error: 'unsupported_media' }], first: false }, 0]),
       )
       const carouselJob = carouselRequest(studioId)
       const queued = await publishFn<Posted>('publishPost', carouselJob.request)
@@ -1015,7 +782,9 @@ async function main() {
           jpeg: ['ffd8', 'ffd8', 'ffd8'],
         }),
       )
-      expectEqual('posting the same job again is the same job, not a second carousel', JSON.stringify((await publishFn<Posted>('publishPost', carouselJob.request)).ok) + FAKE_META_POSTS.filter((p) => p.kind === 'instagram_carousel').length, 'true1')
+      const carousels = () => FAKE_META_POSTS.filter((p) => p.kind === 'instagram_carousel').length
+      const carouselsBefore = carousels()
+      expectEqual('posting the same job again is the same job, not a second carousel', JSON.stringify((await publishFn<Posted>('publishPost', carouselJob.request)).ok) + (carousels() - carouselsBefore), 'true0')
       // A headless client reads the post back over the GET API routes, with the session cookie.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the API's JSON, checked field by field below
       const getJson = (path: string) => page.evaluate((url) => fetch(url).then(async (r) => ({ status: r.status, body: (await r.json()) as any })), path)
@@ -1039,11 +808,11 @@ async function main() {
         JSON.stringify([listed.status, listed.body.posts.some((p: { id: string }) => p.id === carouselJob.request.postId)]),
         JSON.stringify([200, true]),
       )
-      const unsigned = await statusAndLocation(`/api/media/${videoRow.id}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
+      const unsigned = await statusAndLocation(`/api/media/${videoId}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
       expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
       const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
       const part = (headers: Record<string, string>) =>
-        statusAndLocation(`/api/media/${videoRow.id}/parts/1`, { method: 'PUT', body: 'x', headers }).then((r) => r.status)
+        statusAndLocation(`/api/media/${videoId}/parts/1`, { method: 'PUT', body: 'x', headers }).then((r) => r.status)
       expectEqual(
         'an upload part from another site, or without a session, is refused',
         `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({})}`,
@@ -2014,9 +1783,17 @@ async function main() {
     }
 
     if (block('Auto replies: Reply to comments from a published Instagram post', ['publish'])) {
-      await page.goto(`${BASE}/publish`)
+      // A photo posted to @dana.studio alone, from the composer: its progress row offers Reply to comments.
+      await page.goto(`${BASE}/calendar`)
       await hydrated(page, 'main button')
-      await page.getByRole('region', { name: 'Recent posts' }).getByRole('link', { name: 'Reply to comments' }).first().click()
+      await page.getByRole('button', { name: '+ New post' }).first().click()
+      const composer = page.getByRole('dialog')
+      await composer.getByLabel('Photos or videos').setInputFiles({ name: 'reply.png', mimeType: 'image/png', buffer: await samplePng(page) })
+      const chips = composer.getByRole('group', { name: 'Accounts' })
+      for (const name of [/Dana's Bakery/, /dana\.kim/]) await chips.getByRole('button', { name }).click()
+      await composer.getByLabel('Caption', { exact: true }).fill('A photo to reply on')
+      await composer.getByRole('button', { name: 'Post to Instagram' }).click()
+      await composer.getByRole('link', { name: 'Reply to comments' }).click({ timeout: 60_000 })
       await page.waitForURL((url) => url.pathname === '/replies/new' && url.searchParams.has('media'))
       // The router keeps a numeric-looking string quoted, as JSON, so it reads back as a string.
       const publishedMedia = String(JSON.parse(new URL(page.url()).searchParams.get('media')!))
@@ -2126,7 +1903,6 @@ async function main() {
       await shots(page, 'posts-no-accounts')
       ok('Skip for now finishes onboarding and lands on Posts with its no-accounts empty state')
       for (const [path, empty] of [
-        ['/publish', 'No connected accounts yet. Connect one, and it shows up here.'],
         ['/carousels/new', 'No connected accounts yet. Connect one, and its videos show up here.'],
         ['/replies', 'No Instagram account yet'],
       ]) {
@@ -2134,7 +1910,7 @@ async function main() {
         await page.getByText(empty).waitFor()
         await shots(page, `no-accounts${path.replaceAll('/', '-')}`)
       }
-      ok('with no accounts, Publish, Video to carousel and Auto replies each show their empty state')
+      ok('with no accounts, Video to carousel and Auto replies each show their empty state')
       if (wants('calendar')) await verifyCalendarNoAccounts(page, BASE)
 
       await page.goto(`${BASE}/posts`)

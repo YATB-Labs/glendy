@@ -265,7 +265,15 @@ export const createPostInput = z.object({
 /** One target's outcome, in the order asked for. */
 export type TargetResult = { accountId: string } & JobResult
 
-export type CreatePostResult = { ok: true; postId: string; results: TargetResult[] } | { ok: false; error: 'not_found' | 'media_not_ready' }
+export type CreatePostResult =
+  | {
+      ok: true
+      postId: string
+      results: TargetResult[]
+      /** The brand's first post ever: the milestone the done state celebrates. */
+      first: boolean
+    }
+  | { ok: false; error: 'not_found' | 'media_not_ready' }
 
 /**
  * Checks each account against the files and its caption, saves the post with one queued job per account that passed,
@@ -333,7 +341,13 @@ export async function createPost(actor: Actor, input: z.infer<typeof createPostI
       return { accountId, ...job }
     }),
   )
-  return { ok: true, postId: input.postId, results }
+  const oldest = await db
+    .select({ id: publishPost.id })
+    .from(publishPost)
+    .where(eq(publishPost.brandId, input.brandId))
+    .orderBy(asc(publishPost.createdAt), sql`${publishPost}.rowid`)
+    .get()
+  return { ok: true, postId: input.postId, results, first: oldest?.id === input.postId }
 }
 
 export const retryPostAccountInput = z.object({

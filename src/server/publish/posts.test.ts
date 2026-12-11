@@ -69,6 +69,7 @@ describe('createPost', () => {
     expect(result).toMatchObject({
       ok: true,
       postId,
+      first: true,
       results: [
         { accountId: 'ig1', ok: true, job: { id: igJob, postId, status: 'queued', caption: 'Shared', mediaCount: 2 } },
         { accountId: 'fb1', ok: true, job: { id: fbJob, postId, status: 'queued', caption: 'For the Page', mediaCount: 2 } },
@@ -91,6 +92,7 @@ describe('createPost', () => {
       { posts: 1, jobs: 2, files: 4 },
     ])
     expect(started).toEqual([igJob, fbJob])
+    expect(await createPost(dana, request({ postId: uuid(101), targets: [{ accountId: 'ig1', jobId: uuid(102), settings: {} }] }))).toMatchObject({ ok: true, first: false })
   })
 
   it("reports each account's refusal, and saves the accounts that passed", async () => {
@@ -108,6 +110,7 @@ describe('createPost', () => {
     expect(result).toEqual({
       ok: true,
       postId,
+      first: false,
       results: [
         { accountId: 'ig1', ok: false, error: 'caption_too_long' },
         { accountId: 'fb1', ok: false, error: 'unsupported_media' },

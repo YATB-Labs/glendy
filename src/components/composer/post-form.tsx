@@ -1,0 +1,319 @@
+// The form both the composer and the Share sheet's Post tab post with: a chip per account saying what it gets (or why
+// it can't, greyed), then Buffer-style tabs: All holds the shared caption, and each picked account can have its own
+// caption and, for TikTok, the settings its guidelines require. It reads plain media facts, so it doesn't care whether
+// the files are uploads or a carousel's slides.
+import { useCallback, useEffect, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
+import { GlendyMark } from '#/components/glendy-mark'
+import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
+import { TiktokSettingsForm } from '#/components/publish-tiktok'
+import { buttonClass, TEXTAREA } from '#/components/ui'
+import { PLATFORM_RULES, type MediaFacts } from '#/lib/publish-rules'
+import { siteConfig } from '#/lib/site'
+import { getShareTargets } from '#/server/publish/functions'
+import type { PublishTarget } from '#/server/publish/jobs'
+import type { Platform } from '#/server/social/types'
+import { FORMAT_LABEL, shownTab, type Choice, type ComposerAction, type ComposerState, type PostBlock } from './composer-state'
+import { Avatar, LINK } from './post-progress'
+
+export type Targets = { at: 'loading' } | { at: 'ready'; targets: PublishTarget[] } | { at: 'failed' }
+
+/** The brand's accounts, fetched when the form opens. */
+export function useShareTargets(brandId: string) {
+  const [targets, setTargets] = useState<Targets>({ at: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let ignore = false
+    getShareTargets({ data: { brandId } })
+      .then((result) => !ignore && setTargets(result.ok ? { at: 'ready', targets: result.targets } : { at: 'failed' }))
+      .catch(() => !ignore && setTargets({ at: 'failed' }))
+    return () => {
+      ignore = true
+    }
+  }, [brandId, attempt])
+  const reload = () => {
+    setTargets({ at: 'loading' })
+    setAttempt((n) => n + 1)
+  }
+  return [targets, reload] as const
+}
+
+/** "Post to Instagram", "Post to 3 accounts". */
+export const postLabel = (active: Choice[]) =>
+  active.length === 0 ? 'Post' : active.length === 1 ? `Post to ${PLATFORM_LABEL[active[0].target.platform]}` : `Post to ${active.length} accounts`
+
+/** A greyed chip's word for why. */
+function shortReason(platform: Platform, block: PostBlock) {
+  switch (block) {
+    case 'unsupported_media':
+      return platform === 'facebook' ? 'photos only' : 'one video only'
+    case 'too_many_files':
+      return `up to ${PLATFORM_RULES[platform].maxItems}`
+    case 'needs_reauth':
+    case 'missing_scope':
+      return 'reconnect'
+    case 'unsupported':
+      return 'coming soon'
+    default:
+      return "can't post this"
+  }
+}
+
+/** The line under the chips that says why. */
+function reasonText(platform: Platform, block: PostBlock, files: number) {
+  switch (block) {
+    case 'needs_reauth':
+    case 'missing_scope':
+    case 'unsupported':
+      return BLOCKED[block]
+    case 'unsupported_media':
+      return platform === 'facebook' ? 'Facebook takes several files only as photos.' : 'TikTok posts a video on its own.'
+    case 'too_many_files': {
+      const max = PLATFORM_RULES[platform].maxItems
+      return `Takes up to ${max}. Remove ${files - max} to post here.`
+    }
+    default:
+      return ERROR_MESSAGE[block]
+  }
+}
+
+const NEEDS: Record<NonNullable<Choice['needs']>, string> = { settings: 'finish its TikTok settings', caption_too_long: 'caption too long' }
+
+type Props = {
+  brandId: string
+  targets: Targets
+  choices: Choice[]
+  media: readonly MediaFacts[]
+  state: ComposerState
+  dispatch: Dispatch<ComposerAction>
+  onReload: () => void
+  /** Copy in place of a reason's own, where the owner knows better (the Share sheet's shape). */
+  reasons?: Partial<Record<PostBlock, string>>
+  children?: ReactNode
+}
+
+export function PostForm({ brandId, targets, choices, media, state, dispatch, onReload, reasons = {}, children }: Props) {
+  if (targets.at === 'loading') {
+    return (
+      <p role="status" className="text-sm text-zinc-600">
+        Loading your accounts…
+      </p>
+    )
+  }
+  if (targets.at === 'failed') {
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+        {siteConfig.name} couldn't load your accounts.
+        <button type="button" onClick={onReload} className={buttonClass('secondary', 'sm')}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+  if (choices.length === 0) {
+    return (
+      <div className="flex flex-col items-center rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-8 text-center">
+        <GlendyMark size={48} />
+        <p className="mt-3 text-sm font-medium text-zinc-900">No accounts to post to yet</p>
+        <a href="/posts" className={`mt-4 ${buttonClass('secondary', 'sm')}`}>
+          Connect an account
+        </a>
+      </div>
+    )
+  }
+  // An account blocked for good (reconnect) says why even when it isn't picked, as on a Post again.
+  const stopped = choices.filter((c) => c.block && (c.target.blocked || !state.off.includes(c.target.accountId)))
+  const active = choices.filter((c) => c.active)
+  const tab = shownTab(state, choices)
+  // TikTok's forms stay mounted while their accounts are picked, so a tab switch or a greyed spell keeps their choices.
+  const tiktoks = choices.filter((c) => c.target.platform === 'tiktok' && !c.target.blocked && !state.off.includes(c.target.accountId))
+  return (
+    <div>
+      <div role="group" aria-label="Accounts" className="flex flex-wrap gap-2">
+        {choices.map(({ target, block, active: on, format }) => (
+          <button
+            key={target.accountId}
+            type="button"
+            aria-pressed={on}
+            aria-describedby={stopped.some((c) => c.target === target) ? `reason-${target.accountId}` : undefined}
+            disabled={block !== null}
+            onClick={() => dispatch({ type: 'toggle', accountId: target.accountId })}
+            className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pr-4 pl-1.5 text-left text-sm text-zinc-900 transition-colors not-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
+          >
+            <Avatar target={target} dim={block !== null} />
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate">
+                <span className="sr-only">{PLATFORM_LABEL[target.platform]} </span>
+                {targetName(target)}
+              </span>
+              {(format || block) && (
+                <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
+                  {block ? shortReason(target.platform, block) : FORMAT_LABEL[format!]}
+                </span>
+              )}
+            </span>
+          </button>
+        ))}
+        <a
+          href="/posts"
+          className="inline-flex h-12 items-center rounded-full border border-dashed border-zinc-300 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+        >
+          + Connect
+        </a>
+      </div>
+      {stopped.length > 0 && (
+        <ul className="mt-3 space-y-1 text-xs text-zinc-600">
+          {stopped.map(({ target, block }) => (
+            <li key={target.accountId} id={`reason-${target.accountId}`}>
+              <span className="font-medium text-zinc-700">{targetName(target)}</span> · {reasons[block!] ?? reasonText(target.platform, block!, media.length)}{' '}
+              {(block === 'needs_reauth' || block === 'missing_scope') && (
+                <a href={reconnectHref(target, brandId)} className={LINK}>
+                  Reconnect
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {active.length > 0 && <Tabs active={active} tab={tab} onTab={(t) => dispatch({ type: 'tab', tab: t })} />}
+      <div role="tabpanel" id="post-panel" aria-labelledby={`post-tab-${tab}`} className="mt-4">
+        {tab === 'all' ? <AllTab active={active} state={state} dispatch={dispatch} /> : <AccountTab choice={active.find((c) => c.target.accountId === tab)!} dispatch={dispatch} />}
+        {tiktoks.map((c) => (
+          <div key={c.target.accountId} hidden={tab !== c.target.accountId} className="mt-5 border-t border-zinc-100 pt-5">
+            <TiktokSlot brandId={brandId} target={c.target} media={media} dispatch={dispatch} />
+          </div>
+        ))}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** All, then a tab per account that will post: its avatar, its name while open, and a dot when it's customized (blue)
+ *  or needs something (amber). The arrow keys move between them. */
+function Tabs({ active, tab, onTab }: { active: Choice[]; tab: string; onTab: (tab: string) => void }) {
+  const ids = ['all', ...active.map((c) => c.target.accountId)]
+  const move = (from: string, by: number) => {
+    const next = ids[(ids.indexOf(from) + by + ids.length) % ids.length]
+    onTab(next)
+    document.getElementById(`post-tab-${next}`)?.focus()
+  }
+  const tabProps = (id: string) => ({
+    type: 'button' as const,
+    role: 'tab',
+    id: `post-tab-${id}`,
+    'aria-selected': tab === id,
+    'aria-controls': 'post-panel',
+    tabIndex: tab === id ? 0 : -1,
+    onClick: () => onTab(id),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') move(id, e.key === 'ArrowRight' ? 1 : -1)
+    },
+  })
+  return (
+    <div role="tablist" aria-label="Edit for" className="mt-5 flex gap-1 overflow-x-auto rounded-full bg-zinc-100 p-1">
+      <button {...tabProps('all')} className="h-9 shrink-0 rounded-full px-3.5 text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm">
+        All
+      </button>
+      {active.map((c) => {
+        const id = c.target.accountId
+        return (
+          <button
+            key={id}
+            {...tabProps(id)}
+            aria-label={targetName(c.target)}
+            className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full pr-1 pl-0.5 text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:pr-3 aria-selected:text-zinc-900 aria-selected:shadow-sm"
+          >
+            <span className="origin-left scale-[0.89]">
+              <Avatar target={c.target} />
+            </span>
+            {tab === id && <span className="-ml-1 truncate">{targetName(c.target)}</span>}
+            {(c.needs || c.customized) && <span aria-hidden className={`absolute top-1 right-1 size-2 rounded-full ring-2 ring-zinc-100 ${c.needs ? 'bg-amber-500' : 'bg-brand-600'}`} />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+const counter = (length: number, max: number) => (
+  <p className={`mt-1 text-right text-xs tabular-nums ${length > max ? 'font-medium text-red-700' : 'text-zinc-400'}`}>
+    {length} / {max}
+  </p>
+)
+
+function AllTab({ active, state, dispatch }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction> }) {
+  const shared = active.filter((c) => !c.customized)
+  const max = shared.length ? Math.min(...shared.map((c) => c.captionMax)) : 2200
+  const customized = active.filter((c) => c.customized).length
+  const needing = active.filter((c) => c.needs)
+  return (
+    <>
+      <label htmlFor="post-caption" className="block text-sm font-medium text-zinc-700">
+        Caption
+      </label>
+      <textarea
+        id="post-caption"
+        value={state.caption}
+        rows={3}
+        placeholder="Write a caption"
+        onChange={(e) => dispatch({ type: 'caption', caption: e.target.value })}
+        className={`mt-1.5 resize-y ${TEXTAREA}`}
+      />
+      {counter(state.caption.length, max)}
+      {(customized > 0 || needing.length > 0) && (
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          {customized > 0 && <span className="inline-flex h-6 items-center rounded-full bg-brand-100 px-2.5 text-xs font-semibold text-brand-700">{customized} customized</span>}
+          {needing.map((c) => (
+            <button
+              key={c.target.accountId}
+              type="button"
+              onClick={() => dispatch({ type: 'tab', tab: c.target.accountId })}
+              className="inline-flex h-6 cursor-pointer items-center rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-brand-500"
+            >
+              {targetName(c.target)} · {NEEDS[c.needs!]}
+            </button>
+          ))}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** An account's own caption: the shared one until edited here; Use shared drops it. */
+function AccountTab({ choice, dispatch }: { choice: Choice; dispatch: Dispatch<ComposerAction> }) {
+  const id = choice.target.accountId
+  const name = targetName(choice.target)
+  return (
+    <>
+      <div className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+        <label htmlFor={`caption-${id}`}>Caption</label>
+        {choice.customized ? (
+          <button type="button" onClick={() => dispatch({ type: 'accountCaption', accountId: id, caption: undefined })} className={`ml-auto cursor-pointer text-xs ${LINK}`}>
+            Use shared
+          </button>
+        ) : (
+          <span className="ml-auto text-xs font-normal text-zinc-500">Same as All</span>
+        )}
+      </div>
+      <textarea
+        id={`caption-${id}`}
+        aria-label={`Caption for ${name}`}
+        value={choice.caption}
+        rows={3}
+        placeholder="Write a caption"
+        onChange={(e) => dispatch({ type: 'accountCaption', accountId: id, caption: e.target.value })}
+        className={`mt-1.5 resize-y ${TEXTAREA} ${choice.customized ? '' : 'bg-zinc-50 text-zinc-500'}`}
+      />
+      {counter(choice.caption.length, choice.captionMax)}
+    </>
+  )
+}
+
+/** One TikTok account's settings form, which reports them into the composer's state. */
+function TiktokSlot({ brandId, target, media, dispatch }: { brandId: string; target: PublishTarget; media: readonly MediaFacts[]; dispatch: Dispatch<ComposerAction> }) {
+  const onChange = useCallback((settings: unknown | null) => dispatch({ type: 'settings', accountId: target.accountId, settings }), [dispatch, target.accountId])
+  const first = media[0]
+  const file = first ? { kind: first.kind, durationMs: media.length === 1 ? first.durationMs : null } : null
+  return <TiktokSettingsForm brandId={brandId} target={target} media={file} onChange={onChange} />
+}

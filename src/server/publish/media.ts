@@ -19,6 +19,10 @@ const URL_TTL_S = 60 * 60
 // Grouped by brand, so deleting a brand's files is one prefix delete.
 export const mediaKey = (brandId: string, mediaId: string) => `brands/${brandId}/media/${mediaId}`
 
+/** A video's poster: one small JPEG frame the browser took at upload, for thumbnails. */
+const posterKey = (brandId: string, mediaId: string) => `${mediaKey(brandId, mediaId)}.poster.jpg`
+export const POSTER_MAX_BYTES = 1024 ** 2
+
 /** The media id of an export's slide. Fixed, so copying a slide twice finds the first copy, and a job's files show which
  *  export they came from. */
 export const exportMediaId = (exportId: string, ordinal: number) => `${exportId}-${ordinal}`
@@ -164,7 +168,7 @@ export async function serveSignedMedia(mediaId: string, request: Request, now = 
   if (!(await verifyUntil(URL_PURPOSE, mediaId, query.get('expires') ?? '', query.get('sig') ?? '', now))) return notFound()
   const row = await db.select({ brandId: media.brandId, status: media.status }).from(media).where(eq(media.id, mediaId)).get()
   if (row?.status !== 'ready') return notFound()
-  return mediaResponse(row.brandId, mediaId, request, { 'cache-control': 'private, no-store' })
+  return mediaResponse(mediaKey(row.brandId, mediaId), request, { 'cache-control': 'private, no-store' })
 }
 
 /** Serves a ready file to its owner, with Range support so a <video> can seek; `?download=1` sends it as its file name.
@@ -173,16 +177,35 @@ export async function serveOwnedMedia(actor: Actor | null, mediaId: string, requ
   const row = actor && (await ownedMedia(actor.userId, mediaId))
   if (row?.status !== 'ready') return notFound()
   const download = new URL(request.url).searchParams.get('download') === '1'
-  return mediaResponse(row.brandId, mediaId, request, {
+  return mediaResponse(mediaKey(row.brandId, mediaId), request, {
     'cache-control': 'private, max-age=31536000, immutable',
     ...(download ? { 'content-disposition': attachment(row.fileName) } : {}),
   })
 }
 
+export type SavePosterResult = { ok: true } | { ok: false; error: 'not_found' | 'bad_poster' }
+
+/** Saves a video's poster, a JPEG up to POSTER_MAX_BYTES. Saving it again replaces it. */
+export async function savePoster(actor: Actor, mediaId: string, jpeg: ArrayBuffer): Promise<SavePosterResult> {
+  const row = await ownedMedia(actor.userId, mediaId)
+  if (row?.kind !== 'video') return { ok: false, error: 'not_found' }
+  const head = new Uint8Array(jpeg, 0, Math.min(2, jpeg.byteLength))
+  if (jpeg.byteLength > POSTER_MAX_BYTES || head[0] !== 0xff || head[1] !== 0xd8) return { ok: false, error: 'bad_poster' }
+  await env.MEDIA.put(posterKey(row.brandId, mediaId), jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+  return { ok: true }
+}
+
+/** Serves a video's poster to its owner; a 404 when it has none, and the thumbnail shows a play tile instead. */
+export async function serveOwnedPoster(actor: Actor | null, mediaId: string, request: Request) {
+  const row = actor && (await ownedMedia(actor.userId, mediaId))
+  if (!row) return notFound()
+  return mediaResponse(posterKey(row.brandId, mediaId), request, { 'cache-control': 'private, max-age=3600' })
+}
+
 const notFound = () => new Response('Not found', { status: 404 })
 
-async function mediaResponse(brandId: string, mediaId: string, request: Request, extra: Record<string, string>) {
-  const object = await env.MEDIA.get(mediaKey(brandId, mediaId), { range: request.headers })
+async function mediaResponse(key: string, request: Request, extra: Record<string, string>) {
+  const object = await env.MEDIA.get(key, { range: request.headers })
   if (!object) return notFound()
   const headers = new Headers({ etag: object.httpEtag, 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', ...extra })
   object.writeHttpMetadata(headers)
