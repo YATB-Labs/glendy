@@ -204,6 +204,9 @@ export async function listPublishJobs(
   return { ok: true, jobs: rows.map((row) => toView(row, repliesEnabled)) }
 }
 
+/** A repeated jobId is the same request only if it names the job's own post and account. */
+export const sameJob = (job: JobView, postId: string, accountId: string) => job.postId === postId && job.accountId === accountId
+
 /** One account's outcome: its job, or why it can't take the post. */
 export type JobResult = { ok: true; job: JobView } | { ok: false; error: PublishError }
 

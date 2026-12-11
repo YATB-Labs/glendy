@@ -11,7 +11,7 @@ import { brand, carouselExport, media, POST_SOURCES, publishJob, publishJobMedia
 import type { Actor } from '#/server/social/connect'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 import { startPreparedJobs } from './carousel-post'
-import { checkAccount, getPublishJob, insertJobMedia, startWorkflow, type JobResult } from './jobs'
+import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import { MEDIA_VIEW, type MediaView } from './media'
 
 export type PostSource = (typeof POST_SOURCES)[number]
@@ -117,15 +117,19 @@ const jobsOf = (postIds: string[]) =>
     })
     .from(publishJob)
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
-    .where(inArray(publishJob.postId, postIds))
+    // One bound JSON array: D1 caps a query at 100 bound parameters.
+    .where(sql`${publishJob.postId} IN (SELECT value FROM json_each(${JSON.stringify(postIds)}))`)
     .orderBy(sql`${publishJob}.rowid`)
 
 type PostRow = Awaited<ReturnType<ReturnType<typeof postRows>['execute']>>[number]
 type JobRow = Awaited<ReturnType<typeof jobsOf>>[number]
 
-/** A post from its row and its jobs: the files are the first job's, and each account shows its newest job. */
+/** The job whose files the post shows: the first that has any, as one that failed before it got them has none. */
+const filesJob = (jobs: JobRow[]): JobRow | undefined => jobs.find((job) => job.firstMediaId) ?? jobs[0]
+
+/** A post from its row and its jobs: the files are filesJob's, and each account shows its newest job. */
 function toPost(row: PostRow, jobs: JobRow[]) {
-  const [first] = jobs
+  const first = filesJob(jobs)
   const kindsOf = (job: JobRow): MediaKind[] => {
     const kinds = JSON.parse(job.kinds) as MediaKind[]
     return kinds.length ? kinds : Array.from({ length: job.slides }, () => 'image' as const)
@@ -222,12 +226,13 @@ export async function getPost(actor: Actor, input: z.infer<typeof getPostInput>)
     .get()
   if (!row) return { ok: false, error: 'not_found' }
   const jobs = await jobsOf([row.id])
-  const files = jobs.length
+  const first = filesJob(jobs)
+  const files = first
     ? await db
         .select(MEDIA_VIEW)
         .from(publishJobMedia)
         .innerJoin(media, eq(media.id, publishJobMedia.mediaId))
-        .where(eq(publishJobMedia.jobId, jobs[0].jobId))
+        .where(eq(publishJobMedia.jobId, first.jobId))
         .orderBy(asc(publishJobMedia.ordinal))
     : []
   return { ok: true, post: { ...toPost(row, jobs), media: files } }
@@ -288,7 +293,7 @@ export async function createPost(actor: Actor, input: z.infer<typeof createPostI
   const checked = await Promise.all(
     input.targets.map(async (target) => {
       const existing = await getPublishJob(actor, target)
-      if (existing.ok) return { ok: true, existing: true } as const
+      if (existing.ok) return sameJob(existing.job, input.postId, target.accountId) ? ({ ok: true, existing: true } as const) : ({ ok: false, error: 'job_conflict' } as const)
       const result = await checkAccount({ brandId: input.brandId, accountId: target.accountId, files, caption: target.caption ?? input.caption, settings: target.settings })
       return result.ok ? { ...result, existing: false } : result
     }),
@@ -351,7 +356,13 @@ export type RetryPostAccountResult = JobResult | { ok: false; error: 'not_failed
 export async function retryPostAccount(actor: Actor, input: z.infer<typeof retryPostAccountInput>): Promise<RetryPostAccountResult> {
   const again = await getPublishJob(actor, input)
   if (again.ok) {
+    if (!sameJob(again.job, input.postId, input.accountId)) return { ok: false, error: 'job_conflict' }
     if (again.job.status === 'queued') await startWorkflow(input.jobId)
+    // The export may have finished since: starting is idempotent, so move the job on before reading it again.
+    if (again.job.status === 'preparing' && again.job.carouselExportId) {
+      await startPreparedJobs(again.job.carouselExportId)
+      return getPublishJob(actor, input)
+    }
     return again
   }
   const last = await db

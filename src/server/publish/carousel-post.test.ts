@@ -300,6 +300,28 @@ describe('the export and the Post, in every order', () => {
     ])
   })
 
+  it('a repeated Try again moves on a job still preparing on a ready export', async () => {
+    fake.fail = true
+    await posted()
+    await runExport(exportIdOf())
+    fake.fail = false
+    const retryJob = '00000000-0000-4000-8000-000000000003'
+    await retryPostAccount(dana, { postId, accountId: 'ig1', jobId: retryJob })
+    await runExport(exportIdOf())
+    // As if the export's last step had missed the job.
+    harness.current.sqlite.exec(`UPDATE publish_job SET status = 'preparing' WHERE id = '${retryJob}'; DELETE FROM publish_job_media WHERE job_id = '${retryJob}'`)
+    started.PUBLISH.length = 0
+    expect(await retryPostAccount(dana, { postId, accountId: 'ig1', jobId: retryJob })).toMatchObject({ ok: true, job: { id: retryJob, status: 'queued', mediaCount: 2 } })
+    expect(started.PUBLISH).toEqual([retryJob])
+  })
+
+  it('refuses a jobId that is already a job of another post or account', async () => {
+    await posted()
+    const other = '00000000-0000-4000-8000-00000000000b'
+    expect(await posted({ postId: other })).toMatchObject({ posts: [{ accountId: 'ig1', ok: false, error: 'job_conflict' }, { accountId: 'fb1', ok: false, error: 'job_conflict' }] })
+    expect(await posted({ targets: [{ accountId: 'fb1', jobId: igJob, settings: {} }] })).toMatchObject({ posts: [{ ok: false, error: 'job_conflict' }] })
+  })
+
   it('a file only the real slides show is too large: that job fails before any Workflow, and the others post', async () => {
     fake.bytes = 8 * 1024 ** 2 + 1
     await posted()

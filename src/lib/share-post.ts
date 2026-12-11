@@ -13,6 +13,8 @@ type Carousel = { count: number; aspect: Aspect }
  *  as photos, one file each. */
 export function postable(account: Account, { count, aspect }: Carousel): PostBlock | null {
   if (account.blocked) return account.blocked
+  // Nothing picked yet: Post is off, and an empty post would block every account.
+  if (count === 0) return null
   const [width, height] = EXPORT_SIZE[aspect]
   const slides = Array.from({ length: count }, () => ({ kind: 'image' as const, sizeBytes: 0, durationMs: null, width, height }))
   const gets = whatAccountGets(account.platform, slides)

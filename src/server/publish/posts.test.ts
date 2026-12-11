@@ -120,6 +120,13 @@ describe('createPost', () => {
     expect(rows(`SELECT id, post_id FROM publish_job`)).toEqual([{ id: igJob, post_id: postId }])
   })
 
+  it('refuses a jobId that is already a job of another post or account', async () => {
+    await createPost(dana, request())
+    expect(await createPost(dana, request({ postId: uuid(101) }))).toMatchObject({ ok: true, results: [{ ok: false, error: 'job_conflict' }, { ok: false, error: 'job_conflict' }] })
+    expect(await createPost(dana, request({ targets: [{ accountId: 'fb1', jobId: igJob, settings: {} }] }))).toMatchObject({ results: [{ ok: false, error: 'job_conflict' }] })
+    expect(await retryPostAccount(dana, { postId, accountId: 'fb1', jobId: igJob })).toEqual({ ok: false, error: 'job_conflict' })
+  })
+
   it("refuses another user's brand, files or post id", async () => {
     await createPost(dana, request())
     expect(await createPost(eve, request())).toEqual({ ok: false, error: 'not_found' })
@@ -209,6 +216,24 @@ describe('reading posts', () => {
     expect(await getPost(dana, { postId: 'P1' })).toMatchObject({ ok: true, post: { accounts: [{ caption: 'One' }, { caption: 'One, for the Page' }] } })
     expect(await getPost(dana, { postId: 'P2' })).toMatchObject({ ok: true, post: { media: [], mediaCount: 3 } })
     expect(await getPost(eve, { postId: 'P1' })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it("shows the files of the first job that has any, past one that failed before it got them", async () => {
+    exec(`
+      INSERT INTO publish_post (id, brand_id, source, caption, created_by_user_id, created_at) VALUES ('P4', 'b1', 'upload', 'Four', 'u1', 240000);
+      INSERT INTO publish_job (id, post_id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status, error_code, created_at) VALUES
+        ('j7', 'P4', 'b1', 'ig1', 'instagram', 'u1', 'Four', '{}', 'failed', 'needs_reauth', 240000),
+        ('j8', 'P4', 'b1', 'fb1', 'facebook', 'u1', 'Four', '{}', 'published', NULL, 240000);
+      INSERT INTO publish_job_media (job_id, ordinal, media_id) VALUES ('j8', 0, 's2'), ('j8', 1, 's1');
+    `)
+    expect((await list()).posts[0]).toMatchObject({ id: 'P4', mediaCount: 2, cover: { mediaId: 's2', kind: 'image', exportId: null } })
+    expect(await getPost(dana, { postId: 'P4' })).toMatchObject({ ok: true, post: { media: [{ id: 's2' }, { id: 's1' }] } })
+  })
+
+  it('lists a page of more posts than D1 binds parameters', async () => {
+    exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 150)
+      INSERT INTO publish_post (id, brand_id, source, caption, created_by_user_id, created_at) SELECT 'Q' || i, 'b1', 'upload', '', 'u1', 1000 + i FROM n`)
+    expect((await list({ limit: 200 })).posts).toHaveLength(153)
   })
 })
 

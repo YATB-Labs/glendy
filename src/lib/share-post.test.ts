@@ -12,6 +12,7 @@ describe('postable', () => {
     ['Facebook takes a 9:16 carousel: it has no ratio rule', account({ platform: 'facebook' }), { count: 5, aspect: '9:16' as const }, null],
     ['Instagram can not take more slides than its limit', account(), { count: 21, aspect: '4:5' as const }, 'too_many_files'],
     ['TikTok takes 35 slides as a photo post', account({ platform: 'tiktok' }), { count: 35, aspect: '9:16' as const }, null],
+    ['no slides picked blocks no account', account(), { count: 0, aspect: '9:16' as const }, null],
     ['an account to reconnect says so before anything else', account({ blocked: 'needs_reauth' }), { count: 5, aspect: '9:16' as const }, 'needs_reauth'],
     ['an account without the posting permission says so', account({ blocked: 'missing_scope' }), { count: 5, aspect: '4:5' as const }, 'missing_scope'],
     ['a platform glendy has not been approved for says so', account({ platform: 'tiktok', blocked: 'unsupported' }), { count: 5, aspect: '4:5' as const }, 'unsupported'],

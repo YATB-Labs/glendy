@@ -12,7 +12,7 @@ import { db } from '#/server/db/client'
 import { carouselExport, publishJob, publishPost } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { mediaFromExport, mediaFromExportInput } from './from-export'
-import { checkAccount, getPublishJob, insertJobMedia, startWorkflow, type JobResult } from './jobs'
+import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import type { MediaView } from './media'
 
 const distinct = (values: string[]) => new Set(values).size === values.length
@@ -71,7 +71,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
   const checked = await Promise.all(
     input.targets.map(async (target) => {
       const existing = await getPublishJob(actor, target)
-      if (existing.ok) return { ok: true, existing: true } as const
+      if (existing.ok) return sameJob(existing.job, input.postId, target.accountId) ? ({ ok: true, existing: true } as const) : ({ ok: false, error: 'job_conflict' } as const)
       const result = await checkAccount({ brandId, accountId: target.accountId, files: slides, caption: input.caption, settings: target.settings })
       return result.ok ? { ...result, existing: false } : result
     }),

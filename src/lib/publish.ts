@@ -48,6 +48,8 @@ export const PUBLISH_ERRORS = [
   'timed_out',
   // A carousel's slides didn't render, so nothing was posted.
   'render_failed',
+  // The jobId is already a job of another post or account.
+  'job_conflict',
   'unknown',
 ] as const
 export type PublishError = (typeof PUBLISH_ERRORS)[number]

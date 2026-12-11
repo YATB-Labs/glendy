@@ -280,6 +280,7 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   platform_rejected: 'The platform turned this post down.',
   timed_out: 'The platform took too long to confirm the post.',
   render_failed: "The slides didn't finish drawing, so nothing was posted. Try again.",
+  job_conflict: 'This post got mixed up with another one. Reload the page and post again.',
   unknown: 'Something went wrong while posting. Check the account before trying again.',
 }
 
