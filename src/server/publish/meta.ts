@@ -161,15 +161,17 @@ export const facebookPublisher: Publisher = {
     if (cover) {
       // The Reel is live with its default cover: a refused thumbnail is logged and never fails the job. Meta documents
       // the edge for videos, not Reels, and with permissions beyond pages_manage_posts, so a refusal is expected.
-      await ctx.do('reel:thumbnail', async (token) => {
-        try {
-          await metaPageVideoThumbnail(await metaPageToken(token, pageId), reel.videoId, await readMedia(job.brandId, cover.mediaId))
-          return true
-        } catch (error) {
-          console.warn('facebook reel thumbnail refused', error instanceof PlatformError ? JSON.stringify(error.detail) : String(error))
-          return false
-        }
-      })
+      await ctx
+        .do('reel:thumbnail', async (token) => {
+          try {
+            await metaPageVideoThumbnail(await metaPageToken(token, pageId), reel.videoId, await readMedia(job.brandId, cover.mediaId))
+            return true
+          } catch (error) {
+            console.warn('facebook reel thumbnail refused', error instanceof PlatformError ? JSON.stringify(error.detail) : String(error))
+            return false
+          }
+        })
+        .catch(() => false)
     }
     // The Reel is live; a failed permalink read must not fail the job.
     const permalink = await ctx

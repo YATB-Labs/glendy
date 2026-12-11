@@ -93,6 +93,8 @@ describe('the composer', () => {
       { cover: { kind: 'image', mediaId: 'm-jpeg' } },
       { kind: 'video' },
     ])
+    // A frame whose JPEG could not be cut leaves Facebook on its default cover.
+    expect(postTargets(choices, { ig: 'j1', fb: 'j2', tt: 'j3' })[1].settings).toEqual({})
     // TikTok's own frame; Use shared drops Facebook's; a frame past the end of the video is no cover.
     const next = run(
       { type: 'add', items: [video('v', 1000)] },

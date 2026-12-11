@@ -257,7 +257,9 @@ function settingsOf({ target, cover, trial, settings }: Choice, frameJpegs: Part
     case 'instagram':
       return { ...(cover ? { cover } : {}), ...(trial ? { trial } : {}) }
     case 'facebook':
-      return cover ? { cover: cover.kind === 'frame' ? { kind: 'image', mediaId: frameJpegs[cover.ms] } : cover } : {}
+      if (cover?.kind !== 'frame') return cover ? { cover } : {}
+      // No JPEG when cutting the frame failed: the Reel keeps Meta's default cover.
+      return frameJpegs[cover.ms] ? { cover: { kind: 'image', mediaId: frameJpegs[cover.ms] } } : {}
   }
 }
 

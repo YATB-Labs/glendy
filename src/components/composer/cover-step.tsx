@@ -199,6 +199,7 @@ function UploadCover({ brandId, cover, notes, onUse }: { brandId: string; cover:
     let url = ''
     try {
       const { blob, width, height } = await toJpeg(file)
+      if (controller.signal.aborted) return
       url = URL.createObjectURL(blob)
       made.current.push(url)
       setPhoto({ url, mediaId: null, failed: false })

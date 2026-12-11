@@ -135,10 +135,13 @@ const request = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-/** Runs the Workflow inline: each step runs once, sleeps return at once, retries are not simulated. */
-async function runWorkflow(id = jobId) {
+/** Runs the Workflow inline: each step runs once, sleeps return at once, retries are not simulated. A `failing` step throws as one out of retries. */
+async function runWorkflow(id = jobId, failing?: string) {
   const step = {
-    do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)(),
+    do: async (name: string, ...args: unknown[]) => {
+      if (name === failing) throw new Error('step out of retries')
+      return (args.at(-1) as () => Promise<unknown>)()
+    },
     sleep: async () => {},
   }
   return new PublishWorkflow({} as never, {} as never).run({ payload: { jobId: id } } as never, step as never)
@@ -570,6 +573,12 @@ describe('carousels', () => {
         await postOne(dana, reel('fb1', { cover: { kind: 'image', mediaId: 'm2' } }))
         expect(await runWorkflow()).toEqual({ status: 'published' })
         expect(job()).toMatchObject({ status: 'published', platform_post_id: '179000000000000001', permalink: 'https://www.facebook.com/reel/179000000000000001/' })
+      })
+
+      it('still ends published when the thumbnail step itself fails', async () => {
+        await postOne(dana, reel('fb1', { cover: { kind: 'image', mediaId: 'm2' } }))
+        expect(await runWorkflow(jobId, 'reel:thumbnail')).toEqual({ status: 'published' })
+        expect(job()).toMatchObject({ status: 'published', platform_post_id: '179000000000000001' })
       })
     })
 

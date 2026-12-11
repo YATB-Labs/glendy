@@ -104,12 +104,21 @@ export function openVideo(src: string) {
   })
 }
 
-/** Moves `video` to `ms`, just short of the end, and waits for the frame. */
+/** Moves `video` to `ms`, just short of the end, and waits for the frame; rejects after 5 seconds without one. */
 export function seekTo(video: HTMLVideoElement, ms: number) {
+  const time = Math.max(0, Math.min(ms / 1000, video.duration - 0.05))
   return new Promise<void>((resolve, reject) => {
-    video.onseeked = () => resolve()
-    video.onerror = () => reject(new Error('Could not seek'))
-    video.currentTime = Math.max(0, Math.min(ms / 1000, video.duration - 0.05))
+    const timer = setTimeout(() => reject(new Error('Seek timed out')), 5000)
+    const done = () => (clearTimeout(timer), resolve())
+    video.onerror = () => (clearTimeout(timer), reject(new Error('Could not seek')))
+    // WebKit fires no `seeked` for the time the video is already at.
+    if (video.currentTime === time && !video.seeking) {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) done()
+      else video.onloadeddata = done
+      return
+    }
+    video.onseeked = done
+    video.currentTime = time
   })
 }
 
