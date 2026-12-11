@@ -1,0 +1,131 @@
+// The browser's side of an upload: photos redrawn as JPEG, a video's length, size and poster frame read, and the bytes
+// sent to glendy in parts. Nothing reaches a platform until the creator posts.
+import { MEDIA_TYPES, type MediaContentType } from '#/lib/publish'
+import type { MediaFacts } from '#/lib/publish-rules'
+import { completeMediaUpload, startMediaUpload } from '#/server/publish/functions'
+import { SHAPE_SIZE, type Shape } from './composer-state'
+
+/** One decode at a time, so a phone holds one full-size photo in memory, not twenty. */
+let decoding: Promise<unknown> = Promise.resolve()
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const next = decoding.then(work, work)
+  decoding = next.catch(() => {})
+  return next
+}
+
+/** Draws `source` onto a white canvas of `width` × `height` and returns it as a JPEG. `crop` is the part of the source. */
+async function drawJpeg(source: Blob, size: (w: number, h: number) => { width: number; height: number; crop: [number, number, number, number] }) {
+  return oneAtATime(async () => {
+    const bitmap = await createImageBitmap(source)
+    const { width, height, crop } = size(bitmap.width, bitmap.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, width, height)
+    context.drawImage(bitmap, ...crop, 0, 0, width, height)
+    bitmap.close()
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+    canvas.width = 0
+    if (!blob) throw new Error('Could not convert the image')
+    return { blob, width, height }
+  })
+}
+
+/** Instagram takes JPEG, and TikTok photos up to 1080 px on the short side, so every photo is redrawn at most 1080 wide. */
+export const toJpeg = (file: Blob) =>
+  drawJpeg(file, (w, h) => {
+    const scale = Math.min(1, 1080 / w)
+    return { width: Math.round(w * scale), height: Math.round(h * scale), crop: [0, 0, w, h] }
+  })
+
+/** The middle of a photo at the carousel's shape, at the size Instagram shows it. */
+export const cropTo = (photo: Blob, shape: Shape) =>
+  drawJpeg(photo, (w, h) => {
+    const [width, height] = SHAPE_SIZE[shape]
+    const scale = Math.max(width / w, height / h)
+    const [cw, ch] = [width / scale, height / scale]
+    return { width, height, crop: [(w - cw) / 2, (h - ch) / 2, cw, ch] }
+  })
+
+/** A video's length and size, and a small JPEG of its first moments for thumbnails (null if the browser can't draw it). */
+export function readVideo(file: Blob): Promise<{ durationMs: number; width: number; height: number; poster: Blob | null }> {
+  const url = URL.createObjectURL(file)
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'auto'
+  const done = () => {
+    video.removeAttribute('src')
+    video.load()
+    URL.revokeObjectURL(url)
+  }
+  return new Promise<{ durationMs: number; width: number; height: number; poster: Blob | null }>((resolve, reject) => {
+    video.onerror = () => reject(new Error('Could not read the video'))
+    video.onloadedmetadata = () => {
+      const meta = { durationMs: Math.round(video.duration * 1000), width: video.videoWidth, height: video.videoHeight }
+      const timer = setTimeout(() => resolve({ ...meta, poster: null }), 4000)
+      video.onseeked = () => {
+        const scale = Math.min(1, 480 / video.videoWidth)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(video.videoWidth * scale)
+        canvas.height = Math.round(video.videoHeight * scale)
+        canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
+        canvas.toBlob(
+          (poster) => {
+            clearTimeout(timer)
+            resolve({ ...meta, poster })
+          },
+          'image/jpeg',
+          0.8,
+        )
+      }
+      video.currentTime = Math.min(0.1, video.duration / 2)
+    }
+    video.src = url
+  }).finally(done)
+}
+
+function putPart(url: string, body: Blob, signal: AbortSignal, onProgress: (loaded: number) => void) {
+  return new Promise<{ partNumber: number; etag: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', url)
+    xhr.upload.onprogress = (e) => onProgress(e.loaded)
+    xhr.onload = () => {
+      const result = JSON.parse(xhr.responseText || '{}')
+      if (xhr.status === 200 && result.ok) resolve(result.part)
+      else reject(new Error(result.error ?? `HTTP ${xhr.status}`))
+    }
+    xhr.onerror = () => reject(new Error('network'))
+    xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'))
+    signal.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(body)
+  })
+}
+
+/** Sends a file to glendy in parts and returns its media id. */
+export async function uploadBlob(
+  brandId: string,
+  blob: Blob,
+  meta: { fileName: string; contentType: MediaContentType } & Pick<MediaFacts, 'durationMs' | 'width' | 'height'>,
+  signal: AbortSignal,
+  onProgress: (progress: number) => void,
+) {
+  const opened = await startMediaUpload({ data: { brandId, sizeBytes: blob.size, ...meta } })
+  if (!opened.ok) throw new Error(opened.error)
+  const parts = []
+  for (let n = 1; n <= opened.partCount; n++) {
+    signal.throwIfAborted()
+    const offset = (n - 1) * opened.partBytes
+    const end = n === opened.partCount ? blob.size : offset + opened.partBytes
+    parts.push(await putPart(`/api/media/${opened.mediaId}/parts/${n}`, blob.slice(offset, end), signal, (loaded) => onProgress((offset + loaded) / blob.size)))
+  }
+  const done = await completeMediaUpload({ data: { mediaId: opened.mediaId, parts } })
+  if (!done.ok) throw new Error(done.error)
+  return opened.mediaId
+}
+
+export const isVideo = (file: Blob) => (MEDIA_TYPES.video.contentTypes as readonly string[]).includes(file.type)
+export const isPhoto = (file: Blob) => file.type.startsWith('image/')
+export const jpegName = (name: string, suffix = '') => `${name.replace(/\.\w+$/, '')}${suffix}.jpg`
