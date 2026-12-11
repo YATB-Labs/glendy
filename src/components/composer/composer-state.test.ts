@@ -70,6 +70,43 @@ describe('the composer', () => {
     expect(needs(composerReducer(state, { type: 'settings', accountId: 'tt', settings: {} }))).toMatchObject({ tt: null })
   })
 
+  it("gives a single video's accounts the shared cover or their own, TikTok only a frame, and a trial to Instagram", () => {
+    const frame = { kind: 'frame', ms: 1200 } as const
+    const image = { kind: 'image', mediaId: 'm-cover' } as const
+    const state = run(
+      { type: 'add', items: [video('v')] },
+      { type: 'cover', cover: image },
+      { type: 'accountCover', accountId: 'fb', cover: frame },
+      { type: 'trial', accountId: 'ig', trial: { shareIfGood: false } },
+      { type: 'settings', accountId: 'tt', settings: { kind: 'video' } },
+    )
+    const choices = choicesFor(targets, state, mediaFacts(state))
+    expect(Object.fromEntries(choices.map((c) => [c.target.accountId, [c.cover, c.trial, c.customized]]))).toEqual({
+      ig: [image, { shareIfGood: false }, true],
+      fb: [frame, null, true],
+      // A shared image leaves TikTok on its first frame.
+      tt: [null, null, false],
+      old: [image, null, false],
+    })
+    expect(postTargets(choices, { ig: 'j1', fb: 'j2', tt: 'j3' }, { 1200: 'm-jpeg' }).map((t) => t.settings)).toEqual([
+      { cover: image, trial: { shareIfGood: false } },
+      { cover: { kind: 'image', mediaId: 'm-jpeg' } },
+      { kind: 'video' },
+    ])
+    // A frame whose JPEG could not be cut leaves Facebook on its default cover.
+    expect(postTargets(choices, { ig: 'j1', fb: 'j2', tt: 'j3' })[1].settings).toEqual({})
+    // TikTok's own frame; Use shared drops Facebook's; a frame past the end of the video is no cover.
+    const next = run(
+      { type: 'add', items: [video('v', 1000)] },
+      { type: 'cover', cover: frame },
+      { type: 'accountCover', accountId: 'tt', cover: { kind: 'frame', ms: 500 } },
+    )
+    expect(choicesFor(targets, next, mediaFacts(next)).map((c) => c.cover)).toEqual([null, null, { kind: 'frame', ms: 500 }, null])
+    // Neither applies to photos.
+    const photos = composerReducer(composerReducer(state, { type: 'remove', key: 'v' }), { type: 'add', items: [photo('a')] })
+    expect(choicesFor(targets, photos, mediaFacts(photos)).map((c) => [c.cover, c.trial])).toEqual(targets.map(() => [null, null]))
+  })
+
   it('crops carousel photos to the shape, and a lone photo only when Instagram would refuse it', () => {
     const tall = photo('t', 1080, 1920)
     const facts = (s: ComposerState) => mediaFacts(s).map((f) => `${f.width}x${f.height}`)

@@ -293,7 +293,7 @@ type PostInfo = {
   brand_content_toggle: boolean
   brand_organic_toggle: boolean
 }
-type TiktokPostInfo = PostInfo & { title: string; disable_duet: boolean; disable_stitch: boolean }
+type TiktokPostInfo = PostInfo & { title: string; disable_duet: boolean; disable_stitch: boolean; video_cover_timestamp_ms?: number }
 type TiktokPhotoInfo = PostInfo & { description: string; auto_add_music: boolean }
 
 const CHUNK_BYTES = 10_000_000

@@ -87,6 +87,57 @@ export function readVideo(file: Blob): Promise<{ durationMs: number; width: numb
   }).finally(done)
 }
 
+/** A muted, hidden video of `src` with its metadata loaded; rejects when the browser can't play it. Call `close` after. */
+export function openVideo(src: string) {
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'auto'
+  const close = () => {
+    video.removeAttribute('src')
+    video.load()
+  }
+  return new Promise<{ video: HTMLVideoElement; close: () => void }>((resolve, reject) => {
+    video.onerror = () => reject(new Error('Could not read the video'))
+    video.onloadedmetadata = () => (video.videoWidth ? resolve({ video, close }) : reject(new Error('No picture')))
+    video.src = src
+  })
+}
+
+/** Moves `video` to `ms`, just short of the end, and waits for the frame; rejects after 5 seconds without one. */
+export function seekTo(video: HTMLVideoElement, ms: number) {
+  const time = Math.max(0, Math.min(ms / 1000, video.duration - 0.05))
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Seek timed out')), 5000)
+    const done = () => (clearTimeout(timer), resolve())
+    video.onerror = () => (clearTimeout(timer), reject(new Error('Could not seek')))
+    // WebKit fires no `seeked` for the time the video is already at.
+    if (video.currentTime === time && !video.seeking) {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) done()
+      else video.onloadeddata = done
+      return
+    }
+    video.onseeked = done
+    video.currentTime = time
+  })
+}
+
+/** The frame at `ms` as a JPEG at most 1080 wide: Facebook takes a cover only as an image. */
+export async function frameJpeg(src: string, ms: number) {
+  const { video, close } = await openVideo(src)
+  try {
+    await seekTo(video, ms)
+    const scale = Math.min(1, 1080 / video.videoWidth)
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(video.videoWidth * scale), height: Math.round(video.videoHeight * scale) })
+    canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!blob) throw new Error('Could not draw the frame')
+    return { blob, width: canvas.width, height: canvas.height }
+  } finally {
+    close()
+  }
+}
+
 function putPart(url: string, body: Blob, signal: AbortSignal, onProgress: (loaded: number) => void) {
   return new Promise<{ partNumber: number; etag: string }>((resolve, reject) => {
     const xhr = new XMLHttpRequest()

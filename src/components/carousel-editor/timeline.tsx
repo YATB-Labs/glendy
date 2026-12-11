@@ -1,7 +1,7 @@
 // Pick a frame (docs/design/carousel-editor.md, "Pick a frame: the timeline"): the source video as one track with a
 // handle at the selected photo layer's moment. Moving it only previews; Use this moment cuts the frame on the server
 // and puts it in the layer.
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { coverBox } from '#/lib/carousel-geometry'
 import { CARD, buttonClass } from '#/components/ui'
@@ -39,9 +39,9 @@ export function PreviewVideo({ src, timeMs, crop, width, height }: { src: string
   )
 }
 
-type PreviewBarProps = { ms: number; saving: boolean; onCancel: () => void; onSave: () => void; oneLine?: boolean }
+type PreviewBarProps = { ms: number; saving: boolean; onCancel: () => void; onSave: () => void; oneLine?: boolean; saveLabel?: string }
 
-export function PreviewBar({ ms, saving, onCancel, onSave, oneLine }: PreviewBarProps) {
+export function PreviewBar({ ms, saving, onCancel, onSave, oneLine, saveLabel = 'Use this moment' }: PreviewBarProps) {
   return (
     <div role="status" className={`flex items-center justify-end gap-2 text-sm whitespace-nowrap ${oneLine ? '' : 'flex-wrap'}`}>
       <span className="mr-auto text-zinc-700">
@@ -51,7 +51,7 @@ export function PreviewBar({ ms, saving, onCancel, onSave, oneLine }: PreviewBar
         Cancel
       </button>
       <button type="button" onClick={onSave} disabled={saving} className={buttonClass('primary', 'sm')}>
-        {saving ? 'Saving the frame…' : 'Use this moment'}
+        {saving ? 'Saving the frame…' : saveLabel}
       </button>
     </div>
   )
@@ -111,9 +111,52 @@ type TimelineProps = {
 
 export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPreview, onCancel, onSave }: TimelineProps) {
   const { durationMs, transcript } = useSource()
+  const timeMs = previewMs ?? momentMs
+  const label = `Frame for the photo on slide ${slideNumber}`
+  const said = segmentAt(transcript, timeMs)
+  return (
+    <section aria-labelledby="frame-heading" className={`w-full max-w-2xl p-4 ${CARD}`}>
+      <h2 id="frame-heading" className="text-sm font-semibold">
+        {label} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
+      </h2>
+      <Scrubber
+        durationMs={durationMs}
+        timeMs={timeMs}
+        label={label}
+        valueText={`${duration(timeMs)}: ${said.text}`}
+        badge={slideNumber}
+        onPreview={onPreview}
+        filmstrip={(from, to, width) => <Filmstrip from={from} to={to} width={width} />}
+      />
+      <p className="mt-5 text-sm text-zinc-600">
+        <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{said.text}”
+      </p>
+      {previewMs !== null && (
+        <div className="mt-3 border-t border-zinc-100 pt-3">
+          <PreviewBar ms={previewMs} saving={saving} onCancel={onCancel} onSave={onSave} />
+        </div>
+      )}
+    </section>
+  )
+}
+
+type ScrubberProps = {
+  durationMs: number
+  timeMs: number
+  label: string
+  valueText: string
+  /** What the handle's tag says, if anything. */
+  badge?: ReactNode
+  onPreview: (ms: number) => void
+  /** The frames behind the track, for the window [from, to] shown at `width` pixels. */
+  filmstrip: (from: number, to: number, width: number) => ReactNode
+}
+
+/** A video as one track with a handle at `timeMs`: drag, click or the arrow keys move it. A video over WINDOW_MS shows a
+ *  window around the handle, panned by the bar above it or the wheel. */
+export function Scrubber({ durationMs, timeMs, label, valueText, badge, onPreview, filmstrip }: ScrubberProps) {
   const [track, { width }] = useSize<HTMLDivElement>()
   const [dragging, setDragging] = useState(false)
-  const timeMs = previewMs ?? momentMs
   const windowed = durationMs > WINDOW_MS
   const around = (ms: number) => (windowed ? clamp(ms - WINDOW_MS / 2, 0, durationMs - WINDOW_MS) : 0)
   const [from, setFrom] = useState(() => around(timeMs))
@@ -153,14 +196,8 @@ export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPrev
   }
   const pct = (ms: number) => `${((ms - from) / (to - from)) * 100}%`
   const inside = (ms: number) => ms >= from && ms <= to
-  const label = `Frame for the photo on slide ${slideNumber}`
-  const said = segmentAt(transcript, timeMs)
   return (
-    <section aria-labelledby="frame-heading" className={`w-full max-w-2xl p-4 ${CARD}`}>
-      <h2 id="frame-heading" className="text-sm font-semibold">
-        {label} <span className="font-normal text-zinc-500 tabular-nums">· {duration(timeMs)}</span>
-      </h2>
-      <div ref={scroller}>
+    <div ref={scroller}>
       {windowed && (
         <div
           role="presentation"
@@ -190,7 +227,7 @@ export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPrev
         onPointerUp={() => setDragging(false)}
         onPointerCancel={() => setDragging(false)}
       >
-        <Filmstrip from={from} to={to} width={width} />
+        {filmstrip(from, to, width)}
         <div
           role="slider"
           tabIndex={0}
@@ -198,7 +235,7 @@ export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPrev
           aria-valuemin={0}
           aria-valuemax={Math.round(durationMs / 100) / 10}
           aria-valuenow={Math.round(timeMs / 100) / 10}
-          aria-valuetext={`${duration(timeMs)}: ${said.text}`}
+          aria-valuetext={valueText}
           onKeyDown={(e) => {
             const by = e.shiftKey ? 100 : 1000
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -210,18 +247,9 @@ export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPrev
           className="absolute -top-1.5 -bottom-1.5 w-1.5 -translate-x-1/2 rounded-full bg-brand-600 outline-none after:absolute after:-inset-x-4 after:inset-y-0 focus-visible:ring-4 focus-visible:ring-brand-100"
           style={{ left: pct(timeMs), visibility: inside(timeMs) ? undefined : 'hidden' }}
         >
-          <span className="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">{slideNumber}</span>
+          {badge !== undefined && <span className="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">{badge}</span>}
         </div>
       </div>
-      </div>
-      <p className="mt-5 text-sm text-zinc-600">
-        <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{said.text}”
-      </p>
-      {previewMs !== null && (
-        <div className="mt-3 border-t border-zinc-100 pt-3">
-          <PreviewBar ms={previewMs} saving={saving} onCancel={onCancel} onSave={onSave} />
-        </div>
-      )}
-    </section>
+    </div>
   )
 }

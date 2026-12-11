@@ -143,7 +143,7 @@ export function ShareSheet({
 
   async function startPost() {
     // The same choices are the same attempt, so a retried click asks for the same jobs.
-    const key = JSON.stringify([active.map((c) => [c.target.accountId, c.customized && c.caption, c.settings]), picked, draft.caption, doc.aspect])
+    const key = JSON.stringify([active.map((c) => [c.target.accountId, c.ownCaption && c.caption, c.settings]), picked, draft.caption, doc.aspect])
     if (attempt.current?.key !== key) attempt.current = { key, postId: crypto.randomUUID(), ids: {} }
     setPost({ at: 'sending', accounts: active.map((c) => c.target) })
     const next = await sendPost({ postId: attempt.current.postId, carouselId, sync, picked, caption: draft.caption, active, jobIds: attempt.current.ids })

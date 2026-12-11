@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
+import { COVER_MAX_BYTES, type Cover } from '#/lib/meta-publish'
 import { whatAccountGets } from '#/lib/publish-rules'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -241,7 +242,7 @@ export async function checkAccount(request: {
   const gets = whatAccountGets(connection.platform, files, { caption: request.caption })
   if (!gets.ok) return { ok: false, error: gets.reason }
   const settings = publisher.settings.safeParse(request.settings)
-  if (!settings.success) return { ok: false, error: 'invalid_settings' }
+  if (!settings.success || !(await reelOptionsOk(request.brandId, connection.platform, files, settings.data as { cover?: Cover; trial?: unknown }))) return { ok: false, error: 'invalid_settings' }
   if (publisher.check) {
     try {
       const problem = await publisher.check(await publishToken(request.accountId as SocialAccountId, publisher.scope), {
@@ -255,6 +256,23 @@ export async function checkAccount(request: {
     }
   }
   return { ok: true, platform: connection.platform, settings: settings.data }
+}
+
+/** A cover and a trial are for a single video: a frame within it, or a ready JPEG of the brand's within the platform's
+ *  size limit, so a post can never sign another brand's file for Meta to fetch. */
+async function reelOptionsOk(brandId: string, platform: Platform, files: MediaView[], settings: { cover?: Cover; trial?: unknown }) {
+  if (!settings.cover && !settings.trial) return true
+  const [video] = files
+  if (files.length !== 1 || video.kind !== 'video') return false
+  const { cover } = settings
+  if (cover?.kind === 'frame') return cover.ms < (video.durationMs ?? 0)
+  if (cover?.kind !== 'image' || platform === 'tiktok') return true
+  const image = await db
+    .select({ status: media.status, contentType: media.contentType, sizeBytes: media.sizeBytes })
+    .from(media)
+    .where(and(eq(media.id, cover.mediaId), eq(media.brandId, brandId)))
+    .get()
+  return image?.status === 'ready' && image.contentType === 'image/jpeg' && image.sizeBytes <= COVER_MAX_BYTES[platform]
 }
 
 /**

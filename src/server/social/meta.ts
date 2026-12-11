@@ -437,16 +437,26 @@ const created = z.object({ id: z.string().min(1) })
 /** An Instagram media container: a photo for the feed, or a video as a Reel. Meta fetches `url` itself. With
  *  `carouselItem`, a child of a carousel (metaInstagramCarousel): the caption goes on the carousel, and a video is
  *  a plain `VIDEO`, not a Reel. */
+/** A reel's cover, as a moment of the video or an image Meta fetches, and whether it is a trial reel. */
+export type ReelOptions = { thumbOffsetMs?: number; coverUrl?: string; graduation?: 'MANUAL' | 'SS_PERFORMANCE' }
+
+/** Meta uses cover_url over thumb_offset, so only one is sent. A trial reel is shown to non-followers, so it leaves out
+ *  share_to_feed, as the trial reel example does: https://developers.facebook.com/docs/instagram-platform/content-publishing#trial-reels-posts */
+const reelParams = ({ thumbOffsetMs, coverUrl, graduation }: ReelOptions): Record<string, string> => ({
+  ...(graduation ? { trial_params: JSON.stringify({ graduation_strategy: graduation }) } : { share_to_feed: 'true' }),
+  ...(coverUrl ? { cover_url: coverUrl } : thumbOffsetMs !== undefined ? { thumb_offset: String(thumbOffsetMs) } : {}),
+})
+
 export async function metaInstagramContainer(
   accessToken: string,
   igId: string,
-  media: { kind: 'image' | 'video'; url: string } & ({ caption: string } | { carouselItem: true }),
+  media: { kind: 'image' | 'video'; url: string } & ({ caption: string; reel?: ReelOptions } | { carouselItem: true }),
 ) {
   const params: Record<string, string> =
     'carouselItem' in media
       ? { ...(media.kind === 'image' ? { image_url: media.url } : { media_type: 'VIDEO', video_url: media.url }), is_carousel_item: 'true' }
       : {
-          ...(media.kind === 'image' ? { image_url: media.url } : { media_type: 'REELS', video_url: media.url, share_to_feed: 'true' }),
+          ...(media.kind === 'image' ? { image_url: media.url } : { media_type: 'REELS', video_url: media.url, ...reelParams(media.reel ?? {}) }),
           caption: media.caption,
         }
   const { id } = await graph(`/${igId}/media`, { ...params, access_token: accessToken }, created, 'POST')
@@ -560,6 +570,16 @@ export async function metaPageReelStatus(pageAccessToken: string, videoId: strin
   // Meta's guide names the finished phase `completed`; Graph has also answered `complete`.
   const published = ['complete', 'completed'].includes(status.publishing_phase?.status ?? '')
   return { state: published ? ('ready' as const) : ('processing' as const), reason: null }
+}
+
+/** Sets a Page video's preferred thumbnail: a JPEG of up to 10 MB, sent as a file.
+ *  https://developers.facebook.com/docs/graph-api/reference/video/thumbnails */
+export async function metaPageVideoThumbnail(pageAccessToken: string, videoId: string, jpeg: ArrayBuffer) {
+  const body = new FormData()
+  body.set('access_token', pageAccessToken)
+  body.set('is_preferred', 'true')
+  body.set('source', new Blob([jpeg], { type: 'image/jpeg' }), 'cover.jpg')
+  await send(new URL(`/${GRAPH_VERSION}/${videoId}/thumbnails`, env.META_GRAPH_ORIGIN), { method: 'POST', body }, succeeded)
 }
 
 /** A Page video's or Reel's absolute link. */

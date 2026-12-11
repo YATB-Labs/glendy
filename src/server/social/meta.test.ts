@@ -18,6 +18,7 @@ import {
   metaPageReelStatus,
   metaPageReelUpload,
   metaPageVideoPermalink,
+  metaPageVideoThumbnail,
   metaExchangeCode,
   metaGrantedScopes,
   metaInstagramAccount,
@@ -33,6 +34,10 @@ import type { PlatformPost } from './types'
 const server = await startFakeMeta(0)
 const origin = `http://localhost:${(server.address() as AddressInfo).port}`
 const redirectUri = 'http://localhost/callback'
+
+async function until(check: () => Promise<boolean>) {
+  for (let n = 0; n < 5 && !(await check()); n++);
+}
 
 beforeAll(() => {
   Object.assign(env, {
@@ -378,6 +383,47 @@ describe('publishing', () => {
     expect(await metaPageReelStatus(pageToken, videoId)).toEqual({ state: 'ready', reason: null })
     expect(await metaPageVideoPermalink(pageToken, videoId)).toBe(`https://www.facebook.com/reel/${videoId}/`)
     expect(FAKE_META_POSTS.find((p) => p.id === videoId)).toMatchObject({ kind: 'page_reel', accountId: page, caption: 'Hi', url: fileUrl('/mp4') })
+  })
+
+  it("sends a Reel's cover and trial: thumb_offset, or cover_url in its place, and trial_params without share_to_feed", async () => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    const reel = async (options: Parameters<typeof metaInstagramContainer>[2] & { caption: string }) => {
+      const container = await metaInstagramContainer(token, studio, options)
+      await until(async () => (await metaContainerStatus(token, container)).statusCode === 'FINISHED')
+      const id = await metaInstagramPublish(token, studio, container)
+      const { reel } = FAKE_META_POSTS.find((p) => p.id === id)!
+      return { ...reel, cover: reel?.cover && reel.cover.contentType }
+    }
+    const video = { kind: 'video' as const, url: fileUrl('/mp4'), caption: 'Hi' }
+    expect(await reel(video)).toEqual({ thumbOffset: null, cover: null, trialParams: null, shareToFeed: 'true' })
+    expect(await reel({ ...video, reel: { thumbOffsetMs: 1200, graduation: 'MANUAL' } })).toEqual({
+      thumbOffset: '1200',
+      cover: null,
+      trialParams: '{"graduation_strategy":"MANUAL"}',
+      shareToFeed: null,
+    })
+    expect(await reel({ ...video, reel: { thumbOffsetMs: 1200, coverUrl: fileUrl('/cover.jpg'), graduation: 'SS_PERFORMANCE' } })).toEqual({
+      thumbOffset: null,
+      cover: 'image/jpeg',
+      trialParams: '{"graduation_strategy":"SS_PERFORMANCE"}',
+      shareToFeed: null,
+    })
+  })
+
+  it("sets a published Page Reel's preferred thumbnail from a JPEG file, and reports a refusal", async () => {
+    const page = '61550000000001'
+    const pageToken = await metaPageToken(await tokenFor({ page: ['bakery'] }), page)
+    const { videoId, uploadUrl } = await metaPageReelStart(pageToken, page)
+    await metaPageReelUpload(pageToken, uploadUrl, fileUrl('/mp4'))
+    await metaPageReelFinish(pageToken, page, videoId, 'Hi')
+    await until(async () => (await metaPageReelStatus(pageToken, videoId)).state === 'ready')
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer
+    await metaPageVideoThumbnail(pageToken, videoId, jpeg)
+    const post = () => FAKE_META_POSTS.find((p) => p.id === videoId)!
+    expect(post().thumbnail).toEqual({ bytes: Buffer.from(jpeg), type: 'image/jpeg', preferred: 'true' })
+    await fetch(`${origin}/__fake/facebook/fail-thumbnail`, { method: 'POST' })
+    await expect(metaPageVideoThumbnail(pageToken, videoId, jpeg)).rejects.toMatchObject({ kind: 'scope_missing', detail: { code: 200 } })
+    expect(post().thumbnail).toBe('refused')
   })
 
   it('sends the Page token only to Meta upload host or the Graph origin', async () => {

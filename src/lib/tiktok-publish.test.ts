@@ -23,6 +23,11 @@ const base = {
 } as const
 
 describe('tiktokSettings', () => {
+  it("keeps a video's cover frame, which TikTok takes as video_cover_timestamp_ms, and takes no image cover", () => {
+    expect(tiktokSettings.parse({ ...base, cover: { kind: 'frame', ms: 1200 } })).toHaveProperty('cover', { kind: 'frame', ms: 1200 })
+    expect(tiktokSettings.safeParse({ ...base, cover: { kind: 'image', mediaId: 'm1' } }).success).toBe(false)
+  })
+
   it('needs a privacy level: there is no default', () => {
     expect(tiktokSettings.safeParse({ ...base, privacyLevel: undefined }).success).toBe(false)
   })
