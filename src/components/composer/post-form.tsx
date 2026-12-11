@@ -120,7 +120,8 @@ export function PostForm({ brandId, targets, choices, media, state, dispatch, on
       </div>
     )
   }
-  const stopped = choices.filter((c) => c.block && !state.off.includes(c.target.accountId))
+  // An account blocked for good (reconnect) says why even when it isn't picked, as on a Post again.
+  const stopped = choices.filter((c) => c.block && (c.target.blocked || !state.off.includes(c.target.accountId)))
   const active = choices.filter((c) => c.active)
   const tab = shownTab(state, choices)
   // TikTok's forms stay mounted while their accounts are picked, so a tab switch or a greyed spell keeps their choices.
@@ -133,7 +134,7 @@ export function PostForm({ brandId, targets, choices, media, state, dispatch, on
             key={target.accountId}
             type="button"
             aria-pressed={on}
-            aria-describedby={block ? `reason-${target.accountId}` : undefined}
+            aria-describedby={stopped.some((c) => c.target === target) ? `reason-${target.accountId}` : undefined}
             disabled={block !== null}
             onClick={() => dispatch({ type: 'toggle', accountId: target.accountId })}
             className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pr-4 pl-1.5 text-left text-sm text-zinc-900 transition-colors not-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
@@ -243,7 +244,7 @@ const counter = (length: number, max: number) => (
 
 function AllTab({ active, state, dispatch }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction> }) {
   const shared = active.filter((c) => !c.customized)
-  const max = Math.min(...shared.map((c) => c.captionMax), 2200)
+  const max = shared.length ? Math.min(...shared.map((c) => c.captionMax)) : 2200
   const customized = active.filter((c) => c.customized).length
   const needing = active.filter((c) => c.needs)
   return (

@@ -66,8 +66,11 @@ export const emptyComposer = (): ComposerState => ({ items: [], shape: '4:5', of
 /** A Post again: the post's files, its shared caption, and each account's own caption where it had one. Which accounts
  *  are picked waits for the brand's accounts (pickOnly). TikTok's settings are asked for again, as its guidelines want. */
 export function fromPost(post: PostDetail): ComposerState {
+  // The post's photos were cropped to its shape, so a square first photo means a 1:1 carousel.
+  const photo = post.media.find((file) => file.kind === 'image')
   return {
     ...emptyComposer(),
+    shape: photo?.width && photo.width === photo.height ? '1:1' : '4:5',
     items: post.media.map((file) => ({
       key: file.id,
       kind: file.kind,

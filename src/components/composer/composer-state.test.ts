@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PublishTarget } from '#/server/publish/jobs'
-import { choicesFor, composerReducer, emptyComposer, mediaFacts, postTargets, shownTab, type ComposerAction, type ComposerState, type Item } from './composer-state'
+import type { PostDetail } from '#/server/publish/posts'
+import { choicesFor, composerReducer, emptyComposer, fromPost, mediaFacts, postTargets, shownTab, type ComposerAction, type ComposerState, type Item } from './composer-state'
 
 const target = (accountId: string, platform: PublishTarget['platform'], blocked: PublishTarget['blocked'] = null) => ({ accountId, platform, blocked }) as PublishTarget
 const targets = [target('ig', 'instagram'), target('fb', 'facebook'), target('tt', 'tiktok'), target('old', 'instagram', 'needs_reauth')]
@@ -89,5 +90,14 @@ describe('the composer', () => {
   it('refuses more files than a platform takes, per platform', () => {
     const many = run({ type: 'add', items: Array.from({ length: 21 }, (_, i) => photo(String(i))) })
     expect(chips(many)).toMatchObject({ ig: 'too_many_files off', fb: 'too_many_files off', tt: 'photo_post on' })
+  })
+
+  it('starts a Post again at the shape its photos were cropped to', () => {
+    const post = (...sizes: [Item['kind'], number, number][]) =>
+      ({ caption: '', accounts: [], media: sizes.map(([kind, width, height], i) => ({ id: `m${i}`, kind, sizeBytes: 1, durationMs: null, width, height })) }) as unknown as PostDetail
+    expect(fromPost(post(['image', 1080, 1080], ['image', 1080, 1080])).shape).toBe('1:1')
+    expect(fromPost(post(['video', 1080, 1920], ['image', 1080, 1080])).shape).toBe('1:1')
+    expect(fromPost(post(['image', 1080, 1350], ['image', 1080, 1350])).shape).toBe('4:5')
+    expect(fromPost(post(['video', 1080, 1080])).shape).toBe('4:5')
   })
 })

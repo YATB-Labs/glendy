@@ -93,11 +93,17 @@ function putPart(url: string, body: Blob, signal: AbortSignal, onProgress: (load
     xhr.open('PUT', url)
     xhr.upload.onprogress = (e) => onProgress(e.loaded)
     xhr.onload = () => {
-      const result = JSON.parse(xhr.responseText || '{}')
-      if (xhr.status === 200 && result.ok) resolve(result.part)
+      let result: { ok?: boolean; part?: { partNumber: number; etag: string }; error?: string } = {}
+      try {
+        result = JSON.parse(xhr.responseText || '{}')
+      } catch {
+        // The edge answers some errors (a 403, a 502) with text or HTML: the status says what happened.
+      }
+      if (xhr.status === 200 && result.ok && result.part) resolve(result.part)
       else reject(new Error(result.error ?? `HTTP ${xhr.status}`))
     }
     xhr.onerror = () => reject(new Error('network'))
+    xhr.ontimeout = () => reject(new Error('timeout'))
     xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'))
     signal.addEventListener('abort', () => xhr.abort(), { once: true })
     xhr.send(body)
