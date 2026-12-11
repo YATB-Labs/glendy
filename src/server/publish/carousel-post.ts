@@ -9,15 +9,17 @@ import { MAX_CAPTION, type PublishError } from '#/lib/publish'
 import { ownedDraft } from '#/server/carousel/carousels'
 import { exportCarousel, firstReady } from '#/server/carousel/exports'
 import { db } from '#/server/db/client'
-import { carouselExport, publishJob } from '#/server/db/schema'
+import { carouselExport, publishJob, publishPost } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { mediaFromExport, mediaFromExportInput } from './from-export'
-import { checkAccount, getPublishJob, insertJobMedia, startWorkflow, type CreatePublishJobResult } from './jobs'
+import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import type { MediaView } from './media'
 
 const distinct = (values: string[]) => new Set(values).size === values.length
 
 export const postCarouselInput = z.object({
+  /** Chosen by the client, like each jobId: the post the jobs make up. A Post again with a new account adds to it. */
+  postId: z.uuid(),
   carouselId: z.string().min(1),
   /** The saved revision to post. The client saves first, so this is the document it shows. */
   revision: z.number().int().min(1),
@@ -38,7 +40,7 @@ export const postCarouselInput = z.object({
     .refine((targets) => distinct(targets.map((t) => t.accountId)) && distinct(targets.map((t) => t.jobId)), { message: 'duplicate' }),
 })
 
-export type CarouselPost = { accountId: string } & CreatePublishJobResult
+export type CarouselPost = { accountId: string } & JobResult
 
 export type PostCarouselResult =
   | {
@@ -52,12 +54,14 @@ export type PostCarouselResult =
 
 /**
  * Checks each account against the slides as the export will draw them, starts (or reuses) the export of the revision,
- * and saves one `preparing` job per account that passed. Returns at once: the jobs post when the export is ready.
+ * and saves the post with one `preparing` job per account that passed. Returns at once: the jobs post when the export is ready.
  */
 export async function postCarousel(actor: Actor, input: z.infer<typeof postCarouselInput>): Promise<PostCarouselResult> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { brandId, doc } = draft.row
+  const saved = await db.select({ brandId: publishPost.brandId }).from(publishPost).where(eq(publishPost.id, input.postId)).get()
+  if (saved && saved.brandId !== brandId) return { ok: false, error: 'not_found' }
   if (input.ordinals.some((ordinal) => ordinal >= doc.slides.length)) return { ok: false, error: 'bad_slides' }
   const [width, height] = EXPORT_SIZE[doc.aspect]
   // What the export will draw. startPreparedJobs checks again with the real files, for what only they show (their size).
@@ -67,7 +71,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
   const checked = await Promise.all(
     input.targets.map(async (target) => {
       const existing = await getPublishJob(actor, target)
-      if (existing.ok) return { ok: true, existing: true } as const
+      if (existing.ok) return sameJob(existing.job, input.postId, target.accountId) ? ({ ok: true, existing: true } as const) : ({ ok: false, error: 'job_conflict' } as const)
       const result = await checkAccount({ brandId, accountId: target.accountId, files: slides, caption: input.caption, settings: target.settings })
       return result.ok ? { ...result, existing: false } : result
     }),
@@ -85,6 +89,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
               .insert(publishJob)
               .values({
                 id: target.jobId,
+                postId: input.postId,
                 brandId,
                 socialAccountId: target.accountId,
                 platform: check.platform,
@@ -100,7 +105,13 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
         : []
     })
     const [first, ...rest] = fresh
-    if (first) await db.batch([first, ...rest])
+    if (first) {
+      const post = db
+        .insert(publishPost)
+        .values({ id: input.postId, brandId, source: 'carousel', carouselExportId: exported.export.id, caption: input.caption, createdByUserId: actor.userId })
+        .onConflictDoNothing()
+      await db.batch([post, first, ...rest])
+    }
     // The export may have finished before the jobs existed, and then its last step found none to start.
     await startPreparedJobs(exported.export.id)
   }

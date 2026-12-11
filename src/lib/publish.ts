@@ -16,13 +16,16 @@ export type MediaContentType = (typeof MEDIA_CONTENT_TYPES)[number]
 export const mediaKindOf = (contentType: MediaContentType): MediaKind =>
   (MEDIA_TYPES.image.contentTypes as readonly string[]).includes(contentType) ? 'image' : 'video'
 
-/** The most characters a caption takes: Instagram's limit, and the cap on every post. */
+/** The caption box's cap: the shortest limit of any account (publish-rules.ts), so one caption fits them all. */
 export const MAX_CAPTION = 2200
 
 export const PUBLISH_ERRORS = [
   'not_found',
   'media_not_ready',
+  // The platform refuses this mix of files (Facebook and TikTok take more than one file only as photos).
   'unsupported_media',
+  'too_many_files',
+  'caption_too_long',
   'invalid_settings',
   // TikTok: creator_info says the creator can't post now (daily cap, ban, or the app's active-user cap).
   'cannot_post_now',
@@ -45,6 +48,8 @@ export const PUBLISH_ERRORS = [
   'timed_out',
   // A carousel's slides didn't render, so nothing was posted.
   'render_failed',
+  // The jobId is already a job of another post or account.
+  'job_conflict',
   'unknown',
 ] as const
 export type PublishError = (typeof PUBLISH_ERRORS)[number]

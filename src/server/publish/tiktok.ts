@@ -3,7 +3,7 @@
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { PublishError } from '#/lib/publish'
-import { minutes, TIKTOK_MAX_PHOTOS, tiktokProblem, tiktokSettings, type TiktokCreator, type TiktokSettings } from '#/lib/tiktok-publish'
+import { minutes, tiktokProblem, tiktokSettings, type TiktokCreator, type TiktokSettings } from '#/lib/tiktok-publish'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { socialConnection } from '#/server/db/schema'
@@ -104,9 +104,6 @@ const permalink = (job: JobForRun, path: 'video' | 'photo', postId: string | nul
 export const tiktokPublisher: Publisher = {
   scope: TIKTOK_PUBLISH_SCOPE,
   scopeRequested: tiktokPublishEnabled,
-  kinds: ['video', 'image'],
-  // One video, or a photo post of up to 35 photos (tiktokProblem refuses a video among several files).
-  maxItems: TIKTOK_MAX_PHOTOS,
   settings: tiktokSettings,
   async check(token, { media, settings }) {
     try {

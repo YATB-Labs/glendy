@@ -25,6 +25,7 @@ const { exportCarousel } = await import('#/server/carousel/exports')
 const { ExportWorkflow } = await import('#/server/carousel/export-workflow')
 const { listPublishJobs } = await import('./jobs')
 const { postCarousel, postCarouselInput, startPreparedJobs } = await import('./carousel-post')
+const { getPost, retryPostAccount } = await import('./posts')
 
 /** Instances started, by Workflow: what EXPORT and PUBLISH were asked to create. */
 const started = { EXPORT: [] as string[], PUBLISH: [] as string[] }
@@ -66,7 +67,9 @@ const dana = { userId: 'u1' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const igJob = '00000000-0000-4000-8000-000000000001'
 const fbJob = '00000000-0000-4000-8000-000000000002'
+const postId = '00000000-0000-4000-8000-00000000000a'
 const post = (over: Record<string, unknown> = {}) => ({
+  postId,
   carouselId: 'c1',
   revision: 1,
   ordinals: [2, 0],
@@ -149,6 +152,29 @@ describe('postCarousel', () => {
       [`${exportId}-2`, `${exportId}-0`],
     ])
     expect(started.PUBLISH.sort()).toEqual([igJob, fbJob])
+  })
+
+  it('saves the jobs as one carousel post, which reads back with its slides still drawing', async () => {
+    await posted()
+    expect(rows(`SELECT id, source, carousel_export_id, caption FROM publish_post`)).toEqual([{ id: postId, source: 'carousel', carousel_export_id: exportIdOf(), caption: 'Three tips' }])
+    expect(rows(`SELECT DISTINCT post_id FROM publish_job`)).toEqual([{ post_id: postId }])
+    expect(await getPost(dana, { postId })).toMatchObject({
+      ok: true,
+      post: { source: 'carousel', carouselId: 'c1', status: 'posting', mediaCount: 2, cover: { mediaId: null, exportId: exportIdOf() }, media: [] },
+    })
+    await runExport(exportIdOf())
+    expect(await getPost(dana, { postId })).toMatchObject({ ok: true, post: { mediaCount: 2, cover: { mediaId: `${exportIdOf()}-2` }, media: [{ id: `${exportIdOf()}-2` }, { id: `${exportIdOf()}-0` }] } })
+  })
+
+  it('adds an account to the same post when Post is sent again with a new account', async () => {
+    await posted({ targets: [{ accountId: 'ig1', jobId: igJob, settings: {} }] })
+    await posted({ targets: [{ accountId: 'fb1', jobId: fbJob, settings: {} }] })
+    expect(rows(`SELECT count(*) AS n FROM publish_post`)).toEqual([{ n: 1 }])
+    expect(rows(`SELECT id, post_id FROM publish_job ORDER BY id`)).toEqual([
+      { id: igJob, post_id: postId },
+      { id: fbJob, post_id: postId },
+    ])
+    expect(await postCarousel({ userId: 'u2' }, post())).toEqual({ ok: false, error: 'not_found' })
   })
 
   it("reports each account's problem at once and saves the others", async () => {
@@ -252,6 +278,48 @@ describe('the export and the Post, in every order', () => {
     expect(exportIdOf()).not.toBe(failed.export.id)
     await runExport(exportIdOf())
     expect(jobs()).toMatchObject([{ status: 'queued' }, { status: 'queued' }])
+  })
+
+  it('Try again after a failed export draws the slides again and posts that account', async () => {
+    fake.fail = true
+    await posted()
+    const failed = exportIdOf()
+    await runExport(failed)
+    fake.fail = false
+    const retryJob = '00000000-0000-4000-8000-000000000003'
+    expect(await retryPostAccount(dana, { postId, accountId: 'ig1', jobId: retryJob })).toMatchObject({ ok: true, job: { id: retryJob, status: 'preparing' } })
+    expect(exportIdOf()).not.toBe(failed)
+    await runExport(exportIdOf())
+    expect(filesOf(retryJob)).toEqual([`${exportIdOf()}-2`, `${exportIdOf()}-0`])
+    expect(started.PUBLISH).toEqual([retryJob])
+    expect(rows(`SELECT carousel_export_id FROM publish_post`)).toEqual([{ carousel_export_id: exportIdOf() }])
+    const read = await getPost(dana, { postId })
+    expect(read.ok && read.post.accounts.map((a) => [a.accountId, a.jobId, a.status])).toEqual([
+      ['ig1', retryJob, 'queued'],
+      ['fb1', fbJob, 'failed'],
+    ])
+  })
+
+  it('a repeated Try again moves on a job still preparing on a ready export', async () => {
+    fake.fail = true
+    await posted()
+    await runExport(exportIdOf())
+    fake.fail = false
+    const retryJob = '00000000-0000-4000-8000-000000000003'
+    await retryPostAccount(dana, { postId, accountId: 'ig1', jobId: retryJob })
+    await runExport(exportIdOf())
+    // As if the export's last step had missed the job.
+    harness.current.sqlite.exec(`UPDATE publish_job SET status = 'preparing' WHERE id = '${retryJob}'; DELETE FROM publish_job_media WHERE job_id = '${retryJob}'`)
+    started.PUBLISH.length = 0
+    expect(await retryPostAccount(dana, { postId, accountId: 'ig1', jobId: retryJob })).toMatchObject({ ok: true, job: { id: retryJob, status: 'queued', mediaCount: 2 } })
+    expect(started.PUBLISH).toEqual([retryJob])
+  })
+
+  it('refuses a jobId that is already a job of another post or account', async () => {
+    await posted()
+    const other = '00000000-0000-4000-8000-00000000000b'
+    expect(await posted({ postId: other })).toMatchObject({ posts: [{ accountId: 'ig1', ok: false, error: 'job_conflict' }, { accountId: 'fb1', ok: false, error: 'job_conflict' }] })
+    expect(await posted({ targets: [{ accountId: 'fb1', jobId: igJob, settings: {} }] })).toMatchObject({ posts: [{ ok: false, error: 'job_conflict' }] })
   })
 
   it('a file only the real slides show is too large: that job fails before any Workflow, and the others post', async () => {

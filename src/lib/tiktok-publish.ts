@@ -3,6 +3,7 @@
 // https://developers.tiktok.com/doc/content-sharing-guidelines
 import { z } from 'zod'
 import type { MediaKind, PublishError } from './publish'
+import { whatAccountGets, type MediaFacts, type TargetReason } from './publish-rules'
 
 export const TIKTOK_PRIVACY_LEVELS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] as const
 export type TiktokPrivacyLevel = (typeof TIKTOK_PRIVACY_LEVELS)[number]
@@ -48,22 +49,13 @@ export const tiktokSettings = z
   .refine((s) => !(s.brandedContent && s.privacyLevel === 'SELF_ONLY'), { message: 'branded_private', path: ['privacyLevel'] })
 export type TiktokSettings = z.infer<typeof tiktokSettings>
 
-/** A photo post takes up to 35 photos (photo_images), JPEG or WebP up to 1080p and 20 MB each: our photos are
- *  JPEGs of at most 8 MB, so only the size in pixels can be over. Media transfer guide, image restrictions. */
-export const TIKTOK_MAX_PHOTOS = 35
-const fits1080p = ({ width, height }: { width: number | null; height: number | null }) =>
-  width === null || height === null || (Math.min(width, height) <= 1080 && Math.max(width, height) <= 1920)
+type TiktokProblem = Extract<PublishError, 'invalid_settings' | 'privacy_not_allowed' | 'interaction_disabled'> | TargetReason
 
-type TiktokFile = { kind: MediaKind; durationMs: number | null; width: number | null; height: number | null }
-type TiktokProblem = Extract<
-  PublishError,
-  'unsupported_media' | 'invalid_settings' | 'privacy_not_allowed' | 'interaction_disabled' | 'video_too_long' | 'photo_too_large'
->
-
-/** Whether the files and settings break what TikTok takes or what creator_info allows. A post of more than one file
- *  is a photo post, and the settings must be for the kind of file posted. */
-export function tiktokProblem(creator: TiktokCreator, settings: TiktokSettings, media: readonly TiktokFile[]): TiktokProblem | null {
-  if (media.length > 1 && media.some((file) => file.kind !== 'image')) return 'unsupported_media'
+/** Whether the files and settings break what TikTok takes or what creator_info allows: the shared rules with the
+ *  creator's longest video, then the settings, which must be for the kind of file posted. */
+export function tiktokProblem(creator: TiktokCreator, settings: TiktokSettings, media: readonly MediaFacts[]): TiktokProblem | null {
+  const gets = whatAccountGets('tiktok', media, { tiktokMaxDurationSec: creator.maxDurationSec })
+  if (!gets.ok) return gets.reason
   if (media.some((file) => file.kind !== settings.kind)) return 'invalid_settings'
   if (!creator.privacyLevels.includes(settings.privacyLevel)) return 'privacy_not_allowed'
   if (
@@ -72,10 +64,6 @@ export function tiktokProblem(creator: TiktokCreator, settings: TiktokSettings, 
   ) {
     return 'interaction_disabled'
   }
-  if (media.some((file) => file.durationMs !== null && file.kind === 'video' && file.durationMs > creator.maxDurationSec * 1000)) {
-    return 'video_too_long'
-  }
-  if (settings.kind === 'image' && !media.every(fits1080p)) return 'photo_too_large'
   return null
 }
 

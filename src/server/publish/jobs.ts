@@ -2,22 +2,20 @@
 import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { FINAL_STATUSES, MAX_CAPTION, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
+import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
+import { whatAccountGets } from '#/lib/publish-rules'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselExport, carouselExportImage, media, publishJob, publishJobMedia, socialAccount, socialConnection } from '#/server/db/schema'
+import { brand, carouselExport, media, publishJob, publishJobMedia, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
-import { exportMediaId, MEDIA_VIEW, type MediaView } from './media'
+import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
 import { PUBLISHERS } from './publishers'
-
-/** The most files any platform takes in one post; each Publisher.maxItems is at most this. */
-const MAX_MEDIA = 35
 
 export type PublishTarget = {
   accountId: SocialAccountId
@@ -25,10 +23,6 @@ export type PublishTarget = {
   handle: string | null
   displayName: string | null
   avatarUrl: string | null
-  /** What the platform can post: a video, a photo, or both. */
-  kinds: readonly MediaKind[]
-  /** How many files one post takes: 1, or the limit of a carousel. */
-  maxItems: number
   /** Why the account can't be posted to, or null when it can. */
   blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
   connectionId: ConnectionId
@@ -81,8 +75,6 @@ export async function listPublishTargets(
       ...row,
       connectionId: row.connectionId as ConnectionId,
       accountId: row.accountId as SocialAccountId,
-      kinds: publisher.kinds,
-      maxItems: publisher.maxItems,
       blocked,
       reconnectFeatures: wanted.includes('publish') && comboAvailable(row.platform, wanted, repliesEnabled) ? wanted : null,
       access:
@@ -96,6 +88,8 @@ export async function listPublishTargets(
 
 export type JobView = {
   id: string
+  /** The post (one Post click) the job is one account of. */
+  postId: string | null
   platform: Platform
   accountId: SocialAccountId
   accountName: string | null
@@ -120,6 +114,7 @@ const jobViews = () =>
   db
     .select({
       id: publishJob.id,
+      postId: publishJob.postId,
       platform: publishJob.platform,
       accountId: publishJob.socialAccountId,
       handle: socialAccount.handle,
@@ -201,94 +196,24 @@ export async function listPublishJobs(
   const [rows, repliesEnabled] = await Promise.all([
     jobViews()
       .where(and(eq(publishJob.brandId, brandId), carouselId === undefined ? undefined : eq(carouselExport.carouselId, carouselId)))
-      .orderBy(desc(publishJob.createdAt))
+      // rowid breaks a tie in the second: the job saved last is the newest.
+      .orderBy(desc(publishJob.createdAt), sql`${publishJob}.rowid desc`)
       .limit(limit),
     commentAutoReplyEnabledForUser(actor.userId),
   ])
   return { ok: true, jobs: rows.map((row) => toView(row, repliesEnabled)) }
 }
 
-export const createPublishJobInput = z.object({
-  /** Chosen by the client, so a retried or doubled submit returns the same job instead of posting twice. */
-  jobId: z.uuid(),
-  brandId: z.string().min(1),
-  accountId: z.string().min(1),
-  /** The files to post, in order. More than one is a carousel, for a platform that takes it (Publisher.maxItems). */
-  mediaIds: z
-    .array(z.string().min(1))
-    .min(1)
-    .max(MAX_MEDIA)
-    .refine((ids) => new Set(ids).size === ids.length, { message: 'duplicate' }),
-  caption: z.string().max(MAX_CAPTION),
-  settings: z.unknown(),
-  /** The brand's carousel export whose slides mediaIds are (mediaFromExport), so the post links to its carousel. */
-  carouselExportId: z.string().min(1).optional(),
-})
+/** A repeated jobId is the same request only if it names the job's own post and account. */
+export const sameJob = (job: JobView, postId: string, accountId: string) => job.postId === postId && job.accountId === accountId
 
-export type CreatePublishJobResult = { ok: true; job: JobView } | { ok: false; error: PublishError }
-
-/** Checks the request, saves the job and starts the Workflow that posts it. */
-export async function createPublishJob(
-  actor: Actor,
-  input: z.infer<typeof createPublishJobInput>,
-): Promise<CreatePublishJobResult> {
-  const existing = await getPublishJob(actor, input)
-  if (existing.ok) {
-    // A retry after the row was saved but before the Workflow started: start it now.
-    if (existing.job.status === 'queued') await startWorkflow(input.jobId)
-    return existing
-  }
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
-
-  const rows = await db
-    .select()
-    .from(media)
-    .where(and(inArray(media.id, input.mediaIds), eq(media.brandId, input.brandId)))
-  const byId = new Map(rows.map((file) => [file.id, file]))
-  // In the order asked for. An id the brand doesn't have, or a repeated one, leaves the list short.
-  const files = [...new Set(input.mediaIds)].flatMap((id) => byId.get(id) ?? [])
-  if (files.length !== input.mediaIds.length) return { ok: false, error: 'not_found' }
-  if (files.some((file) => file.status !== 'ready')) return { ok: false, error: 'media_not_ready' }
-  if (input.carouselExportId !== undefined) {
-    const exportId = input.carouselExportId
-    const slides = await db
-      .select({ ordinal: carouselExportImage.ordinal })
-      .from(carouselExportImage)
-      .innerJoin(carouselExport, eq(carouselExport.id, carouselExportImage.exportId))
-      .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
-      .where(and(eq(carouselExport.id, exportId), eq(carousel.brandId, input.brandId)))
-    const copied = new Set(slides.map((slide) => exportMediaId(exportId, slide.ordinal)))
-    if (!input.mediaIds.every((id) => copied.has(id))) return { ok: false, error: 'not_found' }
-  }
-  const checked = await checkAccount({ ...input, files })
-  if (!checked.ok) return checked
-
-  await db.batch([
-    db
-      .insert(publishJob)
-      .values({
-        id: input.jobId,
-        brandId: input.brandId,
-        socialAccountId: input.accountId,
-        platform: checked.platform,
-        createdByUserId: actor.userId,
-        caption: input.caption,
-        settings: checked.settings,
-        status: 'queued',
-        carouselExportId: input.carouselExportId,
-      })
-      .onConflictDoNothing(),
-    insertJobMedia({ jobId: input.jobId, userId: actor.userId, brandId: input.brandId }, files),
-  ])
-  const saved = await getPublishJob(actor, input)
-  if (!saved.ok) return { ok: false, error: 'not_found' }
-  await startWorkflow(input.jobId)
-  return saved
-}
+/** One account's outcome: its job, or why it can't take the post. */
+export type JobResult = { ok: true; job: JobView } | { ok: false; error: PublishError }
 
 /**
  * Every check of one account against a post before anything is saved: the brand's live connection to it, its grant to
- * post, the platform's limits on the files, the settings, and the publisher's own check with the platform.
+ * post, what the platform takes of the files and the caption (whatAccountGets), the settings, and the publisher's own
+ * check with the platform.
  */
 export async function checkAccount(request: {
   brandId: string
@@ -313,9 +238,8 @@ export async function checkAccount(request: {
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
   if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
   const { files } = request
-  if (files.length > publisher.maxItems || files.some((file) => !publisher.kinds.includes(file.kind))) {
-    return { ok: false, error: 'unsupported_media' }
-  }
+  const gets = whatAccountGets(connection.platform, files, { caption: request.caption })
+  if (!gets.ok) return { ok: false, error: gets.reason }
   const settings = publisher.settings.safeParse(request.settings)
   if (!settings.success) return { ok: false, error: 'invalid_settings' }
   if (publisher.check) {

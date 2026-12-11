@@ -11,6 +11,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
+vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
 /** What Meta's Graph API was asked, in order, what the fake containers answer, which Page photo upload
  *  (counting from 1) Facebook refuses, and what a Reel's finish, status and permalink calls answer or throw. */
@@ -86,7 +87,8 @@ vi.mock('#/server/social/tiktok', async (importOriginal) => ({
   tiktokPublishStatus: async () => tt.statuses.shift() ?? { status: 'PUBLISH_COMPLETE', failReason: null, postId: '7300000000000000001' },
 }))
 
-const { createPublishJob, createPublishJobInput, getPublishJob, listPublishJobs, listPublishTargets } = await import('./jobs')
+const { listPublishJobs, listPublishTargets } = await import('./jobs')
+const { createPost, createPostInput } = await import('./posts')
 const { PublishFailure } = await import('./platforms')
 const { PUBLISHERS } = await import('./publishers')
 const { tiktokPublisher } = await import('./tiktok')
@@ -105,6 +107,14 @@ Object.assign(env, {
     },
   },
 })
+
+/** A post to one account, as the publish page makes it, and that account's outcome. */
+async function postOne(actor: { userId: string }, { jobId, brandId, accountId, mediaIds, caption, settings }: ReturnType<typeof request>) {
+  const result = await createPost(actor, { postId: jobId, brandId, mediaIds, caption, targets: [{ accountId, jobId, settings }] })
+  if (!result.ok) return result
+  const { accountId: _, ...outcome } = result.results[0]
+  return outcome
+}
 
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const dana = { userId: 'u1' }
@@ -164,8 +174,6 @@ beforeEach(() => {
   `)
   PUBLISHERS.tiktok = {
     scope: 'video.publish',
-    kinds: ['video'],
-    maxItems: 1,
     settings: z.object({ mode: z.literal('fast') }),
     run: async (ctx) => {
       const remoteId = await ctx.do('init', async () => 'pub-1', { once: true })
@@ -176,25 +184,25 @@ beforeEach(() => {
   }
 })
 
-describe('createPublishJob', () => {
+describe('createPost to one account', () => {
   it('saves a queued job and starts its Workflow under the job id', async () => {
-    const result = await createPublishJob(dana, request())
+    const result = await postOne(dana, request())
     expect(result).toMatchObject({ ok: true, job: { id: jobId, status: 'queued', accountName: 'dana', mediaKind: 'video' } })
     expect(created).toEqual([jobId])
   })
 
   it('returns the same job for a doubled submit and starts one Workflow', async () => {
-    await createPublishJob(dana, request())
-    expect(await createPublishJob(dana, request())).toMatchObject({ ok: true, job: { id: jobId } })
+    await postOne(dana, request())
+    expect(await postOne(dana, request())).toMatchObject({ ok: true, job: { id: jobId } })
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 1 }])
     expect(created).toEqual([jobId])
   })
 
   it('starts the Workflow on a retry when the first attempt saved the job but never started it', async () => {
     createFails = true
-    await expect(createPublishJob(dana, request())).rejects.toThrow()
+    await expect(postOne(dana, request())).rejects.toThrow()
     createFails = false
-    expect(await createPublishJob(dana, request())).toMatchObject({ ok: true, job: { id: jobId, status: 'queued' } })
+    expect(await postOne(dana, request())).toMatchObject({ ok: true, job: { id: jobId, status: 'queued' } })
     expect(created).toEqual([jobId])
   })
 
@@ -202,7 +210,6 @@ describe('createPublishJob', () => {
     ['another user', { actor: { userId: 'u2' } }, 'not_found'],
     ['an account the brand has not connected', { accountId: 'a2' }, 'not_found'],
     ['a file still uploading', { mediaIds: ['m3'] }, 'media_not_ready'],
-    ['a kind of file the platform takes no', { mediaIds: ['m2'] }, 'unsupported_media'],
     ['settings the platform rejects', { settings: { mode: 'slow' } }, 'invalid_settings'],
     ['a file of another brand', { mediaIds: ['m7'] }, 'not_found'],
     ['a file nobody uploaded', { mediaIds: ['nope'] }, 'not_found'],
@@ -210,13 +217,13 @@ describe('createPublishJob', () => {
     ['a file still uploading among others', { mediaIds: ['m1', 'm3'] }, 'media_not_ready'],
   ])('refuses %s', async (_, over, error) => {
     const { actor = dana, ...rest } = over as { actor?: typeof dana }
-    expect(await createPublishJob(actor, request(rest))).toEqual({ ok: false, error })
+    expect(await postOne(actor, request(rest))).toEqual({ ok: false, error })
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
   })
 
   it('refuses an account connected without the publish scope, and lists it as blocked', async () => {
     harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'video.list'`)
-    expect(await createPublishJob(dana, request())).toEqual({ ok: false, error: 'missing_scope' })
+    expect(await postOne(dana, request())).toEqual({ ok: false, error: 'missing_scope' })
     expect(await listPublishTargets(dana, { brandId: 'b1' })).toMatchObject({ ok: true, targets: [{ accountId: 'a1', blocked: 'missing_scope' }] })
     PUBLISHERS.tiktok!.scopeRequested = () => false
     expect(await listPublishTargets(dana, { brandId: 'b1' })).toMatchObject({ ok: true, targets: [{ accountId: 'a1', blocked: 'unsupported' }] })
@@ -257,7 +264,7 @@ describe('PublishWorkflow', () => {
   const job = () => rows(`SELECT status, remote_id, platform_post_id, permalink, error_code, platform_error FROM publish_job`)[0]
 
   it('posts, keeps the remote id, and ends published with the permalink', async () => {
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status: 'published' })
     expect(job()).toEqual({ status: 'published', remote_id: 'pub-1', platform_post_id: 'p1', permalink: 'https://t.co/p1', error_code: null, platform_error: null })
   })
@@ -267,7 +274,7 @@ describe('PublishWorkflow', () => {
       ctx.do('init', async () => {
         throw new PublishFailure('platform_rejected', { platformError: 'spam_risk' })
       })
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status: 'failed' })
     expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'spam_risk' })
   })
@@ -277,7 +284,7 @@ describe('PublishWorkflow', () => {
       ctx.do('post', async () => {
         throw new PlatformError('transient')
       }, { once: true })
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
     expect(job()).toMatchObject({ status: 'unconfirmed', error_code: 'platform_unavailable' })
   })
@@ -293,7 +300,7 @@ describe('PublishWorkflow', () => {
         throw error
       })
     }
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status })
     expect(job()).toMatchObject({ status, error_code: code })
   })
@@ -306,7 +313,7 @@ describe('PublishWorkflow', () => {
       ctx.do('post', async () => {
         throw error
       }, { once: true })
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status })
   })
 
@@ -315,20 +322,20 @@ describe('PublishWorkflow', () => {
       await ctx.do('post', async () => 'pub-1', { once: true })
       return ctx.poll('status', async (): Promise<{ platformPostId: string; permalink: string } | null> => null)
     }
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
     expect(job()).toMatchObject({ status: 'unconfirmed', error_code: 'timed_out' })
   })
 
   it('ends failed when the wait times out before the call that posts', async () => {
     PUBLISHERS.tiktok!.run = async (ctx) => ctx.poll('draft', async (): Promise<{ platformPostId: string; permalink: string } | null> => null)
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status: 'failed' })
     expect(job()).toMatchObject({ status: 'failed', error_code: 'timed_out' })
   })
 
   it('does nothing for a job that already finished', async () => {
-    await createPublishJob(dana, request())
+    await postOne(dana, request())
     await runWorkflow()
     expect(await runWorkflow()).toEqual({ status: 'skipped' })
   })
@@ -350,7 +357,7 @@ describe('carousels', () => {
   })
 
   it('saves a carousel for Instagram with its files in the order asked for', async () => {
-    expect(await createPublishJob(dana, ig({ settings: {} }))).toMatchObject({
+    expect(await postOne(dana, ig({ settings: {} }))).toMatchObject({
       ok: true,
       job: { id: jobId, status: 'queued', platform: 'instagram', mediaKind: 'image', mediaCount: 3 },
     })
@@ -370,112 +377,42 @@ describe('carousels', () => {
       INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes)
         VALUES ('m8', 'b2', 'u2', 'image', 'ready', 'f.jpg', 'image/jpeg', 10);
     `)
-    await createPublishJob(dana, ig({ settings: {}, mediaIds: ['s1'] }))
-    const eve = await createPublishJob({ userId: 'u2' }, ig({ settings: {}, brandId: 'b2', accountId: 'ig2', mediaIds: ['m7', 'm8'] }))
+    await postOne(dana, ig({ settings: {}, mediaIds: ['s1'] }))
+    const eve = await postOne({ userId: 'u2' }, ig({ settings: {}, brandId: 'b2', accountId: 'ig2', mediaIds: ['m7', 'm8'] }))
     expect(eve).toEqual({ ok: false, error: 'not_found' })
     expect(rows(`SELECT ordinal, media_id FROM publish_job_media`)).toEqual([{ ordinal: 0, media_id: 's1' }])
   })
 
   it('keeps one job and one list of files for a doubled submit', async () => {
-    await createPublishJob(dana, ig({ settings: {} }))
-    await createPublishJob(dana, ig({ settings: {} }))
+    await postOne(dana, ig({ settings: {} }))
+    await postOne(dana, ig({ settings: {} }))
     expect(rows(`SELECT count(*) AS n FROM publish_job_media`)).toEqual([{ n: 3 }])
   })
 
   it.each([
-    ['more than one file for TikTok', 'a1', ids, { mode: 'fast' }],
+    ['a video among the photos of a TikTok post', 'a1', ['s1', 'm1'], { mode: 'fast' }],
     ['a video among the files of a Facebook post', 'fb1', ['s1', 'm1'], {}],
   ])('refuses %s', async (_, accountId, mediaIds, settings) => {
-    expect(await createPublishJob(dana, ig({ accountId, mediaIds, settings }))).toEqual({ ok: false, error: 'unsupported_media' })
+    expect(await postOne(dana, ig({ accountId, mediaIds, settings }))).toEqual({ ok: false, error: 'unsupported_media' })
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
   })
 
   it("refuses a file Instagram would crop badly, wherever it sits in the carousel", async () => {
-    expect(await createPublishJob(dana, ig({ settings: {}, mediaIds: ['s1', 'wide', 's3'] }))).toEqual({ ok: false, error: 'bad_aspect_ratio' })
+    expect(await postOne(dana, ig({ settings: {}, mediaIds: ['s1', 'wide', 's3'] }))).toEqual({ ok: false, error: 'bad_aspect_ratio' })
   })
 
   it('takes 1 to 35 distinct files', () => {
-    const parse = (mediaIds: string[]) => createPublishJobInput.safeParse(ig({ mediaIds })).success
+    const parse = (mediaIds: string[]) =>
+      createPostInput.safeParse({ postId: jobId, brandId: 'b1', mediaIds, caption: '', targets: [{ accountId: 'ig1', jobId, settings: {} }] }).success
     const many = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`)
     expect([parse([]), parse(['a']), parse(many(35)), parse(many(36)), parse(['a', 'a'])]).toEqual([false, true, true, false, false])
-  })
-
-  it('lists how many files each account takes', async () => {
-    const result = await listPublishTargets(dana, { brandId: 'b1' })
-    expect(result.ok && result.targets.map((t) => [t.platform, t.maxItems])).toEqual([['tiktok', 1], ['instagram', 20], ['facebook', 20]])
-  })
-
-  describe('made from a carousel', () => {
-    const second = '00000000-0000-4000-8000-000000000002'
-    const third = '00000000-0000-4000-8000-000000000003'
-    const fromExport = (over: Record<string, unknown> = {}) => ig({ settings: {}, carouselExportId: 'e1', mediaIds: ['e1-1', 'e1-0'], ...over })
-    const listed = async (carouselId?: string) => {
-      const result = await listPublishJobs(dana, { brandId: 'b1', carouselId })
-      return result.ok && result.jobs.map((j) => j.id).sort()
-    }
-
-    beforeEach(() => {
-      // k1 and k2 are Dana's carousels, k3 is Eve's. Slides copied from an export are media `<export id>-<ordinal>`.
-      // e3-0 is in Dana's brand only so that the brand check is what refuses it.
-      harness.current.sqlite.exec(`
-        INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES
-          ('p1', 'tiktok', 'a1', 'v1', 'https://x.co/v1', 'video', 1), ('p2', 'tiktok', 'a1', 'v2', 'https://x.co/v2', 'video', 2);
-        INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES
-          ('vc1', 'b1', 'p1', 'u1', 'ready'), ('vc2', 'b1', 'p2', 'u1', 'ready'), ('vc3', 'b2', 'p1', 'u2', 'ready');
-        INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title) VALUES
-          ('k1', 'vc1', 'b1', 'u1', 'draft', 'One'), ('k2', 'vc2', 'b1', 'u1', 'draft', 'Two'), ('k3', 'vc3', 'b2', 'u2', 'draft', 'Eve');
-        INSERT INTO carousel_export (id, carousel_id, revision, aspect, status, finished_at) VALUES
-          ('e1', 'k1', 1, '4:5', 'ready', 1), ('e2', 'k2', 1, '4:5', 'ready', 1), ('e3', 'k3', 1, '4:5', 'ready', 1);
-        INSERT INTO carousel_export_image (export_id, ordinal, r2_key, width, height) VALUES
-          ('e1', 0, 'x/01.jpg', 1080, 1350), ('e1', 1, 'x/02.jpg', 1080, 1350), ('e2', 0, 'y/01.jpg', 1080, 1350), ('e3', 0, 'z/01.jpg', 1080, 1350);
-        INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes, width, height) VALUES
-          ('e1-0', 'b1', 'u1', 'image', 'ready', 'One-01.jpg', 'image/jpeg', 10, 1080, 1350),
-          ('e1-1', 'b1', 'u1', 'image', 'ready', 'One-02.jpg', 'image/jpeg', 10, 1080, 1350),
-          ('e2-0', 'b1', 'u1', 'image', 'ready', 'Two-01.jpg', 'image/jpeg', 10, 1080, 1350),
-          ('e3-0', 'b1', 'u1', 'image', 'ready', 'Eve-01.jpg', 'image/jpeg', 10, 1080, 1350);
-      `)
-    })
-
-    it('saves the export on the job and reports its carousel, while uploaded files link to none', async () => {
-      expect(await createPublishJob(dana, fromExport())).toMatchObject({ ok: true, job: { id: jobId, carouselExportId: 'e1', carouselId: 'k1' } })
-      expect(await createPublishJob(dana, ig({ jobId: second, settings: {} }))).toMatchObject({ ok: true, job: { id: second, carouselExportId: null, carouselId: null } })
-      expect(rows(`SELECT id, carousel_export_id FROM publish_job ORDER BY id`)).toEqual([
-        { id: jobId, carousel_export_id: 'e1' },
-        { id: second, carousel_export_id: null },
-      ])
-      expect(await getPublishJob(dana, { jobId })).toMatchObject({ ok: true, job: { carouselExportId: 'e1', carouselId: 'k1' } })
-    })
-
-    it.each([
-      ['an export of another brand', { carouselExportId: 'e3', mediaIds: ['e3-0'] }],
-      ['an export nobody made', { carouselExportId: 'nope', mediaIds: ['e1-0'] }],
-      ['a file the export did not make', { mediaIds: ['e1-0', 's1'] }],
-      ["another export's slide", { carouselExportId: 'e2', mediaIds: ['e2-0', 'e1-0'] }],
-    ])('refuses %s, and saves nothing', async (_, over) => {
-      expect(await createPublishJob(dana, fromExport(over))).toEqual({ ok: false, error: 'not_found' })
-      expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
-      expect(created).toEqual([])
-    })
-
-    it("lists one carousel's posts", async () => {
-      await createPublishJob(dana, fromExport())
-      await createPublishJob(dana, fromExport({ jobId: second, carouselExportId: 'e2', mediaIds: ['e2-0'] }))
-      await createPublishJob(dana, ig({ jobId: third, settings: {} }))
-      expect([await listed('k1'), await listed('k2'), await listed('k3'), await listed()]).toEqual([[jobId], [second], [], [jobId, second, third]])
-    })
-
-    it('keeps the job, unlinked, when its export goes', async () => {
-      await createPublishJob(dana, fromExport())
-      harness.current.sqlite.exec(`DELETE FROM carousel_export WHERE id = 'e1'`)
-      expect(await getPublishJob(dana, { jobId })).toMatchObject({ ok: true, job: { id: jobId, mediaCount: 2, carouselExportId: null, carouselId: null } })
-    })
   })
 
   describe('posted by the Workflow', () => {
     const job = () => rows(`SELECT status, remote_id, platform_post_id, permalink, error_code, platform_error FROM publish_job`)[0]
 
     it('makes a child container per file, one carousel container over them, and posts it once', async () => {
-      await createPublishJob(dana, ig({ settings: {}, caption: 'Three slides' }))
+      await postOne(dana, ig({ settings: {}, caption: 'Three slides' }))
       expect(await runWorkflow()).toEqual({ status: 'published' })
       expect(graph.calls).toEqual([
         expect.stringMatching(new RegExp(`^item c1 image ${signed('s2')}$`)),
@@ -488,21 +425,21 @@ describe('carousels', () => {
     })
 
     it('still posts a single file as a plain container', async () => {
-      await createPublishJob(dana, ig({ settings: {}, mediaIds: ['s1'] }))
+      await postOne(dana, ig({ settings: {}, mediaIds: ['s1'] }))
       expect(await runWorkflow()).toEqual({ status: 'published' })
       expect(graph.calls).toEqual([expect.stringMatching(new RegExp(`^single c1 image ${signed('s1')}$`)), 'publish c1'])
     })
 
     it('fails the job, posting nothing, when Instagram rejects a child', async () => {
       graph.statuses.set('c2', 'ERROR')
-      await createPublishJob(dana, ig({ settings: {} }))
+      await postOne(dana, ig({ settings: {} }))
       expect(await runWorkflow()).toEqual({ status: 'failed' })
       expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'ERROR' })
       expect(graph.calls.filter((c) => c.startsWith('carousel') || c.startsWith('publish'))).toEqual([])
     })
 
     it('uploads each photo to a Facebook Page unpublished, then posts them once as one post, in order', async () => {
-      await createPublishJob(dana, ig({ accountId: 'fb1', settings: {}, caption: 'Three slides' }))
+      await postOne(dana, ig({ accountId: 'fb1', settings: {}, caption: 'Three slides' }))
       expect(await runWorkflow()).toEqual({ status: 'published' })
       expect(graph.calls).toEqual([
         expect.stringMatching(new RegExp(`^unpublished p1 ${signed('s2')}$`)),
@@ -515,14 +452,14 @@ describe('carousels', () => {
 
     it('fails the Facebook job, posting nothing, when Facebook refuses a photo', async () => {
       graph.refusePhoto = 2
-      await createPublishJob(dana, ig({ accountId: 'fb1', settings: {} }))
+      await postOne(dana, ig({ accountId: 'fb1', settings: {} }))
       expect(await runWorkflow()).toEqual({ status: 'failed' })
       expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: '324' })
       expect(graph.calls.some((c) => c.startsWith('feed'))).toBe(false)
     })
 
     it('still posts a single photo to a Facebook Page as one published photo', async () => {
-      await createPublishJob(dana, ig({ accountId: 'fb1', settings: {}, mediaIds: ['s1'] }))
+      await postOne(dana, ig({ accountId: 'fb1', settings: {}, mediaIds: ['s1'] }))
       expect(await runWorkflow()).toEqual({ status: 'published' })
       expect(graph.calls).toEqual([expect.stringMatching(new RegExp(`^page photo ${signed('s1')} Hello$`))])
       expect(job()).toMatchObject({ status: 'published', platform_post_id: 'page_post-1', permalink: 'https://www.facebook.com/page_post-1' })
@@ -532,7 +469,7 @@ describe('carousels', () => {
       const reel = () => ig({ accountId: 'fb1', settings: {}, mediaIds: ['v3'] })
 
       it('starts a session, has Meta fetch the file, publishes it once, and links the Reel', async () => {
-        await createPublishJob(dana, reel())
+        await postOne(dana, reel())
         expect(await runWorkflow()).toEqual({ status: 'published' })
         expect(graph.calls).toEqual([
           'reel start',
@@ -553,27 +490,27 @@ describe('carousels', () => {
         ['under 3 seconds', 'v2', 'video_too_short'],
         ['over 90 seconds', 'v91', 'video_too_long'],
       ])('refuses a video %s, and saves nothing', async (_, id, error) => {
-        expect(await createPublishJob(dana, ig({ accountId: 'fb1', settings: {}, mediaIds: [id] }))).toEqual({ ok: false, error })
+        expect(await postOne(dana, ig({ accountId: 'fb1', settings: {}, mediaIds: [id] }))).toEqual({ ok: false, error })
         expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
       })
 
       it('ends unconfirmed when finish gets no answer, since the Reel may be live', async () => {
         graph.reel.finishError = new PlatformError('transient')
-        await createPublishJob(dana, reel())
+        await postOne(dana, reel())
         expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
         expect(job()).toMatchObject({ status: 'unconfirmed', error_code: 'platform_unavailable' })
       })
 
       it("fails the job with Meta's reason when processing or publishing errors", async () => {
         graph.reel.failure = 'Resolution too low.'
-        await createPublishJob(dana, reel())
+        await postOne(dana, reel())
         expect(await runWorkflow()).toEqual({ status: 'failed' })
         expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'Resolution too low.' })
       })
 
       it('still ends published, with no link, when the permalink read fails', async () => {
         graph.reel.permalinkError = new PlatformError('bad_response')
-        await createPublishJob(dana, reel())
+        await postOne(dana, reel())
         expect(await runWorkflow()).toEqual({ status: 'published' })
         expect(job()).toMatchObject({ status: 'published', platform_post_id: '179000000000000001', permalink: null })
       })
@@ -581,7 +518,7 @@ describe('carousels', () => {
 
     it('fails the job, posting nothing, when Instagram rejects the carousel', async () => {
       graph.statuses.set('c4', 'EXPIRED')
-      await createPublishJob(dana, ig({ settings: {} }))
+      await postOne(dana, ig({ settings: {} }))
       expect(await runWorkflow()).toEqual({ status: 'failed' })
       expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected' })
       expect(graph.calls.some((c) => c.startsWith('publish'))).toBe(false)
@@ -600,21 +537,8 @@ describe('TikTok photo posts', () => {
   })
 
   it('saves a carousel for TikTok with its photos in order', async () => {
-    expect(await createPublishJob(dana, tiktok())).toMatchObject({ ok: true, job: { platform: 'tiktok', mediaKind: 'image', mediaCount: 3 } })
+    expect(await postOne(dana, tiktok())).toMatchObject({ ok: true, job: { platform: 'tiktok', mediaKind: 'image', mediaCount: 3 } })
     expect(rows(`SELECT media_id FROM publish_job_media ORDER BY ordinal`)).toEqual([{ media_id: 's2' }, { media_id: 's1' }, { media_id: 's3' }])
-  })
-
-  it('lists TikTok as taking up to 35 photos, and Instagram and Facebook still 20', async () => {
-    harness.current.sqlite.exec(`
-      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('ig1', 'instagram', '17841400000000001', 'dana.studio');
-      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
-        VALUES ('c-ig', 'b1', 'ig1', 'instagram', 'active', 'instagram_basic instagram_content_publish', 'u1', 0);
-    `)
-    const result = await listPublishTargets(dana, { brandId: 'b1' })
-    expect(result.ok && result.targets.map((t) => [t.platform, t.kinds, t.maxItems])).toEqual([
-      ['tiktok', ['video', 'image'], 35],
-      ['instagram', ['image', 'video'], 20],
-    ])
   })
 
   it.each([
@@ -624,12 +548,12 @@ describe('TikTok photo posts', () => {
     ['a privacy level the creator was not offered', { settings: { ...photos, privacyLevel: 'MUTUAL_FOLLOW_FRIENDS' } }, 'privacy_not_allowed'],
     ['a photo over 1080p', { mediaIds: ['s1', 'wide'] }, 'photo_too_large'],
   ])('refuses %s before the job exists', async (_, over, error) => {
-    expect(await createPublishJob(dana, tiktok(over))).toEqual({ ok: false, error })
+    expect(await postOne(dana, tiktok(over))).toEqual({ ok: false, error })
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
   })
 
   it('posts the photos once, in order, from signed URLs, and links the public post', async () => {
-    await createPublishJob(dana, tiktok())
+    await postOne(dana, tiktok())
     expect(await runWorkflow()).toEqual({ status: 'published' })
     expect(tt.calls).toEqual([
       `init ${JSON.stringify({ description: 'Three slides', privacy_level: 'PUBLIC_TO_EVERYONE', disable_comment: false, auto_add_music: true, brand_content_toggle: false, brand_organic_toggle: true })}`,
@@ -649,33 +573,33 @@ describe('TikTok photo posts', () => {
 
   it('ends published without a link for a private post, after TikTok pulls the photos', async () => {
     tt.statuses.push({ status: 'PROCESSING_DOWNLOAD', failReason: null, postId: null }, { status: 'PUBLISH_COMPLETE', failReason: null, postId: null })
-    await createPublishJob(dana, tiktok({ settings: { ...photos, privacyLevel: 'SELF_ONLY' } }))
+    await postOne(dana, tiktok({ settings: { ...photos, privacyLevel: 'SELF_ONLY' } }))
     expect(await runWorkflow()).toEqual({ status: 'published' })
     expect(job()).toMatchObject({ status: 'published', platform_post_id: null, permalink: null })
   })
 
   it('fails the job when TikTok reports the post failed', async () => {
     tt.statuses.push({ status: 'FAILED', failReason: 'file_format_check_failed', postId: null })
-    await createPublishJob(dana, tiktok())
+    await postOne(dana, tiktok())
     expect(await runWorkflow()).toEqual({ status: 'failed' })
     expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'file_format_check_failed' })
   })
 
   it("fails the job, posting nothing, when TikTok refuses the photos' domain", async () => {
     tt.initError = new PlatformError('bad_response', { code: 'url_ownership_unverified' })
-    await createPublishJob(dana, tiktok())
+    await postOne(dana, tiktok())
     expect(await runWorkflow()).toEqual({ status: 'failed' })
     expect(job()).toMatchObject({ status: 'failed', error_code: 'platform_rejected', platform_error: 'url_ownership_unverified' })
   })
 
   it('leaves the job unconfirmed when content/init gets no answer, since TikTok may have started the post', async () => {
     tt.initError = new PlatformError('transient')
-    await createPublishJob(dana, tiktok())
+    await postOne(dana, tiktok())
     expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
   })
 
   it('fails the job, posting nothing, when the creator stopped offering the privacy level', async () => {
-    await createPublishJob(dana, tiktok())
+    await postOne(dana, tiktok())
     tt.privacyLevels = ['SELF_ONLY']
     expect(await runWorkflow()).toEqual({ status: 'failed' })
     expect(job()).toMatchObject({ status: 'failed', error_code: 'privacy_not_allowed' })

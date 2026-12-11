@@ -4,8 +4,6 @@ import { createServerFn } from '@tanstack/react-start'
 import { ownedBrand } from '#/server/brands'
 import { requireVerifiedUser } from '#/server/session'
 import {
-  createPublishJob,
-  createPublishJobInput,
   getPublishJob,
   getPublishJobInput,
   listPublishJobs,
@@ -14,6 +12,7 @@ import {
   listPublishTargetsInput,
 } from './jobs'
 import { postCarousel, postCarouselInput } from './carousel-post'
+import { createPost, createPostInput, getPost, getPostInput, listPosts, listPostsInput, retryPostAccount, retryPostAccountInput } from './posts'
 import { completeUpload, completeUploadInput, startUpload, startUploadInput } from './media'
 import { getTiktokCreator, getTiktokCreatorInput } from './tiktok'
 
@@ -59,8 +58,21 @@ export const getPublishJobs = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => listPublishJobs(await actor(), data))
 
 export const publishPost = createServerFn({ method: 'POST' })
-  .validator(createPublishJobInput)
-  .handler(async ({ data }) => createPublishJob(await actor(), data))
+  .validator(createPostInput)
+  .handler(async ({ data }) => createPost(await actor(), data))
+
+/** Try again for one account of a post. */
+export const retryPost = createServerFn({ method: 'POST' })
+  .validator(retryPostAccountInput)
+  .handler(async ({ data }) => retryPostAccount(await actor(), data))
+
+export const getPosts = createServerFn({ method: 'GET' })
+  .validator(listPostsInput)
+  .handler(async ({ data }) => listPosts(await actor(), data))
+
+export const getPublishPost = createServerFn({ method: 'GET' })
+  .validator(getPostInput)
+  .handler(async ({ data }) => getPost(await actor(), data))
 
 export const getPublishedPost = createServerFn({ method: 'GET' })
   .validator(getPublishJobInput)

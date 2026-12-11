@@ -3,7 +3,7 @@
 // Chrome, reads OTP codes from the Email Service binding's local log, and reads D1 and R2 from that state's files.
 // Usage: npm run verify:flow   (needs .dev.vars)
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -956,7 +956,7 @@ async function main() {
           const fns = (await import(/* @vite-ignore */ path)) as Record<string, (arg: { data: unknown }) => Promise<unknown>>
           return fns[fn]({ data: input })
         }, [name, data] as const) as Promise<T>
-      type Posted = { ok: true; job: { mediaKind: string; mediaCount: number } } | { ok: false; error: string }
+      type Posted = { ok: true; results: ({ ok: true; job: { mediaKind: string; mediaCount: number } } | { ok: false; error: string })[] } | { ok: false; error: string }
       await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
       await pick({ name: 'cover.png', mimeType: 'image/png', buffer: png }, () => page.getByAltText('Preview of your photo').waitFor())
       const newest = d1Rows(`select m.id from media m where m.brand_id in (${thisBrand}) and m.kind = 'image' order by m.created_at desc, m.rowid desc limit 3`).map((r) => String(r.id))
@@ -964,15 +964,23 @@ async function main() {
       const [{ id: brandId }] = d1Rows(thisBrand)
       const [{ id: studioId }] = d1Rows(`select a.id from social_account a where a.platform = 'instagram' and a.platform_account_id = '17841400123456789'`)
       const [{ id: bakeryId }] = d1Rows(`select a.id from social_account a where a.platform = 'facebook'`)
-      const carouselRequest = (accountId: unknown) => ({ jobId: crypto.randomUUID(), brandId, accountId, mediaIds: slides, caption: 'Carousel from Glendy', settings: {} })
+      const carouselRequest = (accountId: unknown) => {
+        const jobId = crypto.randomUUID()
+        return { jobId, request: { postId: crypto.randomUUID(), brandId, mediaIds: slides, caption: 'Carousel from Glendy', targets: [{ accountId, jobId, settings: {} }] } }
+      }
+      const refused = carouselRequest(bakeryId).request
       expectEqual(
-        'a Facebook post of more than one file takes photos only, so a photo and a video are refused and no job is made',
-        JSON.stringify([await publishFn('publishPost', { ...carouselRequest(bakeryId), mediaIds: [slides[0], videoRow.id] }), d1Rows(`select count(*) as n from publish_job where caption = 'Carousel from Glendy'`)[0].n]),
-        JSON.stringify([{ ok: false, error: 'unsupported_media' }, 0]),
+        'a Facebook post of more than one file takes photos only, so a photo and a video are refused and no post or job is made',
+        JSON.stringify([
+          await publishFn('publishPost', { ...refused, mediaIds: [slides[0], videoRow.id] }),
+          d1Rows(`select (select count(*) from publish_job where caption = 'Carousel from Glendy') + (select count(*) from publish_post where id = '${refused.postId}') as n`)[0].n,
+        ]),
+        JSON.stringify([{ ok: true, postId: refused.postId, results: [{ accountId: bakeryId, ok: false, error: 'unsupported_media' }] }, 0]),
       )
       const carouselJob = carouselRequest(studioId)
-      const queued = await publishFn<Posted>('publishPost', carouselJob)
-      expectEqual('Instagram takes three photos as one job', JSON.stringify(queued.ok && [queued.job.mediaKind, queued.job.mediaCount]), JSON.stringify(['image', 3]))
+      const queued = await publishFn<Posted>('publishPost', carouselJob.request)
+      const queuedJob = queued.ok ? queued.results[0] : queued
+      expectEqual('Instagram takes three photos as one job', JSON.stringify(queuedJob.ok && [queuedJob.job.mediaKind, queuedJob.job.mediaCount]), JSON.stringify(['image', 3]))
       await until('the carousel job to publish', () => (d1Rows(`select status from publish_job where id = '${carouselJob.jobId}'`)[0]?.status === 'published' ? true : null), 60_000)
       const carousel = FAKE_META_POSTS.at(-1)!
       expectEqual(
@@ -1004,7 +1012,30 @@ async function main() {
           jpeg: ['ffd8', 'ffd8', 'ffd8'],
         }),
       )
-      expectEqual('posting the same job again is the same job, not a second carousel', JSON.stringify((await publishFn<Posted>('publishPost', carouselJob)).ok) + FAKE_META_POSTS.filter((p) => p.kind === 'instagram_carousel').length, 'true1')
+      expectEqual('posting the same job again is the same job, not a second carousel', JSON.stringify((await publishFn<Posted>('publishPost', carouselJob.request)).ok) + FAKE_META_POSTS.filter((p) => p.kind === 'instagram_carousel').length, 'true1')
+      // A headless client reads the post back over the GET API routes, with the session cookie.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the API's JSON, checked field by field below
+      const getJson = (path: string) => page.evaluate((url) => fetch(url).then(async (r) => ({ status: r.status, body: (await r.json()) as any })), path)
+      const readBack = await getJson(`/api/publish-posts/${carouselJob.request.postId}`)
+      if (process.env.VERIFY_SHOTS) writeFileSync(join(process.env.VERIFY_SHOTS, 'publish-post.json'), JSON.stringify(readBack, null, 2))
+      expectEqual(
+        'GET /api/publish-posts/:postId reads the post: published to Instagram as a carousel, its three photos in order',
+        JSON.stringify({
+          status: readBack.status,
+          post: readBack.body.post.status,
+          source: readBack.body.post.source,
+          accounts: readBack.body.post.accounts.map((a: { platform: string; format: string; status: string; permalink: string }) => [a.platform, a.format, a.status, a.permalink]),
+          media: readBack.body.post.media.map((m: { id: string }) => m.id),
+        }),
+        JSON.stringify({ status: 200, post: 'published', source: 'upload', accounts: [['instagram', 'carousel', 'published', carousel.permalink]], media: slides }),
+      )
+      const listed = await getJson(`/api/brands/${brandId}/publish-posts?source=upload&status=published&limit=50`)
+      if (process.env.VERIFY_SHOTS) writeFileSync(join(process.env.VERIFY_SHOTS, 'publish-posts.json'), JSON.stringify(listed, null, 2))
+      expectEqual(
+        'GET /api/brands/:brandId/publish-posts lists it among the published uploads',
+        JSON.stringify([listed.status, listed.body.posts.some((p: { id: string }) => p.id === carouselJob.request.postId)]),
+        JSON.stringify([200, true]),
+      )
       const unsigned = await statusAndLocation(`/api/media/${videoRow.id}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
       expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
       const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ')

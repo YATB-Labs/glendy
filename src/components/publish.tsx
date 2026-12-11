@@ -260,6 +260,8 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   not_found: "That account or file isn't available any more. Reload the page and try again.",
   media_not_ready: 'The file is still uploading. Wait for it to finish, then post.',
   unsupported_media: "This account can't take that kind of file.",
+  too_many_files: 'This account takes fewer files in one post. Remove some to post here.',
+  caption_too_long: "The caption is longer than this account takes. Shorten it and try again.",
   invalid_settings: 'Some settings are missing or not allowed. Check them and try again.',
   cannot_post_now: "TikTok says this account can't post right now. Try again later.",
   account_must_be_private:
@@ -278,6 +280,7 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   platform_rejected: 'The platform turned this post down.',
   timed_out: 'The platform took too long to confirm the post.',
   render_failed: "The slides didn't finish drawing, so nothing was posted. Try again.",
+  job_conflict: 'This post got mixed up with another one. Reload the page and post again.',
   unknown: 'Something went wrong while posting. Check the account before trying again.',
 }
 

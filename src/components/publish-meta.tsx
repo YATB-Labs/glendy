@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
-import { facebookProblem, instagramProblem, NO_SETTINGS } from '#/lib/meta-publish'
+import { NO_SETTINGS } from '#/lib/meta-publish'
+import { whatAccountGets } from '#/lib/publish-rules'
 import { ERROR_MESSAGE, targetName, type SettingsFormProps } from './publish'
 
 /** Instagram and Facebook take nothing beyond the caption, so the form says where the post goes and checks the
  *  file against the platform's limits. */
 export function MetaSettingsForm({ target, media, onChange }: SettingsFormProps) {
-  const problem = media ? (target.platform === 'instagram' ? instagramProblem : facebookProblem)(media) : null
+  const gets = media ? whatAccountGets(target.platform, [media]) : null
+  const problem = gets && !gets.ok ? gets.reason : null
   useEffect(() => onChange(problem ? null : NO_SETTINGS), [onChange, problem])
   const where =
     target.platform === 'instagram'
