@@ -1,4 +1,4 @@
-// The connected-accounts header button and management sheet on /posts: every connected account with its state,
+// The connected-accounts header button and management sheet (on /posts and /calendar): every connected account with its state,
 // and connect, reconnect and disconnect (docs/design/connected-accounts.md).
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
@@ -95,7 +95,8 @@ export function AccountsSheet({
 
   function closed() {
     onOpenChange(false)
-    if (result.platform) void navigate({ to: '/posts', search: {}, replace: true })
+    // Drops the connect result from the URL, on whichever page the sheet is.
+    if (result.platform) void navigate({ to: '.', search: {}, replace: true })
   }
 
   return (

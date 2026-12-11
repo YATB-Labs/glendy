@@ -5,7 +5,7 @@ import { QUESTION_STATUSES, type Answer, type Question } from '#/lib/questions'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError, TakeError } from '#/lib/carousel'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
-import type { PublishError } from '#/lib/publish'
+import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
@@ -156,7 +156,6 @@ export const PUBLISH_STATUSES = ['preparing', 'queued', 'uploading', 'processing
 export const publishStatus = lookupTable('publish_status', PUBLISH_STATUSES)
 
 // Where a post's media came from: a carousel made in glendy, or files the creator uploaded.
-export const POST_SOURCES = ['carousel', 'upload'] as const
 export const postSource = lookupTable('post_source', POST_SOURCES)
 
 // What a downloaded file is to its post. `audio` is Instagram's separate music track.

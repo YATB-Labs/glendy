@@ -13,6 +13,7 @@ import { getAppNav } from '#/server/replies/functions'
 type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: string; soon: true }
 
 const NAV: readonly NavItem[] = [
+  { label: 'Content calendar', to: '/calendar' },
   { label: 'Posts', to: '/posts' },
   { label: 'Carousels', to: '/carousels' },
   { label: 'Carousel Styles', to: '/styles' },

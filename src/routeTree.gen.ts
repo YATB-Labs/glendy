@@ -15,6 +15,7 @@ import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppPostsRouteImport } from './routes/_app/posts'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
@@ -91,6 +92,11 @@ const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppCalendarRoute = AppCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppPostsRoute = AppPostsRouteImport.update({
   id: '/posts',
@@ -354,6 +360,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/calendar': typeof AppCalendarRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
@@ -407,6 +414,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/calendar': typeof AppCalendarRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
@@ -464,6 +472,7 @@ export interface FileRoutesById {
   '/_guest': typeof GuestRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/_app/calendar': typeof AppCalendarRoute
   '/_app/posts': typeof AppPostsRoute
   '/_app/publish': typeof AppPublishRoute
   '/_guest/login': typeof GuestLoginRoute
@@ -520,6 +529,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/privacy'
     | '/terms'
+    | '/calendar'
     | '/posts'
     | '/publish'
     | '/login'
@@ -573,6 +583,7 @@ export interface FileRouteTypes {
     | '/'
     | '/privacy'
     | '/terms'
+    | '/calendar'
     | '/posts'
     | '/publish'
     | '/login'
@@ -629,6 +640,7 @@ export interface FileRouteTypes {
     | '/_guest'
     | '/privacy'
     | '/terms'
+    | '/_app/calendar'
     | '/_app/posts'
     | '/_app/publish'
     | '/_guest/login'
@@ -754,6 +766,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/calendar': {
+      id: '/_app/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof AppCalendarRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/posts': {
       id: '/_app/posts'
@@ -1113,6 +1132,7 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppCalendarRoute: typeof AppCalendarRoute
   AppPostsRoute: typeof AppPostsRoute
   AppPublishRoute: typeof AppPublishRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
@@ -1130,6 +1150,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppCalendarRoute: AppCalendarRoute,
   AppPostsRoute: AppPostsRoute,
   AppPublishRoute: AppPublishRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
