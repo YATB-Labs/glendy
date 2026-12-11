@@ -1,6 +1,6 @@
 # TikTok app review: Content Posting API (Direct Post)
 
-This page lists what the Glendy TikTok app requests and how `/publish` meets TikTok's Direct Post UX rules. It also gives the steps for the demo video that the audit needs. TikTok's rules are in the [Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines), last updated August 4, 2026, which were read for this page.
+This page lists what the Glendy TikTok app requests and how the composer (New post on the content calendar) meets TikTok's Direct Post UX rules. It also gives the steps for the demo video that the audit needs. TikTok's rules are in the [Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines), last updated August 4, 2026, which were read for this page.
 
 ## Apps
 
@@ -39,17 +39,17 @@ Glendy uploads every video with `FILE_UPLOAD` and never uses `PULL_FROM_URL`, so
 | 1a. Show the creator's nickname. | "Posting to TikTok as **{creator_nickname}** (@username)" with the avatar, from `creator_info/query`, at the top of the TikTok settings. |
 | 1b. Stop when the creator can't post now. | `spam_risk_too_many_posts`, `spam_risk_user_banned_from_posting` and `reached_active_user_cap` replace the form with "TikTok says this account can't post right now. Try again later." The server checks `creator_info` again when the job is created and again right before upload. |
 | 1c. Check the duration against `max_video_post_duration_sec`. | The browser reads the video's duration. The form says "This video is m:ss long. … can post videos up to m:ss" and disables Post. The server refuses `video_too_long` too. |
-| 2a. Editable title. | The Title field. Glendy never pre-fills it. |
+| 2a. Editable title. | The caption in the TikTok account's tab, which starts as the post's shared caption the creator typed and can be changed for TikTok alone. Glendy never pre-fills it. |
 | 2b. Privacy from `privacy_level_options`, no default. | "Who can view this video" lists exactly the options creator_info returned. It starts on a disabled "Choose who can view" placeholder, and Post stays disabled until the creator picks one. |
 | 2c. Comment, Duet, Stitch. None on by default; grey out the ones creator_info disables. | Three checkboxes, all unchecked. A setting disabled in TikTok is greyed out with "… is off for this account in TikTok." |
 | 3a. Content disclosure, off by default, with "Your brand" and "Branded content". | "Disclose video content" switch, off. When on, it shows both checkboxes. With neither chosen, it shows "You need to indicate if your content promotes yourself, a third party, or both." and Post is disabled. The label line reads "Your video will be labeled as 'Promotional content'" (Your brand) or "… 'Paid partnership'" (Branded content, alone or with Your brand). |
 | 3b. Branded content can't be private. | With Branded content checked, "Only me" is disabled with "Branded content visibility cannot be set to private." With "Only me" chosen, Branded content is disabled with the same text. The server refuses the combination. |
 | 4. Consent declaration. | "By posting, you agree to TikTok's Music Usage Confirmation." With Branded content checked, it reads "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation." Both are links to TikTok's pages. |
-| 5a. Preview. | The uploaded video plays in the Media section, above the settings. |
+| 5a. Preview. | The uploaded file shows as a tile at the top of the composer, the video with its first frame and length. |
 | 5b. No watermarks; preset text editable. | Glendy sends the creator's file unchanged and pre-fills nothing. |
-| 5c. No bytes to TikTok before consent. | The file goes only to Glendy's storage until the creator presses "Post to TikTok". |
-| 5d. Say processing takes a few minutes. | After Post: "TikTok can take a few minutes to process your video before it shows on your profile." |
-| 5e. Poll the publish status. | The `glendy-publish` Workflow polls `/v2/post/publish/status/fetch/` every 10 seconds for up to 15 minutes. The page shows each status until "Posted" and "View the post". |
+| 5c. No bytes to TikTok before consent. | The file goes only to Glendy's storage until the creator presses Post ("Post to TikTok", or "Post to N accounts" with others picked). |
+| 5d. Say processing takes a few minutes. | After Post, TikTok's row reads "Posted · video. It can take a few minutes to show on your profile." |
+| 5e. Poll the publish status. | The `glendy-publish` Workflow polls `/v2/post/publish/status/fetch/` every 10 seconds for up to 15 minutes. The account's row shows each status until "Posted" and "View post ↗". |
 
 FILE_UPLOAD note: the guidelines prefer `PULL_FROM_URL` for files already on a server. Glendy uses `FILE_UPLOAD`, streaming the creator's upload from Glendy's private storage in 10 MB chunks, because `PULL_FROM_URL` needs a verified URL prefix and an unverified one fails with `url_ownership_unverified`. After `glendy.ai` is verified as a URL property, switching is a small change in `src/server/publish/tiktok.ts`.
 
@@ -59,10 +59,10 @@ Record on `https://glendy.ai`, which uses the Glendy Dev sandbox app until appro
 
 1. **Sign in.** Open `https://glendy.ai`, log in, and show the home page.
 2. **Connect TikTok.** Use a fresh test account (see `.claude/skills/verify/features/tiktok.md`, "Start from a clean account"). On `/analytics`, choose "Manage accounts", then "+ Add a TikTok account" (a user still in onboarding uses the Connect step). Show TikTok's consent screen with every permission listed, including the one to post videos, then approve. Show "@handle is connected."
-3. **Open Publish.** Choose Publish in the sidebar. Point at the TikTok account under "Account" and select it.
-4. **Creator info.** Pause on "Posting to TikTok as {nickname}".
-5. **Upload.** Choose a short MP4 under the account's maximum duration. Show the progress bar and the video preview.
-6. **Title.** Type a title with a hashtag.
+3. **Open the composer.** Choose Content calendar in the sidebar, then "+ New post".
+4. **Upload.** Drop a short MP4 under the account's maximum duration. Show the progress bar and the video tile.
+5. **Account.** Leave only the TikTok account picked, and type a caption with a hashtag. It becomes the title.
+6. **Creator info.** Open the TikTok account's tab and pause on "Posting to TikTok as {nickname}".
 7. **Privacy.** Open "Who can view this video". Show that nothing is selected and that "Post to TikTok" is disabled. Show the options, which come from TikTok. Choose "Only me".
 8. **Interactions.** Show Comment, Duet and Stitch unchecked. If one is greyed out, hover it. Check "Comment".
 9. **Disclosure.**
@@ -72,9 +72,9 @@ Record on `https://glendy.ai`, which uses the Glendy Dev sandbox app until appro
    4. Optionally switch privacy to "Friends", check "Branded content", show the "Paid partnership" label and the Branded Content Policy link, and show "Only me" disabled in the dropdown. Then switch back to "Only me" with Branded content unchecked, as the sandbox requires.
    5. Turn disclosure off again.
 10. **Consent.** Point at "By posting, you agree to TikTok's Music Usage Confirmation".
-11. **Post.** Press "Post to TikTok". Show the status moving through "Sending to the platform" and "The platform is processing it", and the note that TikTok can take a few minutes.
+11. **Post.** Press "Post to TikTok". Show the row's status moving through the upload and "TikTok is processing the video", and the note that TikTok can take a few minutes.
 12. **Result.** Wait for "Posted". Open the TikTok app or profile on screen and show the new private video with the title.
-13. **Recent posts.** Scroll to "Recent posts" and show the job listed.
+13. **Calendar.** Press "See it in your calendar" and show the post on today.
 
 ## Checklist before submitting
 

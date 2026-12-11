@@ -1,16 +1,8 @@
 // The web app's adapter for publishing: server functions that resolve the signed-in user and call the
 // operations. A headless client calls the same operations.
 import { createServerFn } from '@tanstack/react-start'
-import { ownedBrand } from '#/server/brands'
 import { requireVerifiedUser } from '#/server/session'
-import {
-  getPublishJob,
-  getPublishJobInput,
-  listPublishJobs,
-  listPublishJobsInput,
-  listPublishTargets,
-  listPublishTargetsInput,
-} from './jobs'
+import { getPublishJob, getPublishJobInput, listPublishJobs, listPublishJobsInput, listPublishTargets, listPublishTargetsInput } from './jobs'
 import { postCarousel, postCarouselInput } from './carousel-post'
 import { createPost, createPostInput, getPost, getPostInput, listPosts, listPostsInput, retryPostAccount, retryPostAccountInput } from './posts'
 import { completeUpload, completeUploadInput, startUpload, startUploadInput } from './media'
@@ -18,23 +10,7 @@ import { getTiktokCreator, getTiktokCreatorInput } from './tiktok'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
-/** Everything the publish page shows: the brand, the accounts it can post to, and its recent jobs. */
-export const getPublishPage = createServerFn({ method: 'GET' }).handler(async () => {
-  const me = await actor()
-  const brand = await ownedBrand(me.userId)
-  if (!brand) throw new Error('No brand yet')
-  const [targets, jobs] = await Promise.all([
-    listPublishTargets(me, { brandId: brand.id }),
-    listPublishJobs(me, { brandId: brand.id }),
-  ])
-  return {
-    brand: { id: brand.id, name: brand.name },
-    targets: targets.ok ? targets.targets : [],
-    jobs: jobs.ok ? jobs.jobs : [],
-  }
-})
-
-/** The accounts a brand can post to, for the carousel editor's Share sheet. */
+/** The accounts a brand can post to, for the composer and the carousel editor's Share sheet. */
 export const getShareTargets = createServerFn({ method: 'GET' })
   .validator(listPublishTargetsInput)
   .handler(async ({ data }) => listPublishTargets(await actor(), data))
