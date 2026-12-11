@@ -32,7 +32,7 @@ function Detail({ post, onClose, onReconnect }: { post: PostView; onClose: () =>
   const retry = useServerFn(retryPost)
   const [detail, setDetail] = useState<PostDetail | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [errors, setErrors] = useState<Record<string, PublishError>>({})
+  const [errors, setErrors] = useState<Partial<Record<string, PublishError>>>({})
   const [copied, setCopied] = useState(false)
   const shown = detail ?? post
   const live = shown.accounts.some((a) => isLive(a.status))
@@ -50,12 +50,16 @@ function Detail({ post, onClose, onReconnect }: { post: PostView; onClose: () =>
 
   async function tryAgain(accountId: string) {
     setBusy(accountId)
-    const result = await retry({ data: { postId: post.id, accountId, jobId: crypto.randomUUID() } }).catch(() => ({ ok: false as const, error: 'unknown' as const }))
-    if (!result.ok && result.error !== 'not_failed') setErrors((e) => ({ ...e, [accountId]: result.error as PublishError }))
-    const fresh = await fetchPost({ data: { postId: post.id } })
-    if (fresh.ok) setDetail(fresh.post)
-    setBusy(null)
-    void router.invalidate()
+    setErrors((e) => ({ ...e, [accountId]: undefined }))
+    try {
+      const result = await retry({ data: { postId: post.id, accountId, jobId: crypto.randomUUID() } }).catch(() => ({ ok: false as const, error: 'unknown' as const }))
+      if (!result.ok && result.error !== 'not_failed') setErrors((e) => ({ ...e, [accountId]: result.error as PublishError }))
+      const fresh = await fetchPost({ data: { postId: post.id } })
+      if (fresh.ok) setDetail(fresh.post)
+    } finally {
+      setBusy(null)
+      void router.invalidate()
+    }
   }
 
   const total = shown.accounts.length
@@ -69,7 +73,7 @@ function Detail({ post, onClose, onReconnect }: { post: PostView; onClose: () =>
   }[shown.status] as { mood: 'thinking' | 'happy' | 'error' | 'idle'; text: string }
   const single = detail?.media.length === 1 ? detail.media[0] : null
   const download =
-    post.source === 'carousel' && post.carouselExportId ? `/api/exports/${post.carouselExportId}/zip` : single ? `/api/media/${single.id}/file?download=1` : null
+    shown.source === 'carousel' && shown.carouselExportId ? `/api/exports/${shown.carouselExportId}/zip` : single ? `/api/media/${single.id}/file?download=1` : null
 
   return (
     <>

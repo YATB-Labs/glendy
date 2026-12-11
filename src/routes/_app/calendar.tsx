@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AccountsSheet } from '#/components/accounts-sheet'
 import { useRefreshWhile } from '#/components/carousel'
 import { AccountChips, ListFilters } from '#/components/calendar/filters'
@@ -52,16 +52,16 @@ function CalendarPage() {
   const today = useToday()
   const [open, setOpen] = useState<PostView | null>(null)
   const [accountsOpen, setAccountsOpen] = useState(false)
-  // Pages after the first in the list, kept until the filters change.
-  const [more, setMore] = useState<{ key: string; posts: PostView[]; cursor: string | null } | null>(null)
+  // Pages after the first in the list, for the loader data they follow: a reload or a filter change drops them.
+  const [more, setMore] = useState<{ after: typeof data; posts: PostView[]; cursor: string | null } | null>(null)
+  const loading = useRef(false)
 
   const view = search.view ?? 'calendar'
   const range: Range = search.range ?? 'month'
   const anchor = search.date ?? data.anchor
   const days = visibleDays(range, anchor)
   const week = visibleDays('week', anchor)
-  const listKey = JSON.stringify([search.accounts, search.statuses, search.sources])
-  const extra = more?.key === listKey ? more : null
+  const extra = view === 'list' && more?.after === data ? more : null
   const posts = today ? [...data.posts, ...(extra?.posts ?? [])] : []
   const cursor = extra ? extra.cursor : data.nextCursor
   const perDay = byDay(posts)
@@ -70,10 +70,21 @@ function CalendarPage() {
 
   const set = (patch: Partial<CalendarSearch>) => void navigate({ search: (s) => ({ ...s, ...patch }) })
   async function loadMore() {
-    if (!cursor) return
-    const page = await fetchPosts({ data: { brandId: data.accounts.brand.id, accounts: search.accounts, statuses: search.statuses, sources: search.sources, cursor, limit: 50 } })
-    if (page.ok) setMore({ key: listKey, posts: [...(extra?.posts ?? []), ...page.posts], cursor: page.nextCursor })
+    if (!cursor || loading.current) return
+    loading.current = true
+    try {
+      const page = await fetchPosts({ data: { brandId: data.accounts.brand.id, accounts: search.accounts, statuses: search.statuses, sources: search.sources, cursor, limit: 50 } })
+      if (page.ok) setMore({ after: data, posts: [...(extra?.posts ?? []), ...page.posts], cursor: page.nextCursor })
+    } finally {
+      loading.current = false
+    }
   }
+
+  // The loader's anchor is the server's day; open on the browser's own month or week when they differ.
+  const wrongPeriod = view === 'calendar' && !search.date && today !== null && visibleDays(range, today)[0] !== days[0]
+  useEffect(() => {
+    if (wrongPeriod && today) void navigate({ search: (s) => ({ ...s, date: today }), replace: true })
+  }, [wrongPeriod, today, navigate])
   function reconnect() {
     setOpen(null)
     setAccountsOpen(true)
@@ -99,13 +110,13 @@ function CalendarPage() {
     <main className="flex min-h-dvh flex-col px-4 py-6 md:px-10 md:py-8">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="mr-2 text-2xl font-semibold tracking-tight">Content calendar</h1>
-        <Segments label="View" items={[['calendar', 'Calendar', { view: undefined }], ['list', 'List', { view: 'list' }]]} value={view} />
+        <Segments label="View" items={[['calendar', 'Calendar', { view: undefined, statuses: undefined, sources: undefined }], ['list', 'List', { view: 'list' }]]} value={view} />
         <div className="flex-1" />
         {view === 'calendar' && (
           <>
             <Segments label="Range" className="hidden md:flex" items={[['month', 'Month', { range: undefined }], ['week', 'Week', { range: 'week' }]]} value={range} />
             <Stepper className="hidden md:flex" unit={range} title={range === 'month' ? monthTitle.format(dateOf(anchor)) : weekTitle(days)} to={(by) => ({ date: step(range, anchor, by) })} />
-            <Link from={Route.fullPath} search={(s) => ({ ...s, date: undefined })} className={`${buttonClass('secondary', 'sm')} max-md:hidden`}>
+            <Link from={Route.fullPath} search={(s) => ({ ...s, date: today ?? undefined })} className={`${buttonClass('secondary', 'sm')} max-md:hidden`}>
               Today
             </Link>
           </>
