@@ -13,7 +13,8 @@ import {
 } from '#/lib/tiktok-publish'
 import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import type { MediaView } from '#/server/publish/media'
-import { ERROR_MESSAGE, type SettingsFormProps } from './publish'
+import type { PublishTarget } from '#/server/publish/jobs'
+import { ERROR_MESSAGE } from './publish'
 import { Picker, SWITCH } from './ui'
 
 const BRANDED_PRIVATE = 'Branded content visibility cannot be set to private.'
@@ -56,9 +57,13 @@ export function TiktokSettingsForm({
   target,
   media,
   onChange,
-}: Omit<SettingsFormProps, 'media'> & {
+}: {
+  brandId: string
+  target: PublishTarget
   /** The file to post, or for a carousel, the kind its slides are: photos. */
   media: Pick<MediaView, 'kind' | 'durationMs'> | null
+  /** The settings once every required choice is made, else null. */
+  onChange: (settings: unknown | null) => void
 }) {
   const kind = media?.kind ?? 'video'
   const noun = kind === 'image' ? 'photo' : 'video'

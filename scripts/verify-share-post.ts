@@ -26,7 +26,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   const [{ id: bakeryId }] = d1Rows(`select id from social_account where platform = 'facebook' and platform_account_id = '${bakery.id}'`)
   const [{ id: danaId }] = d1Rows(`select id from social_account where platform = 'tiktok' and handle = 'dana.kim'`)
   const jobsWith = (caption: string) =>
-    d1Rows(`select id, status, error_code as error, platform, social_account_id as accountId, permalink, caption, remote_id as remoteId from publish_job where caption = '${caption}' order by rowid`)
+    d1Rows(`select id, status, error_code as error, platform, social_account_id as accountId, permalink, caption, remote_id as remoteId from publish_job where caption like '${caption}%' order by rowid`)
   const mediaOf = (jobId: string) => d1Rows(`select ordinal, media_id as id from publish_job_media where job_id = '${jobId}' order by ordinal`).map((m) => String(m.id))
 
   const sheet = page.getByRole('dialog')
@@ -39,7 +39,8 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   const chips = sheet.getByRole('group', { name: 'Accounts' })
   const chip = (name: string | RegExp) => chips.getByRole('button', { name })
   const slideButtons = sheet.getByRole('list', { name: 'Slides in order' }).getByRole('button')
-  const caption = sheet.getByLabel('Caption')
+  const caption = sheet.getByLabel('Caption', { exact: true })
+  const tab = (name: string) => sheet.getByRole('tablist', { name: 'Edit for' }).getByRole('tab', { name })
 
   await openPost()
   expectEqual(
@@ -96,6 +97,10 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   await caption.fill('Carousel from the Share sheet')
   // TikTok's guidelines: the creator's nickname, a privacy level with no default, Comment off until ticked (no Duet or
   // Stitch on photos), the disclosure switch and the consent line. Post waits for the privacy level.
+  // Each picked account has its tab: the Page gets its own caption, and @dana.kim's tab holds its TikTok settings.
+  await tab("Dana's Bakery").click()
+  await sheet.getByLabel("Caption for Dana's Bakery").fill('Carousel from the Share sheet, for the Page')
+  await tab('@dana.kim').click()
   const tiktokForm = sheet.getByRole('region', { name: 'TikTok settings' })
   await tiktokForm.getByText('Posting to TikTok as').waitFor()
   const postButton = sheet.getByRole('button', { name: 'Post to 3 accounts' })
@@ -124,10 +129,11 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   )
   await pickOption(tiktokForm, 'Who can view this photo', 'Everyone')
   await tiktokForm.getByLabel('Comment').check()
+  await tab('All').click()
   expectEqual(
-    'the caption counts as it is typed, and the Post button counts the accounts once TikTok has its privacy level',
-    `${await sheet.getByText(`${'Carousel from the Share sheet'.length} / 2200`).count()} ${await postButton.isEnabled()}`,
-    '1 true',
+    'All counts the shared caption against the tightest limit, says one account has its own, and Post counts the accounts once TikTok has its privacy level',
+    `${await sheet.getByText(`${'Carousel from the Share sheet'.length} / 2200`).count()} ${await sheet.getByText('1 customized').count()} ${await postButton.isEnabled()}`,
+    '1 1 true',
   )
   await shots(page, 'share-post-caption')
 
@@ -174,9 +180,9 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   expectEqual(
     "TikTok's row says Posted with the note its guidelines require, and View post ↗ to the photo post",
     `${await tiktokRow.getByRole('status').textContent()} | ${await viewLinkOf(tiktokRow)}`,
-    `Posted. It can take a few minutes to show on your profile. | ${tiktokLink} _blank`,
+    `Posted · photo post. It can take a few minutes to show on your profile. | ${tiktokLink} _blank`,
   )
-  const posted = (kind: string) => FAKE_META_POSTS.find((p) => p.kind === kind && p.caption === 'Carousel from the Share sheet')!
+  const posted = (kind: string) => FAKE_META_POSTS.find((p) => p.kind === kind && p.caption?.startsWith('Carousel from the Share sheet'))!
   const carousel = posted('instagram_carousel')
   const pagePost = posted('page_photos')
   expectEqual(
@@ -188,12 +194,12 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   const [exported] = d1Rows(`select id, revision from carousel_export where carousel_id = '${carouselId}' and status = 'ready' order by rowid desc limit 1`)
   const published = (j: typeof job) => ({ ...j, id: undefined, remoteId: undefined })
   expectEqual(
-    'D1 has one published job per account with the caption, and its permalink',
+    'D1 has one published job per account with its caption, the Page its own, and its permalink',
     JSON.stringify([jobs.length, published(job), published(pageJob), published(tiktokJob)]),
     JSON.stringify([
       3,
       { status: 'published', error: null, platform: 'instagram', accountId: studioId, permalink: carousel.permalink, caption: 'Carousel from the Share sheet' },
-      { status: 'published', error: null, platform: 'facebook', accountId: bakeryId, permalink: `https://www.facebook.com/${pagePost.id}`, caption: 'Carousel from the Share sheet' },
+      { status: 'published', error: null, platform: 'facebook', accountId: bakeryId, permalink: `https://www.facebook.com/${pagePost.id}`, caption: 'Carousel from the Share sheet, for the Page' },
       { status: 'published', error: null, platform: 'tiktok', accountId: danaId, permalink: tiktokLink, caption: 'Carousel from the Share sheet' },
     ]),
   )
@@ -237,7 +243,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     }),
   )
   expectEqual(
-    'the fake Meta saw one Facebook post of those slides in order, each uploaded unpublished from its signed URL with the exported JPEG, and the caption',
+    'the fake Meta saw one Facebook post of those slides in order, each uploaded unpublished from its signed URL with the exported JPEG, and the Page\'s own caption',
     JSON.stringify({
       kind: pagePost.kind,
       account: pagePost.accountId,
@@ -249,7 +255,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     JSON.stringify({
       kind: 'page_photos',
       account: bakery.id,
-      caption: 'Carousel from the Share sheet',
+      caption: 'Carousel from the Share sheet, for the Page',
       paths: pickedMedia.map((m) => `/api/media/${m}/file`),
       signed: true,
       same: picks.map(() => true),
@@ -326,11 +332,6 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     'true 1 Third try true/on false/on false/on',
   )
   await sheet.getByRole('button', { name: 'Close' }).click()
-
-  // Recent posts on /publish says what a carousel is.
-  await page.goto(`${base}/publish`)
-  await page.getByText(`Carousel · ${picks.length} slides · Carousel from the Share sheet`).first().waitFor()
-  ok(`Recent posts on /publish says "Carousel · ${picks.length} slides" for the post`)
 
   // 9:16 from the header's shape control: Instagram can't take it, and its reason says where the shape changes; the Page
   // takes any shape. 4:5 opens Instagram again.

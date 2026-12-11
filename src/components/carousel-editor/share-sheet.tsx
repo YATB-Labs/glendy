@@ -1,7 +1,7 @@
 // Share (docs/design/carousel-editor.md, "Export and download"): the slides in order to pick from, which both tabs use,
 // at the carousel's own shape. Download renders the saved revision once and downloads the pick; Post sends the pick to connected accounts;
 // Save as style keeps the pick in a carousel style.
-import { useCallback, useRef, useState } from 'react'
+import { useReducer, useRef, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
@@ -13,19 +13,11 @@ import { MAX_TITLE } from '#/lib/styles'
 import type { ExportView } from '#/server/carousel/exports'
 import { Confetti } from './confetti'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
-import {
-  PostForm,
-  PostProgress,
-  choicesFor,
-  postLabel,
-  resumedPost,
-  sendPost,
-  settingsReady,
-  useRunningPosts,
-  useShareTargets,
-  type AccountSettings,
-  type PostStep,
-} from './share-post'
+import { choicesFor, composerReducer, emptyComposer } from '#/components/composer/composer-state'
+import type { MediaFacts } from '#/lib/publish-rules'
+import { PostForm, postLabel, useShareTargets } from '#/components/composer/post-form'
+import { PostProgress } from '#/components/composer/post-progress'
+import { postAgain, resumedPost, sendPost, useRunningPosts, type SentPost, type ShareStep } from './share-post'
 import { StyleForm, StyleResult, afterResults, planStyle, sendStyle, styleReady, useBrandStyles, type StyleChoice, type StyleStep } from './share-style'
 import { useSource } from './shared'
 
@@ -112,11 +104,8 @@ export function ShareSheet({
   // Post: the creator's choices live here so they survive a switch to Download. `off` holds the accounts turned off, so
   // every postable account is picked until then. Until the creator acts, the sheet follows this carousel's posts that
   // are still going, from an earlier opening.
-  const [chosenPost, setPost] = useState<PostStep | null>(null)
-  const [caption, setCaption] = useState('')
-  const [off, setOff] = useState<string[]>([])
-  const [settings, setSettings] = useState<AccountSettings>({})
-  const setAccountSettings = useCallback((id: string, value: unknown | null) => setSettings((now) => ({ ...now, [id]: value })), [])
+  const [chosenPost, setPost] = useState<ShareStep | null>(null)
+  const [draft, dispatch] = useReducer(composerReducer, undefined, emptyComposer)
   // Save as style: the choice lives here too. `newStyleId` is made once, so a retried save is the same new style.
   const [styleStep, setStyleStep] = useState<StyleStep>({ at: 'form' })
   const [styleChoice, setStyleChoice] = useState<StyleChoice>({ newStyle: { on: false, name: doc.title.slice(0, MAX_TITLE) }, overrides: {} })
@@ -128,10 +117,13 @@ export function ShareSheet({
   const saving = styleStep.at === 'saving'
   const [targets, reloadTargets] = useShareTargets(brandId)
   const running = useRunningPosts(brandId, carouselId)
-  const post: PostStep = chosenPost ?? resumedPost(running, targets) ?? { at: 'compose' }
-  const choices = choicesFor(targets, { count: picked.length, aspect: doc.aspect }, off)
-  const chosen = choices.filter((c) => c.on).map((c) => c.target)
+  const post: ShareStep = chosenPost ?? resumedPost(running, targets) ?? { at: 'compose' }
+  // The slides post as photos at the size the export draws them.
+  const media = picked.map((): MediaFacts => ({ kind: 'image', sizeBytes: 0, durationMs: null, width, height }))
+  const choices = choicesFor(targets.at === 'ready' ? targets.targets : [], draft, media)
+  const active = choices.filter((c) => c.active)
   const attempt = useRef<{ key: string; postId: string; ids: Record<string, string> } | null>(null)
+  const sent = useRef<SentPost | null>(null)
   const toggle = (i: number) => setPicked((now) => (now.includes(i) ? now.filter((n) => n !== i) : [...now, i].sort((a, b) => a - b)))
 
   async function run() {
@@ -151,12 +143,15 @@ export function ShareSheet({
 
   async function startPost() {
     // The same choices are the same attempt, so a retried click asks for the same jobs.
-    const key = JSON.stringify([chosen.map((a) => a.accountId), picked, caption, doc.aspect, settings])
+    const key = JSON.stringify([active.map((c) => [c.target.accountId, c.customized && c.caption, c.settings]), picked, draft.caption, doc.aspect])
     if (attempt.current?.key !== key) attempt.current = { key, postId: crypto.randomUUID(), ids: {} }
-    setPost({ at: 'sending', accounts: chosen })
-    const next = await sendPost({ postId: attempt.current.postId, carouselId, sync, picked, accounts: chosen, caption, settings, jobIds: attempt.current.ids })
-    if (next.at === 'posting') attempt.current = null
-    setPost(next)
+    setPost({ at: 'sending', accounts: active.map((c) => c.target) })
+    const next = await sendPost({ postId: attempt.current.postId, carouselId, sync, picked, caption: draft.caption, active, jobIds: attempt.current.ids })
+    if (next.sent) {
+      attempt.current = null
+      sent.current = next.sent
+    }
+    setPost(next.step)
   }
 
   return (
@@ -189,14 +184,25 @@ export function ShareSheet({
         <PostProgress
           step={post}
           brandId={brandId}
-          onDownload={() => {
-            setPost({ at: 'compose' })
-            setTab('download')
-          }}
+          noun="carousel"
+          retryMissing={(target, jobId) => postAgain(sent.current, target.accountId, jobId)}
           onCompose={() => {
             setPost({ at: 'compose' })
             setTab('post')
           }}
+          footer={(stopped) =>
+            stopped && (
+              <Button
+                onClick={() => {
+                  setPost({ at: 'compose' })
+                  setTab('download')
+                }}
+                className="mt-6"
+              >
+                Download instead
+              </Button>
+            )
+          }
         />
       ) : (
         <>
@@ -271,14 +277,18 @@ export function ShareSheet({
                   brandId={brandId}
                   targets={targets}
                   choices={choices}
-                  aspect={doc.aspect}
-                  caption={caption}
-                  failure={post.at === 'failed' ? post.error : null}
-                  onToggle={(id) => setOff((now) => (now.includes(id) ? now.filter((a) => a !== id) : [...now, id]))}
-                  onCaption={setCaption}
-                  onSettings={setAccountSettings}
+                  media={media}
+                  state={draft}
+                  dispatch={dispatch}
                   onReload={reloadTargets}
-                />
+                  reasons={{ bad_aspect_ratio: `Instagram carousels can't be ${doc.aspect}. Change the shape at the top of the editor.` }}
+                >
+                  {post.at === 'failed' && (
+                    <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+                      {siteConfig.name} couldn't post your carousel. {FAILURE_COPY[post.error]} Your slides are unchanged, so try again.
+                    </p>
+                  )}
+                </PostForm>
               </div>
             )}
           </div>
@@ -291,8 +301,8 @@ export function ShareSheet({
               {saving ? 'Saving…' : 'Save to selected styles'}
             </Button>
           ) : (
-            <Button onClick={() => void startPost()} disabled={chosen.length === 0 || picked.length === 0 || !settingsReady(chosen, settings)} className="mt-6">
-              {postLabel(chosen, picked.length)}
+            <Button onClick={() => void startPost()} disabled={active.length === 0 || picked.length === 0 || active.some((c) => c.needs)} className="mt-6">
+              {picked.length === 0 ? 'Pick a slide' : postLabel(active)}
             </Button>
           )}
         </>
