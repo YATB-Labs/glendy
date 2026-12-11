@@ -1,0 +1,73 @@
+{
+  "status": 200,
+  "body": {
+    "ok": true,
+    "post": {
+      "id": "958152fe-798c-4f13-91da-b85c14decfeb",
+      "brandId": "8cedc950-7697-4888-8adb-154a0fd34ef0",
+      "source": "upload",
+      "carouselExportId": null,
+      "carouselId": null,
+      "caption": "Carousel from Glendy",
+      "createdAt": "2026-12-11T03:02:25.000Z",
+      "updatedAt": "2026-12-11T03:02:25.000Z",
+      "status": "published",
+      "mediaCount": 3,
+      "cover": {
+        "mediaId": "d233a32f-af57-4b2b-a178-554195bfea2a",
+        "kind": "image",
+        "exportId": null
+      },
+      "accounts": [
+        {
+          "jobId": "53ee1f41-5bd8-43be-b5ca-bea6e5996889",
+          "accountId": "3ceb05b2-af71-448a-b41d-06b4281697c2",
+          "platform": "instagram",
+          "accountName": "dana.studio",
+          "avatarUrl": null,
+          "status": "published",
+          "format": "carousel",
+          "permalink": "https://www.instagram.com/p/fake0011/",
+          "errorCode": null,
+          "caption": "Carousel from Glendy",
+          "settings": {}
+        }
+      ],
+      "media": [
+        {
+          "id": "d233a32f-af57-4b2b-a178-554195bfea2a",
+          "kind": "image",
+          "status": "ready",
+          "fileName": "cover.jpg",
+          "contentType": "image/jpeg",
+          "sizeBytes": 9431,
+          "durationMs": null,
+          "width": 1080,
+          "height": 1350
+        },
+        {
+          "id": "4f345b7d-d0a9-4f61-b104-b9e6a6315981",
+          "kind": "image",
+          "status": "ready",
+          "fileName": "cover.jpg",
+          "contentType": "image/jpeg",
+          "sizeBytes": 9431,
+          "durationMs": null,
+          "width": 1080,
+          "height": 1350
+        },
+        {
+          "id": "9fb4a7bd-ada5-487e-9653-0b6020d88a70",
+          "kind": "image",
+          "status": "ready",
+          "fileName": "cover.jpg",
+          "contentType": "image/jpeg",
+          "sizeBytes": 9431,
+          "durationMs": null,
+          "width": 1080,
+          "height": 1350
+        }
+      ]
+    }
+  }
+}

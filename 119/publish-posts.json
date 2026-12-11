@@ -1,0 +1,189 @@
+{
+  "status": 200,
+  "body": {
+    "ok": true,
+    "posts": [
+      {
+        "id": "958152fe-798c-4f13-91da-b85c14decfeb",
+        "brandId": "8cedc950-7697-4888-8adb-154a0fd34ef0",
+        "source": "upload",
+        "carouselExportId": null,
+        "carouselId": null,
+        "caption": "Carousel from Glendy",
+        "createdAt": "2026-12-11T03:02:25.000Z",
+        "updatedAt": "2026-12-11T03:02:25.000Z",
+        "status": "published",
+        "mediaCount": 3,
+        "cover": {
+          "mediaId": "d233a32f-af57-4b2b-a178-554195bfea2a",
+          "kind": "image",
+          "exportId": null
+        },
+        "accounts": [
+          {
+            "jobId": "53ee1f41-5bd8-43be-b5ca-bea6e5996889",
+            "accountId": "3ceb05b2-af71-448a-b41d-06b4281697c2",
+            "platform": "instagram",
+            "accountName": "dana.studio",
+            "avatarUrl": null,
+            "status": "published",
+            "format": "carousel",
+            "permalink": "https://www.instagram.com/p/fake0011/",
+            "errorCode": null
+          }
+        ]
+      },
+      {
+        "id": "8a1b79fc-fcd4-4623-bf81-ead2c7ea032e",
+        "brandId": "8cedc950-7697-4888-8adb-154a0fd34ef0",
+        "source": "upload",
+        "carouselExportId": null,
+        "carouselId": null,
+        "caption": "Fresh from the oven",
+        "createdAt": "2026-12-11T03:02:21.000Z",
+        "updatedAt": "2026-12-11T03:02:21.000Z",
+        "status": "published",
+        "mediaCount": 1,
+        "cover": {
+          "mediaId": "dccc6868-35ba-4365-8689-565c9707048a",
+          "kind": "video",
+          "exportId": null
+        },
+        "accounts": [
+          {
+            "jobId": "8a1b79fc-fcd4-4623-bf81-ead2c7ea032e",
+            "accountId": "57f2f037-9eae-40fd-ba7c-fcfce3e7cc41",
+            "platform": "facebook",
+            "accountName": "Dana's Bakery",
+            "avatarUrl": null,
+            "status": "published",
+            "format": "reel",
+            "permalink": "https://www.facebook.com/reel/179000000000000006/",
+            "errorCode": null
+          }
+        ]
+      },
+      {
+        "id": "37245dab-694a-4745-aba9-d1676bd46749",
+        "brandId": "8cedc950-7697-4888-8adb-154a0fd34ef0",
+        "source": "upload",
+        "carouselExportId": null,
+        "carouselId": null,
+        "caption": "Fresh from the oven",
+        "createdAt": "2026-12-11T03:02:18.000Z",
+        "updatedAt": "2026-12-11T03:02:18.000Z",
+        "status": "published",
+        "mediaCount": 1,
+        "cover": {
+          "mediaId": "d233a32f-af57-4b2b-a178-554195bfea2a",
+          "kind": "image",
+          "exportId": null
+        },
+        "accounts": [
+          {
+            "jobId": "37245dab-694a-4745-aba9-d1676bd46749",
+            "accountId": "57f2f037-9eae-40fd-ba7c-fcfce3e7cc41",
+            "platform": "facebook",
+            "accountName": "Dana's Bakery",
+            "avatarUrl": null,
+            "status": "published",
+            "format": "photo",
+            "permalink": "https://www.facebook.com/61550000000001_179000000000000005",
+            "errorCode": null
+          }
+        ]
+      },
+      {
+        "id": "1c310cd1-1062-4d71-8eda-d96449863d95",
+        "brandId": "8cedc950-7697-4888-8adb-154a0fd34ef0",
+        "source": "upload",
+        "carouselExportId": null,
+        "carouselId": null,
+        "caption": "Photo from Glendy",
+        "createdAt": "2026-12-11T03:02:14.000Z",
+        "updatedAt": "2026-12-11T03:02:14.000Z",
+        "status": "published",
+        "mediaCount": 1,
+        "cover": {
+          "mediaId": "d233a32f-af57-4b2b-a178-554195bfea2a",
+          "kind": "image",
+          "exportId": null
+        },
+        "accounts": [
+          {
+            "jobId": "1c310cd1-1062-4d71-8eda-d96449863d95",
+            "accountId": "3ceb05b2-af71-448a-b41d-06b4281697c2",
+            "platform": "instagram",
+            "accountName": "dana.studio",
+            "avatarUrl": null,
+            "status": "published",
+            "format": "photo",
+            "permalink": "https://www.instagram.com/p/fake0004/",
+            "errorCode": null
+          }
+        ]
+      },
+      {
+        "id": "8810f1fc-1aba-40a7-8849-6d58728d4c09",
+        "brandId": "8cedc950-7697-4888-8adb-154a0fd34ef0",
+        "source": "upload",
+        "carouselExportId": null,
+        "carouselId": null,
+        "caption": "Reel from Glendy",
+        "createdAt": "2026-12-11T03:02:11.000Z",
+        "updatedAt": "2026-12-11T03:02:11.000Z",
+        "status": "published",
+        "mediaCount": 1,
+        "cover": {
+          "mediaId": "3ccbc638-be28-4ab4-b7d5-e90deaa04820",
+          "kind": "video",
+          "exportId": null
+        },
+        "accounts": [
+          {
+            "jobId": "8810f1fc-1aba-40a7-8849-6d58728d4c09",
+            "accountId": "3ceb05b2-af71-448a-b41d-06b4281697c2",
+            "platform": "instagram",
+            "accountName": "dana.studio",
+            "avatarUrl": null,
+            "status": "published",
+            "format": "reel",
+            "permalink": "https://www.instagram.com/reel/fake0002/",
+            "errorCode": null
+          }
+        ]
+      },
+      {
+        "id": "9699031c-8cdf-4022-9f40-221ed7313c70",
+        "brandId": "8cedc950-7697-4888-8adb-154a0fd34ef0",
+        "source": "upload",
+        "carouselExportId": null,
+        "carouselId": null,
+        "caption": "Verify post #glendy",
+        "createdAt": "2026-12-11T03:02:07.000Z",
+        "updatedAt": "2026-12-11T03:02:07.000Z",
+        "status": "published",
+        "mediaCount": 1,
+        "cover": {
+          "mediaId": "3ccbc638-be28-4ab4-b7d5-e90deaa04820",
+          "kind": "video",
+          "exportId": null
+        },
+        "accounts": [
+          {
+            "jobId": "9699031c-8cdf-4022-9f40-221ed7313c70",
+            "accountId": "afc40fe9-c0a8-46d8-a530-eb444d6c0b24",
+            "platform": "tiktok",
+            "accountName": "dana.kim",
+            "avatarUrl": null,
+            "status": "published",
+            "format": "video",
+            "permalink": "https://www.tiktok.com/@dana.kim/video/7300000000000000001",
+            "errorCode": null
+          }
+        ]
+      }
+    ],
+    "nextCursor": null
+  }
+}

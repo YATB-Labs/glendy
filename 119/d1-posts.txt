@@ -1,0 +1,9 @@
+{'post': '9699031c-8cdf-4022-9f40-221ed7313c70', 'source': 'upload', 'jobs': 1, 'job_statuses': 'tiktok:published'}
+{'post': '8810f1fc-1aba-40a7-8849-6d58728d4c09', 'source': 'upload', 'jobs': 1, 'job_statuses': 'instagram:published'}
+{'post': '1c310cd1-1062-4d71-8eda-d96449863d95', 'source': 'upload', 'jobs': 1, 'job_statuses': 'instagram:published'}
+{'post': '37245dab-694a-4745-aba9-d1676bd46749', 'source': 'upload', 'jobs': 1, 'job_statuses': 'facebook:published'}
+{'post': '8a1b79fc-fcd4-4623-bf81-ead2c7ea032e', 'source': 'upload', 'jobs': 1, 'job_statuses': 'facebook:published'}
+{'post': '958152fe-798c-4f13-91da-b85c14decfeb', 'source': 'upload', 'jobs': 1, 'job_statuses': 'instagram:published'}
+{'post': '3badf9ba-4384-4cc4-8706-27376331bf0e', 'source': 'carousel', 'jobs': 3, 'job_statuses': 'tiktok:published instagram:published facebook:published'}
+{'post': 'c0770fca-82ac-4ced-b748-a6c9126d0e2b', 'source': 'carousel', 'jobs': 2, 'job_statuses': 'instagram:failed instagram:published'}
+{'post': 'f6556048-832f-434b-9f0a-6e2d59fd830f', 'source': 'carousel', 'jobs': 1, 'job_statuses': 'instagram:failed'}
