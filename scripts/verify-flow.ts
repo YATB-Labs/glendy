@@ -13,6 +13,7 @@ import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyTakes } from './verify-takes.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifySharePost } from './verify-share-post.ts'
+import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
@@ -59,7 +60,7 @@ if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
 // --features a,b runs only the blocks those features need, named after .claude/skills/verify/features/<id>.md; sign-up
 // and onboarding always run, since every later block drives that user. Each skipped block is named in the output.
 // --keep leaves the dev server and the fakes up after a failure, so the failing step can be retried by hand.
-const FLOW_FEATURES = ['login-guards', 'brand', 'landing', 'auth-onboarding', 'tiktok', 'meta', 'publish', 'carousels', 'takes', 'media-library', 'analytics', 'replies'] as const
+const FLOW_FEATURES = ['login-guards', 'brand', 'landing', 'auth-onboarding', 'tiktok', 'meta', 'publish', 'calendar', 'carousels', 'takes', 'media-library', 'analytics', 'replies'] as const
 type FlowFeature = (typeof FLOW_FEATURES)[number]
 const featureArg = process.argv.indexOf('--features')
 const selected = featureArg > 0 ? new Set(process.argv[featureArg + 1]?.split(',').filter(Boolean)) : null
@@ -78,6 +79,7 @@ function block(name: string, features: FlowFeature[]) {
   section(name)
   return true
 }
+const wants = (feature: FlowFeature) => !selected || selected.has(feature)
 
 const fakeTiktok = await startFakeTiktok()
 // Delivers signed Instagram webhooks to this app, as Meta would.
@@ -378,7 +380,7 @@ async function main() {
     }
     const thisBrand = `select b.id from brand b join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
 
-    if (block('Connecting TikTok (fake TikTok server)', ['tiktok', 'publish', 'carousels', 'takes', 'media-library', 'analytics', 'replies'])) {
+    if (block('Connecting TikTok (fake TikTok server)', ['tiktok', 'publish', 'calendar', 'carousels', 'takes', 'media-library', 'analytics', 'replies'])) {
       await page.getByRole('button', { name: 'Skip for now' }).waitFor()
       ok('with no account connected yet, the connect step offers Skip for now')
 
@@ -507,7 +509,7 @@ async function main() {
     }
 
     // The carousel picker lists the Meta accounts too, so the carousel features need this block.
-    if (block('Connecting Instagram and Facebook Pages (fake Meta server)', ['meta', 'publish', 'analytics', 'replies', 'carousels', 'takes', 'media-library'])) {
+    if (block('Connecting Instagram and Facebook Pages (fake Meta server)', ['meta', 'publish', 'calendar', 'analytics', 'replies', 'carousels', 'takes', 'media-library'])) {
       const metaConnectedAt = Date.now()
       // Hubs are shared across verify runs, so count only this run's snapshots. Connecting an account again starts
       // another import, so views come from the latest one.
@@ -713,7 +715,8 @@ async function main() {
       await page.waitForURL(`${BASE}/posts`)
     }
 
-    if (block('Publishing: uploading media', ['publish'])) {
+    if (block('Publishing: uploading media', ['publish', 'calendar'])) {
+      if (wants('calendar')) await verifyCalendarEmpty(page, BASE)
       // The sidebar no longer links Publish (#62), so the page is opened by its URL.
       await page.goto(`${BASE}/publish`)
       await page.getByText('@dana.kim').waitFor()
@@ -1046,6 +1049,10 @@ async function main() {
         `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({})}`,
         '403 401',
       )
+      if (block('Content calendar', ['calendar'])) {
+        const [{ id: danaKimId }] = d1Rows(`select id from social_account where platform = 'tiktok' and handle = 'dana.kim'`)
+        await verifyCalendar({ page, base: BASE, brandId, studioId, danaKimId, slides, publishFn })
+      }
     }
 
     if (block('Video to carousel (fake Apify server)', ['carousels', 'takes', 'media-library'])) {
@@ -1646,7 +1653,7 @@ async function main() {
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
       expectEqual(
-        'the sidebar marks Posts active and links to Carousels, Styles and Auto replies (the flag is on)',
+        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles and Auto replies (the flag is on)',
         await nav.locator('li > *').evaluateAll((items) =>
           items
             .map((el) =>
@@ -1654,7 +1661,7 @@ async function main() {
             )
             .join(', '),
         ),
-        '/posts page, /carousels idle, /styles idle, /replies idle',
+        '/calendar idle, /posts page, /carousels idle, /styles idle, /replies idle',
       )
       await page.getByRole('complementary').getByText(user.email).waitFor()
       ok('the sidebar shows the signed-in account')
@@ -2088,7 +2095,9 @@ async function main() {
       await logOut(page)
     }
 
-    if (block('No account needed: skip the connect step, then disconnect the last account', ['auth-onboarding'])) {
+    if (block('No account needed: skip the connect step, then disconnect the last account', ['auth-onboarding', 'calendar'])) {
+      // Returning user logs out first; --features calendar skips it.
+      if (!wants('login-guards') && !wants('auth-onboarding')) await logOut(page)
       const skipper = `verify+skip-${run}@example.com`
       await page.goto(`${BASE}/signup`)
       await page.getByLabel('Email').fill(skipper)
@@ -2126,6 +2135,7 @@ async function main() {
         await shots(page, `no-accounts${path.replaceAll('/', '-')}`)
       }
       ok('with no accounts, Publish, Video to carousel and Auto replies each show their empty state')
+      if (wants('calendar')) await verifyCalendarNoAccounts(page, BASE)
 
       await page.goto(`${BASE}/posts`)
       await openSheet(page)

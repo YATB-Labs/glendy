@@ -162,10 +162,10 @@ describe('reading posts', () => {
   it('lists posts newest first, each with its accounts, format, cover and rolled-up status', async () => {
     const { posts, nextCursor } = await list()
     expect(nextCursor).toBeNull()
-    expect(posts.map((p) => [p.id, p.source, p.status, p.mediaCount, p.cover, p.carouselId])).toEqual([
-      ['P3', 'upload', 'unconfirmed', 2, { mediaId: 's1', kind: 'image', exportId: null }, null],
-      ['P2', 'carousel', 'posting', 3, { mediaId: null, kind: 'image', exportId: 'e1' }, 'k1'],
-      ['P1', 'upload', 'partial', 1, { mediaId: 'v1', kind: 'video', exportId: null }, null],
+    expect(posts.map((p) => [p.id, p.source, p.status, p.mediaCount, p.cover, p.carouselId, p.conversionId])).toEqual([
+      ['P3', 'upload', 'unconfirmed', 2, { mediaId: 's1', kind: 'image', exportId: null }, null, null],
+      ['P2', 'carousel', 'posting', 3, { mediaId: null, kind: 'image', exportId: 'e1' }, 'k1', 'vc1'],
+      ['P1', 'upload', 'partial', 1, { mediaId: 'v1', kind: 'video', exportId: null }, null, null],
     ])
     expect(posts[2].accounts).toEqual([
       { jobId: 'j1', accountId: 'ig1', platform: 'instagram', accountName: 'dana.studio', avatarUrl: 'https://x.co/ig.jpg', status: 'published', format: 'reel', permalink: 'https://instagram.com/p/1', errorCode: null },

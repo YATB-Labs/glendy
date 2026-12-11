@@ -2,24 +2,17 @@
 // client creates, reads and retries posts by.
 import { and, asc, desc, eq, exists, gte, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
+import { POST_SOURCES, POST_STATUSES, type MediaKind, type PostSource, type PostStatus, type PublishError, type PublishStatus } from '#/lib/publish'
 import { formatOf, LONGEST_CAPTION, type PostFormat } from '#/lib/publish-rules'
 import { requireBrand } from '#/server/brands'
 import { exportCarousel } from '#/server/carousel/exports'
 import { db } from '#/server/db/client'
-import { brand, carouselExport, media, POST_SOURCES, publishJob, publishJobMedia, publishPost, socialAccount } from '#/server/db/schema'
+import { brand, carousel, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 import { startPreparedJobs } from './carousel-post'
 import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import { MEDIA_VIEW, type MediaView } from './media'
-
-export type PostSource = (typeof POST_SOURCES)[number]
-
-/** A post's status, from the newest job of each account: any still going is `posting`; all published is `published`;
- *  some published and some not is `partial`; none published is `unconfirmed` if any may have posted, else `failed`. */
-export const POST_STATUSES = ['posting', 'published', 'partial', 'unconfirmed', 'failed'] as const
-export type PostStatus = (typeof POST_STATUSES)[number]
 
 /** One account of a post: its newest job. */
 export type PostAccount = {
@@ -41,6 +34,8 @@ export type PostView = {
   source: PostSource
   carouselExportId: string | null
   carouselId: string | null
+  /** The carousel's conversion, for its editor's URL. */
+  conversionId: string | null
   /** The shared caption. An account may have posted its own (PostDetail). */
   caption: string
   createdAt: Date
@@ -83,6 +78,7 @@ const postRows = () =>
       source: publishPost.source,
       carouselExportId: publishPost.carouselExportId,
       carouselId: carouselExport.carouselId,
+      conversionId: carousel.conversionId,
       caption: publishPost.caption,
       createdAt: publishPost.createdAt,
       updatedAt: publishPost.updatedAt,
@@ -91,6 +87,7 @@ const postRows = () =>
     .from(publishPost)
     .innerJoin(brand, eq(brand.id, publishPost.brandId))
     .leftJoin(carouselExport, eq(carouselExport.id, publishPost.carouselExportId))
+    .leftJoin(carousel, eq(carousel.id, carouselExport.carouselId))
     .$dynamic()
 
 /** Every job of these posts, oldest first, with its account and what it posts. */

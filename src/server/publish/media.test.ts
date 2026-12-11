@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { PART_BYTES, completeUpload, serveSignedMedia, signedMediaUrl, startUpload, uploadPart } = await import('./media')
+const { PART_BYTES, completeUpload, serveOwnedMedia, serveSignedMedia, signedMediaUrl, startUpload, uploadPart } = await import('./media')
 
 /** An in-memory stand-in for the parts of the R2 binding that media.ts uses. */
 type Bytes = Uint8Array<ArrayBuffer>
@@ -134,5 +134,26 @@ describe('signed media URLs', () => {
     // Change the first character for real: a fixed replacement is a no-op when the signature already starts with it.
     expect((await get(url.replace(/sig=(.)/, (_, c) => `sig=${c === 'A' ? 'B' : 'A'}`))).status).toBe(404)
     expect((await get(url.replace(mediaId, other))).status).toBe(404)
+  })
+})
+
+describe("the owner's media route", () => {
+  const get = (actor: { userId: string } | null, mediaId: string, query = '', headers: Record<string, string> = {}) =>
+    serveOwnedMedia(actor, mediaId, new Request(`https://glendy.test/api/media/${mediaId}/file${query}`, { headers }))
+
+  it('serves the file and a byte range of it to its owner, and as a download when asked', async () => {
+    const { file, mediaId } = await uploaded(1000)
+    const whole = await get(dana, mediaId)
+    expect([whole.status, whole.headers.get('cache-control'), whole.headers.get('content-disposition')]).toEqual([200, 'private, max-age=31536000, immutable', null])
+    expect(new Uint8Array(await whole.arrayBuffer())).toEqual(file)
+    const part = await get(dana, mediaId, '', { range: 'bytes=10-19' })
+    expect([part.status, part.headers.get('content-range')]).toEqual([206, 'bytes 10-19/1000'])
+    expect((await get(dana, mediaId, '?download=1')).headers.get('content-disposition')).toMatch(/^attachment; filename="/)
+  })
+
+  it('is a 404 for anyone else, and without a session', async () => {
+    const { mediaId } = await uploaded(10)
+    expect((await get({ userId: 'u2' }, mediaId)).status).toBe(404)
+    expect((await get(null, mediaId)).status).toBe(404)
   })
 })

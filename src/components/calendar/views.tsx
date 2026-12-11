@@ -1,0 +1,328 @@
+// The calendar's views of posts: a month grid, a week of stacks, a phone's week strip with the day's agenda, and a list.
+// Each shows one item per post (not per account) and opens the post's sheet when picked.
+import { useState, type ReactNode } from 'react'
+import { addDays, dateOf, dayOf, type Day } from '#/lib/calendar'
+import { plural } from '#/lib/format'
+import type { PostStatus } from '#/lib/publish'
+import { siteConfig } from '#/lib/site'
+import type { PostView } from '#/server/publish/posts'
+import type { Platform } from '#/server/social/types'
+import { PlatformBadge } from '../platform-badge'
+import { PLATFORM_LABEL } from '../publish'
+import { CARD, buttonClass } from '../ui'
+
+export type OpenPost = (post: PostView) => void
+
+const time = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' })
+const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' })
+const longDay = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'short', day: 'numeric' })
+const shortDay = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' })
+
+export const POST_STATUS: Record<PostStatus, { label: string; dot: string; text: string }> = {
+  posting: { label: 'Posting', dot: 'bg-brand-500', text: 'text-brand-700' },
+  published: { label: 'Posted', dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  partial: { label: "Didn't all post", dot: 'bg-red-600', text: 'text-red-700' },
+  unconfirmed: { label: 'Not confirmed', dot: 'bg-amber-500', text: 'text-amber-700' },
+  failed: { label: "Didn't post", dot: 'bg-red-600', text: 'text-red-700' },
+}
+const PLATFORM_DOT: Record<Platform, string> = { instagram: 'bg-pink-600', facebook: 'bg-brand-600', tiktok: 'bg-zinc-900' }
+
+/** "Posted", or "1 of 3 didn't post" when only some did. */
+export function statusLabel(post: PostView) {
+  if (post.status !== 'partial') return POST_STATUS[post.status].label
+  return `${post.accounts.filter((a) => a.status !== 'published').length} of ${post.accounts.length} didn't post`
+}
+
+/** The caption's first line, or what the post is when it has none. */
+export const titleOf = (post: PostView) => post.caption.split('\n')[0].trim() || kindOf(post)
+export const kindOf = (post: PostView) =>
+  post.mediaCount > 1 ? `Carousel · ${plural(post.mediaCount, 'slide')}` : post.cover.kind === 'video' ? 'Video' : 'Photo'
+export const accountName = (a: PostView['accounts'][number]) =>
+  a.accountName ? (a.platform === 'facebook' ? a.accountName : `@${a.accountName}`) : PLATFORM_LABEL[a.platform]
+export const SOURCE_LABEL = { carousel: `Made in ${siteConfig.name}`, upload: 'Upload' } as const
+
+/** The post's first file: a play tile for a video, a soft pulse while a carousel's slides are drawn. */
+export function Thumb({ post, className }: { post: PostView; className: string }) {
+  if (post.cover.kind === 'video') {
+    return (
+      <span className={`flex flex-none items-center justify-center bg-zinc-700 ${className}`}>
+        <svg aria-hidden viewBox="0 0 16 16" className="size-1/3 max-h-4 max-w-4 fill-white">
+          <path d="M5 3.5v9l7-4.5z" />
+        </svg>
+      </span>
+    )
+  }
+  const src = post.cover.mediaId ? `/api/media/${post.cover.mediaId}/file` : post.cover.exportId && `/api/exports/${post.cover.exportId}/images/0`
+  if (!src || post.status === 'posting') return <span className={`flex-none bg-brand-100 motion-safe:animate-pulse ${className}`} />
+  return <img src={src} alt="" loading="lazy" className={`flex-none bg-zinc-100 object-cover ${className}`} />
+}
+
+function PlatformDots({ post }: { post: PostView }) {
+  const platforms = [...new Set(post.accounts.map((a) => a.platform))]
+  return (
+    <span role="img" className="flex gap-0.5" aria-label={platforms.map((p) => PLATFORM_LABEL[p]).join(', ')}>
+      {platforms.map((p) => (
+        <span key={p} className={`size-2 rounded-full ${PLATFORM_DOT[p]}`} />
+      ))}
+    </span>
+  )
+}
+
+const StatusDot = ({ post }: { post: PostView }) => (
+  <span role="img" aria-label={statusLabel(post)} className={`size-2 flex-none rounded-full ${POST_STATUS[post.status].dot} ${post.status === 'posting' ? 'motion-safe:animate-pulse' : ''}`} />
+)
+
+const trouble = (post: PostView) => post.status === 'failed' || post.status === 'partial'
+
+/** One post in a month cell: cover, time and title, platforms, status. */
+function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(post)}
+      className={`flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-xl p-1 text-left text-xs transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : ''}`}
+    >
+      <Thumb post={post} className="h-6.5 w-5.5 rounded-md" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate font-medium text-zinc-900">{titleOf(post)}</span>
+        <span className="flex items-center gap-1.5 text-zinc-500">
+          <PlatformDots post={post} />
+          {time.format(post.createdAt)}
+        </span>
+      </span>
+      <StatusDot post={post} />
+    </button>
+  )
+}
+
+/** A row: the list's, the phone agenda's and the busy day's. */
+export function PostRow({ post, onOpen, detail }: { post: PostView; onOpen: OpenPost; detail?: boolean }) {
+  const failed = post.accounts.filter((a) => a.status === 'failed')
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(post)}
+      className={`flex w-full cursor-pointer items-center gap-3 p-3 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
+    >
+      <Thumb post={post} className={detail ? 'h-15 w-12 rounded-xl' : 'h-12.5 w-10 rounded-xl'} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-sm font-medium text-zinc-900">{titleOf(post)}</span>
+          {detail && (
+            <span className={`hidden flex-none rounded-full px-2 py-0.5 text-xs font-medium sm:inline ${post.source === 'carousel' ? 'bg-brand-50 text-brand-700' : 'bg-zinc-100 text-zinc-700'}`}>
+              {SOURCE_LABEL[post.source]}
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-zinc-500">
+          {detail ? kindOf(post) : `${time.format(post.createdAt)} · ${kindOf(post)}`}
+        </span>
+        {detail && failed.length > 0 && <span className="mt-0.5 block truncate text-xs text-red-700">Didn't post to {failed.map(accountName).join(', ')}</span>}
+      </span>
+      {detail && (
+        <span className="hidden -space-x-1.5 sm:flex" aria-hidden>
+          {post.accounts.map((a) => (
+            <span key={a.accountId} className="relative inline-flex size-7 rounded-full ring-2 ring-white">
+              {a.avatarUrl ? <img src={a.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-7 rounded-full bg-zinc-100 object-cover" /> : <span className="size-7 rounded-full bg-brand-100" />}
+              <PlatformBadge platform={a.platform} />
+            </span>
+          ))}
+        </span>
+      )}
+      <span className="flex w-28 flex-none flex-col items-end gap-0.5 text-xs">
+        <span className={`inline-flex items-center gap-1.5 font-medium ${POST_STATUS[post.status].text}`}>
+          <span className={`size-1.5 rounded-full bg-current ${post.status === 'posting' ? 'motion-safe:animate-pulse' : ''}`} />
+          {statusLabel(post)}
+        </span>
+        {detail && <span className="text-zinc-500">{time.format(post.createdAt)}</span>}
+      </span>
+    </button>
+  )
+}
+
+/** The month grid. A day shows two posts and "+N more", which lists the rest; `empty` fills today's cell when there
+ *  are no posts at all. */
+export function MonthGrid({ days, month, posts, today, empty, onOpen }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost }) {
+  return (
+    <div className="mt-3 flex flex-1 flex-col">
+      <div className="grid grid-cols-7 text-xs font-medium text-zinc-500">
+        {days.slice(0, 7).map((day) => (
+          <div key={day} className="px-2 py-1.5">
+            {weekday.format(dateOf(day))}
+          </div>
+        ))}
+      </div>
+      <div className="grid flex-1 auto-rows-[minmax(7.5rem,1fr)] grid-cols-7 overflow-hidden rounded-2xl border-t border-l border-zinc-100">
+        {days.map((day) => {
+          const items = posts.get(day) ?? []
+          const date = dateOf(day)
+          const outside = date.getMonth() !== month
+          return (
+            <section key={day} aria-label={longDay.format(date)} className={`flex min-w-0 flex-col gap-0.5 border-r border-b border-zinc-100 p-1.5 ${outside ? 'bg-zinc-50' : ''}`}>
+              <span
+                className={`inline-flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-xs font-semibold ${day === today ? 'bg-brand-600 text-white' : outside ? 'text-zinc-400' : 'text-zinc-700'}`}
+              >
+                {date.getDate()}
+              </span>
+              {day === today && empty}
+              {items.slice(0, 2).map((post) => (
+                <MonthItem key={post.id} post={post} onOpen={onOpen} />
+              ))}
+              {items.length > 2 && <MoreOnDay day={day} posts={items} onOpen={onOpen} />}
+            </section>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** "+N more" and the popover of the whole day. */
+function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen: OpenPost }) {
+  const id = `day-${day}`
+  return (
+    <>
+      <button type="button" popoverTarget={id} className="cursor-pointer self-start rounded-full px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
+        +{posts.length - 2} more
+      </button>
+      <div id={id} popover="auto" aria-label={longDay.format(dateOf(day))} className={`m-auto w-[min(22rem,calc(100vw-2rem))] p-4 backdrop:bg-zinc-900/10 ${CARD}`}>
+        <p className="text-sm font-semibold">
+          {longDay.format(dateOf(day))} <span className="font-normal text-zinc-500">· {plural(posts.length, 'post')}</span>
+        </p>
+        <ul className="mt-3 space-y-2">
+          {posts.map((post) => (
+            <li key={post.id}>
+              <PostRow post={post} onOpen={onOpen} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  )
+}
+
+/** A week: one column per day, every post stacked. */
+export function WeekGrid({ days, posts, today, empty, onOpen }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost }) {
+  return (
+    <div className="mt-6 grid flex-1 grid-cols-7 gap-2">
+      {days.map((day) => {
+        const items = posts.get(day) ?? []
+        const date = dateOf(day)
+        return (
+          <section key={day} aria-label={longDay.format(date)} className={`flex min-w-0 flex-col gap-2 rounded-3xl p-2 ${day === today ? 'bg-brand-50' : 'bg-zinc-50'}`}>
+            <header className="flex items-baseline gap-1.5 px-1 pt-1">
+              <span className="text-xs font-medium text-zinc-500">{weekday.format(date)}</span>
+              <span className={`text-xl font-semibold ${day === today ? 'text-brand-700' : ''}`}>{date.getDate()}</span>
+              {items.length > 0 && <span className="ml-auto text-xs text-zinc-500">{items.length}</span>}
+            </header>
+            {day === today && empty}
+            {items.map((post) => (
+              <button
+                key={post.id}
+                type="button"
+                onClick={() => onOpen(post)}
+                className={`flex cursor-pointer flex-col gap-2 rounded-2xl border border-zinc-100 p-1.5 text-left shadow-soft transition-colors hover:border-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : 'bg-white'}`}
+              >
+                <Thumb post={post} className="h-16 w-full rounded-xl" />
+                <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-0.5 text-xs">
+                  <span className="font-semibold">{time.format(post.createdAt)}</span>
+                  <span className="truncate text-zinc-600">{titleOf(post)}</span>
+                  <span className="flex items-center gap-1">
+                    <PlatformDots post={post} />
+                    <span className={`ml-1 truncate font-medium ${POST_STATUS[post.status].text}`}>{statusLabel(post)}</span>
+                  </span>
+                </span>
+              </button>
+            ))}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Phones: the week as a strip of days with a dot per post, and the picked day's posts below. */
+export function PhoneWeek({ days, posts, today, empty, onOpen }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost }) {
+  const [picked, setPicked] = useState<Day | null>(null)
+  const day = picked && days.includes(picked) ? picked : today && days.includes(today) ? today : days[0]
+  const items = posts.get(day) ?? []
+  return (
+    <div className="mt-3">
+      <div role="tablist" aria-label="Days" className="grid grid-cols-7 gap-1">
+        {days.map((d) => {
+          const date = dateOf(d)
+          return (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={d === day}
+              aria-label={longDay.format(date)}
+              onClick={() => setPicked(d)}
+              className={`flex h-17 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl ${d === day ? 'bg-zinc-900 text-white' : d === today ? 'bg-brand-50 text-brand-700' : ''}`}
+            >
+              <span className="text-[11px] font-medium opacity-75">{weekday.format(date).slice(0, 1)}</span>
+              <span className="text-base font-semibold">{date.getDate()}</span>
+              <span className="flex h-1.5 gap-0.5">
+                {(posts.get(d) ?? []).slice(0, 3).map((p) => (
+                  <span key={p.id} className={`size-1.5 rounded-full ${POST_STATUS[p.status].dot}`} />
+                ))}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <h2 className="mt-5 mb-2 ml-0.5 text-sm font-semibold text-zinc-500">
+        {longDay.format(dateOf(day))}
+        {items.length > 0 && ` · ${plural(items.length, 'post')}`}
+      </h2>
+      {day === today && items.length === 0 && empty}
+      <ul className="space-y-2">
+        {items.map((post) => (
+          <li key={post.id}>
+            <PostRow post={post} onOpen={onOpen} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Every post, newest first, under its day. */
+export function ListView({ posts, today, onOpen, more }: { posts: PostView[]; today: Day | null; onOpen: OpenPost; more: (() => void) | null }) {
+  const groups: [Day, PostView[]][] = []
+  for (const post of posts) {
+    const day = dayOf(post.createdAt)
+    if (groups.at(-1)?.[0] === day) groups.at(-1)![1].push(post)
+    else groups.push([day, [post]])
+  }
+  const label = (day: Day) => {
+    const date = shortDay.format(dateOf(day))
+    if (day === today) return `Today · ${date}`
+    if (today && day === addDays(today, -1)) return `Yesterday · ${date}`
+    return date
+  }
+  return (
+    <div className="mt-2">
+      {groups.map(([day, items]) => (
+        <section key={day} className="mt-6">
+          <h2 className="mb-2.5 ml-1 text-sm font-semibold text-zinc-500">{label(day)}</h2>
+          <ul className="space-y-2.5">
+            {items.map((post) => (
+              <li key={post.id}>
+                <PostRow post={post} onOpen={onOpen} detail />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {more && (
+        <div className="mt-6 flex justify-center">
+          <button type="button" onClick={more} className={buttonClass('secondary', 'sm')}>
+            Load more
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
