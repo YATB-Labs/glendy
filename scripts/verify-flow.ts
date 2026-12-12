@@ -34,6 +34,7 @@ if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
   throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
 }
 if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLISH_ENABLED=true in .dev.vars, as in .dev.vars.example')
+if (devVars.TIKTOK_DIRECT_POST_AUDITED !== 'true') throw new Error('Set TIKTOK_DIRECT_POST_AUDITED=true for the fake TikTok server')
 if (devVars.COMMENT_AUTO_REPLY_ENABLED !== 'true') throw new Error('Set COMMENT_AUTO_REPLY_ENABLED=true in .dev.vars, as in .dev.vars.example')
 if (!devVars.META_WEBHOOK_VERIFY_TOKEN) throw new Error('Set META_WEBHOOK_VERIFY_TOKEN in .dev.vars, as in .dev.vars.example')
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
@@ -420,7 +421,7 @@ async function main() {
         tiktokScope = new URL(fake.url()).searchParams.get('scope') ?? ''
         await fake.getByRole('button', { name: 'Cancel' }).click()
       }, { 'View posts': false })
-      expectEqual('posting only asks TikTok for posting and the basic profile, nothing to read videos', tiktokScope, 'user.info.basic,video.publish,video.upload')
+      expectEqual('posting only asks TikTok for posting and the basic profile, nothing to read videos', tiktokScope, 'user.info.basic,video.publish')
       await connectTiktok(async (fake) => {
         await fake.getByLabel('user.info.basic').uncheck()
         await fake.getByRole('button', { name: 'Authorize as @dana.kim' }).click()
@@ -444,7 +445,7 @@ async function main() {
           access: 'v1.',
           refresh: 'v1.',
           status: 'active',
-          scopes: 'user.info.basic user.info.profile user.info.stats video.list video.publish video.upload',
+          scopes: 'user.info.basic user.info.profile user.info.stats video.list video.publish',
           unionId: 'union-dana',
           openId: 'open-dana',
         }),

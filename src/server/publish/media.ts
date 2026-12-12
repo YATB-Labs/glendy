@@ -14,7 +14,8 @@ import type { Actor } from '#/server/social/connect'
 
 /** R2 needs every part but the last to be the same size, and at least 5 MiB. Well under the Worker body limit. */
 export const PART_BYTES = 25 * 1024 ** 2
-const URL_TTL_S = 60 * 60
+// TikTok may spend an hour fetching after accepting the URL. Allow time for init and clock skew.
+const URL_TTL_S = 65 * 60
 
 // Grouped by brand, so deleting a brand's files is one prefix delete.
 export const mediaKey = (brandId: string, mediaId: string) => `brands/${brandId}/media/${mediaId}`
@@ -154,7 +155,7 @@ export async function completeUpload(
 
 const URL_PURPOSE = 'glendy media url v1'
 
-/** A URL that serves the file to anyone holding it, for an hour. For platforms that fetch media themselves. */
+/** A URL that serves the file to anyone holding it, for 65 minutes. For platforms that fetch media themselves. */
 export async function signedMediaUrl(mediaId: string, now = Date.now()) {
   const { expires, sig } = await signUntil(URL_PURPOSE, mediaId, URL_TTL_S, now)
   const url = new URL(`/api/media/${mediaId}/file`, env.BETTER_AUTH_URL)

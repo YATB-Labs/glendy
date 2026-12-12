@@ -3,7 +3,6 @@
 // TikTok only redirects to registered https URLs, so the real one can't be used from localhost.
 // Point TIKTOK_AUTH_ORIGIN and TIKTOK_API_ORIGIN in .dev.vars at it. Usage: npm run fake:tiktok
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { buffer } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 
 // FAKE_PORT_BASE moves all four fakes (base+1..base+4), so two checkouts can verify at once.
@@ -66,19 +65,14 @@ const CREATOR_SETTINGS: Record<AccountKey, { comment_disabled: boolean; duet_dis
 }
 const PRIVACY_OPTIONS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY']
 
-/** Each Direct Post the fake received, for verify:flow to compare with what the creator chose. A photo post has no
- *  upload (size 0): `photos` is what the fake pulled from its URLs, in order, once the pull ends. */
 export type FakeTiktokPost = {
   publishId: string
   account: AccountKey
   postInfo: Record<string, unknown>
-  size: number
-  received: Buffer[]
-  contentType: string | undefined
   statusChecks: number
-  photos?: { url: string; bytes: Buffer; contentType: string | null }[]
-  /** A photo post's pull: running, done, or the fail_reason TikTok reports. */
-  pull?: 'downloading' | 'done' | 'photo_pull_failed' | 'file_format_check_failed'
+  media?: { url: string; bytes: Buffer; contentType: string | null }[]
+  /** The media pull: running, done, or the fail_reason TikTok reports. */
+  pull: 'downloading' | 'done' | 'video_pull_failed' | 'photo_pull_failed' | 'file_format_check_failed'
 }
 export const FAKE_TIKTOK_POSTS: FakeTiktokPost[] = []
 export const fakeTiktokPostId = (publishId: string) => `73000000000000000${publishId.split('.').at(-1)!.padStart(2, '0')}`
@@ -87,24 +81,22 @@ export const fakeTiktokPostId = (publishId: string) => `73000000000000000${publi
  *  stands in for the app's origin in development, where http is allowed too. */
 export const FAKE_TIKTOK_VERIFIED_DOMAINS = ['glendy.ai', 'localhost']
 
-/** Why TikTok refuses a photo URL at content/init, or null. https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide */
-function photoUrlProblem(raw: unknown, verified: readonly string[]) {
+/** Why TikTok refuses a media URL at init, or null. https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide */
+function mediaUrlProblem(raw: unknown, verified: readonly string[]) {
   const url = URL.parse(String(raw))
   if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost'))) return 'invalid_param'
   return verified.some((domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)) ? null : 'url_ownership_unverified'
 }
 
-/** Pulls a photo post's images in order, without following redirects, as TikTok does. JPEG and WebP only. */
-async function pullPhotos(post: FakeTiktokPost, urls: string[]) {
-  const photos: NonNullable<FakeTiktokPost['photos']> = []
+async function pullMedia(post: FakeTiktokPost, urls: string[], types: string[]) {
+  post.media = []
   for (const url of urls) {
     const response = await fetch(url, { redirect: 'error' }).catch(() => null)
-    if (!response?.ok) return void (post.pull = 'photo_pull_failed')
+    if (!response?.ok) return void (post.pull = post.publishId.startsWith('v_') ? 'video_pull_failed' : 'photo_pull_failed')
     const contentType = response.headers.get('content-type')
-    photos.push({ url, bytes: Buffer.from(await response.arrayBuffer()), contentType })
-    if (contentType !== 'image/jpeg' && contentType !== 'image/webp') return void (post.pull = 'file_format_check_failed')
+    if (!contentType || !types.includes(contentType)) return void (post.pull = 'file_format_check_failed')
+    post.media.push({ url, bytes: Buffer.from(await response.arrayBuffer()), contentType })
   }
-  post.photos = photos
   post.pull = 'done'
 }
 
@@ -153,7 +145,7 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT, { verifiedDomains = FAK
       return {
         status: 200,
         type: 'text/html',
-        body: `<!doctype html><title>Fake TikTok</title><h1>Fake TikTok</h1><p>client_key: ${escape(q.get('client_key') ?? '')}</p>
+        body: `<!doctype html><title>Fake TikTok</title><h1>Fake TikTok</h1>
 <form action="/__fake/decide">${hidden}${scopes}${accounts} <button name="cancel" value="1">Cancel</button></form>`,
       }
     }
@@ -266,16 +258,17 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT, { verifiedDomains = FAK
     if (req.method === 'POST' && url.pathname === '/v2/post/publish/video/init/') {
       const { post_info: postInfo, source_info: source } = JSON.parse(await body(req)) as {
         post_info: Record<string, unknown>
-        source_info: { source: string; video_size: number; chunk_size: number; total_chunk_count: number }
+        source_info: { source: string; video_url: string }
       }
       if (!PRIVACY_OPTIONS.includes(String(postInfo.privacy_level))) return apiError(403, 'privacy_level_option_mismatch')
-      const { video_size: size, chunk_size: chunk, total_chunk_count: count } = source
-      // TikTok's rule: whole if under 5 MB, else 5 to 64 MB chunks with the remainder in the last one.
-      const validChunks = count === Math.floor(size / chunk) && (count === 1 ? chunk === size : chunk >= 5_000_000 && chunk <= 64_000_000)
-      if (source.source !== 'FILE_UPLOAD' || !validChunks) return apiError(400, 'invalid_params')
-      const publishId = `v_pub_file~v2.${FAKE_TIKTOK_POSTS.length + 1}`
-      FAKE_TIKTOK_POSTS.push({ publishId, account: account!, postInfo, size, received: [], contentType: undefined, statusChecks: 0 })
-      return apiOk({ publish_id: publishId, upload_url: `http://${req.headers.host}/__fake/upload/${encodeURIComponent(publishId)}` })
+      if (source.source !== 'PULL_FROM_URL') return apiError(400, 'invalid_param')
+      const refused = mediaUrlProblem(source.video_url, verifiedDomains)
+      if (refused) return apiError(refused === 'invalid_param' ? 400 : 403, refused)
+      const publishId = `v_pub_url~v2.${FAKE_TIKTOK_POSTS.length + 1}`
+      const post: FakeTiktokPost = { publishId, account: account!, postInfo, statusChecks: 0, pull: 'downloading' }
+      FAKE_TIKTOK_POSTS.push(post)
+      void pullMedia(post, [source.video_url], ['video/mp4', 'video/quicktime', 'video/webm'])
+      return apiOk({ publish_id: publishId })
     }
 
     // A photo post: only PULL_FROM_URL, 1 to 35 images from verified domains. TikTok starts the post here.
@@ -306,20 +299,17 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT, { verifiedDomains = FAK
         return apiError(400, 'invalid_param')
       }
       if (!PRIVACY_OPTIONS.includes(String(postInfo.privacy_level))) return apiError(403, 'privacy_level_option_mismatch')
-      const refused = images.map((image) => photoUrlProblem(image, verifiedDomains)).find(Boolean)
+      const refused = images.map((image) => mediaUrlProblem(image, verifiedDomains)).find(Boolean)
       if (refused) return apiError(refused === 'invalid_param' ? 400 : 403, refused)
       const post: FakeTiktokPost = {
         publishId: `p_pub_url~v2.${FAKE_TIKTOK_POSTS.length + 1}`,
         account: account!,
         postInfo,
-        size: 0,
-        received: [],
-        contentType: undefined,
         statusChecks: 0,
         pull: 'downloading',
       }
       FAKE_TIKTOK_POSTS.push(post)
-      void pullPhotos(post, images.map(String))
+      void pullMedia(post, images.map(String), ['image/jpeg', 'image/webp'])
       return apiOk({ publish_id: post.publishId })
     }
 
@@ -329,10 +319,7 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT, { verifiedDomains = FAK
       if (!post) return apiError(400, 'invalid_publish_id')
       if (post.pull === 'downloading') return apiOk({ status: 'PROCESSING_DOWNLOAD' })
       if (post.pull && post.pull !== 'done') return apiOk({ status: 'FAILED', fail_reason: post.pull })
-      const uploaded = post.received.reduce((n, b) => n + b.length, 0)
-      if (uploaded < post.size) return apiOk({ status: 'PROCESSING_UPLOAD', uploaded_bytes: uploaded })
-      // Processing takes one more check, so the Workflow's polling is exercised.
-      if (post.statusChecks++ === 0) return apiOk(post.pull ? { status: 'PROCESSING_DOWNLOAD' } : { status: 'PROCESSING_UPLOAD', uploaded_bytes: uploaded })
+      if (post.statusChecks++ === 0) return apiOk({ status: 'PROCESSING_DOWNLOAD' })
       const isPublic = post.postInfo.privacy_level === 'PUBLIC_TO_EVERYONE'
       const done = apiOk({ status: 'PUBLISH_COMPLETE', ...(isPublic ? { publicaly_available_post_id: ['ID'] } : {}) })
       // A bare 19-digit id, as TikTok sends it: above Number.MAX_SAFE_INTEGER.
@@ -342,24 +329,8 @@ export function startFakeTiktok(port = FAKE_TIKTOK_PORT, { verifiedDomains = FAK
     return json(404, { error: 'not_found' })
   }
 
-  /** Chunked PUTs to the upload URL, in order, as TikTok's media transfer guide describes. */
-  async function upload(req: IncomingMessage) {
-    const id = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname.replace('/__fake/upload/', ''))
-    const post = FAKE_TIKTOK_POSTS.find((p) => p.publishId === id)
-    if (!post) return { status: 404, type: 'text/plain', body: '' }
-    const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(req.headers['content-range']))
-    const chunk = await buffer(req)
-    const at = post.received.reduce((n, b) => n + b.length, 0)
-    if (!range || Number(range[1]) !== at || Number(range[2]) - Number(range[1]) + 1 !== chunk.length || Number(range[3]) !== post.size) {
-      return { status: 416, type: 'text/plain', body: '' }
-    }
-    post.contentType = req.headers['content-type']
-    post.received.push(chunk)
-    return { status: at + chunk.length === post.size ? 201 : 206, type: 'text/plain', body: '' }
-  }
-
   const server = createServer((req, res) => {
-    void (req.method === 'PUT' && req.url?.startsWith('/__fake/upload/') ? upload(req) : handle(req))
+    void handle(req)
       .then((r) => {
         res.writeHead(r.status, 'location' in r ? { location: r.location } : { 'content-type': r.type })
         res.end('body' in r ? r.body : undefined)

@@ -113,7 +113,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
       await tiktokForm.getByLabel('Duet').count(),
       await tiktokForm.getByLabel('Add recommended music').isChecked(),
       await tiktokForm.getByRole('switch', { name: 'Disclose photo content' }).isChecked(),
-      (await tiktokForm.getByText("By posting, you agree to TikTok's").textContent())?.trim(),
+      (await sheet.getByText("By posting, you agree to TikTok's").textContent())?.trim(),
       await postButton.isDisabled(),
     ]),
     JSON.stringify([
@@ -127,6 +127,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
       true,
     ]),
   )
+  await tiktokForm.getByLabel('Photo title').fill('First light')
   await pickOption(tiktokForm, 'Who can view this photo', 'Everyone')
   await tiktokForm.getByLabel('Comment').check()
   await tab('All').click()
@@ -267,14 +268,15 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     JSON.stringify({
       account: photoPost.account,
       postInfo: photoPost.postInfo,
-      paths: photoPost.photos?.map((p) => new URL(p.url).pathname),
-      signed: photoPost.photos?.every((p) => new URL(p.url).searchParams.has('sig')),
-      types: [...new Set(photoPost.photos?.map((p) => p.contentType))],
-      same: photoPost.photos?.map((p, k) => Buffer.compare(p.bytes, r2Object(String(exportKeys[picks[k]].key))) === 0),
+      paths: photoPost.media?.map((p) => new URL(p.url).pathname),
+      signed: photoPost.media?.every((p) => new URL(p.url).searchParams.has('sig')),
+      types: [...new Set(photoPost.media?.map((p) => p.contentType))],
+      same: photoPost.media?.map((p, k) => Buffer.compare(p.bytes, r2Object(String(exportKeys[picks[k]].key))) === 0),
     }),
     JSON.stringify({
       account: 'dana',
       postInfo: {
+        title: 'First light',
         description: 'Carousel from the Share sheet',
         privacy_level: 'PUBLIC_TO_EVERYONE',
         disable_comment: false,

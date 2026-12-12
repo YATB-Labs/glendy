@@ -4,7 +4,6 @@ import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { FAKE_TIKTOK_ACCOUNTS, FAKE_TIKTOK_POSTS, fakeTiktokPostId, startFakeTiktok } from '../../../scripts/fake-tiktok'
 import {
-  chunkPlan,
   TIKTOK_PUBLISH_SCOPE,
   TIKTOK_SCOPES,
   tiktokCreatorInfo,
@@ -15,7 +14,6 @@ import {
   tiktokProfile,
   tiktokPublishStatus,
   tiktokRevoke,
-  tiktokUpload,
 } from './tiktok'
 import type { PlatformPost } from './types'
 
@@ -28,7 +26,7 @@ beforeAll(() => {
 })
 /** Where the photos live: localhost, which the fake counts as a verified domain. */
 const photos = createServer((req, res) => {
-  const type = { '/1.jpg': 'image/jpeg', '/2.webp': 'image/webp', '/3.png': 'image/png' }[req.url ?? '']
+  const type = { '/clip.mp4': 'video/mp4', '/1.jpg': 'image/jpeg', '/2.webp': 'image/webp', '/3.png': 'image/png' }[req.url ?? '']
   if (req.url === '/moved.jpg') return void res.writeHead(302, { location: '/1.jpg' }).end()
   if (!type) return void res.writeHead(404).end()
   res.writeHead(200, { 'content-type': type }).end(Buffer.from(req.url ?? ''))
@@ -128,33 +126,35 @@ describe('tiktokRevoke', () => {
   })
 })
 
-describe('chunkPlan', () => {
-  it.each([
-    [4_000_000, { chunkSize: 4_000_000, count: 1 }],
-    [19_999_999, { chunkSize: 19_999_999, count: 1 }],
-    [50_000_123, { chunkSize: 10_000_000, count: 5 }],
-    [1024 ** 3, { chunkSize: 10_000_000, count: 107 }],
-  ])('splits %i bytes as TikTok requires', (size, plan) => {
-    expect(chunkPlan(size)).toEqual(plan)
-    // The last chunk absorbs the remainder and stays within TikTok's 128 MB.
-    expect(size - plan.chunkSize * (plan.count - 1)).toBeLessThanOrEqual(128_000_000)
-  })
-})
+/** Polls the fake until the post leaves PROCESSING_DOWNLOAD. */
+async function settled(token: string, publishId: string) {
+  for (;;) {
+    const status = await tiktokPublishStatus(token, publishId)
+    if (status.status !== 'PROCESSING_DOWNLOAD') return status
+  }
+}
 
 describe('Direct Post', () => {
-  it('reads creator_info, uploads in order, and keeps the 19-digit post id intact', async () => {
+  it('requires an explicit Only me choice until the client passes audit', async () => {
+    const token = await accessTokenFor('dana', [...TIKTOK_SCOPES, TIKTOK_PUBLISH_SCOPE])
+    const previous = env.TIKTOK_DIRECT_POST_AUDITED
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'false' })
+    expect(await tiktokCreatorInfo(token)).toMatchObject({ privateOnly: true, privacyLevels: ['SELF_ONLY'] })
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'true' })
+    expect((await tiktokCreatorInfo(token)).privacyLevels).toContain('PUBLIC_TO_EVERYONE')
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: previous })
+  })
+
+  it('reads creator_info, pulls a video, and keeps the 19-digit post id intact', async () => {
     const token = await accessTokenFor('dana', [...TIKTOK_SCOPES, TIKTOK_PUBLISH_SCOPE])
     expect(await tiktokCreatorInfo(token)).toMatchObject({ nickname: 'Dana Kim', stitchDisabled: true, maxDurationSec: 600 })
-    const file = Buffer.alloc(25_000_001, 7)
-    const { publishId, uploadUrl } = await tiktokInitVideo(
+    const publishId = await tiktokInitVideo(
       token,
       { title: 't', privacy_level: 'PUBLIC_TO_EVERYONE', disable_comment: true, disable_duet: true, disable_stitch: true, brand_content_toggle: false, brand_organic_toggle: false },
-      file.length,
+      photoUrl('/clip.mp4'),
     )
-    await tiktokUpload(uploadUrl, file.length, 'video/mp4', async ({ offset, length }) => new Uint8Array(file.subarray(offset, offset + length)).buffer)
-    expect(FAKE_TIKTOK_POSTS.at(-1)!.received.map((b) => b.length)).toEqual([10_000_000, 15_000_001])
-    expect(await tiktokPublishStatus(token, publishId)).toMatchObject({ status: 'PROCESSING_UPLOAD' })
-    expect(await tiktokPublishStatus(token, publishId)).toEqual({ status: 'PUBLISH_COMPLETE', failReason: null, postId: fakeTiktokPostId(publishId) })
+    expect(await settled(token, publishId)).toEqual({ status: 'PUBLISH_COMPLETE', failReason: null, postId: fakeTiktokPostId(publishId) })
+    expect(FAKE_TIKTOK_POSTS.at(-1)!.media?.[0].bytes.toString()).toBe('/clip.mp4')
   })
 
   it('reports a token without video.publish as a missing scope', async () => {
@@ -166,21 +166,13 @@ describe('Direct Post of photos', () => {
   const info = { description: 'Three slides #fyp', privacy_level: 'SELF_ONLY', disable_comment: true, auto_add_music: true, brand_content_toggle: false, brand_organic_toggle: false } as const
   const publishToken = () => accessTokenFor('dana', [...TIKTOK_SCOPES, TIKTOK_PUBLISH_SCOPE])
 
-  /** Polls the fake until the post leaves PROCESSING_DOWNLOAD. */
-  async function settled(token: string, publishId: string) {
-    for (;;) {
-      const status = await tiktokPublishStatus(token, publishId)
-      if (status.status !== 'PROCESSING_DOWNLOAD') return status
-    }
-  }
-
   it('pulls each photo in order and completes the post, which as private has no public id', async () => {
     const token = await publishToken()
     const urls = [photoUrl('/2.webp'), photoUrl('/1.jpg')]
     const publishId = await tiktokInitPhotos(token, info, urls)
     expect(await settled(token, publishId)).toEqual({ status: 'PUBLISH_COMPLETE', failReason: null, postId: null })
     const post = FAKE_TIKTOK_POSTS.find((p) => p.publishId === publishId)!
-    expect(post.photos!.map((p) => [p.url, p.contentType, p.bytes.toString()])).toEqual([
+    expect(post.media!.map((p) => [p.url, p.contentType, p.bytes.toString()])).toEqual([
       [urls[0], 'image/webp', '/2.webp'],
       [urls[1], 'image/jpeg', '/1.jpg'],
     ])

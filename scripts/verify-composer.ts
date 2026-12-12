@@ -237,7 +237,7 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
   await pickOption(tiktokForm, 'Who can view this video', 'Everyone')
   await brandedContent.check()
   await tiktokForm.getByText("Your video will be labeled as 'Paid partnership'").waitFor()
-  await tiktokForm.getByRole('link', { name: 'Branded Content Policy' }).waitFor()
+  await dialog.getByRole('link', { name: 'Branded Content Policy' }).waitFor()
   await privacy.click()
   expectEqual("with Branded content on, 'Only me' can't be chosen", await tiktokForm.getByRole('option', { name: /^Only me/ }).getAttribute('aria-disabled'), 'true')
   await page.keyboard.press('Escape')
@@ -246,7 +246,7 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
   await tiktokForm.getByText("Your video will be labeled as 'Promotional content'").waitFor()
   expectEqual(
     'Your brand alone shows the Promotional content label and only the Music Usage Confirmation',
-    JSON.stringify(await tiktokForm.getByRole('link').allTextContents()),
+    JSON.stringify(await dialog.getByRole('link', { name: /Music Usage Confirmation|Branded Content Policy/ }).allTextContents()),
     JSON.stringify(['Music Usage Confirmation']),
   )
   await interactions[0].check()
@@ -344,8 +344,8 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
   const sent = FAKE_TIKTOK_POSTS.at(-1)!
   const [tiktokJob] = d1Rows(`select remote_id as remoteId, permalink from publish_job where post_id = '${post.id}' and platform = 'tiktok'`)
   expectEqual(
-    'TikTok received the chosen settings and the whole video by FILE_UPLOAD, and the job links to it',
-    JSON.stringify({ ...sent.postInfo, bytes: Buffer.concat(sent.received).equals(video), type: sent.contentType, link: tiktokJob.permalink }),
+    'TikTok received the chosen settings and the whole video by PULL_FROM_URL, and the job links to it',
+    JSON.stringify({ ...sent.postInfo, bytes: sent.media?.[0].bytes.equals(video), type: sent.media?.[0].contentType, link: tiktokJob.permalink }),
     JSON.stringify({
       title: 'Verify post #glendy',
       privacy_level: 'PUBLIC_TO_EVERYONE',

@@ -84,6 +84,11 @@ vi.mock('#/server/social/tiktok', async (importOriginal) => ({
     stitchDisabled: false,
     maxDurationSec: 600,
   }),
+  tiktokInitVideo: async (_token: string, info: Record<string, unknown>, url: string) => {
+    tt.calls.push(`init ${JSON.stringify(info)}`, url)
+    if (tt.initError) throw tt.initError
+    return 'v_pub_url~v2.1'
+  },
   tiktokInitPhotos: async (_token: string, info: Record<string, unknown>, urls: string[]) => {
     if (tt.initError) throw tt.initError
     tt.calls.push(`init ${JSON.stringify(info)}`, ...urls.map((url) => `photo ${url}`))
@@ -592,7 +597,7 @@ describe('carousels', () => {
   })
 })
 
-describe('TikTok photo posts', () => {
+describe('TikTok Direct Post', () => {
   const photos = { kind: 'image', privacyLevel: 'PUBLIC_TO_EVERYONE', allowComment: true, disclose: true, yourBrand: true, brandedContent: false, autoAddMusic: true }
   const tiktok = (over: Record<string, unknown> = {}) => request({ mediaIds: ['s2', 's1', 's3'], caption: 'Three slides', settings: photos, ...over })
   const job = () => rows(`SELECT status, remote_id, platform_post_id, permalink, error_code, platform_error FROM publish_job`)[0]
@@ -600,6 +605,14 @@ describe('TikTok photo posts', () => {
 
   beforeEach(() => {
     PUBLISHERS.tiktok = tiktokPublisher
+  })
+
+  it('leaves a video unconfirmed if TikTok may have accepted its signed URL', async () => {
+    tt.initError = new PlatformError('transient')
+    const settings = { ...photos, kind: 'video', allowDuet: false, allowStitch: false }
+    await postOne(dana, request({ settings, mediaIds: ['v3'] }))
+    expect(await runWorkflow()).toEqual({ status: 'unconfirmed' })
+    expect(tt.calls).toEqual([expect.stringContaining('"title":"Hello"'), expect.stringContaining('https://glendy.test/api/media/v3/file?expires=')])
   })
 
   it('saves a carousel for TikTok with its photos in order', async () => {
@@ -619,10 +632,10 @@ describe('TikTok photo posts', () => {
   })
 
   it('posts the photos once, in order, from signed URLs, and links the public post', async () => {
-    await postOne(dana, tiktok())
+    await postOne(dana, tiktok({ settings: { ...photos, title: 'First light' } }))
     expect(await runWorkflow()).toEqual({ status: 'published' })
     expect(tt.calls).toEqual([
-      `init ${JSON.stringify({ description: 'Three slides', privacy_level: 'PUBLIC_TO_EVERYONE', disable_comment: false, auto_add_music: true, brand_content_toggle: false, brand_organic_toggle: true })}`,
+      `init ${JSON.stringify({ title: 'First light', description: 'Three slides', privacy_level: 'PUBLIC_TO_EVERYONE', disable_comment: false, auto_add_music: true, brand_content_toggle: false, brand_organic_toggle: true })}`,
       expect.stringContaining(signed('s2')),
       expect.stringContaining(signed('s1')),
       expect.stringContaining(signed('s3')),
