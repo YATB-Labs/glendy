@@ -1,4 +1,4 @@
-// TikTok Direct Post: creator_info, then a video by FILE_UPLOAD from R2 or photos by PULL_FROM_URL, then status polling.
+// TikTok pulls both videos and photos from signed R2 URLs.
 // Docs and the review requirements: docs/app-review/tiktok.md.
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -16,14 +16,14 @@ import {
   tiktokInitPhotos,
   tiktokInitVideo,
   tiktokPublishStatus,
-  tiktokUpload,
 } from '#/server/social/tiktok'
 import { PlatformError, type SocialAccountId } from '#/server/social/types'
-import { readMedia, signedMediaUrl, type MediaView } from './media'
-import { errorFor, PublishFailure, publishToken, type JobForRun, type PublishContext, type Published, type Publisher } from './platforms'
+import { signedMediaUrl, type MediaView } from './media'
+import { errorFor, PublishFailure, publishToken, type JobForRun, type PublishContext, type Publisher } from './platforms'
 
 /** TikTok's error codes that mean something specific to a creator. Others map by PlatformError kind. */
 const TIKTOK_ERRORS: Record<string, PublishError> = {
+  no_privacy_options: 'cannot_post_now',
   spam_risk_too_many_posts: 'cannot_post_now',
   spam_risk_user_banned_from_posting: 'cannot_post_now',
   reached_active_user_cap: 'cannot_post_now',
@@ -112,78 +112,58 @@ export const tiktokPublisher: Publisher = {
       return tiktokError(error)
     }
   },
-  run(ctx) {
-    const s = tiktokSettings.parse(JSON.parse(ctx.job.settings))
-    return s.kind === 'image' ? postPhotos(ctx, s) : postVideo(ctx, s)
-  },
-}
-
-async function postVideo(ctx: PublishContext, s: Extract<TiktokSettings, { kind: 'video' }>): Promise<Published> {
-  const { job } = ctx
-  const [file] = job.media
-  const init = await ctx.do('init', async (token) => {
-    await recheck(token, s, job.media)
-    return tiktokInitVideo(
-      token,
-      {
-        title: job.caption,
-        privacy_level: s.privacyLevel,
-        disable_comment: !s.allowComment,
-        disable_duet: !s.allowDuet,
-        disable_stitch: !s.allowStitch,
-        brand_content_toggle: s.brandedContent,
-        brand_organic_toggle: s.yourBrand,
-        // The first frame when unset: https://developers.tiktok.com/doc/content-posting-api-reference-direct-post
-        ...(s.cover ? { video_cover_timestamp_ms: s.cover.ms } : {}),
-      },
-      file.sizeBytes,
-    ).catch(refuse)
-  })
-  await ctx.progress('uploading', init.publishId)
-  // Once: the last chunk makes TikTok post, so a retried upload could post twice.
-  await ctx.do(
-    'upload',
-    async () => {
-      await tiktokUpload(init.uploadUrl, file.sizeBytes, file.contentType, (range) =>
-        readMedia(job.brandId, file.id, range),
-      )
+  async run(ctx) {
+    const { job } = ctx
+    const s = tiktokSettings.parse(JSON.parse(job.settings))
+    const disclosure = {
+      brand_content_toggle: s.brandedContent,
+      brand_organic_toggle: s.yourBrand,
+    }
+    await ctx.progress('uploading')
+    await ctx.do('creator', async (token) => {
+      await recheck(token, s, job.media)
       return null
-    },
-    { once: true },
-  )
-  await ctx.progress('processing')
-  const { postId } = await finished(ctx, init.publishId)
-  return { platformPostId: postId, permalink: permalink(job, 'video', postId) }
-}
-
-/** A photo post: TikTok pulls the photos from signed Glendy URLs. The caption is the description (up to 4000
- *  characters); the title, up to 90, is optional and left out. */
-async function postPhotos(ctx: PublishContext, s: Extract<TiktokSettings, { kind: 'image' }>): Promise<Published> {
-  const { job } = ctx
-  await ctx.progress('uploading')
-  await ctx.do('creator', async (token) => {
-    await recheck(token, s, job.media)
-    return null
-  })
-  // Once: TikTok starts the post as soon as it accepts the URLs, so a retried init could post twice.
-  const publishId = await ctx.do(
-    'init',
-    async (token) =>
-      tiktokInitPhotos(
-        token,
-        {
-          description: job.caption,
-          privacy_level: s.privacyLevel,
-          disable_comment: !s.allowComment,
-          auto_add_music: s.autoAddMusic,
-          brand_content_toggle: s.brandedContent,
-          brand_organic_toggle: s.yourBrand,
-        },
-        await Promise.all(job.media.map((file) => signedMediaUrl(file.id))),
-      ).catch(refuse),
-    { once: true },
-  )
-  await ctx.progress('processing', publishId)
-  const { postId } = await finished(ctx, publishId)
-  return { platformPostId: postId, permalink: permalink(job, 'photo', postId) }
+    })
+    // Accepting the URLs starts publication. A retry after a lost response could post twice.
+    const publishId = await ctx.do(
+      'init',
+      async (token) => {
+        const urls = await Promise.all(job.media.map((file) => signedMediaUrl(file.id)))
+        if (s.kind === 'video') {
+          return tiktokInitVideo(
+            token,
+            {
+              title: job.caption,
+              privacy_level: s.privacyLevel,
+              disable_comment: !s.allowComment,
+              disable_duet: !s.allowDuet,
+              disable_stitch: !s.allowStitch,
+              ...disclosure,
+              ...(s.cover ? { video_cover_timestamp_ms: s.cover.ms } : {}),
+            },
+            urls[0],
+          ).catch(refuse)
+        }
+        return tiktokInitPhotos(
+          token,
+          {
+            ...(s.title ? { title: s.title } : {}),
+            description: job.caption,
+            privacy_level: s.privacyLevel,
+            disable_comment: !s.allowComment,
+            auto_add_music: s.autoAddMusic,
+            ...disclosure,
+          },
+          urls,
+        ).catch(refuse)
+      },
+      { once: true },
+    )
+    await ctx.progress('processing', publishId)
+    const { postId } = await finished(ctx, publishId)
+    return {
+      platformPostId: postId,
+      permalink: permalink(job, s.kind === 'video' ? 'video' : 'photo', postId),
+    }
+  },
 }

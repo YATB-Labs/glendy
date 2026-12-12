@@ -5,6 +5,7 @@ const creator: TiktokCreator = {
   nickname: 'Dana',
   username: 'dana',
   avatarUrl: null,
+  privateOnly: false,
   privacyLevels: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'],
   commentDisabled: false,
   duetDisabled: true,
@@ -28,6 +29,15 @@ describe('tiktokSettings', () => {
     expect(tiktokSettings.safeParse({ ...base, cover: { kind: 'image', mediaId: 'm1' } }).success).toBe(false)
   })
 
+  it.each(['SELF_ONLY', 'FOLLOWER_OF_CREATOR'])('rejects paid partnerships for %s', (privacyLevel) => {
+    expect(tiktokSettings.safeParse({ ...base, privacyLevel, disclose: true, brandedContent: true }).success).toBe(false)
+  })
+
+  it('limits a photo title to 90 UTF-16 units', () => {
+    expect(tiktokSettings.safeParse({ ...photos, title: '🌅'.repeat(45) }).success).toBe(true)
+    expect(tiktokSettings.safeParse({ ...photos, title: '🌅'.repeat(46) }).success).toBe(false)
+  })
+
   it('needs a privacy level: there is no default', () => {
     expect(tiktokSettings.safeParse({ ...base, privacyLevel: undefined }).success).toBe(false)
   })
@@ -38,9 +48,6 @@ describe('tiktokSettings', () => {
     expect(tiktokSettings.safeParse({ ...base, brandedContent: true }).success).toBe(false)
   })
 
-  it('refuses branded content that only the creator can view', () => {
-    expect(tiktokSettings.safeParse({ ...base, privacyLevel: 'SELF_ONLY', disclose: true, brandedContent: true }).success).toBe(false)
-  })
 })
 
 const photos = { kind: 'image', privacyLevel: 'PUBLIC_TO_EVERYONE', allowComment: false, disclose: false, yourBrand: false, brandedContent: false, autoAddMusic: true } as const

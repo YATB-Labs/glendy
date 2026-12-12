@@ -18,7 +18,7 @@ export const tiktokPublishEnabled = () => String(env[FEATURE_FLAGS.tiktokPublish
 
 export const tiktokConfigured = () => Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET)
 
-/** `scopes`: requestedScopes() for the user's selection. */
+/** `scopes`: neededScopes() for the user's selection. */
 export function tiktokAuthorizeUrl(state: string, redirectUri: string, scopes: readonly string[]) {
   const url = new URL('/v2/auth/authorize/', env.TIKTOK_AUTH_ORIGIN)
   url.search = new URLSearchParams({
@@ -274,11 +274,15 @@ const isPrivacyLevel = (level: string): level is TiktokPrivacyLevel => (TIKTOK_P
  *  active-user cap) comes back as a PlatformError whose code is TikTok's. */
 export async function tiktokCreatorInfo(accessToken: string): Promise<TiktokCreator> {
   const { data: c } = await apiRequest(accessToken, '/v2/post/publish/creator_info/query/', creatorInfo, {})
+  const privateOnly = String(env.TIKTOK_DIRECT_POST_AUDITED) !== 'true'
+  const privacyLevels = c.privacy_level_options.filter(isPrivacyLevel).filter((level) => !privateOnly || level === 'SELF_ONLY')
+  if (!privacyLevels.length) throw new PlatformError('bad_response', { code: 'no_privacy_options' })
   return {
+    privateOnly,
     nickname: c.creator_nickname || c.creator_username || '',
     username: c.creator_username ?? null,
     avatarUrl: c.creator_avatar_url ?? null,
-    privacyLevels: c.privacy_level_options.filter(isPrivacyLevel),
+    privacyLevels,
     commentDisabled: Boolean(c.comment_disabled),
     duetDisabled: Boolean(c.duet_disabled),
     stitchDisabled: Boolean(c.stitch_disabled),
@@ -294,67 +298,17 @@ type PostInfo = {
   brand_organic_toggle: boolean
 }
 type TiktokPostInfo = PostInfo & { title: string; disable_duet: boolean; disable_stitch: boolean; video_cover_timestamp_ms?: number }
-type TiktokPhotoInfo = PostInfo & { description: string; auto_add_music: boolean }
-
-const CHUNK_BYTES = 10_000_000
-
-/** TikTok's chunks are 5 to 64 MB and the last absorbs the remainder (up to 128 MB). A file under two chunks
- *  goes whole. */
-export function chunkPlan(size: number) {
-  if (size < 2 * CHUNK_BYTES) return { chunkSize: size, count: 1 }
-  return { chunkSize: CHUNK_BYTES, count: Math.floor(size / CHUNK_BYTES) }
-}
-
-const videoInit = z.object({ data: z.object({ publish_id: z.string().min(1), upload_url: z.string().url() }) })
-
-/** Starts a Direct Post with FILE_UPLOAD. The upload URL is valid for an hour. */
-export async function tiktokInitVideo(accessToken: string, postInfo: TiktokPostInfo, size: number) {
-  const { chunkSize, count } = chunkPlan(size)
-  const { data } = await apiRequest(accessToken, '/v2/post/publish/video/init/', videoInit, {
-    post_info: postInfo,
-    source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: count },
-  })
-  return { publishId: data.publish_id, uploadUrl: data.upload_url }
-}
-
-/** Sends the video to the upload URL, chunk by chunk, in order. `read` returns the bytes of a range. */
-export async function tiktokUpload(
-  uploadUrl: string,
-  size: number,
-  contentType: string,
-  read: (range: { offset: number; length: number }) => Promise<ArrayBuffer>,
-) {
-  const { chunkSize, count } = chunkPlan(size)
-  for (let n = 0; n < count; n++) {
-    const offset = n * chunkSize
-    const length = n === count - 1 ? size - offset : chunkSize
-    const body = await read({ offset, length })
-    let response: Response
-    try {
-      response = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: {
-          'content-type': contentType,
-          'content-length': String(length),
-          'content-range': `bytes ${offset}-${offset + length - 1}/${size}`,
-        },
-        body,
-      })
-    } catch {
-      throw new PlatformError('transient')
-    }
-    await response.body?.cancel()
-    if (response.status >= 500) throw new PlatformError('transient')
-    // 206 for each chunk but the last, 201 once TikTok has the whole file. A 4xx refuses the chunk; any other
-    // answer is unexpected, so it carries no code and leaves the post unconfirmed.
-    if (response.status !== 206 && response.status !== 201) {
-      const refused = response.status >= 400 && response.status < 500
-      throw new PlatformError('bad_response', refused ? { code: `upload_${response.status}` } : {})
-    }
-  }
-}
+type TiktokPhotoInfo = PostInfo & { title?: string; description: string; auto_add_music: boolean }
 
 const contentInit = z.object({ data: z.object({ publish_id: z.string().min(1) }) })
+
+export async function tiktokInitVideo(accessToken: string, postInfo: TiktokPostInfo, url: string) {
+  const { data } = await apiRequest(accessToken, '/v2/post/publish/video/init/', contentInit, {
+    post_info: postInfo,
+    source_info: { source: 'PULL_FROM_URL', video_url: url },
+  })
+  return data.publish_id
+}
 
 /**
  * Starts a Direct Post of photos, which TikTok pulls from `urls` in order, the first as the cover. Photos take only

@@ -67,8 +67,8 @@ function PrivacyPolicy() {
           </li>
         </ul>
         <p>
-          If you allow posting (TikTok's video.publish and video.upload permissions), {name} uses them only to post
-          videos you upload to {name} and choose to post, with the title and settings you pick.
+          If you allow posting (TikTok's video.publish permission), {name} uses it only to publish videos and
+          photos you choose to post, with the text and settings you select.
         </p>
         <p>
           <strong>Instagram accounts and Facebook Pages you connect.</strong> {name} connects to Instagram and

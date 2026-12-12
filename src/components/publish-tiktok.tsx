@@ -2,6 +2,8 @@ import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
 import type { PublishError } from '#/lib/publish'
 import {
+  allowsBrandedContent,
+  PHOTO_TITLE_MAX,
   BRANDED_CONTENT_POLICY_URL,
   disclosureLabel,
   minutes,
@@ -15,8 +17,9 @@ import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import type { MediaView } from '#/server/publish/media'
 import type { PublishTarget } from '#/server/publish/jobs'
 import { ERROR_MESSAGE } from './publish'
-import { Picker, SWITCH } from './ui'
+import { Field, Picker, SWITCH } from './ui'
 
+const BRANDED_AUDIENCE = 'Branded content is limited to Everyone or Friends.'
 const BRANDED_PRIVATE = 'Branded content visibility cannot be set to private.'
 const DISCLOSE_HINT = 'You need to indicate if your content promotes yourself, a third party, or both.'
 
@@ -77,6 +80,7 @@ export function TiktokSettingsForm({
   const [disclose, setDisclose] = useState(false)
   const [yourBrand, setYourBrand] = useState(false)
   const [brandedContent, setBrandedContent] = useState(false)
+  const [title, setTitle] = useState('')
   const [autoAddMusic, setAutoAddMusic] = useState(true)
 
   useEffect(() => {
@@ -96,7 +100,7 @@ export function TiktokSettingsForm({
   const tooLong = Boolean(creator && media?.durationMs && media.durationMs > creator.maxDurationSec * 1000)
   const common = { privacyLevel: privacy || undefined, allowComment, disclose, yourBrand, brandedContent }
   const parsed = tiktokSettings.safeParse(
-    kind === 'image' ? { kind, ...common, autoAddMusic } : { kind, ...common, allowDuet, allowStitch },
+    kind === 'image' ? { kind, ...common, title: title || undefined, autoAddMusic } : { kind, ...common, allowDuet, allowStitch },
   )
   // Compared as text, so the page hears about a change once rather than on every render.
   const settings = JSON.stringify(creator && !tooLong && parsed.success ? parsed.data : null)
@@ -112,6 +116,8 @@ export function TiktokSettingsForm({
   if (!creator) return <p className="text-sm text-zinc-500">Checking your TikTok account…</p>
 
   const label = disclose ? disclosureLabel({ yourBrand, brandedContent }, kind) : null
+  const brandedBlocked = privacy ? !allowsBrandedContent(privacy) : !creator.privacyLevels.some(allowsBrandedContent)
+  const reason = privacy === 'SELF_ONLY' ? BRANDED_PRIVATE : BRANDED_AUDIENCE
   const interactions = [
     { name: 'Comment', checked: allowComment, disabled: creator.commentDisabled, set: setAllowComment },
     ...(kind === 'video'
@@ -141,25 +147,30 @@ export function TiktokSettingsForm({
 
       {tooLong && media?.durationMs && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          This video is {minutes(media.durationMs)} long. {creator.nickname} can post videos up to{' '}
-          {minutes(creator.maxDurationSec * 1000)} on TikTok. Pick a shorter one.
+          This video is {minutes(media.durationMs)} long. {creator.nickname} can post videos up to {minutes(creator.maxDurationSec * 1000)}{' '}
+          on TikTok. Pick a shorter one.
         </p>
       )}
 
+      {kind === 'image' && (
+        <Field label="Photo title (optional)" value={title} maxLength={PHOTO_TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
+      )}
+      {creator.privateOnly && <p className="text-sm text-zinc-600">During TikTok review, use a private account and choose Only me.</p>}
       <Picker
         label={`Who can view this ${noun}`}
         placeholder="Choose who can view"
         value={privacy}
         options={creator.privacyLevels.map((level) => {
-          const blocked = level === 'SELF_ONLY' && disclose && brandedContent
-          return { value: level, label: PRIVACY_LABEL[level], disabled: blocked, detail: blocked ? BRANDED_PRIVATE : undefined }
+          const blocked = brandedContent && !allowsBrandedContent(level)
+          const detail = level === 'SELF_ONLY' ? BRANDED_PRIVATE : BRANDED_AUDIENCE
+          return {
+            value: level,
+            label: PRIVACY_LABEL[level],
+            disabled: blocked,
+            detail: blocked ? detail : undefined,
+          }
         })}
-        onChange={(value) => {
-          const level = value as TiktokPrivacyLevel
-          setPrivacy(level)
-          // Branded content can't be private, so choosing "Only me" turns it off rather than leaving it stuck.
-          if (level === 'SELF_ONLY') setBrandedContent(false)
-        }}
+        onChange={(value) => setPrivacy(value as TiktokPrivacyLevel)}
       />
 
       <fieldset>
@@ -179,9 +190,7 @@ export function TiktokSettingsForm({
         <label className="flex cursor-pointer items-start justify-between gap-6 text-sm">
           <span>
             <span className="block font-medium text-zinc-700">Disclose {noun} content</span>
-            <span className="mt-0.5 block text-zinc-500">
-              Turn on to disclose that this {noun} promotes goods or services in exchange for something of value.
-            </span>
+            <span className="mt-0.5 block text-zinc-500">Turn on if this {noun} promotes you, a brand, a product or a service.</span>
           </span>
           <input
             type="checkbox"
@@ -208,13 +217,11 @@ export function TiktokSettingsForm({
               <Check
                 label="Branded content"
                 checked={brandedContent}
-                disabled={privacy === 'SELF_ONLY'}
-                title={BRANDED_PRIVATE}
+                disabled={brandedBlocked}
+                title={reason}
                 onChange={setBrandedContent}
               />
-              <p className="ml-6 text-xs text-zinc-500">
-                {privacy === 'SELF_ONLY' ? BRANDED_PRIVATE : 'You are promoting another brand or a third party.'}
-              </p>
+              <p className="ml-6 text-xs text-zinc-500">{brandedBlocked ? reason : 'You are promoting another brand or a third party.'}</p>
             </div>
             {label ? (
               <p role="status" className="border-t border-zinc-100 pt-3 text-sm font-medium text-zinc-800">
@@ -226,22 +233,26 @@ export function TiktokSettingsForm({
           </div>
         )}
       </fieldset>
-
-      <p className="text-xs text-zinc-500">
-        By posting, you agree to TikTok's{' '}
-        {disclose && brandedContent && (
-          <>
-            <a href={BRANDED_CONTENT_POLICY_URL} target="_blank" rel="noreferrer" className="text-zinc-700 underline underline-offset-2">
-              Branded Content Policy
-            </a>{' '}
-            and{' '}
-          </>
-        )}
-        <a href={MUSIC_USAGE_URL} target="_blank" rel="noreferrer" className="text-zinc-700 underline underline-offset-2">
-          Music Usage Confirmation
-        </a>
-        .
-      </p>
     </section>
+  )
+}
+
+export function TiktokConsent({ branded }: { branded: boolean }) {
+  return (
+    <p className="mt-5 text-sm text-zinc-600">
+      By posting, you agree to TikTok's{' '}
+      {branded && (
+        <>
+          <a href={BRANDED_CONTENT_POLICY_URL} target="_blank" rel="noreferrer" className="text-zinc-700 underline underline-offset-2">
+            Branded Content Policy
+          </a>{' '}
+          and{' '}
+        </>
+      )}
+      <a href={MUSIC_USAGE_URL} target="_blank" rel="noreferrer" className="text-zinc-700 underline underline-offset-2">
+        Music Usage Confirmation
+      </a>
+      .
+    </p>
   )
 }

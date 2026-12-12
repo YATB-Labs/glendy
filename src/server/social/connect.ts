@@ -8,7 +8,7 @@ import { OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
-import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, requestedScopes } from './features'
+import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, neededScopes } from './features'
 import { metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
 import { tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
 import { PlatformError, type Grant, type PlatformProfile, type SocialAccountId } from './types'
@@ -26,7 +26,7 @@ type CodeFlowClient = {
 export const CODE_FLOW = {
   tiktok: {
     configured: tiktokConfigured,
-    authorizeUrl: (state, redirectUri, features) => tiktokAuthorizeUrl(state, redirectUri, requestedScopes('tiktok', features)),
+    authorizeUrl: (state, redirectUri, features) => tiktokAuthorizeUrl(state, redirectUri, neededScopes('tiktok', features)),
     // TikTok reports the token's own scopes.
     exchangeCode: async (code, redirectUri, requested) => {
       const grant = await tiktokExchangeCode(code, redirectUri)
@@ -158,7 +158,7 @@ export async function completeConnect(
   const features = (row.features.length ? row.features : (['view', 'publish'] as const)).filter((f) => offered.includes(f))
   if (features.length === 0) return fail('unknown')
   try {
-    const grant = await client.exchangeCode(input.code, redirectUri(platform), requestedScopes(platform, features))
+    const grant = await client.exchangeCode(input.code, redirectUri(platform), neededScopes(platform, features))
     // People can untick permissions on the consent screen. What identifies the account is required; a picked feature
     // that wasn't granted shows on the account instead.
     if (!BASE_SCOPES[platform].every((scope) => grant.scopes.includes(scope))) return fail('missing_scope')

@@ -81,12 +81,12 @@ const features = () => rows(`SELECT feature FROM social_connection_feature ORDER
 describe('startConnect', () => {
   it('asks TikTok for exactly the scopes of the features picked, plus what identifies the account', async () => {
     expect(param(await start({ platform: 'tiktok', brandId: 'b1' }), 'scope')).toBe(
-      'user.info.basic,user.info.profile,user.info.stats,video.list,video.publish,video.upload',
+      'user.info.basic,user.info.profile,user.info.stats,video.list,video.publish',
     )
     expect(param(await start({ platform: 'tiktok', brandId: 'b1', features: ['view'] }), 'scope')).toBe(
       'user.info.basic,user.info.profile,user.info.stats,video.list',
     )
-    expect(param(await start({ platform: 'tiktok', brandId: 'b1', features: ['publish'] }), 'scope')).toBe('user.info.basic,video.publish,video.upload')
+    expect(param(await start({ platform: 'tiktok', brandId: 'b1', features: ['publish'] }), 'scope')).toBe('user.info.basic,video.publish')
   })
 
   it("picks each selection's own Instagram configuration, and remembers the selection on the attempt", async () => {

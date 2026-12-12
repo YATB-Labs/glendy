@@ -21,12 +21,16 @@ export type TiktokCreator = {
   nickname: string
   username: string | null
   avatarUrl: string | null
+  privateOnly: boolean
   privacyLevels: TiktokPrivacyLevel[]
   commentDisabled: boolean
   duetDisabled: boolean
   stitchDisabled: boolean
   maxDurationSec: number
 }
+
+export const PHOTO_TITLE_MAX = 90
+export const allowsBrandedContent = (level: TiktokPrivacyLevel) => level === 'PUBLIC_TO_EVERYONE' || level === 'MUTUAL_FOLLOW_FRIENDS'
 
 const common = {
   // No default: the creator must pick one (guideline 2b).
@@ -45,10 +49,24 @@ export const tiktokSettings = z
     z.object({ kind: z.literal('video'), ...common, allowDuet: z.boolean(), allowStitch: z.boolean(), cover: coverFrame.optional() }),
     // Photo posts have no Duet or Stitch (guideline 2c). auto_add_music adds TikTok's recommended music:
     // https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post
-    z.object({ kind: z.literal('image'), ...common, autoAddMusic: z.boolean() }),
+    z.object({
+      kind: z.literal('image'),
+      ...common,
+      title: z
+        .string()
+        .refine((title) => title.length <= PHOTO_TITLE_MAX)
+        .optional(),
+      autoAddMusic: z.boolean(),
+    }),
   ])
-  .refine((s) => s.disclose === (s.yourBrand || s.brandedContent), { message: 'disclosure', path: ['disclose'] })
-  .refine((s) => !(s.brandedContent && s.privacyLevel === 'SELF_ONLY'), { message: 'branded_private', path: ['privacyLevel'] })
+  .refine((s) => s.disclose === (s.yourBrand || s.brandedContent), {
+    message: 'disclosure',
+    path: ['disclose'],
+  })
+  .refine((s) => !s.brandedContent || allowsBrandedContent(s.privacyLevel), {
+    message: 'branded_private',
+    path: ['privacyLevel'],
+  })
 export type TiktokSettings = z.infer<typeof tiktokSettings>
 
 type TiktokProblem = Extract<PublishError, 'invalid_settings' | 'privacy_not_allowed' | 'interaction_disabled'> | TargetReason

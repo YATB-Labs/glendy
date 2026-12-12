@@ -31,10 +31,6 @@ export const FEATURE_SCOPES = {
   },
 } as const satisfies Record<Platform, Partial<Record<ConnectFeature, readonly string[]>>>
 
-/** Scopes asked for beyond what a feature needs: TikTok's video.upload comes with Direct Post, so the grant covers
- *  every Content Posting scope the app has, but posting works without it. */
-const EXTRA: Partial<Record<Platform, Partial<Record<ConnectFeature, readonly string[]>>>> = { tiktok: { publish: ['video.upload'] } }
-
 /** What the picker lets a person choose from. Facebook Pages has no picker yet: a Page connect always asks for viewing
  *  and posting, the one Pages configuration. */
 const PICKABLE: Record<Platform, readonly ConnectFeature[]> = {
@@ -56,11 +52,6 @@ const scopesOf = (platform: Platform, feature: ConnectFeature): readonly string[
 /** The scopes the features need, identity included. Health and capabilities compare the grant with these. */
 export const neededScopes = (platform: Platform, features: readonly ConnectFeature[]) => [
   ...new Set([...BASE_SCOPES[platform], ...ordered(features).flatMap((f) => scopesOf(platform, f))]),
-]
-
-/** The scopes a connect asks the platform for. A grant is recorded only within these. */
-export const requestedScopes = (platform: Platform, features: readonly ConnectFeature[]) => [
-  ...new Set([...neededScopes(platform, features), ...ordered(features).flatMap((f) => EXTRA[platform]?.[f] ?? [])]),
 ]
 
 /** Whether the scopes hold everything a feature needs. */

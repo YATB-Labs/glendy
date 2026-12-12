@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
-import { TiktokSettingsForm } from '#/components/publish-tiktok'
+import { tiktokSettings } from '#/lib/tiktok-publish'
+import { TiktokConsent, TiktokSettingsForm } from '#/components/publish-tiktok'
 import { buttonClass, SWITCH, TEXTAREA } from '#/components/ui'
 import { clock } from '#/lib/format'
 import type { Cover } from '#/lib/meta-publish'
@@ -197,6 +198,9 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
         ))}
       </div>
       {children}
+      {active.some((c) => c.target.platform === 'tiktok') && (
+        <TiktokConsent branded={active.some((c) => tiktokSettings.safeParse(c.settings).data?.brandedContent)} />
+      )}
     </div>
   )
 }
