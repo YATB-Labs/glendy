@@ -33,8 +33,8 @@ const ERRORS: Record<string, string> = {
 /** What to tell the creator about an error code from an ask, a version or an undo. */
 export const chatError = (error: string) => ERRORS[error] ?? ERRORS.unreachable
 
-/** Why a message never reached Glendy. Its Try again sits right after, so the copy doesn't say it twice. */
-const sendError = (error: string) => (error in ERRORS && error !== 'unreachable' ? ERRORS[error] : `${siteConfig.name} couldn't send this.`)
+/** Why a message never reached Glendy, under it as in iMessage. Its Try again sits right after. */
+const sendError = (error: string) => (error in ERRORS && error !== 'unreachable' ? ERRORS[error] : 'Not delivered')
 
 export const CHIP = 'rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700'
 
@@ -74,11 +74,15 @@ function roundProgress(round: AskRound) {
   return { busy: count('writing') > 0, text: parts.flatMap(([n, word]) => (n ? [`${n} ${word}`] : [])).join(' · ') }
 }
 
-function Thinking() {
+const DOT_DELAYS = ['', '[animation-delay:150ms]', '[animation-delay:300ms]']
+
+/** Glendy's typing bubble while it works out an answer, as in iMessage. */
+function Typing() {
   return (
-    <p className="flex items-center gap-2.5 font-medium text-zinc-900">
-      <span className="size-5 shrink-0 rounded-full border-2 border-brand-100 border-t-brand-600 motion-safe:animate-spin" />
-      Thinking…
+    <p role="status" aria-label={`${siteConfig.name} is typing`} className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-md bg-brand-50 px-3.5 py-3">
+      {DOT_DELAYS.map((delay) => (
+        <span key={delay} aria-hidden className={`size-2 rounded-full bg-brand-500 motion-safe:animate-typing ${delay}`} />
+      ))}
     </p>
   )
 }
@@ -140,43 +144,65 @@ function Turn({ turn, carousel, room, questions, again }: TurnProps) {
             </span>
           ))}
         </span>
-        <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
+        <div className="flex items-center gap-1.5">
+          <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
+          {turn.sendError && (
+            <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
+              !
+            </span>
+          )}
+        </div>
+        {turn.sendError && (
+          <p className="text-xs text-red-700">
+            {sendError(turn.sendError)}
+            {again && (
+              <>
+                {' · '}
+                <button type="button" onClick={again} className="font-semibold underline underline-offset-2 hover:text-red-900">
+                  Try again
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </li>
       {questions.map((q) => (
         <QuestionsEcho key={q.id} view={q} />
       ))}
-      <li className="space-y-1.5 text-sm">
-        {turn.status === 'planning' && questions.at(-1)?.status !== 'waiting' && <Thinking />}
-        {turn.status === 'failed' && (
-          <p className="text-red-700">
-            {turn.sendError ? sendError(turn.sendError) : TURN_ERRORS[turn.errorCode ?? 'takes_failed']}{' '}
-            {again && (
-              <button type="button" onClick={again} className="font-semibold underline underline-offset-2 hover:text-red-900">
-                Try again
-              </button>
-            )}
-          </p>
-        )}
-        {turn.reply && <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-zinc-800">{turn.reply}</p>}
-        {turn.rounds.map((round) => {
-          const status = roundProgress(round)
-          return (
-            status && (
-              <p key={round.requestId} className={status.busy ? 'text-brand-700' : 'text-zinc-600'}>
-                {several && `Slide ${slideNumber(round.slideId)} · `}
-                {status.text}
-              </p>
+      {!turn.sendError && (
+        <li className="space-y-1.5 text-sm">
+          {turn.status === 'planning' && questions.at(-1)?.status !== 'waiting' && <Typing />}
+          {turn.status === 'failed' && (
+            <p className="text-red-700">
+              {TURN_ERRORS[turn.errorCode ?? 'takes_failed']}{' '}
+              {again && (
+                <button type="button" onClick={again} className="font-semibold underline underline-offset-2 hover:text-red-900">
+                  Try again
+                </button>
+              )}
+            </p>
+          )}
+          {turn.reply && <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-zinc-800">{turn.reply}</p>}
+          {turn.rounds.map((round) => {
+            const status = roundProgress(round)
+            return (
+              status && (
+                <p key={round.requestId} className={status.busy ? 'text-brand-700' : 'text-zinc-600'}>
+                  {several && `Slide ${slideNumber(round.slideId)} · `}
+                  {status.text}
+                </p>
+              )
             )
-          )
-        })}
-        {turn.rounds.flatMap((round) =>
-          round.takes.some((t) => t.status === 'writing')
-            ? []
-            : round.takes
-                .filter((t) => t.status === 'ready')
-                .map((take) => <VersionCard key={take.id} take={take} round={round} carousel={carousel} slideNumber={slideNumber(round.slideId)} />),
-        )}
-      </li>
+          })}
+          {turn.rounds.flatMap((round) =>
+            round.takes.some((t) => t.status === 'writing')
+              ? []
+              : round.takes
+                  .filter((t) => t.status === 'ready')
+                  .map((take) => <VersionCard key={take.id} take={take} round={round} carousel={carousel} slideNumber={slideNumber(round.slideId)} />),
+          )}
+        </li>
+      )}
     </>
   )
 }
