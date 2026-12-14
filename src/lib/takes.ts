@@ -38,6 +38,8 @@ export type AskRound = { requestId: string; slideId: string; number: number | nu
 export type TurnView = {
   /** The take_request id for an ask in a room, the carousel_ask id for one from the editor. */
   id: string
+  /** The client's id for the ask, which it sent with it. */
+  requestKey: string
   /** The slide a room's ask is about; null for an ask from the editor. */
   slideId: string | null
   text: string
@@ -62,6 +64,29 @@ export type ChatView = {
   questions: QuestionsView[]
   /** True while anything plans or writes, except an ask waiting for answers: keep polling. */
   busy: boolean
+}
+
+/** An ask the creator sent that the chat may not have yet. `error` is the code its send failed with, null while it is on its way. */
+export type SentAsk = Pick<TurnView, 'requestKey' | 'slideId' | 'text' | 'parentTakeIds' | 'createdAt'> & { error: string | null }
+
+/** A turn as the chat draws it: one the server has, or a sent ask it doesn't have yet, with `sendError` when sending it failed. */
+export type ShownTurn = TurnView & { sendError?: string }
+
+/** The chat's turns, then each sent ask the server doesn't have yet as a planning turn, or a failed one with its error. */
+export function withSent(turns: readonly TurnView[], sent: readonly SentAsk[]): ShownTurn[] {
+  const have = new Set(turns.map((t) => t.requestKey))
+  const unsent = sent
+    .filter((a) => !have.has(a.requestKey))
+    .map(({ error, ...a }): ShownTurn => ({
+      ...a,
+      id: a.requestKey,
+      status: error ? 'failed' : 'planning',
+      reply: null,
+      errorCode: null,
+      rounds: [],
+      ...(error && { sendError: error }),
+    }))
+  return [...turns, ...unsent]
 }
 
 export type RoundView = {

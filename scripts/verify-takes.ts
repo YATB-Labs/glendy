@@ -2,7 +2,7 @@
 // focus room, ask for takes, see a failed take written again, use a take and undo it; then ask from the editor's chat
 // for one slide and for two, and once naming no slide. The fake AI server plans and writes the takes, and a local
 // Chrome stands in for Browser Run to render each one.
-import type { Page } from 'playwright-core'
+import type { Page, Route } from 'playwright-core'
 import { FAKE_AI_PORT } from './fake-ai.ts'
 import type { CarouselDoc, Layer, Slide } from '../src/lib/carousel-doc.ts'
 import { type Doc, d1Rows, expectEqual, ok, shots, until } from './verify-harness.ts'
@@ -143,10 +143,36 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
 
   await fakeAi('/__fake/take-delay?ms=0')
   const before = await askCalls()
-  await composer.fill('Edit slide 2 to make it light mode')
+  // The message shows on Enter, before the server has it. Its send is held, then its answer is lost after the server
+  // saved the ask: the message stays with Try again, which sends the same request key, so there is still one ask.
+  const lightMode = 'Edit slide 2 to make it light mode'
+  const saved = () => Number(d1Rows(`select count(*) as n from carousel_ask where carousel_id = '${carouselId}' and text = '${lightMode}'`)[0].n)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const loseAnswer = async (route: Route) => {
+    if (!route.request().postData()?.includes(lightMode)) return route.fallback()
+    await held
+    await route.fetch()
+    await route.abort('failed')
+  }
+  await page.route('**/_serverFn/**', loseAnswer)
+  await composer.fill(lightMode)
   await composer.press('Enter')
+  const bubble = chat.getByText(lightMode, { exact: true })
+  await bubble.waitFor({ timeout: 1000 })
+  expectEqual(
+    'the message shows on Enter with Thinking and an empty composer, before the server has saved it',
+    `${await bubble.count()} ${await chat.getByText('Thinking…').isVisible()} "${await composer.inputValue()}" ${saved()}`,
+    '1 true "" 0',
+  )
+  release()
+  const turn = chat.getByRole('listitem').filter({ hasText: lightMode })
+  await chat.getByText("glendy couldn't send this.").waitFor()
+  await page.unroute('**/_serverFn/**', loseAnswer)
+  expectEqual('a send whose answer is lost keeps the message, marked with Try again', `${await bubble.count()} ${await turn.getByRole('button', { name: 'Try again' }).count()} ${saved()}`, '1 1 1')
+  await turn.getByRole('button', { name: 'Try again' }).click()
   await chat.getByText('✓ 1 version in Round 1').waitFor({ timeout: 60_000 })
-  const turn = chat.getByRole('listitem').filter({ hasText: 'Edit slide 2 to make it light mode' })
+  expectEqual('Try again sends the same request key: one ask, and one message once the chat has it', `${await bubble.count()} ${saved()}`, '1 1')
   expectEqual("the creator's message carries the chip of the slide Glendy understood", (await turn.locator('span span').allInnerTexts()).join(','), 'Slide 2')
   await shots(page, 'takes-ask-one')
   expectEqual(

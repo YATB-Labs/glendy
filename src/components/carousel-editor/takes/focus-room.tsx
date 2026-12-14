@@ -8,7 +8,7 @@ import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
-import type { SlideTakes } from '#/lib/takes'
+import type { SentAsk, SlideTakes } from '#/lib/takes'
 import { applyTake, askTakes, retrySlideTake, undoCarouselEdit } from '#/server/carousel/functions'
 import { EditorPage } from '../chrome'
 import { chatError, CHIP, GlendyChat } from '../glendy-chat'
@@ -49,16 +49,13 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
   const pick = (takeId: string, add: boolean) =>
     setSelected((now) => (add ? (now.includes(takeId) ? now.filter((id) => id !== takeId) : [...now, takeId]) : now.length === 1 && now[0] === takeId ? [] : [takeId]))
 
-  const send = async (text: string, parentTakeIds = picked.map((t) => t.id)) => {
+  const send = async ({ text, requestKey, parentTakeIds }: SentAsk) => {
     setError(null)
-    const result = await askTakes({ data: { carouselId: carousel.id, slideId: room.slideId, requestKey: crypto.randomUUID(), text, parentTakeIds } }).catch(() => null)
-    if (!result?.ok) {
-      setError(chatError(result?.error ?? 'unreachable'))
-      return false
-    }
     setSelected([])
+    const result = await askTakes({ data: { carouselId: carousel.id, slideId: room.slideId, requestKey, text, parentTakeIds } }).catch(() => null)
+    if (!result?.ok) return result?.error ?? 'unreachable'
     await router.invalidate()
-    return true
+    return null
   }
 
   const retry = async (takeId: string) => {
@@ -106,7 +103,8 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
     <GlendyChat
       chat={room.chat}
       carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: carousel.aspect, slides: room.strip.map((s) => s.slide) }}
-      room={{ slideId: room.slideId, label: (takeId) => label(takeId, room.slideId) }}
+      room={{ slideId: room.slideId, label: (takeId) => label(takeId, room.slideId), inUseTakeId: room.inUseTakeId }}
+      parentTakeIds={picked.map((t) => t.id)}
       onAnswered={() => void router.invalidate()}
       composerChips={
         <div className="flex flex-wrap gap-1.5">
@@ -125,7 +123,7 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
       placeholder={picked.length ? 'Ask for versions on this version…' : `Ask for versions on slide ${slideNumber}…`}
       error={error}
       onSend={send}
-      retry={(turn) => (turn.slideId === room.slideId ? () => void send(turn.text, turn.parentTakeIds) : null)}
+      canRetry={(turn) => turn.slideId === room.slideId}
     />
   )
 
