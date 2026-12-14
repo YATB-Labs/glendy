@@ -166,13 +166,14 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
     '1 true "" 0',
   )
   release()
-  const turn = chat.getByRole('listitem').filter({ hasText: lightMode })
+  const again = chat.getByRole('listitem').filter({ hasText: lightMode }).locator('xpath=following-sibling::li[1]').getByRole('button', { name: 'Try again' })
   await chat.getByText("glendy couldn't send this.").waitFor()
   await page.unroute('**/_serverFn/**', loseAnswer)
-  expectEqual('a send whose answer is lost keeps the message, marked with Try again', `${await bubble.count()} ${await turn.getByRole('button', { name: 'Try again' }).count()} ${saved()}`, '1 1 1')
-  await turn.getByRole('button', { name: 'Try again' }).click()
+  expectEqual('a send whose answer is lost keeps the message, marked with Try again', `${await bubble.count()} ${await again.count()} ${saved()}`, '1 1 1')
+  await again.click()
   await chat.getByText('✓ 1 version in Round 1').waitFor({ timeout: 60_000 })
   expectEqual('Try again sends the same request key: one ask, and one message once the chat has it', `${await bubble.count()} ${saved()}`, '1 1')
+  const turn = chat.getByRole('listitem').filter({ hasText: lightMode })
   expectEqual("the creator's message carries the chip of the slide Glendy understood", (await turn.locator('span span').allInnerTexts()).join(','), 'Slide 2')
   await shots(page, 'takes-ask-one')
   expectEqual(
