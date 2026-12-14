@@ -1065,6 +1065,8 @@ export const takeRequest = sqliteTable(
     slideId: text('slide_id').notNull(),
     // The ask from the editor's chat this request is one slide of; null for an ask made in the slide's room.
     askId: text('ask_id'),
+    // The creator's style a restyle writes this round in, so the take writer sees its instructions and references.
+    styleId: text('style_id'),
     requestKey: text('request_key').notNull(),
     text: text('text').notNull(),
     parentTakeIds: text('parent_take_ids', { mode: 'json' }).$type<string[]>().notNull(),

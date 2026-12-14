@@ -82,9 +82,11 @@ export const layerInput = z.object({
 export type PhotoLookup = (s: PhotoSource) => ResolvedPhoto | undefined
 const NO_PHOTOS: PhotoLookup = () => undefined
 
+export const GetStyleInput = z.object({ styleId: z.string().describe("The style's id, from list_styles.") })
+
 const INPUTS = {
   list_styles: z.object({}),
-  get_style: z.object({ styleId: z.string().describe("The style's id, from list_styles.") }),
+  get_style: GetStyleInput,
   set_outline: z.object({
     title: z.string().describe("The carousel's title, at most 120 characters."),
     look: z
