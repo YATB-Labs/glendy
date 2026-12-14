@@ -7,6 +7,7 @@ import type { CarouselError, CarouselProgress, ConversionError, ExportError, Pho
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
+import { PURCHASE_STATUSES, type CarouselLine } from '#/lib/billing'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -1368,4 +1369,61 @@ export const replyRate = sqliteTable(
     count: integer('count').notNull(),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+)
+
+// Prepaid carousels (src/server/billing/). A user's balance is the carousels their paid purchases bought minus the
+// carousel_charge rows: one per carousel made while billing was on. The trigger in 0057 refuses a charge with no
+// balance left, so the batch that saves a new carousel fails whole.
+
+// The Stripe customer behind a user's purchases, and the card their latest payment saved, for the Billing page.
+export const billingCustomer = sqliteTable('billing_customer', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  stripeCustomerId: text('stripe_customer_id').notNull().unique(),
+  cardBrand: text('card_brand'),
+  cardLast4: text('card_last4'),
+  cardExpMonth: integer('card_exp_month'),
+  cardExpYear: integer('card_exp_year'),
+  ...timestamps,
+})
+
+// One Stripe Checkout of carousels. Its price lines are fixed when Checkout starts, from what the user had bought.
+export const carouselPurchase = sqliteTable(
+  'carousel_purchase',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    quantity: integer('quantity').notNull(),
+    lines: text('lines', { mode: 'json' }).$type<CarouselLine[]>().notNull(),
+    subtotalCents: integer('subtotal_cents').notNull(),
+    status: text('status', { enum: PURCHASE_STATUSES }).notNull(),
+    checkoutSessionId: text('checkout_session_id').unique(),
+    checkoutUrl: text('checkout_url'),
+    // What Stripe charged, tax included, once paid.
+    totalCents: integer('total_cents'),
+    taxCents: integer('tax_cents'),
+    receiptUrl: text('receipt_url'),
+    paidAt: ms('paid_at'),
+    ...timestamps,
+  },
+  (t) => [
+    index('carousel_purchase_user_time_idx').on(t.userId, t.createdAt),
+    check('carousel_purchase_quantity', sql`${t.quantity} > 0`),
+  ],
+)
+
+// A carousel's charge. Not a foreign key: deleting the carousel keeps it, so a deletion never refunds the balance.
+export const carouselCharge = sqliteTable(
+  'carousel_charge',
+  {
+    carouselId: text('carousel_id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('carousel_charge_user_idx').on(t.userId)],
 )
