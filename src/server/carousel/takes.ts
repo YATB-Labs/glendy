@@ -175,6 +175,7 @@ async function readChat(actor: Actor, carouselId: string, doc: CarouselDoc) {
   })
   const turn = (r: (typeof requests)[number] | (typeof asks)[number], slideId: string | null, rounds: TurnView['rounds']): TurnView => ({
     id: r.id,
+    requestKey: r.requestKey,
     slideId,
     text: r.text,
     parentTakeIds: 'parentTakeIds' in r ? r.parentTakeIds : [],

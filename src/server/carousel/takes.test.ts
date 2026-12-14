@@ -308,7 +308,8 @@ describe('askGlendy', () => {
     const first = await askAll('Make slides 1 and 2 light mode', key)
     expect(await askAll('Make slides 1 and 2 light mode', key)).toEqual(first)
     expect(first).toMatchObject({ status: 'planning', slideIds: [] })
-    expect((await chat()).turns).toMatchObject([{ id: first.askId, slideId: null, status: 'planning', rounds: [] }])
+    // The turn carries the client's key, so a client showing the ask before the server has it can swap in this copy.
+    expect((await chat()).turns).toMatchObject([{ id: first.askId, requestKey: key, slideId: null, status: 'planning', rounds: [] }])
     await drain()
     expect(await askAll('Make slides 1 and 2 light mode', key)).toMatchObject({ status: 'planned', slideIds: ['sl_slide0002', 'sl_slide0001'] })
     const c = await chat()

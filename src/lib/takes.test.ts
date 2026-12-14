@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Slide } from './carousel-doc'
-import { canonicalJson, childrenOf, clampPlan, pathTo, roundsOf, slideHash, type SlideAsk, type TakeView } from './takes'
+import { canonicalJson, childrenOf, clampPlan, pathTo, roundsOf, slideHash, withSent, type SentAsk, type SlideAsk, type TakeView, type TurnView } from './takes'
 
 const take = (id: string, parentId: string | null, requestId: string | null = parentId && 'r1'): TakeView => ({
   id,
@@ -78,5 +78,29 @@ describe('slideHash', () => {
     const reordered = { layers: slide.layers.map((l) => Object.fromEntries(Object.entries(l).reverse())), id: 'sl_other001' } as Slide
     expect(await slideHash(reordered)).toBe(await slideHash(slide))
     expect(await slideHash({ ...slide, layers: [{ ...slide.layers[0], x: 0.1 }] })).not.toBe(await slideHash(slide))
+  })
+})
+
+describe('withSent', () => {
+  const sent = (requestKey: string, error: string | null = null): SentAsk => ({ requestKey, slideId: null, text: `ask ${requestKey}`, parentTakeIds: [], createdAt: new Date(1), error })
+  const saved = (requestKey: string): TurnView => ({ ...sent(requestKey), id: `ca_${requestKey}`, status: 'planning', reply: null, errorCode: null, rounds: [] })
+
+  it('shows a sent ask at once, after the chat, as a planning turn keyed by its request key', () => {
+    expect(withSent([saved('a')], [sent('b')]).map((t) => [t.requestKey, t.text, t.status])).toEqual([
+      ['a', 'ask a', 'planning'],
+      ['b', 'ask b', 'planning'],
+    ])
+  })
+
+  it('shows the server copy alone once the chat has it, under the same key', () => {
+    const turns = withSent([saved('a'), saved('b')], [sent('b')])
+    expect(turns.map((t) => [t.requestKey, t.id])).toEqual([
+      ['a', 'ca_a'],
+      ['b', 'ca_b'],
+    ])
+  })
+
+  it('keeps a failed send in the chat with its text and error', () => {
+    expect(withSent([], [sent('a', 'unreachable')])).toMatchObject([{ requestKey: 'a', text: 'ask a', status: 'failed', sendError: 'unreachable' }])
   })
 })
