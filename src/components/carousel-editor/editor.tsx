@@ -25,7 +25,7 @@ import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/c
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import type { ChatView } from '#/lib/takes'
+import type { ChatView, SentAsk } from '#/lib/takes'
 import type { BrandAssetView } from '#/server/library/assets'
 import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
@@ -33,7 +33,7 @@ import { EditControls, EditorPage, TopBar } from './chrome'
 import { ShareSheet } from './share-sheet'
 import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
-import { chatError, GlendyChat } from './glendy-chat'
+import { GlendyChat } from './glendy-chat'
 import { LIVE_MS } from './live-slots'
 import { UploadsPanel, type Incoming } from './uploads'
 import { Pending } from './pending'
@@ -654,7 +654,6 @@ type EditorChatProps = { carousel: CarouselView; doc: CarouselDoc; sync: Carouse
 /** Glendy's panel in the editor: the chat, and a composer that asks Glendy about the slides a message names. */
 function EditorChat({ carousel, doc, sync, initial, videoLine }: EditorChatProps) {
   const [chat, setChat] = useState(initial)
-  const [error, setError] = useState<string | null>(null)
 
   const poll = async () => {
     const result = await fetchCarouselChat({ data: { carouselId: carousel.id } }).catch(() => null)
@@ -672,15 +671,11 @@ function EditorChat({ carousel, doc, sync, initial, videoLine }: EditorChatProps
     return () => clearInterval(timer)
   }, [chat.busy])
 
-  const send = async (text: string) => {
-    setError(null)
-    const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey: crypto.randomUUID(), text } }).catch(() => null)
-    if (!result?.ok) {
-      setError(chatError(result?.error ?? 'unreachable'))
-      return false
-    }
+  const send = async ({ text, requestKey }: SentAsk) => {
+    const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey, text } }).catch(() => null)
+    if (!result?.ok) return result?.error ?? 'unreachable'
     await poll()
-    return true
+    return null
   }
   return (
     <GlendyChat
@@ -689,9 +684,8 @@ function EditorChat({ carousel, doc, sync, initial, videoLine }: EditorChatProps
       videoLine={videoLine}
       summary={<DraftNote doc={doc} />}
       placeholder={`Ask ${siteConfig.name}…`}
-      error={error}
       onSend={send}
-      retry={(turn) => (turn.slideId === null ? () => void send(turn.text) : null)}
+      canRetry={(turn) => turn.slideId === null}
       onAnswered={() => void poll()}
     />
   )

@@ -10,7 +10,7 @@ import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 import type { QuestionsView } from '#/lib/questions'
-import type { AskRound, ChatTake, ChatView, TurnView } from '#/lib/takes'
+import { withSent, type AskRound, type ChatTake, type ChatView, type SentAsk, type ShownTurn, type TurnView } from '#/lib/takes'
 import { Conversation } from './conversation'
 import { draftEchoes, QuestionsCard, QuestionsEcho, useQuestions } from './questions'
 
@@ -33,6 +33,9 @@ const ERRORS: Record<string, string> = {
 /** What to tell the creator about an error code from an ask, a version or an undo. */
 export const chatError = (error: string) => ERRORS[error] ?? ERRORS.unreachable
 
+/** Why a message never reached Glendy, under it as in iMessage. Its Try again sits right after. */
+const sendError = (error: string) => (error in ERRORS && error !== 'unreachable' ? ERRORS[error] : 'Not delivered')
+
 export const CHIP = 'rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700'
 
 export type ChatCarousel = { id: string; conversionId: string; aspect: Aspect; slides: Slide[] }
@@ -44,17 +47,20 @@ type GlendyChatProps = {
   videoLine?: string
   /** Glendy's note once the draft is ready, after the conversation that wrote it. */
   summary?: ReactNode
-  /** In a slide's room: the slide, and the chip for one of its takes, such as "R1 · Big number". */
-  room?: { slideId: string; label: (takeId: string) => string }
+  /** In a slide's room: the slide, the chip for one of its takes, such as "R1 · Big number", and the take the slide uses. */
+  room?: { slideId: string; label: (takeId: string) => string; inUseTakeId: string | null }
+  /** In a slide's room: the picked takes the next message starts from. */
+  parentTakeIds?: string[]
   /** Above the composer: what the next message is about. */
   composerChips?: ReactNode
   /** A message to send with one click while there is nothing to say yet, such as "Show me new versions". */
   starter?: string
   placeholder: string
-  error: string | null
-  onSend: (text: string) => Promise<boolean>
-  /** Sends a failed ask again, or null when this chat can't. */
-  retry: (turn: TurnView) => (() => void) | null
+  error?: string | null
+  /** Sends an ask. Resolves to the error code it failed with, or null once the chat has it. */
+  onSend: (ask: SentAsk) => Promise<string | null>
+  /** Whether this chat can ask a failed turn again. */
+  canRetry: (turn: TurnView) => boolean
   /** After the creator answers Glendy's questions: read the chat again. */
   onAnswered: () => void
 }
@@ -68,11 +74,15 @@ function roundProgress(round: AskRound) {
   return { busy: count('writing') > 0, text: parts.flatMap(([n, word]) => (n ? [`${n} ${word}`] : [])).join(' · ') }
 }
 
-function Thinking() {
+const DOT_DELAYS = ['', '[animation-delay:150ms]', '[animation-delay:300ms]']
+
+/** Glendy's typing bubble while it works out an answer, as in iMessage. */
+function Typing() {
   return (
-    <p className="flex items-center gap-2.5 font-medium text-zinc-900">
-      <span className="size-5 shrink-0 rounded-full border-2 border-brand-100 border-t-brand-600 motion-safe:animate-spin" />
-      Thinking…
+    <p role="status" aria-label={`${siteConfig.name} is typing`} className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-md bg-brand-50 px-3.5 py-3">
+      {DOT_DELAYS.map((delay) => (
+        <span key={delay} aria-hidden className={`size-2 rounded-full bg-brand-500 motion-safe:animate-typing ${delay}`} />
+      ))}
     </p>
   )
 }
@@ -110,12 +120,19 @@ function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; r
   )
 }
 
-function Turn({ turn, carousel, room, retry, questions }: Pick<GlendyChatProps, 'carousel' | 'room' | 'retry'> & { turn: TurnView; questions: QuestionsView[] }) {
+type TurnProps = Pick<GlendyChatProps, 'carousel' | 'room'> & { turn: ShownTurn; questions: QuestionsView[]; again: (() => void) | null }
+
+function Turn({ turn, carousel, room, questions, again }: TurnProps) {
   const slideNumber = (slideId: string) => carousel.slides.findIndex((s) => s.id === slideId) + 1
   const slideChip = (slideId: string) => (slideNumber(slideId) ? [`Slide ${slideNumber(slideId)}`] : [])
+  // A sent ask with nothing picked starts from the take the slide uses, as the server's copy will say.
+  const parents = turn.parentTakeIds.length ? turn.parentTakeIds : room?.inUseTakeId ? [room.inUseTakeId] : []
   const chips =
-    turn.slideId === null ? turn.rounds.flatMap((r) => slideChip(r.slideId)) : turn.slideId === room?.slideId ? turn.parentTakeIds.map(room.label) : slideChip(turn.slideId)
-  const again = turn.status === 'failed' ? retry(turn) : null
+    turn.slideId === null
+      ? turn.rounds.flatMap((r) => slideChip(r.slideId))
+      : turn.slideId === room?.slideId && parents.length
+        ? parents.map(room.label)
+        : slideChip(turn.slideId)
   const several = turn.rounds.length > 1
   return (
     <>
@@ -127,59 +144,101 @@ function Turn({ turn, carousel, room, retry, questions }: Pick<GlendyChatProps, 
             </span>
           ))}
         </span>
-        <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
+        <div className="flex items-center gap-1.5">
+          <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
+          {turn.sendError && (
+            <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
+              !
+            </span>
+          )}
+        </div>
+        {turn.sendError && (
+          <p className="text-xs text-red-700">
+            {sendError(turn.sendError)}
+            {again && (
+              <>
+                {' · '}
+                <button type="button" onClick={again} className="font-semibold underline underline-offset-2 hover:text-red-900">
+                  Try again
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </li>
       {questions.map((q) => (
         <QuestionsEcho key={q.id} view={q} />
       ))}
-      <li className="space-y-1.5 text-sm">
-        {turn.status === 'planning' && questions.at(-1)?.status !== 'waiting' && <Thinking />}
-        {turn.status === 'failed' && (
-          <p className="text-red-700">
-            {TURN_ERRORS[turn.errorCode ?? 'takes_failed']}{' '}
-            {again && (
-              <button type="button" onClick={again} className="font-semibold underline underline-offset-2 hover:text-red-900">
-                Try again
-              </button>
-            )}
-          </p>
-        )}
-        {turn.reply && <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-zinc-800">{turn.reply}</p>}
-        {turn.rounds.map((round) => {
-          const status = roundProgress(round)
-          return (
-            status && (
-              <p key={round.requestId} className={status.busy ? 'text-brand-700' : 'text-zinc-600'}>
-                {several && `Slide ${slideNumber(round.slideId)} · `}
-                {status.text}
-              </p>
+      {!turn.sendError && (
+        <li className="space-y-1.5 text-sm">
+          {turn.status === 'planning' && questions.at(-1)?.status !== 'waiting' && <Typing />}
+          {turn.status === 'failed' && (
+            <p className="text-red-700">
+              {TURN_ERRORS[turn.errorCode ?? 'takes_failed']}{' '}
+              {again && (
+                <button type="button" onClick={again} className="font-semibold underline underline-offset-2 hover:text-red-900">
+                  Try again
+                </button>
+              )}
+            </p>
+          )}
+          {turn.reply && <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-zinc-800">{turn.reply}</p>}
+          {turn.rounds.map((round) => {
+            const status = roundProgress(round)
+            return (
+              status && (
+                <p key={round.requestId} className={status.busy ? 'text-brand-700' : 'text-zinc-600'}>
+                  {several && `Slide ${slideNumber(round.slideId)} · `}
+                  {status.text}
+                </p>
+              )
             )
-          )
-        })}
-        {turn.rounds.flatMap((round) =>
-          round.takes.some((t) => t.status === 'writing')
-            ? []
-            : round.takes
-                .filter((t) => t.status === 'ready')
-                .map((take) => <VersionCard key={take.id} take={take} round={round} carousel={carousel} slideNumber={slideNumber(round.slideId)} />),
-        )}
-      </li>
+          })}
+          {turn.rounds.flatMap((round) =>
+            round.takes.some((t) => t.status === 'writing')
+              ? []
+              : round.takes
+                  .filter((t) => t.status === 'ready')
+                  .map((take) => <VersionCard key={take.id} take={take} round={round} carousel={carousel} slideNumber={slideNumber(round.slideId)} />),
+          )}
+        </li>
+      )}
     </>
   )
 }
 
-export function GlendyChat({ chat, carousel, videoLine, summary, room, composerChips, starter, placeholder, error, onSend, retry, onAnswered }: GlendyChatProps) {
+export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTakeIds = [], composerChips, starter, placeholder, error, onSend, canRetry, onAnswered }: GlendyChatProps) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  // Asks shown before the chat has them: the server's copy, under the same request key, takes each one's place.
+  const [sent, setSent] = useState<SentAsk[]>([])
+  const turns = withSent(chat.turns, sent)
   const asked = useQuestions(carousel.id, chat.questions, onAnswered)
   // Reply in chat brings the composer back for these questions: what is sent answers them.
   const [replyingTo, setReplyingTo] = useState<string | null>(null)
   const replying = !!asked.open && replyingTo === asked.open.id
-  const planning = chat.turns.at(-1)?.status === 'planning' && !asked.open
+  const planning = turns.at(-1)?.status === 'planning' && !asked.open
+  // Sending again keeps the request key, so a send that reached the server makes no second ask.
+  const deliver = async (ask: SentAsk) => {
+    setSent((now) => [...now.filter((a) => a.requestKey !== ask.requestKey), { ...ask, error: null }])
+    const failed = await onSend(ask)
+    if (failed) setSent((now) => now.map((a) => (a.requestKey === ask.requestKey ? { ...a, error: failed } : a)))
+  }
+  const ask = (text: string, parents: string[]) =>
+    void deliver({ requestKey: crypto.randomUUID(), slideId: room?.slideId ?? null, text, parentTakeIds: parents, createdAt: new Date(), error: null })
+  const again = (turn: ShownTurn) => {
+    const unsent = turn.sendError && sent.find((a) => a.requestKey === turn.requestKey)
+    if (unsent) return () => void deliver(unsent)
+    return turn.status === 'failed' && canRetry(turn) ? () => ask(turn.text, turn.parentTakeIds) : null
+  }
   const send = async (text: string) => {
     if (!text.trim() || sending || planning) return
+    if (!asked.open) {
+      setDraft('')
+      return ask(text.trim(), parentTakeIds)
+    }
     setSending(true)
-    if (await (asked.open ? asked.answer({ kind: 'reply', text: text.trim() }) : onSend(text.trim()))) setDraft('')
+    if (await asked.answer({ kind: 'reply', text: text.trim() })) setDraft('')
     setSending(false)
   }
   const submit = (e: FormEvent) => {
@@ -194,8 +253,8 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, composerC
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
         <Conversation messages={chat.messages} videoLine={videoLine} after={draftEchoes(chat.messages, chat.questions)}>
           {summary && <li>{summary}</li>}
-          {chat.turns.map((turn) => (
-            <Turn key={turn.id} turn={turn} carousel={carousel} room={room} retry={retry} questions={chat.questions.filter((q) => q.askId === turn.id)} />
+          {turns.map((turn) => (
+            <Turn key={turn.requestKey} turn={turn} carousel={carousel} room={room} again={again(turn)} questions={chat.questions.filter((q) => q.askId === turn.id)} />
           ))}
         </Conversation>
       </div>
