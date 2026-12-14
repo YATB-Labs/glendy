@@ -183,14 +183,18 @@ async function journey(page: Page) {
 
   console.log('\nA new carousel takes one; running out stops the next')
   await page.goto(`${BASE}/carousels/vc1-${run}`)
+  await hydrated(page, 'main button')
   await page.getByRole('button', { name: 'Make slides' }).click()
   await page.waitForURL(new RegExp(`/carousels/vc1-${run}/[\\w-]+$`))
   expectEqual('D1: one charge for the new carousel', Number(d1Rows(`select count(*) as n from carousel_charge where user_id = ${sql(userId())}`)[0].n), 1)
-  await page.goto(`${BASE}/billing`)
+  // A client navigation, as a creator would: page.goto would cut off the editor's loader mid-fetch.
+  await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ }).click()
+  await page.waitForURL(`${BASE}/billing`)
   expectEqual('14 left after making one', await left(page), '14 left')
   // Use up the rest as if 14 more were made.
   for (let i = 0; i < 14; i++) d1Rows(`insert into carousel_charge (carousel_id, user_id) values ('used-${run}-${i}', ${sql(userId())})`)
   await page.goto(`${BASE}/carousels/vc2-${run}`)
+  await hydrated(page, 'main button')
   await page.getByRole('button', { name: 'Make slides' }).click()
   await page.getByText("You're out of carousels. Buy more, then try again.").waitFor()
   expectEqual('no carousel saved without a balance', Number(d1Rows(`select count(*) as n from carousel where conversion_id = 'vc2-${run}'`)[0].n), 0)
@@ -198,6 +202,13 @@ async function journey(page: Page) {
   await page.getByRole('link', { name: 'Buy carousels' }).click()
   await page.waitForURL(`${BASE}/billing`)
   expectEqual('Buy carousels opens Billing, at 0 left', await left(page), '0 left')
+}
+
+let errorsFrom = 0
+function expectNoErrors(name: string) {
+  const errors = serverLog.slice(errorsFrom).split('\n').filter((line) => /\b(Error|TypeError|Uncaught)\b/.test(line))
+  errorsFrom = serverLog.length
+  expectEqual(name, errors.join('\n'), '')
 }
 
 async function main() {
@@ -222,6 +233,7 @@ async function main() {
       if (video) renameSync(await video.path(), join(MEDIA, 'billing.webm'))
     }
 
+    expectNoErrors('the dev server logged no errors with billing on')
     console.log('\nBilling off (self-hosted)')
     await stopServer()
     await startServer(false)
@@ -236,8 +248,7 @@ async function main() {
     await browser.close()
     stripe.close()
   }
-  const errors = serverLog.split('\n').filter((line) => /\b(Error|TypeError|Uncaught)\b/.test(line))
-  expectEqual('the dev server logged no errors', errors.join('\n'), '')
+  expectNoErrors('the dev server logged no errors with billing off')
   console.log(`\nverify-billing passed: ${checksPassed()} checks. Media in ${MEDIA}`)
 }
 
