@@ -1,0 +1,45 @@
+> node scripts/verify-billing.ts
+
+dev server up on http://localhost:3100 with billing on
+  ✓ signed up billing+1797277453994@example.com and finished onboarding
+
+First visit: nothing bought, nothing picked
+  ✓ the sidebar has Billing with the balance
+  ✓ nothing left
+  ✓ no saved card before a first purchase
+  ✓ at rest, no Buy button
+
+Picking 15 crosses into the second level
+  ✓ 15 is priced $70 in two tier lines, with the nudge to the next level
+
+Canceling Checkout keeps the pick
+  ✓ still nothing left after a cancel
+
+Paying: back before the webhook, then credited
+  ✓ back from Checkout before the webhook: "Adding your 15 carousels"
+fake Stripe: checkout.session.completed for 4209acac-be2d-4c95-84a8-a548a176a221 → 200
+  ✓ 15 left once the webhook lands
+  ✓ the sidebar badge follows
+  ✓ D1: the purchase is paid at $70 plus $5.95 tax
+
+The next 5 are priced from 15 bought
+  ✓ 5 more at #16–20 cost $20
+
+A bank payment that fails
+fake Stripe: checkout.session.completed for 5717702d-f97e-4aea-adcc-4d40c485026f → 200
+fake Stripe: checkout.session.async_payment_failed for 5717702d-f97e-4aea-adcc-4d40c485026f → 200
+  ✓ still 15 left after the failed bank payment
+
+A new carousel takes one; running out stops the next
+  ✓ D1: one charge for the new carousel
+  ✓ 14 left after making one
+  ✓ no carousel saved without a balance
+  ✓ Buy carousels opens Billing, at 0 left
+  ✓ the dev server logged no errors with billing on
+
+Billing off (self-hosted)
+  ✓ no Billing in the sidebar
+  ✓ /billing is not found
+  ✓ the dev server logged no errors with billing off
+
+verify-billing passed: 21 checks. Media in /Users/yatb/.t3/worktrees/glendy/t3-0c5f9038-40ae9b09e622e7cd/.pr-artifacts/billing
