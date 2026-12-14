@@ -29,6 +29,7 @@
     "verify:flow": "node scripts/verify-flow.ts",
     "verify:affected": "node scripts/verify-affected.ts",
     "verify:styles": "node scripts/verify-styles.ts",
+    "verify:billing": "node scripts/verify-billing.ts",
     "record:carousel": "node scripts/record-carousel.ts",
     "record:replies": "node scripts/record-replies.ts",
     "og:image": "node scripts/og-image.ts",
@@ -38,7 +39,8 @@
     "fake:tiktok": "node scripts/fake-tiktok.ts",
     "fake:meta": "node scripts/fake-meta.ts",
     "fake:apify": "node scripts/fake-apify.ts",
-    "fake:ai": "node scripts/fake-ai.ts"
+    "fake:ai": "node scripts/fake-ai.ts",
+    "fake:stripe": "node scripts/fake-stripe.ts"
   },
   "dependencies": {
     "@cloudflare/containers": "0.3.7",

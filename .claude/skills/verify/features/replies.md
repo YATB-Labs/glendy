@@ -2,7 +2,7 @@
 paths:
   - 'src/server/replies/**'
   - 'src/routes/_app/replies*'
-  - 'src/routes/api/webhooks/**'
+  - 'src/routes/api/webhooks/instagram.ts'
   - 'src/components/replies.tsx'
   - 'src/components/reply-rules.tsx'
   - 'src/lib/replies.ts'

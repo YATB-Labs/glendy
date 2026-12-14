@@ -1,7 +1,7 @@
 import { Link, createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
-import { ConversionFailedCard, Cover, STEPS, STEP_OF, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import { ConversionFailedCard, Cover, STEPS, STEP_OF, StartError, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
@@ -146,7 +146,7 @@ function MakeSlides({ conversionId }: { conversionId: string }) {
       <button type="button" onClick={() => void start({ conversionId })} disabled={pending} className={buttonClass('secondary', 'sm')}>
         {pending ? 'Starting…' : 'Make slides'}
       </button>
-      <FormError message={error} />
+      <StartError message={error} />
     </>
   )
 }
