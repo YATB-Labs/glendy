@@ -231,4 +231,45 @@ async function verifyDirectEdit({ page, carouselId }: { page: Page; carouselId: 
   await page.getByRole('button', { name: 'Undo' }).click()
   await until('Undo takes the version back out', async () => ((await thumbPhotos()) === photosBefore && Number(row().revision) === before + 2 ? true : null))
   expectEqual('one Undo puts the slide back as it was', layers().some((l) => l.type === 'photo' && l.opacity === 0.85), false)
+
+  await verifyRestyle({ page, carouselId })
+}
+
+/** "What styles do I have?", then a restyle of every slide in one of them, as one revision one Undo takes back. */
+async function verifyRestyle({ page, carouselId }: { page: Page; carouselId: string }) {
+  const glendy = page.getByRole('complementary', { name: 'Glendy' })
+  const chat = glendy.getByRole('list', { name: 'Your conversation with Glendy' })
+  const composer = glendy.getByRole('textbox', { name: /^Message / })
+  const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
+  const slides = () => (JSON.parse(String(row().doc)) as Doc).slides
+  const [{ brand: brandId, user: userId }] = d1Rows(`select c.brand_id as brand, c.created_by_user_id as user from carousel c where c.id = '${carouselId}'`)
+  d1Rows(`insert into carousel_style (id, brand_id, created_by_user_id, title, instructions) values ('st_verifybold', '${brandId}', '${userId}', 'Verify bold', 'Black background, huge yellow type.') on conflict do nothing`)
+
+  await composer.fill('what styles do I have?')
+  await composer.press('Enter')
+  await chat.getByText(/^you have .*Verify bold/).waitFor({ timeout: 30_000 })
+  await shots(page, 'takes-styles-list')
+  ok('"what styles do I have?" lists the creator\'s styles with list_styles')
+
+  const before = slides()
+  const revision = Number(row().revision)
+  await fakeAi('/__fake/take-delay?ms=3000')
+  await composer.fill('update the carousel to fit my Verify bold style')
+  await composer.press('Enter')
+  await chat.getByText('Slide 1 · 1 writing').waitFor({ timeout: 30_000 })
+  await shots(page, 'takes-restyle-writing')
+  ok('a restyle shows each slide being written, the way an ask from the editor does')
+  await chat.getByText(`restyled all ${before.length} slides in Verify bold.`).waitFor({ timeout: 90_000 })
+  await fakeAi('/__fake/take-delay?ms=0')
+  const ops = JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision + 1}`)[0].ops)) as { op: string; slideId: string }[]
+  expectEqual(
+    'every slide gets one version in the style, and all of them land as one revision of slide.replace ops',
+    `${Number(row().revision) - revision} ${ops.map((o) => `${o.op}:${o.slideId}`).join(',')} ${d1Rows(`select count(*) as n from take_request where style_id = 'st_verifybold'`)[0].n}`,
+    `1 ${before.map((s) => `slide.replace:${s.id}`).join(',')} ${before.length}`,
+  )
+  await until('the editor shows the restyled slides', async () => ((await page.locator('[data-canvas]').first().innerText()).includes('Verify bold') ? true : null), 15_000)
+  await shots(page, 'takes-restyle-done')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await until('one Undo takes the whole restyle back', () => (JSON.stringify(slides()) === JSON.stringify(before) ? true : null), 15_000)
+  ok('one Undo puts every slide back as it was before the restyle')
 }

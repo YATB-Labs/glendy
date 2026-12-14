@@ -382,28 +382,29 @@ async function restyle(run: AskRun, callId: string, raw: unknown) {
     db.select({ id: slideTake.id, hash: slideTake.contentHash }).from(slideTake).where(inArray(slideTake.id, started.map((r) => r.parentTakeIds[0]))),
     db.select({ title: carouselStyle.title }).from(carouselStyle).where(eq(carouselStyle.id, started[0].styleId ?? '')).get(),
   ])
-  const writing = started.some((r) => r.status === 'planning') || takes.some((t) => t.status === 'writing')
-  if (writing && Date.now() - Math.min(...started.map((r) => r.createdAt.getTime())) < RESTYLE_WAIT_MS) return RESTYLING
+  // A step that died after saving the rounds may not have started them all.
+  await startRequests(started.flatMap((r) => (r.status === 'planning' ? [r.id] : [])))
   const slides = await slidesNow(run.carouselId)
+  // A slide deleted meanwhile is never written, so it holds nothing up.
+  const live = started.filter((r) => slides.some((s) => s.id === r.slideId))
+  const writing = live.some((r) => r.status === 'planning' || takes.some((t) => t.requestId === r.id && t.status === 'writing'))
+  if (writing && Date.now() - Math.min(...started.map((r) => r.createdAt.getTime())) < RESTYLE_WAIT_MS) return RESTYLING
   const hashes = await Promise.all(slides.map(slideHash))
   const outcomes = started.map((r) => {
     const at = slides.findIndex((s) => s.id === r.slideId)
     const take = takes.find((t) => t.requestId === r.id && t.status === 'ready')
     const parentHash = parents.find((p) => p.id === r.parentTakeIds[0])?.hash
     if (at < 0) return { number: null, use: null }
-    if (!take?.slide) return { number: at + 1, use: null, failed: true }
+    if (!take?.slide) return { number: at + 1, use: null, ...(r.status === 'planning' || takes.some((t) => t.requestId === r.id && t.status === 'writing') ? { unfinished: true } : { failed: true }) }
     // A slide the creator changed meanwhile keeps their change; one that already shows the version is a retry.
     if (hashes[at] !== parentHash && hashes[at] !== take.hash) return { number: at + 1, use: null, changed: true }
     return { number: at + 1, use: take.slide }
   })
-  const used = outcomes.flatMap((o) => (o.use ? [o] : []))
+  const ops = outcomes.flatMap((o) => (o.use ? [{ op: 'slide.replace' as const, slideId: o.use.id, slide: o.use }] : []))
   const numbers = (pick: (o: (typeof outcomes)[number]) => unknown) => outcomes.flatMap((o) => (o.number !== null && pick(o) ? [o.number] : [])).sort((a, b) => a - b)
-  const result = { style: style?.title ?? parsed.data.style, restyled: numbers((o) => o.use), failed: numbers((o) => 'failed' in o), changed: numbers((o) => 'changed' in o) }
-  if (used.length === 0) return { ok: false, error: 'restyle_failed', ...result }
-  const applied = await applyCarouselOps(
-    { userId: run.userId },
-    { carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${callId}.use`), ops: used.map((o) => ({ op: 'slide.replace' as const, slideId: (o.use as Slide).id, slide: o.use as Slide })) },
-  )
+  const result = { style: style?.title ?? parsed.data.style, restyled: numbers((o) => o.use), failed: numbers((o) => 'failed' in o), unfinished: numbers((o) => 'unfinished' in o), changed: numbers((o) => 'changed' in o) }
+  if (ops.length === 0) return { ok: false, error: 'restyle_failed', ...result }
+  const applied = await applyCarouselOps({ userId: run.userId }, { carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${callId}.use`), ops })
   return applied.ok ? { ok: true, ...result, revision: applied.revision } : applied
 }
 
@@ -657,7 +658,8 @@ async function styleContent(brandId: string, styleId: string): Promise<ToolConte
   const style = await styleSnapshot(brandId, styleId)
   if (!style) return null
   const parts = await Promise.all(
-    styleParts(style, await styleReferences(style)).map(async (p): Promise<ToolContent[]> => {
+    // shortcut: the first 4 references go to each slide's writer, uncached; send more, or cache them, if restyles look off-style.
+    styleParts(style, (await styleReferences(style)).slice(0, 4)).map(async (p): Promise<ToolContent[]> => {
       if (p.type === 'text') return [{ type: 'text', text: p.content }]
       const bytes = await storedImage(p.source.key)
       return bytes ? [{ type: 'image', source: { type: 'base64', media_type: p.source.mimeType, data: Buffer.from(bytes).toString('base64') } }] : []

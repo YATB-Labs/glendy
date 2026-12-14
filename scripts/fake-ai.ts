@@ -18,7 +18,8 @@
 // slides its text numbers ("slide 1", "slides 1 and 3") with make_versions, 1 take each, asks which slide when it
 // numbers none, calls add_photo instead when it asks for "the frame at Ns" (that frame full-bleed in front of each
 // slide, as a new version), and lists the slide's versions then calls use_version on the newest Glendy made when it
-// says "use"; its last turn answers. Slide takes call a forced tool (tool_choice.name), which the draft never does:
+// says "use"; an ask about "styles" calls list_styles and names them, and "my X style" calls restyle_carousel with X;
+// its last turn answers. Slide takes call a forced tool (tool_choice.name), which the draft never does:
 // plan_takes plans as many takes as the ask names, 1 for a refinement of one take, else 3; write_take
 // draws a background in a color from the take's name, keeps the parent's first layer and adds the name as a headline;
 // check_take finds nothing wrong.
@@ -86,7 +87,8 @@ const toolResults = (messages: Message[]) =>
  * A turn of the editor's chat loop. No slide number asks which slide with ask_questions, then goes on with the slide the
  * creator picked, or changes nothing when they skip. "Use the new version" lists the slide's versions,
  * then uses the newest one Glendy made. "The frame at Ns" adds that frame to each slide named, full-bleed, zoomed in and
- * faded, in front, as a new version. Anything else makes 1 Light mode version of each. The last turn answers.
+ * faded, in front, as a new version. "Styles" lists the creator's styles, and "my X style" restyles every slide in X.
+ * Anything else makes 1 Light mode version of each. The last turn answers.
  */
 function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] } {
   const first = messages[0]?.content
@@ -94,6 +96,17 @@ function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] }
   const ask = blocks.at(-1) ?? ''
   const context = blocks.slice(0, -1).join('\n\n')
   let turn = messages.filter((m) => m.role === 'assistant').length + 1
+  if (/\bstyles\b/i.test(ask)) {
+    if (turn === 1) return { say: null, calls: [{ name: 'list_styles', input: {} }] }
+    const listed = JSON.parse(toolResults(messages)[0]?.split('\n')[1] ?? '[]') as { title: string }[]
+    return { say: `you have ${new Intl.ListFormat('en').format(listed.map((s) => s.title))}.`, calls: [] }
+  }
+  const style = ask.match(/\bmy\s+(.+?)\s+style\b/i)?.[1]
+  if (style) {
+    if (turn === 1) return { say: null, calls: [{ name: 'restyle_carousel', input: { style } }] }
+    const done = JSON.parse(toolResults(messages)[0] ?? '{}') as { ok?: boolean; style?: string; restyled?: number[]; styles?: string[] }
+    return { say: done.ok ? `restyled all ${done.restyled?.length} slides in ${done.style}.` : `Which style do you mean: ${done.styles?.join(' or ')}?`, calls: [] }
+  }
   let numbers = [...(ask.match(/\bslides?\s+\d+(?:\s*(?:,|and|&)\s*\d+)*/i)?.[0].matchAll(/\d+/g) ?? [])].map(Number)
   if (!numbers.length) {
     const count = context.match(/The carousel's (\d+) slides/)?.[1] ?? '3'

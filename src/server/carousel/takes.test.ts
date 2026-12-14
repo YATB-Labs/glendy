@@ -540,7 +540,7 @@ describe('askGlendy', () => {
       ])
       expect(fake.chatRequests).toHaveLength(2)
       const [result] = results(1).map((r) => JSON.parse(r))
-      expect(result).toEqual({ ok: true, style: 'yatb', restyled: [1, 2], failed: [], changed: [], revision: 2 })
+      expect(result).toEqual({ ok: true, style: 'yatb', restyled: [1, 2], failed: [], unfinished: [], changed: [], revision: 2 })
       expect(restyles()).toEqual([{ revision: 2, ops: 2 }])
       const writes = fake.calls.filter((call) => call.tool === 'write_take')
       expect(writes).toHaveLength(2)
@@ -559,6 +559,16 @@ describe('askGlendy', () => {
       expect((await chat()).turns[0].rounds.flatMap((r) => r.takes.map((t) => t.inUse))).toEqual([false, false])
     })
 
+    it('does not wait on a slide deleted while the versions are written', async () => {
+      waits.beforeSleep = async () => {
+        expect(await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'slide.remove', slideId: 'sl_slide0002' }] })).toMatchObject({ ok: true })
+      }
+      fake.chat = [say(null, ['restyle_carousel', { style: 'yatb' }]), say('restyled slide 1 in yatb.')]
+      await askAll('restyle the carousel in yatb')
+      await drain()
+      expect(JSON.parse(results(1)[0])).toEqual({ ok: true, style: 'yatb', restyled: [1], failed: [], unfinished: [], changed: [], revision: 3 })
+    })
+
     it('applies once when the step that put the versions in is retried, and keeps a slide the creator changed meanwhile', async () => {
       const fail = (when: string) => `CREATE TRIGGER fail_${when} BEFORE ${when} ON carousel_message WHEN NEW.content LIKE '%restyled%' BEGIN SELECT RAISE(ABORT, 'D1 went away'); END;`
       harness.current.sqlite.exec(fail('insert') + fail('update'))
@@ -572,7 +582,7 @@ describe('askGlendy', () => {
       await askAll('restyle the carousel in yatb')
       await drain()
       const [result] = results(1).map((r) => JSON.parse(r))
-      expect(result).toEqual({ ok: true, style: 'yatb', restyled: [1], failed: [], changed: [2], revision: 3 })
+      expect(result).toEqual({ ok: true, style: 'yatb', restyled: [1], failed: [], unfinished: [], changed: [2], revision: 3 })
       expect(restyles()).toEqual([
         { revision: 2, ops: 1 },
         { revision: 3, ops: 1 },
