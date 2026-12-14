@@ -1,0 +1,20 @@
+[11.4s]   ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+[13.1s]   ✓ with no styles yet, the Style picker asks for one and Convert waits
+[13.1s]   ✓ the Style picker opens from the keyboard, and End reaches New style…
+[14.0s]   ✓ New style opens the full style editor in a dialog, with nothing to use until something is added
+[14.1s]   ✓ Use this style closes the dialog with the new style picked
+[14.1s]   ✓ the dialog saved the style before handing it back
+[15.1s]   ✓ the eye opens a quick look at the style: its guide, a stack of its slides, and Use this style since None is picked
+[15.6s]   ✓ View all details shows the written style guide in full and the style slides, with a way back
+[16.1s]   ✓ Use this style in the preview picks the style and closes the preview
+[16.1s]   ✓ the list opens on the picked style
+[16.1s]   ✓ ArrowRight on a style in the open list previews it
+[23.4s]   ✓ the picked style only words the request, and Glendy fetched it with get_style: its guidance and its reference image
+[23.4s]   ✓ Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key
+[23.4s]   ✓ each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix
+[23.5s]   ✓ and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary
+[96.5s]   ✓ "what styles do I have?" lists the creator's styles with list_styles
+[98.3s]   ✓ a restyle shows each slide being written, the way an ask from the editor does
+[102.6s]   ✓ every slide gets one version written with the style's instructions, and all of them land as one revision of slide.replace ops
+[103.3s]   ✓ one Undo puts every slide back as it was before the restyle
+[103.4s] PASS: 162 checks (features: takes)
