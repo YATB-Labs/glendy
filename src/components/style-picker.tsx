@@ -5,11 +5,11 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
-import { CAROUSEL_ERROR_COPY, ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
+import { CAROUSEL_ERROR_COPY, ERROR_COPY, OUT_OF_CAROUSELS, START_ERROR_COPY, StartError } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StylePreview, type PreviewStep } from '#/components/style-preview'
 import { StyleCover, StyleEditor } from '#/components/styles'
-import { Button, FormError, Picker } from '#/components/ui'
+import { Button, Picker } from '#/components/ui'
 import { carouselRequest } from '#/lib/carousel'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
@@ -96,7 +96,7 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
       // Still getting the video ready: its page opens its first carousel, which shows how far along it is.
       if (made?.error === 'not_ready') return navigate({ to: '/carousels/$conversionId', params: { conversionId } })
       setPending(false)
-      return setError(CAROUSEL_ERROR_COPY.unknown)
+      return setError(made?.error === 'no_carousels_left' ? OUT_OF_CAROUSELS : CAROUSEL_ERROR_COPY.unknown)
     }
     const result = await start({ data: { brandId, postId, message } }).catch(() => null)
     if (!result?.ok) {
@@ -149,7 +149,7 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
           {picked ? `${name} writes the draft in your “${picked.title}” style.` : `No style. ${name} picks a look that fits the video.`}
         </p>
       )}
-      <FormError message={error} />
+      <StartError message={error} />
       <Button type="button" onClick={() => void convert()} disabled={pending || !chosen}>
         {pending ? 'Starting…' : 'Convert to carousel'}
       </Button>

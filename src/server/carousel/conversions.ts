@@ -10,6 +10,7 @@ import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
+import { abortedWith, carouselsLeft } from '#/server/billing/carousels'
 import { coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
@@ -300,7 +301,7 @@ export const convertPostInput = z.object({
 type ConvertPostResult =
   /** `carouselId` is the conversion's first carousel, whose editor shows the video's prep and then its draft. */
   | { ok: true; conversion: ConversionView; created: boolean; carouselId: string | null }
-  | { ok: false; error: 'not_found' | BlockReason }
+  | { ok: false; error: 'not_found' | 'no_carousels_left' | BlockReason }
 
 /**
  * Starts converting a post, or returns the brand's conversion of it: in progress, ready, or retried when it
@@ -319,6 +320,13 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   const blocked = blockReason(target.mediaType, target.durationMs)
   if (blocked) return { ok: false, error: blocked }
 
+  // With none left, refuse before a conversion exists, so no double submit starts one that can't get its carousel.
+  // A conversion of the post that already exists is a retry, which is free.
+  if ((await carouselsLeft(actor)) === 0) {
+    const existing = await db.select({ id: videoConversion.id }).from(videoConversion).where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id))).get()
+    if (!existing) return { ok: false, error: 'no_carousels_left' }
+  }
+
   const id = crypto.randomUUID()
   await db
     .insert(videoConversion)
@@ -336,7 +344,14 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   const created = row.id === id
   // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
   if (created) {
-    await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: id, brandId: owned.id, userId: actor.userId }, input.message ?? carouselRequest(null)))
+    try {
+      await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: id, brandId: owned.id, userId: actor.userId }, input.message ?? carouselRequest(null)))
+    } catch (error) {
+      if (!abortedWith(error, 'no_carousels_left')) throw error
+      // Nothing has started on it yet, so it goes, and Convert works again once they buy more.
+      await db.delete(videoConversion).where(eq(videoConversion.id, id))
+      return { ok: false, error: 'no_carousels_left' }
+    }
   }
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   if (row.status !== 'ready') await startWorkflow(row.id, row.attempt)
