@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { useRefreshWhile } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
-import { Button, CARD, FormError } from '#/components/ui'
+import { Button, CARD, FormError, INPUT } from '#/components/ui'
 import { CAROUSEL_TIERS, MAX_CAROUSELS_PER_PURCHASE, carouselLines, dollars, lineRange, linesTotal, shortDollars, tierOf, type CarouselLine } from '#/lib/billing'
 import { plural } from '#/lib/format'
 import type { PurchaseView, SavedCard } from '#/server/billing/carousels'
@@ -16,7 +16,10 @@ import { buyCarousels, fetchCarouselBilling, fetchCarouselPurchase } from '#/ser
 export const Route = createFileRoute('/_app/billing')({
   head: () => ({ meta: [{ title: 'Billing' }] }),
   // Checkout's success and cancel URLs name the purchase.
-  validateSearch: z.object({ purchase: z.string().optional().catch(undefined), canceled: z.string().optional().catch(undefined) }),
+  validateSearch: z.object({
+    purchase: z.string().optional().catch(undefined),
+    canceled: z.string().optional().catch(undefined),
+  }),
   loaderDeps: ({ search }) => ({ id: search.purchase ?? search.canceled }),
   loader: async ({ deps }) => {
     const billing = await fetchCarouselBilling()
@@ -37,7 +40,7 @@ function BillingPage() {
   const search = Route.useSearch()
   const canceled = search.canceled && back && (back.status === 'open' || back.status === 'expired') ? back : null
   const returned = search.purchase && back ? back : null
-  // Nothing picked is the page at rest. Back from a canceled Checkout, the same amount is picked again.
+  // Nothing picked (0) is the page at rest. Back from a canceled Checkout, the same amount is picked again.
   const [qty, setQty] = useState(canceled?.quantity ?? 0)
   // The webhook usually lands within seconds. Past a minute, stop asking and say so.
   const [gaveUp, setGaveUp] = useState(false)
@@ -92,6 +95,8 @@ function Returned({ purchase, slow }: { purchase: PurchaseView; slow: boolean })
 function CarouselsCard({ bought, left, qty, setQty }: { bought: number; left: number; qty: number; setQty: (n: number) => void }) {
   const lines = carouselLines(bought, qty)
   const now = tierOf(bought + 1)
+  const [open, setOpen] = useState(false)
+  const [typing, setTyping] = useState(false)
   return (
     <section aria-labelledby="carousels-heading" className={`mt-6 p-5 sm:p-6 ${CARD}`}>
       <div className="flex items-center gap-4">
@@ -99,17 +104,26 @@ function CarouselsCard({ bought, left, qty, setQty }: { bought: number; left: nu
           <h2 id="carousels-heading" className="text-lg font-semibold">
             Carousels
           </h2>
-          <p className="text-sm text-zinc-600">{bought ? `${shortDollars(CAROUSEL_TIERS[now].cents)} each now · ${bought} bought` : `Your first 10 are ${shortDollars(CAROUSEL_TIERS[0].cents)} each`}</p>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="text-sm font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            {open ? 'Hide pricing' : 'See pricing'}
+          </button>
         </div>
         <p className="font-display text-4xl font-bold tabular-nums" data-testid="carousels-left">
           {left} <span className="text-base font-semibold text-zinc-600">left</span>
         </p>
       </div>
-      <ol className="mt-5 space-y-2">
-        {CAROUSEL_TIERS.map((t, i) => (
-          <Level key={t.lookupKey} tier={i} bought={bought} adding={lines.find((l) => l.tier === i)?.count ?? 0} now={now} />
-        ))}
-      </ol>
+      {open && (
+        <ol className="mt-5 space-y-2">
+          {CAROUSEL_TIERS.map((t, i) => (
+            <Level key={t.lookupKey} tier={i} bought={bought} adding={lines.find((l) => l.tier === i)?.count ?? 0} now={now} />
+          ))}
+        </ol>
+      )}
       {qty === 0 ? (
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
           <h3 className="flex-1 text-sm font-semibold">Buy carousels</h3>
@@ -119,10 +133,20 @@ function CarouselsCard({ bought, left, qty, setQty }: { bought: number; left: nu
                 +{n}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setTyping(true)
+                setQty(1)
+              }}
+              className={PILL}
+            >
+              Other
+            </button>
           </div>
         </div>
       ) : (
-        <BuyRow bought={bought} qty={qty} setQty={setQty} lines={lines} />
+        <BuyRow qty={qty} setQty={setQty} lines={lines} typing={typing} />
       )}
     </section>
   )
@@ -175,15 +199,20 @@ function Level({ tier, bought, adding, now }: { tier: number; bought: number; ad
   )
 }
 
-function BuyRow({ bought, qty, setQty, lines }: { bought: number; qty: number; setQty: (n: number) => void; lines: CarouselLine[] }) {
+function BuyRow({ qty, setQty, lines, typing }: { qty: number; setQty: (n: number) => void; lines: CarouselLine[]; typing: boolean }) {
   const buy = useServerFn(buyCarousels)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const total = linesTotal(lines)
-  const end = bought + qty
-  const next = CAROUSEL_TIERS.find((t) => t.lo > end)
-  const more = next ? next.lo - 1 - end : 0
-  const set = (n: number) => setQty(Math.max(1, Math.min(MAX_CAROUSELS_PER_PURCHASE, n)))
+  const set = (n: number) => setQty(Math.max(0, Math.min(MAX_CAROUSELS_PER_PURCHASE, n)))
+  // What's typed, while it's typed: it may be empty or past the cap for a moment.
+  const [draft, setDraft] = useState<string | null>(null)
+  function type(value: string) {
+    const digits = value.replace(/\D/g, '')
+    const n = Number(digits)
+    setDraft(n > MAX_CAROUSELS_PER_PURCHASE ? String(MAX_CAROUSELS_PER_PURCHASE) : digits)
+    if (digits) set(n)
+  }
 
   async function checkout() {
     setPending(true)
@@ -206,23 +235,26 @@ function BuyRow({ bought, qty, setQty, lines }: { bought: number; qty: number; s
             ))}
           </div>
           <div className="flex items-center gap-0.5">
-            <button type="button" aria-label="One fewer" onClick={() => set(qty - 1)} disabled={qty <= 1} className={ROUND}>
+            <button type="button" aria-label="One fewer" onClick={() => set(qty - 1)} className={ROUND}>
               −
             </button>
-            <span className="min-w-10 text-center text-lg font-bold tabular-nums" aria-live="polite" aria-label={`${qty} carousels`}>
-              {qty}
-            </span>
+            <div className="mx-1 w-20">
+              <input
+                aria-label="How many carousels"
+                inputMode="numeric"
+                autoFocus={typing}
+                value={draft ?? String(qty)}
+                onChange={(e) => type(e.target.value)}
+                onFocus={(e) => e.target.select()}
+                onBlur={() => setDraft(null)}
+                className={`${INPUT} text-center text-lg font-bold tabular-nums`}
+              />
+            </div>
             <button type="button" aria-label="One more" onClick={() => set(qty + 1)} disabled={qty >= MAX_CAROUSELS_PER_PURCHASE} className={ROUND}>
               +
             </button>
           </div>
-          <button type="button" aria-label="Clear" onClick={() => setQty(0)} className="ml-auto size-8 rounded-full text-lg text-zinc-500 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500">
-            ×
-          </button>
         </div>
-        <p className="text-sm font-medium text-brand-700">
-          {!next ? `At the floor: ${shortDollars(CAROUSEL_TIERS.at(-1)!.cents)} each from here` : more ? `${more} more and the rest are ${shortDollars(next.cents)} each` : `Any more are ${shortDollars(next.cents)} each`}
-        </p>
       </div>
       <div className="space-y-3">
         <div className="space-y-2 rounded-2xl bg-zinc-50 px-4 py-3.5 text-sm tabular-nums">
