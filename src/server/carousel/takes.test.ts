@@ -12,9 +12,11 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 // The model is faked at the ai module's boundary, by tool. `plan` is what plan_takes answers; `failWrite` fails write_take.
-// The editor's chat loop takes its answers from `chat`, one per turn, and records each request in `chatRequests`.
+// The editor's chat loop takes its answers from `chat`, one per turn, and records each request in `chatRequests`. An
+// answer can be made from the request, to use what a tool returned.
 type ChatAnswer = { messages: unknown[]; finishReason: string } | Error
-const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, chat: [] as ChatAnswer[], chatRequests: [] as { messages: { role: string; content: unknown }[] }[], failWrite: false, rewrite: false, calls: [] as { tool: string; text: string; images: number }[], previews: [] as unknown[], photo: false }))
+type ChatRequest = { messages: { role: string; content: unknown }[] }
+const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, chat: [] as (ChatAnswer | ((request: ChatRequest) => ChatAnswer))[], chatRequests: [] as { messages: { role: string; content: unknown }[] }[], failWrite: false, rewrite: false, calls: [] as { tool: string; text: string; images: number }[], previews: [] as unknown[], photo: false }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', keep, left: 0, top: 0, width: 1080, height: 1350, html })
@@ -22,7 +24,8 @@ vi.mock('./ai', async (original) => {
     ...ai,
     askDraftModel: async (request: { messages: { role: string; content: unknown }[] }) => {
       fake.chatRequests.push(structuredClone(request))
-      const next = fake.chat.shift()
+      const queued = fake.chat.shift()
+      const next = typeof queued === 'function' ? queued(request) : queued
       if (!next) throw new Error('no chat answer queued')
       if (next instanceof Error) throw next
       return next
@@ -53,7 +56,7 @@ const { answerQuestions } = await import('./questions')
 const { useTake } = await import('./versions')
 const { CarouselAskWorkflow, TakeRequestWorkflow, TakeWorkflow } = await import('./take-workflows')
 const { AiFailure } = await import('./ai')
-const { CHAT_TOOLS, matchStyle } = await import('./ask-agent')
+const { CHAT_TOOLS } = await import('./ask-agent')
 const { TOOLS: DRAFT_TOOLS } = await import('./draft-agent')
 
 const dana = { userId: 'u1' }
@@ -369,7 +372,7 @@ describe('askGlendy', () => {
     expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"not_a_photo\\"}')
 
     const [frame, faded] = rows("SELECT id FROM slide_take WHERE origin = 'generated' ORDER BY rowid") as { id: string }[]
-    fake.chat = [say(null, ['use_version', { takeId: frame.id }], ['use_version', { takeId: faded.id }]), say('Both are in the carousel.')]
+    fake.chat = [say(null, ['use_version', { takeIds: [frame.id] }], ['use_version', { takeIds: [faded.id] }]), say('Both are in the carousel.')]
     await askAll('Use them both')
     await drain()
     const after = await getCarousel(dana, { carouselId: 'c1' })
@@ -478,21 +481,9 @@ describe('askGlendy', () => {
     const results = (n: number) => fake.chatRequests[n].messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[]).map((p) => p.content).join('\n'))
     const restyles = () => rows(`SELECT revision, json_array_length(ops) AS ops FROM carousel_revision WHERE carousel_id = 'c1' AND ops LIKE '%slide.replace%' ORDER BY revision`)
 
-    it("has the draft's own style tools and restyle_carousel", () => {
-      expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['make_versions', 'list_styles', 'get_style', 'restyle_carousel', 'ask_questions']))
+    it("has the draft's own style tools", () => {
+      expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['make_versions', 'list_styles', 'get_style', 'use_version', 'ask_questions']))
       for (const name of ['list_styles', 'get_style']) expect(CHAT_TOOLS.find((t) => t.name === name)).toBe(DRAFT_TOOLS.find((t) => t.name === name))
-    })
-
-    it('matches a style by id, by its title, or by the one title the name holds or is part of, and never guesses', () => {
-      const s = [{ id: 's1', title: 'yatb' }, { id: 's2', title: 'Bold serif' }, { id: 's3', title: 'Bold sans' }, { id: 's4', title: 'Bold' }]
-      expect(matchStyle(s, ' “YATB” ')).toEqual({ ok: true, style: s[0] })
-      expect(matchStyle(s, 'my yatb style')).toEqual({ ok: true, style: s[0] })
-      expect(matchStyle(s, 's3')).toEqual({ ok: true, style: s[2] })
-      expect(matchStyle(s, 'bold')).toEqual({ ok: true, style: s[3] })
-      expect(matchStyle(s, 'serif')).toEqual({ ok: true, style: s[1] })
-      expect(matchStyle(s.slice(0, 3), 'bold')).toEqual({ ok: false, error: 'style_ambiguous', styles: ['Bold serif', 'Bold sans'] })
-      expect(matchStyle(s, 'neon')).toEqual({ ok: false, error: 'style_not_found', styles: ['yatb', 'Bold serif', 'Bold sans', 'Bold'] })
-      expect(matchStyle(s, ' "" ')).toMatchObject({ ok: false, error: 'style_not_found' })
     })
 
     it("lists the creator's styles and reads one, in words", async () => {
@@ -504,26 +495,28 @@ describe('askGlendy', () => {
       expect(list).toContain('"title":"Bold sans"')
       expect(list).not.toContain('Eve style')
       expect(yatb).toContain('<style_instructions>\nBlack and yellow, huge type.\n</style_instructions>')
-      expect(yatb).toContain('[An image. The chat shows no images.]')
+      // The chat sees the style's reference image.
+      expect(sent(1)).toContain(`"value":"${Buffer.from([7, 8, 9]).toString('base64')}"`)
       expect(eves).toContain('There is no style with the id s4')
       expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'You have yatb, Bold serif and Bold sans.', rounds: [] }])
     })
 
-    it('asks which style instead of guessing when the name fits several or none, and starts nothing', async () => {
-      fake.chat = [say(null, ['restyle_carousel', { style: 'bold' }], ['restyle_carousel', { style: 'Eve style' }]), say('Bold serif or Bold sans?')]
-      await askAll('restyle it bold')
-      await drain()
-      const [bold, eves] = results(1).map((r) => JSON.parse(r))
-      expect({ ...bold, styles: bold.styles.toSorted() }).toEqual({ ok: false, error: 'style_ambiguous', styles: ['Bold sans', 'Bold serif'] })
-      expect(eves).toMatchObject({ ok: false, error: 'style_not_found' })
-      expect(eves.styles).not.toContain('Eve style')
-      expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 0 }])
-      expect(restyles()).toEqual([])
-    })
+    /** A restyle as the prompt has the model do it: find and read the style, a version of every slide with it, then use them all. */
+    const styled = { name: 'yatb', direction: 'Black and yellow, huge type. Keep the words.' }
+    const restyleChat = (reply: string) => [
+      say(null, ['list_styles', {}]),
+      say(null, ['get_style', { styleId: 's1' }]),
+      say(null, ['make_versions', { slides: [{ slide: 1, takes: [styled] }, { slide: 2, takes: [styled] }] }]),
+      (request: ChatRequest) => {
+        const made = JSON.parse(request.messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[])[0].content).at(-1) ?? '{}')
+        return say(null, ['use_version', { takeIds: made.slides.flatMap((sl: { versions: { takeId: string }[] }) => sl.versions.map((v) => v.takeId)) }])
+      },
+      say(reply),
+    ]
 
-    it('makes one version of every slide in the style, puts them all in the carousel as one revision, and undo takes it back', async () => {
+    it('writes versions in the style, and use_version waits for them and puts them all in as one revision that undo takes back', async () => {
       const before = await getCarousel(dana, { carouselId: 'c1' })
-      fake.chat = [say(null, ['restyle_carousel', { style: 'YATB' }]), say('restyled all 2 slides in yatb.')]
+      fake.chat = restyleChat('restyled all 2 slides in yatb.')
       await askAll('update the carousel to fit my yatb style')
       await drain()
       const c = await chat()
@@ -538,17 +531,12 @@ describe('askGlendy', () => {
           ],
         },
       ])
-      expect(fake.chatRequests).toHaveLength(2)
-      const [result] = results(1).map((r) => JSON.parse(r))
-      expect(result).toEqual({ ok: true, style: 'yatb', restyled: [1, 2], failed: [], unfinished: [], changed: [], revision: 2 })
+      expect(fake.chatRequests).toHaveLength(5)
+      expect(JSON.parse(results(4).at(-1) ?? '')).toEqual({ ok: true, revision: 2 })
       expect(restyles()).toEqual([{ revision: 2, ops: 2 }])
       const writes = fake.calls.filter((call) => call.tool === 'write_take')
       expect(writes).toHaveLength(2)
-      for (const write of writes) {
-        expect(write.text).toContain('Black and yellow, huge type.')
-        expect(write.text).toContain(`Write the version "yatb": Redraw this slide in the creator's style "yatb"`)
-        expect(write.images).toBe(1)
-      }
+      for (const write of writes) expect(write.text).toContain('Write the version "yatb": Black and yellow, huge type.')
       const after = await getCarousel(dana, { carouselId: 'c1' })
       const takes = rows(`SELECT slide FROM slide_take WHERE origin = 'generated' ORDER BY slide_id`) as { slide: string }[]
       expect(after.ok && after.doc?.slides).toEqual(takes.map((t) => JSON.parse(t.slide)))
@@ -559,39 +547,17 @@ describe('askGlendy', () => {
       expect((await chat()).turns[0].rounds.flatMap((r) => r.takes.map((t) => t.inUse))).toEqual([false, false])
     })
 
-    it('does not wait on a slide deleted while the versions are written', async () => {
-      waits.beforeSleep = async () => {
-        expect(await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'slide.remove', slideId: 'sl_slide0002' }] })).toMatchObject({ ok: true })
-      }
-      fake.chat = [say(null, ['restyle_carousel', { style: 'yatb' }]), say('restyled slide 1 in yatb.')]
-      await askAll('restyle the carousel in yatb')
-      await drain()
-      expect(JSON.parse(results(1)[0])).toEqual({ ok: true, style: 'yatb', restyled: [1], failed: [], unfinished: [], changed: [], revision: 3 })
-    })
-
-    it('applies once when the step that put the versions in is retried, and keeps a slide the creator changed meanwhile', async () => {
-      const fail = (when: string) => `CREATE TRIGGER fail_${when} BEFORE ${when} ON carousel_message WHEN NEW.content LIKE '%restyled%' BEGIN SELECT RAISE(ABORT, 'D1 went away'); END;`
+    it('applies use_version once when its step is retried', async () => {
+      const fail = (when: string) => `CREATE TRIGGER fail_${when} BEFORE ${when} ON carousel_message WHEN NEW.content LIKE '%revision%' BEGIN SELECT RAISE(ABORT, 'D1 went away'); END;`
       harness.current.sqlite.exec(fail('insert') + fail('update'))
       waits.beforeRetry = async () => void harness.current.sqlite.exec('DROP TRIGGER IF EXISTS fail_insert; DROP TRIGGER IF EXISTS fail_update;')
-      fake.chat = [say(null, ['restyle_carousel', { style: 'yatb' }]), say('restyled slide 1 in yatb. slide 2 changed while i worked, so i left it.')]
-      // The creator edits slide 2 by hand while the versions are written.
-      waits.beforeSleep = async () => {
-        const edited = { id: 'sl_slide0002', layers: [defaultTextLayer({ id: 'ly_mine0001', text: 'Mine' })] }
-        expect(await applyCarouselOps(dana, { carouselId: 'c1', batchId: crypto.randomUUID(), ops: [{ op: 'slide.replace', slideId: 'sl_slide0002', slide: edited }] })).toMatchObject({ ok: true })
-      }
+      fake.chat = restyleChat('restyled all 2 slides in yatb.')
       await askAll('restyle the carousel in yatb')
       await drain()
-      const [result] = results(1).map((r) => JSON.parse(r))
-      expect(result).toEqual({ ok: true, style: 'yatb', restyled: [1], failed: [], unfinished: [], changed: [2], revision: 3 })
-      expect(restyles()).toEqual([
-        { revision: 2, ops: 1 },
-        { revision: 3, ops: 1 },
-      ])
-      // The save after the revision failed once, and the step ran again: the hand edit, then one restyle revision.
+      // The save after the revision failed once, and the step ran again.
       expect(rows(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'fail_%'`)).toEqual([])
-      expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 2 }])
-      const after = await getCarousel(dana, { carouselId: 'c1' })
-      expect(after.ok && after.doc?.slides[1].layers.map((l) => l.id)).toEqual(['ly_mine0001'])
+      expect(JSON.parse(results(4).at(-1) ?? '')).toEqual({ ok: true, revision: 2 })
+      expect(restyles()).toEqual([{ revision: 2, ops: 2 }])
     })
   })
 })
@@ -601,7 +567,7 @@ describe('useTake', () => {
     await ask('Show me new takes')
     await drain()
     const [original, big] = (await room()).takes
-    const used = await useTake(dana, { takeId: big.id, batchId: crypto.randomUUID() })
+    const used = await useTake(dana, { takeIds: [big.id], batchId: crypto.randomUUID() })
     expect(used).toMatchObject({ ok: true })
     const doc = await getCarousel(dana, { carouselId: 'c1' })
     expect(doc.ok && doc.doc?.slides.map((s) => s.id)).toEqual(['sl_slide0001', 'sl_slide0002'])
@@ -614,7 +580,7 @@ describe('useTake', () => {
 
     expect(await undoCarousel(dana, { carouselId: 'c1', revision: used.ok ? used.revision : 0 })).toMatchObject({ ok: true })
     expect((await room()).inUseTakeId).toBe(original.id)
-    expect(await useTake(eve, { takeId: big.id, batchId: crypto.randomUUID() })).toEqual({ ok: false, error: 'not_found' })
+    expect(await useTake(eve, { takeIds: [big.id], batchId: crypto.randomUUID() })).toEqual({ ok: false, error: 'not_found' })
   })
 
   it('a hand edit leaves no take in use, and the next open ask saves it as a second original', async () => {

@@ -10,7 +10,7 @@ import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { listBrandAssets } from '#/server/library/assets'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
-import { draftInput, styleAnswer } from './analysis'
+import { draftInput, readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
 import { carouselForRun, failCarousel, patchProgress, saveProgress, writeDraft, type CarouselParams } from './carousels'
 import {
@@ -26,7 +26,7 @@ import {
   type StoredMessage,
   type StoredModelMessage,
 } from './conversations'
-import { checkCall, contextParts, draftRequest, imageKeys, MAX_TURNS, photoSources, replay, trimHistory, watchAnswer, type DraftState } from './draft-agent'
+import { checkCall, contextParts, draftRequest, MAX_TURNS, photoSources, replay, trimHistory, watchAnswer, type DraftState } from './draft-agent'
 import { draftRenderKey, photoKey } from './keys'
 import { awaitAnswer, notAsked, openQuestions } from './questions'
 import { snapToFrame } from './media'
@@ -42,18 +42,6 @@ const momentOf = (timeMs: number, run: Pick<Run, 'durationMs' | 'fps'>) => Math.
 
 // Turns left when the model is told to wrap up.
 const WRAP_UP_TURNS = 5
-
-/** Every image the history still shows, read from R2 as base64. One gone from R2, such as a deleted style's, is left out. */
-async function images(history: StoredMessage[]) {
-  const keys = new Set(history.flatMap((r) => r.content.flatMap(imageKeys)))
-  const read = await Promise.all(
-    [...keys].map(async (key) => {
-      const object = await env.MEDIA.get(key)
-      return object ? [[key, Buffer.from(await object.arrayBuffer()).toString('base64')] as const] : []
-    }),
-  )
-  return new Map(read.flat())
-}
 
 /** The photos the slides in `messages` name: frames of the video, cut once, and copies of the creator's uploads. */
 const draftPhotos = (run: Run, carouselId: string, messages: StoredMessage[]) => resolvePhotos({ userId: run.userId }, { id: carouselId, conversionId: run.conversionId, brandId: run.brandId }, photoSources(messages))
@@ -80,7 +68,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
     const seq = history.length
     const [, shown, input, uploads] = await Promise.all([
       setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
-      images(trimHistory(history)),
+      readImages(trimHistory(history)),
       draftInput(run.assetId, run.durationMs),
       listBrandAssets({ userId: run.userId }, { brandId: run.brandId, kind: 'photo', limit: 30 }),
     ])

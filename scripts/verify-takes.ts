@@ -263,8 +263,8 @@ async function verifyRestyle({ page, carouselId }: { page: Page; carouselId: str
   await fakeAi('/__fake/take-delay?ms=0')
   const ops = JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision + 1}`)[0].ops)) as { op: string; slideId: string }[]
   expectEqual(
-    'every slide gets one version in the style, and all of them land as one revision of slide.replace ops',
-    `${Number(row().revision) - revision} ${ops.map((o) => `${o.op}:${o.slideId}`).join(',')} ${d1Rows(`select count(*) as n from take_request where style_id = 'st_verifybold'`)[0].n}`,
+    "every slide gets one version written with the style's instructions, and all of them land as one revision of slide.replace ops",
+    `${Number(row().revision) - revision} ${ops.map((o) => `${o.op}:${o.slideId}`).join(',')} ${d1Rows(`select count(*) as n from slide_take where carousel_id = '${carouselId}' and direction like '%huge yellow type%'`)[0].n}`,
     `1 ${before.map((s) => `slide.replace:${s.id}`).join(',')} ${before.length}`,
   )
   await until('the editor shows the restyled slides', async () => ((await page.locator('[data-canvas]').first().innerText()).includes('Verify bold') ? true : null), 15_000)

@@ -70,7 +70,7 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
   const use = async (target: { id: string; name: string; slideId: string }) => {
     setUsing(true)
     setError(null)
-    const result = await applyTake({ data: { takeId: target.id, batchId: crypto.randomUUID() } }).catch(() => null)
+    const result = await applyTake({ data: { takeIds: [target.id], batchId: crypto.randomUUID() } }).catch(() => null)
     setUsing(false)
     if (!result?.ok) return setError(chatError(result?.error ?? 'unreachable'))
     setToast({ text: `Slide ${numberOf(target.slideId)} now uses ${target.name}`, revision: result.revision })

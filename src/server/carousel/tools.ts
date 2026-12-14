@@ -18,7 +18,7 @@ import { usePhotoForCarousel } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { sourceVideo } from './photos'
 import { textOf } from './take-agent'
-import { listVersions, saveVersion, takeCarousel, useTake, type VersionOf } from './versions'
+import { listVersions, saveVersion, takesCarousel, useTake, type VersionOf } from './versions'
 
 type Actor = { userId: string }
 type Carousel = { id: string; conversionId: string; brandId: string }
@@ -176,11 +176,11 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'use_version',
-    "Puts a ready version in the carousel in place of its slide, as one change the creator can undo.",
-    z.object({ carouselId, batchId, takeId: z.string().min(1).describe('The version, by takeId.') }),
-    async (actor, { carouselId: id, batchId: batch, takeId }) => {
-      if ((await takeCarousel(actor, takeId)) !== id) return { ok: false, error: 'take_not_found' }
-      const used = await useTake(actor, { takeId, batchId: batch ?? crypto.randomUUID() })
+    'Puts ready versions in the carousel, each in place of its slide, all as one change the creator can undo. take_not_ready names the versions that are not ready and changes nothing.',
+    z.object({ carouselId, batchId, takeIds: z.array(z.string().min(1)).min(1).max(50).describe('The versions, by takeId, at most one per slide.') }),
+    async (actor, { carouselId: id, batchId: batch, takeIds }) => {
+      if ((await takesCarousel(actor, takeIds)) !== id) return { ok: false, error: 'take_not_found' }
+      const used = await useTake(actor, { takeIds, batchId: batch ?? crypto.randomUUID() })
       return used.ok ? { ok: true, revision: used.revision } : used
     },
   ),

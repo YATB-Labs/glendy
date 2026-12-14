@@ -559,6 +559,16 @@ const BREAKPOINT = { metadata: { cache_control: { type: 'ephemeral' } } }
 // A deleted style takes its reference images with it.
 const MISSING_IMAGE = '[This reference image is no longer available.]'
 
+/** A stored message's content for the model: each image read back as `image(key)` gives it, or a line of text when it is gone. */
+export const storedParts = (content: StoredModelMessage['content'], image: (key: string) => string | undefined): ModelMessage['content'] =>
+  Array.isArray(content)
+    ? content.map((p): ContentPart => {
+        if (p.type !== 'image') return p
+        const value = image(p.source.key)
+        return value === undefined ? { type: 'text', content: MISSING_IMAGE } : { type: 'image', source: { type: 'data', value, mimeType: p.source.mimeType } }
+      })
+    : content
+
 /**
  * The request for the next turn: the system prompt and tools, the context and the creator's request as the first
  * message, then the trimmed history with each image read back as `image(key)` gives it, or a line of text when it is
@@ -568,14 +578,7 @@ const MISSING_IMAGE = '[This reference image is no longer available.]'
  */
 export function draftRequest(threadId: string, context: ContentPart[], history: StoredMessage[], image: (key: string) => string | undefined): DraftRequest {
   const [request, ...rest] = trimHistory(history).flatMap((r) => r.content)
-  const parts = (content: StoredModelMessage['content']): ModelMessage['content'] =>
-    Array.isArray(content)
-      ? content.map((p): ContentPart => {
-          if (p.type !== 'image') return p
-          const value = image(p.source.key)
-          return value === undefined ? { type: 'text', content: MISSING_IMAGE } : { type: 'image', source: { type: 'data', value, mimeType: p.source.mimeType } }
-        })
-      : content
+  const parts = (content: StoredModelMessage['content']) => storedParts(content, image)
   const messages: ModelMessage[] = [{ ...request, content: [...context, ...(parts(request.content) as ContentPart[])] }, ...rest.map((m) => ({ ...m, content: parts(m.content) }))]
   const mark = (m: ModelMessage) => {
     if (Array.isArray(m.content) && m.content.length) m.content = [...m.content.slice(0, -1), { ...m.content[m.content.length - 1], ...BREAKPOINT }]

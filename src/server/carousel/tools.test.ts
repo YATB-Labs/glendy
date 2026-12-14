@@ -100,7 +100,7 @@ describe('the tool registry', () => {
       ],
     })
 
-    expect(await runTool(dana, 'use_version', { carouselId: 'c1', takeId: takeId(faded) })).toMatchObject({ ok: true, revision: 2 })
+    expect(await runTool(dana, 'use_version', { carouselId: 'c1', takeIds: [takeId(faded)] })).toMatchObject({ ok: true, revision: 2 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
       revision: 2,
       canvas: { width: 1080, height: 1350 },
@@ -122,7 +122,7 @@ describe('the tool registry', () => {
     expect(await runTool(dana, 'paint', {})).toEqual({ ok: false, error: 'unknown_tool' })
     expect(await runTool(eve, 'get_carousel', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await runTool(eve, 'remove_layer', { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_text0001' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await runTool(eve, 'use_version', { carouselId: 'c1', takeId: takeId(first) })).toEqual({ ok: false, error: 'take_not_found' })
+    expect(await runTool(eve, 'use_version', { carouselId: 'c1', takeIds: [takeId(first)] })).toEqual({ ok: false, error: 'take_not_found' })
     expect(revision()).toBe(1)
   })
 })

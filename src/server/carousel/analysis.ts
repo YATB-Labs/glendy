@@ -7,8 +7,8 @@ import { db } from '#/server/db/client'
 import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
 import { brandStyles, styleSnapshot, type StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput } from './ai'
-import type { StoredImage } from './conversations'
-import { styleParts, stylesText } from './draft-agent'
+import type { StoredImage, StoredMessage } from './conversations'
+import { imageKeys, styleParts, stylesText } from './draft-agent'
 import { SHEET, WHISPER, type TranscriptChunk } from './media'
 import { toSrt } from './srt'
 
@@ -91,6 +91,18 @@ export async function styleAnswer(brandId: string, styleId?: string): Promise<{ 
   const style = await styleSnapshot(brandId, styleId)
   if (!style) return { ok: false, text: `There is no style with the id ${styleId}. Call list_styles for the creator's styles.` }
   return { ok: true, content: styleParts(style, await styleReferences(style)), styleTitle: style.title }
+}
+
+/** Every image the history still shows, read from R2 as base64. One gone from R2, such as a deleted style's, is left out. */
+export async function readImages(history: StoredMessage[]) {
+  const keys = new Set(history.flatMap((r) => r.content.flatMap(imageKeys)))
+  const read = await Promise.all(
+    [...keys].map(async (key) => {
+      const object = await env.MEDIA.get(key)
+      return object ? [[key, Buffer.from(await object.arrayBuffer()).toString('base64')] as const] : []
+    }),
+  )
+  return new Map(read.flat())
 }
 
 /** What the draft model reads: the transcript lines and every storyboard sheet's JPEG with its cell-to-time rule. */

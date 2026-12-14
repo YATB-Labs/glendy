@@ -1,1 +1,0 @@
-ALTER TABLE `take_request` ADD `style_id` text;

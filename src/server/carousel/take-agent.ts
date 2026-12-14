@@ -152,15 +152,13 @@ export function planContent(c: PlanContext): ToolContent[] {
   ]
 }
 
-/** `style`: the creator's style a restyle writes in, as get_style shows it. */
-export type WriteContext = { aspect: Aspect; parent: Slide; parentImage: Uint8Array | null; style?: ToolContent[] | null; ask: string; name: string; direction: string; siblings: string[] }
+export type WriteContext = { aspect: Aspect; parent: Slide; parentImage: Uint8Array | null; ask: string; name: string; direction: string; siblings: string[] }
 
 export function writeContent(c: WriteContext): ToolContent[] {
   return [
     { type: 'text', text: `The canvas is ${DESIGN_WIDTH} px wide and ${height(c.aspect)} px tall (${c.aspect}).` },
     ...(c.parentImage ? [{ type: 'text', text: 'The slide you start from looks like this:' } as const, image(c.parentImage)] : []),
     { type: 'text', text: `Its layers, back to front:\n${layersToPx(c.parent, c.aspect)}` },
-    ...(c.style ?? []),
     {
       type: 'text',
       text: [
