@@ -15,6 +15,7 @@ import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppPostsRouteImport } from './routes/_app/posts'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
@@ -42,6 +43,7 @@ import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagra
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
 import { Route as ApiPublishPostsPostIdRouteImport } from './routes/api/publish-posts/$postId'
 import { Route as ApiWebhooksInstagramRouteImport } from './routes/api/webhooks/instagram'
+import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
 import { Route as AppCarouselsConversionIdCarouselIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId'
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
@@ -93,6 +95,11 @@ const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppCalendarRoute = AppCalendarRouteImport.update({
   id: '/calendar',
@@ -228,6 +235,11 @@ const ApiPublishPostsPostIdRoute = ApiPublishPostsPostIdRouteImport.update({
 const ApiWebhooksInstagramRoute = ApiWebhooksInstagramRouteImport.update({
   id: '/api/webhooks/instagram',
   path: '/api/webhooks/instagram',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
+  id: '/api/webhooks/stripe',
+  path: '/api/webhooks/stripe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RenderCarouselsCarouselIdRoute =
@@ -366,6 +378,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/billing': typeof AppBillingRoute
   '/calendar': typeof AppCalendarRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
@@ -390,6 +403,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
+  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
   '/replies/': typeof AppRepliesIndexRoute
@@ -421,6 +435,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/billing': typeof AppBillingRoute
   '/calendar': typeof AppCalendarRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
@@ -445,6 +460,7 @@ export interface FileRoutesByTo {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
+  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
   '/replies': typeof AppRepliesIndexRoute
@@ -480,6 +496,7 @@ export interface FileRoutesById {
   '/_guest': typeof GuestRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/_app/billing': typeof AppBillingRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/posts': typeof AppPostsRoute
   '/_app/publish': typeof AppPublishRoute
@@ -504,6 +521,7 @@ export interface FileRoutesById {
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
+  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
   '/_app/replies/': typeof AppRepliesIndexRoute
@@ -538,6 +556,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/privacy'
     | '/terms'
+    | '/billing'
     | '/calendar'
     | '/posts'
     | '/publish'
@@ -562,6 +581,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
+    | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
     | '/carousels/'
     | '/replies/'
@@ -593,6 +613,7 @@ export interface FileRouteTypes {
     | '/'
     | '/privacy'
     | '/terms'
+    | '/billing'
     | '/calendar'
     | '/posts'
     | '/publish'
@@ -617,6 +638,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
+    | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
     | '/carousels'
     | '/replies'
@@ -651,6 +673,7 @@ export interface FileRouteTypes {
     | '/_guest'
     | '/privacy'
     | '/terms'
+    | '/_app/billing'
     | '/_app/calendar'
     | '/_app/posts'
     | '/_app/publish'
@@ -675,6 +698,7 @@ export interface FileRouteTypes {
     | '/api/auth/tiktok'
     | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
+    | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
     | '/_app/carousels/'
     | '/_app/replies/'
@@ -718,6 +742,7 @@ export interface RootRouteChildren {
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
   ApiPublishPostsPostIdRoute: typeof ApiPublishPostsPostIdRoute
   ApiWebhooksInstagramRoute: typeof ApiWebhooksInstagramRoute
+  ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
   ApiBrandsBrandIdAssetsRoute: typeof ApiBrandsBrandIdAssetsRouteWithChildren
   ApiBrandsBrandIdPublishPostsRoute: typeof ApiBrandsBrandIdPublishPostsRoute
@@ -779,6 +804,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/calendar': {
       id: '/_app/calendar'
@@ -969,6 +1001,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksInstagramRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/stripe': {
+      id: '/api/webhooks/stripe'
+      path: '/api/webhooks/stripe'
+      fullPath: '/api/webhooks/stripe'
+      preLoaderRoute: typeof ApiWebhooksStripeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/render/carousels/$carouselId': {
       id: '/render/carousels/$carouselId'
       path: '/render/carousels/$carouselId'
@@ -1152,6 +1191,7 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppBillingRoute: typeof AppBillingRoute
   AppCalendarRoute: typeof AppCalendarRoute
   AppPostsRoute: typeof AppPostsRoute
   AppPublishRoute: typeof AppPublishRoute
@@ -1170,6 +1210,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppBillingRoute: AppBillingRoute,
   AppCalendarRoute: AppCalendarRoute,
   AppPostsRoute: AppPostsRoute,
   AppPublishRoute: AppPublishRoute,
@@ -1283,6 +1324,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
   ApiPublishPostsPostIdRoute: ApiPublishPostsPostIdRoute,
   ApiWebhooksInstagramRoute: ApiWebhooksInstagramRoute,
+  ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
   ApiBrandsBrandIdAssetsRoute: ApiBrandsBrandIdAssetsRouteWithChildren,
   ApiBrandsBrandIdPublishPostsRoute: ApiBrandsBrandIdPublishPostsRoute,
