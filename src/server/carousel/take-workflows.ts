@@ -1,6 +1,7 @@
 // The slide takes Workflows (docs/design/slide-takes.md). CarouselAskWorkflow answers an ask from the editor's chat as a
 // tool loop, one model turn per step: Glendy edits slides as new versions, adds, moves and removes slides directly, and
-// make_versions starts a TakeRequestWorkflow on a slide, planned already. Its last words are the reply.
+// make_versions starts a TakeRequestWorkflow on each slide it names, planned already, and use_version sleeps between
+// turns while a version it names is written. Its last words are the reply.
 // TakeRequestWorkflow plans one ask on one slide: Glendy's answer and the takes it makes, then starts a TakeWorkflow
 // for each. TakeWorkflow writes one attempt of one take: write, render, one check, and a second render only when the
 // check rewrote the slide, so the stored picture is always of the saved slide. Model failures are returned, not
@@ -9,7 +10,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloud
 import type { TakeError } from '#/lib/carousel'
 import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { AiFailure } from './ai'
-import { MAX_ASK_TURNS } from './ask-agent'
+import { MAX_ASK_TURNS, VERSION_POLL } from './ask-agent'
 import { awaitAnswer } from './questions'
 import {
   askTurn,
@@ -45,9 +46,14 @@ export class CarouselAskWorkflow extends WorkflowEntrypoint<Env, CarouselAskPara
       let turns = 0
       while (turns < MAX_ASK_TURNS) {
         turns++
-        const { done, waiting } = unwrap(await step.do(`turn-${turns}`, RETRY, () => outcome(() => askTurn(run, turns), AiFailure)), AiFailure)
-        if (done) break
-        if (waiting) await awaitAnswer(step, waiting, turns, '1 day')
+        const turn = (name: string) => step.do(name, RETRY, () => outcome(() => askTurn(run, turns), AiFailure)).then((o) => unwrap(o, AiFailure))
+        let next = await turn(`turn-${turns}`)
+        for (let look = 1; next.pending; look++) {
+          await step.sleep(`pending-${turns}-${look}`, VERSION_POLL)
+          next = await turn(`turn-${turns}-${look}`)
+        }
+        if (next.done) break
+        if (next.waiting) await awaitAnswer(step, next.waiting, turns, '1 day')
       }
       await step.do('finish', RETRY, () => finishAsk(run))
       return { status: 'planned', turns }

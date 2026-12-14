@@ -12,9 +12,11 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 // The model is faked at the ai module's boundary, by tool. `plan` is what plan_takes answers; `failWrite` fails write_take.
-// The editor's chat loop takes its answers from `chat`, one per turn, and records each request in `chatRequests`.
+// The editor's chat loop takes its answers from `chat`, one per turn, and records each request in `chatRequests`. An
+// answer can be made from the request, to use what a tool returned.
 type ChatAnswer = { messages: unknown[]; finishReason: string } | Error
-const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, chat: [] as ChatAnswer[], chatRequests: [] as { messages: { role: string; content: unknown }[] }[], failWrite: false, rewrite: false, calls: [] as { tool: string; text: string }[], previews: [] as unknown[], photo: false }))
+type ChatRequest = { messages: { role: string; content: unknown }[] }
+const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, chat: [] as (ChatAnswer | ((request: ChatRequest) => ChatAnswer))[], chatRequests: [] as { messages: { role: string; content: unknown }[] }[], failWrite: false, rewrite: false, calls: [] as { tool: string; text: string; images: number }[], previews: [] as unknown[], photo: false }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', keep, left: 0, top: 0, width: 1080, height: 1350, html })
@@ -22,13 +24,14 @@ vi.mock('./ai', async (original) => {
     ...ai,
     askDraftModel: async (request: { messages: { role: string; content: unknown }[] }) => {
       fake.chatRequests.push(structuredClone(request))
-      const next = fake.chat.shift()
+      const queued = fake.chat.shift()
+      const next = typeof queued === 'function' ? queued(request) : queued
       if (!next) throw new Error('no chat answer queued')
       if (next instanceof Error) throw next
       return next
     },
     askTool: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => {
-      fake.calls.push({ tool: req.tool.name, text: req.content.flatMap((c) => c.text ?? []).join('\n') })
+      fake.calls.push({ tool: req.tool.name, text: req.content.flatMap((c) => c.text ?? []).join('\n'), images: req.content.filter((c) => c.type === 'image').length })
       if (req.tool.name === 'plan_takes') return fake.plan
       if (req.tool.name === 'write_take') {
         if (fake.failWrite) throw new ai.AiFailure('takes_failed', 'refused')
@@ -53,6 +56,8 @@ const { answerQuestions } = await import('./questions')
 const { useTake } = await import('./versions')
 const { CarouselAskWorkflow, TakeRequestWorkflow, TakeWorkflow } = await import('./take-workflows')
 const { AiFailure } = await import('./ai')
+const { CHAT_TOOLS } = await import('./ask-agent')
+const { TOOLS: DRAFT_TOOLS } = await import('./draft-agent')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -61,7 +66,7 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const runs: string[] = []
 const events: string[] = []
 // What the creator does while a Workflow waits for answers. Null lets the wait time out.
-const waits = { onWait: null as (() => Promise<void>) | null }
+const waits = { onWait: null as (() => Promise<void>) | null, beforeRetry: null as (() => Promise<void>) | null, beforeSleep: null as (() => Promise<void>) | null }
 const bucket = new Map<string, Uint8Array>()
 const binding = {
   create: async ({ id }: { id: string }) => {
@@ -79,10 +84,11 @@ Object.assign(env, {
   MEDIA: {
     put: async (key: string, body: Uint8Array) => void bucket.set(key, body),
     get: async (key: string) => (bucket.has(key) ? { arrayBuffer: async () => bucket.get(key)?.slice().buffer } : null),
+    head: async (key: string) => (bucket.has(key) ? { size: bucket.get(key)?.length } : null),
   },
 })
 
-/** Runs a step's function, again after a throw, up to 3 retries, as Workflows does. */
+/** Runs a step's function, again after a throw, up to 3 retries, as Workflows does. A sleep runs the other instances started so far. */
 const step = {
   do: async (_name: string, ...args: unknown[]) => {
     for (let attempt = 0; ; attempt++) {
@@ -90,8 +96,14 @@ const step = {
         return await (args.at(-1) as () => Promise<unknown>)()
       } catch (error) {
         if (attempt === 3 || args.length === 1) throw error
+        await waits.beforeRetry?.()
       }
     }
+  },
+  sleep: async () => {
+    await waits.beforeSleep?.()
+    waits.beforeSleep = null
+    await drain()
   },
   waitForEvent: async () => {
     if (!waits.onWait) throw new Error('timed out')
@@ -103,9 +115,10 @@ const askRun = (askId: string) => new CarouselAskWorkflow({} as never, {} as nev
 const takeRun = (takeId: string, attempt = 1) => new TakeWorkflow({} as never, {} as never).run({ payload: { takeId, attempt } } as never, step as never)
 
 /** Runs every Workflow instance started so far that has not run, until none is left. */
+let ran = 0
 async function drain() {
-  for (let done = 0; done < runs.length; done++) {
-    const id = runs[done]
+  while (ran < runs.length) {
+    const id = runs[ran++]
     const take = id.match(/^(tk_.+)-(\d+)$/)
     await (take ? takeRun(take[1], Number(take[2])) : id.startsWith('ca_') ? askRun(id) : planRun(id))
   }
@@ -136,8 +149,11 @@ const brief = (name: string) => ({ name, direction: `Do ${name}` })
 beforeEach(async () => {
   Object.assign(fake, { chat: [], chatRequests: [], photo: false, plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [], previews: [] })
   runs.length = 0
+  ran = 0
   events.length = 0
   waits.onWait = null
+  waits.beforeRetry = null
+  waits.beforeSleep = null
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -357,7 +373,7 @@ describe('askGlendy', () => {
     expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"not_a_photo\\"}')
 
     const [frame, faded] = rows("SELECT id FROM slide_take WHERE origin = 'generated' ORDER BY rowid") as { id: string }[]
-    fake.chat = [say(null, ['use_version', { takeId: frame.id }], ['use_version', { takeId: faded.id }]), say('Both are in the carousel.')]
+    fake.chat = [say(null, ['use_version', { takeIds: [frame.id] }], ['use_version', { takeIds: [faded.id] }]), say('Both are in the carousel.')]
     await askAll('Use them both')
     await drain()
     const after = await getCarousel(dana, { carouselId: 'c1' })
@@ -450,6 +466,101 @@ describe('askGlendy', () => {
       { status: 'failed', errorCode: 'takes_failed', rounds: [] },
     ])
   })
+
+  describe('styles', () => {
+    beforeEach(() => {
+      harness.current.sqlite.exec(`
+        INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES
+          ('s1', 'b1', 'u1', 'yatb', 'Black and yellow, huge type.'), ('s2', 'b1', 'u1', 'Bold serif', 'Serif.'), ('s3', 'b1', 'u1', 'Bold sans', 'Sans.'),
+          ('s4', 'b2', 'u2', 'Eve style', 'Not yours.');
+        INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
+          VALUES ('i1', 's1', 0, 'brands/b1/styles/s1/i1', 'a.png', 'image/png', 3, 1080, 1350);
+      `)
+      bucket.set('brands/b1/styles/s1/i1', new Uint8Array([7, 8, 9]))
+    })
+    /** The tool results the model was sent at request `n`, as text. */
+    const results = (n: number) => fake.chatRequests[n].messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[]).map((p) => p.content).join('\n'))
+    const restyles = () => rows(`SELECT revision, json_array_length(ops) AS ops FROM carousel_revision WHERE carousel_id = 'c1' AND ops LIKE '%slide.replace%' ORDER BY revision`)
+
+    it("has the draft's own style tools", () => {
+      expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['make_versions', 'list_styles', 'get_style', 'use_version', 'ask_questions']))
+      for (const name of ['list_styles', 'get_style']) expect(CHAT_TOOLS.find((t) => t.name === name)).toBe(DRAFT_TOOLS.find((t) => t.name === name))
+    })
+
+    it("lists the creator's styles and reads one, in words", async () => {
+      fake.chat = [say(null, ['list_styles', {}], ['get_style', { styleId: 's1' }], ['get_style', { styleId: 's4' }]), say('You have yatb, Bold serif and Bold sans.')]
+      await askAll('what styles do I have?')
+      await drain()
+      const [list, yatb, eves] = results(1)
+      expect(list).toContain('"title":"yatb"')
+      expect(list).toContain('"title":"Bold sans"')
+      expect(list).not.toContain('Eve style')
+      expect(yatb).toContain('<style_instructions>\nBlack and yellow, huge type.\n</style_instructions>')
+      // The chat sees the style's reference image.
+      expect(sent(1)).toContain(`"value":"${Buffer.from([7, 8, 9]).toString('base64')}"`)
+      expect(eves).toContain('There is no style with the id s4')
+      expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'You have yatb, Bold serif and Bold sans.', rounds: [] }])
+    })
+
+    /** A restyle as the prompt has the model do it: find and read the style, a version of every slide with it, then use them all. */
+    const styled = { name: 'yatb', direction: 'Black and yellow, huge type. Keep the words.' }
+    const restyleChat = (reply: string) => [
+      say(null, ['list_styles', {}]),
+      say(null, ['get_style', { styleId: 's1' }]),
+      say(null, ['make_versions', { slides: [{ slide: 1, takes: [styled] }, { slide: 2, takes: [styled] }] }]),
+      (request: ChatRequest) => {
+        const made = JSON.parse(request.messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[])[0].content).at(-1) ?? '{}')
+        return say(null, ['use_version', { takeIds: made.slides.flatMap((sl: { versions: { takeId: string }[] }) => sl.versions.map((v) => v.takeId)) }])
+      },
+      say(reply),
+    ]
+
+    it('writes versions in the style, and use_version waits for them and puts them all in as one revision that undo takes back', async () => {
+      const before = await getCarousel(dana, { carouselId: 'c1' })
+      fake.chat = restyleChat('restyled all 2 slides in yatb.')
+      await askAll('update the carousel to fit my yatb style')
+      await drain()
+      const c = await chat()
+      expect(c.busy).toBe(false)
+      expect(c.turns).toMatchObject([
+        {
+          status: 'planned',
+          reply: 'restyled all 2 slides in yatb.',
+          rounds: [
+            { slideId: 'sl_slide0001', number: 1, takes: [{ name: 'yatb', status: 'ready', inUse: true }] },
+            { slideId: 'sl_slide0002', number: 1, takes: [{ name: 'yatb', status: 'ready', inUse: true }] },
+          ],
+        },
+      ])
+      expect(fake.chatRequests).toHaveLength(5)
+      expect(JSON.parse(results(4).at(-1) ?? '')).toEqual({ ok: true, revision: 2 })
+      expect(restyles()).toEqual([{ revision: 2, ops: 2 }])
+      const writes = fake.calls.filter((call) => call.tool === 'write_take')
+      expect(writes).toHaveLength(2)
+      for (const write of writes) expect(write.text).toContain('Write the version "yatb": Black and yellow, huge type.')
+      const after = await getCarousel(dana, { carouselId: 'c1' })
+      const takes = rows(`SELECT slide FROM slide_take WHERE origin = 'generated' ORDER BY slide_id`) as { slide: string }[]
+      expect(after.ok && after.doc?.slides).toEqual(takes.map((t) => JSON.parse(t.slide)))
+
+      expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true })
+      const undone = await getCarousel(dana, { carouselId: 'c1' })
+      expect(undone.ok && undone.doc?.slides).toEqual(before.ok && before.doc?.slides)
+      expect((await chat()).turns[0].rounds.flatMap((r) => r.takes.map((t) => t.inUse))).toEqual([false, false])
+    })
+
+    it('applies use_version once when its step is retried', async () => {
+      const fail = (when: string) => `CREATE TRIGGER fail_${when} BEFORE ${when} ON carousel_message WHEN NEW.content LIKE '%revision%' BEGIN SELECT RAISE(ABORT, 'D1 went away'); END;`
+      harness.current.sqlite.exec(fail('insert') + fail('update'))
+      waits.beforeRetry = async () => void harness.current.sqlite.exec('DROP TRIGGER IF EXISTS fail_insert; DROP TRIGGER IF EXISTS fail_update;')
+      fake.chat = restyleChat('restyled all 2 slides in yatb.')
+      await askAll('restyle the carousel in yatb')
+      await drain()
+      // The save after the revision failed once, and the step ran again.
+      expect(rows(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'fail_%'`)).toEqual([])
+      expect(JSON.parse(results(4).at(-1) ?? '')).toEqual({ ok: true, revision: 2 })
+      expect(restyles()).toEqual([{ revision: 2, ops: 2 }])
+    })
+  })
 })
 
 describe('useTake', () => {
@@ -457,7 +568,7 @@ describe('useTake', () => {
     await ask('Show me new takes')
     await drain()
     const [original, big] = (await room()).takes
-    const used = await useTake(dana, { takeId: big.id, batchId: crypto.randomUUID() })
+    const used = await useTake(dana, { takeIds: [big.id], batchId: crypto.randomUUID() })
     expect(used).toMatchObject({ ok: true })
     const doc = await getCarousel(dana, { carouselId: 'c1' })
     expect(doc.ok && doc.doc?.slides.map((s) => s.id)).toEqual(['sl_slide0001', 'sl_slide0002'])
@@ -470,7 +581,7 @@ describe('useTake', () => {
 
     expect(await undoCarousel(dana, { carouselId: 'c1', revision: used.ok ? used.revision : 0 })).toMatchObject({ ok: true })
     expect((await room()).inUseTakeId).toBe(original.id)
-    expect(await useTake(eve, { takeId: big.id, batchId: crypto.randomUUID() })).toEqual({ ok: false, error: 'not_found' })
+    expect(await useTake(eve, { takeIds: [big.id], batchId: crypto.randomUUID() })).toEqual({ ok: false, error: 'not_found' })
   })
 
   it('a hand edit leaves no take in use, and the next open ask saves it as a second original', async () => {

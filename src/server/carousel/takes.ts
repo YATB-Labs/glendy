@@ -4,7 +4,7 @@
 // tool loop over the editor's tools (./ask-agent.ts), and gives each slide it makes versions of a take_request. The chat and the rounds are read from these rows. The CAROUSEL_ASK Workflow plans an ask from the
 // editor, the TAKE_REQUEST Workflow plans an ask on a slide, and one TAKE Workflow instance writes each attempt of a take
 // (./take-workflows.ts).
-import { parsePartialJSON } from '@tanstack/ai'
+import { parsePartialJSON, type TextPart } from '@tanstack/ai'
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
@@ -17,10 +17,12 @@ import { brand, carousel, carouselAsk, carouselConversation, carouselMessage, sl
 import { listBrandAssets } from '#/server/library/assets'
 import { instanceId, startOnce } from '#/server/workflows'
 import { AiFailure, askDraftModel, askTool, CHAT_LOOP, DRAFT_MODEL } from './ai'
+import { readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
-import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
+import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS, VERSION_WAIT_MS } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
-import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredMessage, type ToolCall } from './conversations'
+import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
+import { GetStyleInput } from './draft-agent'
 import { notAsked, openQuestions, questionsOf } from './questions'
 import { takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
@@ -309,21 +311,17 @@ const uuidFrom = async (seed: string) => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
+const invalidInput = (error: z.ZodError) => ({ ok: false, error: 'invalid_input', issues: error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) })
+const slidesNow = async (carouselId: string) => (await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, carouselId)).get())?.doc?.slides ?? []
+
 /**
- * Starts a round of versions on each slide the call names, from the slide as it is now: the Original as in
- * askForTakes and a take_request with the ask's id and its takes planned already. Ids come from the ask and the call,
- * so a retry starts each once.
+ * Starts a round on each slide, from the slide as it is now: the Original as in askForTakes and a take_request with
+ * the ask's id, its takes planned already. Ids come from the ask and the call, so a
+ * retry starts each once.
  */
-async function makeVersions(run: AskRun, callId: string, raw: unknown) {
-  const parsed = MakeVersionsInput.safeParse(raw)
-  if (!parsed.success) return { ok: false, error: 'invalid_input', issues: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) }
-  const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
-  const slides = row?.doc?.slides ?? []
-  const plan = clampPlan({ reply: '', groups: parsed.data.slides.map((s) => ({ parent: s.slide, takes: s.takes })) }, slides.map((s) => s.id))
-  if (!plan?.groups.length) return { ok: false, error: 'slide_not_found' }
+async function startRounds(run: AskRun, callId: string, rounds: { slide: Slide; takes: { name: string; direction: string }[] }[]) {
   const rows = await Promise.all(
-    plan.groups.map(async ({ parentId: slideId, takes }) => {
-      const slide = slides.find((s) => s.id === slideId) as Slide
+    rounds.map(async ({ slide, takes }) => {
       const parentId = await ensureCurrentTake(run.carouselId, slide)
       return {
         id: `tr_${(await sha256(`${run.id}.${callId}.${slide.id}`)).slice(0, 20)}`,
@@ -343,22 +341,72 @@ async function makeVersions(run: AskRun, callId: string, raw: unknown) {
   const [first, ...rest] = rows.map((r) => db.insert(takeRequest).values(r).onConflictDoNothing())
   await db.batch([first, ...rest])
   await startRequests(rows.map((r) => r.id))
-  return { ok: true, slides: plan.groups.map((g) => ({ slideId: g.parentId, versions: g.takes.map((t) => t.name) })) }
+  return rows.map((r) => r.id)
+}
+
+/** make_versions: a round of the versions the call names on each slide it names. */
+async function makeVersions(run: AskRun, callId: string, raw: unknown) {
+  const parsed = MakeVersionsInput.safeParse(raw)
+  if (!parsed.success) return invalidInput(parsed.error)
+  const slides = await slidesNow(run.carouselId)
+  const plan = clampPlan({ reply: '', groups: parsed.data.slides.map((s) => ({ parent: s.slide, takes: s.takes })) }, slides.map((s) => s.id))
+  if (!plan?.groups.length) return { ok: false, error: 'slide_not_found' }
+  const requestIds = await startRounds(run, callId, plan.groups.map((g) => ({ slide: slides.find((s) => s.id === g.parentId) as Slide, takes: g.takes })))
+  return {
+    ok: true,
+    slides: plan.groups.map((g, at) => ({ slideId: g.parentId, versions: g.takes.map((t, i) => ({ takeId: planTakeId(requestIds[at], 0, i), name: t.name })) })),
+  }
+}
+
+/** What use_version answers while a version it names is written: the Workflow waits and runs the call again. */
+export const PENDING = Symbol('pending')
+
+/**
+ * Whether a use_version call waits: while a round this ask started is planning, or a take it names is writing, up to
+ * VERSION_WAIT_MS after the ask's newest round. A take of a round still planning has no row yet.
+ */
+async function versionsPending(run: AskRun, raw: unknown) {
+  const takeIds = (raw as { takeIds?: unknown } | null)?.takeIds
+  const requests = await db.select({ id: takeRequest.id, status: takeRequest.status, createdAt: takeRequest.createdAt }).from(takeRequest).where(eq(takeRequest.askId, run.id))
+  if (requests.length === 0 || !Array.isArray(takeIds)) return false
+  if (Date.now() - Math.max(...requests.map((r) => r.createdAt.getTime())) >= VERSION_WAIT_MS) return false
+  const planning = requests.flatMap((r) => (r.status === 'planning' ? [r.id] : []))
+  // A step that died after saving the rounds may not have started them all.
+  await startRequests(planning)
+  if (planning.length) return true
+  const writing = await db.select({ id: slideTake.id }).from(slideTake).where(and(inArray(slideTake.id, takeIds.filter((t): t is string => typeof t === 'string')), eq(slideTake.status, 'writing')))
+  return writing.length > 0
+}
+
+type ChatResult = { content: (TextPart | StoredImage)[]; error?: string }
+
+/** A tool's result as the model reads it: its JSON, and an error when it failed. */
+const answered = (result: unknown): ChatResult => {
+  const text = JSON.stringify(result)
+  return { content: [{ type: 'text', content: text }], ...((result as { ok?: unknown } | null)?.ok === false && { error: text }) }
 }
 
 /** Runs one of the chat's tool calls as the creator, on the ask's carousel. */
-async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Promise<unknown> {
-  if (call.name === 'make_versions') return makeVersions(run, call.id, call.input)
-  if (call.name === ASK_QUESTIONS) return { ok: false, error: notAsked(call, calls) }
+async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Promise<ChatResult | typeof PENDING> {
+  if (call.name === 'make_versions') return answered(await makeVersions(run, call.id, call.input))
+  if (call.name === 'use_version' && (await versionsPending(run, call.input))) return PENDING
+  if (call.name === 'list_styles' || call.name === 'get_style') {
+    const input = GetStyleInput.safeParse(call.input)
+    if (call.name === 'get_style' && !input.success) return answered(invalidInput(input.error))
+    const answer = await styleAnswer(run.brandId, call.name === 'get_style' ? input.data?.styleId : undefined)
+    return answer.ok ? { content: answer.content } : { content: [{ type: 'text', content: answer.text }], error: answer.text }
+  }
+  if (call.name === ASK_QUESTIONS) return answered({ ok: false, error: notAsked(call, calls) })
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
-  return runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
+  return answered(await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text }))
 }
 
 /**
  * One turn of the ask's loop: asks the model unless the newest answer still has calls to run, runs them, and saves
- * each result as it comes, so a retried step runs no call twice. `done` once Glendy answers without calling a tool.
+ * each result as it comes, so a retried step runs no call twice. `done` once Glendy answers without calling a tool,
+ * `pending` while use_version waits for versions being written: run the turn again later and it goes on from that call.
  */
-export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolean; waiting?: string }> {
+export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolean; waiting?: string; pending?: boolean }> {
   const conversationId = askConversationId(run.id)
   const history = await conversationMessages(conversationId)
   const last = history.at(-1)
@@ -369,7 +417,8 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   let answer: StoredMessage | undefined =
     last.role === 'assistant' ? last : previous?.role === 'assistant' && toolCalls(previous).some((c) => !results.some((r) => r.toolCallId === c.id)) ? previous : undefined
   if (!answer) {
-    const reply = await askDraftModel(askRequest(run.id, await contextOf(run), history), undefined, CHAT_LOOP)
+    const [context, shown] = await Promise.all([contextOf(run), readImages(history)])
+    const reply = await askDraftModel(askRequest(run.id, context, history, (key) => shown.get(key)), undefined, CHAT_LOOP)
     console.log('Ask turn', { askId: run.id, turn, finish: reply.finishReason, usage: reply.usage })
     if (reply.finishReason === 'content_filter') throw new AiFailure('takes_failed', 'the model declined to answer')
     if (reply.finishReason === 'length') {
@@ -388,9 +437,8 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   for (const call of calls) {
     if (results.some((r) => r.toolCallId === call.id)) continue
     const result = await runChatCall(run, call, calls)
-    const text = JSON.stringify(result)
-    const failed = (result as { ok?: unknown } | null)?.ok === false
-    results = [...results, { role: 'tool', toolCallId: call.id, content: [{ type: 'text', content: text }], ...(failed && { error: text }) }]
+    if (result === PENDING) return { done: false, pending: true }
+    results = [...results, { role: 'tool', toolCallId: call.id, ...result }]
     if (turn === MAX_ASK_TURNS - 1 && call === calls.at(-1)) results.push(note('This is your last turn: answer the creator now, without tools.'))
     await saveMessage(conversationId, { seq: seq + 1, role: 'user', content: results })
   }

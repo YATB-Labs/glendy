@@ -1,11 +1,14 @@
 // The transcript and storyboard rows the CONVERT Workflow writes for a video asset. Every write is an insert that
 // ignores a row already there, so a retried step or a second conversion of the same post changes nothing.
+import type { TextPart } from '@tanstack/ai'
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
-import type { StyleSnapshot } from '#/server/styles/styles'
+import { brandStyles, styleSnapshot, type StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput } from './ai'
+import type { StoredImage, StoredMessage } from './conversations'
+import { imageKeys, styleParts, stylesText } from './draft-agent'
 import { SHEET, WHISPER, type TranscriptChunk } from './media'
 import { toSrt } from './srt'
 
@@ -77,6 +80,29 @@ export async function styleReferences(style: StyleSnapshot): Promise<StyleSnapsh
     kept.push(reference)
   }
   return kept
+}
+
+/**
+ * list_styles' answer (no `styleId`) or get_style's, for the draft and the editor's chat: the tool result's parts and
+ * the style's title, or the error to answer with.
+ */
+export async function styleAnswer(brandId: string, styleId?: string): Promise<{ ok: true; content: (TextPart | StoredImage)[]; styleTitle?: string } | { ok: false; text: string }> {
+  if (styleId === undefined) return { ok: true, content: [{ type: 'text', content: stylesText(await brandStyles(brandId)) }] }
+  const style = await styleSnapshot(brandId, styleId)
+  if (!style) return { ok: false, text: `There is no style with the id ${styleId}. Call list_styles for the creator's styles.` }
+  return { ok: true, content: styleParts(style, await styleReferences(style)), styleTitle: style.title }
+}
+
+/** Every image the history still shows, read from R2 as base64. One gone from R2, such as a deleted style's, is left out. */
+export async function readImages(history: StoredMessage[]) {
+  const keys = new Set(history.flatMap((r) => r.content.flatMap(imageKeys)))
+  const read = await Promise.all(
+    [...keys].map(async (key) => {
+      const object = await env.MEDIA.get(key)
+      return object ? [[key, Buffer.from(await object.arrayBuffer()).toString('base64')] as const] : []
+    }),
+  )
+  return new Map(read.flat())
 }
 
 /** What the draft model reads: the transcript lines and every storyboard sheet's JPEG with its cell-to-time rule. */

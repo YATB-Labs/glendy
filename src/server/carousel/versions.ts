@@ -2,7 +2,7 @@
 // never changes the carousel's slides. Each change it makes is saved as a new version of the slide, a ready take in a
 // round of its own, from the slide as it is or from another version. useTake is the one way a version reaches the
 // carousel, as one revision the creator can undo. The creator's editor and the takes Workflows use the same takes.
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { applyAll, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { sha256, slideHash, takeName } from '#/lib/takes'
@@ -114,28 +114,38 @@ export async function saveVersion(actor: Actor, v: VersionOf, ops: (doc: Carouse
 }
 
 /** A take of a carousel the actor owns, with that carousel's status. */
-const ownedTake = (actor: Actor, takeId: string) =>
+const ownedTakes = (actor: Actor, takeIds: string[]) =>
   db
-    .select({ carouselId: slideTake.carouselId, slideId: slideTake.slideId, status: slideTake.status, slide: slideTake.slide })
+    .select({ id: slideTake.id, carouselId: slideTake.carouselId, slideId: slideTake.slideId, status: slideTake.status, slide: slideTake.slide })
     .from(slideTake)
     .innerJoin(carousel, eq(carousel.id, slideTake.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(slideTake.id, takeId), eq(brand.ownerUserId, actor.userId)))
-    .get()
+    .where(and(inArray(slideTake.id, takeIds), eq(brand.ownerUserId, actor.userId)))
 
-export const useTakeInput = z.object({ takeId: z.string().min(1), batchId: z.uuid() })
+export const useTakeInput = z.object({ takeIds: z.array(z.string().min(1)).min(1).max(50), batchId: z.uuid() })
 
-/** Puts a ready take in the carousel in place of its slide, as one revision by the actor that undoCarousel reverts. */
+/**
+ * Puts ready takes of one carousel in it, each in place of its slide, as one revision by the actor that undoCarousel
+ * reverts. take_not_ready names the takes that are not ready, and changes nothing.
+ */
 export async function useTake(actor: Actor, input: z.infer<typeof useTakeInput>) {
-  const take = await ownedTake(actor, input.takeId)
-  if (!take) return { ok: false, error: 'not_found' } as const
-  if (take.status !== 'ready' || !take.slide) return { ok: false, error: 'take_not_ready' } as const
-  const result = await applyCarouselOps(actor, { carouselId: take.carouselId, batchId: input.batchId, ops: [{ op: 'slide.replace', slideId: take.slideId, slide: take.slide }] })
+  const ids = [...new Set(input.takeIds)]
+  const found = await ownedTakes(actor, ids)
+  const takes = ids.flatMap((id) => found.filter((t) => t.id === id))
+  if (takes.length !== ids.length || new Set(takes.map((t) => t.carouselId)).size !== 1) return { ok: false, error: 'not_found' } as const
+  const notReady = takes.filter((t) => t.status !== 'ready' || !t.slide).map((t) => t.id)
+  if (notReady.length) return { ok: false, error: 'take_not_ready', takeIds: notReady } as const
+  const ops = takes.map((t) => ({ op: 'slide.replace' as const, slideId: t.slideId, slide: t.slide as Slide }))
+  const result = await applyCarouselOps(actor, { carouselId: takes[0].carouselId, batchId: input.batchId, ops })
   return result.ok ? ({ ok: true, revision: result.revision, doc: result.doc } as const) : result
 }
 
-/** The carousel a take belongs to, when the actor owns it. */
-export const takeCarousel = async (actor: Actor, takeId: string) => (await ownedTake(actor, takeId))?.carouselId ?? null
+/** The carousel each take belongs to, when the actor owns them all and they share one, else null. */
+export async function takesCarousel(actor: Actor, takeIds: string[]) {
+  const takes = await ownedTakes(actor, takeIds)
+  const carousels = new Set(takes.map((t) => t.carouselId))
+  return takes.length === new Set(takeIds).size && carousels.size === 1 ? takes[0].carouselId : null
+}
 
 /** Every version of a slide, oldest first, and which one the carousel uses now. */
 export async function listVersions(actor: Actor, input: { carouselId: string; slideId: string }) {
