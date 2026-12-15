@@ -5,16 +5,21 @@ import type { StoredMessage, StoredModelMessage, ToolCall } from './conversation
 import {
   checkCall,
   contextParts,
+  DEFAULT_UPLOAD_LIMIT,
   draftRequest,
   MAX_DRAFT_SLIDES,
   MAX_FRAME_VIEWS,
   MAX_RENDERS_PER_SLIDE,
   MAX_SHEETS,
+  MAX_UPLOAD_LIMIT,
+  MAX_UPLOAD_VIEWS,
   previewSlide,
   replay,
   SYSTEM_PROMPT,
   TOOLS,
   trimHistory,
+  uploadParts,
+  uploadsText,
   watchAnswer,
   type Built,
   type DraftState,
@@ -34,7 +39,7 @@ const idea = (text: string) => ({ idea: text, layout: 'big statement', content: 
 const outline = { title: 'Three things', look, slides: [idea('Hook'), idea('Two'), idea('End')] }
 const empty: DraftState = { plan: null, slides: [], slideStatus: [] }
 const layer = (name: string, html: string, box = { left: 0, top: 0, width: 1080, height: 1350 }) => ({ name, ...box, html })
-const fresh = (): Usage => ({ renders: new Map(), frames: 0, sheets: 0 })
+const fresh = (): Usage => ({ renders: new Map(), frames: 0, uploads: 0, sheets: 0 })
 const check = (state: DraftState, call: ToolCall, usage = fresh()) => checkCall(state, call, '4:5', usage, 10_000)
 const planned = (): DraftState => {
   const done = check(empty, { id: 'toolu_outline', name: 'set_outline', input: outline })
@@ -49,12 +54,36 @@ const written = (state: DraftState, index: number, id = `toolu_write${index}`) =
 
 describe('the tools', () => {
   it('close every object, use no schema keyword strict tools refuse, and run nothing themselves', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish', 'ask_questions'])
+    expect(TOOLS.map((t) => t.name)).toEqual([
+      'list_styles',
+      'get_style',
+      'list_uploads',
+      'get_upload',
+      'set_outline',
+      'write_slide',
+      'render_slide',
+      'render_carousel',
+      'view_frame',
+      'delete_slide',
+      'move_slide',
+      'finish',
+      'ask_questions',
+    ])
     for (const tool of TOOLS) {
       expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
       expect(JSON.stringify(tool.inputSchema)).not.toMatch(/"\$schema"|"minimum"|"maximum"|"minLength"|"maxLength"|"minItems"|"maxItems"/)
       expect(tool.execute).toBeUndefined()
     }
+    expect(TOOLS.find((t) => t.name === 'list_uploads')?.inputSchema).toMatchObject({
+      type: 'object',
+      required: ['type', 'cursor', 'limit'],
+      properties: { type: expect.any(Object), cursor: expect.any(Object), limit: expect.any(Object) },
+    })
+    expect(TOOLS.find((t) => t.name === 'get_upload')?.inputSchema).toMatchObject({
+      type: 'object',
+      required: ['uploadId'],
+      properties: { uploadId: { type: 'string' } },
+    })
   })
 })
 
@@ -64,6 +93,12 @@ describe('the system prompt', () => {
     expect(SYSTEM_PROMPT).toContain(
       'Once you are confident in how the slides look, work on as many as you can in parallel: in one turn, write several slides with write_slide and render each with render_slide, then check every picture the same way.\n5. ',
     )
+  })
+
+  it('tells Glendy to browse uploads when the carousel benefits from them and skip them otherwise', () => {
+    expect(SYSTEM_PROMPT).toContain('list_uploads')
+    expect(SYSTEM_PROMPT).toContain('get_upload')
+    expect(SYSTEM_PROMPT).toContain('Skip list_uploads and get_upload')
   })
 })
 
@@ -159,6 +194,19 @@ describe('checkCall', () => {
     expect(check(planned(), { id: 't', name: 'list_styles', input: {} })).toEqual({ kind: 'styles' })
     expect(check(planned(), { id: 't', name: 'get_style', input: { styleId: 's1' } })).toEqual({ kind: 'style', styleId: 's1' })
     expect(check(planned(), { id: 't', name: 'get_style', input: {} })).toMatchObject({ kind: 'error' })
+  })
+
+  it('validates list_uploads filters, cursor and limit, and caps get_upload views', () => {
+    expect(check(planned(), { id: 't', name: 'list_uploads', input: { type: '', cursor: '', limit: 0 } })).toEqual({ kind: 'uploads', type: null, cursor: null, limit: DEFAULT_UPLOAD_LIMIT })
+    expect(check(planned(), { id: 't', name: 'list_uploads', input: { type: 'photo', cursor: '1000:as_1', limit: 5 } })).toEqual({ kind: 'uploads', type: 'photo', cursor: '1000:as_1', limit: 5 })
+    expect(check(planned(), { id: 't', name: 'list_uploads', input: { type: 'video', cursor: '', limit: 0 } })).toMatchObject({ kind: 'error', text: expect.stringContaining('Unknown upload type') })
+    expect(check(planned(), { id: 't', name: 'list_uploads', input: { type: '', cursor: 'bad-cursor', limit: 0 } })).toMatchObject({ kind: 'error', text: expect.stringContaining('cursor') })
+    expect(check(planned(), { id: 't', name: 'list_uploads', input: { type: '', cursor: '', limit: -1 } })).toMatchObject({ kind: 'error' })
+    expect(check(planned(), { id: 't', name: 'list_uploads', input: { type: '', cursor: '', limit: MAX_UPLOAD_LIMIT + 1 } })).toMatchObject({ kind: 'error' })
+    expect(check(planned(), { id: 't', name: 'get_upload', input: { uploadId: 'as_1' } })).toEqual({ kind: 'upload', uploadId: 'as_1' })
+    expect(check(planned(), { id: 't', name: 'get_upload', input: { uploadId: '   ' } })).toMatchObject({ kind: 'error' })
+    expect(check(planned(), { id: 't', name: 'get_upload', input: {} })).toMatchObject({ kind: 'error' })
+    expect(check(planned(), { id: 't', name: 'get_upload', input: { uploadId: 'as_1' } }, { ...fresh(), uploads: MAX_UPLOAD_VIEWS })).toMatchObject({ kind: 'error', text: expect.stringContaining(`${MAX_UPLOAD_VIEWS} uploads`) })
   })
 
   it('moves and deletes a slide with its place in the outline', () => {
@@ -317,7 +365,52 @@ describe('replay', () => {
     expect(state.slides.map((s) => s?.layers.map((l) => (l.type === 'html' ? l.name : l.type)) ?? null)).toEqual([['Background', 'Headline'], null, null])
     // The failed render still left slide 0 being checked.
     expect(state.slideStatus).toEqual(['checking', 'queued', 'queued'])
-    expect(usage).toEqual({ renders: new Map([[0, 2]]), frames: 5, sheets: 0 })
+    expect(usage).toEqual({ renders: new Map([[0, 2]]), frames: 5, uploads: 0, sheets: 0 })
+  })
+})
+
+describe('uploadsText and uploadParts', () => {
+  const sample = {
+    id: 'as_1',
+    brandId: 'b1',
+    kind: 'photo' as const,
+    name: 'Matcha pour',
+    nameSource: 'generated' as const,
+    fileName: 'IMG_1.png',
+    contentType: 'image/png',
+    sizeBytes: 1200,
+    width: 1080,
+    height: 1350,
+    createdAt: new Date('2026-12-01T10:00:00Z'),
+    analysis: 'ready' as const,
+    description: 'Overhead shot of iced matcha being poured.',
+    tags: ['matcha', 'drink'],
+    colors: ['green', 'white'],
+    visibleText: 'MATCHA',
+    url: '/api/brands/b1/assets/as_1/file',
+    thumbnailUrl: '/api/brands/b1/assets/as_1/file?size=small',
+  }
+
+  it('formats empty libraries, filtered empty libraries, paged end, and populated pages', () => {
+    expect(uploadsText([], null)).toBe('The creator has no uploads yet.')
+    expect(uploadsText([], null, { type: 'photo' })).toBe('The creator has no photo uploads yet.')
+    expect(uploadsText([], null, { paged: true })).toBe('No more uploads.')
+    const text = uploadsText([sample], '1796119200000:as_1')
+    expect(text).toMatch(/^The creator's uploads, newest first:\n/)
+    expect(JSON.parse(text.split('\n')[1])).toEqual({
+      uploads: [{ id: 'as_1', name: 'Matcha pour', type: 'photo', width: 1080, height: 1350, created: '2026-12-01', description: 'Overhead shot of iced matcha being poured.', tags: ['matcha', 'drink'] }],
+      nextCursor: '1796119200000:as_1',
+    })
+  })
+
+  it('builds upload inspection parts with an R2 image, or a fallback note when preview is unavailable', () => {
+    const withImage = uploadParts(sample, { key: 'brands/b1/library/as_1.small.webp', contentType: 'image/webp' })
+    expect(withImage).toEqual([
+      { type: 'text', content: expect.stringContaining('Use "upload:as_1" in a photo layer') },
+      { type: 'image', source: { type: 'r2', key: 'brands/b1/library/as_1.small.webp', mimeType: 'image/webp' } },
+    ])
+    const withoutImage = uploadParts(sample, null)
+    expect(withoutImage).toEqual([{ type: 'text', content: expect.stringContaining('preview is unavailable') }])
   })
 })
 
@@ -357,6 +450,17 @@ describe('trimHistory', () => {
       ...history.slice(1).map((r) => ({ ...r, seq: r.seq + 2 })),
     ]
     expect(trimHistory(read).flatMap(images)).toEqual(['style-ref', 'frame3', 'frame4', 'frame5', 'r2'])
+  })
+
+  it('keeps the latest three inspected upload images and stubs older ones', () => {
+    const inspected: StoredMessage[] = [
+      history[0],
+      answer(1, [1, 2, 3, 4].map((n) => toolCall(`u${n}`, 'get_upload', { uploadId: `as_${n}` }))),
+      { seq: 2, role: 'user', content: [1, 2, 3, 4].map((n) => picture(`u${n}`, `upload${n}`)) },
+    ]
+    const trimmedUploads = trimHistory(inspected)
+    expect(trimmedUploads.flatMap(images)).toEqual(['upload2', 'upload3', 'upload4'])
+    expect(JSON.stringify(trimmedUploads[2].content[0])).toContain('The picture of upload as_1 was removed')
   })
 
   it('keeps only the newest render of the whole carousel', () => {

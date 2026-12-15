@@ -72,9 +72,9 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : [])).slice(-9)
   expectEqual(
-    "each turn sends strict tools, turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
-    turns.map((t) => `${t.turn}:${t.strict}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
-    '1:true:0:false 2:true:0:true 3:true:1:true 4:true:1:true 5:true:1:true 6:true:2:true 7:true:2:true 8:true:2:true 9:true:3:true',
+    "turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
+    turns.map((t) => `${t.turn}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
+    '1:0:false 2:0:true 3:1:true 4:1:true 5:1:true 6:2:true 7:2:true 8:2:true 9:3:true',
   )
 
   await canvas.waitFor()

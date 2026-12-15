@@ -7,10 +7,9 @@ import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from '
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
-import { listBrandAssets } from '#/server/library/assets'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
-import { draftInput, readImages, styleAnswer } from './analysis'
+import { draftInput, getUploadAnswer, listUploadsAnswer, readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
 import { carouselForRun, failCarousel, patchProgress, saveProgress, writeDraft, type CarouselParams } from './carousels'
 import {
@@ -66,13 +65,12 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
     const seq = history.length
-    const [, shown, input, uploads] = await Promise.all([
+    const [, shown, input] = await Promise.all([
       setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
       readImages(trimHistory(history)),
       draftInput(run.assetId, run.durationMs),
-      listBrandAssets({ userId: run.userId }, { brandId: run.brandId, kind: 'photo', limit: 30 }),
     ])
-    const context = contextParts(input, aspect, uploads.ok ? uploads.assets.map((a) => ({ uploadId: a.id, name: a.name })) : [])
+    const context = contextParts(input, aspect)
     const watch = watchAnswer(seq, aspect, {
       live: (live) => setLiveReply(carouselId, attempt, live).catch(shows('live reply')),
       building: (preview) => patchProgress(carouselId, attempt, { building: preview }).catch(shows('preview')),
@@ -137,6 +135,21 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
         const answer = await styleAnswer(run.brandId, checked.kind === 'style' ? checked.styleId : undefined)
         if (!answer.ok) failure(answer.text)
         else results.push({ role: 'tool', toolCallId: call.id, content: answer.content, ...(answer.styleTitle && { metadata: { styleTitle: answer.styleTitle } }) })
+        break
+      }
+      case 'uploads': {
+        const answer = await listUploadsAnswer({ userId: run.userId }, run.brandId, checked)
+        if (!answer.ok) failure(answer.text)
+        else results.push({ role: 'tool', toolCallId: call.id, content: answer.content })
+        break
+      }
+      case 'upload': {
+        const answer = await getUploadAnswer({ userId: run.userId }, run.brandId, checked.uploadId)
+        if (!answer.ok) failure(answer.text)
+        else {
+          usage.uploads++
+          results.push({ role: 'tool', toolCallId: call.id, content: answer.content, metadata: { uploadName: answer.uploadName } })
+        }
         break
       }
       case 'edit':

@@ -205,12 +205,16 @@ const forms = ([doing, did, base]: readonly [string, string, string], what: stri
 const LOOK = ['Looking at', 'Looked at', 'look at'] as const
 const WRITE = ['Writing', 'Wrote', 'write'] as const
 
-function labels(tool: Exclude<DraftTool, 'finish'>, f: CallFacts, outlined: boolean, styleTitle: string | null): readonly [string, string, string] {
+function labels(tool: Exclude<DraftTool, 'finish'>, f: CallFacts, outlined: boolean, styleTitle: string | null, uploadName: string | null): readonly [string, string, string] {
   switch (tool) {
     case 'list_styles':
       return forms(LOOK, 'your styles')
     case 'get_style':
       return ['Reading your style', styleTitle ? `Read your style: ${styleTitle}` : 'Read your style', "Couldn't find that style"]
+    case 'list_uploads':
+      return forms(LOOK, 'your uploads')
+    case 'get_upload':
+      return ['Looking at an upload', uploadName ? `Looked at your upload: ${uploadName}` : 'Looked at an upload', "Couldn't find that upload"]
     case 'set_outline': {
       const [doing, did, failed] = forms(outlined ? ['Revising', 'Revised', 'revise'] : WRITE, 'the outline')
       return [doing, f.slides === undefined ? did : `${did}: ${plural(f.slides, 'slide')}`, failed]
@@ -244,7 +248,7 @@ export function messageViews(rows: (StoredMessage & { createdAt: Date })[], live
     if (name === 'finish') return facts.summary ? [{ type: 'text', text: facts.summary }] : []
     const result = results.get(id)
     const status: StepStatus = result ? (result.error !== undefined ? 'failed' : 'done') : (live?.status[id] ?? 'queued')
-    const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle))
+    const [doing, did, failed] = labels(name, facts, outlined, str(result?.metadata?.styleTitle), str(result?.metadata?.uploadName))
     if (name === 'set_outline' && status !== 'failed') outlined = true
     const label = status === 'done' ? did : status === 'failed' ? failed : doing
     return [{ type: 'step', id, tool: name, label, status, detail: name === 'write_slide' ? (facts.note ?? null) : null }]

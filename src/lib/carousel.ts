@@ -68,7 +68,7 @@ export function liveStatus({ slideStatus, building }: Pick<CarouselProgress, 'sl
 }
 
 /** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */
-export const DRAFT_TOOLS = ['list_styles', 'get_style', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
+export const DRAFT_TOOLS = ['list_styles', 'get_style', 'list_uploads', 'get_upload', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
 export type DraftTool = (typeof DRAFT_TOOLS)[number]
 
 /**

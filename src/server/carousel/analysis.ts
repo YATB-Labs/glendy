@@ -5,10 +5,11 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
+import { brandAssetFile, getBrandAsset, listBrandAssets } from '#/server/library/assets'
 import { brandStyles, styleSnapshot, type StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput } from './ai'
 import type { StoredImage, StoredMessage } from './conversations'
-import { imageKeys, styleParts, stylesText } from './draft-agent'
+import { imageKeys, styleParts, stylesText, uploadParts, uploadsText, type BrandAssetKind } from './draft-agent'
 import { SHEET, WHISPER, type TranscriptChunk } from './media'
 import { toSrt } from './srt'
 
@@ -67,6 +68,7 @@ export async function saveSheet(row: { assetId: string; sheet: number; r2Key: st
 // references are skipped and one style's total stays near 15 MB; resize them when styles with large screenshots need it.
 const MAX_REFERENCE_BYTES = 3.5 * 1024 * 1024
 const MAX_REFERENCES_TOTAL = 15 * 1024 * 1024
+const SUPPORTED_MODEL_IMAGES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
 
 /** The style's reference images that get_style shows, in order, leaving out what is gone from R2, too big for one image, or past the total. */
 export async function styleReferences(style: StyleSnapshot): Promise<StyleSnapshot['references']> {
@@ -91,6 +93,43 @@ export async function styleAnswer(brandId: string, styleId?: string): Promise<{ 
   const style = await styleSnapshot(brandId, styleId)
   if (!style) return { ok: false, text: `There is no style with the id ${styleId}. Call list_styles for the creator's styles.` }
   return { ok: true, content: styleParts(style, await styleReferences(style)), styleTitle: style.title }
+}
+
+/**
+ * list_uploads' answer, strictly scoped to the actor and brand through listBrandAssets.
+ */
+export async function listUploadsAnswer(
+  actor: { userId: string },
+  brandId: string,
+  input: { type: BrandAssetKind | null; cursor: string | null; limit: number },
+): Promise<{ ok: true; content: TextPart[] } | { ok: false; text: string }> {
+  const result = await listBrandAssets(actor, {
+    brandId,
+    ...(input.type ? { kind: input.type } : {}),
+    ...(input.cursor ? { cursor: input.cursor } : {}),
+    limit: input.limit,
+  })
+  if (!result.ok) return { ok: false, text: "The creator's uploads could not be read." }
+  return { ok: true, content: [{ type: 'text', content: uploadsText(result.assets, result.next, { type: input.type, paged: input.cursor !== null }) }] }
+}
+
+/**
+ * get_upload's answer, strictly scoped to the actor and brand: the upload's metadata and its small copy (or original
+ * when no small copy exists yet) as a model image when it fits Anthropic's vision limits.
+ */
+export async function getUploadAnswer(
+  actor: { userId: string },
+  brandId: string,
+  uploadId: string,
+): Promise<{ ok: true; content: (TextPart | StoredImage)[]; uploadName: string } | { ok: false; text: string }> {
+  const [asset, file] = await Promise.all([
+    getBrandAsset(actor, { brandId, assetId: uploadId }),
+    brandAssetFile(actor, { brandId, assetId: uploadId, small: true }),
+  ])
+  if (!asset.ok || !file.ok) return { ok: false, text: `There is no upload with the id ${uploadId}. Call list_uploads for the creator's uploads.` }
+  const object = await env.MEDIA.head(file.key)
+  const image = object && object.size <= MAX_REFERENCE_BYTES && SUPPORTED_MODEL_IMAGES.has(file.contentType) ? { key: file.key, contentType: file.contentType } : null
+  return { ok: true, content: uploadParts(asset.asset, image), uploadName: asset.asset.name }
 }
 
 /** Every image the history still shows, read from R2 as base64. One gone from R2, such as a deleted style's, is left out. */
