@@ -1,23 +1,22 @@
-# PR 131 proof (partial)
+# PR 131 proof
 
-Secrets were not injected on this Cloud Agent VM (`CLOUD_AGENT_INJECTED_SECRET_NAMES` is only `NGROK_AUTHTOKEN`). Infisical pull, real AI Gateway, and real Apify could not run until `INFISICAL_GLENDY_CLIENT_SECRET` (and `CLOUDFLARE_API_TOKEN` for remote Workers AI) are on the saved environment.
+## Grok Build VM (this cloud agent)
 
-## Missing Infisical secret (no fake fallback)
+Injected secret names: `NGROK_AUTHTOKEN` only.
 
-See `missing-secret.log`. The process exits 1 and names `INFISICAL_GLENDY_CLIENT_SECRET`.
+- `INFISICAL_GLENDY_DEV_TOKEN`: absent
+- `CLOUDFLARE_API_TOKEN`: absent
 
-## verify:flow on fakes
+`node scripts/cloud-dev-vars.ts` exit 1, names `INFISICAL_GLENDY_DEV_TOKEN`, does not write fakes. See `missing-secret.log`.
 
-`GLENDY_LOCAL_BINDINGS=1 npm run verify:flow -- --features login-guards,auth-onboarding`
+Infisical CLI v0.45.21 is installed. App start, Infisical key-name proof, signup, real Apify, and real AI Gateway were not run: no fake fallback.
 
-PASS: 37 checks (features: login-guards, auth-onboarding)
+Remote Workers AI / Vectorize stayed off (`CLOUDFLARE_API_TOKEN` absent).
 
-The run uses `scripts/verify-fake-dev-vars.ts` so Infisical real origins are not required.
+## Earlier verify:flow on fakes
 
-## Not yet proven (blocked on secrets)
+`GLENDY_LOCAL_BINDINGS=1 npm run verify:flow -- --features login-guards,auth-onboarding` — PASS: 37 checks.
 
-- `.dev.vars` key names from Infisical `dev`
-- `BETTER_AUTH_URL` host localhost after Infisical pull
-- empty `AI_GATEWAY_BASE_URL` / Apify `api.apify.com`
-- app start + sign-up with Infisical keys
-- one real AI Gateway call and one real Apify call
+## Thomas (Mac)
+
+`scripts/cloud-dev-vars.ts` with a YATB `dev:/` service token: 21 keys, mode 600, localhost auth, Apify `api.apify.com`, empty AI URL. Missing / staging-only / prod-only tokens exit 1.
