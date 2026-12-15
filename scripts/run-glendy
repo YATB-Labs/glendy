@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Starts Glendy's local dev environment: OrbStack (the Docker engine for the video-to-carousel ffmpeg container),
-# a .dev.vars if there is none, local D1 migrations, the fake TikTok, Meta, Apify, AI and Stripe servers that .dev.vars points
-# at, and `vite dev`. Ctrl-C stops everything it started.
+# Starts Glendy's local dev environment: a Docker engine (OrbStack on macOS, Docker Engine on Linux) for the
+# video-to-carousel ffmpeg container, a .dev.vars if there is none, local D1 migrations, the fake TikTok, Meta, Apify
+# and AI servers that .dev.vars points at, and `vite dev`. Ctrl-C stops everything it started (not the Docker engine).
 # Usage: scripts/run-glendy   (or npm run run-glendy)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,31 +11,60 @@ fail() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
 
 [ -d node_modules ] || { say "Installing dependencies"; npm ci; }
 
-# OrbStack runs the media container. Point Wrangler and Docker at its socket, whatever the default context is.
-command -v orb >/dev/null || fail "OrbStack isn't installed. Get it from https://orbstack.dev, or: brew install orbstack"
-if [ "$(orb status 2>/dev/null)" != "Running" ]; then
-  say "Starting OrbStack"
-  orb start
+wait_for_docker() {
+  local i
+  for i in $(seq 1 30); do docker info >/dev/null 2>&1 && return 0; sleep 1; done
+  docker info >/dev/null 2>&1
+}
+
+# The media container needs a Docker engine. OrbStack on macOS; otherwise the default Docker socket.
+if command -v orb >/dev/null; then
+  if [ "$(orb status 2>/dev/null)" != "Running" ]; then
+    say "Starting OrbStack"
+    orb start
+  fi
+  export DOCKER_HOST="unix://$HOME/.orbstack/run/docker.sock"
+  export WRANGLER_DOCKER_HOST="$DOCKER_HOST"
+  wait_for_docker || fail "OrbStack's Docker engine didn't answer at $DOCKER_HOST"
+else
+  command -v docker >/dev/null || fail "Docker isn't installed. Install Docker Engine, or on macOS OrbStack from https://orbstack.dev"
+  if ! docker info >/dev/null 2>&1; then
+    if command -v dockerd >/dev/null; then
+      say "Starting Docker engine"
+      sudo -n dockerd >/tmp/glendy-dockerd.log 2>&1 &
+    fi
+    wait_for_docker || true
+    if ! docker info >/dev/null 2>&1 && [ -S /var/run/docker.sock ]; then
+      sudo -n chmod 666 /var/run/docker.sock || true
+    fi
+  fi
+  wait_for_docker || fail "Docker's engine didn't answer. Start it (for example: sudo dockerd), then retry."
 fi
-export DOCKER_HOST="unix://$HOME/.orbstack/run/docker.sock"
-export WRANGLER_DOCKER_HOST="$DOCKER_HOST"
-for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
-docker info >/dev/null 2>&1 || fail "OrbStack's Docker engine didn't answer at $DOCKER_HOST"
 
 # A missing .dev.vars becomes the example's fake-server setup with fresh local secrets. Values are never printed.
-if [ ! -f .dev.vars ]; then
-  say "No .dev.vars: creating one from .dev.vars.example (fake TikTok, Meta and Apify). For Infisical dev keys, run npm run env:pull."
-  (umask 077 && SECRET="$(openssl rand -base64 32)" TOKEN_KEY="$(openssl rand -base64 32)" node -e '
-    const fs = require("fs")
-    const s = fs.readFileSync(".dev.vars.example", "utf8")
-      .replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=" + process.env.SECRET)
-      .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, "TOKEN_ENCRYPTION_KEY=" + process.env.TOKEN_KEY)
-    fs.writeFileSync(".dev.vars", s, { mode: 0o600 })')
+# Cloud start (GLENDY_CLOUD_REAL_ENV=1) already wrote Infisical dev into .dev.vars; never invent fakes.
+if [ "${GLENDY_CLOUD_REAL_ENV:-}" = 1 ]; then
+  [ -f .dev.vars ] || fail "GLENDY_CLOUD_REAL_ENV=1 requires .dev.vars from Infisical (node scripts/cloud-dev-vars.ts). Missing INFISICAL_GLENDY_DEV_TOKEN?"
+  say "Cloud real env: using Infisical .dev.vars (empty AI_GATEWAY_BASE_URL = real Cloudflare AI Gateway)"
+else
+  if [ ! -f .dev.vars ]; then
+    say "No .dev.vars: creating one from .dev.vars.example (fake TikTok, Meta and Apify). For Infisical dev keys, run npm run env:pull."
+    (umask 077 && SECRET="$(openssl rand -base64 32)" TOKEN_KEY="$(openssl rand -base64 32)" node -e '
+      const fs = require("fs")
+      const s = fs.readFileSync(".dev.vars.example", "utf8")
+        .replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=" + process.env.SECRET)
+        .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, "TOKEN_ENCRYPTION_KEY=" + process.env.TOKEN_KEY)
+      fs.writeFileSync(".dev.vars", s, { mode: 0o600 })')
+  fi
 fi
 var() { node -e 'const v = require("util").parseEnv(require("fs").readFileSync(".dev.vars", "utf8")); process.stdout.write(v[process.argv[1]] ?? "")' "$1"; }
 if [ -z "$(var AI_GATEWAY_BASE_URL)" ]; then
-  say "AI_GATEWAY_BASE_URL is empty in .dev.vars: pointing it at the fake AI on :3104, so no model call spends money"
-  node -e 'const fs = require("fs"); const s = fs.readFileSync(".dev.vars", "utf8").replace(/^AI_GATEWAY_BASE_URL=.*\n?/m, ""); fs.writeFileSync(".dev.vars", s.replace(/\n*$/, "\n") + "AI_GATEWAY_BASE_URL=http://localhost:3104\n")'
+  if [ "${GLENDY_CLOUD_REAL_ENV:-}" = 1 ]; then
+    say "AI_GATEWAY_BASE_URL is empty: leaving it empty so model calls use the real Cloudflare AI Gateway"
+  else
+    say "AI_GATEWAY_BASE_URL is empty in .dev.vars: pointing it at the fake AI on :3104, so no model call spends money"
+    node -e 'const fs = require("fs"); const s = fs.readFileSync(".dev.vars", "utf8").replace(/^AI_GATEWAY_BASE_URL=.*\n?/m, ""); fs.writeFileSync(".dev.vars", s.replace(/\n*$/, "\n") + "AI_GATEWAY_BASE_URL=http://localhost:3104\n")'
+  fi
 fi
 PORT=$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "80")' "$(var BETTER_AUTH_URL)")
 

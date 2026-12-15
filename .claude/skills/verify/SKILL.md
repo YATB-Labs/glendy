@@ -20,7 +20,7 @@ Run from the checkout under test.
 
 1. `npm ci` if `node_modules` is missing.
 2. Create `.dev.vars` (gitignored, mode 600):
-   - With Infisical access: `npm run env:pull`. This needs `infisical login` or `INFISICAL_TOKEN`.
+   - With YATB Glendy access: `npm run env:pull`. See [developer setup](../../../docs/dev-setup.md) for profile selection or `INFISICAL_TOKEN`.
    - Without it, build the file from the example with fresh secrets, and point the port at a free one (3100 below). The example already points TikTok at the fake server that `verify:flow` starts:
 
      ```sh
@@ -34,7 +34,15 @@ Run from the checkout under test.
 
 3. For manual driving and `verify:styles`: `npm run db:migrate:local`, then `npm run starters:r2` once (local R2 copies of the starter styles' slides, which the draft model reads). Ready when every migration under `drizzle/` shows `✅` (or it reports none to apply). State lives in this checkout's `.wrangler/`, so checkouts don't share data. `verify:flow` needs neither: each run copies `.wrangler/verify/template-<hash>/` (migrated and seeded, rebuilt in about 40 seconds when a migration or a starter slide changes) to its own `.wrangler/verify/run-<id>/` and points `vite dev` at it (`scripts/verify-state.ts`). `VERIFY_STATE=<dir>` runs on that state instead.
 
-`verify:flow` starts and stops its own `vite dev` on the `BETTER_AUTH_URL` port with `--strictPort`. Don't start `npm run dev` on that port first. For manual driving, `npm run dev -- --port 3100 --strictPort` is ready when it prints `Local:   http://localhost:3100/`. The port must match `BETTER_AUTH_URL`, because Better Auth rejects other origins. `scripts/run-glendy` does all of this for manual driving: it starts OrbStack (the video-to-carousel ffmpeg container needs a running Docker engine), makes a fake-server `.dev.vars` when there is none, migrates, starts the fakes `.dev.vars` points at and `vite dev`, and stops them on Ctrl-C.
+`verify:flow` starts and stops its own `vite dev` on the `BETTER_AUTH_URL` port with `--strictPort`. Don't start `npm run dev` on that port first. For manual driving, `npm run dev -- --port 3100 --strictPort` is ready when it prints `Local:   http://localhost:3100/`. The port must match `BETTER_AUTH_URL`, because Better Auth rejects other origins. `scripts/run-glendy` does all of this for manual driving: it starts OrbStack on macOS (or Docker Engine on Linux; the video-to-carousel ffmpeg container needs a running Docker engine), makes a fake-server `.dev.vars` when there is none, migrates, starts the fakes `.dev.vars` points at and `vite dev`, and stops them on Ctrl-C.
+
+## Cloud Agent (Grok Build)
+
+`.cursor/environment.json` is the repo-managed Cloud Agent environment. `install` runs `npm ci`. `start` runs `.cursor/start.sh`: `dockerd` when systemd is not PID 1, scope check for a YATB Glendy service token, export **dev only** into `.dev.vars`, `GLENDY_CLOUD_REAL_ENV=1`, then `scripts/run-glendy`. Empty `AI_GATEWAY_BASE_URL` stays empty (real Cloudflare AI Gateway). Apify is `https://api.apify.com`. Fake TikTok/Meta/Apify/AI servers are not started. Chrome is `/usr/bin/google-chrome-stable` (`playwright-core` `channel: 'chrome'`).
+
+Saved-environment secrets are `INFISICAL_GLENDY_DEV_TOKEN` (read-only, `dev:/`) and `CLOUDFLARE_API_TOKEN` (remote Workers AI and Vectorize). To drive the export alone, run `node /path/to/glendy/scripts/cloud-dev-vars.ts` from a private temporary directory with the token set. Check the generated file's permissions and key names without printing values, then delete the file.
+
+Wait until `curl -fsS http://localhost:3000/` succeeds before driving the UI. `verify:flow` writes a fake `.dev.vars` from `.dev.vars.example` for the run (restored on exit) and starts its own server on `BETTER_AUTH_URL` with `GLENDY_LOCAL_BINDINGS=1`. Stop `run-glendy` first if port 3000 is taken. A feature subset is `npm run verify:flow -- --features login-guards,auth-onboarding`. Carousels that need real Whisper still need `CLOUDFLARE_API_TOKEN`; the default `verify:flow` path does not call paid APIs.
 
 ## Doctor
 
@@ -43,8 +51,9 @@ All of these are read-only:
 ```sh
 lsof -nP -iTCP:3100 -sTCP:LISTEN                    # empty before verify:flow; otherwise pick another port
 node -e 'const v=require("util").parseEnv(require("fs").readFileSync(".dev.vars","utf8"));for(const[k,x]of Object.entries(v))console.log(k,"len="+x.length)'
-ls "/Applications/Google Chrome.app"                  # verify:flow drives installed Chrome
-docker info --format "{{.ServerVersion}}"              # the media container needs a running engine (OrbStack or Docker Desktop)
+ls "/Applications/Google Chrome.app"                  # macOS: verify:flow drives installed Chrome
+google-chrome --version                                # Linux Cloud Agent: playwright-core channel chrome
+docker info --format "{{.ServerVersion}}"              # the media container needs a running engine (OrbStack, Docker Desktop, or Docker Engine)
 npx wrangler whoami --json | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(j.accounts.some(a=>a.id==="32967fffa44c1d38bc86ab6e4e419edb")?"YK Labs ok":"NO YK Labs")'
 infisical --version                                   # only for env:pull and env:check without --skip=infisical
 ```
@@ -88,3 +97,19 @@ A proof shows the command, its exit code, and the observed end state: the `✓` 
 - Leave `.wrangler/` alone. It is gitignored local state. `verify:flow` keeps its newest `.wrangler/verify/run-<id>/` for a look after a failure and removes older ones itself.
 - After `--keep`, press Ctrl-C in that run; it stops its own dev server and fakes.
 - Keep `$EV`.
+
+## Proof it works
+
+To verify the full cloud flow, use a Cloud Agent VM with Docker, Node 22, Infisical CLI, Chrome, and the saved YATB Glendy `dev:/` token.
+
+1. `node scripts/cloud-dev-vars.ts` writes `.dev.vars` from Infisical `dev` (key names only). Overrides: `BETTER_AUTH_URL` host `localhost`, `APIFY_API_ORIGIN` host `api.apify.com`, empty `AI_GATEWAY_BASE_URL`.
+2. `.cursor/start.sh` → `GLENDY_CLOUD_REAL_ENV=1` `scripts/run-glendy`. App on `http://localhost:3000/`.
+3. Browser: landing → `/signup` → emailed code from the Vite log → onboarding → `/posts`.
+4. One real AI Gateway call and one real Apify `GET /v2/users/me` (status codes only).
+5. `npm run verify:flow -- --features login-guards,auth-onboarding` on a fake `.dev.vars` copy — unpaid, deterministic.
+
+TikTok/Meta OAuth in Infisical `dev` does not redirect to localhost. Stripe is `sk_test`. Turnstile keys in Infisical `dev` are Cloudflare test keys.
+
+![Landing](../../../.cursor/proof/landing.png)
+![Sign up](../../../.cursor/proof/signup.png)
+![Posts after onboarding](../../../.cursor/proof/posts.png)

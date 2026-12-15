@@ -26,6 +26,7 @@
     "env:pull:prod": "node scripts/env.ts pull:prod",
     "env:push:prod": "node scripts/env.ts push:prod",
     "env:check": "node scripts/env.ts check",
+    "cloud:dev-vars": "node scripts/cloud-dev-vars.ts",
     "verify:flow": "node scripts/verify-flow.ts",
     "verify:affected": "node scripts/verify-affected.ts",
     "verify:styles": "node scripts/verify-styles.ts",

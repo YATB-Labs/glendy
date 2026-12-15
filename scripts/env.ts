@@ -8,7 +8,7 @@ import { parseEnv, stripVTControlCharacters, styleText } from 'node:util'
 import { findDrift, NOT_YET_REQUIRED, SOURCE_LABELS, SOURCES, type Source } from './env-drift.ts'
 import { PRODUCTION_CONFIG, readWranglerConfig, WORKER, YATB_ACCOUNT_ID, YATB_CONFIG } from './wrangler-config.ts'
 
-const PROJECT_ID = 'd0febc96-b2ea-4a16-b7b2-031226ff9809'
+const PROJECT_ID = '432f43d9-c54f-48c6-b9a5-5b9873c48183'
 const DEV_VARS = '.dev.vars'
 const PROD_MARKER = '# PROD KEYS LOADED INTO .dev.vars'
 
@@ -41,7 +41,7 @@ function infisicalExport(env: InfisicalEnv) {
   if (res.error) throw res.error
   if (res.status !== 0 || !res.stdout.trim()) {
     throw new Fail(
-      `Could not export Infisical ${env}. Run \`infisical login\` (or set INFISICAL_TOKEN) and make sure you can read the Glendy project.`,
+      `Could not export Infisical ${env}. Run \`infisical login\` and select a profile with access to YATB Glendy (or set INFISICAL_TOKEN).`,
     )
   }
   return { text: res.stdout, vars: parseEnv(res.stdout) as Record<string, string> }
@@ -134,7 +134,7 @@ async function pull(env: InfisicalEnv) {
   writeDevVars(header + text)
 
   const names = Object.keys(vars).sort()
-  console.log(`Wrote ${names.length} keys from Infisical ${env} to ${DEV_VARS} (mode 600):\n${list(names)}`)
+  console.log(`Wrote ${names.length} keys from YATB Glendy ${env} to ${DEV_VARS} (mode 600):\n${list(names)}`)
   if (env === 'prod') {
     const empty = emptyKeys(vars)
     if (empty.length) warn(`Empty in Infisical prod:\n${list(empty)}`)

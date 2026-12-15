@@ -5,10 +5,10 @@
 | Infisical environment | Feeds | Command |
 | --- | --- | --- |
 | `dev` | Your local `.dev.vars` | `npm run env:pull` |
-| `prod` | Secrets on the Worker `glendy` in the YK Labs Cloudflare account | `npm run env:push:prod` |
+| `prod` | Secrets on the Worker `glendy` in the YATB Cloudflare account | `npm run env:push:prod` |
 | `staging` | Nothing. Unused. | |
 
-The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226ff9809`). Every key lives at path `/`.
+The Infisical project is **YATB → Glendy** (project ID `432f43d9-c54f-48c6-b9a5-5b9873c48183`). Every key lives at path `/`.
 
 ## First-time setup
 
@@ -18,15 +18,17 @@ The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226f
    brew install infisical/get-cli/infisical
    ```
 
-2. Log in. Choose **Infisical Cloud (US Region)**. If you can't see the Glendy project afterwards, ask for access.
+2. Log in to **Infisical Cloud (US Region)** with an account that can access **YATB → Glendy**.
 
    ```sh
    infisical login
    ```
 
+   If you use multiple Infisical profiles, run `infisical profile list`, then run `infisical profile bind <your-yatb-profile>` from this checkout.
+
 3. Install and start [Docker Desktop](https://docs.docker.com/desktop/) (or another Docker engine). `npm run dev` builds and runs the video-to-carousel ffmpeg container (`containers/media/`) locally. On Apple Silicon the first build runs under emulation and takes several minutes; later starts reuse it.
 
-   Or run `scripts/run-glendy` (also `npm run run-glendy`). It starts OrbStack, creates a fake-server `.dev.vars` if there is none, applies local migrations, starts the fake TikTok, Meta and Apify servers that `.dev.vars` points at, and starts the app. Ctrl-C stops everything it started.
+   Or run `scripts/run-glendy` (also `npm run run-glendy`). It starts OrbStack on macOS (or uses Docker Engine on Linux), creates a fake-server `.dev.vars` if there is none, applies local migrations, starts the fake TikTok, Meta, Apify and AI servers that `.dev.vars` points at, and starts the app. Ctrl-C stops everything it started.
 
 4. Install dependencies, pull your dev keys, and start the app:
 
@@ -42,6 +44,21 @@ The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226f
 For CI or another machine without a browser, set `INFISICAL_TOKEN` to a machine identity access token instead of running `infisical login`. The CLI reads it directly.
 
 Without Infisical access, copy `.dev.vars.example` to `.dev.vars` and set `BETTER_AUTH_SECRET`. The example holds safe placeholders and Cloudflare's public Turnstile test keys.
+
+## Cloud Agent (Grok Build)
+
+`.cursor/environment.json` installs Docker Engine, docker-buildx, and Infisical CLI v0.45.21. `.cursor/start.sh` verifies the scope of the Infisical service token, exports **dev only** into `.dev.vars` (`npm run cloud:dev-vars`), then starts `scripts/run-glendy`.
+
+Configure these secrets on the **saved** Cloud Agent environment. Future agents only see them if they are bound there:
+
+| Secret | Required | Used for |
+| --- | --- | --- |
+| `INFISICAL_GLENDY_DEV_TOKEN` | yes | Service token created in **YATB → Glendy → Access Control → Service Tokens** with read permission and a single scope of `dev:/`. |
+| `CLOUDFLARE_API_TOKEN` | for Workers AI / Vectorize | When set, Vite keeps remote bindings so Whisper and Vectorize work. When unset, start sets `GLENDY_LOCAL_BINDINGS=1` and those features stay off. Never used to deploy. |
+
+After the pull, start overrides only localhost needs: `BETTER_AUTH_URL=http://localhost:3000`, `APIFY_API_ORIGIN=https://api.apify.com`, empty `AI_GATEWAY_BASE_URL` (real Cloudflare AI Gateway via `AI_GATEWAY_TOKEN`). TikTok and Meta stay on Infisical `dev` (real hosts). OAuth consent for those platforms will not return to localhost.
+
+Mac `npm run run-glendy` is unchanged: without `GLENDY_CLOUD_REAL_ENV=1` it still creates a fake `.dev.vars` from `.dev.vars.example` and points empty `AI_GATEWAY_BASE_URL` at `:3104`. `npm run verify:flow` always swaps in that fake file for the run so it never calls paid APIs, then restores Infisical `.dev.vars`.
 
 ## Commands
 
@@ -99,6 +116,6 @@ The command exits 0 when there is no drift. It exits 1 on drift, or when a sourc
 ## Safety rules in the scripts
 
 - No command prints a value. Output shows key names and counts only.
-- `env:push:prod` aborts unless `wrangler.jsonc` pins the YK Labs account (`32967fffa44c1d38bc86ab6e4e419edb`), `CLOUDFLARE_ACCOUNT_ID` is unset or matches it, and `wrangler whoami` lists it. Wrangler runs with the selected account ID and config pinned. During the approved migration, `--yatb` selects the generated YATB config for `env:check` and `env:push:prod`. See the [migration runbook](infra/cloudflare-account-migration.md).
+- `env:push:prod` checks that the Wrangler config pins the YATB Cloudflare account, `CLOUDFLARE_ACCOUNT_ID` is unset or matches it, and `wrangler whoami` lists it. For `env:check` and `env:push:prod`, `--yatb` selects the generated `.wrangler-yatb.jsonc` in place of `wrangler.jsonc`. Both configs read from YATB Glendy in Infisical. See the [migration runbook](infra/cloudflare-account-migration.md).
 - Push sends values to `wrangler secret bulk` on stdin, never in arguments or a file.
 - Push never sends an empty value, and never deletes a Worker secret.
