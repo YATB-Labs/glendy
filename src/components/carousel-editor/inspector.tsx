@@ -200,14 +200,16 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
 type PanelProps = {
   slide: Slide
   index: number
+  label?: string
   /** The selected layer, or null for the slide's own panel. */
   layer: Layer | null
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
   onDuplicateLayer: (layer: Layer) => void
-  onDuplicate: () => void
-  onRemove: () => void
+  onDuplicate?: () => void
+  onRemove?: () => void
+  frameActions?: ReactNode
   canRemove: boolean
   /** More cards for the selected photo layer, such as Remove captions. */
   photoTools?: ReactNode
@@ -221,7 +223,7 @@ type PanelProps = {
   onLive?: (layer: Layer, patch: LayerPatch | null) => void
 }
 
-export type ReplaceActions = { fromVideo: () => void; fromUploads: () => void; uploadNew: (file: File) => void }
+export type ReplaceActions = { fromVideo?: () => void; fromUploads: () => void; uploadNew: (file: File) => void }
 
 export function Properties(props: PanelProps) {
   return props.layer ? <LayerPanel {...props} layer={props.layer} /> : <SlidePanel {...props} />
@@ -287,23 +289,28 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function SlidePanel({ index, onDuplicate, onRemove, canRemove }: PanelProps) {
+function SlidePanel({ index, label, onDuplicate, onRemove, canRemove, frameActions }: PanelProps) {
   return (
     <div>
-      <PanelHeader of="slide" title={`Slide ${index + 1}`}>
-        <IconButton label="Duplicate slide" title="Duplicate slide ⌘D" onClick={onDuplicate}>
-          {DuplicateIcon}
-        </IconButton>
+      <PanelHeader of="slide" title={label ?? `Slide ${index + 1}`}>
+        {onDuplicate && (
+          <IconButton label="Duplicate slide" title="Duplicate slide ⌘D" onClick={onDuplicate}>
+            {DuplicateIcon}
+          </IconButton>
+        )}
         {/* Undo brings a deleted slide back, so there is no confirm step. */}
-        <IconButton label="Delete slide" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
-          {TrashIcon}
-        </IconButton>
+        {onRemove && (
+          <IconButton label="Delete slide" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
+            {TrashIcon}
+          </IconButton>
+        )}
       </PanelHeader>
       {!canRemove && (
         <p id="delete-slide-hint" className="pb-1 text-xs text-zinc-500">
           A carousel needs at least one slide.
         </p>
       )}
+      {frameActions}
     </div>
   )
 }
@@ -387,6 +394,7 @@ function MenuIcon({ children }: { children: ReactNode }) {
 /** Replace: swaps what the photo shows, from the video, from Uploads, or from a new upload, and keeps its box. */
 function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
   const [open, setOpen] = useState(false)
+  const { fromVideo } = actions
   const file = useRef<HTMLInputElement>(null)
   const run = (action: () => void) => {
     setOpen(false)
@@ -421,17 +429,19 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div role="menu" aria-label="Replace photo" className={`absolute top-full right-0 z-40 mt-2 w-64 p-2 ${CARD}`}>
-            <button type="button" role="menuitem" autoFocus onClick={() => run(actions.fromVideo)} className={MENU_ITEM}>
-              <MenuIcon>
-                <rect x="3" y="6" width="13" height="12" rx="3" />
-                <path d="m16 10 5-3v10l-5-3" />
-              </MenuIcon>
-              <span>
-                <span className="block text-sm font-semibold">From the video</span>
-                <span className="block text-xs text-zinc-600">Opens the frame timeline</span>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => run(actions.fromUploads)} className={MENU_ITEM}>
+            {fromVideo && (
+              <button type="button" role="menuitem" autoFocus onClick={() => run(fromVideo)} className={MENU_ITEM}>
+                <MenuIcon>
+                  <rect x="3" y="6" width="13" height="12" rx="3" />
+                  <path d="m16 10 5-3v10l-5-3" />
+                </MenuIcon>
+                <span>
+                  <span className="block text-sm font-semibold">From the video</span>
+                  <span className="block text-xs text-zinc-600">Opens the frame timeline</span>
+                </span>
+              </button>
+            )}
+            <button type="button" role="menuitem" autoFocus={!fromVideo} onClick={() => run(actions.fromUploads)} className={MENU_ITEM}>
               <MenuIcon>
                 <rect x="4" y="4" width="7" height="7" rx="2" />
                 <rect x="13" y="4" width="7" height="7" rx="2" />

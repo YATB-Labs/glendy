@@ -125,4 +125,27 @@ describe('the tool registry', () => {
     expect(await runTool(eve, 'use_version', { carouselId: 'c1', takeIds: [takeId(first)] })).toEqual({ ok: false, error: 'take_not_found' })
     expect(revision()).toBe(1)
   })
+
+  it('creates draft slides on the board, updates them directly, and promotes one to a main Final Carousel slot', async () => {
+    const headline = defaultTextLayer({ id: 'ly_draft001', text: 'Board variant' })
+    const created = (await runTool(dana, 'create_board_slide', { carouselId: 'c1', layers: [headline], x: 1.5, y: 1.4 })) as { ok: true; slideId: string; revision: number }
+    expect(created).toMatchObject({ ok: true, revision: 2 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      drafts: [{ id: created.slideId, pos: { x: 1.5, y: 1.4 }, layers: [{ id: 'ly_draft001', text: 'Board variant' }] }],
+    })
+
+    const updated = await runTool(dana, 'update_board_slide', {
+      carouselId: 'c1',
+      slideId: created.slideId,
+      layers: [{ ...headline, text: 'Updated on board' }],
+    })
+    expect(updated).toMatchObject({ ok: true, slideId: created.slideId, revision: 3 })
+
+    const promoted = await runTool(dana, 'set_main_slide', { carouselId: 'c1', action: 'link', slideId: created.slideId, toIndex: 0, swap: true })
+    expect(promoted).toMatchObject({ ok: true, revision: 4 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      slides: [{ id: created.slideId, number: 1, layers: [{ text: 'Updated on board' }] }],
+      drafts: [{ id: 'sl_slide0001' }],
+    })
+  })
 })

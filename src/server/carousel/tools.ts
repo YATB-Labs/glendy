@@ -7,7 +7,7 @@
 // the units Glendy writes slides in (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { type CarouselDoc, newId, Op } from '#/lib/carousel-doc'
+import { BOARD_ID, type CarouselDoc, framePos, Layer, newId, Op, round } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -42,10 +42,22 @@ async function photoFacts(conversionId: string, photoIds: string[]) {
   return new Map(rows.map((r) => [r.id, { timeMs: r.timeMs, said: said(r.timeMs) }]))
 }
 
-/** The document as an agent reads it: every layer's box in px, a photo's moment and the words said then, html's words. */
+/** The document as an agent reads it: final slides, board draft frames, and loose elements, with each box in px. */
 export async function agentView(c: Carousel, doc: CarouselDoc) {
-  const photoIds = doc.slides.flatMap((s) => s.layers.flatMap((l) => (l.type === 'photo' ? [l.photoId] : [])))
+  const pool = doc.board?.pool ?? []
+  const loose = doc.board?.loose.layers ?? []
+  const photoIds = [...doc.slides, ...pool]
+    .flatMap((s) => s.layers)
+    .concat(loose)
+    .flatMap((l) => (l.type === 'photo' ? [l.photoId] : []))
   const facts = await photoFacts(c.conversionId, photoIds)
+  const layerView = (l: CarouselDoc['slides'][number]['layers'][number]) => {
+    const common = { id: l.id, type: l.type, ...pxBox(l, doc.aspect), rotation: l.rotation, opacity: l.opacity }
+    if (l.type === 'photo') return { ...common, photoId: l.photoId, crop: l.crop, ...(facts.get(l.photoId) ?? { timeMs: null, said: null }) }
+    if (l.type === 'html') return { ...common, name: l.name, words: textOf(l.html).slice(0, 300) }
+    if (l.type === 'text') return { ...common, text: l.text }
+    return { ...common, shape: l.shape, fill: l.fill }
+  }
   return {
     title: doc.title,
     aspect: doc.aspect,
@@ -53,14 +65,15 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
     slides: doc.slides.map((s, i) => ({
       id: s.id,
       number: i + 1,
-      layers: s.layers.map((l) => {
-        const common = { id: l.id, type: l.type, ...pxBox(l, doc.aspect), rotation: l.rotation, opacity: l.opacity }
-        if (l.type === 'photo') return { ...common, photoId: l.photoId, crop: l.crop, ...(facts.get(l.photoId) ?? { timeMs: null, said: null }) }
-        if (l.type === 'html') return { ...common, name: l.name, words: textOf(l.html).slice(0, 300) }
-        if (l.type === 'text') return { ...common, text: l.text }
-        return { ...common, shape: l.shape, fill: l.fill }
-      }),
+      pos: framePos(doc, s.id),
+      layers: s.layers.map(layerView),
     })),
+    drafts: pool.map((s) => ({
+      id: s.id,
+      pos: framePos(doc, s.id),
+      layers: s.layers.map(layerView),
+    })),
+    looseLayers: loose.map(layerView),
   }
 }
 
@@ -160,6 +173,68 @@ export const TOOLS: CarouselTool[] = [
     "Applies raw layer ops to one slide, for any change the other tools don't cover, such as a layer's words or color. Only layer.add, layer.update, layer.remove and layer.move on this slide. Boxes here are fractions: x and w of the slide's width, y of its height, h of its width." + VERSION_NOTE,
     z.object({ carouselId, batchId, slideId: z.string().min(1).describe('The slide, by id.'), ...version, ops: z.array(Op).min(1).max(200) }),
     (actor, input, ctx) => saveVersion(actor, versionOf(input, 'Edited', ctx), async () => ({ ops: input.ops })),
+  ),
+  tool(
+    'create_board_slide',
+    'Creates a brand-new draft slide/frame right onto the freeform board so the creator can inspect it and optionally set it as a main Final Carousel slide. Pass layers (with fractional x/w/h of slide width and y of slide height) and optional x/y board coordinates (in slide widths/heights).',
+    z.object({
+      carouselId,
+      batchId,
+      layers: z.array(Layer).max(100).default([]),
+      x: z.number().optional().describe('Optional horizontal board coordinate in slide widths.'),
+      y: z.number().optional().describe('Optional vertical board coordinate in slide heights.'),
+    }),
+    async (actor, { carouselId: id, batchId: batch, layers, x, y }) => {
+      const slideId = newId('sl')
+      const normalized = layers.map((l) => ({ ...l, id: l.id || newId('ly') }))
+      const result = await applyCarouselOps(actor, {
+        carouselId: id,
+        batchId: batch ?? crypto.randomUUID(),
+        ops: [{ op: 'pool.add', slide: { id: slideId, layers: normalized }, ...(x !== undefined ? { x: round(x) } : {}), ...(y !== undefined ? { y: round(y) } : {}) }],
+      })
+      return result.ok ? { ok: true, slideId, revision: result.revision } : result
+    },
+  ),
+  tool(
+    'update_board_slide',
+    'Directly updates an existing slide (in the Final Carousel or a Draft on the board) or loose board elements (slideId = "bd_board000"). Pass either full replacement `layers` or raw `ops` (layer.add/update/remove/move).',
+    z.object({
+      carouselId,
+      batchId,
+      slideId: z.string().min(1).describe(`The slide or draft frame id, or "${BOARD_ID}" for loose board elements.`),
+      layers: z.array(Layer).max(100).optional(),
+      ops: z.array(Op).min(1).max(200).optional(),
+    }),
+    async (actor, { carouselId: id, batchId: batch, slideId, layers, ops }) => {
+      const nextOps: Op[] = layers
+        ? [{ op: 'slide.replace', slideId, slide: { id: slideId, layers } }]
+        : (ops ?? [])
+      if (!nextOps.length) return { ok: false, error: 'invalid_input' }
+      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: nextOps })
+      return result.ok ? { ok: true, slideId, revision: result.revision } : result
+    },
+  ),
+  tool(
+    'set_main_slide',
+    'Sets which board frame is in the Final Carousel: links a draft frame into a slot (optionally swapping the current slide out to the board), unlinks a final slide back to the board, or moves a final slide to a new slot.',
+    z.object({
+      carouselId,
+      batchId,
+      action: z.enum(['link', 'unlink', 'move']),
+      slideId: z.string().min(1),
+      toIndex: z.number().int().min(0).optional().describe('0-based Final Carousel slot index for link or move.'),
+      swap: z.boolean().default(true).describe('For link: true replaces the slide at toIndex (moving it to the board); false inserts.'),
+    }),
+    async (actor, { carouselId: id, batchId: batch, action, slideId, toIndex, swap }) => {
+      const op: Op =
+        action === 'unlink'
+          ? { op: 'slide.unlink', slideId }
+          : action === 'move'
+            ? { op: 'slide.move', slideId, toIndex: toIndex ?? 0 }
+            : { op: 'slide.link', slideId, toIndex: toIndex ?? 0, swap }
+      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: [op] })
+      return result.ok ? { ok: true, revision: result.revision } : result
+    },
   ),
   tool(
     'edit_carousel',

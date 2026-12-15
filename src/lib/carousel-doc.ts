@@ -10,6 +10,8 @@ export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9
 export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] }
 
 export const MAX_SLIDES = 20
+export const MAX_POOL = 20
+export const BOARD_ID = 'bd_board000'
 export const MAX_LAYERS = 100
 export const MAX_TEXT = 500
 export const MAX_HTML = 16_000
@@ -21,7 +23,7 @@ export const DESIGN_WIDTH = 1080
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 /** Rounds a stored fraction to 4 decimals: about 0.1 px at 1080 wide. */
-export const round = (n: number) => Math.round(n * 1e4) / 1e4
+export const round = (n: number) => Math.abs(n) > Number.MAX_SAFE_INTEGER / 1e4 ? n : Math.round(n * 1e4) / 1e4
 
 // Made by the client, so retries and optimistic UI agree on them.
 export const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/)
@@ -77,12 +79,22 @@ export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLa
 const layers = z.preprocess((v) => (Array.isArray(v) ? v.filter((l) => l?.role !== 'person') : v), z.array(Layer).max(MAX_LAYERS))
 // Layers on a plain background, back to front. A photo on a slide is a photo layer.
 export const Slide = z.strictObject({ id: Id, layers })
-export const CarouselDoc = z.strictObject({
-  v: z.literal(1),
-  title: z.string().max(120),
-  aspect: Aspect,
-  slides: z.array(Slide).min(1).max(MAX_SLIDES),
+export const FramePos = z.strictObject({ x: z.number(), y: z.number() })
+export const Board = z.strictObject({
+  frames: z.record(Id, FramePos),
+  pool: z.array(Slide).max(MAX_POOL),
+  loose: Slide.refine((slide) => slide.id === BOARD_ID),
+  slots: z.array(Id.nullable()).max(MAX_SLIDES).optional(),
 })
+export const CarouselDoc = z
+  .strictObject({
+    v: z.literal(1),
+    title: z.string().max(120),
+    aspect: Aspect,
+    slides: z.array(Slide).max(MAX_SLIDES),
+    board: Board.optional(),
+  })
+  .refine((d) => d.slides.length > 0 || (d.board?.slots?.length ?? 0) > 0)
 
 // No default on rotation here: a patch must name only the fields it changes. No html: a client can't rewrite markup.
 const { id: _id, ...patchable } = base
@@ -90,15 +102,28 @@ export const LayerPatch = z
   .strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80), photoId: Id, crop: Crop })
   .partial()
 
+// Inverse ops carry the information needed to restore pool order, saved coordinates, and an absent board.
+const poolIndex = z.number().int().min(0).optional()
+const dropEmptyBoard = z.literal(true).optional()
+const restore = z.literal(true).optional()
+const removeSlot = z.literal(true).optional()
+
 export const Op = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide }),
-  z.strictObject({ op: z.literal('slide.remove'), slideId: Id }),
+  z.strictObject({ op: z.literal('slide.add'), after: Id.nullable(), slide: Slide, frame: FramePos.optional() }),
+  z.strictObject({ op: z.literal('slide.remove'), slideId: Id, dropEmptyBoard }),
   // The slide keeps its id, so a link to it and everything keyed to it survive.
   z.strictObject({ op: z.literal('slide.replace'), slideId: Id, slide: Slide }),
   z.strictObject({ op: z.literal('slide.move'), slideId: Id, toIndex: z.number().int().min(0) }),
+  z.strictObject({ op: z.literal('frame.place'), slideId: Id, ...FramePos.shape, restore }),
+  z.strictObject({ op: z.literal('frame.unplace'), slideId: Id, dropEmptyBoard }),
+  z.strictObject({ op: z.literal('pool.add'), slide: Slide, x: z.number().optional(), y: z.number().optional(), poolIndex, restore }),
+  z.strictObject({ op: z.literal('slide.link'), slideId: Id, toIndex: z.number().int().min(0), swap: z.boolean(), dropEmptyBoard }),
+  z.strictObject({ op: z.literal('slide.unlink'), slideId: Id, poolIndex, removeSlot }),
+  z.strictObject({ op: z.literal('slot.add'), index: z.number().int().min(0).optional() }),
+  z.strictObject({ op: z.literal('slot.remove'), index: z.number().int().min(0), dropEmptyBoard }),
   z.strictObject({ op: z.literal('layer.add'), slideId: Id, layer: Layer, index: z.number().int().min(0).optional() }),
   z.strictObject({ op: z.literal('layer.update'), slideId: Id, layerId: Id, patch: LayerPatch }),
-  z.strictObject({ op: z.literal('layer.remove'), slideId: Id, layerId: Id }),
+  z.strictObject({ op: z.literal('layer.remove'), slideId: Id, layerId: Id, dropEmptyBoard }),
   z.strictObject({ op: z.literal('layer.move'), slideId: Id, layerId: Id, toIndex: z.number().int().min(0) }),
   z.strictObject({ op: z.literal('doc.setAspect'), aspect: Aspect }),
   z.strictObject({ op: z.literal('doc.setTitle'), title: z.string().max(120) }),
@@ -112,6 +137,8 @@ export type PhotoLayer = z.infer<typeof PhotoLayer>
 export type Layer = z.infer<typeof Layer>
 export type LayerPatch = z.infer<typeof LayerPatch>
 export type Slide = z.infer<typeof Slide>
+export type FramePos = z.infer<typeof FramePos>
+export type Board = z.infer<typeof Board>
 export type CarouselDoc = z.infer<typeof CarouselDoc>
 export type Op = z.infer<typeof Op>
 
@@ -128,7 +155,7 @@ export const INVALID_OP_REASONS = [
 ] as const
 export type InvalidOpReason = (typeof INVALID_OP_REASONS)[number]
 
-type Applied = { doc: CarouselDoc; inverse: Op } | { error: InvalidOpReason }
+type Applied = { doc: CarouselDoc; inverse: Op | null } | { error: InvalidOpReason }
 
 // An index past the end lands at the end, so a batch made against an older document still applies.
 const moved = <T>(list: readonly T[], from: number, to: number) => {
@@ -144,51 +171,232 @@ const spliced = <T>(list: readonly T[], at: number, remove: number, ...items: T[
   return next
 }
 
+export const finalCarousel = ({ v, title, aspect, slides }: CarouselDoc): Omit<CarouselDoc, 'board'> => ({ v, title, aspect, slides })
+
+export const defaultBoard = (): Board => ({ frames: {}, pool: [], loose: { id: BOARD_ID, layers: [] } })
+
+/** The ordered Final Carousel slots: each entry is a linked slide id or null for an empty placeholder slot. */
+export const finalSlots = (doc: CarouselDoc): (string | null)[] => doc.board?.slots ?? doc.slides.map((s) => s.id)
+
+const withSlots = (board: Board, slots: (string | null)[]): Board => {
+  if (slots.some((s) => s === null)) return { ...board, slots }
+  const { slots: _slots, ...rest } = board
+  return rest
+}
+
+const syncSlides = (slides: readonly Slide[], slots: readonly (string | null)[]): Slide[] => {
+  const byId = new Map(slides.map((s) => [s.id, s]))
+  return slots.flatMap((id) => (id && byId.has(id) ? [byId.get(id)!] : []))
+}
+
+export function framePos(doc: CarouselDoc, slideId: string): FramePos | undefined {
+  const saved = doc.board?.frames[slideId]
+  if (saved) return saved
+  const finalIndex = doc.slides.findIndex((slide) => slide.id === slideId)
+  if (finalIndex >= 0) return { x: round(finalIndex * 1.2), y: 0 }
+  const draftIndex = doc.board?.pool.findIndex((slide) => slide.id === slideId) ?? -1
+  return draftIndex >= 0 ? { x: round(draftIndex * 1.2), y: 1.28 } : undefined
+}
+
+export const docContainers = (doc: CarouselDoc) =>
+  doc.board ? [...doc.slides, ...doc.board.pool, doc.board.loose] : doc.slides
+
+export function findContainer(doc: CarouselDoc, slideId: string): Slide | undefined {
+  return docContainers(doc).find((slide) => slide.id === slideId)
+}
+
+export function reparentOps(doc: CarouselDoc, layerId: string, fromSlideId: string, toSlideId: string, nextX: number, nextY: number): Op[] {
+  const layer = findContainer(doc, fromSlideId)?.layers.find((item) => item.id === layerId)
+  if (!layer) return []
+  return [
+    { op: 'layer.remove', slideId: fromSlideId, layerId },
+    { op: 'layer.add', slideId: toSlideId, layer: { ...layer, x: round(nextX), y: round(nextY) } },
+  ]
+}
+
+function withBoard(doc: CarouselDoc, board: Board, drop?: true): CarouselDoc {
+  const hasEmpty = Boolean(board.slots?.some((s) => s === null))
+  const normalized = hasEmpty ? board : withSlots(board, [])
+  if (drop && !normalized.pool.length && !normalized.loose.layers.length && !Object.keys(normalized.frames).length && !hasEmpty) {
+    const { board: _board, ...rest } = doc
+    return rest
+  }
+  return { ...doc, board: normalized }
+}
+
+function conflictingLayers(containers: Slide[], layers: Layer[], containerId: string, replacing?: Slide) {
+  const ids = new Set(layers.map((layer) => layer.id))
+  if (ids.size !== layers.length || ids.has(containerId) || ids.has(BOARD_ID)) return true
+  return containers.some((slide) => ids.has(slide.id) || (slide !== replacing && slide.layers.some((layer) => ids.has(layer.id))))
+}
+
+const frameCoords = (x: number, y: number, exact?: true): FramePos => exact ? { x, y } : { x: round(x), y: round(y) }
+const oldPosition = (position: FramePos) => ({ ...position, restore: true as const })
+
 /** Applies one op and returns the op that reverts it. Never mutates `doc`. */
 export function apply(doc: CarouselDoc, op: Op): Applied {
+  const board = doc.board
+  const pool = board?.pool ?? []
+  const createdBoard = board ? {} : { dropEmptyBoard: true as const }
   switch (op.op) {
     case 'doc.setAspect':
       return { doc: { ...doc, aspect: op.aspect }, inverse: { op: 'doc.setAspect', aspect: doc.aspect } }
     case 'doc.setTitle':
       return { doc: { ...doc, title: op.title }, inverse: { op: 'doc.setTitle', title: doc.title } }
-    case 'slide.add': {
-      if (doc.slides.length >= MAX_SLIDES) return { error: 'too_many_slides' }
-      const layerIds = new Set(op.slide.layers.map((l) => l.id))
-      if (doc.slides.some((s) => s.id === op.slide.id) || layerIds.size < op.slide.layers.length) return { error: 'id_taken' }
-      const at = op.after === null ? 0 : doc.slides.findIndex((s) => s.id === op.after) + 1
+    case 'slot.add': {
+      const slots = finalSlots(doc)
+      if (slots.length >= MAX_SLIDES) return { error: 'too_many_slides' }
+      const at = Math.min(op.index ?? slots.length, slots.length)
+      const nextSlots = spliced(slots, at, 0, null)
+      return {
+        doc: withBoard(doc, withSlots(board ?? defaultBoard(), nextSlots)),
+        inverse: { op: 'slot.remove', index: at, ...createdBoard },
+      }
+    }
+    case 'slot.remove': {
+      const slots = finalSlots(doc)
+      if (op.index < 0 || op.index >= slots.length || slots[op.index] !== null) return { error: 'invalid_value' }
+      if (slots.length <= 1) return { error: 'last_slide' }
+      const nextSlots = spliced(slots, op.index, 1)
+      return {
+        doc: withBoard(doc, withSlots(board ?? defaultBoard(), nextSlots), op.dropEmptyBoard),
+        inverse: { op: 'slot.add', index: op.index },
+      }
+    }
+    case 'slide.add':
+    case 'pool.add': {
+      const isPool = op.op === 'pool.add'
+      if (isPool ? pool.length >= MAX_POOL : doc.slides.length >= MAX_SLIDES) return { error: 'too_many_slides' }
+      const { id } = op.slide
+      const boardContainers = board ? [...pool, board.loose] : []
+      const taken = id === BOARD_ID || board?.frames[id] || findContainer(doc, id)
+      const containers = isPool ? docContainers(doc) : boardContainers
+      if (taken || containers.some((slide) => slide.layers.some((layer) => layer.id === id)) || conflictingLayers(containers, op.slide.layers, id)) return { error: 'id_taken' }
+      if (isPool) {
+        const base = board ?? defaultBoard()
+        const frames = op.x !== undefined && op.y !== undefined
+          ? { ...base.frames, [op.slide.id]: frameCoords(op.x, op.y, op.restore) }
+          : base.frames
+        return {
+          doc: withBoard(doc, { ...base, frames, pool: spliced(pool, op.poolIndex ?? pool.length, 0, op.slide) }),
+          inverse: { op: 'slide.remove', slideId: op.slide.id, ...createdBoard },
+        }
+      }
+      const at = op.after === null ? 0 : doc.slides.findIndex((slide) => slide.id === op.after) + 1
       if (at === 0 && op.after !== null) return { error: 'slide_not_found' }
-      return { doc: { ...doc, slides: spliced(doc.slides, at, 0, op.slide) }, inverse: { op: 'slide.remove', slideId: op.slide.id } }
+      const next = { ...doc, slides: spliced(doc.slides, at, 0, op.slide) }
+      const nextSlots = board?.slots ? spliced(board.slots, op.after === null ? 0 : Math.max(0, board.slots.indexOf(op.after) + 1), 0, op.slide.id) : undefined
+      const base = board ? (nextSlots ? withSlots(board, nextSlots) : board) : undefined
+      if (!op.frame) return { doc: base ? withBoard(next, base) : next, inverse: { op: 'slide.remove', slideId: id } }
+      const targetBoard = base ?? defaultBoard()
+      return {
+        doc: withBoard(next, { ...targetBoard, frames: { ...targetBoard.frames, [id]: op.frame } }),
+        inverse: { op: 'slide.remove', slideId: id, ...createdBoard },
+      }
     }
   }
 
-  const index = doc.slides.findIndex((s) => s.id === op.slideId)
-  if (index < 0) return { error: 'slide_not_found' }
-  const slide = doc.slides[index]
-  if (op.op === 'slide.replace') {
-    if (op.slide.id !== op.slideId) return { error: 'invalid_value' }
-    const layerIds = new Set(op.slide.layers.map((l) => l.id))
-    const taken = new Set(doc.slides.filter((s) => s.id !== slide.id).flatMap((s) => s.layers.map((l) => l.id)))
-    if (layerIds.size < op.slide.layers.length || op.slide.layers.some((l) => taken.has(l.id))) return { error: 'id_taken' }
-    return { doc: { ...doc, slides: spliced(doc.slides, index, 1, op.slide) }, inverse: { op: 'slide.replace', slideId: slide.id, slide } }
+  const index = doc.slides.findIndex((slide) => slide.id === op.slideId)
+  const draftIndex = pool.findIndex((slide) => slide.id === op.slideId)
+  const isLoose = op.slideId === BOARD_ID
+  const slide = doc.slides[index] ?? pool[draftIndex] ?? (isLoose ? board?.loose ?? (op.op === 'layer.add' ? defaultBoard().loose : undefined) : undefined)
+  const saved = board?.frames[op.slideId]
+
+  if (op.op === 'frame.unplace') {
+    if (!board || !saved) return { doc, inverse: null }
+    const frames = { ...board.frames }
+    delete frames[op.slideId]
+    return { doc: withBoard(doc, { ...board, frames }, op.dropEmptyBoard), inverse: { op: 'frame.place', slideId: op.slideId, ...oldPosition(saved) } }
   }
-  const withSlide = (next: Slide, inverse: Op): Applied => ({ doc: { ...doc, slides: spliced(doc.slides, index, 1, next) }, inverse })
+  if (!slide) return { error: 'slide_not_found' }
+
+  const withSlide = (next: Slide, inverse: Op): Applied => ({
+    doc: index >= 0 ? { ...doc, slides: spliced(doc.slides, index, 1, next) }
+      : isLoose ? withBoard(doc, { ...(board ?? defaultBoard()), loose: next }, op.op === 'layer.remove' ? op.dropEmptyBoard : undefined)
+      : withBoard(doc, { ...board!, pool: spliced(pool, draftIndex, 1, next) }),
+    inverse,
+  })
 
   switch (op.op) {
-    case 'slide.remove':
-      if (doc.slides.length === 1) return { error: 'last_slide' }
+    case 'frame.place': {
+      if (isLoose) return { error: 'slide_not_found' }
+      const base = board ?? defaultBoard()
       return {
-        doc: { ...doc, slides: spliced(doc.slides, index, 1) },
-        inverse: { op: 'slide.add', after: index === 0 ? null : doc.slides[index - 1].id, slide },
+        doc: withBoard(doc, { ...base, frames: { ...base.frames, [slide.id]: frameCoords(op.x, op.y, op.restore) } }),
+        inverse: saved ? { op: 'frame.place', slideId: slide.id, ...oldPosition(saved) } : { op: 'frame.unplace', slideId: slide.id, ...createdBoard },
       }
-    case 'slide.move':
+    }
+    case 'slide.link': {
+      if (!board || draftIndex < 0) return { error: 'slide_not_found' }
+      const slots = finalSlots(doc)
+      const targetSlot = op.swap && op.toIndex < slots.length ? slots[op.toIndex] : undefined
+      const displaced = targetSlot ? doc.slides.find((s) => s.id === targetSlot) : undefined
+      const fillingEmpty = op.swap && op.toIndex < slots.length && targetSlot === null
+      if (!displaced && !fillingEmpty && slots.length >= MAX_SLIDES) return { error: 'too_many_slides' }
+      const nextSlots = displaced || fillingEmpty ? spliced(slots, op.toIndex, 1, slide.id) : spliced(slots, Math.min(op.toIndex, slots.length), 0, slide.id)
+      const allLinked = [...doc.slides.filter((s) => s.id !== displaced?.id), slide]
+      const next = { ...doc, slides: syncSlides(allLinked, nextSlots) }
+      const nextPool = spliced(pool, draftIndex, 1, ...(displaced ? [displaced] : []))
+      return {
+        doc: withBoard(next, withSlots({ ...board, pool: nextPool }, nextSlots), op.dropEmptyBoard),
+        inverse: displaced
+          ? { op: 'slide.link', slideId: displaced.id, toIndex: op.toIndex, swap: true }
+          : { op: 'slide.unlink', slideId: slide.id, ...(draftIndex === pool.length - 1 ? {} : { poolIndex: draftIndex }), ...(!fillingEmpty && { removeSlot: true as const }) },
+      }
+    }
+    case 'slide.unlink': {
+      if (index < 0) return { error: 'slide_not_found' }
+      if (pool.length >= MAX_POOL) return { error: 'too_many_slides' }
+      const slots = finalSlots(doc)
+      const slotIndex = slots.indexOf(slide.id)
+      if (op.removeSlot && slots.length <= 1) return { error: 'last_slide' }
+      const nextSlots = op.removeSlot ? spliced(slots, slotIndex, 1) : spliced(slots, slotIndex, 1, null)
+      const nextPool = spliced(pool, op.poolIndex ?? pool.length, 0, slide)
+      return {
+        doc: withBoard({ ...doc, slides: spliced(doc.slides, index, 1) }, withSlots({ ...(board ?? defaultBoard()), pool: nextPool }, nextSlots)),
+        inverse: { op: 'slide.link', slideId: slide.id, toIndex: slotIndex, swap: !op.removeSlot, ...createdBoard },
+      }
+    }
+    case 'slide.remove': {
+      if (isLoose) return { error: 'slide_not_found' }
+      if (index >= 0 && doc.slides.length === 1 && !board?.slots?.some((s) => s === null)) return { error: 'last_slide' }
+      const frames = { ...board?.frames }
+      delete frames[slide.id]
+      const next = index >= 0 ? { ...doc, slides: spliced(doc.slides, index, 1) } : doc
+      const nextSlots = index >= 0 && board?.slots ? board.slots.filter((id) => id !== slide.id) : board?.slots
+      return {
+        doc: board ? withBoard(next, withSlots({ ...board, frames, pool: index >= 0 ? pool : spliced(pool, draftIndex, 1) }, nextSlots ?? []), op.dropEmptyBoard) : next,
+        inverse: index >= 0
+          ? { op: 'slide.add', after: index === 0 ? null : doc.slides[index - 1].id, slide, ...(saved && { frame: saved }) }
+          : { op: 'pool.add', slide, ...(saved && oldPosition(saved)), ...(draftIndex === pool.length - 1 ? {} : { poolIndex: draftIndex }) },
+      }
+    }
+    case 'slide.move': {
+      if (index < 0) return { error: 'slide_not_found' }
+      if (board?.slots) {
+        const fromSlot = board.slots.indexOf(slide.id)
+        const nextSlots = moved(board.slots, fromSlot, op.toIndex)
+        return {
+          doc: withBoard({ ...doc, slides: syncSlides(doc.slides, nextSlots) }, withSlots(board, nextSlots)),
+          inverse: { op: 'slide.move', slideId: slide.id, toIndex: fromSlot },
+        }
+      }
       return { doc: { ...doc, slides: moved(doc.slides, index, op.toIndex) }, inverse: { op: 'slide.move', slideId: slide.id, toIndex: index } }
-    case 'layer.add':
+    }
+    case 'slide.replace':
+      if (isLoose) return { error: 'slide_not_found' }
+      if (op.slide.id !== slide.id) return { error: 'invalid_value' }
+      if (conflictingLayers(docContainers(doc), op.slide.layers, slide.id, slide)) return { error: 'id_taken' }
+      return withSlide(op.slide, { op: 'slide.replace', slideId: slide.id, slide })
+    case 'layer.add': {
       if (slide.layers.length >= MAX_LAYERS) return { error: 'too_many_layers' }
-      if (slide.layers.some((l) => l.id === op.layer.id)) return { error: 'id_taken' }
+      const containers = index < 0 ? docContainers(doc) : [slide, ...pool, ...(board ? [board.loose] : [])]
+      if (conflictingLayers(containers, [op.layer], slide.id)) return { error: 'id_taken' }
       return withSlide(
         { ...slide, layers: spliced(slide.layers, op.index ?? slide.layers.length, 0, op.layer) },
-        { op: 'layer.remove', slideId: slide.id, layerId: op.layer.id },
+        { op: 'layer.remove', slideId: slide.id, layerId: op.layer.id, ...(isLoose && createdBoard) },
       )
+    }
   }
 
   const at = slide.layers.findIndex((l) => l.id === op.layerId)
@@ -210,6 +418,34 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
 
 export const docBytes = (doc: CarouselDoc) => new TextEncoder().encode(JSON.stringify(doc)).length
 
+/** Pins any implicit positions that a change to the slide order would shift. */
+export function frameSequenceOps(doc: CarouselDoc, op: Op): Op[] {
+  const result = apply(doc, op)
+  if ('error' in result) return [op]
+  const pins = [...doc.slides, ...(doc.board?.pool ?? [])].flatMap((frame): Op[] => {
+    if (doc.board?.frames[frame.id]) return []
+    const before = framePos(doc, frame.id)
+    const after = framePos(result.doc, frame.id)
+    return before && after && (before.x !== after.x || before.y !== after.y)
+      ? [{ op: 'frame.place', slideId: frame.id, ...before }]
+      : []
+  })
+  return [...pins, op]
+}
+
+/** Finds room on the same row, starting at the requested position. */
+export function availableFramePos(doc: CarouselDoc, position: FramePos): FramePos {
+  const occupied = [...doc.slides, ...(doc.board?.pool ?? [])].map((frame) => framePos(doc, frame.id)!)
+  let { x } = position
+  const { y } = position
+  while (occupied.some((frame) => Math.abs(frame.x - x) < 1.1 && Math.abs(frame.y - y) < 1.2)) {
+    const next = x + 1.2
+    if (next === x) return { x: 0, y: 0 }
+    x = next
+  }
+  return { x: round(x), y: round(y) }
+}
+
 /** Applies a batch atomically: every op or none. The inverse reverts the whole batch, newest op first. */
 export function applyAll(doc: CarouselDoc, ops: readonly Op[]): { doc: CarouselDoc; inverse: Op[] } | { error: InvalidOpReason; index: number } {
   const inverse: Op[] = []
@@ -218,7 +454,7 @@ export function applyAll(doc: CarouselDoc, ops: readonly Op[]): { doc: CarouselD
     const result = apply(current, op)
     if ('error' in result) return { error: result.error, index }
     current = result.doc
-    inverse.unshift(result.inverse)
+    if (result.inverse) inverse.unshift(result.inverse)
   }
   // Checked once per batch: the last op is the one that crossed the limit as far as the caller can act on it.
   if (ops.length > 0 && docBytes(current) > MAX_DOC_BYTES) return { error: 'invalid_value', index: ops.length - 1 }
@@ -255,6 +491,19 @@ export const defaultTextLayer = (patch: Partial<Omit<TextLayer, 'type'>> = {}): 
   outline: '#000000',
   background: null,
   ...patch,
+})
+
+export const defaultShapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => ({
+  id: newId('ly'),
+  type: 'shape',
+  shape,
+  x: 0.35,
+  y: round(0.5 - 0.15 * ASPECT_RATIO[aspect]),
+  w: 0.3,
+  h: 0.3,
+  rotation: 0,
+  opacity: 1,
+  fill: '#548cff',
 })
 
 /**

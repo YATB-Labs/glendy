@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   apply,
   applyAll,
+  BOARD_ID,
+  MAX_POOL,
+  defaultBoard,
+  findContainer,
+  framePos,
+  frameSequenceOps,
+  reparentOps,
   CarouselDoc,
   defaultTextLayer,
   EXPORT_SIZE,
@@ -59,7 +66,7 @@ describe('apply', () => {
     const { doc: next, inverse } = applied(doc, op)
     expect(read(next)).toEqual(expected)
     expect(CarouselDoc.parse(next)).toEqual(next)
-    expect(applied(next, inverse).doc).toEqual(doc)
+    expect(inverse && applied(next, inverse).doc).toEqual(doc)
     expect(doc).toEqual(before)
   })
 
@@ -80,6 +87,140 @@ describe('apply', () => {
     ['invalid_value for a text field on a shape', doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_shape001', patch: { text: 'Hi' } }, 'invalid_value'],
   ])('rejects with %s', (_name, d, op, error) => {
     expect(apply(d, Op.parse(op))).toEqual({ error })
+  })
+})
+
+describe('freeform board', () => {
+  const framed: CarouselDoc = {
+    ...doc,
+    board: {
+      pool: [slide(4), slide(5), slide(6)],
+      loose: { id: BOARD_ID, layers: [{ ...box, id: 'ly_loose001', x: -2, y: 3 }] },
+      frames: { [slide(2).id]: { x: -1.123456, y: 4 }, [slide(5).id]: { x: -3, y: 1.5 } },
+    },
+  }
+  function roundTrip(before: CarouselDoc, op: Op) {
+    const beforeCopy = structuredClone(before)
+    const { doc: after, inverse } = applied(before, op)
+    expect(CarouselDoc.parse(after)).toEqual(after)
+    if (!inverse) throw new Error('Missing inverse')
+    const reverted = applied(after, inverse)
+    expect(reverted.doc).toEqual(before)
+    expect(reverted.inverse && applied(reverted.doc, reverted.inverse).doc).toEqual(after)
+    expect(before).toEqual(beforeCopy)
+    return after
+  }
+
+  it('keeps legacy v1 documents unchanged and derives separate default rows', () => {
+    expect(CarouselDoc.parse(doc)).not.toHaveProperty('board')
+    expect(framePos(doc, slide(3).id)).toEqual({ x: 2.4, y: 0 })
+    expect(framePos(framed, slide(6).id)).toEqual({ x: 2.4, y: 1.28 })
+    expect(framePos(framed, slide(5).id)).toEqual({ x: -3, y: 1.5 })
+    expect(framePos(framed, BOARD_ID)).toBeUndefined()
+    expect(findContainer(framed, BOARD_ID)).toEqual(framed.board!.loose)
+    expect(findContainer(framed, slide(5).id)).toEqual(slide(5))
+    expect(findContainer(doc, BOARD_ID)).toBeUndefined()
+    expect(CarouselDoc.safeParse({ ...doc, board: { ...defaultBoard(), loose: slide(1) } }).success).toBe(false)
+  })
+
+  it('places and unplaces frames with exact coordinates and preserves the presence of the board', () => {
+    const place: Op = { op: 'frame.place', slideId: slide(2).id, x: 2.33333, y: -1.11111 }
+    expect(roundTrip(doc, place).board?.frames).toEqual({ [slide(2).id]: { x: 2.3333, y: -1.1111 } })
+    roundTrip({ ...doc, board: defaultBoard() }, place)
+    roundTrip(framed, place)
+    roundTrip(framed, { ...place, slideId: slide(4).id })
+    expect(roundTrip(framed, { op: 'frame.unplace', slideId: slide(2).id }).board?.frames).not.toHaveProperty(slide(2).id)
+    expect(apply(doc, { op: 'frame.unplace', slideId: slide(2).id })).toEqual({ doc, inverse: null })
+    expect(apply(doc, { ...place, slideId: slide(9).id })).toEqual({ error: 'slide_not_found' })
+    expect(apply(framed, { ...place, slideId: BOARD_ID })).toEqual({ error: 'slide_not_found' })
+  })
+
+  it('adds, replaces, and removes pool frames and restores the pool order and saved position', () => {
+    expect(roundTrip(doc, { op: 'pool.add', slide: slide(5), x: 1.23456, y: -4.2 }).board?.frames).toEqual({ [slide(5).id]: { x: 1.2346, y: -4.2 } })
+    expect(roundTrip(framed, { op: 'pool.add', slide: slide(7) }).board?.pool).toEqual([...framed.board!.pool, slide(7)])
+    const copy = slide(5, [{ ...text, id: 'ly_draft001' }])
+    expect(roundTrip(framed, { op: 'slide.replace', slideId: copy.id, slide: copy }).board?.pool[1]).toEqual(copy)
+    const removed = roundTrip(framed, { op: 'slide.remove', slideId: slide(5).id })
+    expect(removed.board?.frames).not.toHaveProperty(slide(5).id)
+    expect(removed.board?.pool).toEqual([slide(4), slide(6)])
+    expect(roundTrip(framed, { op: 'slide.remove', slideId: slide(2).id }).board?.frames).not.toHaveProperty(slide(2).id)
+  })
+
+  it('swaps or inserts a middle draft into the final carousel and unlinks without losing a frame', () => {
+    const draft = slide(5)
+    const linked = roundTrip(framed, { op: 'slide.link', slideId: draft.id, toIndex: 1, swap: true })
+    expect(linked.slides[1]).toEqual(draft)
+    expect(linked.board).toEqual({ ...framed.board, pool: [slide(4), slide(2), slide(6)] })
+    expect(roundTrip(framed, { op: 'slide.link', slideId: draft.id, toIndex: 0, swap: false }).slides[0]).toEqual(draft)
+    expect(roundTrip(framed, { op: 'slide.link', slideId: draft.id, toIndex: 50, swap: true }).slides.at(-1)).toEqual(draft)
+    roundTrip(framed, { op: 'slide.unlink', slideId: slide(2).id })
+    const unlinked = roundTrip(doc, { op: 'slide.unlink', slideId: slide(2).id })
+    expect(unlinked.board?.pool).toEqual([slide(2)])
+  })
+
+  it('keeps board frames stationary when a strip gesture changes the final sequence', () => {
+    const swap: Op = { op: 'slide.link', slideId: slide(4).id, toIndex: 0, swap: true }
+    const result = applyAll(framed, frameSequenceOps(framed, swap))
+    if ('error' in result) throw new Error(result.error)
+    expect(result.doc.slides[0].id).toBe(slide(4).id)
+    expect(result.doc.board?.pool[0].id).toBe(slide(1).id)
+    for (const frame of [...framed.slides, ...framed.board!.pool]) {
+      expect(framePos(result.doc, frame.id)).toEqual(framePos(framed, frame.id))
+    }
+    expect(applyAll(result.doc, result.inverse)).toMatchObject({ doc: framed })
+  })
+
+  it('runs all layer ops on loose layers and pool frames', () => {
+    const added = { ...text, id: 'ly_board001', x: -1.5, y: 2.1 }
+    const loose = roundTrip(doc, { op: 'layer.add', slideId: BOARD_ID, layer: added })
+    expect(loose.board?.loose.layers).toEqual([added])
+    for (const id of [BOARD_ID, slide(5).id]) {
+      const withLayer = roundTrip(framed, { op: 'layer.add', slideId: id, layer: added })
+      expect(roundTrip(withLayer, { op: 'layer.update', slideId: id, layerId: added.id, patch: { opacity: 0.5 } })).not.toEqual(withLayer)
+      roundTrip(withLayer, { op: 'layer.remove', slideId: id, layerId: added.id })
+    }
+    const two = { ...framed, board: { ...framed.board!, loose: { id: BOARD_ID, layers: [framed.board!.loose.layers[0], added] } } }
+    expect(roundTrip(two, { op: 'layer.move', slideId: BOARD_ID, layerId: added.id, toIndex: 0 }).board?.loose.layers[0]).toEqual(added)
+  })
+
+  it('reparents across final, draft, and loose containers in one reversible batch', () => {
+    const move = (before: CarouselDoc, from: string, to: string) => {
+      const ops = reparentOps(before, text.id, from, to, -2.55555, 5.44444)
+      expect(ops.map((op) => op.op)).toEqual(['layer.remove', 'layer.add'])
+      const result = applyAll(before, ops)
+      if ('error' in result) throw new Error(result.error)
+      expect(findContainer(result.doc, from)?.layers).not.toContainEqual(text)
+      expect(findContainer(result.doc, to)?.layers.at(-1)).toEqual({ ...text, x: -2.5556, y: 5.4444 })
+      expect(applyAll(result.doc, result.inverse)).toMatchObject({ doc: before })
+      if (!before.board) expect(applyAll(result.doc, result.inverse)).not.toHaveProperty('doc.board')
+      return result.doc
+    }
+    move(doc, slide(1).id, BOARD_ID)
+    move(move(move(framed, slide(1).id, slide(5).id), slide(5).id, BOARD_ID), BOARD_ID, slide(2).id)
+    expect(reparentOps(doc, 'ly_missing01', slide(1).id, BOARD_ID, 0, 0)).toEqual([])
+  })
+
+  it('rejects cross-container IDs and enforces both frame limits and the final minimum', () => {
+    const full = { ...framed, board: { ...framed.board!, pool: Array.from({ length: MAX_POOL }, (_, i) => slide(i + 10)) } }
+    const finalFull = { ...framed, slides: Array.from({ length: MAX_SLIDES }, (_, i) => slide(i + 10)) }
+    const addPool = (slide: Slide): Op => ({ op: 'pool.add', slide })
+    expect(apply(framed, addPool(slide(2)))).toEqual({ error: 'id_taken' })
+    expect(apply(framed, addPool(slide(5)))).toEqual({ error: 'id_taken' })
+    expect(apply(framed, addPool({ id: BOARD_ID, layers: [] }))).toEqual({ error: 'id_taken' })
+    expect(apply(framed, addPool(slide(7, [box])))).toEqual({ error: 'id_taken' })
+    expect(apply(framed, addPool(slide(7, framed.board!.loose.layers)))).toEqual({ error: 'id_taken' })
+    expect(apply(framed, { op: 'slide.add', after: null, slide: slide(5) })).toEqual({ error: 'id_taken' })
+    expect(apply(framed, { op: 'layer.add', slideId: BOARD_ID, layer: box })).toEqual({ error: 'id_taken' })
+    expect(apply(full, addPool(slide(7)))).toEqual({ error: 'too_many_slides' })
+    expect(apply(full, { op: 'slide.unlink', slideId: slide(1).id })).toEqual({ error: 'too_many_slides' })
+    const unlinkedOnly = roundTrip({ ...doc, slides: [slide(1)] }, { op: 'slide.unlink', slideId: slide(1).id })
+    expect(unlinkedOnly.slides).toEqual([])
+    expect(unlinkedOnly.board?.slots).toEqual([null])
+    expect(unlinkedOnly.board?.pool).toEqual([slide(1)])
+    const withEmptySlot = roundTrip(doc, { op: 'slot.add' })
+    expect(withEmptySlot.board?.slots?.at(-1)).toBeNull()
+    expect(apply(finalFull, { op: 'slide.link', slideId: slide(5).id, toIndex: 0, swap: false })).toEqual({ error: 'too_many_slides' })
+    roundTrip(finalFull, { op: 'slide.link', slideId: slide(5).id, toIndex: 0, swap: true })
   })
 })
 

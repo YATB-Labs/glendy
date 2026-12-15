@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { ExportError, ExportStatus } from '#/lib/carousel'
-import { CarouselDoc, type Aspect } from '#/lib/carousel-doc'
+import { CarouselDoc, finalCarousel, type Aspect } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselExport, carouselExportImage } from '#/server/db/schema'
 import { startOnce } from '#/server/workflows'
@@ -121,7 +121,7 @@ export async function exportCarousel(
   if (!found) {
     // The document as of this revision, so a slide the creator edits during the export still renders as exported.
     const mine = { id: crypto.randomUUID(), carouselId: row.id, brandId: row.brandId }
-    await env.MEDIA.put(exportDocKey(mine), JSON.stringify(row.doc), { httpMetadata: { contentType: 'application/json' } })
+    await env.MEDIA.put(exportDocKey(mine), JSON.stringify(finalCarousel(row.doc)), { httpMetadata: { contentType: 'application/json' } })
     await db.insert(carouselExport).values({ id: mine.id, carouselId: row.id, revision: row.revision, aspect: row.doc.aspect, status: 'rendering' }).onConflictDoNothing()
     found = await exportAt(row.id, row.revision)
     if (found?.id !== mine.id) await env.MEDIA.delete(exportDocKey(mine))

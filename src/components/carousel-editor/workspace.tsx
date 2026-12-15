@@ -1,25 +1,29 @@
-// The infinite canvas (docs/design/carousel-editor.md, "Layout" and "Canvas interactions"): every slide in a row in
-// world units, pan and zoom, and the current slide drawn editable. Gestures stay local until release and then send
-// one op through the editor's callbacks.
-import { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+// The freeform board and editable canvas. Gestures preview locally and commit on release.
+import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUrl, textStyles } from '#/components/carousel-slide'
+import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
-import { ASPECT_RATIO, MAX_TEXT, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_SLIDES, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, placePhoto, resizeFrame, rotate, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
 import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 
-// Every slide is SLIDE_W world units wide, in one row with GAP between.
+// Every frame is SLIDE_W world units wide.
 const SLIDE_W = 400
-const GAP = 80
 const HEADER = 48
+const SPOTLIGHT_CLEARANCE = 76
 const MIN_ZOOM = 0.15
 const MAX_ZOOM = 4
+const FRAME_ACTION = `${buttonClass('secondary', 'sm')} h-7 shrink-0 px-2 text-xs sm:h-7`
 type View = { zoom: number; cx: number; cy: number }
 
+type MoveLayer = (layer: Layer, position: Vec, pointer: Vec) => boolean
+export type BoardView = { center: () => Vec; focus: (slideId: string) => void }
+
 type WorkspaceProps = {
+  boardRef: Ref<BoardView>
   doc: CarouselDoc
   /** The focused slide, drawn editable, or null when the creator clicked off every slide. */
   current: string | null
@@ -28,12 +32,16 @@ type WorkspaceProps = {
   touch: boolean
   onPick: (id: string) => void
   onBackground: () => void
-  onAdd: () => void
+  onFrameDrop: (op: Op) => void
+  onSlotHover: (index: number | null) => void
+  onDuplicate: (slide: Slide) => void
+  onUnlink: (slideId: string) => void
+  onLink: (slideId: string) => void
+  onReparent: (layerId: string, from: string, to: string, position: Vec) => void
   /** Drawn over each slide, such as the shimmer while its captions come off. */
   overlay: (slide: Slide) => ReactNode
-  renderCurrent: (width: number) => ReactNode
-  /** Beside the focused slide's label, such as Explore takes. */
-  currentAction?: ReactNode
+  renderCurrent: (width: number, onMoveLayer: MoveLayer) => ReactNode
+  renderLoose: (width: number, onMoveLayer: MoveLayer) => ReactNode
   /** A slide to outline, such as the one a number in "Add this photo to which slide?" points at. */
   outlined?: string | null
   /** An Uploads tile dropped on a slide, at fractions of its width and height, with the tile's asset as JSON. */
@@ -45,30 +53,46 @@ type WorkspaceProps = {
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
-export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent, currentAction, outlined, onDropAsset, live = {}, onDrawn }: WorkspaceProps) {
+export function Workspace({
+  boardRef, doc, current, showZoom, touch, onPick, onBackground, onFrameDrop, onSlotHover,
+  onDuplicate, onUnlink, onLink, onReparent, overlay, renderCurrent, renderLoose, outlined,
+  onDropAsset, live = {}, onDrawn,
+}: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
-  const index = doc.slides.findIndex((s) => s.id === current)
-  const slideX = (i: number) => i * (SLIDE_W + GAP)
-  const fit = (i: number): View => {
-    const zoom = clamp(Math.min((size.height - HEADER - 48) / height, (size.width - 48) / SLIDE_W), MIN_ZOOM, MAX_ZOOM)
-    return { zoom, cx: slideX(i) + SLIDE_W / 2, cy: height / 2 - HEADER / 2 / zoom }
+  const pool = doc.board?.pool ?? []
+  const frames = [...doc.slides, ...pool]
+  const currentFrame = frames.find((frame) => frame.id === current)?.id
+  const world = (slideId: string) => {
+    const origin = framePos(doc, slideId) ?? { x: 0, y: 0 }
+    return { x: origin.x * SLIDE_W, y: origin.y * height }
   }
-  // Pans the current slide into view if any of it is off screen. A slide already on screen stays put.
-  const follow = (v: View): View => {
-    if (index < 0) return v
-    const left = (slideX(index) - v.cx) * v.zoom + size.width / 2
-    return left < 0 || left + SLIDE_W * v.zoom > size.width ? { ...v, cx: slideX(index) + SLIDE_W / 2 } : v
+  const fitBox = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }, maxZoom = MAX_ZOOM): View => {
+    const zoom = clamp(Math.min((size.height - HEADER - SPOTLIGHT_CLEARANCE - 48) / height, (size.width - 48) / width), MIN_ZOOM, maxZoom)
+    return { zoom, cx: x + width / 2, cy: y + height / 2 + (SPOTLIGHT_CLEARANCE - HEADER) / 2 / zoom }
+  }
+  const fit = (id: string, maxZoom?: number): View => fitBox({ ...world(id), width: SLIDE_W, height }, maxZoom)
+  const onScreen = (v: View, id: string) => {
+    const { x, y } = world(id)
+    const left = (x - v.cx) * v.zoom + size.width / 2
+    const top = (y - v.cy) * v.zoom + size.height / 2
+    return left >= 0 && left + SLIDE_W * v.zoom <= size.width && top >= HEADER && top + height * v.zoom <= size.height - SPOTLIGHT_CLEARANCE
+  }
+  const follow = (v: View, id = currentFrame): View => {
+    if (!id || onScreen(v, id)) return v
+    return fit(id, v.zoom)
   }
   const [view, setView] = useState<View | null>(null)
   const [focused, setFocused] = useState(current)
   const [fitted, setFitted] = useState({ width: 0, height: 0, aspect: doc.aspect })
-  // Fit on first measure, when the shape changes, and on phones when a sheet opens or closes. On desktop the inspector
-  // and the timeline come and go with the focused slide, and the slides stay where they were on screen.
+  useImperativeHandle(boardRef, () => ({
+    center: () => ({ x: (view?.cx ?? 0) / SLIDE_W, y: (view?.cy ?? 0) / height }),
+    focus: (id) => setView((value) => value ? follow(value, id) : fit(id)),
+  }))
   if (size.width > 0 && (fitted.width === 0 || doc.aspect !== fitted.aspect || (touch && size.height !== fitted.height))) {
     setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
-    setView(fit(Math.max(index, 0)))
+    setView(fit(currentFrame ?? doc.slides[0].id))
   } else if (view && (size.width !== fitted.width || size.height !== fitted.height)) {
     setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
     setView(follow({ ...view, cx: view.cx + (size.width - fitted.width) / 2 / view.zoom, cy: view.cy + (size.height - fitted.height) / 2 / view.zoom }))
@@ -77,18 +101,18 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
     setFocused(current)
     setView(follow(view))
   }
-  // Glendy's cursor is followed like a teammate's: a slide it starts on off screen pans the slides it works on into
-  // view, zoomed out to fit them if need be. Slides it leaves, or the creator panning away, move nothing.
-  const onScreen = (v: View, i: number) => (slideX(i) - v.cx) * v.zoom + size.width / 2 >= 0 && (slideX(i) + SLIDE_W - v.cx) * v.zoom + size.width / 2 <= size.width
-  const working = doc.slides.flatMap((s, i) => (live[s.id]?.work ? [i] : []))
-  const [followed, setFollowed] = useState<number[]>([])
+  // Follow newly started work only. Leaving a frame or panning away should not move the creator's viewport.
+  const working = doc.slides.filter((slide) => live[slide.id]?.work).map((slide) => slide.id).sort()
+  const [followed, setFollowed] = useState<string[]>([])
   if (view && working.join() !== followed.join()) {
     setFollowed(working)
-    if (working.some((i) => !followed.includes(i) && !onScreen(view, i))) {
-      const [first, last] = [Math.min(...working), Math.max(...working)]
-      const span = slideX(last) + SLIDE_W - slideX(first)
-      const zoom = clamp(Math.min(view.zoom, (size.width - 48) / span), MIN_ZOOM, MAX_ZOOM)
-      setView({ zoom, cx: slideX(first) + span / 2, cy: height / 2 - HEADER / 2 / zoom })
+    if (working.some((id) => !followed.includes(id) && !onScreen(view, id))) {
+      const positions = working.map(world)
+      const left = Math.min(...positions.map(({ x }) => x))
+      const top = Math.min(...positions.map(({ y }) => y))
+      const width = Math.max(...positions.map(({ x }) => x)) + SLIDE_W - left
+      const span = Math.max(...positions.map(({ y }) => y)) + height - top
+      setView(fitBox({ x: left, y: top, width, height: span }, view.zoom))
     }
   }
 
@@ -135,11 +159,72 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
   const w = v ? SLIDE_W * v.zoom : 0
   const h = v ? height * v.zoom : 0
 
+  const frameDrag = useRef<{ id: string; pointerId: number; start: Vec; active: boolean } | null>(null)
+  const suppressFrameClick = useRef(false)
+  const [lifted, setLifted] = useState<{ id: string; dx: number; dy: number } | null>(null)
+  const slotAt = (x: number, y: number) => {
+    const slot = document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('[data-final-slot]')).find(Boolean)
+    return slot ? Number(slot.dataset.finalSlot) : null
+  }
+  function startFrame(e: ReactPointerEvent<HTMLButtonElement>) {
+    const id = e.currentTarget.dataset.frameHandle
+    if (e.button !== 0 || !id) return
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    suppressFrameClick.current = false
+    frameDrag.current = { id, pointerId: e.pointerId, start: { x: e.clientX, y: e.clientY }, active: false }
+  }
+  function moveFrame(e: ReactPointerEvent) {
+    const drag = frameDrag.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    const dx = e.clientX - drag.start.x
+    const dy = e.clientY - drag.start.y
+    if (!drag.active && Math.hypot(dx, dy) < 4) return
+    drag.active = true
+    setLifted({ id: drag.id, dx, dy })
+    onSlotHover(slotAt(e.clientX, e.clientY))
+  }
+  function endFrame(e: ReactPointerEvent) {
+    const drag = frameDrag.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    e.stopPropagation()
+    frameDrag.current = null
+    suppressFrameClick.current = drag.active
+    setLifted(null)
+    onSlotHover(null)
+    if (e.type !== 'pointerup' || !drag.active || !w || !h) return
+    const at = slotAt(e.clientX, e.clientY)
+    const origin = framePos(doc, drag.id)
+    if (!origin) return
+    if (at !== null) {
+      onFrameDrop(pool.some((slide) => slide.id === drag.id)
+        ? { op: 'slide.link', slideId: drag.id, toIndex: at, swap: true }
+        : { op: 'slide.move', slideId: drag.id, toIndex: at })
+    } else {
+      onFrameDrop({ op: 'frame.place', slideId: drag.id, x: origin.x + (e.clientX - drag.start.x) / w, y: origin.y + (e.clientY - drag.start.y) / h })
+    }
+  }
+  const moveLayer = (from: string): MoveLayer => (layer, position, pointer) => {
+    const over = document.elementsFromPoint(pointer.x, pointer.y)
+    if (!over.some((el) => el.matches('[data-workspace]'))) return true
+    const frame = over.map((el) => el.closest<HTMLElement>('[data-board-frame]')).find((el) => {
+      if (!el) return false
+      const bounds = el.getBoundingClientRect()
+      return pointer.x >= bounds.left && pointer.x <= bounds.right && pointer.y >= bounds.top && pointer.y <= bounds.bottom
+    })
+    const to = frame?.dataset.boardFrame ?? BOARD_ID
+    if (from === to) return false
+    const source = framePos(doc, from) ?? { x: 0, y: 0 }
+    const target = framePos(doc, to) ?? { x: 0, y: 0 }
+    onReparent(layer.id, from, to, { x: position.x + source.x - target.x, y: position.y + source.y - target.y })
+    return true
+  }
+
   return (
     <div
       ref={ref}
       data-workspace
-      className="relative min-h-0 flex-1 touch-none overflow-hidden overscroll-none select-none"
+      className="relative min-h-0 flex-1 touch-none overflow-hidden overscroll-none bg-[radial-gradient(var(--color-zinc-300)_1px,transparent_1px)] bg-size-[18px_18px] select-none"
       onPointerDownCapture={(e) => {
         if (e.pointerType !== 'touch') return
         touches.current.set(e.pointerId, local(e))
@@ -167,8 +252,19 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
         touches.current.delete(e.pointerId)
         if (touches.current.size < 2) pinch.current = null
       }}
+      onDragOver={(e) => {
+        if (!onDropAsset || !e.dataTransfer.types.includes(ASSET_DRAG)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+      }}
+      onDrop={(e) => {
+        if (!onDropAsset || !w || !h || !e.dataTransfer.types.includes(ASSET_DRAG)) return
+        e.preventDefault()
+        const point = local(e)
+        onDropAsset(BOARD_ID, { x: (point.x - sx(0)) / w, y: (point.y - sy(0)) / h }, e.dataTransfer.getData(ASSET_DRAG))
+      }}
       onPointerDown={(e) => {
-        if (!view || pinch.current) return
+        if (e.button !== 0 || !view || pinch.current) return
         pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, view, moved: false }
       }}
       onPointerMove={(e) => {
@@ -187,26 +283,44 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
       }}
     >
       {v &&
-        doc.slides.map((s, i) => {
-          const left = sx(slideX(i))
-          if (left > size.width + w || left + w < -w) return null
+        frames.map((s, i) => {
+          const position = world(s.id)
+          const preview = lifted?.id === s.id ? lifted : null
+          const left = sx(position.x) + (preview?.dx ?? 0)
+          const top = sy(position.y) + (preview?.dy ?? 0)
+          if (!preview && (left > size.width + w || left + w < -w || top > size.height + h || top + h < -h)) return null
+          const linked = i < doc.slides.length
+          const label = linked ? `Final #${i + 1}` : 'Draft'
           const isCurrent = s.id === current
           const slot = liveSlotOf(live, s)
           const dropping = (e: DragEvent) => Boolean(onDropAsset) && e.dataTransfer.types.includes(ASSET_DRAG)
           return (
-            <div key={s.id} data-slide={i + 1} className="absolute" style={{ left, top: sy(0) - HEADER, width: w }}>
-              <div className="flex h-12 items-center gap-2 pb-2">
+            <div key={s.id} data-slide={linked ? i + 1 : undefined} className={`absolute ${preview ? 'z-[3]' : isCurrent ? 'z-[1]' : ''}`} style={{ left, top: top - HEADER, width: w }}>
+              <div className="flex h-12 items-center gap-1 whitespace-nowrap" onPointerDown={(e) => e.stopPropagation()}>
                 <button
                   type="button"
-                  onClick={() => onPick(s.id)}
+                  onClick={(event) => (event.detail === 0 || !suppressFrameClick.current) && onPick(s.id)}
+                  data-frame-handle={s.id}
+                  onPointerDown={startFrame}
+                  onPointerMove={moveFrame}
+                  onPointerUp={endFrame}
+                  onPointerCancel={endFrame}
+                  onLostPointerCapture={endFrame}
+                  aria-label={`${label}, drag to move frame`}
                   aria-current={isCurrent ? 'true' : undefined}
-                  className={`truncate text-xs font-semibold tabular-nums ${isCurrent ? 'text-brand-700' : 'text-zinc-500 hover:text-zinc-900'}`}
+                  className={`${buttonClass('secondary', 'sm')} group h-7 min-w-0 flex-1 cursor-grab touch-none justify-start bg-transparent px-0 text-xs font-semibold tabular-nums hover:bg-transparent active:cursor-grabbing sm:h-7`}
                 >
-                  Slide {i + 1}
+                  <span className="rounded-full bg-zinc-100 px-2 py-1 group-aria-[current=true]:bg-brand-100 group-aria-[current=true]:text-brand-700">{label}</span>
                 </button>
-                {isCurrent && currentAction}
+                {w >= 130 && (linked ? (
+                  <button type="button" disabled={pool.length >= MAX_POOL} onClick={() => onUnlink(s.id)} className={FRAME_ACTION}>Unlink</button>
+                ) : (
+                  <button type="button" disabled={!finalSlots(doc).includes(null) && finalSlots(doc).length >= MAX_SLIDES} onClick={() => onLink(s.id)} className={FRAME_ACTION}>Link</button>
+                ))}
+                {w >= 220 && <button type="button" disabled={pool.length >= MAX_POOL} onClick={() => onDuplicate(s)} className={FRAME_ACTION}>Duplicate as draft</button>}
               </div>
               <div
+                data-board-frame={s.id}
                 className={`relative rounded-xl ${outlined === s.id ? 'outline-4 outline-offset-4 outline-brand-500' : ''}`}
                 onDragOver={(e) => {
                   if (!dropping(e)) return
@@ -216,6 +330,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                 onDrop={(e) => {
                   if (!dropping(e)) return
                   e.preventDefault()
+                  e.stopPropagation()
                   const r = e.currentTarget.getBoundingClientRect()
                   onDropAsset?.(s.id, { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) }, e.dataTransfer.getData(ASSET_DRAG))
                 }}
@@ -228,18 +343,18 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                       under={slot.under}
                       preview
                       work={slot.work}
-                      label={`Slide ${i + 1}`}
+                      label={label}
                       aspect={doc.aspect}
                       photoSrc={(id) => photoUrl(conversionId, id)}
                       onDrawn={() => onDrawn?.(slot.key)}
                     />
                   </div>
                 ) : isCurrent ? (
-                  renderCurrent(w)
+                  renderCurrent(w, moveLayer(s.id))
                 ) : (
                   <button
                     type="button"
-                    aria-label={`Slide ${i + 1}`}
+                    aria-label={label}
                     onClick={() => onPick(s.id)}
                     className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
                   >
@@ -251,21 +366,13 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
             </div>
           )
         })}
-      {v && (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="absolute flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-zinc-300 text-sm font-medium text-zinc-600 hover:border-brand-500 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
-          style={{ left: sx(slideX(doc.slides.length)), top: sy(0), width: w, height: h }}
-        >
-          <span aria-hidden className="text-xl">
-            +
-          </span>
-          Add slide
-        </button>
-      )}
+      {v && doc.board?.loose.layers.length ? (
+        <div className="pointer-events-none absolute z-[2]" style={{ left: sx(0), top: sy(0) }}>
+          {renderLoose(w, moveLayer(BOARD_ID))}
+        </div>
+      ) : null}
       {v && showZoom && (
-        <div role="group" aria-label="Zoom" className="absolute right-3 bottom-3 flex items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
+        <div role="group" aria-label="Zoom" className="absolute right-3 bottom-20 z-[4] flex items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
           <MiniButton label="Zoom out" onClick={() => setView(zoomAt(v, 1 / 1.25, size.width / 2, size.height / 2))}>
             −
           </MiniButton>
@@ -275,7 +382,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
           <MiniButton label="Zoom in" onClick={() => setView(zoomAt(v, 1.25, size.width / 2, size.height / 2))}>
             +
           </MiniButton>
-          <button type="button" onClick={() => setView(fit(Math.max(index, 0)))} className="h-11 rounded-full px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 lg:h-7">
+          <button type="button" onClick={() => setView(fit(currentFrame ?? doc.slides[0].id))} className={FRAME_ACTION}>
             Fit
           </button>
         </div>
@@ -356,13 +463,15 @@ type CanvasProps = {
   /** A tap on a layer that did not move it. Phones open the layer stack here. */
   onTap?: () => void
   onPatch: (layer: Layer, patch: LayerPatch) => void
+  onMoveLayer?: MoveLayer
+  loose?: boolean
 }
 
 /**
  * The editable slide, like Canva: select, drag with snapping guides, resize from any corner or side, turn, type in
  * place, and crop a photo after a double-click.
  */
-export function Canvas({ slide, aspect, width, previewMs, previewLayer, selection, onSelect, onTap, onPatch }: CanvasProps) {
+export function Canvas({ slide, aspect, width, previewMs, previewLayer, selection, onSelect, onTap, onPatch, onMoveLayer, loose = false }: CanvasProps) {
   const { conversionId, videoUrl } = useSource()
   const photos = use(Photos)
   const photoSrc = (id: string) => photoUrl(conversionId, id)
@@ -371,7 +480,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
   const height = width / ASPECT_RATIO[aspect]
   const root = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [moved, setMoved] = useState<{ id: string; patch: LayerPatch } | null>(null)
+  const [moved, setMoved] = useState<{ id: string; patch: LayerPatch; detached?: boolean } | null>(null)
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
   const tap = useRef<{ x: number; y: number } | null>(null)
 
@@ -391,7 +500,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
   function start(e: ReactPointerEvent, layer: Layer) {
     // A click inside the text being typed places the caret; it neither drags nor reaches the slide.
     e.stopPropagation()
-    if (editing === layer.id) return
+    if (e.button !== 0 || editing === layer.id) return
     finishTyping()
     onSelect(layerSelection(layer.id))
     const el = (e.currentTarget as HTMLElement).closest('[data-layer]') as HTMLElement
@@ -409,6 +518,11 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
   const finishTyping = () => editing && (document.activeElement as HTMLElement | null)?.blur()
   // A double-click types in text and crops a photo.
   const enter = (layer: Layer) => (layer.type === 'text' || layer.type === 'photo') && onSelect({ kind: 'layer', id: layer.id, editing: true })
+
+  const outsideSlide = ({ clientX, clientY }: ReactPointerEvent) => {
+    const rect = root.current?.getBoundingClientRect()
+    return Boolean(rect && (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom))
+  }
 
   function moveDrag(e: ReactPointerEvent) {
     if (!drag) return
@@ -433,6 +547,11 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
     const { from } = drag
     let x = from.x + delta.x / width
     let y = from.y + delta.y / height
+    const detached = Boolean(!loose && onMoveLayer && outsideSlide(e))
+    if (loose || detached) {
+      setGuides({ x: [], y: [] })
+      return setMoved({ id: drag.id, patch: { x: round(x), y: round(y) }, detached })
+    }
     const gx: number[] = []
     const gy: number[] = []
     for (const target of [SAFE, 0.5, 1 - SAFE]) {
@@ -454,45 +573,58 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
     setMoved({ id: drag.id, patch: { x: round(x), y: round(y) } })
   }
 
-  function endDrag() {
-    const layer = slide.layers.find((l) => l.id === drag?.id)
-    if (layer && drag && moved) {
-      onPatch(layer, moved.patch)
-    } else if (layer?.type === 'text' && drag?.kind === 'move' && drag.wasSelected) {
-      // A tap on text that is already selected edits it, which is the only way in on a phone.
-      enter(layer)
-    } else if (drag?.kind === 'move') {
-      onTap?.()
-    }
+  function clearDrag() {
     setDrag(null)
     setMoved(null)
     setGuides({ x: [], y: [] })
   }
 
+  function endDrag(e: ReactPointerEvent) {
+    e.stopPropagation()
+    const layer = slide.layers.find((l) => l.id === drag?.id)
+    if (layer && drag?.kind === 'move') {
+      const dx = e.clientX - drag.start.x
+      const dy = e.clientY - drag.start.y
+      if (moved || Math.hypot(dx, dy) >= 4) {
+        const position = { x: drag.from.x + dx / width, y: drag.from.y + dy / height }
+        if (!(loose || outsideSlide(e)) || !onMoveLayer?.(layer, position, { x: e.clientX, y: e.clientY })) {
+          onPatch(layer, !loose && moved && !moved.detached && !outsideSlide(e) ? moved.patch : { x: round(position.x), y: round(position.y) })
+        }
+      } else if (layer.type === 'text' && drag.wasSelected) {
+        enter(layer)
+      } else onTap?.()
+    } else if (layer && moved) onPatch(layer, moved.patch)
+    clearDrag()
+  }
+
   const box = selectedLayer && frameOf(shownOf(selectedLayer), width, height, measured)
   const cropping = selectedLayer?.type === 'photo' && editing === selectedLayer.id ? selectedLayer : null
   const cropRatio = cropping && photoAspect(photoSrc(cropping.photoId))
+  const ghost = moved?.detached && selectedLayer ? shownOf(selectedLayer) : null
 
   return (
     <div
       ref={root}
       data-canvas
-      className="relative shadow-soft ring-2 ring-brand-500 select-none"
+      className={`relative select-none ${loose ? 'pointer-events-none' : 'shadow-soft ring-2 ring-brand-500'}`}
       style={{ width, height, borderRadius: 12 }}
       onPointerDown={(e) => {
+        if (loose) return
         // The drag falls through to the workspace, which pans.
         finishTyping()
         tap.current = { x: e.clientX, y: e.clientY }
       }}
       onPointerMove={(e) => drag && moveDrag(e)}
       onPointerUp={(e) => {
-        if (drag) return endDrag()
+        if (drag) return endDrag(e)
         // A tap on the slide off any layer goes back to the slide itself.
         if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind === 'layer') onSelect({ kind: 'none' })
         tap.current = null
       }}
+      onPointerCancel={clearDrag}
+      onLostPointerCapture={clearDrag}
     >
-      <div className="absolute inset-0 overflow-hidden bg-zinc-900" style={{ borderRadius: 12 }}>
+      <div className={`absolute inset-0 ${loose ? '' : 'overflow-hidden bg-zinc-900'}`} style={{ borderRadius: 12 }}>
         {slide.layers.map((l) => {
           const shown = shownOf(l)
           const isSelected = selected === l.id
@@ -509,9 +641,9 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
               onPointerDown={(e) => start(e, l)}
               onDoubleClick={() => enter(l)}
               onKeyDown={(e) => e.key === 'Enter' && l.type === 'text' && editing !== l.id && (e.preventDefault(), e.stopPropagation(), enter(l))}
-              className={`touch-none cursor-move outline-none ${isSelected ? '' : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'}`}
+              className={`pointer-events-auto touch-none cursor-move outline-none ${isSelected ? '' : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'}`}
               // Crop mode draws the photo being cropped itself, so its old frame doesn't show through.
-              style={{ ...layerBox(shown, width, height), borderRadius: 6, ...(cropping?.id === l.id && { visibility: 'hidden' }) }}
+              style={{ ...layerBox(shown, width, height), borderRadius: 6, ...(cropping?.id === l.id && { visibility: 'hidden' }), ...(ghost?.id === l.id && { opacity: 0 }) }}
             >
               {shown.type === 'text' && editing === l.id ? (
                 <EditableText
@@ -539,8 +671,13 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
           <span key={`y${g}`} aria-hidden className="pointer-events-none absolute right-0 left-0 h-px bg-brand-500" style={{ top: g * height }} />
         ))}
       </div>
+      {ghost && (
+        <div aria-hidden className="pointer-events-none" style={layerBox(ghost, width, height)}>
+          <LayerContent layer={ghost} width={width} photoSrc={photoSrc} />
+        </div>
+      )}
       {/* Outside the slide's clip, so handles on a full-bleed layer stay whole. */}
-      {selectedLayer && box && !editing && (
+      {selectedLayer && box && !editing && !ghost && (
         <TransformBox
           frame={box}
           heightSides={selectedLayer.type !== 'text'}
@@ -552,16 +689,18 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
         />
       )}
       {cropping && cropRatio && (
-        <CropMode
-          key={cropping.id}
-          layer={cropping}
-          width={width}
-          height={height}
-          src={photoSrc(cropping.photoId)}
-          ratio={cropRatio}
-          onCommit={(patch) => onPatch(cropping, patch)}
-          onDone={() => onSelect(layerSelection(cropping.id))}
-        />
+        <div className="pointer-events-auto">
+          <CropMode
+            key={cropping.id}
+            layer={cropping}
+            width={width}
+            height={height}
+            src={photoSrc(cropping.photoId)}
+            ratio={cropRatio}
+            onCommit={(patch) => onPatch(cropping, patch)}
+            onDone={() => onSelect(layerSelection(cropping.id))}
+          />
+        </div>
       )}
     </div>
   )

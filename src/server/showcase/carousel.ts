@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
-import { CarouselDoc, slidePhotos } from '#/lib/carousel-doc'
+import { CarouselDoc, finalCarousel, slidePhotos } from '#/lib/carousel-doc'
 import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
 import { db } from '#/server/db/client'
 import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
@@ -54,6 +54,6 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   const styleTitle = rows.flatMap((r) => r.content).find((m) => m.role === 'tool' && typeof m.metadata?.styleTitle === 'string')?.metadata?.styleTitle
   return {
     ok: true,
-    carousel: { title: row.title || doc.data.title, doc: doc.data, postId: row.postId, video: { platform: row.platform, handle: row.handle ?? account.handle, caption: row.caption ?? row.postTitle, durationMs: row.durationMs, hasCover: true }, styleTitle: typeof styleTitle === 'string' ? styleTitle : null, messages: { done: messageViews(rows), doing } },
+    carousel: { title: row.title || doc.data.title, doc: finalCarousel(doc.data), postId: row.postId, video: { platform: row.platform, handle: row.handle ?? account.handle, caption: row.caption ?? row.postTitle, durationMs: row.durationMs, hasCover: true }, styleTitle: typeof styleTitle === 'string' ? styleTitle : null, messages: { done: messageViews(rows), doing } },
   }
 }

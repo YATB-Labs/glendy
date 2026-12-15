@@ -1,13 +1,25 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
-import { Link } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { useNavSlot } from '#/components/app-nav'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
 import {
   ASPECT_RATIO,
+  BOARD_ID,
+  MAX_SLIDES,
+  MAX_POOL,
+  availableFramePos,
+  defaultBoard,
+  docContainers,
+  finalSlots,
+  findContainer,
+  framePos,
+  frameSequenceOps,
+  reparentOps,
+  slidePhotos,
   DEFAULT_CROP,
+  defaultShapeLayer,
   defaultTextLayer,
   newId,
   photoLayer,
@@ -17,7 +29,6 @@ import {
   type Layer,
   type LayerPatch,
   type Op,
-  type ShapeLayer,
   type Slide,
   type TextLayer,
 } from '#/lib/carousel-doc'
@@ -28,13 +39,14 @@ import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView, SentAsk } from '#/lib/takes'
 import { liveSlots, type LiveEvent } from '#/lib/live-work'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import { askGlendyInChat, askTakes, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ShareSheet } from './share-sheet'
 import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
-import { GlendyChat } from './glendy-chat'
+import { FinalStrip } from './final-strip'
+import { GlendySpotlight } from './glendy-spotlight'
 import { LIVE_MS } from './live-slots'
 import { useReducedMotion } from '#/components/glendy-mark'
 import { UploadsPanel, type Incoming } from './uploads'
@@ -43,7 +55,7 @@ import { ShortcutSheet } from './shortcut-sheet'
 import { plural } from '#/lib/format'
 import { NONE, Photos, SourceContext, layerSelection, momentOf, useSource, type EditorSource, type PhotoInfos, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
-import { Canvas, Workspace } from './workspace'
+import { Canvas, Workspace, type BoardView } from './workspace'
 import { siteConfig } from '#/lib/site'
 
 export type { EditorSource } from './shared'
@@ -52,7 +64,7 @@ const PROBLEM_COPY: Record<SyncProblem | 'out_of_range' | 'frame_failed', string
   slide_not_found: 'That slide is gone. It may have been removed somewhere else.',
   layer_not_found: 'That layer is gone. It may have been removed somewhere else.',
   last_slide: 'A carousel needs at least one slide.',
-  too_many_slides: 'Instagram takes up to 20 slides, so that is the limit.',
+  too_many_slides: 'The Final Carousel and the board each hold up to 20 frames.',
   too_many_layers: 'A slide holds up to 100 layers.',
   id_taken: 'That change was already made.',
   photo_not_found: "That photo isn't from this video.",
@@ -133,25 +145,14 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
 /** A copy with fresh ids, for Duplicate slide. */
 const cloneSlide = (slide: Slide): Slide => ({ ...slide, id: newId('sl'), layers: slide.layers.map((l) => ({ ...l, id: newId('ly') })) })
 
-const shapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => ({
-  id: newId('ly'),
-  type: 'shape',
-  shape,
-  x: 0.35,
-  // Centered: h is a fraction of the width, y of the height.
-  y: round(0.5 - 0.15 * ASPECT_RATIO[aspect]),
-  w: 0.3,
-  h: 0.3,
-  rotation: 0,
-  opacity: 1,
-  fill: '#548cff',
-})
-
 /** The topmost photo layer under a point of the slide, in fractions of its width and height. */
 const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }) =>
   [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
 
-type Placing = { kind: 'asset'; asset: BrandAssetView } | { kind: 'moment' }
+function centerLayer(layer: Layer, at: { x: number; y: number }, aspect: Aspect): Layer {
+  const height = layer.type === 'text' ? layer.size : layer.h
+  return { ...layer, x: round(at.x - layer.w / 2), y: round(at.y - height * ASPECT_RATIO[aspect] / 2) }
+}
 
 function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId, durationMs } = useSource()
@@ -172,34 +173,48 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [announcement, setAnnouncement] = useState('')
   const [sharing, setSharing] = useState(false)
   // The rail's open panel, so Replace can open Uploads.
-  const [rail, setRail] = useState<string | null>(siteConfig.name)
+  const [rail, setRail] = useState<string | null>(null)
+  const [spotlight, setSpotlight] = useState(false)
+  const spotlightInput = useRef<HTMLInputElement>(null)
+  const board = useRef<BoardView>(null)
+  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null)
   // Each photo's video moment or upload name, which a photo layer shows but doesn't hold.
   const [photoInfos, setPhotoInfos] = useState<PhotoInfos>(() => Object.fromEntries(known.map(({ photoId, ...info }) => [photoId, info])))
   const learn = (photoId: string, info: PhotoInfos[string]) => setPhotoInfos((all) => ({ ...all, [photoId]: info }))
   // The photo layer a click in Uploads swaps, after Replace's From your uploads or Upload new.
   const [swapTarget, setSwapTarget] = useState<{ slideId: string; layerId: string } | null>(null)
-  const [incoming, setIncoming] = useState<Incoming | null>(null)
-  // Upload new swaps the photo it was asked for, once the file is in Uploads.
-  const [uploadTarget, setUploadTarget] = useState<{ slideId: string; layerId: string } | null>(null)
+  // Upload new carries the photo layer to swap when its file reaches the library.
+  const [incoming, setIncoming] = useState<(Incoming & { slideId: string; layerId: string }) | null>(null)
   // No slide is focused, so a photo to add asks which slide; `outlined` is the one a number points at.
-  const [placing, setPlacing] = useState<Placing | null>(null)
+  const [placing, setPlacing] = useState(false)
   const [outlined, setOutlined] = useState<string | null>(null)
   const [added, setAdded] = useState<{ slide: number } | null>(null)
   const [flash, setFlash] = useState<{ text: string } | null>(null)
   const desktop = useIsDesktop()
 
-  const focused = slideId !== null
-  // With no slide focused, the slide-level handlers below fall back to slide 1, but nothing on screen reaches them.
-  const slide = doc.slides.find((s) => s.id === slideId) ?? doc.slides[0]
+  const selectedLayerId = selection.kind === 'layer' ? selection.id : null
+  const selectedContainer = slideId ? findContainer(doc, slideId) : undefined
+  // Undo or a remote edit can move a selected layer to another container.
+  const hasSelection = (item: Slide) => item.layers.some((layer) => layer.id === selectedLayerId)
+  const layerContainer = selectedLayerId && !(selectedContainer && hasSelection(selectedContainer))
+    ? docContainers(doc).find(hasSelection)
+    : undefined
+  const container = layerContainer ?? selectedContainer
+  const focused = Boolean(container)
+  const slide = container ?? doc.slides[0] ?? doc.board?.pool[0] ?? doc.board?.loose ?? defaultBoard().loose
   const slideIndex = doc.slides.indexOf(slide)
+  const slotIndex = finalSlots(doc).indexOf(slide.id)
+  const linked = focused && slideIndex >= 0
+  const loose = slide.id === BOARD_ID
+  const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Draft'
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
   const photo = layer?.type === 'photo' ? layer : null
   // A photo from the video has a moment, which the frame timeline moves. A photo from Uploads has none.
-  const frameMoment = photo && momentOf(photo, photoInfos)
+  const frameMoment = linked && photo ? momentOf(photo, photoInfos) : null
   const framePhoto = frameMoment === null ? null : photo
   const edits = usePhotoEdits({ carouselId: carousel.id, slide, layer: framePhoto, sync })
   // A photo this editor hasn't heard of, such as one Remove captions made, is read with the rest.
-  const unknown = doc.slides.some((s) => s.layers.some((l) => l.type === 'photo' && !(l.photoId in photoInfos)))
+  const unknown = [...new Set(docContainers(doc).flatMap(slidePhotos))].filter((id) => !(id in photoInfos)).sort().join(',')
   useEffect(() => {
     if (!unknown) return
     let live = true
@@ -240,26 +255,60 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (id === null) setSheet(null)
   }
 
-  function addSlide() {
-    const fresh: Slide = { id: newId('sl'), layers: [defaultTextLayer()] }
-    if (dispatch({ op: 'slide.add', after: slide.id, slide: fresh })) selectSlide(fresh.id)
+  function insertFinal(fresh: Slide, after: Slide) {
+    const origin = framePos(doc, after.id) ?? { x: 0, y: 0 }
+    const frame = availableFramePos(doc, { x: origin.x + 1.2, y: origin.y })
+    if (arrangeFrames({ op: 'slide.add', after: after.id, slide: fresh, frame })) selectSlide(fresh.id)
   }
-  function duplicateSlide(target: Slide) {
+  function duplicateAsDraft(target: Slide) {
     const copy = cloneSlide(target)
-    if (dispatch({ op: 'slide.add', after: target.id, slide: copy })) selectSlide(copy.id)
+    const origin = framePos(doc, target.id) ?? { x: 0, y: 0 }
+    const position = availableFramePos(doc, { x: origin.x, y: origin.y + 1.28 })
+    if (dispatch({ op: 'pool.add', slide: copy, ...position })) selectSlide(copy.id)
+  }
+
+  function arrangeFrames(op: Op) {
+    return op.op === 'frame.place' ? dispatch(op) : dispatch(...frameSequenceOps(doc, op))
+  }
+  const unlinkSlide = (id: string) => arrangeFrames({ op: 'slide.unlink', slideId: id })
+  const linkSlide = (id: string) => {
+    const slots = finalSlots(doc)
+    const empty = slots.indexOf(null)
+    arrangeFrames(empty >= 0 ? { op: 'slide.link', slideId: id, toIndex: empty, swap: true } : { op: 'slide.link', slideId: id, toIndex: slots.length, swap: false })
+  }
+  const addSlot = () => dispatch({ op: 'slot.add' })
+  const removeSlot = (index: number) => dispatch({ op: 'slot.remove', index })
+  const pickEmptySlot = (index: number) => {
+    if (focused && !linked && !loose) arrangeFrames({ op: 'slide.link', slideId: slide.id, toIndex: index, swap: true })
+    else setFlash({ text: 'Drag any draft frame onto this empty slot, or select a draft and click the slot to link it.' })
+  }
+  function reparent(layerId: string, from: string, to: string, at: { x: number; y: number }) {
+    const ops = reparentOps(doc, layerId, from, to, at.x, at.y)
+    if (ops.length && dispatch(...ops)) {
+      selectSlide(to)
+      setSelection(layerSelection(layerId))
+    }
+  }
+  const boardCenter = () => board.current?.center() ?? { x: 0.5, y: 0.5 }
+  const onToolAdd = (next: Layer) => {
+    const target = container?.id ?? BOARD_ID
+    return addLayer(target === BOARD_ID ? centerLayer(next, boardCenter(), doc.aspect) : next, target)
   }
   function removeSlide(target: Slide) {
     const i = doc.slides.indexOf(target)
-    const next = doc.slides[i + 1] ?? doc.slides[i - 1]
-    if (dispatch({ op: 'slide.remove', slideId: target.id }) && next) selectSlide(next.id)
+    const next = i >= 0 ? doc.slides[i + 1] ?? doc.slides[i - 1] : null
+    if (arrangeFrames({ op: 'slide.remove', slideId: target.id })) selectSlide(next?.id ?? null)
   }
   function moveSlide(id: string, toIndex: number) {
     if (toIndex < 0 || toIndex >= doc.slides.length) return
     const from = doc.slides.findIndex((s) => s.id === id)
-    if (dispatch({ op: 'slide.move', slideId: id, toIndex })) setAnnouncement(`Slide ${from + 1} moved to position ${toIndex + 1}`)
+    if (from >= 0 && arrangeFrames({ op: 'slide.move', slideId: id, toIndex })) setAnnouncement(`Slide ${from + 1} moved to position ${toIndex + 1}`)
   }
-  function addLayer(next: Layer) {
-    if (dispatch({ op: 'layer.add', slideId: slide.id, layer: next })) setSelection(layerSelection(next.id))
+  function addLayer(next: Layer, id = slide.id) {
+    if (!dispatch({ op: 'layer.add', slideId: id, layer: next })) return
+    if (id !== slideId) selectSlide(id)
+    setSelection(layerSelection(next.id))
+    return true
   }
   const updateLayer = (target: Layer, patch: LayerPatch) =>
     dispatch({ op: 'layer.update', slideId: slide.id, layerId: target.id, patch })
@@ -271,8 +320,10 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   /** A frame cut where slide `s` sits in the video, as the timeline starts it. */
   async function slideFrame(s: Slide) {
-    const index = sync.getState().doc.slides.indexOf(s)
-    const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: Math.floor((durationMs * (index + 0.5)) / sync.getState().doc.slides.length) } }).catch(() => null)
+    const slides = sync.getState().doc.slides
+    const index = slides.findIndex((slide) => slide.id === s.id)
+    if (index < 0) return null
+    const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: Math.floor((durationMs * (index + 0.5)) / slides.length) } }).catch(() => null)
     if (frame?.ok) {
       learn(frame.photoId, { timeMs: frame.timeMs, name: null })
       return { photoId: frame.photoId, timeMs: frame.timeMs }
@@ -285,12 +336,14 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   async function addPhoto(slideId: string, p: { photoId: string; timeMs: number | null }, at?: { x: number; y: number }) {
     const mediaAspect = (await preloadPhoto(photoUrl(conversionId, p.photoId))) ?? 1
     const now = sync.getState().doc
-    const next = photoLayer({ photoId: p.photoId, mediaAspect }, now.aspect, at)
+    const layer = photoLayer({ photoId: p.photoId, mediaAspect }, now.aspect, slideId === BOARD_ID ? undefined : at)
+    const next = slideId === BOARD_ID ? centerLayer(layer, at ?? boardCenter(), now.aspect) : layer
     if (!sync.dispatch([{ op: 'layer.add', slideId, layer: next }])) return
     selectSlide(slideId)
     setSelection(layerSelection(next.id))
     // A frame docks its timeline where the toast would sit, and the timeline already shows what was added.
-    setAdded(p.timeMs === null ? { slide: now.slides.findIndex((s) => s.id === slideId) + 1 } : null)
+    const number = now.slides.findIndex((s) => s.id === slideId) + 1
+    setAdded(p.timeMs === null && number > 0 ? { slide: number } : null)
   }
 
   /** Swaps what a photo layer shows, keeping its box and its place in the stack. */
@@ -320,32 +373,30 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       setSwapTarget(null)
       return void putUpload(asset, { slideId: swapTarget.slideId, swap: swapTarget.layerId })
     }
-    if (focused) return void putUpload(asset, { slideId: slide.id })
-    setPlacing({ kind: 'asset', asset })
+    const target = container?.id ?? BOARD_ID
+    void putUpload(asset, { slideId: target, at: target === BOARD_ID ? boardCenter() : undefined })
   }
 
   function place(slideId: string) {
-    const what = placing
-    setPlacing(null)
+    setPlacing(false)
     setOutlined(null)
-    if (what?.kind === 'asset') void putUpload(what.asset, { slideId })
-    else if (what) void addMoment(slideId)
+    void addMoment(slideId)
   }
 
   function dropTile(slideId: string, at: { x: number; y: number }, json: string) {
     const asset = JSON.parse(json) as BrandAssetView
-    const s = doc.slides.find((x) => x.id === slideId)
+    const s = findContainer(doc, slideId)
     const hit = s && photoLayerAt(s, doc.aspect, at)
     void putUpload(asset, hit ? { slideId, swap: hit.id } : { slideId, at })
   }
 
   const replace = photo && {
-    fromVideo: async () => {
+    fromVideo: linked ? async () => {
       if (framePhoto) return
       const target = { slideId: slide.id, layerId: photo.id }
       const p = await slideFrame(slide)
       if (p) await swapPhoto(target, p)
-    },
+    } : undefined,
     fromUploads: () => {
       hideNav()
       setRail('Uploads')
@@ -354,8 +405,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     uploadNew: (file: File) => {
       hideNav()
       setRail('Uploads')
-      setUploadTarget({ slideId: slide.id, layerId: photo.id })
-      setIncoming({ files: [file] })
+      setIncoming({ files: [file], slideId: slide.id, layerId: photo.id })
     },
   }
 
@@ -378,11 +428,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (sharing) return
+    if (sharing || e.defaultPrevented) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
-      if (placing) return (setPlacing(null), setOutlined(null))
+      if (placing) return (setPlacing(false), setOutlined(null))
       if (previewMs !== null && !capturing) return setPreviewMs(null)
       if (sheet) return setSheet(null)
       if (selection.kind === 'layer' && selection.editing) return setSelection(layerSelection(selection.id))
@@ -398,7 +448,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         e.preventDefault()
         if (e.shiftKey) redo()
         else undo()
-      } else if (e.key === '?') setShowKeys((v) => !v)
+      } else if (e.key === 't' && !mod) onToolAdd(defaultTextLayer())
+      else if (e.key === '?') setShowKeys((v) => !v)
       return
     }
     const nudge = e.shiftKey ? 0.05 : 0.005
@@ -409,7 +460,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     } else if (mod && e.key.toLowerCase() === 'd') {
       e.preventDefault()
       if (layer) duplicateLayer(layer)
-      else duplicateSlide(slide)
+      else if (linked) insertFinal(cloneSlide(slide), slide)
+      else if (!loose) duplicateAsDraft(slide)
     } else if (mod && (e.key === ']' || e.key === '[')) {
       e.preventDefault()
       if (layer) orderLayer(layer, slide.layers.indexOf(layer) + (e.key === ']' ? 1 : -1))
@@ -431,7 +483,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       const next = doc.slides[slideIndex + (e.key === 'PageDown' ? 1 : -1)]
       if (next) selectSlide(next.id)
     } else if (e.key === 't' && !mod) {
-      addLayer(defaultTextLayer())
+      onToolAdd(defaultTextLayer())
     } else if (e.key === '?') {
       setShowKeys((v) => !v)
     }
@@ -442,21 +494,32 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   }, [])
 
   const stack = (onOpen?: () => void) => (
-    <LayerStack slide={slide} index={slideIndex} selection={selection} onSelect={select} onOrder={orderLayer} onOpen={onOpen} />
+    <LayerStack slide={slide} index={slideIndex} label={frameLabel} selection={selection} onSelect={select} onOrder={orderLayer} onOpen={onOpen} />
   )
   const properties = (
     <Properties
       slide={slide}
       index={slideIndex}
+      label={frameLabel}
       layer={layer}
       onUpdate={updateLayer}
       onLive={(l, patch) => setLive(patch && { id: l.id, patch })}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onDuplicateLayer={duplicateLayer}
-      onDuplicate={() => duplicateSlide(slide)}
-      onRemove={() => removeSlide(slide)}
-      canRemove={doc.slides.length > 1}
+      onDuplicate={linked ? () => insertFinal(cloneSlide(slide), slide) : undefined}
+      onRemove={loose ? undefined : () => removeSlide(slide)}
+      canRemove={!linked || doc.slides.length > 1}
+      frameActions={!loose && (
+        <div className="flex flex-wrap gap-2">
+          {linked ? (
+            <button type="button" disabled={(doc.board?.pool.length ?? 0) >= MAX_POOL} onClick={() => unlinkSlide(slide.id)} className={buttonClass('secondary', 'sm')}>Unlink</button>
+          ) : (
+            <button type="button" disabled={!finalSlots(doc).includes(null) && finalSlots(doc).length >= MAX_SLIDES} onClick={() => linkSlide(slide.id)} className={buttonClass('secondary', 'sm')}>Link</button>
+          )}
+          <button type="button" disabled={(doc.board?.pool.length ?? 0) >= MAX_POOL} onClick={() => duplicateAsDraft(slide)} className={buttonClass('secondary', 'sm')}>Duplicate as draft</button>
+        </div>
+      )}
       previewMs={previewMs}
       replace={replace ?? undefined}
       onCrop={() => {
@@ -479,18 +542,33 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     />
   )
   // The timeline shows only while a photo from the video is selected: the moment belongs to the photo.
-  const fromVideo = focused && framePhoto !== null
+  const fromVideo = linked && framePhoto !== null
+  const withLive = (shown: Slide): Slide =>
+    live ? { ...shown, layers: shown.layers.map((l) => l.id === live.id ? { ...l, ...live.patch } as Layer : l) } : shown
 
   return (
     <Photos value={photoInfos}>
     <EditorPage
       open={rail}
-      onOpen={setRail}
+      onOpen={(tool) => {
+        setRail(tool)
+        if (tool !== 'Uploads') setSwapTarget(null)
+      }}
       mood="happy"
-      panel={<EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} />}
+      panel={null}
+      floatingTools
+      onGlendyClick={() => {
+        if (spotlight) {
+          spotlightInput.current?.blur()
+          setSpotlight(false)
+        } else {
+          setSpotlight(true)
+          spotlightInput.current?.focus()
+        }
+      }}
       tools={[
-        { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
-        { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
+        { label: 'Text', icon: <TextIcon />, panel: <TextPanel onAdd={(patch) => onToolAdd(defaultTextLayer(patch))} /> },
+        { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel onAdd={(shape) => onToolAdd(defaultShapeLayer(shape, doc.aspect))} /> },
         {
           label: 'Uploads',
           icon: <UploadsIcon />,
@@ -498,19 +576,19 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             <UploadsPanel
               brandId={carousel.brandId}
               onPick={pickTile}
-              onMoment={() => (focused ? void addMoment(slide.id) : setPlacing({ kind: 'moment' }))}
+              onMoment={() => (linked ? void addMoment(slide.id) : setPlacing(true))}
               swapping={swapTarget !== null}
               incoming={incoming}
+              onIncomingAccepted={() => setIncoming(null)}
               onUploaded={(asset) => {
-                setUploadTarget(null)
-                if (uploadTarget) void putUpload(asset, { slideId: uploadTarget.slideId, swap: uploadTarget.layerId })
+                if (incoming) void putUpload(asset, { slideId: incoming.slideId, swap: incoming.layerId })
               }}
             />
           ),
         },
       ]}
     >
-      <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
+      <TopBar carousel={carousel} title={doc.title} hidePhoneBack onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
           busy={busy}
@@ -522,90 +600,121 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         />
       </TopBar>
       <div className="flex min-h-0 flex-1">
-        <section aria-label="Canvas" className="relative flex min-w-0 flex-1 flex-col bg-zinc-50">
-          <Workspace
+        <section aria-label="Carousel workspace" className="flex min-w-0 flex-1 flex-col bg-zinc-50">
+          <FinalStrip
             doc={doc}
             current={focused ? slide.id : null}
-            showZoom={desktop || !sheet}
-            touch={!desktop}
-            onPick={selectSlide}
-            onBackground={() => selectSlide(null)}
-            onAdd={addSlide}
-            overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
-            outlined={outlined}
-            onDropAsset={dropTile}
-            live={glendy.live}
-            onDrawn={glendy.drawn}
-            currentAction={
-              <Link to="/carousels/$conversionId/$carouselId/slides/$slideId" params={{ conversionId, carouselId: carousel.id, slideId: slide.id }} className={`${buttonClass('primary', 'sm')} shrink-0`}>
-                Edit this slide
-              </Link>
-            }
-            renderCurrent={(width) => (
-              <Canvas
-                slide={live ? { ...edits.shown, layers: edits.shown.layers.map((l) => (l.id === live.id ? ({ ...l, ...live.patch } as Layer) : l)) } : edits.shown}
-                aspect={doc.aspect}
-                width={width}
-                previewMs={previewMs}
-                previewLayer={framePhoto?.id ?? null}
-                selection={selection}
-                onSelect={select}
-                onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
-                onPatch={updateLayer}
-              />
-            )}
+            dropTargetIndex={dropTargetIndex}
+            onFocus={(id) => { selectSlide(id); board.current?.focus(id) }}
+            onUnlink={unlinkSlide}
+            onPickEmptySlot={pickEmptySlot}
+            onRemoveSlot={removeSlot}
+            onAddSlot={addSlot}
           />
-          {!desktop && sheet !== 'frame' && previewMs !== null && (
-            <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-4 shadow-soft">
-              <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
-            </div>
-          )}
-          {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
-          {placing && (
-            <div role="dialog" aria-label="Add this photo to which slide?" className={`absolute inset-x-4 top-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] p-4 ${CARD}`}>
-              <p className="text-sm font-semibold">Add this photo to which slide?</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {doc.slides.map((s, i) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    autoFocus={i === 0}
-                    aria-label={`Slide ${i + 1}`}
-                    onClick={() => place(s.id)}
-                    onPointerEnter={() => setOutlined(s.id)}
-                    onPointerLeave={() => setOutlined(null)}
-                    onFocus={() => setOutlined(s.id)}
-                    className="flex size-11 items-center justify-center rounded-full border border-zinc-200 text-sm font-semibold tabular-nums hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500 lg:size-9"
-                  >
-                    {i + 1}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <Workspace
+              boardRef={board}
+              doc={doc}
+              current={focused ? slide.id : null}
+              showZoom={desktop || !sheet}
+              touch={!desktop}
+              onPick={selectSlide}
+              onBackground={() => selectSlide(null)}
+              onFrameDrop={arrangeFrames}
+              onSlotHover={setDropTargetIndex}
+              onDuplicate={duplicateAsDraft}
+              onUnlink={unlinkSlide}
+              onLink={linkSlide}
+              onReparent={reparent}
+              overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
+              outlined={outlined}
+              onDropAsset={dropTile}
+              live={glendy.live}
+              onDrawn={glendy.drawn}
+              renderLoose={(width, onMoveLayer) => doc.board && (
+                <Canvas
+                  loose
+                  slide={withLive(doc.board.loose)}
+                  aspect={doc.aspect}
+                  width={width}
+                  previewMs={null}
+                  previewLayer={null}
+                  selection={loose ? selection : NONE}
+                  onSelect={(next) => { if (!loose) selectSlide(BOARD_ID); select(next) }}
+                  onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
+                  onPatch={(target, patch) => dispatch({ op: 'layer.update', slideId: BOARD_ID, layerId: target.id, patch })}
+                  onMoveLayer={onMoveLayer}
+                />
+              )}
+              renderCurrent={(width, onMoveLayer) => (
+                <Canvas
+                  slide={withLive(edits.shown)}
+                  aspect={doc.aspect}
+                  width={width}
+                  previewMs={previewMs}
+                  previewLayer={framePhoto?.id ?? null}
+                  selection={selection}
+                  onSelect={select}
+                  onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
+                  onPatch={updateLayer}
+                  onMoveLayer={onMoveLayer}
+                />
+              )}
+            />
+            {!desktop && sheet !== 'frame' && previewMs !== null && (
+              <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-4 shadow-soft">
+                <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
+              </div>
+            )}
+            <EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} slideId={linked ? slide.id : null}
+              spotlight={spotlight} setSpotlight={setSpotlight} inputRef={spotlightInput} whenSaved={sync.whenSaved} />
+            {placing && (
+              <div role="dialog" aria-label="Add this photo to which slide?" className={`absolute inset-x-4 top-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] p-4 ${CARD}`}>
+                <p className="text-sm font-semibold">Add this photo to which slide?</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {doc.slides.map((s, i) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      autoFocus={i === 0}
+                      aria-label={`Slide ${i + 1}`}
+                      onClick={() => place(s.id)}
+                      onPointerEnter={() => setOutlined(s.id)}
+                      onPointerLeave={() => setOutlined(null)}
+                      onFocus={() => setOutlined(s.id)}
+                      className="flex size-11 items-center justify-center rounded-full border border-zinc-200 text-sm font-semibold tabular-nums hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500 lg:size-9"
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-4">
+                  <p className="text-xs text-zinc-600">Or drag it onto a slide.</p>
+                  <button type="button" onClick={() => (setPlacing(false), setOutlined(null))} className={buttonClass('secondary', 'sm')}>
+                    Cancel
                   </button>
-                ))}
+                </div>
               </div>
-              <div className="mt-3 flex items-center justify-between gap-4">
-                <p className="text-xs text-zinc-600">Or drag it onto a slide.</p>
-                <button type="button" onClick={() => (setPlacing(null), setOutlined(null))} className={buttonClass('secondary', 'sm')}>
-                  Cancel
+            )}
+            {added && !notice && (
+              <p role="status" className="absolute inset-x-4 bottom-20 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+                Added to Slide {added.slide}
+                <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+                  Undo
                 </button>
-              </div>
-            </div>
-          )}
-          {added && !notice && (
-            <p role="status" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
-              Added to Slide {added.slide}
-              <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
-                Undo
-              </button>
-            </p>
-          )}
-          {!notice && !added && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
-          {notice && (
-            <p role="alert" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
-              <span className="flex-1">{notice}</span>
-              <button type="button" onClick={() => (setFlash(null), problem && setDismissed(problem.id))} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
-                ×
-              </button>
-            </p>
-          )}
+              </p>
+            )}
+            {!notice && !added && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
+            {notice && (
+              <p role="alert" className="absolute inset-x-4 bottom-20 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
+                <span className="flex-1">{notice}</span>
+                <button type="button" onClick={() => (setFlash(null), problem && setDismissed(problem.id))} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
+                  ×
+                </button>
+              </p>
+            )}
+          </div>
+          {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
         </section>
         {desktop && focused && (
           <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4">
@@ -622,8 +731,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           disabled={!focused}
           frame={fromVideo}
           onSheet={(next) => setSheet((v) => (v === next ? null : next))}
-          onText={() => (addLayer(defaultTextLayer()), setSheet('edit'))}
-          onShape={(shape) => (addLayer(shapeLayer(shape, doc.aspect)), setSheet('edit'))}
+          onText={() => { if (onToolAdd(defaultTextLayer())) setSheet('edit') }}
+          onShape={(shape) => { if (onToolAdd(defaultShapeLayer(shape, doc.aspect))) setSheet('edit') }}
         >
           {sheet === 'frame' && fromVideo ? (
             timeline
@@ -687,25 +796,34 @@ function useGlendyChat(carouselId: string, sync: CarouselSync, initial: ChatView
   return { chat, poll, live, drawn }
 }
 
-type EditorChatProps = { carousel: CarouselView; doc: CarouselDoc; chat: ChatView; poll: () => Promise<void>; videoLine: string }
+type EditorChatProps = {
+  carousel: CarouselView; doc: CarouselDoc; chat: ChatView; poll: () => Promise<void>; videoLine: string
+  slideId: string | null; spotlight: boolean; setSpotlight: (open: boolean) => void; inputRef: Ref<HTMLInputElement>
+  whenSaved: () => Promise<void>
+}
 
 /** Glendy's panel in the editor: the chat, and a composer that asks Glendy about the slides a message names. */
-function EditorChat({ carousel, doc, chat, poll, videoLine }: EditorChatProps) {
-  const send = async ({ text, requestKey }: SentAsk) => {
-    const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey, text } }).catch(() => null)
+function EditorChat({ carousel, doc, chat, poll, videoLine, slideId, spotlight, setSpotlight, inputRef, whenSaved }: EditorChatProps) {
+  const send = async ({ text, requestKey, slideId, parentTakeIds }: SentAsk) => {
+    await whenSaved()
+    const data = { carouselId: carousel.id, requestKey, text }
+    const result = await (slideId ? askTakes({ data: { ...data, slideId, parentTakeIds } }) : askGlendyInChat({ data })).catch(() => null)
     if (!result?.ok) return result?.error ?? 'unreachable'
     await poll()
     return null
   }
   return (
-    <GlendyChat
+    <GlendySpotlight
+      open={spotlight}
+      onOpenChange={setSpotlight}
+      slideId={slideId}
+      inputRef={inputRef}
       chat={chat}
       carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: doc.aspect, slides: doc.slides }}
       videoLine={videoLine}
       summary={<DraftNote doc={doc} />}
-      placeholder={`Ask ${siteConfig.name}…`}
       onSend={send}
-      canRetry={(turn) => turn.slideId === null}
+      canRetry={(turn) => turn.slideId === null || doc.slides.some((slide) => slide.id === turn.slideId)}
       onAnswered={() => void poll()}
     />
   )
@@ -714,12 +832,7 @@ function EditorChat({ carousel, doc, chat, poll, videoLine }: EditorChatProps) {
 /** Glendy's note once the draft is ready: how many slides it made. */
 function DraftNote({ doc }: { doc: CarouselDoc }) {
   return (
-    <div className="space-y-3 text-sm">
-      <p className="rounded-2xl bg-zinc-50 p-4">
-        Your draft is ready: {plural(doc.slides.length, 'slide')}, each built from layers you can change.
-      </p>
-      <p className="px-1 text-zinc-600">Pick a layer on a slide to move it, resize it, change its opacity or delete it.</p>
-    </div>
+    <p className="rounded-2xl bg-zinc-50 p-4 text-sm">Your draft is ready with {plural(doc.slides.length, 'slide')}.</p>
   )
 }
 
@@ -747,7 +860,7 @@ function PhoneDock({ sheet, onSheet, disabled, frame, onText, onShape, children 
           {children}
         </section>
       )}
-      <fieldset disabled={disabled} role="toolbar" aria-label="Tools" className="flex min-w-0 gap-1 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+      <fieldset role="toolbar" aria-label="Tools" className="flex min-w-0 gap-1 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
         <button type="button" onClick={onText} className={tool}>
           Text
         </button>
@@ -762,10 +875,10 @@ function PhoneDock({ sheet, onSheet, disabled, frame, onText, onShape, children 
             Frame
           </button>
         )}
-        <button type="button" aria-pressed={sheet === 'layers'} onClick={() => onSheet('layers')} className={tool}>
+        <button type="button" disabled={disabled} aria-pressed={sheet === 'layers'} onClick={() => onSheet('layers')} className={tool}>
           Layers
         </button>
-        <button type="button" aria-pressed={sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
+        <button type="button" disabled={disabled} aria-pressed={sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
           Edit
         </button>
       </fieldset>
@@ -780,21 +893,19 @@ const TEXT_PRESETS: { label: string; className: string; patch: Partial<TextLayer
   { label: 'Add a little body text', className: 'text-sm', patch: { text: 'Your body text', size: 0.032, weight: 400 } },
 ]
 
-function TextPanel({ disabled, onAdd }: { disabled: boolean; onAdd: (patch: Partial<TextLayer>) => void }) {
+function TextPanel({ onAdd }: { onAdd: (patch: Partial<TextLayer>) => void }) {
   return (
     <div className="space-y-2">
       {TEXT_PRESETS.map((p) => (
         <button
           key={p.label}
           type="button"
-          disabled={disabled}
           onClick={() => onAdd(p.patch)}
           className={`block w-full rounded-2xl border border-zinc-200 px-4 py-3 text-left text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 ${p.className}`}
         >
           {p.label}
         </button>
       ))}
-      {disabled && <p className="px-1 pt-1 text-sm text-zinc-600">Pick a slide to add text to it.</p>}
     </div>
   )
 }
@@ -804,14 +915,13 @@ const SHAPES = [
   { shape: 'ellipse', label: 'Circle', hint: 'A round shape for badges and accents' },
 ] as const
 
-function ElementsPanel({ disabled, onAdd }: { disabled: boolean; onAdd: (shape: 'rect' | 'ellipse') => void }) {
+function ElementsPanel({ onAdd }: { onAdd: (shape: 'rect' | 'ellipse') => void }) {
   return (
     <div className="space-y-2">
       {SHAPES.map(({ shape, label, hint }) => (
         <button
           key={shape}
           type="button"
-          disabled={disabled}
           onClick={() => onAdd(shape)}
           aria-label={`Add a ${label.toLowerCase()}`}
           className="flex w-full items-center gap-4 rounded-2xl border border-zinc-200 px-4 py-3 text-left text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
@@ -819,11 +929,10 @@ function ElementsPanel({ disabled, onAdd }: { disabled: boolean; onAdd: (shape: 
           <span aria-hidden className={`size-10 shrink-0 border-2 border-current ${shape === 'rect' ? 'rounded-lg' : 'rounded-full'}`} />
           <span>
             <span className="block text-sm font-semibold">{label}</span>
-            <span className={`block text-xs ${disabled ? '' : 'text-zinc-600'}`}>{hint}</span>
+            <span className="block text-xs text-zinc-600">{hint}</span>
           </span>
         </button>
       ))}
-      {disabled && <p className="px-1 pt-1 text-sm text-zinc-600">Pick a slide to add a shape to it.</p>}
     </div>
   )
 }

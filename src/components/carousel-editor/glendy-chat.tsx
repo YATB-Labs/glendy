@@ -2,9 +2,10 @@
 // conversation that wrote the draft comes first, then every ask: the creator's message with the slides or versions it
 // is about as chips, and Glendy's answer with how its rounds are doing and, once a round is done, its versions as cards that open their slide's room.
 import { Link } from '@tanstack/react-router'
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { GlendyMark } from '#/components/glendy-mark'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { buttonClass, TEXTAREA } from '#/components/ui'
+import { buttonClass, INPUT, TEXTAREA } from '#/components/ui'
 import type { TakeError } from '#/lib/carousel'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { plural } from '#/lib/format'
@@ -40,7 +41,7 @@ export const CHIP = 'rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semib
 
 export type ChatCarousel = { id: string; conversionId: string; aspect: Aspect; slides: Slide[] }
 
-type GlendyChatProps = {
+export type GlendyChatProps = {
   chat: ChatView
   carousel: ChatCarousel
   /** "My video · TikTok · 0:48", under the creator's first message. */
@@ -55,6 +56,8 @@ type GlendyChatProps = {
   composerChips?: ReactNode
   /** A message to send with one click while there is nothing to say yet, such as "Show me new versions". */
   starter?: string
+  spotlight?: { open: boolean; onOpen: () => void; onClose: () => void; context: string; slideId: string | null }
+  spotlightInputRef?: Ref<HTMLInputElement>
   placeholder: string
   error?: string | null
   /** Sends an ask. Resolves to the error code it failed with, or null once the chat has it. */
@@ -207,7 +210,7 @@ function Turn({ turn, carousel, room, questions, again }: TurnProps) {
   )
 }
 
-export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTakeIds = [], composerChips, starter, placeholder, error, onSend, canRetry, onAnswered }: GlendyChatProps) {
+export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTakeIds = [], composerChips, starter, placeholder, spotlight, spotlightInputRef, error, onSend, canRetry, onAnswered }: GlendyChatProps) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   // Asks shown before the chat has them: the server's copy, under the same request key, takes each one's place.
@@ -224,12 +227,12 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTak
     const failed = await onSend(ask)
     if (failed) setSent((now) => now.map((a) => (a.requestKey === ask.requestKey ? { ...a, error: failed } : a)))
   }
-  const ask = (text: string, parents: string[]) =>
-    void deliver({ requestKey: crypto.randomUUID(), slideId: room?.slideId ?? null, text, parentTakeIds: parents, createdAt: new Date(), error: null })
+  const ask = (text: string, parents: string[], slideId = room?.slideId ?? spotlight?.slideId ?? null) =>
+    void deliver({ requestKey: crypto.randomUUID(), slideId, text, parentTakeIds: parents, createdAt: new Date(), error: null })
   const again = (turn: ShownTurn) => {
     const unsent = turn.sendError && sent.find((a) => a.requestKey === turn.requestKey)
     if (unsent) return () => void deliver(unsent)
-    return turn.status === 'failed' && canRetry(turn) ? () => ask(turn.text, turn.parentTakeIds) : null
+    return turn.status === 'failed' && canRetry(turn) ? () => ask(turn.text, turn.parentTakeIds, spotlight ? turn.slideId : undefined) : null
   }
   const send = async (text: string) => {
     if (!text.trim() || sending || planning) return
@@ -245,22 +248,53 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTak
     e.preventDefault()
     void send(draft)
   }
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKey = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e)
+  }
+  const conversation = (
+    <Conversation messages={chat.messages} videoLine={videoLine} after={draftEchoes(chat.messages, chat.questions)}>
+      {summary && <li>{summary}</li>}
+      {turns.map((turn) => (
+        <Turn key={turn.requestKey} turn={turn} carousel={carousel} room={room} again={again(turn)} questions={chat.questions.filter((q) => q.askId === turn.id)} />
+      ))}
+    </Conversation>
+  )
+  const questions = asked.open && !replying && (
+    <QuestionsCard key={asked.open.id} view={asked.open} onAnswer={asked.answer} onReply={() => setReplyingTo(asked.open?.id ?? null)} error={asked.error} />
+  )
+  if (spotlight) {
+    const blocked = Boolean(questions)
+    return (
+      <>
+        <div hidden={!spotlight.open} className="max-h-[min(32rem,50dvh)] space-y-3 overflow-y-auto px-4 pt-3 pb-2 motion-safe:animate-flyout-in" id="glendy-spotlight-conversation">
+          <div className="flex justify-end">
+            <button type="button" className={`${buttonClass('secondary', 'sm')} h-7 px-2 text-xs sm:h-7`} onClick={spotlight.onClose}>Collapse</button>
+          </div>
+          <div className="max-h-[min(20rem,35dvh)] overflow-y-auto">{conversation}</div>
+          {questions}
+          {asked.open && replying && (
+            <button type="button" onClick={() => setReplyingTo(null)} className={`${CHIP} px-3 py-1`}>Show questions</button>
+          )}
+          {(asked.error || error) && <p role="alert" className="text-sm text-red-700">{asked.error || error}</p>}
+        </div>
+        <form onSubmit={blocked ? (event) => event.preventDefault() : submit} className="flex items-center gap-1.5 p-1.5 sm:gap-2">
+          <button type="button" aria-label={`Open ${siteConfig.name} conversation`} aria-expanded={spotlight.open} aria-controls="glendy-spotlight-conversation"
+            onClick={spotlight.onOpen} className={`${buttonClass('secondary', 'sm')} aspect-square shrink-0 bg-white px-0`}>
+            <GlendyMark size={26} mood={planning ? 'thinking' : 'idle'} />
+          </button>
+          <input ref={spotlightInputRef} aria-label={`Message ${siteConfig.name}`} placeholder={blocked ? 'Questions waiting…' : placeholder}
+            value={draft} onChange={(event) => setDraft(event.target.value)} onFocus={spotlight.onOpen}
+            readOnly={sending || blocked} maxLength={1000} className={`${INPUT} min-w-0 border-transparent px-2 text-sm focus:ring-0`} />
+          <span className={`${CHIP} shrink-0`}>{spotlight.context}</span>
+          <button type="submit" className={`${buttonClass('primary', 'sm')} shrink-0 px-3`} disabled={!draft.trim() || planning || sending || blocked}>Send</button>
+        </form>
+      </>
+    )
   }
   return (
     <div className="flex h-full flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        <Conversation messages={chat.messages} videoLine={videoLine} after={draftEchoes(chat.messages, chat.questions)}>
-          {summary && <li>{summary}</li>}
-          {turns.map((turn) => (
-            <Turn key={turn.requestKey} turn={turn} carousel={carousel} room={room} again={again(turn)} questions={chat.questions.filter((q) => q.askId === turn.id)} />
-          ))}
-        </Conversation>
-      </div>
-      {asked.open && !replying ? (
-        <QuestionsCard key={asked.open.id} view={asked.open} onAnswer={asked.answer} onReply={() => setReplyingTo(asked.open?.id ?? null)} error={asked.error} />
-      ) : (
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{conversation}</div>
+      {questions || (
         <form onSubmit={submit} className="space-y-2 border-t border-zinc-100 pt-3">
           {asked.open && (
             <button type="button" onClick={() => setReplyingTo(null)} className={`${CHIP} inline-flex h-7 items-center gap-1 px-3 text-xs`}>
