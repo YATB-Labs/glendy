@@ -44,7 +44,7 @@ fi
 # A missing .dev.vars becomes the example's fake-server setup with fresh local secrets. Values are never printed.
 # Cloud start (GLENDY_CLOUD_REAL_ENV=1) already wrote Infisical dev into .dev.vars; never invent fakes.
 if [ "${GLENDY_CLOUD_REAL_ENV:-}" = 1 ]; then
-  [ -f .dev.vars ] || fail "GLENDY_CLOUD_REAL_ENV=1 requires .dev.vars from Infisical (node scripts/cloud-dev-vars.ts). Missing INFISICAL_GLENDY_CLIENT_SECRET?"
+  [ -f .dev.vars ] || fail "GLENDY_CLOUD_REAL_ENV=1 requires .dev.vars from Infisical (node scripts/cloud-dev-vars.ts). Missing INFISICAL_GLENDY_DEV_TOKEN?"
   say "Cloud real env: using Infisical .dev.vars (empty AI_GATEWAY_BASE_URL = real Cloudflare AI Gateway)"
 else
   if [ ! -f .dev.vars ]; then

@@ -45,13 +45,13 @@ Without Infisical access, copy `.dev.vars.example` to `.dev.vars` and set `BETTE
 
 ## Cloud Agent (Grok Build)
 
-`.cursor/environment.json` installs Docker Engine, docker-buildx, and Infisical CLI v0.45.21. `.cursor/start.sh` authenticates to Infisical with **universal auth**, exports **dev only** into `.dev.vars` (`node scripts/cloud-dev-vars.ts` / `npm run cloud:dev-vars`), then starts `scripts/run-glendy`.
+`.cursor/environment.json` installs Docker Engine, docker-buildx, and Infisical CLI v0.45.21. `.cursor/start.sh` verifies the scope of the Infisical service token, exports **dev only** into `.dev.vars` (`npm run cloud:dev-vars`), then starts `scripts/run-glendy`.
 
 Configure these secrets on the **saved** Cloud Agent environment. Future agents only see them if they are bound there:
 
 | Secret | Required | Used for |
 | --- | --- | --- |
-| `INFISICAL_GLENDY_CLIENT_SECRET` | yes | Universal auth client secret for client id `2b144176-1090-4fcc-81c2-a4309c035d2f`. That identity can read Infisical `dev` and `prod`; the cloud start **never** exports prod. |
+| `INFISICAL_GLENDY_DEV_TOKEN` | yes | Service token created in **YATB → Glendy → Access Control → Service Tokens** with read permission and a single scope of `dev:/`. |
 | `CLOUDFLARE_API_TOKEN` | for Workers AI / Vectorize | When set, Vite keeps remote bindings so Whisper and Vectorize work. When unset, start sets `GLENDY_LOCAL_BINDINGS=1` and those features stay off. Never used to deploy. |
 
 After the pull, start overrides only localhost needs: `BETTER_AUTH_URL=http://localhost:3000`, `APIFY_API_ORIGIN=https://api.apify.com`, empty `AI_GATEWAY_BASE_URL` (real Cloudflare AI Gateway via `AI_GATEWAY_TOKEN`). TikTok and Meta stay on Infisical `dev` (real hosts). OAuth consent for those platforms will not return to localhost.

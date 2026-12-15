@@ -19,6 +19,7 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 node scripts/cloud-dev-vars.ts
+unset INFISICAL_GLENDY_DEV_TOKEN
 export GLENDY_CLOUD_REAL_ENV=1
 if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
   unset GLENDY_LOCAL_BINDINGS || true

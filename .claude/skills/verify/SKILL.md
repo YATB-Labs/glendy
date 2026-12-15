@@ -38,9 +38,9 @@ Run from the checkout under test.
 
 ## Cloud Agent (Grok Build)
 
-`.cursor/environment.json` is the repo-managed Cloud Agent environment. `install` runs `npm ci`. `start` runs `.cursor/start.sh`: `dockerd` when systemd is not PID 1, Infisical universal auth with `INFISICAL_GLENDY_CLIENT_SECRET` (client id `2b144176-1090-4fcc-81c2-a4309c035d2f`), export **dev only** into `.dev.vars`, `GLENDY_CLOUD_REAL_ENV=1`, then `scripts/run-glendy`. Empty `AI_GATEWAY_BASE_URL` stays empty (real Cloudflare AI Gateway). Apify is `https://api.apify.com`. Fake TikTok/Meta/Apify/AI servers are not started. Chrome is `/usr/bin/google-chrome-stable` (`playwright-core` `channel: 'chrome'`).
+`.cursor/environment.json` is the repo-managed Cloud Agent environment. `install` runs `npm ci`. `start` runs `.cursor/start.sh`: `dockerd` when systemd is not PID 1, scope check for a YATB Glendy service token, export **dev only** into `.dev.vars`, `GLENDY_CLOUD_REAL_ENV=1`, then `scripts/run-glendy`. Empty `AI_GATEWAY_BASE_URL` stays empty (real Cloudflare AI Gateway). Apify is `https://api.apify.com`. Fake TikTok/Meta/Apify/AI servers are not started. Chrome is `/usr/bin/google-chrome-stable` (`playwright-core` `channel: 'chrome'`).
 
-Saved-environment secrets: `INFISICAL_GLENDY_CLIENT_SECRET` (required; missing start fails and does not write fakes) and `CLOUDFLARE_API_TOKEN` (when set, remote Workers AI / Vectorize; never deploy). Never export Infisical prod. Never print `.dev.vars` values.
+Saved-environment secrets are `INFISICAL_GLENDY_DEV_TOKEN` (read-only, `dev:/`) and `CLOUDFLARE_API_TOKEN` (remote Workers AI and Vectorize). To drive the export alone, run `node /path/to/glendy/scripts/cloud-dev-vars.ts` from a private temporary directory with the token set. Check the generated file's permissions and key names without printing values, then delete the file.
 
 Wait until `curl -fsS http://localhost:3000/` succeeds before driving the UI. `verify:flow` writes a fake `.dev.vars` from `.dev.vars.example` for the run (restored on exit) and starts its own server on `BETTER_AUTH_URL` with `GLENDY_LOCAL_BINDINGS=1`. Stop `run-glendy` first if port 3000 is taken. A feature subset is `npm run verify:flow -- --features login-guards,auth-onboarding`. Carousels that need real Whisper still need `CLOUDFLARE_API_TOKEN`; the default `verify:flow` path does not call paid APIs.
 
@@ -100,7 +100,7 @@ A proof shows the command, its exit code, and the observed end state: the `✓` 
 
 ## Proof it works
 
-Cloud Agent VM (Ubuntu 24.04, Node 22, Docker Engine, Infisical CLI, Google Chrome). Infisical `dev` via universal auth.
+To verify the full cloud flow, use a Cloud Agent VM with Docker, Node 22, Infisical CLI, Chrome, and the saved YATB Glendy `dev:/` token.
 
 1. `node scripts/cloud-dev-vars.ts` writes `.dev.vars` from Infisical `dev` (key names only). Overrides: `BETTER_AUTH_URL` host `localhost`, `APIFY_API_ORIGIN` host `api.apify.com`, empty `AI_GATEWAY_BASE_URL`.
 2. `.cursor/start.sh` → `GLENDY_CLOUD_REAL_ENV=1` `scripts/run-glendy`. App on `http://localhost:3000/`.

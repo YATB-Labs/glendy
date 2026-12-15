@@ -2,6 +2,8 @@
 paths:
   - 'scripts/env.ts'
   - 'scripts/env-drift.ts'
+  - 'scripts/cloud-dev-vars.ts'
+  - '.cursor/start.sh'
   - '.dev.vars.example'
 run:
   - npm run -s env:check -- --skip=infisical
@@ -17,6 +19,7 @@ Infisical project Glendy is the source of truth. `dev` feeds `.dev.vars`, and `p
 - `env:pull:prod`: asks you to type `prod`, adds a `# PROD KEYS LOADED INTO .dev.vars` first line, prints a red banner, and lists empty prod keys.
 - `env:push:prod`: checks the account, then pipes non-empty prod values into `wrangler secret bulk` on stdin after you type `glendy`. `--dry-run` stops before Wrangler.
 - `env:check`: compares key names across the example, Infisical dev and prod, the Worker, and `secrets.required`. Supports `--json` and `--skip=`.
+- `cloud:dev-vars`: checks that the saved cloud token has read access to exactly `dev:/` in YATB Glendy, then writes `.dev.vars` with mode 600 and logs only key names and fixed overrides. See the Cloud Agent section of the verification skill for the isolated run.
 
 ## How to get to it (user POV)
 
