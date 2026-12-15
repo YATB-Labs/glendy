@@ -7,8 +7,6 @@ import { CARD, buttonClass } from '#/components/ui'
 import {
   ASPECT_RATIO,
   BOARD_ID,
-  MAX_SLIDES,
-  MAX_POOL,
   availableFramePos,
   defaultBoard,
   docContainers,
@@ -45,7 +43,7 @@ import { EditControls, EditorPage, TopBar } from './chrome'
 import { ShareSheet } from './share-sheet'
 import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
-import { FinalStrip } from './final-strip'
+import { CarouselSlotPicker, FinalStrip } from './final-strip'
 import { GlendySpotlight } from './glendy-spotlight'
 import { LIVE_MS } from './live-slots'
 import { useReducedMotion } from '#/components/glendy-mark'
@@ -206,7 +204,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const slotIndex = finalSlots(doc).indexOf(slide.id)
   const linked = focused && slideIndex >= 0
   const loose = slide.id === BOARD_ID
-  const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Draft'
+  const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Unplaced slide'
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
   const photo = layer?.type === 'photo' ? layer : null
   // A photo from the video has a moment, which the frame timeline moves. A photo from Uploads has none.
@@ -255,32 +253,48 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (id === null) setSheet(null)
   }
 
-  function insertFinal(fresh: Slide, after: Slide) {
-    const origin = framePos(doc, after.id) ?? { x: 0, y: 0 }
-    const frame = availableFramePos(doc, { x: origin.x + 1.2, y: origin.y })
-    if (arrangeFrames({ op: 'slide.add', after: after.id, slide: fresh, frame })) selectSlide(fresh.id)
-  }
-  function duplicateAsDraft(target: Slide) {
+  function duplicateOnBoard(target: Slide) {
     const copy = cloneSlide(target)
     const origin = framePos(doc, target.id) ?? { x: 0, y: 0 }
     const position = availableFramePos(doc, { x: origin.x, y: origin.y + 1.28 })
     if (dispatch({ op: 'pool.add', slide: copy, ...position })) selectSlide(copy.id)
+  }
+  function addBoardSlide() {
+    const fresh: Slide = { id: newId('sl'), layers: [defaultTextLayer()] }
+    const anchor = focused && !loose ? (framePos(doc, slide.id) ?? { x: 0, y: 0 }) : { x: 0, y: 0 }
+    const position = availableFramePos(doc, { x: anchor.x, y: anchor.y + 1.28 })
+    if (dispatch({ op: 'pool.add', slide: fresh, ...position })) {
+      selectSlide(fresh.id)
+      board.current?.focus(fresh.id)
+    }
   }
 
   function arrangeFrames(op: Op) {
     return op.op === 'frame.place' ? dispatch(op) : dispatch(...frameSequenceOps(doc, op))
   }
   const unlinkSlide = (id: string) => arrangeFrames({ op: 'slide.unlink', slideId: id })
-  const linkSlide = (id: string) => {
+  const placeSlideInSlot = (target: Slide, index: number) => {
+    setDropTargetIndex(null)
+    if (doc.slides.some((s) => s.id === target.id)) {
+      arrangeFrames({ op: 'slide.move', slideId: target.id, toIndex: index })
+    } else {
+      arrangeFrames({ op: 'slide.link', slideId: target.id, toIndex: index, swap: true })
+    }
+  }
+  const appendSlideToCarousel = (target: Slide) => {
+    setDropTargetIndex(null)
     const slots = finalSlots(doc)
-    const empty = slots.indexOf(null)
-    arrangeFrames(empty >= 0 ? { op: 'slide.link', slideId: id, toIndex: empty, swap: true } : { op: 'slide.link', slideId: id, toIndex: slots.length, swap: false })
+    if (doc.slides.some((s) => s.id === target.id)) {
+      dispatch({ op: 'slot.add' }, { op: 'slide.move', slideId: target.id, toIndex: slots.length })
+    } else {
+      arrangeFrames({ op: 'slide.link', slideId: target.id, toIndex: slots.length, swap: false })
+    }
   }
   const addSlot = () => dispatch({ op: 'slot.add' })
   const removeSlot = (index: number) => dispatch({ op: 'slot.remove', index })
   const pickEmptySlot = (index: number) => {
     if (focused && !linked && !loose) arrangeFrames({ op: 'slide.link', slideId: slide.id, toIndex: index, swap: true })
-    else setFlash({ text: 'Drag any draft frame onto this empty slot, or select a draft and click the slot to link it.' })
+    else setFlash({ text: 'Drag any slide onto this empty slot, or select a slide and pick this slot in the sidebar.' })
   }
   function reparent(layerId: string, from: string, to: string, at: { x: number; y: number }) {
     const ops = reparentOps(doc, layerId, from, to, at.x, at.y)
@@ -460,8 +474,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     } else if (mod && e.key.toLowerCase() === 'd') {
       e.preventDefault()
       if (layer) duplicateLayer(layer)
-      else if (linked) insertFinal(cloneSlide(slide), slide)
-      else if (!loose) duplicateAsDraft(slide)
+      else if (!loose) duplicateOnBoard(slide)
     } else if (mod && (e.key === ']' || e.key === '[')) {
       e.preventDefault()
       if (layer) orderLayer(layer, slide.layers.indexOf(layer) + (e.key === ']' ? 1 : -1))
@@ -507,18 +520,18 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onDuplicateLayer={duplicateLayer}
-      onDuplicate={linked ? () => insertFinal(cloneSlide(slide), slide) : undefined}
+      onDuplicate={!loose ? () => duplicateOnBoard(slide) : undefined}
       onRemove={loose ? undefined : () => removeSlide(slide)}
-      canRemove={!linked || doc.slides.length > 1}
+      canRemove={!linked || doc.slides.length > 1 || (doc.board?.slots?.some((s) => s === null) ?? false)}
       frameActions={!loose && (
-        <div className="flex flex-wrap gap-2">
-          {linked ? (
-            <button type="button" disabled={(doc.board?.pool.length ?? 0) >= MAX_POOL} onClick={() => unlinkSlide(slide.id)} className={buttonClass('secondary', 'sm')}>Unlink</button>
-          ) : (
-            <button type="button" disabled={!finalSlots(doc).includes(null) && finalSlots(doc).length >= MAX_SLIDES} onClick={() => linkSlide(slide.id)} className={buttonClass('secondary', 'sm')}>Link</button>
-          )}
-          <button type="button" disabled={(doc.board?.pool.length ?? 0) >= MAX_POOL} onClick={() => duplicateAsDraft(slide)} className={buttonClass('secondary', 'sm')}>Duplicate as draft</button>
-        </div>
+        <CarouselSlotPicker
+          doc={doc}
+          slideId={slide.id}
+          onUseSlot={(index) => placeSlideInSlot(slide, index)}
+          onAppendSlot={() => appendSlideToCarousel(slide)}
+          onRemoveFromCarousel={() => unlinkSlide(slide.id)}
+          onHoverSlot={setDropTargetIndex}
+        />
       )}
       previewMs={previewMs}
       replace={replace ?? undefined}
@@ -622,9 +635,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               onBackground={() => selectSlide(null)}
               onFrameDrop={arrangeFrames}
               onSlotHover={setDropTargetIndex}
-              onDuplicate={duplicateAsDraft}
-              onUnlink={unlinkSlide}
-              onLink={linkSlide}
+              onAddBoardSlide={addBoardSlide}
               onReparent={reparent}
               overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
               outlined={outlined}

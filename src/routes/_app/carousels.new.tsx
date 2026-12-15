@@ -48,7 +48,7 @@ function PickerPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Pick a video</h1>
           <p className="mt-1 text-sm text-zinc-600">Videos from your connected accounts. Carousels and photos are already slides.</p>
         </div>
-        <StartScratchButton brandId={data.brandId} variant="secondary" label="Start from scratch" />
+        <StartScratchButton brandId={data.brandId} variant="secondary" label="Create from scratch" />
       </div>
       {data.accounts.length === 0 ? (
         <Empty>

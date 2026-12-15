@@ -3,7 +3,7 @@ import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, u
 import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUrl, textStyles } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
-import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_SLIDES, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, placePhoto, resizeFrame, rotate, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
@@ -34,9 +34,7 @@ type WorkspaceProps = {
   onBackground: () => void
   onFrameDrop: (op: Op) => void
   onSlotHover: (index: number | null) => void
-  onDuplicate: (slide: Slide) => void
-  onUnlink: (slideId: string) => void
-  onLink: (slideId: string) => void
+  onAddBoardSlide: () => void
   onReparent: (layerId: string, from: string, to: string, position: Vec) => void
   /** Drawn over each slide, such as the shimmer while its captions come off. */
   overlay: (slide: Slide) => ReactNode
@@ -55,7 +53,7 @@ type WorkspaceProps = {
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
 export function Workspace({
   boardRef, doc, current, showZoom, touch, onPick, onBackground, onFrameDrop, onSlotHover,
-  onDuplicate, onUnlink, onLink, onReparent, overlay, renderCurrent, renderLoose, outlined,
+  onAddBoardSlide, onReparent, overlay, renderCurrent, renderLoose, outlined,
   onDropAsset, live = {}, onDrawn,
 }: WorkspaceProps) {
   const { conversionId } = useSource()
@@ -283,20 +281,26 @@ export function Workspace({
       }}
     >
       {v &&
-        frames.map((s, i) => {
+        frames.map((s) => {
           const position = world(s.id)
           const preview = lifted?.id === s.id ? lifted : null
           const left = sx(position.x) + (preview?.dx ?? 0)
           const top = sy(position.y) + (preview?.dy ?? 0)
           if (!preview && (left > size.width + w || left + w < -w || top > size.height + h || top + h < -h)) return null
-          const linked = i < doc.slides.length
-          const label = linked ? `Final #${i + 1}` : 'Draft'
+          const slotIndex = finalSlots(doc).indexOf(s.id)
+          const linked = slotIndex >= 0
+          const label = linked ? `Slide ${slotIndex + 1}` : 'Board slide'
           const isCurrent = s.id === current
           const slot = liveSlotOf(live, s)
           const dropping = (e: DragEvent) => Boolean(onDropAsset) && e.dataTransfer.types.includes(ASSET_DRAG)
           return (
-            <div key={s.id} data-slide={linked ? i + 1 : undefined} className={`absolute ${preview ? 'z-[3]' : isCurrent ? 'z-[1]' : ''}`} style={{ left, top: top - HEADER, width: w }}>
-              <div className="flex h-12 items-center gap-1 whitespace-nowrap" onPointerDown={(e) => e.stopPropagation()}>
+            <div
+              key={s.id}
+              data-slide={linked ? slotIndex + 1 : undefined}
+              className={`group/frame absolute motion-safe:transition-opacity ${preview ? 'z-[3]' : isCurrent ? 'z-[1]' : ''} ${!linked && !isCurrent && !preview ? 'opacity-75 hover:opacity-100' : ''}`}
+              style={{ left, top: top - HEADER, width: w }}
+            >
+              <div className="flex h-12 items-end pb-1.5 whitespace-nowrap" onPointerDown={(e) => e.stopPropagation()}>
                 <button
                   type="button"
                   onClick={(event) => (event.detail === 0 || !suppressFrameClick.current) && onPick(s.id)}
@@ -308,20 +312,19 @@ export function Workspace({
                   onLostPointerCapture={endFrame}
                   aria-label={`${label}, drag to move frame`}
                   aria-current={isCurrent ? 'true' : undefined}
-                  className={`${buttonClass('secondary', 'sm')} group h-7 min-w-0 flex-1 cursor-grab touch-none justify-start bg-transparent px-0 text-xs font-semibold tabular-nums hover:bg-transparent active:cursor-grabbing sm:h-7`}
+                  className="group flex h-7 min-w-0 flex-1 cursor-grab touch-none items-center justify-center rounded-full px-0.5 focus-visible:outline-2 focus-visible:outline-brand-500 active:cursor-grabbing"
                 >
-                  <span className="rounded-full bg-zinc-100 px-2 py-1 group-aria-[current=true]:bg-brand-100 group-aria-[current=true]:text-brand-700">{label}</span>
+                  <span
+                    aria-hidden
+                    className="inline-flex h-4 w-8 items-center justify-center rounded-full opacity-0 motion-safe:transition-opacity group-hover/frame:opacity-100 group-aria-[current=true]:opacity-100"
+                  >
+                    <span className={`h-1 w-6 rounded-full ${linked ? 'bg-brand-500/60' : 'bg-zinc-300'}`} />
+                  </span>
                 </button>
-                {w >= 130 && (linked ? (
-                  <button type="button" disabled={pool.length >= MAX_POOL} onClick={() => onUnlink(s.id)} className={FRAME_ACTION}>Unlink</button>
-                ) : (
-                  <button type="button" disabled={!finalSlots(doc).includes(null) && finalSlots(doc).length >= MAX_SLIDES} onClick={() => onLink(s.id)} className={FRAME_ACTION}>Link</button>
-                ))}
-                {w >= 220 && <button type="button" disabled={pool.length >= MAX_POOL} onClick={() => onDuplicate(s)} className={FRAME_ACTION}>Duplicate as draft</button>}
               </div>
               <div
                 data-board-frame={s.id}
-                className={`relative rounded-xl ${outlined === s.id ? 'outline-4 outline-offset-4 outline-brand-500' : ''}`}
+                className={`relative rounded-xl ${linked ? 'ring-2 ring-brand-600 shadow-lg shadow-brand-600/20' : ''} ${outlined === s.id ? 'outline-4 outline-offset-4 outline-brand-500' : ''}`}
                 onDragOver={(e) => {
                   if (!dropping(e)) return
                   e.preventDefault()
@@ -335,6 +338,25 @@ export function Workspace({
                   onDropAsset?.(s.id, { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) }, e.dataTransfer.getData(ASSET_DRAG))
                 }}
               >
+                {linked && (
+                  <button
+                    type="button"
+                    data-frame-handle={s.id}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      if (event.detail === 0 || !suppressFrameClick.current) onPick(s.id)
+                    }}
+                    onPointerDown={startFrame}
+                    onPointerMove={moveFrame}
+                    onPointerUp={endFrame}
+                    onPointerCancel={endFrame}
+                    onLostPointerCapture={endFrame}
+                    aria-label={`${label}, drag to move frame`}
+                    className="absolute -top-3 -left-2.5 z-[2] flex h-7 min-w-7 cursor-grab touch-none items-center justify-center rounded-full border-2 border-white bg-brand-600 px-2 text-xs font-bold tabular-nums text-white shadow-sm shadow-brand-600/35 hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing"
+                  >
+                    {slotIndex + 1}
+                  </button>
+                )}
                 {slot ? (
                   <div className={`rounded-xl ${slot.work ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`}>
                     <SlideSlot
@@ -372,19 +394,30 @@ export function Workspace({
         </div>
       ) : null}
       {v && showZoom && (
-        <div role="group" aria-label="Zoom" className="absolute right-3 bottom-20 z-[4] flex items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
-          <MiniButton label="Zoom out" onClick={() => setView(zoomAt(v, 1 / 1.25, size.width / 2, size.height / 2))}>
-            −
-          </MiniButton>
-          <output aria-label="Zoom level" className="w-12 text-center text-xs font-medium text-zinc-700 tabular-nums">
-            {Math.round(v.zoom * 100)}%
-          </output>
-          <MiniButton label="Zoom in" onClick={() => setView(zoomAt(v, 1.25, size.width / 2, size.height / 2))}>
-            +
-          </MiniButton>
-          <button type="button" onClick={() => setView(fit(currentFrame ?? doc.slides[0].id))} className={FRAME_ACTION}>
-            Fit
+        <div className="absolute right-3 bottom-20 z-[4] flex items-center gap-2">
+          <button
+            type="button"
+            disabled={pool.length >= MAX_POOL}
+            onClick={onAddBoardSlide}
+            className="flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-900 shadow-soft transition-colors hover:bg-zinc-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            <span aria-hidden className="text-sm leading-none">+</span>
+            New slide
           </button>
+          <div role="group" aria-label="Zoom" className="flex items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
+            <MiniButton label="Zoom out" onClick={() => setView(zoomAt(v, 1 / 1.25, size.width / 2, size.height / 2))}>
+              −
+            </MiniButton>
+            <output aria-label="Zoom level" className="w-12 text-center text-xs font-medium text-zinc-700 tabular-nums">
+              {Math.round(v.zoom * 100)}%
+            </output>
+            <MiniButton label="Zoom in" onClick={() => setView(zoomAt(v, 1.25, size.width / 2, size.height / 2))}>
+              +
+            </MiniButton>
+            <button type="button" onClick={() => setView(fit(currentFrame ?? doc.slides[0]?.id ?? pool[0]?.id ?? ''))} className={FRAME_ACTION}>
+              Fit
+            </button>
+          </div>
         </div>
       )}
     </div>

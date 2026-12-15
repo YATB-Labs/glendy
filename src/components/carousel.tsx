@@ -115,7 +115,7 @@ export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>) =>
 export function StartScratchButton({
   brandId,
   variant = 'primary',
-  label = 'New blank carousel',
+  label = 'Create from scratch',
 }: {
   brandId?: string
   variant?: 'primary' | 'secondary'

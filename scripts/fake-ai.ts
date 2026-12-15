@@ -91,7 +91,7 @@ const toolResults = (messages: Message[]) =>
  * faded, in front, as a new version. "Styles" lists the creator's styles, and "my X style" restyles every slide in X with the generic tools.
  * Anything else makes 1 Light mode version of each. The last turn answers.
  */
-function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] } {
+function fakeAskTurn(messages: Message[], isBoard = false): { say: string | null; calls: Call[] } {
   const first = messages[0]?.content
   const blocks = (typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])).flatMap((b) => (b.type === 'text' && b.text ? [b.text] : []))
   const ask = blocks.at(-1) ?? ''
@@ -101,6 +101,41 @@ function fakeAskTurn(messages: Message[]): { say: string | null; calls: Call[] }
     if (turn === 1) return { say: null, calls: [{ name: 'list_styles', input: {} }] }
     const listed = JSON.parse(toolResults(messages)[0]?.split('\n')[1] ?? '[]') as { title: string }[]
     return { say: `you have ${new Intl.ListFormat('en').format(listed.map((s) => s.title))}.`, calls: [] }
+  }
+  if (isBoard) {
+    if (turn > 1) return { say: 'Added a new slide to the board — drag it into the Final Carousel whenever you like it.', calls: [] }
+    const label = ask.replace(/^(create|make|add)\s+(a\s+)?(new\s+)?(slide|frame)\s*(about|for|with)?\s*/i, '').trim() || 'New slide idea'
+    const idSeed = createHash('sha256').update(`${ask}-${messages.length}`).digest('hex')
+    return {
+      say: null,
+      calls: [
+        {
+          name: 'create_board_slide',
+          input: {
+            layers: [
+              { id: `ly_${idSeed.slice(0, 10)}`, type: 'shape', shape: 'rect', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, fill: '#18181b' },
+              {
+                id: `ly_${idSeed.slice(10, 20)}`,
+                type: 'text',
+                x: 0.08,
+                y: 0.35,
+                w: 0.84,
+                rotation: 0,
+                opacity: 1,
+                text: label.slice(0, 120),
+                font: 'TikTok Sans',
+                size: 0.075,
+                weight: 800,
+                color: '#ffffff',
+                align: 'center',
+                outline: null,
+                background: null,
+              },
+            ],
+          },
+        },
+      ],
+    }
   }
   const name = ask.match(/\bmy\s+(.+?)\s+style\b/i)?.[1]
   if (name) {
@@ -436,13 +471,14 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         parts.forEach((p, i) => p.breakpoint && cached.add(hashes[i]))
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
-        const chat = (body.tools ?? []).some((t) => t.name === 'make_versions')
+        const isBoard = (body.tools ?? []).some((t) => t.name === 'create_board_slide')
+        const chat = isBoard || (body.tools ?? []).some((t) => t.name === 'make_versions')
         // A draft that asked writes on as if the question's turn had not been.
         const askedFirst = body.messages.some((m) => typeof m.content !== 'string' && m.content.some((b) => b.type === 'tool_use' && b.name === 'ask_questions'))
         const asking = !chat && turn === 1 && draftQuestions
         if (asking) draftQuestions = false
         const { say, calls } = chat
-          ? fakeAskTurn(body.messages)
+          ? fakeAskTurn(body.messages, isBoard)
           : asking
             ? { say: 'Before I start:', calls: [{ name: 'ask_questions', input: DRAFT_QUESTIONS }] }
             : scriptedTurn(askedFirst ? turn - 1 : turn, lines, height, styleTitle, listed)

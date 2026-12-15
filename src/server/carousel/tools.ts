@@ -7,7 +7,7 @@
 // the units Glendy writes slides in (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { BOARD_ID, type CarouselDoc, framePos, Layer, newId, Op, round } from '#/lib/carousel-doc'
+import { availableFramePos, BOARD_ID, type CarouselDoc, framePos, Layer, newId, Op, round } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -187,10 +187,14 @@ export const TOOLS: CarouselTool[] = [
     async (actor, { carouselId: id, batchId: batch, layers, x, y }) => {
       const slideId = newId('sl')
       const normalized = layers.map((l) => ({ ...l, id: l.id || newId('ly') }))
+      const row = x === undefined || y === undefined ? await owned(actor, id) : null
+      const auto = row?.doc ? availableFramePos(row.doc, { x: 0, y: 1.28 }) : null
+      const px = x !== undefined ? round(x) : auto?.x
+      const py = y !== undefined ? round(y) : auto?.y
       const result = await applyCarouselOps(actor, {
         carouselId: id,
         batchId: batch ?? crypto.randomUUID(),
-        ops: [{ op: 'pool.add', slide: { id: slideId, layers: normalized }, ...(x !== undefined ? { x: round(x) } : {}), ...(y !== undefined ? { y: round(y) } : {}) }],
+        ops: [{ op: 'pool.add', slide: { id: slideId, layers: normalized }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
       })
       return result.ok ? { ok: true, slideId, revision: result.revision } : result
     },
