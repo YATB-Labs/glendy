@@ -22,6 +22,7 @@ The Glendy mascot is the favicon, home-screen icon, social card, and in-app logo
 - `theme-color`, Open Graph, and Twitter card tags with absolute `https://glendy.ai` URLs.
 - `npm run brand:assets` draws the favicons, `favicon.ico`, the touch and Android icons, and the 1200x630 `public/og-image.png` from the mascot geometry and `siteConfig`. It first checks the geometry against the source art `public/brand/glendy-1024.png` (body and face IoU) and stops if the trace drifted.
 - The name. The brand is "Glendy", from `siteConfig.name` in `src/lib/site.ts`. It is the `<title>`, `og:site_name`, the wordmark, the manifest `name`, and the OTP email sender. `src/lib/site.test.ts` keeps the manifest in step.
+- The app's registered name, "Glendy AI" (`siteConfig.appName`). TikTok app review needs `/privacy` and `/terms` to state it, and to say in their opening paragraph that "we", "us" and "our" mean `siteConfig.company`.
 - The mascot logo on the landing, auth, onboarding, and `/analytics` pages, with a hover wiggle that stops under reduced motion.
 - Mascot moods. It blinks and breathes when idle, thinks on the `/carousels/$id` converting screen (`thinking`: it shapeshifts into a circle, a star, and a rounded rectangle while its eyes look around), hops when the video is ready (`happy`), and frowns on the failed screen (`error`). Under reduced motion every mood holds a still pose.
 - `/dev/mascot`, a dev-only playground with every mood, the blend between moods, sizes, tones, and the trace over the source art. It 404s outside `vite dev`.
