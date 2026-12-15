@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ERROR_COPY, STEPS, STEP_OF, StatusPill, Cover, ago, day, duration, sourceLabel, useRefreshWhile } from '#/components/carousel'
+import { ERROR_COPY, STEPS, STEP_OF, StartScratchButton, StatusPill, Cover, ago, day, duration, isScratchPost, sourceLabel, useRefreshWhile } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
@@ -19,9 +19,9 @@ export const Route = createFileRoute('/_app/carousels/')({
   component: ConversionsPage,
 })
 
-function ConvertLink() {
+function ConvertLink({ variant = 'secondary' }: { variant?: 'primary' | 'secondary' }) {
   return (
-    <Link to="/carousels/new" className={buttonClass()}>
+    <Link to="/carousels/new" className={buttonClass(variant)}>
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
         <path d="M8 3v10M3 8h10" />
       </svg>
@@ -31,7 +31,7 @@ function ConvertLink() {
 }
 
 function ConversionsPage() {
-  const { conversions } = Route.useLoaderData()
+  const { brandId, conversions } = Route.useLoaderData()
   useRefreshWhile(
     conversions.some((c) => !isFinal(c.status)),
     5000,
@@ -40,19 +40,23 @@ function ConversionsPage() {
     <main className="mx-auto max-w-4xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Video to carousel</h1>
-          <p className="mt-1 text-sm text-zinc-600">Turn a video you already posted into a carousel.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Carousels</h1>
+          <p className="mt-1 text-sm text-zinc-600">Start on a blank board or turn a video you posted into slides.</p>
         </div>
-        {conversions.length > 0 && <ConvertLink />}
+        <div className="flex flex-wrap items-center gap-2">
+          <StartScratchButton brandId={brandId} />
+          <ConvertLink />
+        </div>
       </div>
       {conversions.length === 0 ? (
         <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
           <GlendyMark size={72} className="mx-auto" />
-          <h2 className="mt-4 text-lg font-semibold tracking-tight">Your best videos, now swipeable</h2>
+          <h2 className="mt-4 text-lg font-semibold tracking-tight">Build from scratch or convert a video</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            Pick a video you already posted. {siteConfig.name} grabs it, listens to what you said, and gets it ready to become slides.
+            Open an empty board and prompt {siteConfig.name} yourself, or pick a video you already posted.
           </p>
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <StartScratchButton brandId={brandId} />
             <ConvertLink />
           </div>
         </div>
@@ -95,7 +99,7 @@ function ConversionRow({ conversion: c }: { conversion: ConversionListItem }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <StatusPill status={c.status} />
-            <span className="truncate font-medium text-zinc-900">{c.post.caption || 'Untitled video'}</span>
+            <span className="truncate font-medium text-zinc-900">{c.post.caption || (isScratchPost(c.post) ? 'Untitled carousel' : 'Untitled video')}</span>
           </div>
           <p className="mt-1 truncate text-sm text-zinc-500">
             {sourceLabel(c.post)}

@@ -20,6 +20,11 @@
   --font-display: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* Landing art: carousel slides deal out of the video once, and the hand-off arrow flows. */
+  --animate-flyout-in: flyout-in 150ms ease-out both;
+  @keyframes flyout-in {
+    from { opacity: 0; transform: translateY(0.35rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   /* Glendy's typing bubble in the chat: three dots rising in turn, as in iMessage. */
   --animate-typing: typing 1.2s ease-in-out infinite;
   @keyframes typing {

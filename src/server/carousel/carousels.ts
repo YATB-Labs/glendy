@@ -5,12 +5,12 @@ import { and, desc, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-or
 import { z } from 'zod'
 import { abortedWith, chargeWrite } from '#/server/billing/carousels'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, Op, photoRefs, Slide, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, newId, Op, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselPhoto, carouselRevision, photoEdit, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { brand, carousel, carouselConversation, carouselPhoto, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { attemptRunning, openDraftConversation } from './conversations'
+import { attemptRunning, draftConversationId, openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
@@ -97,7 +97,8 @@ export const listCarouselsInput = z.object({
 /** A carousel's first slide, which lists show as its cover. */
 export const CoverSlide = z.object({ aspect: Aspect, slide: Slide })
 /** The cover of the carousel document `doc` as JSON text, for CoverSlide to parse. */
-export const coverJson = (doc: SQLWrapper) => sql<string | null>`json_object('aspect', json_extract(${doc}, '$.aspect'), 'slide', json(json_extract(${doc}, '$.slides[0]')))`
+export const coverJson = (doc: SQLWrapper) =>
+  sql<string | null>`case when json_array_length(${doc}, '$.slides') > 0 then json_object('aspect', json_extract(${doc}, '$.aspect'), 'slide', json(json_extract(${doc}, '$.slides[0]'))) else null end`
 /** A carousel in a list: its first slide and how many it has, both null until its draft is written. Lists leave out the progress. */
 export type CarouselListItem = Omit<CarouselView, 'progress'> & { cover: z.infer<typeof CoverSlide> | null; slideCount: number | null }
 
@@ -198,16 +199,15 @@ const landed = (carouselId: string, batchId: string) =>
     .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
     .get()
 
-/** The photos an op's layers show, by the op's index. */
-const layerPhotos = (layers: readonly Layer[]) => layers.flatMap((l) => (l.type === 'html' ? photoRefs(l.html) : l.type === 'photo' ? [l.photoId] : []))
-
+/** The photos an op's layers show. */
 const photosOf = (op: Op): string[] => {
   switch (op.op) {
     case 'slide.add':
+    case 'pool.add':
     case 'slide.replace':
-      return layerPhotos(op.slide.layers)
+      return slidePhotos(op.slide)
     case 'layer.add':
-      return layerPhotos([op.layer])
+      return op.layer.type === 'html' ? photoRefs(op.layer.html) : op.layer.type === 'photo' ? [op.layer.photoId] : []
     case 'layer.update':
       return op.patch.photoId === undefined ? [] : [op.patch.photoId]
     default:
@@ -264,7 +264,7 @@ export const sanitizeSlide = (slide: Slide): Slide => ({ ...slide, layers: slide
 
 /** The op with any html layer it adds sanitized. */
 export const sanitizeOp = (op: Op): Op =>
-  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' || op.op === 'slide.replace' ? { ...op, slide: sanitizeSlide(op.slide) } : op
+  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' || op.op === 'slide.replace' || op.op === 'pool.add' ? { ...op, slide: sanitizeSlide(op.slide) } : op
 
 type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 
@@ -481,6 +481,89 @@ export async function stopRuns(carouselIds: string[]) {
     ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
     ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
   ])
+}
+
+export const createScratchCarouselInput = z.object({
+  /** Defaults to the actor's first brand. */
+  brandId: z.string().min(1).optional(),
+  title: z.string().trim().max(120).optional(),
+  aspect: Aspect.default('4:5'),
+  /** Idempotency key for double submits. */
+  requestId: z.string().min(1).optional(),
+})
+
+/**
+ * Creates a blank carousel directly in draft state with no source video and no starting prompt, so the creator opens
+ * straight onto an empty freeform board and can build manually or prompt Glendy from scratch.
+ */
+export async function createScratchCarousel(
+  actor: Actor,
+  input: z.input<typeof createScratchCarouselInput>,
+): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' | 'no_carousels_left' }> {
+  const { brandId, title: rawTitle, aspect, requestId } = createScratchCarouselInput.parse(input)
+  const owned = await ownedBrand(actor.userId, brandId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const id = requestId ?? crypto.randomUUID()
+  const conversionId = `sc_${id}`
+  const postId = `sp_${id}`
+  const title = rawTitle || 'Untitled carousel'
+  const now = new Date()
+  const doc: CarouselDoc = { v: 1, title, aspect, slides: [{ id: newId('sl'), layers: [] }] }
+  try {
+    await db.batch([
+      db
+        .insert(post)
+        .values({
+          id: postId,
+          platform: 'instagram',
+          socialAccountId: null,
+          platformPostId: `scratch:${conversionId}`,
+          permalink: '',
+          caption: title,
+        })
+        .onConflictDoNothing(),
+      db
+        .insert(videoConversion)
+        .values({
+          id: conversionId,
+          brandId: owned.id,
+          postId,
+          createdByUserId: actor.userId,
+          status: 'ready',
+          finishedAt: now,
+        })
+        .onConflictDoNothing(),
+      db
+        .insert(carousel)
+        .values({
+          id,
+          conversionId,
+          brandId: owned.id,
+          createdByUserId: actor.userId,
+          status: 'draft',
+          title,
+          revision: 1,
+          doc,
+        })
+        .onConflictDoNothing(),
+      ...chargeWrite(id, actor.userId),
+      db
+        .insert(carouselConversation)
+        .values({ id: draftConversationId(id), carouselId: id, title: 'New carousel', createdByUserId: actor.userId })
+        .onConflictDoNothing(),
+    ])
+  } catch (error) {
+    if (abortedWith(error, 'no_carousels_left')) return { ok: false, error: 'no_carousels_left' }
+    if (abortedWith(error, 'carousel_id_used')) return { ok: false, error: 'not_found' }
+    throw error
+  }
+  const view = await db
+    .select(VIEW)
+    .from(carousel)
+    .where(and(eq(carousel.id, id), eq(carousel.brandId, owned.id)))
+    .get()
+  if (!view) return { ok: false, error: 'not_found' }
+  return { ok: true, conversionId: view.conversionId, carousel: view }
 }
 
 export const generateCarouselInput = z.union([

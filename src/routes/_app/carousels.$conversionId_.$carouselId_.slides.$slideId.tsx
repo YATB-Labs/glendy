@@ -1,25 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { FocusRoom } from '#/components/carousel-editor/takes/focus-room'
-import { slideFontLinks } from '#/lib/fonts'
-import { fetchSlideTakes } from '#/server/carousel/functions'
 
-// A slide's focus room (docs/design/slide-takes.md): ask Glendy for takes on one slide, see them as rounds or a tree,
-// and put one in the carousel.
+// Legacy per-slide takes room is disabled in favor of the Freeform Carousel Board; redirect straight back to the board.
 export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId_/slides/$slideId')({
   validateSearch: z.object({ view: z.enum(['rounds', 'tree']).optional().catch(undefined), take: z.string().optional().catch(undefined) }),
-  loader: async ({ params: { conversionId, carouselId, slideId } }) => {
-    const room = await fetchSlideTakes({ data: { carouselId, slideId } })
-    if (!room.ok) throw redirect({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId } })
-    return room
+  beforeLoad: ({ params: { conversionId, carouselId } }) => {
+    throw redirect({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId } })
   },
-  gcTime: 0,
-  head: () => ({ meta: [{ title: 'Edit slide' }], links: slideFontLinks }),
-  component: FocusRoomPage,
 })
-
-function FocusRoomPage() {
-  const room = Route.useLoaderData()
-  const { view, take } = Route.useSearch()
-  return <FocusRoom key={`${room.slideId}.${take ?? ''}`} room={room} view={view ?? 'rounds'} initialTake={take} />
-}

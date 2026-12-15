@@ -30,11 +30,12 @@ type UploadsPanelProps = {
   /** A click swaps the selected photo instead of adding one. */
   swapping?: boolean
   incoming?: Incoming | null
+  onIncomingAccepted?: () => void
   /** Each upload of `incoming` once it is in the library. */
   onUploaded?: (asset: BrandAssetView) => void
 }
 
-export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, incoming, onUploaded }: UploadsPanelProps) {
+export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, incoming, onIncomingAccepted, onUploaded }: UploadsPanelProps) {
   const [assets, setAssets] = useState<BrandAssetView[] | null>(null)
   const [next, setNext] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
@@ -106,7 +107,10 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
   }
 
   const handed = useRef<Incoming | null>(null)
-  const onHanded = useEffectEvent((files: File[]) => void upload(files, onUploaded))
+  const onHanded = useEffectEvent((files: File[]) => {
+    onIncomingAccepted?.()
+    void upload(files, onUploaded)
+  })
   useEffect(() => {
     if (!incoming || handed.current === incoming) return
     handed.current = incoming

@@ -5,7 +5,7 @@ import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { DEFAULT_FRAME_BACKGROUND, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { LayerIcon } from './layer-stack'
 import { Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
 
@@ -150,9 +150,30 @@ function Segmented({ label, value, options, onChange }: { label: string; value: 
   )
 }
 
+type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> }
+
 function Swatches({ label, value, onChange, allowNone }: { label: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean }) {
   const [hex, setHex] = useState<string | null>(null)
+  const [sampling, setSampling] = useState(false)
+  const colorInput = useRef<HTMLInputElement>(null)
   const pick = (next: string | null) => next !== value && onChange(next)
+  const sampleColor = async () => {
+    const EyeDropper = (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper
+    if (!EyeDropper) {
+      colorInput.current?.click()
+      return
+    }
+    setSampling(true)
+    try {
+      const { sRGBHex } = await new EyeDropper().open()
+      const normalized = sRGBHex.trim().toLowerCase()
+      if (HEX.test(normalized)) pick(normalized)
+    } catch {
+      // User pressed Escape or cancelled the eyedropper.
+    } finally {
+      setSampling(false)
+    }
+  }
   return (
     <div role="radiogroup" aria-label={label} className="text-sm">
       <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>
@@ -180,6 +201,37 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
             style={{ background: c }}
           />
         ))}
+        <button
+          type="button"
+          aria-label={`Pick ${label.toLowerCase()} from screen`}
+          title="Color dropper"
+          disabled={sampling}
+          onClick={() => void sampleColor()}
+          className="flex size-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50"
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+            <path d="m2 22 1-1h3l9-9" />
+            <path d="M3 21v-3l9-9" />
+            <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />
+          </svg>
+        </button>
+        <label
+          title="Custom color"
+          className="relative flex size-9 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-zinc-200 focus-within:ring-2 focus-within:ring-brand-500 focus-within:ring-offset-2"
+          style={{ background: value ?? DEFAULT_FRAME_BACKGROUND }}
+        >
+          <span className="sr-only">Custom {label.toLowerCase()}</span>
+          <input
+            ref={colorInput}
+            type="color"
+            value={value && HEX.test(value) ? value : DEFAULT_FRAME_BACKGROUND}
+            onChange={(e) => {
+              const next = e.currentTarget.value.trim().toLowerCase()
+              if (HEX.test(next)) pick(next)
+            }}
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
+          />
+        </label>
         <input
           aria-label={`${label} hex`}
           value={hex ?? value ?? ''}
@@ -200,14 +252,17 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
 type PanelProps = {
   slide: Slide
   index: number
+  label?: string
   /** The selected layer, or null for the slide's own panel. */
   layer: Layer | null
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
   onDuplicateLayer: (layer: Layer) => void
-  onDuplicate: () => void
-  onRemove: () => void
+  onDuplicate?: () => void
+  onRemove?: () => void
+  onBackground?: (color: string | null) => void
+  frameActions?: ReactNode
   canRemove: boolean
   /** More cards for the selected photo layer, such as Remove captions. */
   photoTools?: ReactNode
@@ -221,7 +276,7 @@ type PanelProps = {
   onLive?: (layer: Layer, patch: LayerPatch | null) => void
 }
 
-export type ReplaceActions = { fromVideo: () => void; fromUploads: () => void; uploadNew: (file: File) => void }
+export type ReplaceActions = { fromVideo?: () => void; fromUploads: () => void; uploadNew: (file: File) => void }
 
 export function Properties(props: PanelProps) {
   return props.layer ? <LayerPanel {...props} layer={props.layer} /> : <SlidePanel {...props} />
@@ -287,23 +342,38 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function SlidePanel({ index, onDuplicate, onRemove, canRemove }: PanelProps) {
+function SlidePanel({ slide, index, label, onDuplicate, onRemove, onBackground, canRemove, frameActions }: PanelProps) {
   return (
     <div>
-      <PanelHeader of="slide" title={`Slide ${index + 1}`}>
-        <IconButton label="Duplicate slide" title="Duplicate slide ⌘D" onClick={onDuplicate}>
-          {DuplicateIcon}
-        </IconButton>
-        {/* Undo brings a deleted slide back, so there is no confirm step. */}
-        <IconButton label="Delete slide" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
-          {TrashIcon}
-        </IconButton>
+      <PanelHeader of="slide" title={label ?? `Slide ${index + 1}`}>
+        {onDuplicate && (
+          <IconButton label="Duplicate frame" title="Duplicate frame ⌘D" onClick={onDuplicate}>
+            {DuplicateIcon}
+          </IconButton>
+        )}
+        {/* Undo brings a deleted frame back, so there is no confirm step. */}
+        {onRemove && (
+          <IconButton label="Delete frame" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
+            {TrashIcon}
+          </IconButton>
+        )}
       </PanelHeader>
       {!canRemove && (
         <p id="delete-slide-hint" className="pb-1 text-xs text-zinc-500">
           A carousel needs at least one slide.
         </p>
       )}
+      {onBackground && (
+        <Section title="Background">
+          <Swatches
+            key={`${slide.id}-bg`}
+            label="Frame color"
+            value={slide.background ?? DEFAULT_FRAME_BACKGROUND}
+            onChange={(color) => onBackground(color === DEFAULT_FRAME_BACKGROUND ? null : color)}
+          />
+        </Section>
+      )}
+      {frameActions}
     </div>
   )
 }
@@ -387,6 +457,7 @@ function MenuIcon({ children }: { children: ReactNode }) {
 /** Replace: swaps what the photo shows, from the video, from Uploads, or from a new upload, and keeps its box. */
 function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
   const [open, setOpen] = useState(false)
+  const { fromVideo } = actions
   const file = useRef<HTMLInputElement>(null)
   const run = (action: () => void) => {
     setOpen(false)
@@ -421,17 +492,19 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div role="menu" aria-label="Replace photo" className={`absolute top-full right-0 z-40 mt-2 w-64 p-2 ${CARD}`}>
-            <button type="button" role="menuitem" autoFocus onClick={() => run(actions.fromVideo)} className={MENU_ITEM}>
-              <MenuIcon>
-                <rect x="3" y="6" width="13" height="12" rx="3" />
-                <path d="m16 10 5-3v10l-5-3" />
-              </MenuIcon>
-              <span>
-                <span className="block text-sm font-semibold">From the video</span>
-                <span className="block text-xs text-zinc-600">Opens the frame timeline</span>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => run(actions.fromUploads)} className={MENU_ITEM}>
+            {fromVideo && (
+              <button type="button" role="menuitem" autoFocus onClick={() => run(fromVideo)} className={MENU_ITEM}>
+                <MenuIcon>
+                  <rect x="3" y="6" width="13" height="12" rx="3" />
+                  <path d="m16 10 5-3v10l-5-3" />
+                </MenuIcon>
+                <span>
+                  <span className="block text-sm font-semibold">From the video</span>
+                  <span className="block text-xs text-zinc-600">Opens the frame timeline</span>
+                </span>
+              </button>
+            )}
+            <button type="button" role="menuitem" autoFocus={!fromVideo} onClick={() => run(actions.fromUploads)} className={MENU_ITEM}>
               <MenuIcon>
                 <rect x="4" y="4" width="7" height="7" rx="2" />
                 <rect x="13" y="4" width="7" height="7" rx="2" />

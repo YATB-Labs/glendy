@@ -16,6 +16,7 @@ vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('
 const {
   applyCarouselOps,
   carouselForRun,
+  createScratchCarousel,
   deleteCarousel,
   duplicateCarousel,
   failCarousel,
@@ -31,6 +32,8 @@ const {
   writeDraft,
 } = await import('./carousels')
 const { styleReferences } = await import('./analysis')
+const { listConversions } = await import('./conversions')
+const { getCarouselEditor } = await import('./editor')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -290,6 +293,23 @@ describe('applyCarouselOps', () => {
     expect(await edit(dana, { op: 'slide.add', after: null, slide })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
   })
 
+  it('validates pool photos and sanitizes draft markup before saving the revision', async () => {
+    const framed = photoLayer({ photoId: 'ph_frame0003', mediaAspect: 1 }, '4:5')
+    const html = '<div><img src="photo:ph_frame0003" /><script>x()</script></div>'
+    const card = { id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 0.5, h: 0.5, rotation: 0, opacity: 1, name: 'Card', html } as const
+    const add = (layers: CarouselDoc['slides'][number]['layers']): Op => ({ op: 'pool.add', slide: { id: 'sl_draft001', layers } })
+    expect(await edit(dana, add([{ ...framed, photoId: 'ph_other0001' }]))).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    expect(await edit(dana, add([{ ...card, html: '<img src="photo:ph_other0001" />' }]))).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    const sanitized = '<div><img src="photo:ph_frame0003" /></div>'
+    const result = await edit(dana, add([framed, card]))
+    expect(result).toMatchObject({ ok: true, doc: { slides: draft.slides, board: { pool: [{ layers: [framed, { ...card, html: sanitized }] }] } } })
+    const [stored] = rows('SELECT ops FROM carousel_revision WHERE revision = 2') as { ops: string }[]
+    expect(JSON.parse(stored.ops)).toEqual([add([framed, { ...card, html: sanitized }])])
+    const undone = await undoCarousel(dana, { carouselId: 'c1' })
+    expect(undone).toMatchObject({ ok: true, doc: draft })
+    expect(undone).not.toHaveProperty('doc.board')
+  })
+
   it('replaces a slide as one undoable edit, sanitized, and sanitizing a slide twice changes nothing', async () => {
     const card = (html: string) => ({ id: 'ly_html0001', type: 'html', x: 0, y: 0, w: 0.5, h: 0.5, rotation: 0, opacity: 1, name: 'Card', html }) as const
     const messy = '<div style="color:#fff;background:url(https://evil.co)"><img src="photo:ph_frame0003" /><svg viewBox="0 0 10 10"><linearGradient id="a"><stop offset="0" stop-color="red"/></linearGradient><rect fill="url(#a)" width="4" height="4"/></svg><script>x()</script></div>'
@@ -413,5 +433,28 @@ describe('reads, copies and deletes', () => {
     expect(await deleteCarousel(eve, { carouselId })).toEqual({ ok: true })
     expect(await docOf()).toEqual({ revision: 1, doc: draft })
     expect(bucket.size).toBe(1)
+  })
+})
+
+describe('createScratchCarousel', () => {
+  it('creates a blank draft carousel with no source video, no starting prompt, and idempotency on requestId', async () => {
+    const first = await createScratchCarousel(dana, { requestId: 'scratch-req-1', title: 'My blank board' })
+    expect(first).toMatchObject({ ok: true, carousel: { id: 'scratch-req-1', status: 'draft', title: 'My blank board', revision: 1 } })
+    if (!first.ok) return
+
+    const second = await createScratchCarousel(dana, { requestId: 'scratch-req-1', title: 'Ignored duplicate' })
+    expect(second).toMatchObject({ ok: true, conversionId: first.conversionId, carousel: { id: 'scratch-req-1', title: 'My blank board' } })
+
+    const editor = await getCarouselEditor(dana, { conversionId: first.conversionId, carouselId: first.carousel.id })
+    expect(editor).toMatchObject({
+      ok: true,
+      carousel: { id: 'scratch-req-1', status: 'draft' },
+      doc: { v: 1, title: 'My blank board', aspect: '4:5', slides: [{ layers: [] }] },
+      messages: [],
+      source: { videoUrl: null, transcript: [], sheets: [] },
+    })
+
+    const listed = await listConversions(dana, {})
+    expect(listed.ok && listed.conversions.some((c) => c.id === first.conversionId && c.post.permalink === '' && c.post.accountId === null)).toBe(true)
   })
 })

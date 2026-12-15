@@ -5,6 +5,8 @@ import { requireVerifiedUser } from '#/server/session'
 import {
   applyCarouselOps,
   applyCarouselOpsInput,
+  createScratchCarousel,
+  createScratchCarouselInput,
   cutFrame,
   cutFrameInput,
   deleteCarousel,
@@ -118,6 +120,10 @@ export const redoCarouselEdit = createServerFn({ method: 'POST' })
 export const removeCarousel = createServerFn({ method: 'POST' })
   .validator(deleteCarouselInput)
   .handler(async ({ data }) => deleteCarousel(await actor(), data))
+
+export const startScratchCarousel = createServerFn({ method: 'POST' })
+  .validator(createScratchCarouselInput)
+  .handler(async ({ data }) => createScratchCarousel(await actor(), data))
 
 export const startCarousel = createServerFn({ method: 'POST' })
   .validator(generateCarouselInput)

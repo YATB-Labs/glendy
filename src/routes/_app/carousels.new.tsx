@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState, type ReactNode } from 'react'
-import { BLOCK_COPY, Cover, ago, day, duration, kindLabel, sourceLabel } from '#/components/carousel'
+import { BLOCK_COPY, Cover, StartScratchButton, ago, day, duration, kindLabel, sourceLabel } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { PhonePreview, PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
@@ -43,8 +43,13 @@ function PickerPage() {
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
         ← Video to carousel
       </Link>
-      <h1 className="mt-3 text-2xl font-semibold tracking-tight">Pick a video</h1>
-      <p className="mt-1 text-sm text-zinc-600">Videos from your connected accounts. Carousels and photos are already slides.</p>
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Pick a video</h1>
+          <p className="mt-1 text-sm text-zinc-600">Videos from your connected accounts. Carousels and photos are already slides.</p>
+        </div>
+        <StartScratchButton brandId={data.brandId} variant="secondary" label="Create from scratch" />
+      </div>
       {data.accounts.length === 0 ? (
         <Empty>
           No connected accounts yet. Connect one, and its videos show up here.{' '}

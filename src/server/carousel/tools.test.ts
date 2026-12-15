@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { BOARD_ID, DEFAULT_CROP, defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -124,5 +124,89 @@ describe('the tool registry', () => {
     expect(await runTool(eve, 'remove_layer', { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_text0001' })).toEqual({ ok: false, error: 'not_found' })
     expect(await runTool(eve, 'use_version', { carouselId: 'c1', takeIds: [takeId(first)] })).toEqual({ ok: false, error: 'take_not_found' })
     expect(revision()).toBe(1)
+  })
+
+  it('creates frames on the board, updates them directly, and assigns them to Final Carousel slides', async () => {
+    const headline = defaultTextLayer({ id: 'ly_draft001', text: 'Board variant' })
+    const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', background: '#f5efe6', layers: [headline], x: 1.5, y: 1.4 })) as { ok: true; frameId: string; revision: number }
+    expect(created).toMatchObject({ ok: true, revision: 2 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      frames: [{ id: created.frameId, background: '#f5efe6', pos: { x: 1.5, y: 1.4 }, layers: [{ id: 'ly_draft001', text: 'Board variant' }] }],
+    })
+
+    const updated = await runTool(dana, 'update_frame', {
+      carouselId: 'c1',
+      frameId: created.frameId,
+      layers: [{ ...headline, text: 'Updated on board' }],
+    })
+    expect(updated).toMatchObject({ ok: true, frameId: created.frameId, revision: 3 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      frames: [{ id: created.frameId, background: '#f5efe6' }],
+    })
+
+    const recolored = await runTool(dana, 'update_frame', {
+      carouselId: 'c1',
+      frameId: created.frameId,
+      background: '#1e3a8a',
+    })
+    expect(recolored).toMatchObject({ ok: true, frameId: created.frameId, revision: 4 })
+
+    const promoted = await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'link', frameId: created.frameId, toIndex: 0, swap: true })
+    expect(promoted).toMatchObject({ ok: true, revision: 5 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      slides: [{ id: created.frameId, number: 1, background: '#1e3a8a', layers: [{ text: 'Updated on board' }] }],
+      frames: [{ id: 'sl_slide0001' }],
+    })
+
+    const addedSlot = await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'add_slide' })
+    expect(addedSlot).toMatchObject({ ok: true, revision: 6 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      slots: [created.frameId, null],
+    })
+  })
+
+  it('auto-resolves uploadIds in create_frame and update_frame, supports crop/zoom/resize, and moves layers across frames', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, origin, kind, status, file_name, name, r2_key, content_type, size_bytes, width, height)
+      VALUES ('as_upload001', 'b1', 'u1', 'upload', 'photo', 'ready', 'coffee.jpg', 'Coffee', 'uploads/coffee.jpg', 'image/jpeg', 123, 1080, 1350);
+    `)
+    const prevGet = env.MEDIA.get
+    Object.assign(env.MEDIA, { get: async () => ({ arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }) })
+    try {
+      const created = (await runTool(dana, 'create_frame', {
+        carouselId: 'c1',
+        layers: [{ type: 'photo', id: 'ly_photo001', photoId: 'as_upload001', x: 0.1, y: 0.1, w: 0.8, h: 0.8, rotation: 0, opacity: 1, crop: DEFAULT_CROP }],
+      })) as { ok: true; frameId: string; revision: number }
+      expect(created).toMatchObject({ ok: true, revision: 2 })
+
+      const view1 = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { id: string; photoId: string; crop: { zoom: number } }[] }[] }
+      const photoId = view1.frames[0].layers[0].photoId
+      expect(photoId).toMatch(/^ph_/)
+
+      // Crop, zoom, and resize the photo layer
+      const cropped = await runTool(dana, 'update_frame', {
+        carouselId: 'c1',
+        frameId: created.frameId,
+        ops: [{ op: 'layer.update', slideId: created.frameId, layerId: 'ly_photo001', patch: { w: 0.6, h: 0.6, crop: { zoom: 1.8, cx: 0.4, cy: 0.6, rotation: 5 } } }],
+      })
+      expect(cropped).toMatchObject({ ok: true, revision: 3 })
+
+      // Move the photo layer from the frame onto the open board (bd_board000) in one batch
+      const moved = await runTool(dana, 'update_frame', {
+        carouselId: 'c1',
+        frameId: created.frameId,
+        ops: [
+          { op: 'layer.remove', slideId: created.frameId, layerId: 'ly_photo001' },
+          { op: 'layer.add', slideId: BOARD_ID, layer: { type: 'photo', id: 'ly_photo001', photoId, x: 0.2, y: 0.2, w: 0.6, h: 0.6, rotation: 0, opacity: 1, crop: { zoom: 1.8, cx: 0.4, cy: 0.6, rotation: 5 } } },
+        ],
+      })
+      expect(moved).toMatchObject({ ok: true, revision: 4 })
+      expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+        frames: [{ id: created.frameId, layers: [] }],
+        looseLayers: [{ id: 'ly_photo001', photoId, crop: { zoom: 1.8, cx: 0.4, cy: 0.6, rotation: 5 } }],
+      })
+    } finally {
+      Object.assign(env.MEDIA, { get: prevGet })
+    }
   })
 })

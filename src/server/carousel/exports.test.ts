@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { BOARD_ID, defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
+import { exportDocKey } from './keys'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -154,6 +155,20 @@ describe('exportCarousel and the EXPORT Workflow', () => {
     execFileSync('unzip', ['-q', join(dir, 'export.zip'), '-d', join(dir, 'out')])
     expect(readFileSync(join(dir, 'out', '01.jpg'), 'utf8')).toBe(`jpeg of ${urls[0]}`)
     expect(readFileSync(join(dir, 'out', '02.jpg'), 'utf8')).toBe(`jpeg of ${urls[1]}`)
+  })
+
+  it('snapshots only the final slides even when the board contains private drafts and loose layers', async () => {
+    expect(await applyCarouselOps(dana, {
+      carouselId: 'c1',
+      batchId: crypto.randomUUID(),
+      ops: [
+        { op: 'pool.add', slide: { id: 'sl_private01', layers: [defaultTextLayer({ text: 'Private draft' })] }, x: -1, y: 2 },
+        { op: 'layer.add', slideId: BOARD_ID, layer: defaultTextLayer({ text: 'Private loose note' }) },
+      ],
+    })).toMatchObject({ ok: true })
+    const { id, carouselId } = await exported()
+    const snapshot = await env.MEDIA.get(exportDocKey({ id, carouselId, brandId: 'b1' }))
+    expect(await snapshot?.json()).toEqual(draft)
   })
 
   it('zips only the chosen slides, named by their slide numbers, and refuses slides it does not have', async () => {

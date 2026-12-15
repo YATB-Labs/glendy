@@ -2,7 +2,7 @@
 // header: back, the title and its menu, then the edit controls a draft shows. While a draft is written the header
 // shows its progress instead.
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { useNavSlot } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
@@ -27,6 +27,8 @@ type EditorPageProps = {
   tools?: RailItem[]
   /** Below lg, shows the open panel under the page instead of hiding it, as a slide's room does with Glendy's chat. */
   phonePanel?: boolean
+  floatingTools?: boolean
+  onGlendyClick?: () => void
   /** The open panel's label, for a page that opens a panel itself, as Replace opens Uploads. */
   open?: string | null
   onOpen?: (label: string | null) => void
@@ -41,23 +43,52 @@ const RAIL_ITEM =
  * it, Glendy's first; picking the open tool again closes its panel. Back hands the place to the nav, and a rail panel
  * takes it back. Below md the app bar is a top strip, so the editor covers it and keeps its own back link.
  */
-export function EditorPage({ panel, mood, tools = [], phonePanel = false, open: controlled, onOpen, children }: EditorPageProps) {
+export function EditorPage({ panel, mood, tools = [], phonePanel = false, floatingTools = false, onGlendyClick, open: controlled, onOpen, children }: EditorPageProps) {
   const { navShown, showNav, hideNav } = useNavSlot()
-  const [uncontrolled, setUncontrolled] = useState<string | null>(siteConfig.name)
+  const [uncontrolled, setUncontrolled] = useState<string | null>(floatingTools ? null : siteConfig.name)
   const open = controlled === undefined ? uncontrolled : controlled
   const setOpen = onOpen ?? setUncontrolled
-  const items: RailItem[] = [{ label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} />, panel }, ...tools]
+  const mark = { label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} /> }
+  const items: RailItem[] = [floatingTools ? { ...mark, onClick: () => { if (navShown) hideNav(); setOpen(null); onGlendyClick?.() } } : { ...mark, panel }, ...tools]
   const current = navShown ? undefined : items.find((item) => item.onClick === undefined && item.label === open)
+  const railRef = useRef<HTMLElement>(null)
+  const flyoutRef = useRef<HTMLElement>(null)
+  const flyout = floatingTools ? current?.label : undefined
+  const close = useEffectEvent(() => setOpen(null))
+  useEffect(() => {
+    if (!flyout) return
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return
+      if (!railRef.current?.contains(event.target) && !flyoutRef.current?.contains(event.target)) close()
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      close()
+      railRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [flyout])
   const pick = (item: RailItem) => {
     if (item.onClick) return item.onClick()
     if (navShown) hideNav()
     setOpen(item === current ? null : item.label)
   }
   return (
-    <div className={`flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 ${phonePanel ? 'max-lg:flex-col-reverse' : ''}`}>
-      <nav aria-label="Editor tools" className="hidden w-20 shrink-0 flex-col items-center gap-1 border-r border-zinc-100 py-3 lg:flex">
+    <div className={`relative flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 ${phonePanel ? 'max-lg:flex-col-reverse' : ''}`}>
+      <nav ref={railRef} aria-label="Editor tools" className={`${floatingTools ? 'flex w-14 sm:w-20' : 'hidden w-20 lg:flex'} shrink-0 flex-col items-center gap-1 border-r border-zinc-100 py-3`}>
+        {floatingTools && (
+          <Link to="/carousels" aria-label="Back to Video to carousel" className={`${RAIL_ITEM} mb-2 max-w-full md:hidden`}>
+            <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+          </Link>
+        )}
         {!navShown && (
-          <button type="button" onClick={showNav} aria-label="Back to the app menu" title="Back to the app menu" className={`${RAIL_ITEM} mb-2`}>
+          <button type="button" onClick={showNav} aria-label="Back to the app menu" title="Back to the app menu" className={`${RAIL_ITEM} mb-2 max-w-full ${floatingTools ? 'max-md:hidden' : ''}`}>
             <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
           </button>
         )}
@@ -67,16 +98,23 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, open: 
             type="button"
             disabled={item.disabled}
             title={item.title}
-            aria-pressed={item.onClick ? undefined : item === current}
+            aria-pressed={item.onClick || floatingTools ? undefined : item === current}
+            aria-expanded={floatingTools && !item.onClick ? item === current : undefined}
             onClick={() => pick(item)}
-            className={RAIL_ITEM}
+            className={`${RAIL_ITEM} max-w-full`}
           >
             <span aria-hidden className="flex size-7 items-center justify-center">{item.icon}</span>
             {item.label}
           </button>
         ))}
       </nav>
-      {current && (
+      {current && floatingTools && (
+        <section ref={flyoutRef} onPointerDown={(event) => event.stopPropagation()} aria-label={current.label} className={`absolute top-3 left-[3.75rem] z-30 flex max-h-[calc(100%-1.5rem)] w-80 max-w-[calc(100%-4.25rem)] flex-col sm:left-[5.25rem] motion-safe:animate-flyout-in ${CARD}`}>
+          <h2 className="px-4 pt-4 pb-2 font-semibold">{current.label}</h2>
+          <div className="min-h-0 overflow-y-auto px-4 pb-4">{current.panel}</div>
+        </section>
+      )}
+      {current && !floatingTools && (
         <aside
           aria-label={current.label}
           className={`shrink-0 flex-col border-zinc-100 lg:flex lg:w-[320px] lg:border-r ${phonePanel ? 'flex max-lg:max-h-[45dvh] max-lg:border-t' : 'hidden'}`}
@@ -99,6 +137,7 @@ const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 t
 type TopBarProps = {
   carousel: CarouselView
   title: string
+  hidePhoneBack?: boolean
   /** Renames the carousel. Without it the title is shown, not edited. */
   onTitle?: (title: string) => void
   /** Waits for queued edits before the title menu leaves for another carousel. */
@@ -107,7 +146,7 @@ type TopBarProps = {
   children?: ReactNode
 }
 
-export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBarProps) {
+export function TopBar({ carousel, title, hidePhoneBack, onTitle, whenSaved, children }: TopBarProps) {
   // Phones: back, title, undo, redo and Share on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
@@ -115,7 +154,7 @@ export function TopBar({ carousel, title, onTitle, whenSaved, children }: TopBar
         to="/carousels"
         aria-label="Back to Video to carousel"
         title="Back to Video to carousel"
-        className="flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
+        className={`flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9 ${hidePhoneBack ? 'max-md:hidden' : ''}`}
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
       </Link>

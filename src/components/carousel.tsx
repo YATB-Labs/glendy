@@ -9,7 +9,7 @@ import { Button, CARD, FormError, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import { startCarousel, startConversion } from '#/server/carousel/functions'
+import { startCarousel, startConversion, startScratchCarousel } from '#/server/carousel/functions'
 import { clock } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
@@ -85,7 +85,9 @@ export function StatusPill({ status }: { status: ConversionStatus }) {
   return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${tone}`}>{label}</span>
 }
 
-type PostLike = Pick<PostSummary, 'platform' | 'accountName' | 'mediaType' | 'surface' | 'durationMs'>
+type PostLike = Pick<PostSummary, 'platform' | 'accountName' | 'mediaType' | 'surface' | 'durationMs'> & { permalink?: string }
+
+export const isScratchPost = (post: { permalink?: string }) => post.permalink === ''
 
 export function kindLabel(post: Pick<PostSummary, 'mediaType' | 'surface'>) {
   if (post.mediaType === 'video') return post.surface === 'reel' ? 'Reel' : 'Video'
@@ -96,16 +98,58 @@ export function kindLabel(post: Pick<PostSummary, 'mediaType' | 'surface'>) {
 export const accountLabel = (post: Pick<PostSummary, 'platform' | 'accountName'>) =>
   post.accountName ? (post.platform === 'facebook' ? post.accountName : `@${post.accountName}`) : PLATFORM_LABEL[post.platform]
 
-/** "TikTok · @dana.cooks" */
-export const sourceLabel = (post: PostLike) => `${PLATFORM_LABEL[post.platform]} · ${accountLabel(post)}`
+/** "TikTok · @dana.cooks", or "From scratch" for blank carousels. */
+export const sourceLabel = (post: PostLike) => (isScratchPost(post) ? 'From scratch' : `${PLATFORM_LABEL[post.platform]} · ${accountLabel(post)}`)
 
 export const duration = (ms: number | null) => (ms === null ? null : clock(ms))
 
-/** "My video · TikTok Reel · 0:48" */
+/** "My video · TikTok Reel · 0:48", or the carousel title for blank carousels. */
 export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>) =>
-  [post.caption || 'Untitled video', `${PLATFORM_LABEL[post.platform]}${post.mediaType === 'video' && post.surface === 'reel' ? ' Reel' : ''}`, duration(post.durationMs)]
-    .filter(Boolean)
-    .join(' · ')
+  isScratchPost(post)
+    ? post.caption || 'Untitled carousel'
+    : [post.caption || 'Untitled video', `${PLATFORM_LABEL[post.platform]}${post.mediaType === 'video' && post.surface === 'reel' ? ' Reel' : ''}`, duration(post.durationMs)]
+        .filter(Boolean)
+        .join(' · ')
+
+/** Starts a blank carousel on an empty freeform board and opens it in the editor. */
+export function StartScratchButton({
+  brandId,
+  variant = 'primary',
+  label = 'Create from scratch',
+}: {
+  brandId?: string
+  variant?: 'primary' | 'secondary'
+  label?: string
+}) {
+  const create = useServerFn(startScratchCarousel)
+  const navigate = useNavigate()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [requestId] = useState(() => crypto.randomUUID())
+
+  async function onClick() {
+    setPending(true)
+    setError(null)
+    const result = await create({ data: { brandId, requestId } }).catch(() => null)
+    if (result?.ok) {
+      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
+    }
+    setPending(false)
+    setError(result?.error === 'no_carousels_left' ? OUT_OF_CAROUSELS : `${siteConfig.name} couldn't start a blank carousel. Try again.`)
+  }
+
+  return (
+    <div className="inline-flex flex-col items-start gap-2">
+      <Button type="button" variant={variant} onClick={() => void onClick()} disabled={pending}>
+        <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+          <path d="M8 3v10M3 8h10" />
+        </svg>
+        {pending ? 'Opening board…' : label}
+      </Button>
+      <StartError message={error} />
+    </div>
+  )
+}
 
 // UTC, so the server render and the browser agree.
 export const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })

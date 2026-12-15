@@ -28,7 +28,7 @@ const visibleTo = (brandId: string) =>
 
 const POST_FIELDS = {
   id: post.id,
-  platform: socialAccount.platform,
+  platform: post.platform,
   accountId: socialAccount.id,
   handle: socialAccount.handle,
   displayName: socialAccount.displayName,
@@ -45,7 +45,7 @@ const POST_FIELDS = {
 type PostRow = {
   id: string
   platform: Platform
-  accountId: string
+  accountId: string | null
   handle: string | null
   displayName: string | null
   caption: string | null
@@ -146,7 +146,7 @@ const conversionViews = <Extra extends object = object>(extra?: Extra) =>
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
     .innerJoin(post, eq(post.id, videoConversion.postId))
-    .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
+    .leftJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
     .$dynamic()
 
 /** While a conversion waits, clients see its post's stage: the same statuses whoever started the processing. */

@@ -52,6 +52,7 @@ type Drag = { id: string; pointerId: number; startY: number; from: number; mids:
 type LayerStackProps = {
   slide: Slide
   index: number
+  label?: string
   selection: Selection
   onSelect: (selection: Selection) => void
   onOrder: (layer: Layer, toIndex: number) => void
@@ -59,7 +60,7 @@ type LayerStackProps = {
   onOpen?: () => void
 }
 
-export function LayerStack({ slide, index, selection, onSelect, onOrder, onOpen }: LayerStackProps) {
+export function LayerStack({ slide, index, label, selection, onSelect, onOrder, onOpen }: LayerStackProps) {
   const photos = use(Photos)
   const display = [...slide.layers].reverse()
   const selectedKey = selection.kind === 'layer' ? selection.id : 'slide'
@@ -189,7 +190,7 @@ export function LayerStack({ slide, index, selection, onSelect, onOrder, onOpen 
             className={`${row} w-full pr-3 pl-7 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700`}
           >
             <LayerIcon of="slide" active={selectedKey === 'slide'} />
-            <span className="truncate">Slide {index + 1}</span>
+            <span className="truncate">{label ?? `Slide ${index + 1}`}</span>
           </button>
         </li>
       </ol>

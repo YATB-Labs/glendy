@@ -7,14 +7,14 @@
 // the units Glendy writes slides in (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { type CarouselDoc, newId, Op } from '#/lib/carousel-doc'
+import { availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
 import { canvasHeight, EDIT_DESCRIPTIONS, EDIT_INPUTS, EDIT_TOOLS, editOps, parseSource, pxBox, sourceKey, type EditCall, type EditTool, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { applyCarouselOps, frameAt, owned, redoCarousel, undoCarousel } from './carousels'
-import { usePhotoForCarousel } from './library-photos'
+import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { sourceVideo } from './photos'
 import { textOf } from './take-agent'
@@ -42,25 +42,42 @@ async function photoFacts(conversionId: string, photoIds: string[]) {
   return new Map(rows.map((r) => [r.id, { timeMs: r.timeMs, said: said(r.timeMs) }]))
 }
 
-/** The document as an agent reads it: every layer's box in px, a photo's moment and the words said then, html's words. */
+/** The document as an agent reads it: finalized carousel slides, unplaced board frames, and loose elements, with each box in px. */
 export async function agentView(c: Carousel, doc: CarouselDoc) {
-  const photoIds = doc.slides.flatMap((s) => s.layers.flatMap((l) => (l.type === 'photo' ? [l.photoId] : [])))
+  const pool = doc.board?.pool ?? []
+  const loose = doc.board?.loose.layers ?? []
+  const photoIds = [...doc.slides, ...pool]
+    .flatMap((s) => s.layers)
+    .concat(loose)
+    .flatMap((l) => (l.type === 'photo' ? [l.photoId] : []))
   const facts = await photoFacts(c.conversionId, photoIds)
+  const layerView = (l: CarouselDoc['slides'][number]['layers'][number]) => {
+    const common = { id: l.id, type: l.type, ...pxBox(l, doc.aspect), rotation: l.rotation, opacity: l.opacity }
+    if (l.type === 'photo') return { ...common, photoId: l.photoId, crop: l.crop, ...(facts.get(l.photoId) ?? { timeMs: null, said: null }) }
+    if (l.type === 'html') return { ...common, name: l.name, words: textOf(l.html).slice(0, 300) }
+    if (l.type === 'text') return { ...common, text: l.text }
+    return { ...common, shape: l.shape, fill: l.fill }
+  }
+  const slots = finalSlots(doc)
   return {
     title: doc.title,
     aspect: doc.aspect,
     canvas: { width: 1080, height: canvasHeight(doc.aspect) },
+    slots,
     slides: doc.slides.map((s, i) => ({
       id: s.id,
-      number: i + 1,
-      layers: s.layers.map((l) => {
-        const common = { id: l.id, type: l.type, ...pxBox(l, doc.aspect), rotation: l.rotation, opacity: l.opacity }
-        if (l.type === 'photo') return { ...common, photoId: l.photoId, crop: l.crop, ...(facts.get(l.photoId) ?? { timeMs: null, said: null }) }
-        if (l.type === 'html') return { ...common, name: l.name, words: textOf(l.html).slice(0, 300) }
-        if (l.type === 'text') return { ...common, text: l.text }
-        return { ...common, shape: l.shape, fill: l.fill }
-      }),
+      number: (slots.indexOf(s.id) >= 0 ? slots.indexOf(s.id) : i) + 1,
+      background: s.background ?? DEFAULT_FRAME_BACKGROUND,
+      pos: framePos(doc, s.id),
+      layers: s.layers.map(layerView),
     })),
+    frames: pool.map((s) => ({
+      id: s.id,
+      background: s.background ?? DEFAULT_FRAME_BACKGROUND,
+      pos: framePos(doc, s.id),
+      layers: s.layers.map(layerView),
+    })),
+    looseLayers: loose.map(layerView),
   }
 }
 
@@ -74,7 +91,7 @@ export async function resolvePhotos(actor: Actor, c: Carousel, sources: PhotoSou
   await Promise.all(
     [...unique].map(async ([key, s]) => {
       if (!s) return
-      const found = s.kind === 'frame' ? await frameAt(c, s.ms) : s.kind === 'upload' ? await usePhotoForCarousel(actor, { carouselId: c.id, assetId: s.id }) : { ok: true as const, photoId: s.id }
+      const found = s.kind === 'frame' ? await frameAt(c, s.ms) : s.kind === 'upload' ? await importUploadPhoto(actor, { carouselId: c.id, assetId: s.id }) : { ok: true as const, photoId: s.id }
       if (found.ok) ids.set(key, found.photoId)
     }),
   )
@@ -105,8 +122,8 @@ const version = {
   name: z.string().nullable().default(null).describe('Two or three words that name the new version, such as "Dashboard frame". Null names it after the change.'),
 }
 const VERSION_NOTE = ' It never changes the slide in the carousel: it saves a new version of the slide and returns its takeId, which use_version puts in the carousel.'
-/** The ops that change the carousel itself, not what an existing slide shows: an agent makes those as versions. */
-const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'doc.setTitle', 'doc.setAspect'])
+/** The ops that change carousel structure, title, aspect, slots, frame backgrounds, or frame positions. */
+const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.setBackground', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
 
 const NAMES: Record<EditTool, string> = { add_photo: 'Photo added', replace_photo: 'Photo swapped', update_layer: 'Layer adjusted', remove_layer: 'Layer removed', move_layer: 'Layers restacked' }
 
@@ -133,6 +150,66 @@ const editTool = (name: EditTool) =>
     })
     return saved.ok && name === 'add_photo' ? { ...saved, layerId } : saved
   })
+
+const BoardPhotoLayer = PhotoLayer.extend({ photoId: z.string().min(1).describe('A carousel photoId ("ph_...") or an uploadId returned by find_uploads.') })
+const BoardLayer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer, BoardPhotoLayer])
+const BoardLayerPatch = LayerPatch.extend({ photoId: z.string().min(1).optional() })
+const BoardOp = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('layer.add'), slideId: Id, layer: BoardLayer, index: z.number().int().min(0).optional() }),
+  z.strictObject({ op: z.literal('layer.update'), slideId: Id, layerId: Id, patch: BoardLayerPatch }),
+  z.strictObject({ op: z.literal('layer.remove'), slideId: Id, layerId: Id }),
+  z.strictObject({ op: z.literal('layer.move'), slideId: Id, layerId: Id, toIndex: z.number().int().min(0) }),
+])
+
+type BoardLayerInput = z.infer<typeof BoardLayer>
+type BoardOpInput = z.infer<typeof BoardOp>
+
+/** Resolves any brand uploadId to a carousel photoId ("ph_...") via usePhotoForCarousel; existing "ph_..." ids pass through. */
+async function resolveBoardPhotoId(actor: Actor, carouselId: string, photoId: string, cache: Map<string, string>): Promise<{ ok: true; photoId: string } | { ok: false; error: 'not_found' | 'not_ready' }> {
+  if (photoId.startsWith('ph_')) return { ok: true, photoId }
+  const cached = cache.get(photoId)
+  if (cached) return { ok: true, photoId: cached }
+  const picked = await importUploadPhoto(actor, { carouselId, assetId: photoId })
+  if (!picked.ok) return picked
+  cache.set(photoId, picked.photoId)
+  return { ok: true, photoId: picked.photoId }
+}
+
+async function resolveBoardLayer(actor: Actor, carouselId: string, layer: BoardLayerInput, cache: Map<string, string>): Promise<{ ok: true; layer: Layer } | { ok: false; error: 'not_found' | 'not_ready' }> {
+  const id = layer.id || newId('ly')
+  if (layer.type !== 'photo') return { ok: true, layer: { ...layer, id } }
+  const resolved = await resolveBoardPhotoId(actor, carouselId, layer.photoId, cache)
+  if (!resolved.ok) return resolved
+  return { ok: true, layer: { ...layer, id, photoId: resolved.photoId } }
+}
+
+async function resolveBoardLayers(actor: Actor, carouselId: string, layers: BoardLayerInput[], cache = new Map<string, string>()): Promise<{ ok: true; layers: Layer[] } | { ok: false; error: 'not_found' | 'not_ready' }> {
+  const out: Layer[] = []
+  for (const layer of layers) {
+    const resolved = await resolveBoardLayer(actor, carouselId, layer, cache)
+    if (!resolved.ok) return resolved
+    out.push(resolved.layer)
+  }
+  return { ok: true, layers: out }
+}
+
+async function resolveBoardOps(actor: Actor, carouselId: string, ops: BoardOpInput[], cache = new Map<string, string>()): Promise<{ ok: true; ops: Op[] } | { ok: false; error: 'not_found' | 'not_ready' }> {
+  const out: Op[] = []
+  for (const op of ops) {
+    if (op.op === 'layer.add') {
+      const resolved = await resolveBoardLayer(actor, carouselId, op.layer, cache)
+      if (!resolved.ok) return resolved
+      out.push({ ...op, layer: resolved.layer })
+    } else if (op.op === 'layer.update' && op.patch.photoId !== undefined) {
+      const resolved = await resolveBoardPhotoId(actor, carouselId, op.patch.photoId, cache)
+      if (!resolved.ok) return resolved
+      out.push({ ...op, patch: { ...op.patch, photoId: resolved.photoId } })
+    } else {
+      out.push(op as Op)
+    }
+  }
+  return { ok: true, ops: out }
+}
 
 export const TOOLS: CarouselTool[] = [
   tool('get_carousel', 'Reads the carousel: its slides and their layers, back to front, with each box in px. A photo layer says its video moment and the words said then.', z.object({ carouselId }), async (actor, { carouselId: id }) => {
@@ -162,8 +239,99 @@ export const TOOLS: CarouselTool[] = [
     (actor, input, ctx) => saveVersion(actor, versionOf(input, 'Edited', ctx), async () => ({ ops: input.ops })),
   ),
   tool(
+    'create_frame',
+    'Creates a new frame directly on the freeform board so the creator can inspect it and optionally use it as a slide in the Final Carousel. Pass layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from find_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights).',
+    z.object({
+      carouselId,
+      batchId,
+      background: Color.optional().describe('Optional hex background color for the frame, e.g. "#ffffff" or "#18181b".'),
+      layers: z.array(BoardLayer).max(100).default([]),
+      x: z.number().optional().describe('Optional horizontal board coordinate in frame widths.'),
+      y: z.number().optional().describe('Optional vertical board coordinate in frame heights.'),
+    }),
+    async (actor, { carouselId: id, batchId: batch, background, layers, x, y }) => {
+      const resolved = await resolveBoardLayers(actor, id, layers)
+      if (!resolved.ok) return resolved
+      const frameId = newId('sl')
+      const row = x === undefined || y === undefined ? await owned(actor, id) : null
+      const auto = row?.doc ? availableFramePos(row.doc, { x: 0, y: 1.28 }) : null
+      const px = x !== undefined ? round(x) : auto?.x
+      const py = y !== undefined ? round(y) : auto?.y
+      const result = await applyCarouselOps(actor, {
+        carouselId: id,
+        batchId: batch ?? crypto.randomUUID(),
+        ops: [{ op: 'pool.add', slide: { id: frameId, ...(background ? { background } : {}), layers: resolved.layers }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
+      })
+      return result.ok ? { ok: true, frameId, revision: result.revision } : result
+    },
+  ),
+  tool(
+    'update_frame',
+    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers`, and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from find_uploads, and crop/zoom/resize patches).',
+    z.object({
+      carouselId,
+      batchId,
+      frameId: z.string().min(1).describe(`The frame id, or "${BOARD_ID}" for loose board elements.`),
+      background: Color.nullable().optional().describe('Optional hex background color (e.g. "#ffffff"), or null to reset to default dark.'),
+      layers: z.array(BoardLayer).max(100).optional(),
+      ops: z.array(BoardOp).min(1).max(200).optional(),
+    }),
+    async (actor, { carouselId: id, batchId: batch, frameId, background, layers, ops }) => {
+      const nextOps: Op[] = []
+      if (layers) {
+        const resolved = await resolveBoardLayers(actor, id, layers)
+        if (!resolved.ok) return resolved
+        const currentDoc = background === undefined ? (await owned(actor, id))?.doc : null
+        const preserved = currentDoc ? findContainer(currentDoc, frameId)?.background : undefined
+        const bg = background === undefined ? preserved : (background ?? undefined)
+        nextOps.push({ op: 'slide.replace', slideId: frameId, slide: { id: frameId, ...(bg ? { background: bg } : {}), layers: resolved.layers } })
+      } else if (ops) {
+        const resolved = await resolveBoardOps(actor, id, ops)
+        if (!resolved.ok) return resolved
+        nextOps.push(...resolved.ops)
+      }
+      if (background !== undefined && !layers) {
+        nextOps.push({ op: 'slide.setBackground', slideId: frameId, background })
+      }
+      if (!nextOps.length) return { ok: false, error: 'invalid_input' }
+      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: nextOps })
+      return result.ok ? { ok: true, frameId, revision: result.revision } : result
+    },
+  ),
+  tool(
+    'set_carousel_slide',
+    'Manages slides in the Final Carousel: assigns a board frame to a slide (link), removes a slide back to an unplaced board frame (unlink), reorders a slide (move), adds an empty slide (add_slide), or removes an empty slide (remove_slide).',
+    z.object({
+      carouselId,
+      batchId,
+      action: z.enum(['link', 'unlink', 'move', 'add_slide', 'remove_slide']),
+      frameId: z.string().min(1).optional().describe('Required for link, unlink, and move.'),
+      toIndex: z.number().int().min(0).optional().describe('0-based Final Carousel slide index for link, move, or remove_slide.'),
+      swap: z.boolean().default(true).describe('For link: true replaces the slide at toIndex (leaving the previous slide as an unplaced frame); false inserts a new slide.'),
+    }),
+    async (actor, { carouselId: id, batchId: batch, action, frameId, toIndex, swap }) => {
+      let op: Op
+      if (action === 'add_slide') {
+        op = { op: 'slot.add' }
+      } else if (action === 'remove_slide') {
+        if (toIndex === undefined) return { ok: false, error: 'invalid_input' }
+        op = { op: 'slot.remove', index: toIndex }
+      } else {
+        if (!frameId) return { ok: false, error: 'invalid_input' }
+        op =
+          action === 'unlink'
+            ? { op: 'slide.unlink', slideId: frameId }
+            : action === 'move'
+              ? { op: 'slide.move', slideId: frameId, toIndex: toIndex ?? 0 }
+              : { op: 'slide.link', slideId: frameId, toIndex: toIndex ?? 0, swap }
+      }
+      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: [op] })
+      return result.ok ? { ok: true, revision: result.revision } : result
+    },
+  ),
+  tool(
     'edit_carousel',
-    "Changes the carousel itself, as one revision: adds a slide (slide.add), deletes one (slide.remove), reorders them (slide.move), retitles it (doc.setTitle) or changes its shape (doc.setAspect). A change to what an existing slide shows is a new version instead: use the editing tools, then use_version.",
+    'Changes carousel structure or metadata as one revision: adds or removes slides (slide.add, slide.remove, slot.add, slot.remove), reorders slides (slide.move), moves frames on the board (frame.place), retitles the carousel (doc.setTitle), or changes its aspect ratio (doc.setAspect).',
     z.object({ carouselId, batchId, ops: z.array(Op).min(1).max(200) }),
     (actor, { carouselId: id, batchId: batch, ops }) =>
       ops.every((op) => CAROUSEL_OPS.has(op.op)) ? applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops }) : Promise.resolve({ ok: false, error: 'slide_edit_needs_version' }),
