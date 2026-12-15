@@ -39,8 +39,7 @@
     "fake:tiktok": "node scripts/fake-tiktok.ts",
     "fake:meta": "node scripts/fake-meta.ts",
     "fake:apify": "node scripts/fake-apify.ts",
-    "fake:ai": "node scripts/fake-ai.ts",
-    "fake:stripe": "node scripts/fake-stripe.ts"
+    "fake:ai": "node scripts/fake-ai.ts"
   },
   "dependencies": {
     "@cloudflare/containers": "0.3.7",

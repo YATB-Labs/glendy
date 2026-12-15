@@ -4,7 +4,6 @@ paths:
   - 'src/lib/billing.ts'
   - 'src/routes/_app/billing.tsx'
   - 'src/routes/api/webhooks/stripe.ts'
-  - 'scripts/fake-stripe.ts'
   - 'scripts/verify-billing.ts'
 run:
   - npm run verify:billing
@@ -25,6 +24,6 @@ With `BILLING_ENABLED=true`, each new carousel costs one prepaid carousel, and `
 
 ## How to verify
 
-`npm run verify:billing`. It starts its own `vite dev` with `BILLING_ENABLED=true` on a fresh state (`scripts/verify-state.ts`) and the fake Stripe in process, signs up a new user, and drives the journey above in headless Chrome, checking D1 after each step. It then restarts the server with billing off and checks the sidebar and `/billing`. Needs `.dev.vars` with `STRIPE_API_ORIGIN=http://localhost:3105` and the fake keys from `.dev.vars.example`. Pass looks like `verify-billing passed: 26 checks`. `VERIFY_MEDIA=<dir>` keeps the screenshots and `billing.webm` there.
+`npm run verify:billing`. It runs against the Glendy Stripe sandbox; there is no fake Stripe. It starts its own `vite dev` with `BILLING_ENABLED=true` on a fresh state (`scripts/verify-state.ts`), and `stripe listen` (the Stripe CLI) with the sandbox key, whose deliveries go through a gate in the script that signs them again with `.dev.vars`' webhook secret and holds them until the page has shown "Adding your 15 carousels". It signs up a new user and drives the journey above in headless Chrome: it cancels one sandbox Checkout, then pays one with card 4242, checking D1 after each step. It then restarts the server with billing off and checks the sidebar and `/billing`. Needs `.dev.vars` with the sandbox keys from Infisical dev (`npm run env:pull`), and the `stripe` CLI. Pass looks like `verify-billing passed: 25 checks`. `VERIFY_MEDIA=<dir>` keeps the screenshots and `billing.webm` there.
 
-Not covered by the script: real Stripe, Stripe Tax and a real webhook delivery. To run those by hand, put the Glendy sandbox's `sk_test_` key and `STRIPE_API_ORIGIN=https://api.stripe.com` in `.dev.vars`, forward with `stripe listen --api-key <key> --forward-to localhost:<port>/api/webhooks/stripe` (its `whsec_` goes in `STRIPE_WEBHOOK_SECRET`), and buy with card 4242. Stripe Tax needs a head office set in the sandbox (Settings → Tax). A local user that bought through the fake keeps a `cus_fake_*` customer that real Stripe rejects: delete its `billing_customer` row. The unit tests (`src/server/billing/carousels.test.ts`) cover the signature check, redelivery and out-of-order events against a stubbed Stripe API.
+Not covered by the script: a bank payment that clears or fails, and tax (the sandbox has no tax registrations, so Stripe Tax adds $0). The unit tests (`src/server/billing/carousels.test.ts`) cover bank payments, the signature check, redelivery and out-of-order events against a stubbed Stripe API. A local user who bought through the old fake Stripe keeps a `cus_fake_*` customer that Stripe rejects: delete its `billing_customer` row.

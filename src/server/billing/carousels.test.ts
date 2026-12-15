@@ -25,7 +25,6 @@ const paid = (id: string, quantity: number, user = 'u1') =>
 
 Object.assign(env, {
   BETTER_AUTH_URL: 'https://glendy.test',
-  STRIPE_API_ORIGIN: 'https://stripe.test',
   STRIPE_SECRET_KEY: 'sk_test_unit',
   STRIPE_WEBHOOK_SECRET: 'whsec_unit',
   CAROUSEL: { get: async () => ({ terminate: async () => {} }), create: async () => {} },
