@@ -108,7 +108,11 @@ export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string
 
 /** How a loop calls the model: strict tool schemas, and the code a final failure ends with. */
 export type LoopOptions = { strict: boolean; failure: AiFailure['code'] }
-const DRAFT_LOOP: LoopOptions = { strict: true, failure: 'script_failed' }
+/**
+ * Anthropic rejects the combined strict grammar once a request carries this many tools (with nested outline, layer and
+ * question schemas). Send the tools as they are and validate every call with Zod in checkCall, matching CHAT_LOOP.
+ */
+const DRAFT_LOOP: LoopOptions = { strict: false, failure: 'script_failed' }
 /**
  * The editor's chat sends every one of Glendy's tools (./ask-agent.ts). Strict schemas allow only so many optional and
  * union fields in one request, so the tools go as they are, and each call's input is checked when it runs.

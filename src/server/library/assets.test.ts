@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 // The embedding model is faked at the ai module's boundary: every text embeds as the same vector.
 vi.mock('#/server/carousel/ai', async (original) => ({ ...(await original<object>()), embedTexts: async (texts: string[]) => texts.map(() => [0.5, 0.5]) }))
 
-const { brandAssetFile, deleteBrandAsset, listBrandAssets, renameBrandAsset, searchBrandAssets, uploadBrandAsset } = await import('./assets')
+const { brandAssetFile, deleteBrandAsset, getBrandAsset, listBrandAssets, renameBrandAsset, searchBrandAssets, uploadBrandAsset } = await import('./assets')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -115,9 +115,43 @@ describe('listBrandAssets', () => {
     const kept = await upload('kept.png')
     const processing = await upload('processing.png')
     harness.current.sqlite.exec(`UPDATE brand_asset SET status = 'processing' WHERE id = '${processing.id}'`)
-    expect((await ids()).assets.map((x) => x.id)).toEqual([kept.id])
+    harness.current.sqlite.exec(`UPDATE brand_asset_analysis SET status = 'ready', description = 'Fresh sourdough loaf', tags = '["bread","bakery"]' WHERE asset_id = '${kept.id}'`)
+    const listed = await ids()
+    expect(listed.assets.map((x) => x.id)).toEqual([kept.id])
+    expect(listed.assets[0]).toMatchObject({ description: 'Fresh sourdough loaf', tags: ['bread', 'bakery'] })
     expect((await ids({ brandId: 'b1', kind: 'photo' })).assets).toHaveLength(1)
     expect(await listBrandAssets(eve, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('getBrandAsset', () => {
+  it('returns one ready asset with its analysis details, and refuses another user, another brand, or non-ready assets', async () => {
+    const asset = await upload('latte.png')
+    harness.current.sqlite.exec(`
+      UPDATE brand_asset SET width = 1200, height = 1600 WHERE id = '${asset.id}';
+      UPDATE brand_asset_analysis
+        SET status = 'ready', description = 'Iced latte on oak desk', tags = '["coffee","desk"]', colors = '["brown","cream"]', visible_text = 'OPEN'
+        WHERE asset_id = '${asset.id}';
+    `)
+    expect(await getBrandAsset(dana, { brandId: 'b1', assetId: asset.id })).toMatchObject({
+      ok: true,
+      asset: {
+        id: asset.id,
+        name: 'latte',
+        kind: 'photo',
+        width: 1200,
+        height: 1600,
+        description: 'Iced latte on oak desk',
+        tags: ['coffee', 'desk'],
+        colors: ['brown', 'cream'],
+        visibleText: 'OPEN',
+      },
+    })
+    expect(await getBrandAsset(eve, { brandId: 'b1', assetId: asset.id })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getBrandAsset(dana, { brandId: 'b2', assetId: asset.id })).toEqual({ ok: false, error: 'not_found' })
+    expect(await getBrandAsset(dana, { brandId: 'b1', assetId: 'as_missing000' })).toEqual({ ok: false, error: 'not_found' })
+    harness.current.sqlite.exec(`UPDATE brand_asset SET status = 'processing' WHERE id = '${asset.id}'`)
+    expect(await getBrandAsset(dana, { brandId: 'b1', assetId: asset.id })).toEqual({ ok: false, error: 'not_found' })
   })
 })
 

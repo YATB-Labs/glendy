@@ -76,6 +76,7 @@ vi.mock('./media', async (original) => ({
 
 const { applyCarouselOps, cutFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
+const { getUploadAnswer, listUploadsAnswer } = await import('./analysis')
 const { getCarouselConversation } = await import('./conversations')
 const { getDraftLive } = await import('./editor')
 const { answerQuestions } = await import('./questions')
@@ -589,6 +590,150 @@ describe('the CAROUSEL Workflow', () => {
       'Read your style: Cozy explainer',
       "Couldn't find that style",
     ])
+  })
+
+  it('browses the creator’s uploads with pagination, inspects images, places an upload on a slide, and blocks cross-user access', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key, thumbnail_r2_key, width, height, name, created_at) VALUES
+        ('as_photo001', 'b1', 'u1', 'photo', 'upload', 'ready', 'IMG_1.png', 'image/png', 4, 'brands/b1/library/as_photo001', 'brands/b1/library/as_photo001.small.webp', 1200, 1500, 'Matcha latte', 3000),
+        ('as_photo002', 'b1', 'u1', 'photo', 'upload', 'ready', 'desk.png', 'image/png', 3, 'brands/b1/library/as_photo002', null, 800, 600, null, 2000),
+        ('as_photo003', 'b1', 'u1', 'photo', 'upload', 'ready', 'beans.jpg', 'image/jpeg', 3, 'brands/b1/library/as_photo003', null, 1000, 1000, 'Coffee beans', 1000),
+        ('as_pending1', 'b1', 'u1', 'photo', 'upload', 'processing', 'wait.png', 'image/png', 3, 'brands/b1/library/as_pending1', null, 500, 500, null, 4000),
+        ('as_evesown1', 'b2', 'u2', 'photo', 'upload', 'ready', 'secret.png', 'image/png', 3, 'brands/b2/library/as_evesown1', null, 1080, 1080, 'Eve secret', 5000);
+      INSERT INTO brand_asset_analysis (asset_id, status, description, tags, colors, visible_text) VALUES
+        ('as_photo001', 'ready', 'Iced matcha latte on oak table.', '["matcha","coffee"]', '["green","white"]', 'CAFÉ');
+    `)
+    bucket.set('brands/b1/library/as_photo001', new Uint8Array([1, 2, 3, 4]))
+    bucket.set('brands/b1/library/as_photo001.small.webp', new Uint8Array([5, 6, 7]))
+    bucket.set('brands/b1/library/as_photo002', new Uint8Array([8, 9, 10]))
+    bucket.set('brands/b2/library/as_evesown1', new Uint8Array([99, 98, 97]))
+
+    let page2Cursor: string | null = null
+    fake.script = (turn) => {
+      if (turn === 1) return { say: 'Checking your uploads.', calls: [{ name: 'list_uploads', input: { type: 'photo', cursor: '', limit: 2 } }] }
+      if (turn === 2) {
+        const prev = requests()[1].messages.at(-1) as { content: { content: string }[] }
+        page2Cursor = (JSON.parse(prev.content[0].content.split('\n')[1]) as { nextCursor: string | null }).nextCursor
+        return { calls: [{ name: 'list_uploads', input: { type: 'photo', cursor: page2Cursor ?? '', limit: 2 } }] }
+      }
+      if (turn === 3) {
+        return {
+          calls: [
+            { name: 'get_upload', input: { uploadId: 'as_photo001' } },
+            { name: 'get_upload', input: { uploadId: 'as_photo002' } },
+            { name: 'get_upload', input: { uploadId: 'as_evesown1' } },
+          ],
+        }
+      }
+      if (turn === 4) return { calls: [{ name: 'set_outline', input: outline }] }
+      if (turn === 5) {
+        return {
+          calls: [
+            {
+              name: 'write_slide',
+              input: {
+                index: 0,
+                note: null,
+                layers: [
+                  { name: 'Matcha hero', left: 0, top: 0, width: 1080, height: 1350, html: '', photo: 'upload:as_photo001', crop: null, opacity: null },
+                  { name: 'Eve photo attempt', left: 0, top: 0, width: 540, height: 540, html: '', photo: 'upload:as_evesown1', crop: null, opacity: null },
+                ],
+              },
+            },
+          ],
+        }
+      }
+      return { calls: [{ name: 'finish', input: { summary: 'Used your matcha photo on slide 1.' } }] }
+    }
+
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+
+    // Uploads are not dumped into the initial context.
+    expect(JSON.stringify(requests()[0].messages[0])).not.toContain('as_photo001')
+
+    // Page 1 lists only Dana's 2 newest ready uploads with metadata and a cursor.
+    const page1 = requests()[1].messages.at(-1) as { content: { content: string }[] }
+    expect(page1.content[0].content).toMatch(/^The creator's uploads, newest first:\n/)
+    expect(JSON.parse(page1.content[0].content.split('\n')[1])).toEqual({
+      uploads: [
+        { id: 'as_photo001', name: 'Matcha latte', type: 'photo', width: 1200, height: 1500, created: '1970-01-01', description: 'Iced matcha latte on oak table.', tags: ['matcha', 'coffee'] },
+        { id: 'as_photo002', name: 'desk', type: 'photo', width: 800, height: 600, created: '1970-01-01', description: null, tags: [] },
+      ],
+      nextCursor: '2000:as_photo002',
+    })
+
+    // Page 2 finishes the library without Eve's or processing uploads.
+    const page2 = requests()[2].messages.at(-1) as { content: { content: string }[] }
+    expect(JSON.parse(page2.content[0].content.split('\n')[1])).toEqual({
+      uploads: [{ id: 'as_photo003', name: 'Coffee beans', type: 'photo', width: 1000, height: 1000, created: '1970-01-01', description: null, tags: [] }],
+      nextCursor: null,
+    })
+
+    // get_upload returns the small WebP copy when available, falls back to original when not, and refuses Eve's upload.
+    const inspected = requests()[3].messages.slice(-3)
+    expect(inspected).toEqual([
+      {
+        role: 'tool',
+        toolCallId: 'toolu_3x0abcdef',
+        metadata: { uploadName: 'Matcha latte' },
+        content: [
+          { type: 'text', content: expect.stringContaining('"visibleText":"CAFÉ"') },
+          { type: 'image', source: { type: 'data', value: Buffer.from([5, 6, 7]).toString('base64'), mimeType: 'image/webp' } },
+        ],
+      },
+      {
+        role: 'tool',
+        toolCallId: 'toolu_3x1abcdef',
+        metadata: { uploadName: 'desk' },
+        content: [
+          { type: 'text', content: expect.stringContaining('Use "upload:as_photo002" in a photo layer') },
+          { type: 'image', source: { type: 'data', value: Buffer.from([8, 9, 10]).toString('base64'), mimeType: 'image/png' } },
+        ],
+      },
+      expect.objectContaining({ toolCallId: 'toolu_3x2abcdef', error: expect.stringContaining('There is no upload with the id as_evesown1.') }),
+    ])
+
+    // Slide 0 saved Dana's upload via the existing carousel_photo copy mechanism and dropped Eve's upload.
+    const result = await getCarousel(dana, { carouselId: id })
+    if (!result.ok || !result.doc) throw new Error('expected a draft')
+    expect(result.doc.slides).toHaveLength(1)
+    expect(result.doc.slides[0].layers).toEqual([
+      expect.objectContaining({ type: 'photo', photoId: expect.stringMatching(/^ph_/) }),
+    ])
+    expect(rows(`SELECT origin, asset_id FROM carousel_photo`)).toEqual([{ origin: 'library', asset_id: 'as_photo001' }])
+
+    // Direct answer helpers also enforce actor ownership (Eve cannot query Dana's brand).
+    expect(await listUploadsAnswer(eve, 'b1', { type: null, cursor: null, limit: 20 })).toMatchObject({ ok: false })
+    expect(await getUploadAnswer(eve, 'b1', 'as_photo001')).toMatchObject({ ok: false })
+
+    // Conversation shows human-readable upload steps.
+    const conversation = await getCarouselConversation(dana, { conversationId: `draft-${id}` })
+    if (!conversation.ok) throw new Error(conversation.error)
+    expect(conversation.messages.slice(0, 4).flatMap((m) => m.parts.map(said))).toEqual([
+      'Turn this video into an Instagram carousel.',
+      'Checking your uploads.',
+      'Looked at your uploads',
+      'Looked at your uploads',
+      'Looked at your upload: Matcha latte',
+      'Looked at your upload: desk',
+      "Couldn't find that upload",
+    ])
+  })
+
+  it('handles an empty uploads library cleanly without exposing another user’s uploads', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key, name) VALUES
+        ('as_evesown1', 'b2', 'u2', 'photo', 'upload', 'ready', 'secret.png', 'image/png', 3, 'brands/b2/library/as_evesown1', 'Eve secret');
+    `)
+    fake.script = (turn) => {
+      if (turn === 1) return { calls: [{ name: 'list_uploads', input: { type: '', cursor: '', limit: 0 } }] }
+      return story(turn - 1)
+    }
+    const id = await generated()
+    expect(await runWorkflow(id)).toEqual({ status: 'draft' })
+    const listed = requests()[1].messages.at(-1) as { content: { content: string }[] }
+    expect(listed.content[0].content).toBe('The creator has no uploads yet.')
   })
 
   it("starts the conversation with the creator's message, verbatim", async () => {

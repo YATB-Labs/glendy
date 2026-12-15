@@ -8,9 +8,12 @@ import { DRAFT_TOOLS, turnTo, type BuildingSlide, type DraftPlan, type DraftTool
 import { ASPECT_RATIO, clamp, DEFAULT_CROP, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { clock, plural } from '#/lib/format'
 import { FONTS } from '#/lib/fonts'
+import { BRAND_ASSET_KINDS } from '#/server/db/schema'
+import type { BrandAssetDetail, BrandAssetView } from '#/server/library/assets'
 import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
 import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
+import { cursor as cursorSchema } from './cursor'
 import { CropInput, PhotoSource, sourceKey, type ResolvedPhoto } from './agent-edits'
 import { sanitizeHtml } from './html'
 import { throttledSaves } from './throttle'
@@ -19,9 +22,13 @@ export const MAX_TURNS = 40
 export const MAX_DRAFT_SLIDES = 8
 export const MAX_RENDERS_PER_SLIDE = 3
 export const MAX_FRAME_VIEWS = 10
+export const MAX_UPLOAD_VIEWS = 10
 export const MAX_SHEETS = 3
-// Older frames the model viewed go out of the request as a line of text.
+export const DEFAULT_UPLOAD_LIMIT = 20
+export const MAX_UPLOAD_LIMIT = 50
+// Older frames and upload previews the model viewed go out of the request as a line of text.
 const KEPT_FRAME_VIEWS = 3
+const KEPT_UPLOAD_VIEWS = 3
 // A slide's share of the document, so a full draft always fits.
 const MAX_SLIDE_BYTES = Math.floor(MAX_DOC_BYTES / (MAX_DRAFT_SLIDES + 1))
 
@@ -30,7 +37,7 @@ export const SLIDE_RULES = `# How a slide is drawn
 
 - A slide is a stack of layers, back to front, on a canvas whose size the request gives. Each layer is a box (left, top, width and height in px) with HTML drawn inside it. The HTML is laid out in a box exactly that many CSS px wide and tall, so make its outer element fill it: width:100%;height:100%;box-sizing:border-box.
 - Everything but photos is code. Backgrounds, gradients, text, cards, app screens (an inbox, a chat, a dashboard), charts, icons, badges, arrows, underlines and stickers are HTML, CSS and inline SVG. No <img> and no emoji.
-- A photo is its own layer: set photo to a moment of the video ("frame:<ms>", picked from the transcript) or one of the creator's uploads ("upload:<id>"), and leave html empty. The photo covers its box; crop zooms and pans it inside the box. Use a frame when the moment itself is worth seeing, such as the creator's face for a hook, a product or a place. Redraw a screen or a chart in code instead, so it stays sharp. Put text over a photo only on a dark or blurred band that keeps it readable.
+- A photo is its own layer: set photo to a moment of the video ("frame:<ms>", picked from the transcript) or one of the creator's uploads ("upload:<id>", from list_uploads), and leave html empty. The photo covers its box; crop zooms and pans it inside the box. Use a frame when the moment itself is worth seeing, such as the creator's face for a hook, a product or a place. Redraw a screen or a chart in code instead, so it stays sharp. Put text over a photo only on a dark or blurred band that keeps it readable.
 - Inline styles only: no class, no <style>, no scripts or links, no url(...), nothing loaded from outside. Use CSS gradients, or SVG gradients referenced as fill="url(#id)".
 - Tags: div, span, p, b, strong, i, em, u, br, and svg with g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop and clipPath.
 - Fonts: only ${FONTS.join(', ')}, named in font-family. Use the look's display font for headlines and its body font for the rest, and its type sizes, colors and margin on every slide.
@@ -43,7 +50,7 @@ export const SYSTEM_PROMPT = `You are Glendy, a carousel designer working for on
 # How you work
 
 1. Find the style. If the creator names one of their styles, call list_styles, pick the one whose title matches the name, and call get_style with its id. Look at every reference carousel and read the style instructions. Before you call set_outline, describe the look to yourself in a few short lines: the type (pick the closest fonts from the allowed list), colors, backgrounds, margins, how text sits on a slide, the graphics and decorations, and how layouts change from slide to slide. If they name no style, fetch none: pick a clean, bold look that suits the video.
-2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes.
+2. Read the transcript. It is the content. The storyboard sheets show what the video looks like, such as an app on screen or a setting; use them for context. Every word, fact and number on the slides comes from the video, never from the references. Never invent facts, numbers, names or quotes. If the creator asks to use their own media, or if the carousel's styling or content would genuinely benefit from their own photos (such as product shots, portraits, brand visuals, or behind-the-scenes photos not in the video), call list_uploads to browse their library and get_upload to inspect any image before placing it on a slide as "upload:<id>". Skip list_uploads and get_upload when the video's frames, text, and code graphics already fit.
 3. Plan the story with set_outline before you build anything: a scroll-stopping hook, 3 to 6 beats, and a closer (the takeaway, or a reason to follow or save). Usually 5 to ${MAX_DRAFT_SLIDES} slides. For each slide give its idea, its layout in a few words, and its content: the exact lines and numbers that go on it, short and punchy, lines a reader takes in at a glance, not sentences lifted from the transcript. Give the look as design tokens a designer could follow without seeing the other slides: the fonts, a type scale, a color for each role, the margin, the background treatment and the rules for decorations.
 4. Build the first slide or two one at a time, from its outline entry and the look: write_slide, then render_slide, then look hard at the picture. Check for text that overflows its box or is clipped, layers that collide, low contrast, misalignment, awkward empty space, text too small to read on a phone, and anything that does not look like the references. If something is off, fix it with write_slide (say what you fixed in note) and render again. Render a slide at most ${MAX_RENDERS_PER_SLIDE} times, then move on. Once you are confident in how the slides look, work on as many as you can in parallel: in one turn, write several slides with write_slide and render each with render_slide, then check every picture the same way.
 5. When every slide is checked, call render_carousel and compare the slides side by side: the margins, the type sizes, the colors, and whether the layouts vary. Fix what does not match with write_slide, render each slide you changed, and call render_carousel again if you need to, at most ${MAX_SHEETS} times.
@@ -56,6 +63,7 @@ ${SLIDE_RULES}
 # Tools
 
 - list_styles lists the creator's styles. get_style shows one: its instructions verbatim inside <style_instructions> tags, then its reference carousels as images. Take the look from the references, never the content.
+- list_uploads lists the creator's uploads library (paginated, filterable by type, with name, dimensions, date, description and tags). get_upload shows one upload's details and image so you can inspect it before placing it in a photo layer ("upload:<id>"). At most ${MAX_UPLOAD_VIEWS}.
 - Slides are numbered from 0. write_slide replaces the whole slide. set_outline can be called again to revise the plan; delete_slide and move_slide reorder, and the outline follows.
 - render_carousel shows every written slide in one picture, in order, each under its index, to compare them. At most ${MAX_SHEETS}.
 - view_frame shows one frame of the video at full size, for reading what is on screen. Use it only when a detail matters. At most ${MAX_FRAME_VIEWS}.
@@ -84,9 +92,21 @@ const NO_PHOTOS: PhotoLookup = () => undefined
 
 export const GetStyleInput = z.object({ styleId: z.string().describe("The style's id, from list_styles.") })
 
+export type BrandAssetKind = (typeof BRAND_ASSET_KINDS)[number]
+
+export const ListUploadsInput = z.object({
+  type: z.string().describe(`Upload type to filter by (${BRAND_ASSET_KINDS.map((k) => `"${k}"`).join(', ')}), or "" for all types.`),
+  cursor: z.string().describe('The nextCursor from an earlier list_uploads call, or "" for the first page.'),
+  limit: z.number().int().describe(`How many uploads to return, 1 to ${MAX_UPLOAD_LIMIT}, or 0 for the default (${DEFAULT_UPLOAD_LIMIT}).`),
+})
+
+export const GetUploadInput = z.object({ uploadId: z.string().describe("The upload's id, from list_uploads.") })
+
 const INPUTS = {
   list_styles: z.object({}),
   get_style: GetStyleInput,
+  list_uploads: ListUploadsInput,
+  get_upload: GetUploadInput,
   set_outline: z.object({
     title: z.string().describe("The carousel's title, at most 120 characters."),
     look: z
@@ -136,6 +156,8 @@ const INPUTS = {
 const DESCRIPTIONS: Record<DraftTool, string> = {
   list_styles: "Lists the creator's styles, newest first: each one's id, title, the start of its instructions, how many reference images and carousels it has, and when it last changed.",
   get_style: "Shows one of the creator's styles: its title, its instructions, and its reference carousels as images.",
+  list_uploads: "Lists the creator's uploads library, newest first, with pagination and an optional type filter: each upload's id, name, type, dimensions, date, description and tags.",
+  get_upload: 'Shows one upload from the creator\'s library: its details and the image itself, so you can decide whether to place it on a slide as "upload:<id>".',
   set_outline: "Sets the carousel's title, its look and its outline. Call it before the first slide, and again to revise.",
   write_slide: 'Writes one slide as layers of HTML, replacing whatever the slide held. Answers with what was saved, and anything taken out of the markup.',
   render_slide: 'Renders one slide as the creator will see it and shows you the picture, to check it.',
@@ -161,10 +183,10 @@ export const ASK_QUESTIONS_TOOL: Tool = {
 export const TOOLS: Tool[] = [...DRAFT_TOOLS.map((name) => ({ name, description: DESCRIPTIONS[name], inputSchema: jsonSchema(INPUTS[name]) })), ASK_QUESTIONS_TOOL]
 
 /**
- * What every turn reads first, after the system prompt: the transcript, the storyboard sheets, the creator's uploads and the canvas. It never
- * changes during a run, so the cache holds it. A style comes later, when Glendy asks for it with get_style.
+ * What every turn reads first, after the system prompt: the transcript, the storyboard sheets and the canvas. It never
+ * changes during a run, so the cache holds it. Styles and uploads come later, when Glendy asks for them with tools.
  */
-export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect, uploads: { uploadId: string; name: string }[] = []): ContentPart[] {
+export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect): ContentPart[] {
   const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
   const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
   return [
@@ -173,7 +195,6 @@ export function contextParts({ segments, sheets, durationMs }: DraftInput, aspec
       { type: 'text', content: `Storyboard sheet ${i + 1}: startMs ${sheet.startMs}, intervalMs ${sheet.intervalMs}, ${sheet.columns} columns, ${sheet.rows} rows.` },
       { type: 'image', source: { type: 'data', value: Buffer.from(sheet.jpeg).toString('base64'), mimeType: 'image/jpeg' } },
     ]),
-    { type: 'text', content: `The creator's uploaded photos, for photo layers:\n${uploads.length ? JSON.stringify(uploads) : '(none)'}` },
     { type: 'text', content: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
   ]
 }
@@ -205,15 +226,59 @@ export function styleParts(style: StyleSnapshot, references: StyleSnapshot['refe
   ]
 }
 
+/** list_uploads' answer: one page of uploads with metadata and the cursor for the next page. */
+export function uploadsText(assets: BrandAssetView[], nextCursor: string | null, options: { type?: BrandAssetKind | null; paged?: boolean } = {}) {
+  if (assets.length === 0) {
+    if (options.paged) return 'No more uploads.'
+    return options.type ? `The creator has no ${options.type} uploads yet.` : 'The creator has no uploads yet.'
+  }
+  const uploads = assets.map((a) => ({
+    id: a.id,
+    name: a.name,
+    type: a.kind,
+    width: a.width,
+    height: a.height,
+    created: a.createdAt.toISOString().slice(0, 10),
+    description: a.description,
+    tags: a.tags ?? [],
+  }))
+  return `The creator's uploads, newest first:\n${JSON.stringify({ uploads, nextCursor })}`
+}
+
+/** get_upload's answer: the upload's metadata and, when available, its image as model input. */
+export function uploadParts(asset: BrandAssetDetail, image: { key: string; contentType: string } | null): (TextPart | StoredImage)[] {
+  const details = {
+    id: asset.id,
+    name: asset.name,
+    type: asset.kind,
+    width: asset.width,
+    height: asset.height,
+    created: asset.createdAt.toISOString().slice(0, 10),
+    description: asset.description,
+    tags: asset.tags ?? [],
+    ...(asset.colors?.length && { colors: asset.colors }),
+    ...(asset.visibleText && { visibleText: asset.visibleText }),
+  }
+  const note = image
+    ? `Use "upload:${asset.id}" in a photo layer to place it on a slide.`
+    : `The image preview is unavailable (unsupported format, oversized, or missing). You can still reference "upload:${asset.id}" if it fits.`
+  return [
+    { type: 'text', content: `Upload "${asset.name}":\n${JSON.stringify(details)}\n${note}` },
+    ...(image ? [{ type: 'image' as const, source: { type: 'r2' as const, key: image.key, mimeType: image.contentType } }] : []),
+  ]
+}
+
 /** What the loop holds between tool calls: the outline, and each slide by index (null where none is written) with its status. */
 export type DraftState = { plan: DraftPlan | null; slides: (Slide | null)[]; slideStatus: SlideStatus[] }
 /** What the run has used of its limits so far. */
-export type Usage = { renders: Map<number, number>; frames: number; sheets: number }
+export type Usage = { renders: Map<number, number>; frames: number; uploads: number; sheets: number }
 
 /** What a tool call comes to: a change to the draft, an action for the Workflow to take, or an error for the model. */
 export type Checked =
   | { kind: 'styles' }
   | { kind: 'style'; styleId: string }
+  | { kind: 'uploads'; type: BrandAssetKind | null; cursor: string | null; limit: number }
+  | { kind: 'upload'; uploadId: string }
   | { kind: 'edit'; state: DraftState; text: string }
   | { kind: 'render'; state: DraftState; index: number }
   | { kind: 'sheet'; state: DraftState }
@@ -246,6 +311,28 @@ export function checkCall(state: DraftState, call: ToolCall, aspect: Aspect, usa
       return { kind: 'styles' }
     case 'get_style':
       return { kind: 'style', styleId: (parsed.data as z.infer<typeof INPUTS.get_style>).styleId }
+    case 'list_uploads': {
+      const raw = parsed.data as z.infer<typeof INPUTS.list_uploads>
+      const trimmedType = raw.type.trim().toLowerCase()
+      let type: BrandAssetKind | null = null
+      if (trimmedType && trimmedType !== 'all') {
+        if (!(BRAND_ASSET_KINDS as readonly string[]).includes(trimmedType))
+          return { kind: 'error', text: `Unknown upload type "${raw.type}". Use ${BRAND_ASSET_KINDS.map((k) => `"${k}"`).join(', ')}, or "" for all types.` }
+        type = trimmedType as BrandAssetKind
+      }
+      const cursor = raw.cursor.trim() || null
+      if (cursor !== null && !cursorSchema.safeParse(cursor).success)
+        return { kind: 'error', text: 'That cursor is not valid. Call list_uploads with cursor "" to start from the first page.' }
+      const limit = raw.limit === 0 ? DEFAULT_UPLOAD_LIMIT : raw.limit
+      if (limit < 1 || limit > MAX_UPLOAD_LIMIT) return { kind: 'error', text: `limit must be between 1 and ${MAX_UPLOAD_LIMIT}, or 0 for ${DEFAULT_UPLOAD_LIMIT}.` }
+      return { kind: 'uploads', type, cursor, limit }
+    }
+    case 'get_upload': {
+      const uploadId = (parsed.data as z.infer<typeof INPUTS.get_upload>).uploadId.trim()
+      if (!uploadId) return { kind: 'error', text: 'Provide an uploadId from list_uploads.' }
+      if (usage.uploads >= MAX_UPLOAD_VIEWS) return { kind: 'error', text: `You inspected ${MAX_UPLOAD_VIEWS} uploads already.` }
+      return { kind: 'upload', uploadId }
+    }
     case 'set_outline': {
       const input = parsed.data as z.infer<typeof INPUTS.set_outline>
       if (input.slides.length < 1 || input.slides.length > MAX_DRAFT_SLIDES) return { kind: 'error', text: `An outline has 1 to ${MAX_DRAFT_SLIDES} slides.` }
@@ -494,7 +581,7 @@ function answered(history: StoredMessage[]) {
 
 /** The draft as the history left it: every answered call that changed it, applied again in order. */
 export function replay(history: StoredMessage[], aspect: Aspect, durationMs: number, photos: PhotoLookup = NO_PHOTOS): { state: DraftState; usage: Usage } {
-  const usage: Usage = { renders: new Map(), frames: 0, sheets: 0 }
+  const usage: Usage = { renders: new Map(), frames: 0, uploads: 0, sheets: 0 }
   let state: DraftState = { plan: null, slides: [], slideStatus: [] }
   for (const call of answered(history)) {
     const checked = checkCall(state, call, aspect, usage, durationMs, photos)
@@ -503,6 +590,7 @@ export function replay(history: StoredMessage[], aspect: Aspect, durationMs: num
     if (checked.kind === 'render') usage.renders.set(checked.index, (usage.renders.get(checked.index) ?? 0) + 1)
     else if (checked.kind === 'sheet') usage.sheets++
     else if (checked.kind === 'frame') usage.frames++
+    else if (checked.kind === 'upload') usage.uploads++
   }
   return { state, usage }
 }
@@ -531,12 +619,19 @@ export function trimHistory(history: StoredMessage[]): StoredMessage[] {
   const renders = shown.filter((id) => calls.get(id)?.name === 'render_slide')
   const latest = new Map(renders.map((id) => [indexOf(id), id]))
   const frames = shown.filter((id) => calls.get(id)?.name === 'view_frame')
+  const uploads = shown.filter((id) => calls.get(id)?.name === 'get_upload')
   const sheets = shown.filter((id) => calls.get(id)?.name === 'render_carousel')
-  const stale = new Set([...renders.filter((id) => latest.get(indexOf(id)) !== id), ...frames.slice(0, -KEPT_FRAME_VIEWS), ...sheets.slice(0, -1)])
+  const stale = new Set([
+    ...renders.filter((id) => latest.get(indexOf(id)) !== id),
+    ...frames.slice(0, -KEPT_FRAME_VIEWS),
+    ...uploads.slice(0, -KEPT_UPLOAD_VIEWS),
+    ...sheets.slice(0, -1),
+  ])
   const stub = (id: string) => {
     const call = calls.get(id)
     if (call?.name === 'render_slide') return `[The picture of this render of slide ${indexOf(id)} was removed to save space: the slide was rendered again later.]`
     if (call?.name === 'render_carousel') return '[The picture of this render of the whole carousel was removed to save space: it was rendered again later.]'
+    if (call?.name === 'get_upload') return `[The picture of upload ${(call.input as { uploadId?: unknown } | undefined)?.uploadId ?? ''} was removed to save space.]`
     return `[The frame at ${clock(Number((call?.input as { ms?: unknown } | undefined)?.ms) || 0)} was removed to save space.]`
   }
   const isStale = (m: StoredModelMessage) => m.toolCallId !== undefined && stale.has(m.toolCallId)

@@ -48,7 +48,7 @@ async function bodiesOf(fn: () => Promise<unknown>) {
 }
 
 describe('askDraftModel', () => {
-  it("streams one turn to the draft model with strict tools, and returns the fake's tool call without running it", async () => {
+  it("streams one turn to the draft model, and returns the fake's tool call without running it", async () => {
     const bodies = await bodiesOf(async () => {
       const answer = await askDraftModel(request([opening]))
       expect(answer.finishReason).toBe('tool_calls')
@@ -56,15 +56,15 @@ describe('askDraftModel', () => {
       expect(JSON.parse(answer.messages[0].toolCalls?.[0].function.arguments ?? '')).toMatchObject({ slides: [{ idea: 'Line 0' }, expect.anything(), expect.anything()] })
     })
     expect(bodies).toEqual([expect.objectContaining({ model: DRAFT_MODEL, stream: true, max_tokens: 16_000, system: [{ type: 'text', text: SYSTEM_PROMPT }] })])
-    expect(bodies[0].tools.map((t) => [t.strict, t.input_schema])).toEqual(bodies[0].tools.map(() => [true, expect.objectContaining({ type: 'object', additionalProperties: false })]))
     expect(JSON.stringify(bodies[0].messages[0].content).match(/cache_control/g)).toHaveLength(1)
-    expect(await recorded()).toEqual([expect.objectContaining({ provider: 'anthropic', model: DRAFT_MODEL, turn: 1, strict: true, called: ['set_outline'], cacheRead: 0 })])
+    expect(await recorded()).toEqual([expect.objectContaining({ provider: 'anthropic', model: DRAFT_MODEL, turn: 1, strict: false, called: ['set_outline'], cacheRead: 0 })])
   })
 
-  it('sends strict tools on every turn, the same as a body parsed whole', async () => {
+  it('sends strict tools on every turn when strict is enabled, the same as a body parsed whole', async () => {
+    const strictLoop = { strict: true, failure: 'script_failed' as const }
     const bodies = await bodiesOf(async () => {
-      await askDraftModel(request([opening]))
-      await askDraftModel(request([opening]))
+      await askDraftModel(request([opening]), undefined, strictLoop)
+      await askDraftModel(request([opening]), undefined, strictLoop)
     })
     expect(bodies).toHaveLength(2)
     for (const body of bodies) expect(body.tools.every((t) => t.strict === true && 'additionalProperties' in t.input_schema)).toBe(true)

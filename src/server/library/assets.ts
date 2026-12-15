@@ -33,6 +33,8 @@ const VIEW = {
   hasSmallCopy: brandAsset.thumbnailR2Key,
   // Null for an asset uploaded before analysis existed.
   analysis: brandAssetAnalysis.status,
+  description: brandAssetAnalysis.description,
+  tags: brandAssetAnalysis.tags,
 }
 const selectView = () => db.select(VIEW).from(brandAsset).leftJoin(brandAssetAnalysis, eq(brandAssetAnalysis.assetId, brandAsset.id))
 type Row = NonNullable<Awaited<ReturnType<ReturnType<typeof selectView>['get']>>>
@@ -201,6 +203,27 @@ export async function deleteBrandAsset(actor: Actor, input: z.infer<typeof brand
   await env.MEDIA.delete([row.r2Key, smallKey(row.r2Key)])
   await db.batch([db.delete(brandAssetAnalysis).where(eq(brandAssetAnalysis.assetId, input.assetId)), db.delete(brandAsset).where(where)])
   return { ok: true }
+}
+
+/** One asset with its full analysis details (colors and visible text included), for inspecting a single upload. */
+export type BrandAssetDetail = BrandAssetView & { colors: string[] | null; visibleText: string | null }
+
+/** Reads one ready asset from the brand's library with its analysis details. */
+export async function getBrandAsset(
+  actor: Actor,
+  input: z.infer<typeof brandAssetInput>,
+): Promise<{ ok: true; asset: BrandAssetDetail } | { ok: false; error: 'not_found' }> {
+  const { brandId, assetId } = brandAssetInput.parse(input)
+  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const row = await db
+    .select({ ...VIEW, colors: brandAssetAnalysis.colors, visibleText: brandAssetAnalysis.visibleText })
+    .from(brandAsset)
+    .leftJoin(brandAssetAnalysis, eq(brandAssetAnalysis.assetId, brandAsset.id))
+    .where(and(eq(brandAsset.id, assetId), eq(brandAsset.brandId, brandId), eq(brandAsset.status, 'ready')))
+    .get()
+  if (!row) return { ok: false, error: 'not_found' }
+  const { colors, visibleText, ...base } = row
+  return { ok: true, asset: { ...view(base), colors, visibleText } }
 }
 
 /**
