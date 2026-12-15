@@ -1,7 +1,6 @@
 // Glendy's chat (docs/design/slide-takes.md): one per carousel, the same in the editor and in every slide's room. The
 // conversation that wrote the draft comes first, then every ask: the creator's message with the slides or versions it
 // is about as chips, and Glendy's answer with how its rounds are doing and, once a round is done, its versions as cards that open their slide's room.
-import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
@@ -91,17 +90,8 @@ function Typing() {
 }
 
 function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; round: AskRound; carousel: ChatCarousel; slideNumber: number }) {
-  const open = {
-    to: '/carousels/$conversionId/$carouselId/slides/$slideId',
-    params: { conversionId: carousel.conversionId, carouselId: carousel.id, slideId: take.slideId },
-    search: { take: take.id },
-  } as const
   return (
-    <Link
-      {...open}
-      aria-label={`View edits: ${take.name}, slide ${slideNumber}`}
-      className="group flex items-center gap-3 rounded-2xl border border-zinc-200 py-2 pr-3 pl-2 transition-colors hover:border-brand-200 hover:bg-brand-50/50 focus-visible:outline-2 focus-visible:outline-brand-500"
-    >
+    <div className="flex items-center gap-3 rounded-2xl border border-zinc-200 py-2 pr-3 pl-2">
       {take.slide && (
         <span className="shrink-0 overflow-hidden rounded-lg shadow-soft">
           <CarouselSlide slide={take.slide} aspect={carousel.aspect} width={44} photoSrc={(id) => photoUrl(carousel.conversionId, id)} />
@@ -110,16 +100,12 @@ function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; r
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{take.name}</span>
         <span className="block text-xs text-zinc-500">
-          Round {round.number} · slide {slideNumber}
+          Round {round.number}
+          {slideNumber > 0 ? ` · slide ${slideNumber}` : ''}
           {take.inUse && <span className="font-semibold text-brand-700"> · in the carousel</span>}
         </span>
       </span>
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors group-hover:bg-brand-50 group-hover:text-brand-700">
-        <svg viewBox="0 0 16 16" aria-hidden className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m6 3.5 4.5 4.5L6 12.5" />
-        </svg>
-      </span>
-    </Link>
+    </div>
   )
 }
 
