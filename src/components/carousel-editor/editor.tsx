@@ -7,6 +7,7 @@ import { CARD, buttonClass } from '#/components/ui'
 import {
   ASPECT_RATIO,
   BOARD_ID,
+  MAX_POOL,
   availableFramePos,
   defaultBoard,
   docContainers,
@@ -158,7 +159,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   const glendy = useGlendyChat(carousel.id, sync, chat ?? { messages, turns: [], writing: [], questions: [], busy: false })
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
-  const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
+  const [slideId, setSlideId] = useState<string | null>(initial.slides[0]?.id ?? initial.board?.pool[0]?.id ?? null)
   const [selection, setSelection] = useState<Selection>(NONE)
   // A moment the creator is previewing on the timeline. Nothing is cut from the video until Use this moment.
   const [previewMs, setPreviewMs] = useState<number | null>(null)
@@ -309,9 +310,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     return addLayer(target === BOARD_ID ? centerLayer(next, boardCenter(), doc.aspect) : next, target)
   }
   function removeSlide(target: Slide) {
-    const i = doc.slides.indexOf(target)
-    const next = i >= 0 ? doc.slides[i + 1] ?? doc.slides[i - 1] : null
-    if (arrangeFrames({ op: 'slide.remove', slideId: target.id })) selectSlide(next?.id ?? null)
+    const isLinked = doc.slides.some((s) => s.id === target.id)
+    const ops: Op[] = isLinked && (doc.board?.pool.length ?? 0) < MAX_POOL
+      ? [...frameSequenceOps(doc, { op: 'slide.unlink', slideId: target.id }), { op: 'slide.remove', slideId: target.id }]
+      : frameSequenceOps(doc, { op: 'slide.remove', slideId: target.id })
+    if (dispatch(...ops)) selectSlide(null)
   }
   function moveSlide(id: string, toIndex: number) {
     if (toIndex < 0 || toIndex >= doc.slides.length) return
@@ -332,12 +335,12 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const duplicateLayer = (target: Layer) => addLayer({ ...target, id: newId('ly'), x: target.x + 0.03, y: target.y + 0.03 })
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
-  /** A frame cut where slide `s` sits in the video, as the timeline starts it. */
-  async function slideFrame(s: Slide) {
+  /** A frame cut where slide `targetId` sits in the video, or the midpoint for an unplaced slide / open board. */
+  async function slideFrame(targetId: string) {
     const slides = sync.getState().doc.slides
-    const index = slides.findIndex((slide) => slide.id === s.id)
-    if (index < 0) return null
-    const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs: Math.floor((durationMs * (index + 0.5)) / slides.length) } }).catch(() => null)
+    const index = slides.findIndex((slide) => slide.id === targetId)
+    const timeMs = index >= 0 ? Math.floor((durationMs * (index + 0.5)) / slides.length) : Math.floor(durationMs / 2)
+    const frame = await cutMoment({ data: { carouselId: carousel.id, timeMs } }).catch(() => null)
     if (frame?.ok) {
       learn(frame.photoId, { timeMs: frame.timeMs, name: null })
       return { photoId: frame.photoId, timeMs: frame.timeMs }
@@ -376,10 +379,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     else await addPhoto(place.slideId, p, place.at)
   }
 
-  async function addMoment(slideId: string) {
-    const s = sync.getState().doc.slides.find((x) => x.id === slideId)
-    const p = s && (await slideFrame(s))
-    if (p) await addPhoto(slideId, p)
+  async function addMoment(targetId: string) {
+    const p = await slideFrame(targetId)
+    if (p) await addPhoto(targetId, p, targetId === BOARD_ID ? boardCenter() : undefined)
   }
 
   function pickTile(asset: BrandAssetView) {
@@ -408,7 +410,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     fromVideo: linked ? async () => {
       if (framePhoto) return
       const target = { slideId: slide.id, layerId: photo.id }
-      const p = await slideFrame(slide)
+      const p = await slideFrame(slide.id)
       if (p) await swapPhoto(target, p)
     } : undefined,
     fromUploads: () => {
@@ -455,7 +457,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
     const mod = e.metaKey || e.ctrlKey
     if (!focused) {
-      if (e.key === 'PageDown' || e.key === 'PageUp') {
+      if ((e.key === 'PageDown' || e.key === 'PageUp') && doc.slides.length > 0) {
         e.preventDefault()
         selectSlide(doc.slides[e.key === 'PageDown' ? 0 : doc.slides.length - 1].id)
       } else if (mod && e.key.toLowerCase() === 'z') {
@@ -479,7 +481,13 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       e.preventDefault()
       if (layer) orderLayer(layer, slide.layers.indexOf(layer) + (e.key === ']' ? 1 : -1))
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (layer) removeLayer(layer)
+      if (layer) {
+        e.preventDefault()
+        removeLayer(layer)
+      } else if (!loose) {
+        e.preventDefault()
+        removeSlide(slide)
+      }
     } else if (e.key === 'Enter' && (layer?.type === 'text' || layer?.type === 'photo')) {
       e.preventDefault()
       setSelection({ kind: 'layer', id: layer.id, editing: !(selection.kind === 'layer' && selection.editing) })
@@ -522,7 +530,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onDuplicateLayer={duplicateLayer}
       onDuplicate={!loose ? () => duplicateOnBoard(slide) : undefined}
       onRemove={loose ? undefined : () => removeSlide(slide)}
-      canRemove={!linked || doc.slides.length > 1 || (doc.board?.slots?.some((s) => s === null) ?? false)}
+      canRemove={!linked || (doc.board?.pool.length ?? 0) < MAX_POOL || doc.slides.length > 1 || (doc.board?.slots?.some((s) => s === null) ?? false)}
       frameActions={!loose && (
         <CarouselSlotPicker
           doc={doc}
@@ -589,7 +597,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             <UploadsPanel
               brandId={carousel.brandId}
               onPick={pickTile}
-              onMoment={() => (linked ? void addMoment(slide.id) : setPlacing(true))}
+              onMoment={() => void addMoment(container?.id ?? BOARD_ID)}
               swapping={swapTarget !== null}
               incoming={incoming}
               onIncomingAccepted={() => setIncoming(null)}

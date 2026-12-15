@@ -222,6 +222,23 @@ describe('freeform board', () => {
     expect(apply(finalFull, { op: 'slide.link', slideId: slide(5).id, toIndex: 0, swap: false })).toEqual({ error: 'too_many_slides' })
     roundTrip(finalFull, { op: 'slide.link', slideId: slide(5).id, toIndex: 0, swap: true })
   })
+
+  it('unlinks and deletes a placed slide along with its layers in one reversible batch', () => {
+    const single = { ...doc, slides: [slide(1, [box, text])] }
+    const batch: Op[] = [
+      ...frameSequenceOps(single, { op: 'slide.unlink', slideId: slide(1).id }),
+      { op: 'slide.remove', slideId: slide(1).id },
+    ]
+    const removed = applyAll(single, batch)
+    if ('error' in removed) throw new Error(removed.error)
+    expect(removed.doc.slides).toEqual([])
+    expect(removed.doc.board?.pool).toEqual([])
+    expect(removed.doc.board?.slots).toEqual([null])
+    expect(findContainer(removed.doc, slide(1).id)).toBeUndefined()
+    const restored = applyAll(removed.doc, removed.inverse)
+    if ('error' in restored) throw new Error(restored.error)
+    expect(restored.doc).toEqual(single)
+  })
 })
 
 describe('applyAll', () => {

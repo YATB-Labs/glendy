@@ -90,7 +90,8 @@ export function Workspace({
   }))
   if (size.width > 0 && (fitted.width === 0 || doc.aspect !== fitted.aspect || (touch && size.height !== fitted.height))) {
     setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
-    setView(fit(currentFrame ?? doc.slides[0].id))
+    const initialFrame = currentFrame ?? doc.slides[0]?.id ?? pool[0]?.id
+    setView(initialFrame ? fit(initialFrame) : fitBox({ x: 0, y: 0, width: SLIDE_W, height }))
   } else if (view && (size.width !== fitted.width || size.height !== fitted.height)) {
     setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
     setView(follow({ ...view, cx: view.cx + (size.width - fitted.width) / 2 / view.zoom, cy: view.cy + (size.height - fitted.height) / 2 / view.zoom }))
@@ -297,7 +298,7 @@ export function Workspace({
             <div
               key={s.id}
               data-slide={linked ? slotIndex + 1 : undefined}
-              className={`group/frame absolute motion-safe:transition-opacity ${preview ? 'z-[3]' : isCurrent ? 'z-[1]' : ''} ${!linked && !isCurrent && !preview ? 'opacity-75 hover:opacity-100' : ''}`}
+              className={`group/frame absolute ${preview ? 'z-[3]' : isCurrent ? 'z-[1]' : ''}`}
               style={{ left, top: top - HEADER, width: w }}
             >
               <div className="flex h-12 items-end pb-1.5 whitespace-nowrap" onPointerDown={(e) => e.stopPropagation()}>
@@ -318,13 +319,15 @@ export function Workspace({
                     aria-hidden
                     className="inline-flex h-4 w-8 items-center justify-center rounded-full opacity-0 motion-safe:transition-opacity group-hover/frame:opacity-100 group-aria-[current=true]:opacity-100"
                   >
-                    <span className={`h-1 w-6 rounded-full ${linked ? 'bg-brand-500/60' : 'bg-zinc-300'}`} />
+                    <span className="h-1 w-6 rounded-full bg-zinc-300" />
                   </span>
                 </button>
               </div>
               <div
                 data-board-frame={s.id}
-                className={`relative rounded-xl ${linked ? 'ring-2 ring-brand-600 shadow-lg shadow-brand-600/20' : ''} ${outlined === s.id ? 'outline-4 outline-offset-4 outline-brand-500' : ''}`}
+                className={`relative rounded-xl motion-safe:transition-transform ${
+                  isCurrent ? '-translate-y-0.5 shadow-lg shadow-brand-600/20 ring-[2.5px] ring-brand-600 ring-offset-[3px] ring-offset-white' : ''
+                } ${outlined === s.id ? 'outline-4 outline-offset-4 outline-brand-500' : ''}`}
                 onDragOver={(e) => {
                   if (!dropping(e)) return
                   e.preventDefault()
@@ -338,25 +341,6 @@ export function Workspace({
                   onDropAsset?.(s.id, { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) }, e.dataTransfer.getData(ASSET_DRAG))
                 }}
               >
-                {linked && (
-                  <button
-                    type="button"
-                    data-frame-handle={s.id}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      if (event.detail === 0 || !suppressFrameClick.current) onPick(s.id)
-                    }}
-                    onPointerDown={startFrame}
-                    onPointerMove={moveFrame}
-                    onPointerUp={endFrame}
-                    onPointerCancel={endFrame}
-                    onLostPointerCapture={endFrame}
-                    aria-label={`${label}, drag to move frame`}
-                    className="absolute -top-3 -left-2.5 z-[2] flex h-7 min-w-7 cursor-grab touch-none items-center justify-center rounded-full border-2 border-white bg-brand-600 px-2 text-xs font-bold tabular-nums text-white shadow-sm shadow-brand-600/35 hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing"
-                  >
-                    {slotIndex + 1}
-                  </button>
-                )}
                 {slot ? (
                   <div className={`rounded-xl ${slot.work ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`}>
                     <SlideSlot
@@ -384,6 +368,28 @@ export function Workspace({
                   </button>
                 )}
                 {overlay(s)}
+                {linked && (
+                  <button
+                    type="button"
+                    data-frame-handle={s.id}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      if (event.detail === 0 || !suppressFrameClick.current) onPick(s.id)
+                    }}
+                    onPointerDown={startFrame}
+                    onPointerMove={moveFrame}
+                    onPointerUp={endFrame}
+                    onPointerCancel={endFrame}
+                    onLostPointerCapture={endFrame}
+                    aria-label={`${label}, drag to move frame`}
+                    className="absolute -bottom-4 left-1/2 z-[2] inline-flex -translate-x-1/2 cursor-grab touch-none items-center gap-1.5 rounded-full bg-zinc-900 py-1 pr-3 pl-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-md shadow-zinc-900/25 ring-2 ring-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing"
+                  >
+                    <span className="flex size-5 items-center justify-center rounded-full bg-white text-[11px] font-bold tabular-nums text-zinc-900">
+                      {slotIndex + 1}
+                    </span>
+                    <span>{label}</span>
+                  </button>
+                )}
               </div>
             </div>
           )
@@ -639,7 +645,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
     <div
       ref={root}
       data-canvas
-      className={`relative select-none ${loose ? 'pointer-events-none' : 'shadow-soft ring-2 ring-brand-500'}`}
+      className={`relative select-none ${loose ? 'pointer-events-none' : 'shadow-soft'}`}
       style={{ width, height, borderRadius: 12 }}
       onPointerDown={(e) => {
         if (loose) return
