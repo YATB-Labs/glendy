@@ -7,7 +7,7 @@
 // the units Glendy writes slides in (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { availableFramePos, BOARD_ID, type CarouselDoc, framePos, Layer, newId, Op, round } from '#/lib/carousel-doc'
+import { availableFramePos, BOARD_ID, type CarouselDoc, finalSlots, framePos, Layer, newId, Op, round } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -42,7 +42,7 @@ async function photoFacts(conversionId: string, photoIds: string[]) {
   return new Map(rows.map((r) => [r.id, { timeMs: r.timeMs, said: said(r.timeMs) }]))
 }
 
-/** The document as an agent reads it: final slides, board draft frames, and loose elements, with each box in px. */
+/** The document as an agent reads it: finalized carousel slides, unplaced board frames, and loose elements, with each box in px. */
 export async function agentView(c: Carousel, doc: CarouselDoc) {
   const pool = doc.board?.pool ?? []
   const loose = doc.board?.loose.layers ?? []
@@ -58,17 +58,19 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
     if (l.type === 'text') return { ...common, text: l.text }
     return { ...common, shape: l.shape, fill: l.fill }
   }
+  const slots = finalSlots(doc)
   return {
     title: doc.title,
     aspect: doc.aspect,
     canvas: { width: 1080, height: canvasHeight(doc.aspect) },
+    slots,
     slides: doc.slides.map((s, i) => ({
       id: s.id,
-      number: i + 1,
+      number: (slots.indexOf(s.id) >= 0 ? slots.indexOf(s.id) : i) + 1,
       pos: framePos(doc, s.id),
       layers: s.layers.map(layerView),
     })),
-    drafts: pool.map((s) => ({
+    frames: pool.map((s) => ({
       id: s.id,
       pos: framePos(doc, s.id),
       layers: s.layers.map(layerView),
@@ -118,8 +120,8 @@ const version = {
   name: z.string().nullable().default(null).describe('Two or three words that name the new version, such as "Dashboard frame". Null names it after the change.'),
 }
 const VERSION_NOTE = ' It never changes the slide in the carousel: it saves a new version of the slide and returns its takeId, which use_version puts in the carousel.'
-/** The ops that change the carousel itself, not what an existing slide shows: an agent makes those as versions. */
-const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'doc.setTitle', 'doc.setAspect'])
+/** The ops that change carousel structure, title, aspect, slots, or frame positions. */
+const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
 
 const NAMES: Record<EditTool, string> = { add_photo: 'Photo added', replace_photo: 'Photo swapped', update_layer: 'Layer adjusted', remove_layer: 'Layer removed', move_layer: 'Layers restacked' }
 
@@ -175,17 +177,17 @@ export const TOOLS: CarouselTool[] = [
     (actor, input, ctx) => saveVersion(actor, versionOf(input, 'Edited', ctx), async () => ({ ops: input.ops })),
   ),
   tool(
-    'create_board_slide',
-    'Creates a brand-new draft slide/frame right onto the freeform board so the creator can inspect it and optionally set it as a main Final Carousel slide. Pass layers (with fractional x/w/h of slide width and y of slide height) and optional x/y board coordinates (in slide widths/heights).',
+    'create_frame',
+    'Creates a new frame directly on the freeform board so the creator can inspect it and optionally use it as a slide in the Final Carousel. Pass layers (with fractional x/w/h of frame width and y of frame height) and optional x/y board coordinates (in frame widths/heights).',
     z.object({
       carouselId,
       batchId,
       layers: z.array(Layer).max(100).default([]),
-      x: z.number().optional().describe('Optional horizontal board coordinate in slide widths.'),
-      y: z.number().optional().describe('Optional vertical board coordinate in slide heights.'),
+      x: z.number().optional().describe('Optional horizontal board coordinate in frame widths.'),
+      y: z.number().optional().describe('Optional vertical board coordinate in frame heights.'),
     }),
     async (actor, { carouselId: id, batchId: batch, layers, x, y }) => {
-      const slideId = newId('sl')
+      const frameId = newId('sl')
       const normalized = layers.map((l) => ({ ...l, id: l.id || newId('ly') }))
       const row = x === undefined || y === undefined ? await owned(actor, id) : null
       const auto = row?.doc ? availableFramePos(row.doc, { x: 0, y: 1.28 }) : null
@@ -194,55 +196,64 @@ export const TOOLS: CarouselTool[] = [
       const result = await applyCarouselOps(actor, {
         carouselId: id,
         batchId: batch ?? crypto.randomUUID(),
-        ops: [{ op: 'pool.add', slide: { id: slideId, layers: normalized }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
+        ops: [{ op: 'pool.add', slide: { id: frameId, layers: normalized }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
       })
-      return result.ok ? { ok: true, slideId, revision: result.revision } : result
+      return result.ok ? { ok: true, frameId, revision: result.revision } : result
     },
   ),
   tool(
-    'update_board_slide',
-    'Directly updates an existing slide (in the Final Carousel or a Draft on the board) or loose board elements (slideId = "bd_board000"). Pass either full replacement `layers` or raw `ops` (layer.add/update/remove/move).',
+    'update_frame',
+    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass either full replacement `layers` or raw `ops` (layer.add/update/remove/move).',
     z.object({
       carouselId,
       batchId,
-      slideId: z.string().min(1).describe(`The slide or draft frame id, or "${BOARD_ID}" for loose board elements.`),
+      frameId: z.string().min(1).describe(`The frame id, or "${BOARD_ID}" for loose board elements.`),
       layers: z.array(Layer).max(100).optional(),
       ops: z.array(Op).min(1).max(200).optional(),
     }),
-    async (actor, { carouselId: id, batchId: batch, slideId, layers, ops }) => {
+    async (actor, { carouselId: id, batchId: batch, frameId, layers, ops }) => {
       const nextOps: Op[] = layers
-        ? [{ op: 'slide.replace', slideId, slide: { id: slideId, layers } }]
+        ? [{ op: 'slide.replace', slideId: frameId, slide: { id: frameId, layers } }]
         : (ops ?? [])
       if (!nextOps.length) return { ok: false, error: 'invalid_input' }
       const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: nextOps })
-      return result.ok ? { ok: true, slideId, revision: result.revision } : result
+      return result.ok ? { ok: true, frameId, revision: result.revision } : result
     },
   ),
   tool(
-    'set_main_slide',
-    'Sets which board frame is in the Final Carousel: links a draft frame into a slot (optionally swapping the current slide out to the board), unlinks a final slide back to the board, or moves a final slide to a new slot.',
+    'set_carousel_slide',
+    'Manages slides in the Final Carousel: assigns a board frame to a slide (link), removes a slide back to an unplaced board frame (unlink), reorders a slide (move), adds an empty slide (add_slide), or removes an empty slide (remove_slide).',
     z.object({
       carouselId,
       batchId,
-      action: z.enum(['link', 'unlink', 'move']),
-      slideId: z.string().min(1),
-      toIndex: z.number().int().min(0).optional().describe('0-based Final Carousel slot index for link or move.'),
-      swap: z.boolean().default(true).describe('For link: true replaces the slide at toIndex (moving it to the board); false inserts.'),
+      action: z.enum(['link', 'unlink', 'move', 'add_slide', 'remove_slide']),
+      frameId: z.string().min(1).optional().describe('Required for link, unlink, and move.'),
+      toIndex: z.number().int().min(0).optional().describe('0-based Final Carousel slide index for link, move, or remove_slide.'),
+      swap: z.boolean().default(true).describe('For link: true replaces the slide at toIndex (leaving the previous slide as an unplaced frame); false inserts a new slide.'),
     }),
-    async (actor, { carouselId: id, batchId: batch, action, slideId, toIndex, swap }) => {
-      const op: Op =
-        action === 'unlink'
-          ? { op: 'slide.unlink', slideId }
-          : action === 'move'
-            ? { op: 'slide.move', slideId, toIndex: toIndex ?? 0 }
-            : { op: 'slide.link', slideId, toIndex: toIndex ?? 0, swap }
+    async (actor, { carouselId: id, batchId: batch, action, frameId, toIndex, swap }) => {
+      let op: Op
+      if (action === 'add_slide') {
+        op = { op: 'slot.add' }
+      } else if (action === 'remove_slide') {
+        if (toIndex === undefined) return { ok: false, error: 'invalid_input' }
+        op = { op: 'slot.remove', index: toIndex }
+      } else {
+        if (!frameId) return { ok: false, error: 'invalid_input' }
+        op =
+          action === 'unlink'
+            ? { op: 'slide.unlink', slideId: frameId }
+            : action === 'move'
+              ? { op: 'slide.move', slideId: frameId, toIndex: toIndex ?? 0 }
+              : { op: 'slide.link', slideId: frameId, toIndex: toIndex ?? 0, swap }
+      }
       const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: [op] })
       return result.ok ? { ok: true, revision: result.revision } : result
     },
   ),
   tool(
     'edit_carousel',
-    "Changes the carousel itself, as one revision: adds a slide (slide.add), deletes one (slide.remove), reorders them (slide.move), retitles it (doc.setTitle) or changes its shape (doc.setAspect). A change to what an existing slide shows is a new version instead: use the editing tools, then use_version.",
+    'Changes carousel structure or metadata as one revision: adds or removes slides (slide.add, slide.remove, slot.add, slot.remove), reorders slides (slide.move), moves frames on the board (frame.place), retitles the carousel (doc.setTitle), or changes its aspect ratio (doc.setAspect).',
     z.object({ carouselId, batchId, ops: z.array(Op).min(1).max(200) }),
     (actor, { carouselId: id, batchId: batch, ops }) =>
       ops.every((op) => CAROUSEL_OPS.has(op.op)) ? applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops }) : Promise.resolve({ ok: false, error: 'slide_edit_needs_version' }),

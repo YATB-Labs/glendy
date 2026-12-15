@@ -44,7 +44,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
           ))}
         </div>
         <button type="button" className={`${buttonClass('secondary', 'sm')} h-8 px-3 text-xs sm:h-8`} onClick={onAddSlot} disabled={slots.length >= MAX_SLIDES}>
-          + Add slot
+          + Add slide
         </button>
       </div>
       <ol className="flex gap-2 overflow-x-auto px-3 py-2.5 sm:px-4">
@@ -76,8 +76,8 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                 {slots.length > 1 && (
                   <button
                     type="button"
-                    aria-label={`Remove empty Slide ${index + 1} slot`}
-                    title="Remove empty slot"
+                    aria-label={`Remove empty Slide ${index + 1}`}
+                    title="Remove empty slide"
                     onClick={() => onRemoveSlot(index)}
                     className={`${buttonClass('secondary', 'sm')} absolute h-5 w-5 p-0 text-xs sm:h-5 ${full ? 'top-2 right-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100' : 'top-1/2 right-1 -translate-y-1/2'}`}
                   >
@@ -107,7 +107,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
               <button
                 type="button"
                 aria-label={`Remove Slide ${index + 1} from carousel`}
-                title="Remove from carousel (leaves slot empty)"
+                title="Remove from carousel (leaves slide empty)"
                 disabled={(doc.board?.pool.length ?? 0) >= MAX_POOL}
                 onClick={() => onUnlink(slide.id)}
                 className={`${buttonClass('secondary', 'sm')} absolute h-5 w-5 p-0 text-xs disabled:opacity-0 sm:h-5 ${full ? 'top-2 right-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100' : 'top-1/2 right-1 -translate-y-1/2'}`}
@@ -144,7 +144,7 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
   return (
     <div className="mt-3 space-y-2 border-t border-zinc-100 pt-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-        {inCarousel ? 'Final carousel slot' : 'Use in final carousel'}
+        {inCarousel ? 'Carousel slide' : 'Use as carousel slide'}
       </p>
       <div className="space-y-1.5">
         {slots.map((occupantId, index) => {
@@ -188,12 +188,12 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
                 </span>
                 <span className={`block truncate text-[11px] ${isEmpty ? 'font-medium text-brand-700' : 'text-zinc-500'}`}>
                   {isCurrent
-                    ? 'Current slot'
+                    ? 'Current slide'
                     : isEmpty
-                      ? 'Fill empty slot'
+                      ? 'Fill empty slide'
                       : inCarousel
                         ? `Move to Slide ${index + 1}`
-                        : 'Replace · current stays on board'}
+                        : 'Replace · current stays as frame'}
                 </span>
               </span>
               {isCurrent && (
@@ -218,7 +218,7 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-semibold text-zinc-900">Add as Slide {slots.length + 1}</span>
-            <span className="block truncate text-[11px] text-zinc-500">Append a new slot</span>
+            <span className="block truncate text-[11px] text-zinc-500">Append a new slide</span>
           </span>
         </button>
       </div>

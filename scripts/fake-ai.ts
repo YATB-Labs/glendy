@@ -110,7 +110,7 @@ function fakeAskTurn(messages: Message[], isBoard = false): { say: string | null
       say: null,
       calls: [
         {
-          name: 'create_board_slide',
+          name: 'create_frame',
           input: {
             layers: [
               { id: `ly_${idSeed.slice(0, 10)}`, type: 'shape', shape: 'rect', x: 0, y: 0, w: 1, h: 1.25, rotation: 0, opacity: 1, fill: '#18181b' },
@@ -471,7 +471,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         parts.forEach((p, i) => p.breakpoint && cached.add(hashes[i]))
 
         const turn = body.messages.filter((m) => m.role === 'assistant').length + 1
-        const isBoard = (body.tools ?? []).some((t) => t.name === 'create_board_slide')
+        const isBoard = (body.tools ?? []).some((t) => t.name === 'create_frame')
         const chat = isBoard || (body.tools ?? []).some((t) => t.name === 'make_versions')
         // A draft that asked writes on as if the question's turn had not been.
         const askedFirst = body.messages.some((m) => typeof m.content !== 'string' && m.content.some((b) => b.type === 'tool_use' && b.name === 'ask_questions'))

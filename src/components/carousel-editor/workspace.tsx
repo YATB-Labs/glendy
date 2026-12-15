@@ -290,7 +290,7 @@ export function Workspace({
           if (!preview && (left > size.width + w || left + w < -w || top > size.height + h || top + h < -h)) return null
           const slotIndex = finalSlots(doc).indexOf(s.id)
           const linked = slotIndex >= 0
-          const label = linked ? `Slide ${slotIndex + 1}` : 'Board slide'
+          const label = linked ? `Slide ${slotIndex + 1}` : 'Frame'
           const isCurrent = s.id === current
           const slot = liveSlotOf(live, s)
           const dropping = (e: DragEvent) => Boolean(onDropAsset) && e.dataTransfer.types.includes(ASSET_DRAG)
@@ -408,7 +408,7 @@ export function Workspace({
             className="flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-900 shadow-soft transition-colors hover:bg-zinc-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand-500"
           >
             <span aria-hidden className="text-sm leading-none">+</span>
-            New slide
+            New frame
           </button>
           <div role="group" aria-label="Zoom" className="flex items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
             <MiniButton label="Zoom out" onClick={() => setView(zoomAt(v, 1 / 1.25, size.width / 2, size.height / 2))}>

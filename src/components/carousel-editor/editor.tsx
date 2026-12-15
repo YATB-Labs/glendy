@@ -205,7 +205,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const slotIndex = finalSlots(doc).indexOf(slide.id)
   const linked = focused && slideIndex >= 0
   const loose = slide.id === BOARD_ID
-  const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Unplaced slide'
+  const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Frame'
   const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
   const photo = layer?.type === 'photo' ? layer : null
   // A photo from the video has a moment, which the frame timeline moves. A photo from Uploads has none.
@@ -295,7 +295,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const removeSlot = (index: number) => dispatch({ op: 'slot.remove', index })
   const pickEmptySlot = (index: number) => {
     if (focused && !linked && !loose) arrangeFrames({ op: 'slide.link', slideId: slide.id, toIndex: index, swap: true })
-    else setFlash({ text: 'Drag any slide onto this empty slot, or select a slide and pick this slot in the sidebar.' })
+    else setFlash({ text: 'Drag any frame onto this empty slide, or select a frame and pick this slide in the sidebar.' })
   }
   function reparent(layerId: string, from: string, to: string, at: { x: number; y: number }) {
     const ops = reparentOps(doc, layerId, from, to, at.x, at.y)

@@ -483,7 +483,7 @@ describe('askGlendy', () => {
     const restyles = () => rows(`SELECT revision, json_array_length(ops) AS ops FROM carousel_revision WHERE carousel_id = 'c1' AND ops LIKE '%slide.replace%' ORDER BY revision`)
 
     it("has the draft's own style tools", () => {
-      expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['create_board_slide', 'update_board_slide', 'set_main_slide', 'list_styles', 'get_style', 'ask_questions']))
+      expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['create_frame', 'update_frame', 'set_carousel_slide', 'list_styles', 'get_style', 'ask_questions']))
       for (const name of ['list_styles', 'get_style']) expect(CHAT_TOOLS.find((t) => t.name === name)).toBe(DRAFT_TOOLS.find((t) => t.name === name))
     })
 

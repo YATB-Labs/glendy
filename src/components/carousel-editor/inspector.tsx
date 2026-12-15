@@ -294,13 +294,13 @@ function SlidePanel({ index, label, onDuplicate, onRemove, canRemove, frameActio
     <div>
       <PanelHeader of="slide" title={label ?? `Slide ${index + 1}`}>
         {onDuplicate && (
-          <IconButton label="Duplicate slide" title="Duplicate slide ⌘D" onClick={onDuplicate}>
+          <IconButton label="Duplicate frame" title="Duplicate frame ⌘D" onClick={onDuplicate}>
             {DuplicateIcon}
           </IconButton>
         )}
-        {/* Undo brings a deleted slide back, so there is no confirm step. */}
+        {/* Undo brings a deleted frame back, so there is no confirm step. */}
         {onRemove && (
-          <IconButton label="Delete slide" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
+          <IconButton label="Delete frame" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
             {TrashIcon}
           </IconButton>
         )}
