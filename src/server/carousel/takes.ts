@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
-import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type TakeView, type TurnView } from '#/lib/takes'
+import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselAsk, carouselConversation, carouselMessage, slideTake, takeRequest } from '#/server/db/schema'
 import { listBrandAssets } from '#/server/library/assets'
@@ -189,13 +189,18 @@ async function readChat(actor: Actor, carouselId: string, doc: CarouselDoc) {
     ...asks.map((a) => turn(a, null, requests.filter((r) => r.askId === a.id).map(roundOf))),
     ...requests.filter((r) => r.askId === null).map((r) => turn(r, r.slideId, [roundOf(r)])),
   ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-  const writing = new Set([...requests.filter((r) => r.status === 'planning').map((r) => r.slideId), ...takeRows.filter((t) => t.status === 'writing').map((t) => t.slideId)])
+  const planningSlides = new Set(requests.filter((r) => r.status === 'planning').map((r) => r.slideId))
+  const writing = doc.slides.flatMap((s): SlideWork[] => {
+    const take = takeRows.find((t) => t.slideId === s.id && t.status === 'writing')
+    if (take) return [{ slideId: s.id, takeId: take.id, slide: take.slide ?? take.preview, doing: takeWork(take) ?? 'writing' }]
+    return planningSlides.has(s.id) ? [{ slideId: s.id, takeId: null, slide: null, doing: 'writing' }] : []
+  })
   const chat: ChatView = {
     messages: conversation.ok ? conversation.messages : [],
     turns,
-    writing: doc.slides.flatMap((s) => (writing.has(s.id) ? [s.id] : [])),
+    writing,
     questions,
-    busy: [...planning].some((id) => !asking.has(id)) || writing.size > 0,
+    busy: [...planning].some((id) => !asking.has(id)) || planningSlides.size > 0 || takeRows.some((t) => t.status === 'writing'),
   }
   return { chat, takeRows, slideAsks, hashes }
 }
