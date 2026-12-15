@@ -1,0 +1,4 @@
+apify GET /v2/users/me status=200 host=api.apify.com
+ai_gateway POST /v1/{account}/glendy/workers-ai/@cf/baai/bge-m3 status=200 host=gateway.ai.cloudflare.com
+User-Agent: Mozilla/5.0 Chrome/131
+Credentials: APIFY_API_TOKEN and AI_GATEWAY_TOKEN from Infisical .dev.vars (values not recorded)

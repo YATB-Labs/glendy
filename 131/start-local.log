@@ -1,0 +1,7 @@
+local_bindings=1
+==> Cloud real env: using Infisical .dev.vars (empty AI_GATEWAY_BASE_URL = real Cloudflare AI Gateway)
+==> AI_GATEWAY_BASE_URL is empty: leaving it empty so model calls use the real Cloudflare AI Gateway
+==> Applying local D1 migrations
+==> Starting Glendy on http://localhost:3000
+  VITE v8.3.8  ready in 45170 ms
+  Local:   http://localhost:3000/

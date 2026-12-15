@@ -1,0 +1,45 @@
+CLOUDFLARE_API_TOKEN set: remote bindings on
+
+> run-glendy
+> scripts/run-glendy
+
+==> Cloud real env: using Infisical .dev.vars (empty AI_GATEWAY_BASE_URL = real Cloudflare AI Gateway)
+==> AI_GATEWAY_BASE_URL is empty: leaving it empty so model calls use the real Cloudflare AI Gateway
+==> Applying local D1 migrations
+==> Starting Glendy on http://localhost:3000 (the first start builds the media container image; on Apple Silicon that takes a few minutes)
+==> Video to carousel isn't in the sidebar yet: open http://localhost:3000/carousels
+⎔ Establishing remote connection...
+error when starting dev server:
+RemoteSessionAuthenticationError: This Worker uses bindings that need to run remotely, even when developing locally, but the remote session could not be authenticated.
+It looks like you are authenticating via a custom API token (`CLOUDFLARE_API_TOKEN`) set in an environment variable.
+The token may be invalid or lack the required permissions for this operation.
+
+To fix this, verify that your token is valid and has the correct permissions.
+You can also run `wrangler whoami` to check your current authentication status.
+    at handleUserFriendlyError (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:90949:21)
+    at handlePreviewSessionCreationError (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:90901:6)
+    at #previewSession (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:90983:4)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async #onBundleComplete (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:91101:22)
+    at async Mutex.runWith (/agent/repos/glendy/node_modules/miniflare/dist/src/index.js:76505:16) {
+  telemetryMessage: 'remote dev authentication error',
+  [cause]: APIError: A request to the Cloudflare API (/accounts/2a59d9e0842dc0b3d920f591fe82702c/workers/subdomain/edge-preview) failed.
+      at throwFetchError (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:52274:18)
+      at fetchResultBase (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:52160:7)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async createPreviewSession (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:90793:34)
+      at async retryOnAPIFailure (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:53135:10)
+      at async #previewSession (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:90978:20)
+      at async #onBundleComplete (file:///agent/repos/glendy/node_modules/@cloudflare/vite-plugin/dist/index.mjs:91101:22)
+      at async Mutex.runWith (/agent/repos/glendy/node_modules/miniflare/dist/src/index.js:76505:16) {
+    telemetryMessage: undefined,
+    text: 'A request to the Cloudflare API (/accounts/2a59d9e0842dc0b3d920f591fe82702c/workers/subdomain/edge-preview) failed.',
+    notes: [ [Object] ],
+    location: undefined,
+    kind: 'error',
+    code: 10000,
+    accountTag: '2a59d9e0842dc0b3d920f591fe82702c',
+    meta: undefined,
+    retryAfterMs: undefined
+  }
+}

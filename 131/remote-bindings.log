@@ -1,0 +1,9 @@
+start.sh path with CLOUDFLARE_API_TOKEN set: Vite remoteBindings on (GLENDY_LOCAL_BINDINGS unset).
+wrangler whoami --json: accounts=['YATB']; account_id 2a59d9e0842dc0b3d920f591fe82702c present.
+Vite: Establishing remote connection...
+RemoteSessionAuthenticationError: remote bindings need a remote session; custom API token (CLOUDFLARE_API_TOKEN) could not authenticate.
+cause: Cloudflare API GET /accounts/2a59d9e0842dc0b3d920f591fe82702c/workers/subdomain/edge-preview failed
+kind=error code=10000 accountTag=2a59d9e0842dc0b3d920f591fe82702c
+telemetryMessage=remote dev authentication error
+Port 3000 did not listen on this path.
+Interpretation: token is recognized for YATB (whoami ok) but lacks permission to create the wrangler edge-preview worker. Workers AI / Vectorize remote bindings did not come up.

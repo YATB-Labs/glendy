@@ -1,0 +1,6 @@
+After remote preview failed, restarted with GLENDY_CLOUD_REAL_ENV=1 GLENDY_LOCAL_BINDINGS=1 (Infisical .dev.vars unchanged).
+vite ready Local: http://localhost:3000/
+GET / status=200 title=glendy h1="Double the amount of views for zero additional work."
+GET /signup status=200 title="Create account" heading="Create your account"
+Signup not submitted (would email a real person via Infisical EMAIL_FROM).
+Turnstile widget showed Cloudflare test-key banner "For testing only."

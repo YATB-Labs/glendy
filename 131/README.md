@@ -1,22 +1,12 @@
-# PR 131 proof
+Names-only proof from Grok Build VM after runtime secrets were saved. No secret values.
 
-## Grok Build VM (this cloud agent)
+- `injected-secrets.log` — injected environment variable names
+- `cloud-dev-vars.log` — Infisical `dev` export key names and overrides
+- `start-remote.log` — `.cursor/start.sh` path with remote Workers AI / Vectorize
+- `remote-bindings.log` — summary of the edge-preview 10000 error
+- `start-local.log` — app listen after `GLENDY_LOCAL_BINDINGS=1`
+- `app.log` — `GET /` and `GET /signup`
+- `api-calls.log` — Apify and AI Gateway HTTP status and host
+- `landing.png`, `signup.png` — Chrome screenshots at 1280px
 
-Injected secret names: `NGROK_AUTHTOKEN` only.
-
-- `INFISICAL_GLENDY_DEV_TOKEN`: absent
-- `CLOUDFLARE_API_TOKEN`: absent
-
-`node scripts/cloud-dev-vars.ts` exit 1, names `INFISICAL_GLENDY_DEV_TOKEN`, does not write fakes. See `missing-secret.log`.
-
-Infisical CLI v0.45.21 is installed. App start, Infisical key-name proof, signup, real Apify, and real AI Gateway were not run: no fake fallback.
-
-Remote Workers AI / Vectorize stayed off (`CLOUDFLARE_API_TOKEN` absent).
-
-## Earlier verify:flow on fakes
-
-`GLENDY_LOCAL_BINDINGS=1 npm run verify:flow -- --features login-guards,auth-onboarding` — PASS: 37 checks.
-
-## Thomas (Mac)
-
-`scripts/cloud-dev-vars.ts` with a YATB `dev:/` service token: 21 keys, mode 600, localhost auth, Apify `api.apify.com`, empty AI URL. Missing / staging-only / prod-only tokens exit 1.
+- `missing-secret.log` — earlier VM run when INFISICAL_GLENDY_DEV_TOKEN was absent
