@@ -46,5 +46,5 @@ To prove the prod-pull success path without putting prod values on disk, put a s
 - In zsh, `cmd 2>&1 >/dev/null | head` still pipes stdout because of MULTIOS. Never use that pattern on `infisical export`: it prints every value.
 - `infisical export -o <file>` creates the file with mode 644. The script captures stdout instead.
 - With no login and closed stdin, the Infisical CLI fails with "Failed to automatically trigger login flow" instead of prompting.
-- `wrangler deploy` fails when a name in `secrets.required` has no Worker secret. That is why the TikTok and Meta keys sit in `NOT_YET_REQUIRED` and stay out of `secrets.required`.
+- `wrangler deploy` fails when a name in `secrets.required` has no Worker secret. That is why an optional key, today `META_WEBHOOK_VERIFY_TOKEN`, sits in `NOT_YET_REQUIRED` and stays out of `secrets.required`. The Stripe keys are required since every Worker deploy holds them.
 - A 2026-11-18 prod dry run found all 13 required Infisical names populated. The dry run cannot compare values with the live Worker.

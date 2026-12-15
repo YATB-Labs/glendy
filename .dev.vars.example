@@ -54,12 +54,11 @@ COMMENT_AUTO_REPLY_ENABLED=true
 # Meta app. Any value locally. Deliveries are signed with META_APP_SECRET; the fake Meta server signs with it too.
 META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token
 
-# Prepaid carousels (the Billing page). Locally Stripe is the fake server (npm run fake:stripe), whose Checkout page
-# pays or cancels and signs its webhook with this secret. Billing is off locally, as in wrangler.jsonc; run
-# `BILLING_ENABLED=true npm run dev` to turn it on, and every new carousel then needs one bought first.
-STRIPE_API_ORIGIN=http://localhost:3105
-STRIPE_SECRET_KEY=sk_test_fake
-STRIPE_WEBHOOK_SECRET=whsec_fake
+# Prepaid carousels (the Billing page) use the Glendy Stripe sandbox: its sk_test_ key, and the signing secret of its
+# webhook to https://dev.glendy.ai/api/webhooks/stripe (`npm run env:pull` fills both). Billing is off locally, as in
+# wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and every new carousel then needs one bought first.
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
 
 # Apify scrapes TikTok and Instagram posts for video to carousel. Locally it points at the fake Apify server
 # (npm run fake:apify, started by verify:flow), which accepts any token.

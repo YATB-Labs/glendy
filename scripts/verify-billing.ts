@@ -1,23 +1,26 @@
-// Drives prepaid carousels in headless Chrome against the fake Stripe (scripts/fake-stripe.ts), on a fresh local state
-// with BILLING_ENABLED=true: the Billing page at rest, buying 15 through Checkout, the return before and after the
-// webhook, a canceled Checkout, a bank payment that fails, a new carousel taking one, running out, and billing off.
+// Drives prepaid carousels in headless Chrome against the Glendy Stripe sandbox, on a fresh local state with
+// BILLING_ENABLED=true: the Billing page at rest, buying 15 through Checkout with card 4242, the return before and after
+// the webhook, a canceled Checkout, a new carousel taking one, running out, and billing off. `stripe listen` delivers the
+// sandbox's webhooks through a gate that holds them until the page has shown the purchase still adding.
 // Screenshots and a recording land in VERIFY_MEDIA (default: a temp folder). Usage: npm run verify:billing
 import { spawn, type ChildProcess } from 'node:child_process'
+import { createHmac } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
-import { FAKE_STRIPE_PORT, startFakeStripe } from './fake-stripe.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const authUrl = devVars.BETTER_AUTH_URL?.trim()
 if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
-if (devVars.STRIPE_API_ORIGIN !== `http://localhost:${FAKE_STRIPE_PORT}`) throw new Error(`Point STRIPE_API_ORIGIN in .dev.vars at the fake Stripe, http://localhost:${FAKE_STRIPE_PORT}, as in .dev.vars.example`)
-if (!devVars.STRIPE_SECRET_KEY || !devVars.STRIPE_WEBHOOK_SECRET) throw new Error('Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in .dev.vars, as in .dev.vars.example')
-process.env.STRIPE_WEBHOOK_SECRET = devVars.STRIPE_WEBHOOK_SECRET
+const stripeKey = devVars.STRIPE_SECRET_KEY ?? ''
+const webhookSecret = devVars.STRIPE_WEBHOOK_SECRET ?? ''
+if (!stripeKey.startsWith('sk_test_') || !webhookSecret) throw new Error('Put the Glendy Stripe sandbox keys in .dev.vars (npm run env:pull): an sk_test_ key and a webhook secret')
 const BASE = new URL(authUrl).origin
 const PORT = new URL(authUrl).port || '80'
 const run = Date.now()
@@ -98,10 +101,73 @@ function seedConversions() {
   }
 }
 
-async function payAtCheckout(page: Page, button: 'Pay' | 'Pay by bank' | 'Cancel') {
-  await page.waitForURL(/localhost:\d+\/pay\//)
-  await page.getByRole('button', { name: button, exact: true }).click()
-  await page.waitForURL(`${BASE}/billing?*`)
+/**
+ * Forwards what `stripe listen` delivers to the local Worker, signed again with .dev.vars' secret (the CLI signs with its
+ * own), and holds deliveries while `held` so the page can be caught before the webhook lands.
+ */
+async function startWebhookGate() {
+  const queue: string[] = []
+  let held = true
+  const deliver = async (body: string) => {
+    const t = Math.floor(Date.now() / 1000)
+    const v1 = createHmac('sha256', webhookSecret).update(`${t}.${body}`).digest('hex')
+    await fetch(`${BASE}/api/webhooks/stripe`, { method: 'POST', body, headers: { 'content-type': 'application/json', 'stripe-signature': `t=${t},v1=${v1}` } })
+  }
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', (d: Buffer) => (body += d.toString()))
+    req.on('end', () => {
+      if (held) queue.push(body)
+      else void deliver(body)
+      res.end()
+    })
+  })
+  await new Promise<void>((r) => server.listen(0, r))
+  const port = (server.address() as AddressInfo).port
+  let listenLog = ''
+  const events = 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired'
+  const listen = spawn('stripe', ['listen', '--api-key', stripeKey, '--events', events, '--forward-to', `http://localhost:${port}/`], { stdio: ['ignore', 'pipe', 'pipe'] })
+  listen.stdout.on('data', (d: Buffer) => (listenLog += d.toString()))
+  listen.stderr.on('data', (d: Buffer) => (listenLog += d.toString()))
+  await until('stripe listen', async () => listenLog.includes('Ready!') || null, 30_000)
+  return {
+    release: async () => {
+      held = false
+      for (const body of queue.splice(0)) await deliver(body)
+    },
+    close: () => {
+      listen.kill()
+      server.close()
+    },
+  }
+}
+let gate: Awaited<ReturnType<typeof startWebhookGate>>
+
+async function payWithCard(page: Page) {
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
+  // Stripe's hosted Checkout keeps its payment form in an embedded frame.
+  const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
+  await form.getByText('Card', { exact: true }).first().click()
+  await form.locator('#payment-numberInput').fill('4242424242424242')
+  await form.locator('#payment-expiryInput').fill('12 / 34')
+  await form.locator('#payment-cvcInput').fill('123')
+  await form.locator('#payment-nameInput').fill(user.name)
+  await form.locator('#payment-addressLine1Input').fill('1 Verify St')
+  await page.keyboard.press('Escape')
+  await form.locator('#payment-localityInput').fill('Chicago')
+  await form.locator('#payment-administrativeAreaInput').selectOption('IL')
+  await form.locator('#payment-postalCodeInput').fill('60614')
+  // Link's "save my information" would ask for a phone number.
+  const link = form.locator('#payment-linkOptInInput')
+  if ((await link.count()) && (await link.isChecked())) await link.uncheck()
+  await form.getByTestId('payment-form-submit-button').click()
+  await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
+}
+
+async function cancelCheckout(page: Page) {
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
+  await page.getByTestId('business-link').click()
+  await page.waitForURL(`${BASE}/billing?*`, { timeout: 30_000 })
 }
 
 async function journey(page: Page) {
@@ -140,7 +206,7 @@ async function journey(page: Page) {
 
   console.log('\nCanceling Checkout keeps the pick')
   await page.getByRole('button', { name: 'Buy 15 · $70' }).click()
-  await payAtCheckout(page, 'Cancel')
+  await cancelCheckout(page)
   await page.getByText('No charge. Your 15 carousels are still picked.').waitFor()
   await page.getByRole('button', { name: 'Buy 15 · $70' }).waitFor()
   expectEqual('still nothing left after a cancel', await left(page), '0 left')
@@ -148,19 +214,21 @@ async function journey(page: Page) {
 
   console.log('\nPaying: back before the webhook, then credited')
   await page.getByRole('button', { name: 'Buy 15 · $70' }).click()
-  await payAtCheckout(page, 'Pay')
+  await payWithCard(page)
   await page.getByText('Adding your 15 carousels').waitFor()
   await shot(page, 'adding')
   ok('back from Checkout before the webhook: "Adding your 15 carousels"')
+  await gate.release()
   await page.getByText('15 carousels added').waitFor({ timeout: 15_000 })
   expectEqual('15 left once the webhook lands', await left(page), '15 left')
   expectEqual('the sidebar badge follows', (await navBadge(page)).replace(/\s+/g, ' '), 'Billing 15 left')
   await page.getByText('Visa •••• 4242').waitFor()
-  await page.getByText('incl. $5.95 tax').waitFor()
+  // The sandbox has no tax registrations, so Stripe Tax adds nothing.
+  await page.getByText('incl. $0.00 tax').waitFor()
   await page.getByRole('button', { name: 'See pricing' }).click()
   await page.getByText("You're here · 5 of 10 bought").waitFor()
   const paid = purchases().find((p) => p.status === 'paid')
-  expectEqual('D1: the purchase is paid at $70 plus $5.95 tax', JSON.stringify(paid), JSON.stringify({ quantity: 15, status: 'paid', subtotal: 7000, total: 7595, tax: 595 }))
+  expectEqual('D1: the purchase is paid at $70 with no tax', JSON.stringify(paid), JSON.stringify({ quantity: 15, status: 'paid', subtotal: 7000, total: 7000, tax: 0 }))
   await shot(page, 'credited')
 
   console.log('\nThe next 5 are priced from 15 bought')
@@ -183,21 +251,6 @@ async function journey(page: Page) {
   ok('Other opens the amount field, and a typed 3 costs $12')
   await page.getByLabel('How many carousels').fill('0')
   await page.getByRole('button', { name: '+1', exact: true }).waitFor()
-
-  console.log('\nA bank payment that fails')
-  await page.getByRole('button', { name: '+5', exact: true }).click()
-  await page.getByRole('button', { name: 'Buy 5 · $20' }).click()
-  await payAtCheckout(page, 'Pay by bank')
-  await page.getByText('Your bank is confirming the payment for 5 carousels.').waitFor()
-  await page.getByText('Bank confirming').waitFor()
-  await shot(page, 'bank-confirming')
-  const session = ((await (await fetch(`http://localhost:${FAKE_STRIPE_PORT}/__fake/sessions`)).json()) as { id: string }[]).at(-1)!
-  await fetch(`http://localhost:${FAKE_STRIPE_PORT}/__fake/bank/${session.id}`, { method: 'POST', body: 'result=fail' })
-  await page.reload()
-  await page.getByText("Your bank couldn't finish paying for 5 carousels. Nothing was charged.").waitFor()
-  await page.getByText('Failed', { exact: true }).waitFor()
-  expectEqual('still 15 left after the failed bank payment', await left(page), '15 left')
-  await shot(page, 'bank-failed')
 
   console.log('\nA new carousel takes one; running out stops the next')
   await page.goto(`${BASE}/carousels/vc1-${run}`)
@@ -232,7 +285,7 @@ function expectNoErrors(name: string) {
 async function main() {
   await startServer(true)
   console.log(`dev server up on ${BASE} with billing on`)
-  const stripe = await startFakeStripe()
+  gate = await startWebhookGate()
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   let storageState: Awaited<ReturnType<import('playwright-core').BrowserContext['storageState']>> | undefined
   try {
@@ -264,7 +317,7 @@ async function main() {
     await shot(page2, 'billing-off')
   } finally {
     await browser.close()
-    stripe.close()
+    gate.close()
   }
   expectNoErrors('the dev server logged no errors with billing off')
   console.log(`\nverify-billing passed: ${checksPassed()} checks. Media in ${MEDIA}`)

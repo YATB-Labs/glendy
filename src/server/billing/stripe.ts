@@ -1,9 +1,6 @@
 // The few Stripe API calls billing makes, over fetch: Stripe's SDK isn't needed for a form-encoded POST and three
-// reads. STRIPE_API_ORIGIN points local dev and verify at scripts/fake-stripe.ts.
+// reads. Local dev and verify use the Glendy Stripe sandbox's keys.
 import { env } from 'cloudflare:workers'
-
-// Optional secrets: a Worker with billing off never reads them (vite.config.ts, scripts/env-drift.ts).
-const secrets = env as { STRIPE_SECRET_KEY?: string; STRIPE_WEBHOOK_SECRET?: string }
 
 export class StripeError extends Error {}
 
@@ -23,10 +20,10 @@ export function formEncode(params: Record<string, unknown>) {
 }
 
 async function stripe<T>(method: 'GET' | 'POST', path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
-  const key = secrets.STRIPE_SECRET_KEY
+  const key = env.STRIPE_SECRET_KEY
   if (!key) throw new StripeError('STRIPE_SECRET_KEY is not set')
   const body = formEncode(params)
-  const url = `${env.STRIPE_API_ORIGIN}${path}${method === 'GET' && body.size ? `?${body}` : ''}`
+  const url = `https://api.stripe.com${path}${method === 'GET' && body.size ? `?${body}` : ''}`
   const response = await fetch(url, {
     method,
     headers: {
@@ -79,7 +76,7 @@ const SIGNATURE_TOLERANCE_S = 300
  * endpoint's signing secret, signed within the last five minutes. Null otherwise, and while the secret is unset.
  */
 export async function verifiedEvent(raw: string, header: string | null, nowS = Math.floor(Date.now() / 1000)) {
-  const secret = secrets.STRIPE_WEBHOOK_SECRET
+  const secret = env.STRIPE_WEBHOOK_SECRET
   if (!secret || !header) return null
   const parts = header.split(',').map((p) => p.split('=') as [string, string])
   const t = Number(parts.find(([k]) => k === 't')?.[1])
