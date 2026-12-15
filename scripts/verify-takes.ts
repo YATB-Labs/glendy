@@ -196,9 +196,16 @@ async function verifyAskFromEditor({ page, conversionId, carouselId }: { page: P
   await composer.fill('Make slides 1 and 3 light mode')
   await composer.press('Enter')
   await chat.getByText(/^Slide 1 · 1 writing$/).waitFor({ timeout: 30_000 })
+  for (const n of [1, 3]) await page.locator(`[data-slide="${n}"] [data-cursor]`).waitFor({ timeout: 30_000 })
+  expectEqual(
+    "on the board, Glendy's cursor draws each slide being written over the slide it may replace, and the slide it isn't on stays as it is",
+    `${await page.locator('[data-slide="1"] [data-old-version], [data-slide="3"] [data-old-version]').count()} ${await page.locator('[data-slide="2"] [data-cursor]').count()}`,
+    '2 0',
+  )
   await shots(page, 'takes-ask-two')
   ok('an ask from the editor for two slides stays on the board, with each slide writing')
   for (const n of [1, 3]) await chat.getByText(new RegExp(`^Slide ${n} · ✓ 1 version in Round \\d$`)).waitFor({ timeout: 60_000 })
+  await until('the board settles to the carousel once the ask is done', async () => ((await page.locator('[data-cursor], [data-old-version]').count()) === 0 ? true : null), 15_000)
   expectEqual(
     'both slides finish their round, each from its own take_request of the one ask, and the board stays open',
     `${new URL(page.url()).pathname} ${JSON.stringify(d1Rows(`select r.slide_id, t.status from take_request r join slide_take t on t.request_id = r.id where r.ask_id = (select id from carousel_ask where carousel_id = '${carouselId}' order by rowid desc limit 1) order by r.rowid`))}`,
@@ -246,7 +253,15 @@ async function verifyDirectEdit({ page, carouselId }: { page: Page; carouselId: 
 
   await composer.fill('Use the new version on slide 2')
   await composer.press('Enter')
+  await page.locator('[data-slide="2"] [data-cursor-layer]').waitFor({ timeout: 30_000 })
+  expectEqual(
+    "the version Glendy puts in draws in on the board as it lands, layer by layer by Glendy's cursor over the slide it replaces, and no other slide moves",
+    `${await page.locator('[data-slide="2"] [data-old-version]').count()} ${await page.locator('[data-slide="1"] [data-cursor], [data-slide="3"] [data-cursor]').count()}`,
+    '1 0',
+  )
+  await shots(page, 'takes-use-version-drawing')
   await glendy.getByText('Slide 2 now uses Frame at 2s.').waitFor({ timeout: 30_000 })
+  await until('slide 2 is drawn in and shows as it is', async () => ((await page.locator('[data-slide="2"] [data-cursor]').count()) === 0 ? true : null), 15_000)
   await until('slide 2 shows the frame', async () => ((await thumbPhotos()) > photosBefore ? true : null))
   expectEqual('asked to use it, Glendy puts the version in the carousel as one revision', `${Number(row().revision) - before} ${look(layers().at(-1))}`, `1 {"type":"photo","x":0,"y":0,"w":1,"opacity":0.85,"zoom":1.5}`)
   await glendy.getByText('Slide 2 now uses Frame at 2s.').scrollIntoViewIfNeeded()
@@ -284,9 +299,11 @@ async function verifyRestyle({ page, carouselId }: { page: Page; carouselId: str
   await composer.fill('update the carousel to fit my Verify bold style')
   await composer.press('Enter')
   await chat.getByText('Slide 1 · 1 writing').waitFor({ timeout: 30_000 })
+  await page.locator('[data-slide="1"] [data-cursor]').waitFor({ timeout: 30_000 })
   await shots(page, 'takes-restyle-writing')
-  ok('a restyle shows each slide being written, the way an ask from the editor does')
+  ok("a restyle shows each slide being written, in the chat and on the board under Glendy's cursor")
   await chat.getByText(`restyled all ${before.length} slides in Verify bold.`).waitFor({ timeout: 90_000 })
+  await until('the restyled slides settle on the board', async () => ((await page.locator('[data-cursor], [data-old-version]').count()) === 0 ? true : null), 15_000)
   await fakeAi('/__fake/take-delay?ms=0')
   const ops = JSON.parse(String(d1Rows(`select ops from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision + 1}`)[0].ops)) as { op: string; slideId: string }[]
   expectEqual(

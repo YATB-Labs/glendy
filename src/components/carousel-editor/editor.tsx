@@ -26,6 +26,7 @@ import type { ConversationMessageView, ConversionError, ConversionStatus } from 
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView, SentAsk } from '#/lib/takes'
+import { liveSlots, type LiveEvent } from '#/lib/live-work'
 import type { BrandAssetView } from '#/server/library/assets'
 import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
@@ -35,6 +36,7 @@ import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { GlendyChat } from './glendy-chat'
 import { LIVE_MS } from './live-slots'
+import { useReducedMotion } from '#/components/glendy-mark'
 import { UploadsPanel, type Incoming } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
@@ -155,6 +157,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const { conversionId, durationMs } = useSource()
   const { hideNav } = useNavSlot()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
+  const glendy = useGlendyChat(carousel.id, sync, chat ?? { messages, turns: [], writing: [], questions: [], busy: false })
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
   const [slideId, setSlideId] = useState<string | null>(initial.slides[0].id)
   const [selection, setSelection] = useState<Selection>(NONE)
@@ -484,7 +487,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       open={rail}
       onOpen={setRail}
       mood="happy"
-      panel={<EditorChat carousel={carousel} doc={doc} sync={sync} initial={chat ?? { messages, turns: [], writing: [], questions: [], busy: false }} videoLine={videoLine} />}
+      panel={<EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} />}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel disabled={!focused} onAdd={(patch) => addLayer(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel disabled={!focused} onAdd={(shape) => addLayer(shapeLayer(shape, doc.aspect))} /> },
@@ -531,6 +534,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
             outlined={outlined}
             onDropAsset={dropTile}
+            live={glendy.live}
+            onDrawn={glendy.drawn}
             currentAction={
               <Link to="/carousels/$conversionId/$carouselId/slides/$slideId" params={{ conversionId, carouselId: carousel.id, slideId: slide.id }} className={`${buttonClass('primary', 'sm')} shrink-0`}>
                 Edit this slide
@@ -649,20 +654,28 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   )
 }
 
-type EditorChatProps = { carousel: CarouselView; doc: CarouselDoc; sync: CarouselSync; initial: ChatView; videoLine: string }
-
-/** Glendy's panel in the editor: the chat, and a composer that asks Glendy about the slides a message names. */
-function EditorChat({ carousel, doc, sync, initial, videoLine }: EditorChatProps) {
+/**
+ * Glendy's chat, read again while Glendy works, and the slides it is working on (#/lib/live-work). Its edits reach the
+ * carousel as it makes them, so each read takes the carousel's slides too and shows each change as it lands.
+ */
+function useGlendyChat(carouselId: string, sync: CarouselSync, initial: ChatView) {
+  const still = useReducedMotion()
   const [chat, setChat] = useState(initial)
+  const [live, setLive] = useState(() => (initial.busy ? liveSlots({}, { type: 'chat', writing: initial.writing, slides: sync.getState().doc.slides }) : {}))
 
   const poll = async () => {
-    const result = await fetchCarouselChat({ data: { carouselId: carousel.id } }).catch(() => null)
+    const [result, fresh] = await Promise.all([fetchCarouselChat({ data: { carouselId } }).catch(() => null), fetchCarousel({ data: { carouselId } }).catch(() => null)])
     if (!result?.ok) return
-    setChat(result.chat)
-    if (result.chat.busy) return
-    // Glendy's edits from the chat land on the server: show them.
-    const fresh = await fetchCarousel({ data: { carouselId: carousel.id } }).catch(() => null)
+    const before = sync.getState().doc.slides
     if (fresh?.ok && fresh.doc) sync.resync({ doc: fresh.doc, revision: fresh.carousel.revision })
+    const { doc, revision } = sync.getState()
+    // With reduced motion a change shows at once, as the draft's layers do.
+    const events: LiveEvent[] = [
+      ...(still ? [] : [{ type: 'doc' as const, before, after: doc.slides, revision }]),
+      result.chat.busy ? { type: 'chat', writing: result.chat.writing, slides: doc.slides } : { type: 'end' },
+    ]
+    setChat(result.chat)
+    setLive((slots) => events.reduce(liveSlots, slots))
   }
   const tick = useEffectEvent(() => void poll())
   useEffect(() => {
@@ -670,7 +683,14 @@ function EditorChat({ carousel, doc, sync, initial, videoLine }: EditorChatProps
     const timer = setInterval(tick, LIVE_MS)
     return () => clearInterval(timer)
   }, [chat.busy])
+  const drawn = (key: string) => setLive((slots) => liveSlots(slots, { type: 'drawn', key }))
+  return { chat, poll, live, drawn }
+}
 
+type EditorChatProps = { carousel: CarouselView; doc: CarouselDoc; chat: ChatView; poll: () => Promise<void>; videoLine: string }
+
+/** Glendy's panel in the editor: the chat, and a composer that asks Glendy about the slides a message names. */
+function EditorChat({ carousel, doc, chat, poll, videoLine }: EditorChatProps) {
   const send = async ({ text, requestKey }: SentAsk) => {
     const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey, text } }).catch(() => null)
     if (!result?.ok) return result?.error ?? 'unreachable'

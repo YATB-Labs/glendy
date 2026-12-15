@@ -136,7 +136,7 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
           </Link>
           <nav aria-label="Slides" className="flex gap-1.5">
             {room.strip.map((s, i) => {
-              const writing = s.slideId !== room.slideId && room.chat.writing.includes(s.slideId)
+              const writing = s.slideId !== room.slideId && room.chat.writing.some((w) => w.slideId === s.slideId)
               return (
                 <Link
                   key={s.slideId}

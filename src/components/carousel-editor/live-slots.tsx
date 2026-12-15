@@ -1,11 +1,12 @@
 // The draft being built, as the editor shows it while Glendy writes (docs/design/carousel-editor.md, "States and
 // failures"): each slide in its slot, drawn layer by layer by Glendy's cursor, and the layers of the slide it is on.
 // Drawn from a CarouselProgress alone, so the landing page can play a scripted draft through the same pieces.
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { useReducedMotion } from '#/components/glendy-mark'
 import { isActive, liveStatus, type CarouselProgress } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
+import type { Work } from '#/lib/live-work'
 import { siteConfig } from '#/lib/site'
 import { layerLabel, useSize, useSource } from './shared'
 
@@ -85,15 +86,13 @@ function Cursor({ box, size, label, ms, layer }: { box: Box | null; size: { widt
   )
 }
 
-/** What Glendy does on a slide: builds it, checks a render of it, or nothing. */
-export type Work = 'build' | 'check' | null
-
 /**
  * A slide in its slot, drawn by the one renderer. While Glendy builds it, each layer of `preview` (the slide the model
  * is writing) shows only once Glendy's cursor has dragged its box out, one after another however many arrive at once,
  * over the version it replaces faded underneath (`under`); the cursor then stays on the newest layer, or waits on the
  * slot before the first. Checking a render, the slide is selected whole and scanned once. With reduced motion every
- * layer shows as it arrives, with the cursor on the newest. It fills its container's width.
+ * layer shows as it arrives, with the cursor on the newest. It fills its container's width. `onDrawn` runs once the
+ * cursor has drawn the last layer.
  */
 export function SlideSlot({
   slide,
@@ -103,6 +102,7 @@ export function SlideSlot({
   label,
   aspect,
   photoSrc,
+  onDrawn,
 }: {
   slide: Slide
   under: Slide | null
@@ -111,6 +111,7 @@ export function SlideSlot({
   label: string
   aspect: Aspect
   photoSrc: (photoId: string) => string
+  onDrawn?: () => void
 }) {
   const [ref, { width }] = useSize<HTMLDivElement>()
   const height = width / ASPECT_RATIO[aspect]
@@ -122,9 +123,13 @@ export function SlideSlot({
   // Layers that arrive faster than the cursor draws them are still drawn one by one, before any check of the slide.
   const drawing = work !== null && !still && drawn.id === slide.id && drawn.count < total
   const shown = drawing ? drawn.count : total
+  const placed = useEffectEvent((count: number) => count === total && onDrawn?.())
   useEffect(() => {
     if (!drawing) return
-    const next = setTimeout(() => setDrawn((d) => (d.dragging ? { ...d, count: d.count + 1, dragging: false } : { ...d, dragging: true })), drawn.dragging ? DRAG_MS : MOVE_MS)
+    const next = setTimeout(() => {
+      if (drawn.dragging) placed(drawn.count + 1)
+      setDrawn((d) => (d.dragging ? { ...d, count: d.count + 1, dragging: false } : { ...d, dragging: true }))
+    }, drawn.dragging ? DRAG_MS : MOVE_MS)
     return () => clearTimeout(next)
   }, [drawing, drawn])
 

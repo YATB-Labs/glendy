@@ -6,6 +6,8 @@ import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUr
 import { ASSET_DRAG } from './uploads'
 import { ASPECT_RATIO, MAX_TEXT, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, placePhoto, resizeFrame, rotate, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
+import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
+import { SlideSlot } from './live-slots'
 import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 
@@ -36,10 +38,14 @@ type WorkspaceProps = {
   outlined?: string | null
   /** An Uploads tile dropped on a slide, at fractions of its width and height, with the tile's asset as JSON. */
   onDropAsset?: (slideId: string, at: { x: number; y: number }, asset: string) => void
+  /** The slides Glendy works on from the chat, drawn as it works, the focused one too. */
+  live?: LiveSlots
+  /** A live slot has drawn its last layer. */
+  onDrawn?: (key: string) => void
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
-export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent, currentAction, outlined, onDropAsset }: WorkspaceProps) {
+export function Workspace({ doc, current, showZoom, touch, onPick, onBackground, onAdd, overlay, renderCurrent, currentAction, outlined, onDropAsset, live = {}, onDrawn }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
@@ -70,6 +76,20 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
   if (view && focused !== current) {
     setFocused(current)
     setView(follow(view))
+  }
+  // Glendy's cursor is followed like a teammate's: a slide it starts on off screen pans the slides it works on into
+  // view, zoomed out to fit them if need be. Slides it leaves, or the creator panning away, move nothing.
+  const onScreen = (v: View, i: number) => (slideX(i) - v.cx) * v.zoom + size.width / 2 >= 0 && (slideX(i) + SLIDE_W - v.cx) * v.zoom + size.width / 2 <= size.width
+  const working = doc.slides.flatMap((s, i) => (live[s.id]?.work ? [i] : []))
+  const [followed, setFollowed] = useState<number[]>([])
+  if (view && working.join() !== followed.join()) {
+    setFollowed(working)
+    if (working.some((i) => !followed.includes(i) && !onScreen(view, i))) {
+      const [first, last] = [Math.min(...working), Math.max(...working)]
+      const span = slideX(last) + SLIDE_W - slideX(first)
+      const zoom = clamp(Math.min(view.zoom, (size.width - 48) / span), MIN_ZOOM, MAX_ZOOM)
+      setView({ zoom, cx: slideX(first) + span / 2, cy: height / 2 - HEADER / 2 / zoom })
+    }
   }
 
   const zoomAt = (v: View, factor: number, px: number, py: number): View => {
@@ -171,6 +191,7 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
           const left = sx(slideX(i))
           if (left > size.width + w || left + w < -w) return null
           const isCurrent = s.id === current
+          const slot = liveSlotOf(live, s)
           const dropping = (e: DragEvent) => Boolean(onDropAsset) && e.dataTransfer.types.includes(ASSET_DRAG)
           return (
             <div key={s.id} data-slide={i + 1} className="absolute" style={{ left, top: sy(0) - HEADER, width: w }}>
@@ -199,7 +220,21 @@ export function Workspace({ doc, current, showZoom, touch, onPick, onBackground,
                   onDropAsset?.(s.id, { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) }, e.dataTransfer.getData(ASSET_DRAG))
                 }}
               >
-                {isCurrent ? (
+                {slot ? (
+                  <div className={`rounded-xl ${slot.work ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`}>
+                    <SlideSlot
+                      key={slot.key}
+                      slide={slot.slide}
+                      under={slot.under}
+                      preview
+                      work={slot.work}
+                      label={`Slide ${i + 1}`}
+                      aspect={doc.aspect}
+                      photoSrc={(id) => photoUrl(conversionId, id)}
+                      onDrawn={() => onDrawn?.(slot.key)}
+                    />
+                  </div>
+                ) : isCurrent ? (
                   renderCurrent(w)
                 ) : (
                   <button

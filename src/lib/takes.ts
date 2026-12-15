@@ -25,6 +25,12 @@ export type TakeWork = 'writing' | 'checking'
 
 export const takeWork = (take: { status: TakeStatus; slide: Slide | null }): TakeWork | null => (take.status !== 'writing' ? null : take.slide ? 'checking' : 'writing')
 
+/**
+ * A slide Glendy works on from the chat: the first of its takes being written, as far as it has come (the saved slide
+ * once checking, else the layers written so far), or no take yet while its round plans.
+ */
+export type SlideWork = { slideId: string; takeId: string | null; slide: Slide | null; doing: TakeWork }
+
 /** One ask on one slide (a take_request). It is a round once it has takes. */
 export type SlideAsk = { requestId: string; slideId: string; text: string; parentTakeIds: string[]; createdAt: Date }
 
@@ -58,8 +64,8 @@ export type ChatView = {
   messages: ConversationMessageView[]
   /** Every ask since, oldest first. */
   turns: TurnView[]
-  /** The slides with an ask planning or a take being written. */
-  writing: string[]
+  /** The slides with an ask planning or a take being written, in the carousel's order. */
+  writing: SlideWork[]
   /** Every set of questions Glendy asked, oldest first. Only the newest can be waiting for an answer. */
   questions: QuestionsView[]
   /** True while anything plans or writes, except an ask waiting for answers: keep polling. */
