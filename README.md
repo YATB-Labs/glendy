@@ -51,7 +51,7 @@ Requirements: Node 22+, npm, and the Infisical CLI. Environment variables live i
 
 ```sh
 npm install
-infisical login                       # once; brew install infisical/get-cli/infisical
+infisical login                       # use an account with access to YATB → Glendy
 npm run env:pull                      # writes .dev.vars from Infisical dev
 npm run db:migrate:local              # creates the local D1 database under .wrangler/
 npm run fake:tiktok                   # fake TikTok on :3101, for connecting accounts locally

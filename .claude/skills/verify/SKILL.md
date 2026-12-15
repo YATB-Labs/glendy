@@ -20,7 +20,7 @@ Run from the checkout under test.
 
 1. `npm ci` if `node_modules` is missing.
 2. Create `.dev.vars` (gitignored, mode 600):
-   - With Infisical access: `npm run env:pull`. This needs `infisical login` or `INFISICAL_TOKEN`.
+   - With YATB Glendy access: `npm run env:pull`. See [developer setup](../../../docs/dev-setup.md) for profile selection or `INFISICAL_TOKEN`.
    - Without it, build the file from the example with fresh secrets, and point the port at a free one (3100 below). The example already points TikTok at the fake server that `verify:flow` starts:
 
      ```sh

@@ -5,10 +5,10 @@
 | Infisical environment | Feeds | Command |
 | --- | --- | --- |
 | `dev` | Your local `.dev.vars` | `npm run env:pull` |
-| `prod` | Secrets on the Worker `glendy` in the YK Labs Cloudflare account | `npm run env:push:prod` |
+| `prod` | Secrets on the Worker `glendy` in the YATB Cloudflare account | `npm run env:push:prod` |
 | `staging` | Nothing. Unused. | |
 
-The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226ff9809`). Every key lives at path `/`.
+The Infisical project is **YATB → Glendy** (project ID `432f43d9-c54f-48c6-b9a5-5b9873c48183`). Every key lives at path `/`.
 
 ## First-time setup
 
@@ -18,11 +18,13 @@ The Infisical project is **Glendy** (project ID `d0febc96-b2ea-4a16-b7b2-031226f
    brew install infisical/get-cli/infisical
    ```
 
-2. Log in. Choose **Infisical Cloud (US Region)**. If you can't see the Glendy project afterwards, ask for access.
+2. Log in to **Infisical Cloud (US Region)** with an account that can access **YATB → Glendy**.
 
    ```sh
    infisical login
    ```
+
+   If you use multiple Infisical profiles, run `infisical profile list`, then run `infisical profile bind <your-yatb-profile>` from this checkout.
 
 3. Install and start [Docker Desktop](https://docs.docker.com/desktop/) (or another Docker engine). `npm run dev` builds and runs the video-to-carousel ffmpeg container (`containers/media/`) locally. On Apple Silicon the first build runs under emulation and takes several minutes; later starts reuse it.
 
@@ -114,6 +116,6 @@ The command exits 0 when there is no drift. It exits 1 on drift, or when a sourc
 ## Safety rules in the scripts
 
 - No command prints a value. Output shows key names and counts only.
-- `env:push:prod` aborts unless `wrangler.jsonc` pins the YK Labs account (`32967fffa44c1d38bc86ab6e4e419edb`), `CLOUDFLARE_ACCOUNT_ID` is unset or matches it, and `wrangler whoami` lists it. Wrangler runs with the selected account ID and config pinned. During the approved migration, `--yatb` selects the generated YATB config for `env:check` and `env:push:prod`. See the [migration runbook](infra/cloudflare-account-migration.md).
+- `env:push:prod` checks that the Wrangler config pins the YATB Cloudflare account, `CLOUDFLARE_ACCOUNT_ID` is unset or matches it, and `wrangler whoami` lists it. For `env:check` and `env:push:prod`, `--yatb` selects the generated `.wrangler-yatb.jsonc` in place of `wrangler.jsonc`. Both configs read from YATB Glendy in Infisical. See the [migration runbook](infra/cloudflare-account-migration.md).
 - Push sends values to `wrangler secret bulk` on stdin, never in arguments or a file.
 - Push never sends an empty value, and never deletes a Worker secret.
