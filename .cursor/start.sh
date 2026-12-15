@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Per-boot: Docker engine (no systemd in Cloud Agent VMs) then scripts/run-glendy.
+# Per-boot: Docker engine (no systemd in Cloud Agent VMs), Infisical *dev* into .dev.vars, then scripts/run-glendy.
 # Idempotent: skip if Glendy is already listening on 3000.
 set -euo pipefail
 [ ! -d '/agent/repos/glendy' ] || cd '/agent/repos/glendy' || exit $?
@@ -18,5 +18,13 @@ if ! docker info >/dev/null 2>&1; then
   fi
 fi
 
-export GLENDY_LOCAL_BINDINGS=1
+node scripts/cloud-dev-vars.ts
+export GLENDY_CLOUD_REAL_ENV=1
+if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
+  unset GLENDY_LOCAL_BINDINGS || true
+  echo "==> CLOUDFLARE_API_TOKEN is set: Vite remote bindings on (Workers AI / Vectorize). Not deploying."
+else
+  export GLENDY_LOCAL_BINDINGS=1
+  echo "==> CLOUDFLARE_API_TOKEN is unset: Vite local bindings only (Workers AI / Vectorize off)"
+fi
 exec npm run run-glendy

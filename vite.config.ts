@@ -16,9 +16,10 @@ export default defineConfig(({ command }) => ({
   plugins: [
     cloudflare({
       viteEnvironment: { name: 'ssr' },
-      // Cloud Agent start sets GLENDY_LOCAL_BINDINGS=1 so vite starts without Wrangler OAuth.
-      // Workers AI and Vectorize have no local simulation; those features stay off until
-      // CLOUDFLARE_API_TOKEN is set and this flag is unset.
+      // Cloud Agent start unsets GLENDY_LOCAL_BINDINGS when CLOUDFLARE_API_TOKEN is set so
+      // Workers AI and Vectorize use remote bindings. Without the token, start sets
+      // GLENDY_LOCAL_BINDINGS=1 (no Wrangler OAuth; those features stay off). verify:flow
+      // always sets the flag so it never spends on Whisper.
       remoteBindings: process.env.GLENDY_LOCAL_BINDINGS !== '1',
       // verify:flow runs on its own copy of a migrated, seeded state (scripts/verify-state.ts).
       persistState: process.env.VERIFY_STATE ? { path: process.env.VERIFY_STATE } : true,

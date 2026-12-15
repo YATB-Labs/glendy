@@ -38,11 +38,11 @@ Run from the checkout under test.
 
 ## Cloud Agent (Grok Build)
 
-`.cursor/environment.json` is the repo-managed Cloud Agent environment. `install` runs `npm ci`. `start` runs `.cursor/start.sh`, which starts `dockerd` when systemd is not PID 1, sets `GLENDY_LOCAL_BINDINGS=1` (Vite starts without Wrangler OAuth; Workers AI Whisper and Vectorize are off), then `scripts/run-glendy` (fake TikTok/Meta/Apify/AI, local D1, `vite dev` on http://localhost:3000). Chrome is at `/usr/bin/google-chrome-stable` for `playwright-core` `channel: 'chrome'`.
+`.cursor/environment.json` is the repo-managed Cloud Agent environment. `install` runs `npm ci`. `start` runs `.cursor/start.sh`: `dockerd` when systemd is not PID 1, Infisical universal auth with `INFISICAL_GLENDY_CLIENT_SECRET` (client id `2b144176-1090-4fcc-81c2-a4309c035d2f`), export **dev only** into `.dev.vars`, `GLENDY_CLOUD_REAL_ENV=1`, then `scripts/run-glendy`. Empty `AI_GATEWAY_BASE_URL` stays empty (real Cloudflare AI Gateway). Apify is `https://api.apify.com`. Fake TikTok/Meta/Apify/AI servers are not started. Chrome is `/usr/bin/google-chrome-stable` (`playwright-core` `channel: 'chrome'`).
 
-Do not run `npm run env:pull` or use Infisical, real AI Gateway, Apify, or Stripe keys. `run-glendy` writes `.dev.vars` from `.dev.vars.example` with fresh local secrets. Sign-up is open in this setup.
+Saved-environment secrets: `INFISICAL_GLENDY_CLIENT_SECRET` (required; missing start fails and does not write fakes) and `CLOUDFLARE_API_TOKEN` (when set, remote Workers AI / Vectorize; never deploy). Never export Infisical prod. Never print `.dev.vars` values.
 
-Wait until `curl -fsS http://localhost:3000/` succeeds before driving the UI. `verify:flow` starts its own server on `BETTER_AUTH_URL` (port 3000 in the example): stop `run-glendy` first if that port is taken. A feature subset is `npm run verify:flow -- --features login-guards,auth-onboarding`. Carousels also need Docker (for ffmpeg) and Wrangler access to remote Workers AI Whisper; billing needs Stripe sandbox keys.
+Wait until `curl -fsS http://localhost:3000/` succeeds before driving the UI. `verify:flow` writes a fake `.dev.vars` from `.dev.vars.example` for the run (restored on exit) and starts its own server on `BETTER_AUTH_URL` with `GLENDY_LOCAL_BINDINGS=1`. Stop `run-glendy` first if port 3000 is taken. A feature subset is `npm run verify:flow -- --features login-guards,auth-onboarding`. Carousels that need real Whisper still need `CLOUDFLARE_API_TOKEN`; the default `verify:flow` path does not call paid APIs.
 
 ## Doctor
 
@@ -100,15 +100,15 @@ A proof shows the command, its exit code, and the observed end state: the `✓` 
 
 ## Proof it works
 
-Cloud Agent VM (Ubuntu 24.04, Node 22, Docker Engine 29.1.3 + buildx, Google Chrome, fake servers from `.dev.vars.example`). No Infisical.
+Cloud Agent VM (Ubuntu 24.04, Node 22, Docker Engine, Infisical CLI, Google Chrome). Infisical `dev` via universal auth.
 
-1. `npm ci` (idempotent on a second run).
-2. `.cursor/start.sh` → `scripts/run-glendy` with `GLENDY_LOCAL_BINDINGS=1`. First Vite start built `cloudflare-dev/mediaprocessor` and served `http://localhost:3000/` (HTTP 200).
-3. Browser: landing → `/signup` → emailed code from the Vite log → onboarding (About you, Brand, Skip connect) → signed-in `/posts`.
-4. `npm run check` — typecheck, lint, 967 tests, migration check, production build. Passed.
-5. `GLENDY_LOCAL_BINDINGS=1 npm run verify:flow -- --features login-guards,auth-onboarding` — `PASS: 37 checks`.
+1. `node scripts/cloud-dev-vars.ts` writes `.dev.vars` from Infisical `dev` (key names only). Overrides: `BETTER_AUTH_URL` host `localhost`, `APIFY_API_ORIGIN` host `api.apify.com`, empty `AI_GATEWAY_BASE_URL`.
+2. `.cursor/start.sh` → `GLENDY_CLOUD_REAL_ENV=1` `scripts/run-glendy`. App on `http://localhost:3000/`.
+3. Browser: landing → `/signup` → emailed code from the Vite log → onboarding → `/posts`.
+4. One real AI Gateway call and one real Apify `GET /v2/users/me` (status codes only).
+5. `npm run verify:flow -- --features login-guards,auth-onboarding` on a fake `.dev.vars` copy — unpaid, deterministic.
 
-Carousels / live drafts still need Wrangler auth for remote Workers AI Whisper and Vectorize (`CLOUDFLARE_API_TOKEN` on the YATB account). Billing needs Stripe sandbox keys. Do not put those in the Cloud Agent environment unless you intend to spend.
+TikTok/Meta OAuth in Infisical `dev` does not redirect to localhost. Stripe is `sk_test`. Turnstile keys in Infisical `dev` are Cloudflare test keys.
 
 ![Landing](../../../.cursor/proof/landing.png)
 ![Sign up](../../../.cursor/proof/signup.png)

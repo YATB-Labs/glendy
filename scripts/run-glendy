@@ -42,19 +42,29 @@ else
 fi
 
 # A missing .dev.vars becomes the example's fake-server setup with fresh local secrets. Values are never printed.
-if [ ! -f .dev.vars ]; then
-  say "No .dev.vars: creating one from .dev.vars.example (fake TikTok, Meta and Apify). For Infisical dev keys, run npm run env:pull."
-  (umask 077 && SECRET="$(openssl rand -base64 32)" TOKEN_KEY="$(openssl rand -base64 32)" node -e '
-    const fs = require("fs")
-    const s = fs.readFileSync(".dev.vars.example", "utf8")
-      .replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=" + process.env.SECRET)
-      .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, "TOKEN_ENCRYPTION_KEY=" + process.env.TOKEN_KEY)
-    fs.writeFileSync(".dev.vars", s, { mode: 0o600 })')
+# Cloud start (GLENDY_CLOUD_REAL_ENV=1) already wrote Infisical dev into .dev.vars; never invent fakes.
+if [ "${GLENDY_CLOUD_REAL_ENV:-}" = 1 ]; then
+  [ -f .dev.vars ] || fail "GLENDY_CLOUD_REAL_ENV=1 requires .dev.vars from Infisical (node scripts/cloud-dev-vars.ts). Missing INFISICAL_GLENDY_CLIENT_SECRET?"
+  say "Cloud real env: using Infisical .dev.vars (empty AI_GATEWAY_BASE_URL = real Cloudflare AI Gateway)"
+else
+  if [ ! -f .dev.vars ]; then
+    say "No .dev.vars: creating one from .dev.vars.example (fake TikTok, Meta and Apify). For Infisical dev keys, run npm run env:pull."
+    (umask 077 && SECRET="$(openssl rand -base64 32)" TOKEN_KEY="$(openssl rand -base64 32)" node -e '
+      const fs = require("fs")
+      const s = fs.readFileSync(".dev.vars.example", "utf8")
+        .replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=" + process.env.SECRET)
+        .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, "TOKEN_ENCRYPTION_KEY=" + process.env.TOKEN_KEY)
+      fs.writeFileSync(".dev.vars", s, { mode: 0o600 })')
+  fi
 fi
 var() { node -e 'const v = require("util").parseEnv(require("fs").readFileSync(".dev.vars", "utf8")); process.stdout.write(v[process.argv[1]] ?? "")' "$1"; }
 if [ -z "$(var AI_GATEWAY_BASE_URL)" ]; then
-  say "AI_GATEWAY_BASE_URL is empty in .dev.vars: pointing it at the fake AI on :3104, so no model call spends money"
-  node -e 'const fs = require("fs"); const s = fs.readFileSync(".dev.vars", "utf8").replace(/^AI_GATEWAY_BASE_URL=.*\n?/m, ""); fs.writeFileSync(".dev.vars", s.replace(/\n*$/, "\n") + "AI_GATEWAY_BASE_URL=http://localhost:3104\n")'
+  if [ "${GLENDY_CLOUD_REAL_ENV:-}" = 1 ]; then
+    say "AI_GATEWAY_BASE_URL is empty: leaving it empty so model calls use the real Cloudflare AI Gateway"
+  else
+    say "AI_GATEWAY_BASE_URL is empty in .dev.vars: pointing it at the fake AI on :3104, so no model call spends money"
+    node -e 'const fs = require("fs"); const s = fs.readFileSync(".dev.vars", "utf8").replace(/^AI_GATEWAY_BASE_URL=.*\n?/m, ""); fs.writeFileSync(".dev.vars", s.replace(/\n*$/, "\n") + "AI_GATEWAY_BASE_URL=http://localhost:3104\n")'
+  fi
 fi
 PORT=$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "80")' "$(var BETTER_AUTH_URL)")
 

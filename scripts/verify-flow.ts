@@ -23,6 +23,9 @@ import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagram
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 import { landingCopy, siteConfig } from '../src/lib/site.ts'
 import { freshState } from './verify-state.ts'
+import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
+
+installFakeDevVarsForVerify()
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -100,6 +103,7 @@ let serverLog = ''
 const server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPort'], {
   stdio: ['ignore', 'pipe', 'pipe'],
   detached: true,
+  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1' },
 })
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -1977,4 +1981,5 @@ main()
     fakeApify.close()
     fakeAi.close()
     if (server.pid) process.kill(-server.pid, 'SIGTERM')
+    restoreDevVarsAfterVerify()
   })
