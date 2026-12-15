@@ -64,8 +64,8 @@ Terminology:
 - A **frame** is an item on the 2D board below. Some frames are currently used as Final Carousel slides; others sit unplaced on the board as explorations.
 
 You have direct board tools:
-- To brainstorm options, variations, or new concepts, call create_frame to place new frames directly onto the board (spread them out with x/y if creating several). The creator can compare them on the board and use whichever frame they want as a Final Carousel slide.
-- To directly edit any frame on the board (whether used as a slide or unplaced) or loose board elements ("bd_board000"), call update_frame with either full replacement layers or layer ops.
+- To brainstorm options, variations, or new concepts, call create_frame to place new frames directly onto the board (spread them out with x/y if creating several; pass background hex color when appropriate). The creator can compare them on the board and use whichever frame they want as a Final Carousel slide.
+- To directly edit any frame on the board (whether used as a slide or unplaced) or loose board elements ("bd_board000"), call update_frame with background color, full replacement layers, or layer ops.
 - To use a board frame as a Final Carousel slide, swap it with an existing slide, reorder slides, remove a slide back to an unplaced frame, or add/remove an empty slide, call set_carousel_slide.
 - To delete frames, move frames on the board, retitle the carousel, or change its aspect ratio, call edit_carousel. Use undo_carousel and redo_carousel to undo/redo changes.
 - list_styles lists the creator's styles, and get_style reads one. When they ask for a style, look it up first and ask with ask_questions if ambiguous.

@@ -7,7 +7,7 @@
 // the units Glendy writes slides in (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { availableFramePos, BOARD_ID, type CarouselDoc, finalSlots, framePos, Layer, newId, Op, round } from '#/lib/carousel-doc'
+import { availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, finalSlots, findContainer, framePos, Layer, newId, Op, round } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -67,11 +67,13 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
     slides: doc.slides.map((s, i) => ({
       id: s.id,
       number: (slots.indexOf(s.id) >= 0 ? slots.indexOf(s.id) : i) + 1,
+      background: s.background ?? DEFAULT_FRAME_BACKGROUND,
       pos: framePos(doc, s.id),
       layers: s.layers.map(layerView),
     })),
     frames: pool.map((s) => ({
       id: s.id,
+      background: s.background ?? DEFAULT_FRAME_BACKGROUND,
       pos: framePos(doc, s.id),
       layers: s.layers.map(layerView),
     })),
@@ -120,8 +122,8 @@ const version = {
   name: z.string().nullable().default(null).describe('Two or three words that name the new version, such as "Dashboard frame". Null names it after the change.'),
 }
 const VERSION_NOTE = ' It never changes the slide in the carousel: it saves a new version of the slide and returns its takeId, which use_version puts in the carousel.'
-/** The ops that change carousel structure, title, aspect, slots, or frame positions. */
-const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
+/** The ops that change carousel structure, title, aspect, slots, frame backgrounds, or frame positions. */
+const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.setBackground', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
 
 const NAMES: Record<EditTool, string> = { add_photo: 'Photo added', replace_photo: 'Photo swapped', update_layer: 'Layer adjusted', remove_layer: 'Layer removed', move_layer: 'Layers restacked' }
 
@@ -178,15 +180,16 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'create_frame',
-    'Creates a new frame directly on the freeform board so the creator can inspect it and optionally use it as a slide in the Final Carousel. Pass layers (with fractional x/w/h of frame width and y of frame height) and optional x/y board coordinates (in frame widths/heights).',
+    'Creates a new frame directly on the freeform board so the creator can inspect it and optionally use it as a slide in the Final Carousel. Pass layers (with fractional x/w/h of frame width and y of frame height), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights).',
     z.object({
       carouselId,
       batchId,
+      background: Color.optional().describe('Optional hex background color for the frame, e.g. "#ffffff" or "#18181b".'),
       layers: z.array(Layer).max(100).default([]),
       x: z.number().optional().describe('Optional horizontal board coordinate in frame widths.'),
       y: z.number().optional().describe('Optional vertical board coordinate in frame heights.'),
     }),
-    async (actor, { carouselId: id, batchId: batch, layers, x, y }) => {
+    async (actor, { carouselId: id, batchId: batch, background, layers, x, y }) => {
       const frameId = newId('sl')
       const normalized = layers.map((l) => ({ ...l, id: l.id || newId('ly') }))
       const row = x === undefined || y === undefined ? await owned(actor, id) : null
@@ -196,25 +199,35 @@ export const TOOLS: CarouselTool[] = [
       const result = await applyCarouselOps(actor, {
         carouselId: id,
         batchId: batch ?? crypto.randomUUID(),
-        ops: [{ op: 'pool.add', slide: { id: frameId, layers: normalized }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
+        ops: [{ op: 'pool.add', slide: { id: frameId, ...(background ? { background } : {}), layers: normalized }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
       })
       return result.ok ? { ok: true, frameId, revision: result.revision } : result
     },
   ),
   tool(
     'update_frame',
-    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass either full replacement `layers` or raw `ops` (layer.add/update/remove/move).',
+    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers`, and/or raw `ops` (layer.add/update/remove/move).',
     z.object({
       carouselId,
       batchId,
       frameId: z.string().min(1).describe(`The frame id, or "${BOARD_ID}" for loose board elements.`),
+      background: Color.nullable().optional().describe('Optional hex background color (e.g. "#ffffff"), or null to reset to default dark.'),
       layers: z.array(Layer).max(100).optional(),
       ops: z.array(Op).min(1).max(200).optional(),
     }),
-    async (actor, { carouselId: id, batchId: batch, frameId, layers, ops }) => {
-      const nextOps: Op[] = layers
-        ? [{ op: 'slide.replace', slideId: frameId, slide: { id: frameId, layers } }]
-        : (ops ?? [])
+    async (actor, { carouselId: id, batchId: batch, frameId, background, layers, ops }) => {
+      const nextOps: Op[] = []
+      if (layers) {
+        const currentDoc = background === undefined ? (await owned(actor, id))?.doc : null
+        const preserved = currentDoc ? findContainer(currentDoc, frameId)?.background : undefined
+        const bg = background === undefined ? preserved : (background ?? undefined)
+        nextOps.push({ op: 'slide.replace', slideId: frameId, slide: { id: frameId, ...(bg ? { background: bg } : {}), layers } })
+      } else if (ops) {
+        nextOps.push(...ops)
+      }
+      if (background !== undefined && !layers) {
+        nextOps.push({ op: 'slide.setBackground', slideId: frameId, background })
+      }
       if (!nextOps.length) return { ok: false, error: 'invalid_input' }
       const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: nextOps })
       return result.ok ? { ok: true, frameId, revision: result.revision } : result

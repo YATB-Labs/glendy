@@ -128,10 +128,10 @@ describe('the tool registry', () => {
 
   it('creates frames on the board, updates them directly, and assigns them to Final Carousel slides', async () => {
     const headline = defaultTextLayer({ id: 'ly_draft001', text: 'Board variant' })
-    const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', layers: [headline], x: 1.5, y: 1.4 })) as { ok: true; frameId: string; revision: number }
+    const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', background: '#f5efe6', layers: [headline], x: 1.5, y: 1.4 })) as { ok: true; frameId: string; revision: number }
     expect(created).toMatchObject({ ok: true, revision: 2 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-      frames: [{ id: created.frameId, pos: { x: 1.5, y: 1.4 }, layers: [{ id: 'ly_draft001', text: 'Board variant' }] }],
+      frames: [{ id: created.frameId, background: '#f5efe6', pos: { x: 1.5, y: 1.4 }, layers: [{ id: 'ly_draft001', text: 'Board variant' }] }],
     })
 
     const updated = await runTool(dana, 'update_frame', {
@@ -140,16 +140,26 @@ describe('the tool registry', () => {
       layers: [{ ...headline, text: 'Updated on board' }],
     })
     expect(updated).toMatchObject({ ok: true, frameId: created.frameId, revision: 3 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      frames: [{ id: created.frameId, background: '#f5efe6' }],
+    })
+
+    const recolored = await runTool(dana, 'update_frame', {
+      carouselId: 'c1',
+      frameId: created.frameId,
+      background: '#1e3a8a',
+    })
+    expect(recolored).toMatchObject({ ok: true, frameId: created.frameId, revision: 4 })
 
     const promoted = await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'link', frameId: created.frameId, toIndex: 0, swap: true })
-    expect(promoted).toMatchObject({ ok: true, revision: 4 })
+    expect(promoted).toMatchObject({ ok: true, revision: 5 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-      slides: [{ id: created.frameId, number: 1, layers: [{ text: 'Updated on board' }] }],
+      slides: [{ id: created.frameId, number: 1, background: '#1e3a8a', layers: [{ text: 'Updated on board' }] }],
       frames: [{ id: 'sl_slide0001' }],
     })
 
     const addedSlot = await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'add_slide' })
-    expect(addedSlot).toMatchObject({ ok: true, revision: 5 })
+    expect(addedSlot).toMatchObject({ ok: true, revision: 6 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
       slots: [created.frameId, null],
     })

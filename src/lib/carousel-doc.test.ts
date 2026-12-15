@@ -239,6 +239,17 @@ describe('freeform board', () => {
     if ('error' in restored) throw new Error(restored.error)
     expect(restored.doc).toEqual(single)
   })
+
+  it('sets and resets frame background color on both slides and board frames reversibly', () => {
+    const coloredSlide = roundTrip(framed, { op: 'slide.setBackground', slideId: slide(1).id, background: '#f5efe6' })
+    expect(coloredSlide.slides[0].background).toBe('#f5efe6')
+    const resetSlide = roundTrip(coloredSlide, { op: 'slide.setBackground', slideId: slide(1).id, background: null })
+    expect(resetSlide.slides[0].background).toBeUndefined()
+
+    const coloredFrame = roundTrip(framed, { op: 'slide.setBackground', slideId: slide(5).id, background: '#548cff' })
+    expect(findContainer(coloredFrame, slide(5).id)?.background).toBe('#548cff')
+    expect(apply(framed, { op: 'slide.setBackground', slideId: BOARD_ID, background: '#ffffff' })).toEqual({ error: 'slide_not_found' })
+  })
 })
 
 describe('applyAll', () => {

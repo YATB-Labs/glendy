@@ -78,7 +78,8 @@ export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLa
 // Old code wrote person placeholders (role "person") until migration 0047 deleted them; one written during that deploy is dropped.
 const layers = z.preprocess((v) => (Array.isArray(v) ? v.filter((l) => l?.role !== 'person') : v), z.array(Layer).max(MAX_LAYERS))
 // Layers on a plain background, back to front. A photo on a slide is a photo layer.
-export const Slide = z.strictObject({ id: Id, layers })
+export const DEFAULT_FRAME_BACKGROUND = '#18181b'
+export const Slide = z.strictObject({ id: Id, background: Color.optional(), layers })
 export const FramePos = z.strictObject({ x: z.number(), y: z.number() })
 export const Board = z.strictObject({
   frames: z.record(Id, FramePos),
@@ -113,6 +114,7 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide.remove'), slideId: Id, dropEmptyBoard }),
   // The slide keeps its id, so a link to it and everything keyed to it survive.
   z.strictObject({ op: z.literal('slide.replace'), slideId: Id, slide: Slide }),
+  z.strictObject({ op: z.literal('slide.setBackground'), slideId: Id, background: Color.nullable() }),
   z.strictObject({ op: z.literal('slide.move'), slideId: Id, toIndex: z.number().int().min(0) }),
   z.strictObject({ op: z.literal('frame.place'), slideId: Id, ...FramePos.shape, restore }),
   z.strictObject({ op: z.literal('frame.unplace'), slideId: Id, dropEmptyBoard }),
@@ -388,6 +390,12 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       if (op.slide.id !== slide.id) return { error: 'invalid_value' }
       if (conflictingLayers(docContainers(doc), op.slide.layers, slide.id, slide)) return { error: 'id_taken' }
       return withSlide(op.slide, { op: 'slide.replace', slideId: slide.id, slide })
+    case 'slide.setBackground': {
+      if (isLoose) return { error: 'slide_not_found' }
+      const { background: prev, ...rest } = slide
+      const next = op.background ? { ...rest, background: op.background } : rest
+      return withSlide(next, { op: 'slide.setBackground', slideId: slide.id, background: prev ?? null })
+    }
     case 'layer.add': {
       if (slide.layers.length >= MAX_LAYERS) return { error: 'too_many_layers' }
       const containers = index < 0 ? docContainers(doc) : [slide, ...pool, ...(board ? [board.loose] : [])]

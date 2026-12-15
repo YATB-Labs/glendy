@@ -663,7 +663,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
       onPointerCancel={clearDrag}
       onLostPointerCapture={clearDrag}
     >
-      <div className={`absolute inset-0 ${loose ? '' : 'overflow-hidden bg-zinc-900'}`} style={{ borderRadius: 12 }}>
+      <div className={`absolute inset-0 ${loose ? '' : 'overflow-hidden bg-zinc-900'}`} style={{ borderRadius: 12, ...(!loose && slide.background && { backgroundColor: slide.background }) }}>
         {slide.layers.map((l) => {
           const shown = shownOf(l)
           const isSelected = selected === l.id

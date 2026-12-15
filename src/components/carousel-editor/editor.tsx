@@ -530,6 +530,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onDuplicateLayer={duplicateLayer}
       onDuplicate={!loose ? () => duplicateOnBoard(slide) : undefined}
       onRemove={loose ? undefined : () => removeSlide(slide)}
+      onBackground={!loose ? (background) => dispatch({ op: 'slide.setBackground', slideId: slide.id, background }) : undefined}
       canRemove={!linked || (doc.board?.pool.length ?? 0) < MAX_POOL || doc.slides.length > 1 || (doc.board?.slots?.some((s) => s === null) ?? false)}
       frameActions={!loose && (
         <CarouselSlotPicker
