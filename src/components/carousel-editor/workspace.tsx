@@ -165,20 +165,20 @@ export function Workspace({
     const slot = document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('[data-final-slot]')).find(Boolean)
     return slot ? Number(slot.dataset.finalSlot) : null
   }
-  function startFrame(e: ReactPointerEvent<HTMLButtonElement>) {
+  function startFrame(e: ReactPointerEvent<HTMLElement>) {
     const id = e.currentTarget.dataset.frameHandle
-    if (e.button !== 0 || !id) return
+    if (e.button !== 0 || !id || (e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
     e.stopPropagation()
-    e.currentTarget.setPointerCapture(e.pointerId)
     suppressFrameClick.current = false
     frameDrag.current = { id, pointerId: e.pointerId, start: { x: e.clientX, y: e.clientY }, active: false }
   }
-  function moveFrame(e: ReactPointerEvent) {
+  function moveFrame(e: ReactPointerEvent<HTMLElement>) {
     const drag = frameDrag.current
     if (!drag || drag.pointerId !== e.pointerId) return
     const dx = e.clientX - drag.start.x
     const dy = e.clientY - drag.start.y
     if (!drag.active && Math.hypot(dx, dy) < 4) return
+    if (!drag.active) e.currentTarget.setPointerCapture(e.pointerId)
     drag.active = true
     setLifted({ id: drag.id, dx, dy })
     onSlotHover(slotAt(e.clientX, e.clientY))
@@ -325,7 +325,13 @@ export function Workspace({
               </div>
               <div
                 data-board-frame={s.id}
-                className={`relative rounded-xl motion-safe:transition-transform ${
+                data-frame-handle={s.id}
+                onPointerDown={startFrame}
+                onPointerMove={moveFrame}
+                onPointerUp={endFrame}
+                onPointerCancel={endFrame}
+                onLostPointerCapture={endFrame}
+                className={`relative rounded-xl touch-none motion-safe:transition-transform ${
                   isCurrent ? '-translate-y-0.5 shadow-lg shadow-brand-600/20 ring-[2.5px] ring-brand-600 ring-offset-[3px] ring-offset-white' : ''
                 } ${outlined === s.id ? 'outline-4 outline-offset-4 outline-brand-500' : ''}`}
                 onDragOver={(e) => {
@@ -361,8 +367,8 @@ export function Workspace({
                   <button
                     type="button"
                     aria-label={label}
-                    onClick={() => onPick(s.id)}
-                    className="block overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
+                    onClick={(event) => (event.detail === 0 || !suppressFrameClick.current) && onPick(s.id)}
+                    className="block cursor-grab overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:cursor-grabbing"
                   >
                     <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(conversionId, id)} />
                   </button>
@@ -645,7 +651,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
     <div
       ref={root}
       data-canvas
-      className={`relative select-none ${loose ? 'pointer-events-none' : 'shadow-soft'}`}
+      className={`relative select-none ${loose ? 'pointer-events-none' : 'cursor-grab shadow-soft active:cursor-grabbing'}`}
       style={{ width, height, borderRadius: 12 }}
       onPointerDown={(e) => {
         if (loose) return
