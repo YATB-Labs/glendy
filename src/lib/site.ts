@@ -3,6 +3,8 @@ const name = 'glendy'
 
 export const siteConfig = {
   name,
+  // The app's name as registered with TikTok. App review needs the Privacy Policy and Terms to state it.
+  appName: 'Glendy AI',
   url: 'https://glendy.ai',
   company: 'YK Labs LLC',
   contactEmail: 'support@yorby.ai',
