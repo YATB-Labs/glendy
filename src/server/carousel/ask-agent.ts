@@ -71,6 +71,7 @@ You have direct board tools:
 - list_styles lists the creator's styles, and get_style reads one. When they ask for a style, look it up first and ask with ask_questions if ambiguous.
 - ask_questions asks the creator short clarifying questions and waits for answers.
 - Boxes in create_frame and update_frame use fractions: x and w are fractions of frame width, y of frame height, h of frame width.
+- Photo layers accept either an existing carousel photoId ("ph_...") or an uploadId from find_uploads, and support crop ({ zoom, cx, cy, rotation }), resize (w/h), and move/reparent across frames via ops.
 
 When a tool answers with an error, fix the call and try again, or tell the creator what you could not do.
 
@@ -80,19 +81,22 @@ export type AskContext = {
   turns: Turns
   slides: Slide[]
   /** The carousel as get_carousel reads it (./tools.ts). */
-  view: { canvas: { width: number; height: number }; slides: unknown[] }
+  view: { canvas: { width: number; height: number }; slides: unknown[]; slots?: (string | null)[]; frames?: unknown[]; looseLayers?: unknown[] }
   photos: PhotoChoices
 }
 
-/** What the loop reads before the creator's words: the chat so far, the carousel, the transcript and the uploads. */
+/** What the loop reads before the creator's words: the chat so far, the carousel, the board frames, the transcript and the uploads. */
 export function askContext(c: AskContext): string {
   const slides = c.slides.map((s, i) => `${i + 1}. ${slideWords(s)}`)
-  return [
+  const parts = [
     ...conversationSoFar(c.turns),
-    `The carousel's ${c.slides.length} slides, in order:\n${slides.join('\n')}`,
-    `Its layers, slide by slide, back to front, with boxes in px on a ${c.view.canvas.width} × ${c.view.canvas.height} canvas:\n${JSON.stringify(c.view.slides)}`,
-    ...choicesText(c.photos),
-  ].join('\n\n')
+    `The Final Carousel's ${c.slides.length} slides, in order:\n${slides.join('\n')}`,
+    `Final Carousel slides, back to front, with boxes in px on a ${c.view.canvas.width} × ${c.view.canvas.height} canvas:\n${JSON.stringify(c.view.slides)}`,
+  ]
+  if (c.view.slots) parts.push(`Final Carousel slots (null = empty slide):\n${JSON.stringify(c.view.slots)}`)
+  if (c.view.frames?.length) parts.push(`Unplaced frames on the board:\n${JSON.stringify(c.view.frames)}`)
+  if (c.view.looseLayers?.length) parts.push(`Loose elements on the open board ("bd_board000"):\n${JSON.stringify(c.view.looseLayers)}`)
+  return [...parts, ...choicesText(c.photos)].join('\n\n')
 }
 
 /**

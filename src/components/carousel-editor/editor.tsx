@@ -1,6 +1,6 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useNavSlot } from '#/components/app-nav'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
@@ -38,14 +38,14 @@ import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView, SentAsk } from '#/lib/takes'
 import { liveSlots, type LiveEvent } from '#/lib/live-work'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, askTakes, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ShareSheet } from './share-sheet'
 import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { CarouselSlotPicker, FinalStrip } from './final-strip'
-import { GlendySpotlight } from './glendy-spotlight'
+import { GlendyChat } from './glendy-chat'
 import { LIVE_MS } from './live-slots'
 import { useReducedMotion } from '#/components/glendy-mark'
 import { UploadsPanel, type Incoming } from './uploads'
@@ -171,10 +171,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [sharing, setSharing] = useState(false)
-  // The rail's open panel, so Replace can open Uploads.
-  const [rail, setRail] = useState<string | null>(null)
-  const [spotlight, setSpotlight] = useState(false)
-  const spotlightInput = useRef<HTMLInputElement>(null)
+  // The rail's open panel, starting with Glendy's chat on the left, so Replace can switch to Uploads.
+  const [rail, setRail] = useState<string | null>(siteConfig.name)
   const board = useRef<BoardView>(null)
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null)
   // Each photo's video moment or upload name, which a photo layer shows but doesn't hold.
@@ -577,17 +575,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         if (tool !== 'Uploads') setSwapTarget(null)
       }}
       mood="happy"
-      panel={null}
-      floatingTools
-      onGlendyClick={() => {
-        if (spotlight) {
-          spotlightInput.current?.blur()
-          setSpotlight(false)
-        } else {
-          setSpotlight(true)
-          spotlightInput.current?.focus()
-        }
-      }}
+      panel={<EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} whenSaved={sync.whenSaved} />}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel onAdd={(patch) => onToolAdd(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel onAdd={(shape) => onToolAdd(defaultShapeLayer(shape, doc.aspect))} /> },
@@ -610,7 +598,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         },
       ]}
     >
-      <TopBar carousel={carousel} title={doc.title} hidePhoneBack onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
+      <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
           busy={busy}
@@ -686,8 +674,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
                 <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
               </div>
             )}
-            <EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} slideId={linked ? slide.id : null}
-              spotlight={spotlight} setSpotlight={setSpotlight} inputRef={spotlightInput} whenSaved={sync.whenSaved} />
             {placing && (
               <div role="dialog" aria-label="Add this photo to which slide?" className={`absolute inset-x-4 top-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] p-4 ${CARD}`}>
                 <p className="text-sm font-semibold">Add this photo to which slide?</p>
@@ -717,7 +703,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               </div>
             )}
             {added && !notice && (
-              <p role="status" className="absolute inset-x-4 bottom-20 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+              <p role="status" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
                 Added to Slide {added.slide}
                 <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
                   Undo
@@ -726,7 +712,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             )}
             {!notice && !added && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
             {notice && (
-              <p role="alert" className="absolute inset-x-4 bottom-20 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
+              <p role="alert" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
                 <span className="flex-1">{notice}</span>
                 <button type="button" onClick={() => (setFlash(null), problem && setDismissed(problem.id))} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
                   ×
@@ -817,31 +803,30 @@ function useGlendyChat(carouselId: string, sync: CarouselSync, initial: ChatView
 }
 
 type EditorChatProps = {
-  carousel: CarouselView; doc: CarouselDoc; chat: ChatView; poll: () => Promise<void>; videoLine: string
-  slideId: string | null; spotlight: boolean; setSpotlight: (open: boolean) => void; inputRef: Ref<HTMLInputElement>
+  carousel: CarouselView
+  doc: CarouselDoc
+  chat: ChatView
+  poll: () => Promise<void>
+  videoLine: string
   whenSaved: () => Promise<void>
 }
 
-/** Glendy's panel in the editor: the chat, and a composer that asks Glendy about the slides a message names. */
-function EditorChat({ carousel, doc, chat, poll, videoLine, slideId, spotlight, setSpotlight, inputRef, whenSaved }: EditorChatProps) {
-  const send = async ({ text, requestKey, slideId, parentTakeIds }: SentAsk) => {
+/** Glendy's panel in the editor: docked on the left rail alongside the board. */
+function EditorChat({ carousel, doc, chat, poll, videoLine, whenSaved }: EditorChatProps) {
+  const send = async ({ text, requestKey }: SentAsk) => {
     await whenSaved()
-    const data = { carouselId: carousel.id, requestKey, text }
-    const result = await (slideId ? askTakes({ data: { ...data, slideId, parentTakeIds } }) : askGlendyInChat({ data })).catch(() => null)
+    const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey, text } }).catch(() => null)
     if (!result?.ok) return result?.error ?? 'unreachable'
     await poll()
     return null
   }
   return (
-    <GlendySpotlight
-      open={spotlight}
-      onOpenChange={setSpotlight}
-      slideId={slideId}
-      inputRef={inputRef}
+    <GlendyChat
       chat={chat}
       carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: doc.aspect, slides: doc.slides }}
       videoLine={videoLine}
       summary={<DraftNote doc={doc} />}
+      placeholder={`Ask ${siteConfig.name}…`}
       onSend={send}
       canRetry={(turn) => turn.slideId === null || doc.slides.some((slide) => slide.id === turn.slideId)}
       onAnswered={() => void poll()}

@@ -13,7 +13,7 @@ import { PreviewVideo } from './timeline'
 // Every frame is SLIDE_W world units wide.
 const SLIDE_W = 400
 const HEADER = 48
-const SPOTLIGHT_CLEARANCE = 76
+const SPOTLIGHT_CLEARANCE = 24
 const MIN_ZOOM = 0.15
 const MAX_ZOOM = 4
 const FRAME_ACTION = `${buttonClass('secondary', 'sm')} h-7 shrink-0 px-2 text-xs sm:h-7`
@@ -400,7 +400,7 @@ export function Workspace({
         </div>
       ) : null}
       {v && showZoom && (
-        <div className="absolute right-3 bottom-20 z-[4] flex items-center gap-2">
+        <div className="absolute right-3 bottom-4 z-[4] flex items-center gap-2">
           <button
             type="button"
             disabled={pool.length >= MAX_POOL}
