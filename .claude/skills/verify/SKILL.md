@@ -34,7 +34,15 @@ Run from the checkout under test.
 
 3. For manual driving and `verify:styles`: `npm run db:migrate:local`, then `npm run starters:r2` once (local R2 copies of the starter styles' slides, which the draft model reads). Ready when every migration under `drizzle/` shows `✅` (or it reports none to apply). State lives in this checkout's `.wrangler/`, so checkouts don't share data. `verify:flow` needs neither: each run copies `.wrangler/verify/template-<hash>/` (migrated and seeded, rebuilt in about 40 seconds when a migration or a starter slide changes) to its own `.wrangler/verify/run-<id>/` and points `vite dev` at it (`scripts/verify-state.ts`). `VERIFY_STATE=<dir>` runs on that state instead.
 
-`verify:flow` starts and stops its own `vite dev` on the `BETTER_AUTH_URL` port with `--strictPort`. Don't start `npm run dev` on that port first. For manual driving, `npm run dev -- --port 3100 --strictPort` is ready when it prints `Local:   http://localhost:3100/`. The port must match `BETTER_AUTH_URL`, because Better Auth rejects other origins. `scripts/run-glendy` does all of this for manual driving: it starts OrbStack (the video-to-carousel ffmpeg container needs a running Docker engine), makes a fake-server `.dev.vars` when there is none, migrates, starts the fakes `.dev.vars` points at and `vite dev`, and stops them on Ctrl-C.
+`verify:flow` starts and stops its own `vite dev` on the `BETTER_AUTH_URL` port with `--strictPort`. Don't start `npm run dev` on that port first. For manual driving, `npm run dev -- --port 3100 --strictPort` is ready when it prints `Local:   http://localhost:3100/`. The port must match `BETTER_AUTH_URL`, because Better Auth rejects other origins. `scripts/run-glendy` does all of this for manual driving: it starts OrbStack on macOS (or Docker Engine on Linux; the video-to-carousel ffmpeg container needs a running Docker engine), makes a fake-server `.dev.vars` when there is none, migrates, starts the fakes `.dev.vars` points at and `vite dev`, and stops them on Ctrl-C.
+
+## Cloud Agent (Grok Build)
+
+`.cursor/environment.json` is the repo-managed Cloud Agent environment. `install` runs `npm ci`. `start` runs `.cursor/start.sh`, which starts `dockerd` when systemd is not PID 1, sets `GLENDY_LOCAL_BINDINGS=1` (Vite starts without Wrangler OAuth; Workers AI Whisper and Vectorize are off), then `scripts/run-glendy` (fake TikTok/Meta/Apify/AI, local D1, `vite dev` on http://localhost:3000). Chrome is at `/usr/bin/google-chrome-stable` for `playwright-core` `channel: 'chrome'`.
+
+Do not run `npm run env:pull` or use Infisical, real AI Gateway, Apify, or Stripe keys. `run-glendy` writes `.dev.vars` from `.dev.vars.example` with fresh local secrets. Sign-up is open in this setup.
+
+Wait until `curl -fsS http://localhost:3000/` succeeds before driving the UI. `verify:flow` starts its own server on `BETTER_AUTH_URL` (port 3000 in the example): stop `run-glendy` first if that port is taken. A feature subset is `npm run verify:flow -- --features login-guards,auth-onboarding`. Carousels also need Docker (for ffmpeg) and Wrangler access to remote Workers AI Whisper; billing needs Stripe sandbox keys.
 
 ## Doctor
 
@@ -43,8 +51,9 @@ All of these are read-only:
 ```sh
 lsof -nP -iTCP:3100 -sTCP:LISTEN                    # empty before verify:flow; otherwise pick another port
 node -e 'const v=require("util").parseEnv(require("fs").readFileSync(".dev.vars","utf8"));for(const[k,x]of Object.entries(v))console.log(k,"len="+x.length)'
-ls "/Applications/Google Chrome.app"                  # verify:flow drives installed Chrome
-docker info --format "{{.ServerVersion}}"              # the media container needs a running engine (OrbStack or Docker Desktop)
+ls "/Applications/Google Chrome.app"                  # macOS: verify:flow drives installed Chrome
+google-chrome --version                                # Linux Cloud Agent: playwright-core channel chrome
+docker info --format "{{.ServerVersion}}"              # the media container needs a running engine (OrbStack, Docker Desktop, or Docker Engine)
 npx wrangler whoami --json | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(j.accounts.some(a=>a.id==="32967fffa44c1d38bc86ab6e4e419edb")?"YK Labs ok":"NO YK Labs")'
 infisical --version                                   # only for env:pull and env:check without --skip=infisical
 ```
@@ -88,3 +97,19 @@ A proof shows the command, its exit code, and the observed end state: the `✓` 
 - Leave `.wrangler/` alone. It is gitignored local state. `verify:flow` keeps its newest `.wrangler/verify/run-<id>/` for a look after a failure and removes older ones itself.
 - After `--keep`, press Ctrl-C in that run; it stops its own dev server and fakes.
 - Keep `$EV`.
+
+## Proof it works
+
+Cloud Agent VM (Ubuntu 24.04, Node 22, Docker Engine 29.1.3 + buildx, Google Chrome, fake servers from `.dev.vars.example`). No Infisical.
+
+1. `npm ci` (idempotent on a second run).
+2. `.cursor/start.sh` → `scripts/run-glendy` with `GLENDY_LOCAL_BINDINGS=1`. First Vite start built `cloudflare-dev/mediaprocessor` and served `http://localhost:3000/` (HTTP 200).
+3. Browser: landing → `/signup` → emailed code from the Vite log → onboarding (About you, Brand, Skip connect) → signed-in `/posts`.
+4. `npm run check` — typecheck, lint, 967 tests, migration check, production build. Passed.
+5. `GLENDY_LOCAL_BINDINGS=1 npm run verify:flow -- --features login-guards,auth-onboarding` — `PASS: 37 checks`.
+
+Carousels / live drafts still need Wrangler auth for remote Workers AI Whisper and Vectorize (`CLOUDFLARE_API_TOKEN` on the YATB account). Billing needs Stripe sandbox keys. Do not put those in the Cloud Agent environment unless you intend to spend.
+
+![Landing](../../../.cursor/proof/landing.png)
+![Sign up](../../../.cursor/proof/signup.png)
+![Posts after onboarding](../../../.cursor/proof/posts.png)
