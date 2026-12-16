@@ -100,28 +100,15 @@ export function extractSlidePalette(doc: CarouselDoc, preferred?: Slide): SlideP
   const background = ordered.find((s) => s.background)?.background ?? DEFAULT_FRAME_BACKGROUND
   const darkBg = relativeLuminance(background) < 0.35
 
-  let font: TextLayer['font'] = DEFAULT_FONT
-  let accent = DEFAULT_ACCENT
-  let foundFont = false
-  let foundAccent = false
-
-  for (const slide of ordered) {
-    for (const layer of slide.layers) {
-      if (!foundFont && layer.type === 'text') {
-        font = layer.font
-        foundFont = true
-      }
-      if (!foundAccent) {
-        const candidate = layer.type === 'shape' ? layer.fill : layer.type === 'text' ? layer.background : null
-        if (candidate && isChromatic(candidate)) {
-          accent = candidate
-          foundAccent = true
-        }
-      }
-      if (foundFont && foundAccent) break
-    }
-    if (foundFont && foundAccent) break
-  }
+  const layers = ordered.flatMap((s) => s.layers)
+  // The most used font, so one decorative layer (Quote's Playfair mark) doesn't restyle every later slide.
+  const fonts = layers.flatMap((l) => (l.type === 'text' ? [l.font] : []))
+  const uses = (font: TextLayer['font']) => fonts.filter((f) => f === font).length
+  const font = fonts.reduce((best, f) => (uses(f) > uses(best) ? f : best), fonts[0] ?? DEFAULT_FONT)
+  const accent =
+    layers
+      .map((l) => (l.type === 'shape' ? l.fill : l.type === 'text' ? l.background : null))
+      .find((c): c is string => !!c && isChromatic(c)) ?? DEFAULT_ACCENT
 
   return {
     background,
@@ -153,7 +140,7 @@ function blocksForLayout(id: SlideLayoutId, palette: SlidePalette): LayoutBlock[
     case 'title-body':
       return [
         {
-          lines: 2,
+          lines: 1,
           patch: { ...base, text: 'Slide headline', size: 0.074, weight: 800, align: 'left', lineHeight: 1.15 },
         },
         {

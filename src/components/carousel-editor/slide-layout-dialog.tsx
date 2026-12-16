@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { useId } from 'react'
 import { CarouselSlide } from '#/components/carousel-slide'
 import { Dialog } from '#/components/sheet'
 import { buttonClass } from '#/components/ui'
@@ -24,10 +24,7 @@ export function SlideLayoutDialog({ target, aspect, palette, onPick, onEmptySlot
   const titleId = useId()
   const previewWidth = PREVIEW_WIDTH[aspect]
 
-  const previews = useMemo(
-    () => SLIDE_LAYOUTS.map((layout) => ({ ...layout, slide: buildLayoutSlide(layout.id, aspect, palette, { preview: true }) })),
-    [aspect, palette],
-  )
+  const previews = SLIDE_LAYOUTS.map((layout) => ({ ...layout, slide: buildLayoutSlide(layout.id, aspect, palette, { preview: true }) }))
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
@@ -49,7 +46,7 @@ export function SlideLayoutDialog({ target, aspect, palette, onPick, onEmptySlot
           </button>
         ))}
       </div>
-      {target === 'final' && onEmptySlot && (
+      {onEmptySlot && (
         <div className="mt-4 flex justify-end border-t border-zinc-100 pt-3">
           <button type="button" onClick={onEmptySlot} className={buttonClass('secondary', 'sm')}>
             Empty slot

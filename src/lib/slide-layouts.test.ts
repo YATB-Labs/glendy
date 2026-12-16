@@ -90,6 +90,12 @@ describe('slide-layouts', () => {
     expect((slide.layers[2] as TextLayer).background).toBe('#16a34a')
   })
 
+  it("keeps the carousel's font after a Quote slide instead of its decorative serif", () => {
+    const doc = makeDoc({ slides: [buildLayoutSlide('list', '4:5'), buildLayoutSlide('quote', '4:5')] })
+    const { slide } = addLayoutOps(doc, 'final', 'cta')
+    expect((slide.layers as TextLayer[]).map((l) => l.font)).toEqual(['TikTok Sans', 'TikTok Sans', 'TikTok Sans'])
+  })
+
   it('adds a layout to the board pool and round-trips through undo', () => {
     const doc = makeDoc({ aspect: '9:16' })
     const { slide, ops } = addLayoutOps(doc, 'board', 'list', 'sl_initial1')
