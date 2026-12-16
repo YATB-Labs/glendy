@@ -32,9 +32,11 @@ import {
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/library-photos'
+import { previewFrame, previewFrameInput } from '#/server/carousel/preview'
 import { TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
 import { getStyle, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
+import { mcpImageContent, withMcpImages } from './protocol'
 import { consumeMcpCall } from './quota'
 
 export type McpToolCost = 'free' | 'model'
@@ -238,6 +240,18 @@ const LIFECYCLE_TOOLS: McpTool[] = [
     cutFrameInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
     (actor, input) => cutFrame(actor, input),
+  ),
+  makeTool(
+    'preview_frame',
+    'Renders one board frame or Final Carousel slide through the export renderer at half size and returns it as an image. Provide either frameId or 1-based slide, not both.',
+    previewFrameInput,
+    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+    async (actor, input) => {
+      const result = await previewFrame(actor, input)
+      if (!result.ok) return result
+      const { data, mimeType, ...meta } = result
+      return withMcpImages({ ...meta, mimeType }, [mcpImageContent(data, mimeType)])
+    },
   ),
   makeTool(
     'export_carousel',

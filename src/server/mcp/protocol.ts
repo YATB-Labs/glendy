@@ -15,6 +15,18 @@ const SERVER_INSTRUCTIONS = [
 
 export type JsonRpcId = string | number | null
 
+export const MCP_IMAGES = Symbol('mcp images')
+export type McpImageContent = { type: 'image'; data: string; mimeType: string }
+
+/** Attaches MCP image content blocks to a tool result without exposing base64 in JSON text or structuredContent. */
+export function withMcpImages<T extends Record<string, unknown>>(result: T, images: McpImageContent[]): T {
+  return Object.assign(result, { [MCP_IMAGES]: images })
+}
+
+export function mcpImageContent(bytes: Uint8Array, mimeType: string): McpImageContent {
+  return { type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType }
+}
+
 export type JsonRpcSuccess = { jsonrpc: '2.0'; id: JsonRpcId; result: unknown }
 export type JsonRpcFailure = { jsonrpc: '2.0'; id: JsonRpcId; error: { code: number; message: string; data?: unknown } }
 export type JsonRpcResponse = JsonRpcSuccess | JsonRpcFailure
@@ -74,8 +86,9 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<J
       }
       const executed = await executeMcpTool(actor, name, params.arguments ?? {})
       if (executed.kind === 'unknown_tool') return rpcErr(id, -32602, `Unknown tool: ${name}`)
+      const images = (executed.result as { [MCP_IMAGES]?: McpImageContent[] })[MCP_IMAGES] ?? []
       return rpcOk(id, {
-        content: [{ type: 'text', text: JSON.stringify(executed.result) }],
+        content: [{ type: 'text', text: JSON.stringify(executed.result) }, ...images],
         structuredContent: executed.result,
         isError: executed.isError,
       })

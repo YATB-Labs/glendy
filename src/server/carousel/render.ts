@@ -7,7 +7,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contactSheet } from '#/lib/carousel'
-import { CarouselDoc, EXPORT_SIZE, slidePhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { BOARD_ID, CarouselDoc, EXPORT_SIZE, slidePhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carousel, carouselPhoto, slideTake } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
@@ -18,6 +18,7 @@ import { exportDocKey } from './keys'
 const RENDER_PURPOSE = 'glendy render v1'
 const DRAFT_PURPOSE = 'glendy render draft v1'
 const TAKE_PURPOSE = 'glendy render take v1'
+const FRAME_PURPOSE = 'glendy render frame v1'
 const RENDER_TTL_S = 15 * 60
 
 const sign = async (purpose: string, message: string, now: number) => {
@@ -62,6 +63,12 @@ async function draftProgress(carouselId: string, attempt: number, view: DraftVie
 export async function takeRenderUrl(carouselId: string, takeId: string, attempt: number, now = Date.now()) {
   const token = await sign(TAKE_PURPOSE, `${carouselId}.${takeId}.${attempt}`, now)
   return new URL(`/render/carousels/${carouselId}?${new URLSearchParams({ take: takeId, attempt: String(attempt), token })}`, env.BETTER_AUTH_URL).toString()
+}
+
+/** The page Browser Run screenshots for one live board frame (a Final Carousel slide or unplaced pool frame). */
+export async function frameRenderUrl(carouselId: string, frameId: string, now = Date.now()) {
+  const token = await sign(FRAME_PURPOSE, `${carouselId}.${frameId}`, now)
+  return new URL(`/render/carousels/${carouselId}?${new URLSearchParams({ frame: frameId, token })}`, env.BETTER_AUTH_URL).toString()
 }
 
 /** The render route's URL for each photo on the slide, signed by `query`. */
@@ -160,10 +167,37 @@ export async function renderSlide(
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
 
+export const renderFrameInput = z.object({
+  carouselId: z.string().min(1),
+  frame: z.string().min(1),
+  token: z.string().min(1),
+})
+
+/** What the render route's frame mode draws: one live board frame or Final Carousel slide of a draft carousel. */
+export async function renderFrame(input: z.input<typeof renderFrameInput>): Promise<Awaited<ReturnType<typeof renderSlide>>> {
+  const parsed = renderFrameInput.safeParse(input)
+  if (!parsed.success) return { ok: false, error: 'not_found' }
+  const { carouselId, frame, token } = parsed.data
+  if (frame === BOARD_ID) return { ok: false, error: 'not_found' }
+  if (!(await verify(FRAME_PURPOSE, `${carouselId}.${frame}`, token))) return { ok: false, error: 'not_found' }
+  const row = await db
+    .select({ doc: carousel.doc })
+    .from(carousel)
+    .where(and(eq(carousel.id, carouselId), eq(carousel.status, 'draft')))
+    .get()
+  const doc = row?.doc
+  const slide = doc ? [...doc.slides, ...(doc.board?.pool ?? [])].find((s) => s.id === frame) : undefined
+  if (!doc || !slide) return { ok: false, error: 'not_found' }
+  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const photos = photoUrls(carouselId, slide, new URLSearchParams({ frame, token }))
+  return { ok: true, aspect: doc.aspect, width, height, slide, photos }
+}
+
 export const renderPhotoInput = z.object({
   carouselId: z.string().min(1),
   photoId: z.string().min(1),
   revision: z.coerce.number().int().min(1).optional(),
+  frame: z.string().min(1).optional(),
   take: z.string().min(1).optional(),
   attempt: z.coerce.number().int().min(1).optional(),
   /** With `attempt` and no take: the draft slide, or the sheet, the token was signed for. */
@@ -178,11 +212,13 @@ export async function renderPhotoKey(input: z.input<typeof renderPhotoInput>) {
   const p = parsed.data
   const valid =
     p &&
-    (p.take && p.attempt
-      ? await verify(TAKE_PURPOSE, `${p.carouselId}.${p.take}.${p.attempt}`, p.token)
-      : p.attempt && (p.sheet || p.slide !== undefined)
-        ? await verify(DRAFT_PURPOSE, `${p.carouselId}.${p.attempt}.${p.sheet ? 'sheet' : p.slide}`, p.token)
-        : p.revision !== undefined && (await verifyRenderToken(p.token, p.carouselId, p.revision)))
+    (p.frame
+      ? await verify(FRAME_PURPOSE, `${p.carouselId}.${p.frame}`, p.token)
+      : p.take && p.attempt
+        ? await verify(TAKE_PURPOSE, `${p.carouselId}.${p.take}.${p.attempt}`, p.token)
+        : p.attempt && (p.sheet || p.slide !== undefined)
+          ? await verify(DRAFT_PURPOSE, `${p.carouselId}.${p.attempt}.${p.sheet ? 'sheet' : p.slide}`, p.token)
+          : p.revision !== undefined && (await verifyRenderToken(p.token, p.carouselId, p.revision)))
   const photo =
     valid &&
     (await db

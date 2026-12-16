@@ -13,6 +13,9 @@ vi.mock('#/server/db/client', () => ({
 vi.mock('#/server/carousel/processor', () => ({
   processorFetch: () => Promise.reject(new Error('the container is not used here')),
 }))
+vi.mock('#/server/carousel/browser', () => ({
+  screenshotPages: async (urls: string[]) => urls.map(() => new Uint8Array([0xff, 0xd8, 0xff, 0xd9])),
+}))
 
 const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
@@ -56,6 +59,7 @@ beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
+  testEnv.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64')
   testEnv.BILLING_ENABLED = 'false'
   testEnv.MCP_LIMITER = undefined
   testEnv.AUTH_LIMITER = undefined
@@ -157,6 +161,51 @@ describe('MCP protocol & board workflow', () => {
 
     const linked = await call('set_carousel_slide', { carouselId, action: 'link', frameId, toIndex: 0, swap: true })
     expect(linked.isError).toBe(false)
+
+    // Preview returns MCP image content alongside JSON metadata, without leaking base64 into text or structuredContent.
+    const previewRes = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/call',
+      params: { name: 'preview_frame', arguments: { carouselId, frameId } },
+    })
+    expect(previewRes && 'result' in previewRes).toBe(true)
+    const preview = (previewRes as {
+      result: {
+        content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>
+        structuredContent: Record<string, unknown>
+        isError: boolean
+      }
+    }).result
+    expect(preview.isError).toBe(false)
+    expect(preview.content).toHaveLength(2)
+    expect(preview.content[0]?.type).toBe('text')
+    expect(preview.content[1]).toEqual({
+      type: 'image',
+      mimeType: 'image/jpeg',
+      data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64'),
+    })
+    expect(preview.structuredContent).toMatchObject({
+      ok: true,
+      carouselId,
+      frameId,
+      slide: 1,
+      aspect: '4:5',
+      width: 540,
+      height: 675,
+      mimeType: 'image/jpeg',
+    })
+    expect(preview.structuredContent).not.toHaveProperty('data')
+    expect(preview.content[0]?.text).not.toContain(preview.content[1]!.data!)
+
+    // Preview by 1-based Final Carousel slide number also works, and cross-user preview is blocked.
+    const previewBySlide = await call('preview_frame', { carouselId, slide: 1 })
+    expect(previewBySlide.isError).toBe(false)
+    expect(previewBySlide.structuredContent.frameId).toBe(frameId)
+
+    const otherPreview = await call('preview_frame', { carouselId, frameId }, otherActor)
+    expect(otherPreview.isError).toBe(true)
+    expect(otherPreview.structuredContent).toEqual({ ok: false, error: 'not_found' })
 
     const revs = await call('list_carousel_revisions', { carouselId })
     const revisions = revs.structuredContent.revisions as { revision: number; actor: { via: string; runId: string | null } }[]
