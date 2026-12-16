@@ -1,0 +1,38 @@
+building the verify state template .wrangler/verify/template-58df66a96dc2 (migrations and starter slides; once per change to either)
+tools/list includes: [ 'get_brand_kit', 'update_brand_kit' ]
+
+> create_carousel {"title":"Kit demo"}
+< isError=false {"ok":true,"conversionId":"sc_3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec","carousel":{"id":"3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec","conversionId":"sc_3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec","brandId":"b1","status":"draft","attempt":1,"errorCode":null,"title":"Kit demo","revision":1,"model":null,"progress":null,"createdAt":"2026-12-16T23:35:42.000Z","updatedAt":"2026-12-16T23:35:42.000Z"}}
+
+> get_brand_kit {"carouselId":"3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec"}
+< isError=false {"ok":true,"brandId":"b1","name":"Ada Studio","colors":[],"fonts":[]}
+
+> update_brand_kit {"carouselId":"3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec","colors":["#548CFF","#18181b"],"fonts":["TikTok Sans"]}
+< isError=false {"ok":true,"brandId":"b1","name":"Ada Studio","colors":["#548cff","#18181b"],"fonts":["TikTok Sans"]}
+
+> update_brand_kit {"brandId":"b1","colors":["#548cff","#18181b","#ffffff"]}
+< isError=false {"ok":true,"brandId":"b1","name":"Ada Studio","colors":["#548cff","#18181b","#ffffff"],"fonts":["TikTok Sans"]}
+
+> get_carousel {"carouselId":"3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec"}
+< isError=false {"ok":true,"revision":1,"title":"Kit demo","aspect":"4:5","canvas":{"width":1080,"height":1350},"slides":[{"id":"sl_85545f257c88","number":1,"background":"#18181b","pos":{"x":0,"y":0}}],"frames":[],"looseLayers":[],"brandKit":{"colors":["#548cff","#18181b","#ffffff"],"fonts":["TikTok Sans"]}}
+
+> get_brand_kit {"carouselId":"3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec","brandId":"b1"}
+< isError=true {"ok":false,"error":"invalid_input"}
+
+> get_brand_kit {"brandId":"b1"}   [as Ben]
+< isError=true {"ok":false,"error":"not_found"}
+
+> update_brand_kit {"carouselId":"3b18ceef-4b31-47ba-9f2c-4dcdd78a1aec","colors":["#000000"]}   [as Ben]
+< isError=true {"ok":false,"error":"not_found"}
+
+> get_brand_kit {"brandId":"b1"}
+< isError=false {"ok":true,"brandId":"b1","name":"Ada Studio","colors":["#548cff","#18181b","#ffffff"],"fonts":["TikTok Sans"]}
+
+> create_carousel {"styleId":"st1","topic":"5 habits that save 3 hours","title":"Styled demo"}
+< isError=false {"ok":true,"conversionId":"sc_07a6dbf4-553e-4eca-8db2-e5fa16532a3c","carousel":{"id":"07a6dbf4-553e-4eca-8db2-e5fa16532a3c","conversionId":"sc_07a6dbf4-553e-4eca-8db2-e5fa16532a3c","brandId":"b1","status":"draft","attempt":1,"errorCode":null,"title":"Styled demo","revision":1,"model":null,"progress":null,"createdAt":"2026-12-16T23:35:42.000Z","updatedAt":"2026-12-16T23:35:42.000Z"},"askId":"ca_7780d4f7a8a9"}
+
+> get_carousel_status {"carouselId":"07a6dbf4-553e-4eca-8db2-e5fa16532a3c"}
+< isError=false {"ok":true,"carousel":{"id":"07a6dbf4-553e-4eca-8db2-e5fa16532a3c","conversionId":"sc_07a6dbf4-553e-4eca-8db2-e5fa16532a3c","brandId":"b1","status":"draft","attempt":1,"errorCode":null,"title":"Styled demo","revision":1,"model":null,"progress":null,"createdAt":"2026-12-16T23:35:42.000Z","updatedAt":"2026-12-16T23:35:42.000Z"}}
+
+> create_carousel {"styleId":"st1"}   [as Ben]
+< isError=true {"ok":false,"error":"not_found"}
