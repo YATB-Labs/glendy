@@ -4,8 +4,9 @@
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { Aspect, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { Aspect, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
+import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { db } from '#/server/db/client'
 import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -141,6 +142,19 @@ const batchId = z.uuid().optional().describe('Your id for this change. Sending t
 /** The ops that change carousel structure, title, aspect, slots, frame backgrounds, or frame positions. */
 const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.setBackground', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
 
+const layout = z.enum(SLIDE_LAYOUTS.map((l) => l.id) as [(typeof SLIDE_LAYOUTS)[number]['id'], ...(typeof SLIDE_LAYOUTS)[number]['id'][]]).optional().describe(`Optional starting layout: ${SLIDE_LAYOUTS.map((l) => l.id).join(', ')}. Its text layers come first, in the carousel's own colors.`)
+
+/** The frame a batch already added (a retry of the same batchId), with the revision it landed in. */
+async function landedFrame(carouselId: string, batchId: string) {
+  const row = await db
+    .select({ revision: carouselRevision.revision, ops: carouselRevision.ops })
+    .from(carouselRevision)
+    .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
+    .get()
+  const added = row?.ops.find((o) => o.op === 'pool.add' || o.op === 'slide.add')
+  return row && added && (added.op === 'pool.add' || added.op === 'slide.add') ? { frameId: added.slide.id, revision: row.revision } : null
+}
+
 const optionalId = Id.optional().describe('Optional layer id ("ly_..."). Auto-generated when omitted.')
 const BoardTextLayer = TextLayer.extend({ id: optionalId })
 const BoardShapeLayer = ShapeLayer.extend({ id: optionalId })
@@ -229,7 +243,7 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'create_frame',
-    'Creates a new frame directly on the freeform board so the creator can inspect it and optionally use it as a slide in the Final Carousel. Pass layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from find_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights).',
+    'Creates a new frame directly on the freeform board so the creator can inspect it and optionally use it as a slide in the Final Carousel. Pass an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from find_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights).',
     z.object({
       carouselId,
       batchId,
@@ -237,32 +251,28 @@ export const TOOLS: CarouselTool[] = [
       layers: z.array(BoardLayer).max(100).default([]),
       x: z.number().optional().describe('Optional horizontal board coordinate in frame widths.'),
       y: z.number().optional().describe('Optional vertical board coordinate in frame heights.'),
+      layout,
     }),
-    async (actor, { carouselId: id, batchId: batch, background, layers, x, y }) => {
+    async (actor, { carouselId: id, batchId: batch, background, layers, x, y, layout }) => {
       if (batch) {
-        const existing = await db
-          .select({ revision: carouselRevision.revision, ops: carouselRevision.ops })
-          .from(carouselRevision)
-          .where(and(eq(carouselRevision.carouselId, id), eq(carouselRevision.batchId, batch)))
-          .get()
-        const existingOp = existing?.ops.find((o) => o.op === 'pool.add')
-        if (existing && existingOp && existingOp.op === 'pool.add') {
-          const check = await owned(actor, id)
-          if (!check) return { ok: false, error: 'not_found' }
-          return { ok: true, frameId: existingOp.slide.id, revision: existing.revision }
-        }
+        const existing = await landedFrame(id, batch)
+        if (existing) return (await owned(actor, id)) ? { ok: true, ...existing } : { ok: false, error: 'not_found' }
       }
       const resolved = await resolveBoardLayers(actor, id, layers)
       if (!resolved.ok) return resolved
-      const frameId = newId('sl')
-      const row = x === undefined || y === undefined ? await owned(actor, id) : null
-      const auto = row?.doc ? availableFramePos(row.doc, { x: 0, y: 1.28 }) : null
-      const px = x !== undefined ? round(x) : auto?.x
-      const py = y !== undefined ? round(y) : auto?.y
+      const row = layout || x === undefined || y === undefined ? await owned(actor, id) : null
+      if (layout && !row?.doc) return { ok: false, error: row ? 'not_draft' : 'not_found' }
+      const start = layout && row?.doc ? addLayoutOps(row.doc, 'board', layout) : null
+      const frameId = start?.slide.id ?? newId('sl')
+      const auto = start ? null : row?.doc ? availableFramePos(row.doc, { x: 0, y: 1.28 }) : null
+      const placed = start?.ops[0]?.op === 'pool.add' ? start.ops[0] : null
+      const px = x !== undefined ? round(x) : (placed?.x ?? auto?.x)
+      const py = y !== undefined ? round(y) : (placed?.y ?? auto?.y)
+      const bg = background ?? start?.slide.background
       const result = await applyCarouselOps(actor, {
         carouselId: id,
         batchId: batch ?? crypto.randomUUID(),
-        ops: [{ op: 'pool.add', slide: { id: frameId, ...(background ? { background } : {}), layers: resolved.layers }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
+        ops: [{ op: 'pool.add', slide: { id: frameId, ...(bg ? { background: bg } : {}), layers: [...(start?.slide.layers ?? []), ...resolved.layers] }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
       })
       return result.ok ? { ok: true, frameId, revision: result.revision } : result
     },
@@ -302,33 +312,49 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'set_carousel_slide',
-    'Manages slides in the Final Carousel: assigns a board frame to a slide (link), removes a slide back to an unplaced board frame (unlink), reorders a slide (move), adds an empty slide (add_slide), or removes an empty slide (remove_slide).',
+    'Manages slides in the Final Carousel: assigns a board frame to a slide (link), removes a slide back to an unplaced board frame (unlink), reorders a slide (move), adds an empty slide (add_slide) or one from a layout, removes an empty slide (remove_slide), or copies a frame below the original (duplicate; a slide\'s copy lands right after it). add_slide with layout and duplicate return the new frameId.',
     z.object({
       carouselId,
       batchId,
-      action: z.enum(['link', 'unlink', 'move', 'add_slide', 'remove_slide']),
-      frameId: z.string().min(1).optional().describe('Required for link, unlink, and move.'),
+      action: z.enum(['link', 'unlink', 'move', 'add_slide', 'remove_slide', 'duplicate']),
+      frameId: z.string().min(1).optional().describe('Required for link, unlink, move, and duplicate.'),
       toIndex: z.number().int().min(0).optional().describe('0-based Final Carousel slide index for link, move, or remove_slide.'),
       swap: z.boolean().default(true).describe('For link: true replaces the slide at toIndex (leaving the previous slide as an unplaced frame); false inserts a new slide.'),
+      layout,
     }),
-    async (actor, { carouselId: id, batchId: batch, action, frameId, toIndex, swap }) => {
-      let op: Op
-      if (action === 'add_slide') {
-        op = { op: 'slot.add' }
+    async (actor, { carouselId: id, batchId: batch, action, frameId, toIndex, swap, layout }) => {
+      const ops: Op[] = []
+      let added: string | undefined
+      if (batch && (action === 'duplicate' || (action === 'add_slide' && layout))) {
+        const existing = await landedFrame(id, batch)
+        if (existing) return (await owned(actor, id)) ? { ok: true, ...existing } : { ok: false, error: 'not_found' }
+      }
+      if (action === 'duplicate' || (action === 'add_slide' && layout)) {
+        const row = await owned(actor, id)
+        if (!row) return { ok: false, error: 'not_found' }
+        if (!row.doc) return { ok: false, error: 'not_draft' }
+        const target = action === 'duplicate' && frameId !== BOARD_ID ? findContainer(row.doc, frameId ?? '') : undefined
+        if (action === 'duplicate' && !target) return { ok: false, error: frameId ? 'not_found' : 'invalid_input' }
+        const built = target ? duplicateFrameOps(row.doc, target) : addLayoutOps(row.doc, 'final', layout as NonNullable<typeof layout>)
+        ops.push(...built.ops)
+        added = built.slide.id
+      } else if (action === 'add_slide') {
+        ops.push({ op: 'slot.add' })
       } else if (action === 'remove_slide') {
         if (toIndex === undefined) return { ok: false, error: 'invalid_input' }
-        op = { op: 'slot.remove', index: toIndex }
+        ops.push({ op: 'slot.remove', index: toIndex })
       } else {
         if (!frameId) return { ok: false, error: 'invalid_input' }
-        op =
+        ops.push(
           action === 'unlink'
             ? { op: 'slide.unlink', slideId: frameId }
             : action === 'move'
               ? { op: 'slide.move', slideId: frameId, toIndex: toIndex ?? 0 }
-              : { op: 'slide.link', slideId: frameId, toIndex: toIndex ?? 0, swap }
+              : { op: 'slide.link', slideId: frameId, toIndex: toIndex ?? 0, swap },
+        )
       }
-      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: [op] })
-      return result.ok ? { ok: true, revision: result.revision } : result
+      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops })
+      return result.ok ? { ok: true, revision: result.revision, ...(added ? { frameId: added } : {}) } : result
     },
   ),
   tool(

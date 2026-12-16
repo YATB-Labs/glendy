@@ -197,6 +197,14 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
 
+    // Frame duplication and slide layouts reach both agents through the one registry.
+    const schemaOf = (tools: { name: string; inputSchema?: unknown }[], name: string) => JSON.stringify(tools.find((t) => t.name === name)?.inputSchema)
+    for (const tools of [listMcpTools(), CHAT_TOOLS]) {
+      expect(schemaOf(tools, 'set_carousel_slide')).toContain('"duplicate"')
+      expect(schemaOf(tools, 'set_carousel_slide')).toContain('"layout"')
+      expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
+    }
+
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')
     const listed = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
