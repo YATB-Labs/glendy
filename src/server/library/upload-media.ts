@@ -69,39 +69,21 @@ export type UploadMediaResult =
   | { ok: false; error: UploadMediaError }
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+const BLOCKED_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa', '.localdomain', '.glendy.ai'] as const
+
+const hasBytes = (bytes: Uint8Array, at: number, expected: readonly number[]) =>
+  bytes.byteLength >= at + expected.length && expected.every((v, i) => bytes[at + i] === v)
+
+const hasAscii = (bytes: Uint8Array, at: number, text: string) =>
+  bytes.byteLength >= at + text.length && [...text].every((c, i) => bytes[at + i] === c.charCodeAt(0))
 
 /** Sniffs a supported raster image MIME type from leading magic bytes, or returns null. */
 export function sniffImageType(bytes: Uint8Array): McpImageType | null {
-  if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
-  if (bytes.byteLength >= 8 && PNG_SIG.every((v, i) => bytes[i] === v)) return 'image/png'
-  if (
-    bytes.byteLength >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return 'image/webp'
-  }
-  if (
-    bytes.byteLength >= 6 &&
-    bytes[0] === 0x47 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x38 &&
-    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
-    bytes[5] === 0x61
-  ) {
-    return 'image/gif'
-  }
-  if (bytes.byteLength >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
-    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11])
-    if (brand === 'avif' || brand === 'avis') return 'image/avif'
-  }
+  if (hasBytes(bytes, 0, [0xff, 0xd8, 0xff])) return 'image/jpeg'
+  if (hasBytes(bytes, 0, PNG_SIG)) return 'image/png'
+  if (hasAscii(bytes, 0, 'RIFF') && hasAscii(bytes, 8, 'WEBP')) return 'image/webp'
+  if (hasAscii(bytes, 0, 'GIF87a') || hasAscii(bytes, 0, 'GIF89a')) return 'image/gif'
+  if (hasAscii(bytes, 4, 'ftyp') && (hasAscii(bytes, 8, 'avif') || hasAscii(bytes, 8, 'avis'))) return 'image/avif'
   return null
 }
 
@@ -148,20 +130,9 @@ export function validateRemoteImageUrl(rawUrl: string): URL | null {
   if (host.startsWith('[') || host.includes(':')) return null
   // Reject IPv4 literals (URL parser already normalizes decimal/hex/octal IPv4 forms to dotted quad)
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return null
-  // Reject single-label hosts and local/internal namespaces
+  // Reject single-label hosts, local/internal namespaces, and Glendy's own hosts
   if (!host.includes('.')) return null
-  if (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    host.endsWith('.home.arpa') ||
-    host.endsWith('.localdomain')
-  ) {
-    return null
-  }
-  // Reject Glendy's own hosts to prevent self-referential fetches
-  if (host === 'glendy.ai' || host.endsWith('.glendy.ai')) return null
+  if (host === 'localhost' || host === 'glendy.ai' || BLOCKED_HOST_SUFFIXES.some((s) => host.endsWith(s))) return null
   const self = ownHost()
   if (self && host === self) return null
 
