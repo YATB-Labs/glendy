@@ -265,7 +265,7 @@ export function Picker({
 export function Field({
   label,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'children'> & { label: string }) {
   return (
     <label className="block text-sm">
       <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>

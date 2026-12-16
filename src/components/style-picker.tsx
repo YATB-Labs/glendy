@@ -1,10 +1,9 @@
-// The Convert button for one video, with the Carousel Style its draft follows picked right above it. The pick only
-// words the creator's message to Glendy, which finds the style by its name. A video converted before gets another
-// carousel; its video is ready already. "New style…" opens the full style
-// editor in a dialog, and the new style is picked once it's used.
+// Shared Carousel Style picker and the Convert button for one video. Picking a style words the creator's message to
+// Glendy, which finds the style by name. "New style…" opens the full style editor in a dialog, and the new style is
+// picked once it's used.
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { CAROUSEL_ERROR_COPY, ERROR_COPY, START_ERROR_COPY, StartError, WALLET_EMPTY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StylePreview, type PreviewStep } from '#/components/style-preview'
@@ -18,9 +17,8 @@ import { fetchStyles } from '#/server/styles/functions'
 import type { StyleListItem } from '#/server/styles/styles'
 
 const name = siteConfig.name
-const NONE = 'none'
+export const STYLE_NONE = 'none'
 const usable = (list: StyleListItem[]) => list.find((s) => !s.isEmpty)?.id ?? ''
-
 
 function detail(style: StyleListItem) {
   if (style.isEmpty) return 'Empty. Add a slide or instructions first.'
@@ -32,42 +30,61 @@ function detail(style: StyleListItem) {
 const Tile = () => <span className="block aspect-[4/5] w-6 rounded-md border-2 border-dashed border-zinc-200" />
 
 /** The brand's styles, or null when they couldn't be read. */
-const readStyles = (brandId: string) =>
-  fetchStyles({ data: { brandId } }).then(
+const readStyles = (brandId?: string) =>
+  fetchStyles({ data: brandId ? { brandId } : {} }).then(
     (r) => (r.ok ? r.styles : null),
     () => null,
   )
 
-export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: string; postId: string; conversionId: string | null }) {
-  const navigate = useNavigate()
-  const start = useServerFn(startConversion)
-  const another = useServerFn(startCarousel)
+export function StylePicker({
+  brandId,
+  value,
+  onChange,
+  onStylesChange,
+  onError,
+  noneOption,
+  defaultToNone = false,
+  disabled = false,
+}: {
+  brandId?: string
+  value: string
+  onChange: Dispatch<SetStateAction<string>>
+  onStylesChange?: (styles: StyleListItem[]) => void
+  onError?: (message: string | null) => void
+  noneOption: { label: string; detail: string }
+  defaultToNone?: boolean
+  disabled?: boolean
+}) {
   const [styles, setStyles] = useState<StyleListItem[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
-  // A style id, NONE for no style, or '' until the creator picks one. Their first usable style is picked for them.
-  const [chosen, setChosen] = useState('')
-  // The style the New style dialog is editing, while it's open.
   const [newStyle, setNewStyle] = useState<string | null>(null)
-  // The style the preview sheet shows, and how far into it, while it's open.
   const [preview, setPreview] = useState<{ styleId: string; step: PreviewStep } | null>(null)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+
+  // First load: keep the creator's pick, else the first usable style, else Blank/None when the caller defaults to it.
+  const syncLoaded = useEffectEvent((list: StyleListItem[] | null) => {
+    setLoadFailed(!list)
+    if (list) {
+      setStyles(list)
+      onStylesChange?.(list)
+    }
+    const fallback = (list && usable(list)) || (defaultToNone ? STYLE_NONE : '')
+    if (fallback) onChange((c) => c || fallback)
+  })
 
   const load = () =>
     readStyles(brandId).then((list) => {
       setLoadFailed(!list)
-      if (list) setStyles(list)
+      if (list) {
+        setStyles(list)
+        onStylesChange?.(list)
+      }
       return list
     })
 
   useEffect(() => {
     let live = true
     void readStyles(brandId).then((list) => {
-      if (!live) return
-      setLoadFailed(!list)
-      if (!list) return
-      setStyles(list)
-      setChosen((c) => c || usable(list))
+      if (live) syncLoaded(list)
     })
     return () => {
       live = false
@@ -80,10 +97,63 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
     const list = await load()
     const made = list?.find((s) => s.id === id)
     if (!use || !made) return
-    if (made.isEmpty) return setError(`“${made.title}” is empty. Add a slide or instructions to use it.`)
-    setError(null)
-    setChosen(made.id)
+    if (made.isEmpty) return onError?.(`“${made.title}” is empty. Add a slide or instructions to use it.`)
+    onError?.(null)
+    onChange(made.id)
   }
+
+  return (
+    <>
+      <Picker
+        label="Style"
+        value={value}
+        onChange={onChange}
+        placeholder="Pick a style"
+        disabled={disabled}
+        options={[
+          { value: STYLE_NONE, label: noneOption.label, detail: noneOption.detail, icon: <Tile /> },
+          ...styles.map((s) => ({
+            value: s.id,
+            label: s.title,
+            detail: detail(s),
+            disabled: s.isEmpty,
+            preview: true,
+            icon: s.fan[0] ? <StyleCover styleId={s.id} tile={s.fan[0]} /> : <Tile />,
+          })),
+        ]}
+        action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
+        onPreview={(styleId) => setPreview({ styleId, step: 'quick' })}
+      />
+      <StylePreview
+        styleId={preview?.styleId ?? null}
+        step={preview?.step ?? 'quick'}
+        picked={preview?.styleId === value}
+        onStep={(step) => setPreview((p) => p && { ...p, step })}
+        onPick={() => {
+          if (preview) onChange(preview.styleId)
+          setPreview(null)
+        }}
+        onClose={() => setPreview(null)}
+      />
+      {loadFailed && (
+        <p className="text-xs text-zinc-600">
+          {name} couldn't load your styles. Pick {noneOption.label}, or try again in a moment.
+        </p>
+      )}
+      {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
+    </>
+  )
+}
+
+export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: string; postId: string; conversionId: string | null }) {
+  const navigate = useNavigate()
+  const start = useServerFn(startConversion)
+  const another = useServerFn(startCarousel)
+  const [styles, setStyles] = useState<StyleListItem[]>([])
+  // A style id, STYLE_NONE for no style, or '' until the creator picks one. Their first usable style is picked for them.
+  const [chosen, setChosen] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function convert() {
     setPending(true)
@@ -112,38 +182,15 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
   const picked = styles.find((s) => s.id === chosen)
   return (
     <div className="space-y-3">
-      <Picker
-        label="Style"
+      <StylePicker
+        brandId={brandId}
         value={chosen}
         onChange={setChosen}
-        placeholder="Pick a style"
+        onStylesChange={setStyles}
+        onError={setError}
+        noneOption={{ label: 'None', detail: `${name} picks a look that fits the video` }}
         disabled={pending}
-        options={[
-          { value: NONE, label: 'None', detail: `${name} picks a look that fits the video`, icon: <Tile /> },
-          ...styles.map((s) => ({
-            value: s.id,
-            label: s.title,
-            detail: detail(s),
-            disabled: s.isEmpty,
-            preview: true,
-            icon: s.fan[0] ? <StyleCover styleId={s.id} tile={s.fan[0]} /> : <Tile />,
-          })),
-        ]}
-        action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
-        onPreview={(styleId) => setPreview({ styleId, step: 'quick' })}
       />
-      <StylePreview
-        styleId={preview?.styleId ?? null}
-        step={preview?.step ?? 'quick'}
-        picked={preview?.styleId === chosen}
-        onStep={(step) => setPreview((p) => p && { ...p, step })}
-        onPick={() => {
-          if (preview) setChosen(preview.styleId)
-          setPreview(null)
-        }}
-        onClose={() => setPreview(null)}
-      />
-      {loadFailed && <p className="text-xs text-zinc-600">{name} couldn't load your styles. Pick None, or try again in a moment.</p>}
       {chosen && (
         <p className="hidden text-xs text-zinc-500 lg:block">
           {picked ? `${name} writes the draft in your “${picked.title}” style.` : `No style. ${name} picks a look that fits the video.`}
@@ -153,7 +200,6 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
       <Button type="button" onClick={() => void convert()} disabled={pending || !chosen}>
         {pending ? 'Starting…' : 'Convert to carousel'}
       </Button>
-      {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
     </div>
   )
 }

@@ -87,6 +87,13 @@ export function contactSheet(aspect: Aspect, count: number) {
 export const MAX_REQUEST_CHARS = 2000
 /** What a creator asks Glendy for, naming one of their styles or none. Glendy finds a named style with its tools. */
 export const carouselRequest = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
+/** What a creator asks Glendy for when starting a scratch carousel from a style, with an optional topic. */
+export const scratchStyleRequest = (styleTitle: string, topic?: string) => {
+  const clean = topic?.trim()
+  return clean
+    ? `Make an Instagram carousel in my style, ${styleTitle}, about ${clean}.`
+    : `Make an Instagram carousel starter in my style, ${styleTitle}, with editable placeholder copy.`
+}
 
 /** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
 export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }
