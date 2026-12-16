@@ -4,6 +4,8 @@
 
 export const MICROS_PER_DOLLAR = 1_000_000
 export const MICROS_PER_CENT = 10_000
+export const WELCOME_CREDIT_MICROS = MICROS_PER_DOLLAR
+export const FREE_WEEKLY_MCP_LIMIT = 100
 
 export const WALLET_ENTRY_TYPES = ['topup', 'free_grant', 'ai_charge', 'adjustment'] as const
 export type WalletEntryType = (typeof WALLET_ENTRY_TYPES)[number]

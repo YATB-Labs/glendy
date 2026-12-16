@@ -10,6 +10,7 @@ import {
   MAX_TOPUP_CENTS,
   MICROS_PER_CENT,
   MIN_TOPUP_CENTS,
+  WELCOME_CREDIT_MICROS,
   type TopupStatus,
   type WalletEntryMetadata,
   type WalletEntryType,
@@ -62,15 +63,49 @@ export async function walletBalanceMicros(userId: string): Promise<number> {
   return Number(row?.total ?? 0)
 }
 
+export const welcomeCreditKey = (userId: string) => `free_grant:welcome:${userId}`
+
+/** Grants the one-time $1.00 hosted welcome credit once per user. No-op while billing is off. */
+export async function ensureWelcomeCredit(userId: string): Promise<{ granted: boolean }> {
+  if (!billingEnabled()) return { granted: false }
+  const key = welcomeCreditKey(userId)
+  const existing = await db.select({ id: walletLedger.id }).from(walletLedger).where(eq(walletLedger.idempotencyKey, key)).get()
+  if (existing) return { granted: false }
+  const inserted = await ledgerWrite({
+    userId,
+    entryType: 'free_grant',
+    amountMicros: WELCOME_CREDIT_MICROS,
+    idempotencyKey: key,
+    metadata: { kind: 'free_grant', reason: 'welcome' },
+  }).returning({ id: walletLedger.id })
+  return { granted: inserted.length > 0 }
+}
+
+/** Single-query fast path on steady-state reads: grants welcome credit lazily on first hosted access, then avoids writes. */
+async function readBalanceEnsuringWelcome(userId: string): Promise<number> {
+  const key = welcomeCreditKey(userId)
+  const row = await db
+    .select({
+      total: sql<number>`coalesce(sum(${walletLedger.amountMicros}), 0)`,
+      hasWelcome: sql<number>`coalesce(max(case when ${walletLedger.idempotencyKey} = ${key} then 1 else 0 end), 0)`,
+    })
+    .from(walletLedger)
+    .where(eq(walletLedger.userId, userId))
+    .get()
+  if (Number(row?.hasWelcome ?? 0) === 1) return Number(row?.total ?? 0)
+  await ensureWelcomeCredit(userId)
+  return walletBalanceMicros(userId)
+}
+
 /** Balance in microdollars for the sidebar badge, or null while billing is off. */
 export async function walletBalanceForNav(actor: BillingActor): Promise<number | null> {
-  return billingEnabled() ? walletBalanceMicros(actor.userId) : null
+  return billingEnabled() ? readBalanceEnsuringWelcome(actor.userId) : null
 }
 
 /** Pre-flight gate for hosted AI operations: always true while billing is off, else requires positive balance. */
 export async function hasWalletFunds(actor: BillingActor): Promise<boolean> {
   if (!billingEnabled()) return true
-  return (await walletBalanceMicros(actor.userId)) > 0
+  return (await readBalanceEnsuringWelcome(actor.userId)) > 0
 }
 
 /** Appends an idempotent positive credit to wallet_ledger (used by top-ups and PR 3 free-tier grant). */
@@ -179,8 +214,9 @@ const toTopupView = (row: {
 /** Full Billing page data: wallet balance, saved card, append-only activity (with top-up receipts), and pending/failed topups. */
 export async function getWalletOverview(actor: BillingActor): Promise<WalletOverview | { ok: false; error: 'billing_off' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
-  const [balanceMicros, customer, ledgerRows, topups] = await Promise.all([
-    walletBalanceMicros(actor.userId),
+  // Ensure the welcome credit exists before listing ledger rows so a user's first visit immediately sees it.
+  const balanceMicros = await readBalanceEnsuringWelcome(actor.userId)
+  const [customer, ledgerRows, topups] = await Promise.all([
     db.select().from(billingCustomer).where(eq(billingCustomer.userId, actor.userId)).get(),
     db
       .select({

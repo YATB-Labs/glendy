@@ -7,6 +7,7 @@ import { Button, CARD, FormError } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
+import type { McpUsageView } from '#/server/mcp/quota'
 
 export const Route = createFileRoute('/_app/mcp')({
   head: () => ({ meta: [{ title: 'MCP' }] }),
@@ -16,9 +17,10 @@ export const Route = createFileRoute('/_app/mcp')({
 })
 
 const dateFmt = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const shortDateFmt = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 function McpPage() {
-  const { agents, endpoint } = Route.useLoaderData()
+  const { agents, endpoint, usage } = Route.useLoaderData()
   const router = useRouter()
   const disconnect = useServerFn(disconnectMcpAgent)
 
@@ -51,9 +53,12 @@ function McpPage() {
       <h1 className="text-2xl font-semibold tracking-tight">MCP</h1>
 
       <section aria-labelledby="mcp-server-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
-        <h2 id="mcp-server-heading" className="text-base font-semibold">
-          Connect an agent
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="mcp-server-heading" className="text-base font-semibold">
+            Connect an agent
+          </h2>
+          {usage && <UsagePill usage={usage} />}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-zinc-50 px-4 py-3 font-mono text-xs text-zinc-900">
           <span className="min-w-0 flex-1 break-all" data-testid="mcp-endpoint-url">
@@ -101,6 +106,27 @@ function McpPage() {
         )}
       </section>
     </main>
+  )
+}
+
+function UsagePill({ usage }: { usage: McpUsageView }) {
+  if (usage.unlimited) {
+    return (
+      <span data-testid="mcp-usage-pill" className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">
+        Unlimited MCP calls
+      </span>
+    )
+  }
+  const exhausted = usage.used >= usage.limit
+  return (
+    <span
+      data-testid="mcp-usage-pill"
+      className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
+        exhausted ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-zinc-100 text-zinc-700'
+      }`}
+    >
+      {usage.used} / {usage.limit} weekly MCP calls · Resets {shortDateFmt.format(new Date(usage.resetsAt))} UTC
+    </span>
   )
 }
 

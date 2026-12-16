@@ -35,6 +35,7 @@ import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/l
 import { TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
 import { getStyle, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
+import { consumeMcpCall } from './quota'
 
 export type McpToolCost = 'free' | 'model'
 
@@ -313,6 +314,10 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         issues: parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
       },
     }
+  }
+  const quota = await consumeMcpCall(actor)
+  if (!quota.ok) {
+    return { kind: 'result', cost: entry.cost, isError: true, result: quota }
   }
   const output = (await entry.tool.run(actor, parsed.data as never, {})) as Record<string, unknown>
   return { kind: 'result', cost: entry.cost, isError: output.ok === false, result: output }
