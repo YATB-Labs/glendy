@@ -440,6 +440,7 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
       operation: 'ask_turn',
       model: DRAFT_MODEL,
       usage: reply.aiUsage,
+      gatewayLogId: reply.gatewayLogId,
     })
     if (reply.finishReason === 'content_filter') throw new AiFailure('takes_failed', 'the model declined to answer')
     if (reply.finishReason === 'length') {
@@ -528,7 +529,7 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
     const parent = parents.find((p) => p.id === id)
     return parent?.slide ? [{ ...parent, slide: parent.slide }] : []
   })
-  const { value: raw, usage } = await askToolWithUsage({
+  const { value: raw, usage, gatewayLogId } = await askToolWithUsage({
     model: DRAFT_MODEL,
     ...PLAN_TOOL,
     system: PLAN_SYSTEM,
@@ -551,6 +552,7 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
     operation: 'take_plan',
     model: DRAFT_MODEL,
     usage,
+    gatewayLogId,
   })
   const plan = clampPlan(raw, ordered.map((p) => p.id))
   if (!plan) throw new AiFailure('takes_failed', `the plan named no take to start from: ${JSON.stringify(raw).slice(0, 300)}`)
@@ -671,6 +673,7 @@ export async function writeTakeSlide(run: TakeRun) {
   const {
     value: { layers },
     usage,
+    gatewayLogId,
   } = await askToolWithUsage({
     model: DRAFT_MODEL,
     ...WRITE_TOOL,
@@ -692,6 +695,7 @@ export async function writeTakeSlide(run: TakeRun) {
     operation: 'take_write',
     model: DRAFT_MODEL,
     usage,
+    gatewayLogId,
   })
   const slide = sanitizeSlide(buildTake(run.parent, layers, run.aspect, `${run.takeId}${run.attempt}w`, await takePhotos(run, layers)))
   if (slide.layers.length === 0) throw new AiFailure('takes_failed', 'the take has no layers')
@@ -712,6 +716,7 @@ export async function checkTake(run: TakeRun): Promise<boolean> {
   const {
     value: { layers },
     usage,
+    gatewayLogId,
   } = await askToolWithUsage({ model: DRAFT_MODEL, ...CHECK_TOOL, maxTokens: 16_000, failure: 'takes_failed', content: checkContent(run.aspect, written, render) })
   await chargeAiCall({
     userId: run.userId,
@@ -721,6 +726,7 @@ export async function checkTake(run: TakeRun): Promise<boolean> {
     operation: 'take_check',
     model: DRAFT_MODEL,
     usage,
+    gatewayLogId,
   })
   const fixed = layers?.length ? sanitizeSlide(buildTake(written, layers, run.aspect, `${run.takeId}${run.attempt}c`, await takePhotos(run, layers))) : null
   if (!fixed?.layers.length) return false

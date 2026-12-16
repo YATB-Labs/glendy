@@ -165,3 +165,21 @@ export function computeImageEditAiCharge(model: string, images = 1, marginBps = 
     chargedMicros: Number(charged),
   }
 }
+
+/**
+ * Computes exact integer microdollar API cost and `+marginBps` wallet charge from a raw USD cost
+ * reported by Cloudflare AI Gateway (`AiGatewayLog.cost`). Single ceiling round at the microdollar boundary.
+ */
+export function computeGatewayAiCharge(apiCostUsd: number, marginBps = AI_MARGIN_BPS): ComputedAiCharge | null {
+  if (!Number.isFinite(apiCostUsd) || apiCostUsd <= 0) return null
+  const costNano = BigInt(Math.round(apiCostUsd * 1e9))
+  if (costNano <= 0n) return null
+  const apiCostMicros = Number(ceilDiv(costNano, 1000n))
+  const chargedMicros = Number(ceilDiv(costNano * (10_000n + BigInt(marginBps)), 1000n * 10_000n))
+  return {
+    pricingVersion: AI_PRICING_VERSION,
+    apiCostMicros,
+    marginBps,
+    chargedMicros,
+  }
+}

@@ -50,6 +50,7 @@ vi.mock('./ai', async (original) => {
     askToolWithUsage: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => ({
       value: await runFakeTool(req),
       usage: { inputTokens: 200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+      gatewayLogId: null,
     }),
   }
 })

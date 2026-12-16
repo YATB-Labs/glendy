@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AI_MARGIN_BPS, formatLedgerAmount } from '#/lib/billing'
 import { DRAFT_MODEL, IMAGE_MODEL } from '#/server/carousel/ai'
 import {
+  computeGatewayAiCharge,
   computeImageEditAiCharge,
   computeTokenAiCharge,
   normalizeAnthropicUsage,
@@ -120,6 +121,13 @@ describe('AI pricing table & microdollar math', () => {
       chargedMicros: 48_000,
       estimated: true,
     })
+    expect(computeGatewayAiCharge(0.036)).toMatchObject({
+      apiCostMicros: 36_000,
+      marginBps: 2000,
+      chargedMicros: 43_200,
+    })
+    expect(computeGatewayAiCharge(0.036)?.estimated).toBeUndefined()
+    expect(computeGatewayAiCharge(0)).toBeNull()
     expect(computeTokenAiCharge('unknown-model-x', { inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 })).toBeNull()
     expect(computeTokenAiCharge(DRAFT_MODEL, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 })).toBeNull()
     expect(formatLedgerAmount(-420)).toBe('-$0.00042')

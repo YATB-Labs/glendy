@@ -14,15 +14,17 @@ vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('
 const fake = vi.hoisted(() => ({ inputs: [] as Uint8Array[], answer: 'jpeg' as 'jpeg' | 'fail' | 'not_jpeg', during: async () => {} }))
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
+  const runRemove = async (jpeg: Uint8Array) => {
+    fake.inputs.push(jpeg)
+    await fake.during()
+    if (fake.answer === 'fail') throw new ai.AiFailure('edit_failed', 'the image model timed out')
+    if (fake.answer === 'not_jpeg') return new Uint8Array([1, 2, 3])
+    return jpegOf(1024, 1536)
+  }
   return {
     ...ai,
-    removeCaptions: async (jpeg: Uint8Array) => {
-      fake.inputs.push(jpeg)
-      await fake.during()
-      if (fake.answer === 'fail') throw new ai.AiFailure('edit_failed', 'the image model timed out')
-      if (fake.answer === 'not_jpeg') return new Uint8Array([1, 2, 3])
-      return jpegOf(1024, 1536)
-    },
+    removeCaptions: runRemove,
+    removeCaptionsWithMeta: async (jpeg: Uint8Array) => ({ bytes: await runRemove(jpeg), gatewayLogId: null }),
   }
 })
 

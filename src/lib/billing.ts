@@ -72,6 +72,8 @@ export type WalletEntryMetadata =
       units?: { images: number }
       pricingVersion?: string
       pricingTier?: 'standard' | 'long_context'
+      costSource?: 'ai_gateway' | 'token_pricing' | 'image_fallback'
+      gatewayLogId?: string
       estimated?: true
       apiCostMicros: number
       marginBps: number

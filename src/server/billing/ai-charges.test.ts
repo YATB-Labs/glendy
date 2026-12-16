@@ -206,21 +206,92 @@ describe('Auditable AI call credit deduction (+20% margin)', () => {
     await editPhoto(started.edit.id, run)
     // Rerunning editPhoto hits R2 cache and idempotency key -> zero double-charge.
     await editPhoto(started.edit.id, run)
-    expect(await walletBalanceMicros('u1')).toBe(952_000)
+    // Fake AI Gateway reports exact raw USD cost $0.036 -> +20% = 43,200 micros (replaces $0.04 fallback).
+    expect(await walletBalanceMicros('u1')).toBe(956_800)
 
     const photoCharge = sqlite
       .prepare(`SELECT amount_micros, metadata FROM wallet_ledger WHERE idempotency_key = ?`)
       .get(`ai:remove-captions:${started.edit.id}:1`) as { amount_micros: number; metadata: string }
-    expect(photoCharge.amount_micros).toBe(-48_000)
+    expect(photoCharge.amount_micros).toBe(-43_200)
     expect(JSON.parse(photoCharge.metadata)).toMatchObject({
       kind: 'ai_charge',
       model: IMAGE_MODEL,
       operation: 'remove_captions',
       units: { images: 1 },
-      apiCostMicros: 40_000,
+      costSource: 'ai_gateway',
+      gatewayLogId: expect.stringMatching(/^aig_fake_/),
+      apiCostMicros: 36_000,
       marginBps: 2000,
-      chargedMicros: 48_000,
+      chargedMicros: 43_200,
     })
+  })
+
+  it('reads env.AI.gateway().getLog(logId) with retry on async flush, skips $0 cached hits, and falls back when log.cost is absent', async () => {
+    await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:gw' })
+    const testEnv = env as unknown as Record<string, unknown>
+    testEnv.AI_GATEWAY_BASE_URL = ''
+    testEnv.AI_GATEWAY_ID = 'glendy'
+
+    let calls = 0
+    testEnv.AI = {
+      gateway: () => ({
+        getLog: async (id: string) => {
+          calls++
+          if (id === 'log_retry') {
+            if (calls === 1) throw new Error('AiGatewayLogNotFound')
+            return { id, cost: 0.0125, cached: false, tokens_in: 4000, tokens_out: 600 }
+          }
+          if (id === 'log_cached') {
+            return { id, cost: 0, cached: true, tokens_in: 4000, tokens_out: 600 }
+          }
+          return { id, cost: undefined, cached: false }
+        },
+      }),
+    }
+
+    // 1. Retries after initial AiGatewayLogNotFound and bills exact $0.0125 + 20% = 15,000 micros.
+    const retried = await chargeAiCall({
+      userId: 'u1',
+      carouselId: 'c1',
+      idempotencyKey: 'ai:gw:retry',
+      operation: 'draft_turn',
+      model: DRAFT_MODEL,
+      gatewayLogId: 'log_retry',
+    })
+    expect(calls).toBe(2)
+    expect(retried).toEqual({ chargedMicros: 15_000, applied: true, balanceMicros: 985_000 })
+    const retryMeta = JSON.parse(
+      (sqlite.prepare(`SELECT metadata FROM wallet_ledger WHERE idempotency_key = 'ai:gw:retry'`).get() as { metadata: string }).metadata,
+    )
+    expect(retryMeta).toMatchObject({ costSource: 'ai_gateway', gatewayLogId: 'log_retry', apiCostMicros: 12_500, chargedMicros: 15_000 })
+
+    // 2. Cached $0 gateway hit writes zero ledger rows.
+    const cachedHit = await chargeAiCall({
+      userId: 'u1',
+      carouselId: 'c1',
+      idempotencyKey: 'ai:gw:cached',
+      operation: 'draft_turn',
+      model: DRAFT_MODEL,
+      gatewayLogId: 'log_cached',
+      usage: { inputTokens: 4000, outputTokens: 600, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+    })
+    expect(cachedHit).toEqual({ chargedMicros: 0, applied: false, balanceMicros: null })
+
+    // 3. Log without `cost` falls back to token pricing while keeping gatewayLogId for audit.
+    const fallback = await chargeAiCall({
+      userId: 'u1',
+      carouselId: 'c1',
+      idempotencyKey: 'ai:gw:fallback',
+      operation: 'draft_turn',
+      model: DRAFT_MODEL,
+      gatewayLogId: 'log_no_cost',
+      usage: { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+    })
+    expect(fallback).toEqual({ chargedMicros: 420, applied: true, balanceMicros: 984_580 })
+    const fbMeta = JSON.parse(
+      (sqlite.prepare(`SELECT metadata FROM wallet_ledger WHERE idempotency_key = 'ai:gw:fallback'`).get() as { metadata: string }).metadata,
+    )
+    expect(fbMeta).toMatchObject({ costSource: 'token_pricing', gatewayLogId: 'log_no_cost', apiCostMicros: 350, chargedMicros: 420 })
   })
 
   it('writes zero ledger rows and bypasses funds gates when BILLING_ENABLED is false (self-hosted)', async () => {
