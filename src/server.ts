@@ -1,6 +1,7 @@
 // Worker entry. TanStack Start serves every request; the cron handler and Workflow classes
 // (docs/design/creator-profile-onboarding.md 5.6) are added here as named exports.
 import handler from '@tanstack/react-start/server-entry'
+import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
 import { captureServerException } from '#/server/posthog'
 import { recoverReplies } from '#/server/replies/recover'
 
@@ -21,12 +22,20 @@ export { AccountSyncWorkflow } from '#/server/sync/account-sync'
 export default {
   async fetch(request) {
     try {
-      return await handler.fetch(request)
+      const response = await handler.fetch(request)
+      if (new URL(request.url).pathname === '/oauth/authorize') {
+        const headers = new Headers(response.headers)
+        headers.set('x-frame-options', 'DENY')
+        headers.set('content-security-policy', "frame-ancestors 'none'")
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+      }
+      return response
     } catch (error) {
       if (error instanceof Error && !request.signal.aborted) captureServerException(error, 'worker')
       throw error
     }
   },
   // Every five minutes (triggers.crons in wrangler.jsonc).
-  scheduled: (_controller, _env, ctx) => ctx.waitUntil(recoverReplies().then(() => undefined)),
+  scheduled: (_controller, _env, ctx) =>
+    ctx.waitUntil(Promise.all([recoverReplies(), pruneExpiredOAuthRows()]).then(() => undefined)),
 } satisfies ExportedHandler<Env>

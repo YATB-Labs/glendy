@@ -8,9 +8,8 @@ import { applyAll, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-
 import { sha256, slideHash, takeName } from '#/lib/takes'
 import { db } from '#/server/db/client'
 import { brand, carousel, slideTake, takeRequest } from '#/server/db/schema'
-import { applyCarouselOps, ownedDraft } from './carousels'
+import { applyCarouselOps, ownedDraft, type Actor } from './carousels'
 
-type Actor = { userId: string }
 type DraftRow = Extract<Awaited<ReturnType<typeof ownedDraft>>, { ok: true }>['row']
 
 /** Ties on createdAt break by insert order. */

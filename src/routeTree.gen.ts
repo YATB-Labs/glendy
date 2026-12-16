@@ -15,13 +15,18 @@ import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
+import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known/oauth-protected-resource'
 import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
+import { Route as AppMcpRouteImport } from './routes/_app/mcp'
 import { Route as AppPostsRouteImport } from './routes/_app/posts'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
@@ -41,10 +46,14 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
+import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
+import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
 import { Route as ApiPublishPostsPostIdRouteImport } from './routes/api/publish-posts/$postId'
 import { Route as ApiWebhooksInstagramRouteImport } from './routes/api/webhooks/instagram'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
+import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known/oauth-protected-resource_.api.mcp'
 import { Route as AppCarouselsConversionIdCarouselIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId'
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
@@ -96,6 +105,18 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownOauthAuthorizationServerRoute =
+  DotwellKnownOauthAuthorizationServerRouteImport.update({
+    id: '/.well-known/oauth-authorization-server',
+    path: '/.well-known/oauth-authorization-server',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownOauthProtectedResourceRoute =
+  DotwellKnownOauthProtectedResourceRouteImport.update({
+    id: '/.well-known/oauth-protected-resource',
+    path: '/.well-known/oauth-protected-resource',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -104,6 +125,11 @@ const AppBillingRoute = AppBillingRouteImport.update({
 const AppCalendarRoute = AppCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMcpRoute = AppMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPostsRoute = AppPostsRouteImport.update({
@@ -126,9 +152,19 @@ const GuestSignupRoute = GuestSignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => GuestRoute,
 } as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevMascotRoute = DevMascotRouteImport.update({
   id: '/dev/mascot',
   path: '/dev/mascot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
@@ -227,6 +263,21 @@ const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
   path: '/api/auth/tiktok',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOauthRegisterRoute = ApiOauthRegisterRouteImport.update({
+  id: '/api/oauth/register',
+  path: '/api/oauth/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOauthRevokeRoute = ApiOauthRevokeRouteImport.update({
+  id: '/api/oauth/revoke',
+  path: '/api/oauth/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOauthTokenRoute = ApiOauthTokenRouteImport.update({
+  id: '/api/oauth/token',
+  path: '/api/oauth/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublishPostsPostIdRoute = ApiPublishPostsPostIdRouteImport.update({
   id: '/api/publish-posts/$postId',
   path: '/api/publish-posts/$postId',
@@ -246,6 +297,12 @@ const RenderCarouselsCarouselIdRoute =
   RenderCarouselsCarouselIdRouteImport.update({
     id: '/render/carousels/$carouselId',
     path: '/render/carousels/$carouselId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownOauthProtectedResourceApiMcpRoute =
+  DotwellKnownOauthProtectedResourceApiMcpRouteImport.update({
+    id: '/.well-known/oauth-protected-resource_/api/mcp',
+    path: '/.well-known/oauth-protected-resource/api/mcp',
     getParentRoute: () => rootRouteImport,
   } as any)
 const AppCarouselsConversionIdCarouselIdRoute =
@@ -378,13 +435,18 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/billing': typeof AppBillingRoute
   '/calendar': typeof AppCalendarRoute
+  '/mcp': typeof AppMcpRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -401,6 +463,9 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -408,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/carousels/': typeof AppCarouselsIndexRoute
   '/replies/': typeof AppRepliesIndexRoute
   '/styles/': typeof AppStylesIndexRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
@@ -435,13 +501,18 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/billing': typeof AppBillingRoute
   '/calendar': typeof AppCalendarRoute
+  '/mcp': typeof AppMcpRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -458,6 +529,9 @@ export interface FileRoutesByTo {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -465,6 +539,7 @@ export interface FileRoutesByTo {
   '/carousels': typeof AppCarouselsIndexRoute
   '/replies': typeof AppRepliesIndexRoute
   '/styles': typeof AppStylesIndexRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
@@ -496,13 +571,18 @@ export interface FileRoutesById {
   '/_guest': typeof GuestRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/_app/billing': typeof AppBillingRoute
   '/_app/calendar': typeof AppCalendarRoute
+  '/_app/mcp': typeof AppMcpRoute
   '/_app/posts': typeof AppPostsRoute
   '/_app/publish': typeof AppPublishRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
@@ -519,6 +599,9 @@ export interface FileRoutesById {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -526,6 +609,7 @@ export interface FileRoutesById {
   '/_app/carousels/': typeof AppCarouselsIndexRoute
   '/_app/replies/': typeof AppRepliesIndexRoute
   '/_app/styles/': typeof AppStylesIndexRoute
+  '/.well-known/oauth-protected-resource_/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/_app/carousels/$conversionId_/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
@@ -556,13 +640,18 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/privacy'
     | '/terms'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
     | '/billing'
     | '/calendar'
+    | '/mcp'
     | '/posts'
     | '/publish'
     | '/login'
     | '/signup'
+    | '/api/mcp'
     | '/dev/mascot'
+    | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -579,6 +668,9 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
@@ -586,6 +678,7 @@ export interface FileRouteTypes {
     | '/carousels/'
     | '/replies/'
     | '/styles/'
+    | '/.well-known/oauth-protected-resource/api/mcp'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
@@ -613,13 +706,18 @@ export interface FileRouteTypes {
     | '/'
     | '/privacy'
     | '/terms'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
     | '/billing'
     | '/calendar'
+    | '/mcp'
     | '/posts'
     | '/publish'
     | '/login'
     | '/signup'
+    | '/api/mcp'
     | '/dev/mascot'
+    | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -636,6 +734,9 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
@@ -643,6 +744,7 @@ export interface FileRouteTypes {
     | '/carousels'
     | '/replies'
     | '/styles'
+    | '/.well-known/oauth-protected-resource/api/mcp'
     | '/carousels/$conversionId/$carouselId'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
@@ -673,13 +775,18 @@ export interface FileRouteTypes {
     | '/_guest'
     | '/privacy'
     | '/terms'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
     | '/_app/billing'
     | '/_app/calendar'
+    | '/_app/mcp'
     | '/_app/posts'
     | '/_app/publish'
     | '/_guest/login'
     | '/_guest/signup'
+    | '/api/mcp'
     | '/dev/mascot'
+    | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
@@ -696,6 +803,9 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/api/publish-posts/$postId'
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
@@ -703,6 +813,7 @@ export interface FileRouteTypes {
     | '/_app/carousels/'
     | '/_app/replies/'
     | '/_app/styles/'
+    | '/.well-known/oauth-protected-resource_/api/mcp'
     | '/_app/carousels/$conversionId_/$carouselId'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
@@ -734,16 +845,24 @@ export interface RootRouteChildren {
   GuestRoute: typeof GuestRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
+  DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   DevMascotRoute: typeof DevMascotRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   SiteSplatRoute: typeof SiteSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
+  ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
+  ApiOauthTokenRoute: typeof ApiOauthTokenRoute
   ApiPublishPostsPostIdRoute: typeof ApiPublishPostsPostIdRoute
   ApiWebhooksInstagramRoute: typeof ApiWebhooksInstagramRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
+  DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   ApiBrandsBrandIdAssetsRoute: typeof ApiBrandsBrandIdAssetsRouteWithChildren
   ApiBrandsBrandIdPublishPostsRoute: typeof ApiBrandsBrandIdPublishPostsRoute
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
@@ -805,6 +924,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/oauth-authorization-server': {
+      id: '/.well-known/oauth-authorization-server'
+      path: '/.well-known/oauth-authorization-server'
+      fullPath: '/.well-known/oauth-authorization-server'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-protected-resource': {
+      id: '/.well-known/oauth-protected-resource'
+      path: '/.well-known/oauth-protected-resource'
+      fullPath: '/.well-known/oauth-protected-resource'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/billing': {
       id: '/_app/billing'
       path: '/billing'
@@ -817,6 +950,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof AppCalendarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/mcp': {
+      id: '/_app/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof AppMcpRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/posts': {
@@ -847,11 +987,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestSignupRouteImport
       parentRoute: typeof GuestRoute
     }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/mascot': {
       id: '/dev/mascot'
       path: '/dev/mascot'
       fullPath: '/dev/mascot'
       preLoaderRoute: typeof DevMascotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding/': {
@@ -987,6 +1141,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthTiktokRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/oauth/register': {
+      id: '/api/oauth/register'
+      path: '/api/oauth/register'
+      fullPath: '/api/oauth/register'
+      preLoaderRoute: typeof ApiOauthRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oauth/revoke': {
+      id: '/api/oauth/revoke'
+      path: '/api/oauth/revoke'
+      fullPath: '/api/oauth/revoke'
+      preLoaderRoute: typeof ApiOauthRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oauth/token': {
+      id: '/api/oauth/token'
+      path: '/api/oauth/token'
+      fullPath: '/api/oauth/token'
+      preLoaderRoute: typeof ApiOauthTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/publish-posts/$postId': {
       id: '/api/publish-posts/$postId'
       path: '/api/publish-posts/$postId'
@@ -1013,6 +1188,13 @@ declare module '@tanstack/react-router' {
       path: '/render/carousels/$carouselId'
       fullPath: '/render/carousels/$carouselId'
       preLoaderRoute: typeof RenderCarouselsCarouselIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-protected-resource_/api/mcp': {
+      id: '/.well-known/oauth-protected-resource_/api/mcp'
+      path: '/.well-known/oauth-protected-resource/api/mcp'
+      fullPath: '/.well-known/oauth-protected-resource/api/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/carousels/$conversionId_/$carouselId': {
@@ -1193,6 +1375,7 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 interface AppRouteChildren {
   AppBillingRoute: typeof AppBillingRoute
   AppCalendarRoute: typeof AppCalendarRoute
+  AppMcpRoute: typeof AppMcpRoute
   AppPostsRoute: typeof AppPostsRoute
   AppPublishRoute: typeof AppPublishRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
@@ -1212,6 +1395,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppBillingRoute: AppBillingRoute,
   AppCalendarRoute: AppCalendarRoute,
+  AppMcpRoute: AppMcpRoute,
   AppPostsRoute: AppPostsRoute,
   AppPublishRoute: AppPublishRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
@@ -1316,16 +1500,27 @@ const rootRouteChildren: RootRouteChildren = {
   GuestRoute: GuestRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  DotwellKnownOauthAuthorizationServerRoute:
+    DotwellKnownOauthAuthorizationServerRoute,
+  DotwellKnownOauthProtectedResourceRoute:
+    DotwellKnownOauthProtectedResourceRoute,
+  ApiMcpRoute: ApiMcpRoute,
   DevMascotRoute: DevMascotRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   SiteSplatRoute: SiteSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  ApiOauthRegisterRoute: ApiOauthRegisterRoute,
+  ApiOauthRevokeRoute: ApiOauthRevokeRoute,
+  ApiOauthTokenRoute: ApiOauthTokenRoute,
   ApiPublishPostsPostIdRoute: ApiPublishPostsPostIdRoute,
   ApiWebhooksInstagramRoute: ApiWebhooksInstagramRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
+  DotwellKnownOauthProtectedResourceApiMcpRoute:
+    DotwellKnownOauthProtectedResourceApiMcpRoute,
   ApiBrandsBrandIdAssetsRoute: ApiBrandsBrandIdAssetsRouteWithChildren,
   ApiBrandsBrandIdPublishPostsRoute: ApiBrandsBrandIdPublishPostsRoute,
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,

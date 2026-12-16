@@ -176,8 +176,8 @@ export const conversionStatus = lookupTable('conversion_status', CONVERSION_STAT
 export const CAROUSEL_STATUSES = ['generating', 'draft', 'failed'] as const
 export const carouselStatus = lookupTable('carousel_status', CAROUSEL_STATUSES)
 
-// Who wrote a carousel revision. `system` writes the generated draft; `agent` and `mcp` come later.
-export const ACTOR_VIAS = ['web', 'system'] as const
+// Who wrote a carousel revision. `system` writes the generated draft; `mcp` writes external agent calls.
+export const ACTOR_VIAS = ['web', 'system', 'mcp'] as const
 export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 
 // Where a slide photo came from. `upload` and `generated` come later.
@@ -1426,4 +1426,61 @@ export const carouselCharge = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [index('carousel_charge_user_idx').on(t.userId)],
+)
+
+// Remote MCP OAuth 2.1 clients, single-use authorization codes, and active grants (src/server/mcp/oauth.ts).
+// Codes, access tokens, and refresh tokens are stored only as SHA-256 hex digests.
+export const mcpOauthClient = sqliteTable('mcp_oauth_client', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  redirectUris: text('redirect_uris', { mode: 'json' }).$type<string[]>().notNull(),
+  createdAt: timestamps.createdAt,
+})
+
+export const mcpOauthCode = sqliteTable(
+  'mcp_oauth_code',
+  {
+    codeHash: text('code_hash').primaryKey(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => mcpOauthClient.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    redirectUri: text('redirect_uri').notNull(),
+    codeChallenge: text('code_challenge').notNull(),
+    scope: text('scope').notNull(),
+    resource: text('resource').notNull(),
+    expiresAt: ms('expires_at').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('mcp_oauth_code_expires_idx').on(t.expiresAt)],
+)
+
+export const mcpOauthGrant = sqliteTable(
+  'mcp_oauth_grant',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => mcpOauthClient.id, { onDelete: 'cascade' }),
+    redirectHost: text('redirect_host').notNull(),
+    scope: text('scope').notNull(),
+    resource: text('resource').notNull(),
+    accessTokenHash: text('access_token_hash').notNull().unique(),
+    accessExpiresAt: ms('access_expires_at').notNull(),
+    refreshTokenHash: text('refresh_token_hash').notNull().unique(),
+    previousRefreshHash: text('previous_refresh_hash'),
+    refreshExpiresAt: ms('refresh_expires_at').notNull(),
+    lastUsedAt: ms('last_used_at'),
+    revokedAt: ms('revoked_at'),
+    ...timestamps,
+  },
+  (t) => [
+    index('mcp_oauth_grant_user_idx').on(t.userId, t.createdAt),
+    index('mcp_oauth_grant_prev_rt_idx').on(t.previousRefreshHash),
+  ],
 )

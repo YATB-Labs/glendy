@@ -9,18 +9,17 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { carouselPhoto, videoTranscript } from '#/server/db/schema'
+import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
 import { canvasHeight, EDIT_DESCRIPTIONS, EDIT_INPUTS, EDIT_TOOLS, editOps, parseSource, pxBox, sourceKey, type EditCall, type EditTool, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
-import { applyCarouselOps, frameAt, owned, redoCarousel, undoCarousel } from './carousels'
+import { applyCarouselOps, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { sourceVideo } from './photos'
 import { textOf } from './take-agent'
 import { listVersions, saveVersion, takesCarousel, useTake, type VersionOf } from './versions'
 
-type Actor = { userId: string }
 type Carousel = { id: string; conversionId: string; brandId: string }
 
 /** The transcript lines of the carousel's video, with their moments. Empty before it is transcribed. */
@@ -151,8 +150,12 @@ const editTool = (name: EditTool) =>
     return saved.ok && name === 'add_photo' ? { ...saved, layerId } : saved
   })
 
-const BoardPhotoLayer = PhotoLayer.extend({ photoId: z.string().min(1).describe('A carousel photoId ("ph_...") or an uploadId returned by find_uploads.') })
-const BoardLayer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer, BoardPhotoLayer])
+const optionalId = Id.optional().describe('Optional layer id ("ly_..."). Auto-generated when omitted.')
+const BoardTextLayer = TextLayer.extend({ id: optionalId })
+const BoardShapeLayer = ShapeLayer.extend({ id: optionalId })
+const BoardHtmlLayer = HtmlLayer.extend({ id: optionalId })
+const BoardPhotoLayer = PhotoLayer.extend({ id: optionalId, photoId: z.string().min(1).describe('A carousel photoId ("ph_...") or an uploadId returned by find_uploads.') })
+const BoardLayer = z.discriminatedUnion('type', [BoardTextLayer, BoardShapeLayer, BoardHtmlLayer, BoardPhotoLayer])
 const BoardLayerPatch = LayerPatch.extend({ photoId: z.string().min(1).optional() })
 const BoardOp = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('layer.add'), slideId: Id, layer: BoardLayer, index: z.number().int().min(0).optional() }),
@@ -214,7 +217,9 @@ async function resolveBoardOps(actor: Actor, carouselId: string, ops: BoardOpInp
 export const TOOLS: CarouselTool[] = [
   tool('get_carousel', 'Reads the carousel: its slides and their layers, back to front, with each box in px. A photo layer says its video moment and the words said then.', z.object({ carouselId }), async (actor, { carouselId: id }) => {
     const row = await owned(actor, id)
-    return row?.doc ? { ok: true, revision: row.revision, ...(await agentView(row, row.doc)) } : { ok: false, error: 'not_found' }
+    if (!row) return { ok: false, error: 'not_found' }
+    if (!row.doc) return { ok: false, error: 'not_draft', status: row.status, progress: row.progress }
+    return { ok: true, revision: row.revision, ...(await agentView(row, row.doc)) }
   }),
   tool('read_transcript', "Reads the video's transcript: each line with the ms it starts and ends at, for finding the frame to show.", z.object({ carouselId }), async (actor, { carouselId: id }) => {
     const row = await owned(actor, id)
@@ -250,6 +255,19 @@ export const TOOLS: CarouselTool[] = [
       y: z.number().optional().describe('Optional vertical board coordinate in frame heights.'),
     }),
     async (actor, { carouselId: id, batchId: batch, background, layers, x, y }) => {
+      if (batch) {
+        const existing = await db
+          .select({ revision: carouselRevision.revision, ops: carouselRevision.ops })
+          .from(carouselRevision)
+          .where(and(eq(carouselRevision.carouselId, id), eq(carouselRevision.batchId, batch)))
+          .get()
+        const existingOp = existing?.ops.find((o) => o.op === 'pool.add')
+        if (existing && existingOp && existingOp.op === 'pool.add') {
+          const check = await owned(actor, id)
+          if (!check) return { ok: false, error: 'not_found' }
+          return { ok: true, frameId: existingOp.slide.id, revision: existing.revision }
+        }
+      }
       const resolved = await resolveBoardLayers(actor, id, layers)
       if (!resolved.ok) return resolved
       const frameId = newId('sl')
@@ -369,8 +387,8 @@ export const TOOLS: CarouselTool[] = [
 ]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */
-export async function runTool(actor: Actor, name: string, raw: unknown, ctx: ToolContext = {}) {
-  const found = TOOLS.find((t) => t.name === name)
+export async function runTool(actor: Actor, name: string, raw: unknown, ctx: ToolContext = {}, tools: readonly CarouselTool[] = TOOLS) {
+  const found = tools.find((t) => t.name === name)
   if (!found) return { ok: false, error: 'unknown_tool' } as const
   const parsed = found.input.safeParse(raw)
   if (!parsed.success) return { ok: false, error: 'invalid_input', issues: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) } as const

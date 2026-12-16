@@ -1,0 +1,101 @@
+// Pure stateless MCP Streamable HTTP JSON-RPC 2.0 protocol handler. No Request, headers, or cookies.
+import { siteConfig } from '#/lib/site'
+import type { McpActor } from './oauth'
+import { executeMcpTool, listMcpTools } from './tools'
+
+export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
+export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
+
+const SERVER_INSTRUCTIONS = [
+  'glendy carousel board & creation server.',
+  'Workflow: list_brands -> create_carousel (blank freeform board with 1 linked slide) or list_carousels -> create_frame / update_frame / set_carousel_slide -> export_carousel -> get_export.',
+  'Coordinates: get_carousel returns boxes in px (1080 wide); create_frame and update_frame take fractional x/w/h of frame width and y of frame height. Loose board elements live on frameId "bd_board000".',
+  'Always pass a UUID batchId on write calls when retrying, and pass the specific revision number to undo_carousel so you only undo your own edit.',
+].join(' ')
+
+export type JsonRpcId = string | number | null
+
+export type JsonRpcSuccess = { jsonrpc: '2.0'; id: JsonRpcId; result: unknown }
+export type JsonRpcFailure = { jsonrpc: '2.0'; id: JsonRpcId; error: { code: number; message: string; data?: unknown } }
+export type JsonRpcResponse = JsonRpcSuccess | JsonRpcFailure
+
+const rpcOk = (id: JsonRpcId, result: unknown): JsonRpcSuccess => ({ jsonrpc: '2.0', id, result })
+const rpcErr = (id: JsonRpcId, code: number, message: string, data?: unknown): JsonRpcFailure => ({
+  jsonrpc: '2.0',
+  id,
+  error: { code, message, ...(data !== undefined ? { data } : {}) },
+})
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function negotiateVersion(requested: unknown): string {
+  if (typeof requested === 'string' && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)) {
+    return requested
+  }
+  return LATEST_PROTOCOL_VERSION
+}
+
+/** Handles one JSON-RPC 2.0 message. Returns null for notifications (which expect no JSON-RPC response body). */
+export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<JsonRpcResponse | null> {
+  if (!isRecord(raw) || raw.jsonrpc !== '2.0' || typeof raw.method !== 'string') {
+    return rpcErr(null, -32600, 'Invalid Request')
+  }
+  const hasId = Object.prototype.hasOwnProperty.call(raw, 'id')
+  const id = hasId ? (typeof raw.id === 'string' || typeof raw.id === 'number' || raw.id === null ? raw.id : null) : undefined
+  if (hasId && raw.id !== null && typeof raw.id !== 'string' && typeof raw.id !== 'number') {
+    return rpcErr(null, -32600, 'Invalid Request: id must be a string, number, or null')
+  }
+
+  // Notifications carry no `id` and expect HTTP 202 with no JSON-RPC body.
+  if (id === undefined) return null
+
+  const params = isRecord(raw.params) ? raw.params : {}
+
+  switch (raw.method) {
+    case 'initialize': {
+      return rpcOk(id, {
+        protocolVersion: negotiateVersion(params.protocolVersion),
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: siteConfig.name, version: '0.1.0' },
+        instructions: SERVER_INSTRUCTIONS,
+      })
+    }
+    case 'ping':
+      return rpcOk(id, {})
+    case 'tools/list':
+      return rpcOk(id, { tools: listMcpTools() })
+    case 'tools/call': {
+      const name = typeof params.name === 'string' ? params.name : ''
+      if (!name) return rpcErr(id, -32602, 'Invalid params: tool name is required')
+      if (params.arguments !== undefined && !isRecord(params.arguments)) {
+        return rpcErr(id, -32602, 'Invalid params: arguments must be an object')
+      }
+      const executed = await executeMcpTool(actor, name, params.arguments ?? {})
+      if (executed.kind === 'unknown_tool') return rpcErr(id, -32602, `Unknown tool: ${name}`)
+      return rpcOk(id, {
+        content: [{ type: 'text', text: JSON.stringify(executed.result) }],
+        structuredContent: executed.result,
+        isError: executed.isError,
+      })
+    }
+    default:
+      return rpcErr(id, -32601, `Method not found: ${raw.method}`)
+  }
+}
+
+/** Handles either a single JSON-RPC message or a JSON-RPC batch array. Returns null when every message was a notification. */
+export async function handleMcpPayload(actor: McpActor, payload: unknown): Promise<JsonRpcResponse | JsonRpcResponse[] | null> {
+  if (Array.isArray(payload)) {
+    if (payload.length === 0) return rpcErr(null, -32600, 'Invalid Request: empty batch')
+    if (payload.length > 25) return rpcErr(null, -32600, 'Invalid Request: batch too large')
+    const responses: JsonRpcResponse[] = []
+    for (const item of payload) {
+      const res = await handleMcpMessage(actor, item)
+      if (res) responses.push(res)
+    }
+    return responses.length > 0 ? responses : null
+  }
+  return handleMcpMessage(actor, payload)
+}

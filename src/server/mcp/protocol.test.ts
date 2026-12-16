@@ -1,0 +1,231 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+let mockDb: ReturnType<typeof migratedDrizzle>['db']
+let sqlite: ReturnType<typeof migratedDrizzle>['sqlite']
+
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return mockDb
+  },
+}))
+vi.mock('#/server/carousel/processor', () => ({
+  processorFetch: () => Promise.reject(new Error('the container is not used here')),
+}))
+
+const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
+const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
+const { listMcpTools } = await import('./tools')
+const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
+
+async function issueGrant(userId: string) {
+  const reg = await registerOAuthClient({ client_name: 'Test Agent', redirect_uris: ['http://127.0.0.1:9999/cb'] })
+  if (!reg.ok) throw new Error('register failed')
+  const verifier = 'protocol_test_pkce_verifier_secret_value_1234567890'
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+  const challenge = Buffer.from(digest).toString('base64url')
+  const approved = await approveAuthorization(
+    { userId },
+    {
+      response_type: 'code',
+      client_id: reg.client.client_id,
+      redirect_uri: 'http://127.0.0.1:9999/cb',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      resource: 'http://localhost:3000/api/mcp',
+    },
+  )
+  if (!approved.ok) throw new Error('approve failed')
+  const code = new URL(approved.redirectTo).searchParams.get('code')!
+  const exchanged = await exchangeOAuthToken({
+    grant_type: 'authorization_code',
+    code,
+    client_id: reg.client.client_id,
+    redirect_uri: 'http://127.0.0.1:9999/cb',
+    code_verifier: verifier,
+    resource: 'http://localhost:3000/api/mcp',
+  })
+  if (!exchanged.ok) throw new Error('exchange failed')
+  const actor = await authenticateOAuthToken(exchanged.tokens.access_token)
+  if (!actor) throw new Error('auth failed')
+  return { actor, accessToken: exchanged.tokens.access_token }
+}
+
+beforeEach(() => {
+  ;({ sqlite, db: mockDb } = migratedDrizzle())
+  const testEnv = env as unknown as Record<string, unknown>
+  testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
+  testEnv.BILLING_ENABLED = 'false'
+  testEnv.MCP_LIMITER = undefined
+  testEnv.AUTH_LIMITER = undefined
+  sqlite.exec(`
+    INSERT INTO user (id, name, email, email_verified) VALUES
+      ('u1', 'Ada', 'ada@example.com', 1),
+      ('u2', 'Ben', 'ben@example.com', 1);
+    INSERT INTO brand (id, owner_user_id, name) VALUES
+      ('b1', 'u1', 'Ada Studio'),
+      ('b2', 'u2', 'Ben Studio');
+  `)
+})
+
+describe('MCP tools & JSON Schema generation', () => {
+  it('converts every tool input schema cleanly using input mode so defaulted fields stay optional', () => {
+    const tools = listMcpTools()
+    expect(tools.length).toBeGreaterThanOrEqual(30)
+
+    const createCarousel = tools.find((t) => t.name === 'create_carousel')
+    expect(createCarousel).toBeDefined()
+    const createRequired = (createCarousel?.inputSchema.required as string[] | undefined) ?? []
+    expect(createRequired).not.toContain('aspect')
+
+    const createFrame = tools.find((t) => t.name === 'create_frame')
+    expect(createFrame).toBeDefined()
+    const frameRequired = (createFrame?.inputSchema.required as string[] | undefined) ?? []
+    expect(frameRequired).toContain('carouselId')
+    expect(frameRequired).not.toContain('layers')
+  })
+})
+
+describe('MCP protocol & board workflow', () => {
+  it('runs initialize, tools/list, scratch carousel creation, board editing, attribution, undo, and cross-user isolation', async () => {
+    const { actor } = await issueGrant('u1')
+    const { actor: otherActor } = await issueGrant('u2')
+
+    const init = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } },
+    })
+    expect(init).toMatchObject({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { protocolVersion: '2025-06-18', capabilities: { tools: { listChanged: false } } },
+    })
+
+    expect(await handleMcpMessage(actor, { jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull()
+    expect(await handleMcpMessage(actor, { jsonrpc: '2.0', id: 2, method: 'ping' })).toEqual({ jsonrpc: '2.0', id: 2, result: {} })
+
+    const unknown = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'no_such_tool', arguments: {} } })
+    expect(unknown).toMatchObject({ error: { code: -32602 } })
+
+    const call = async (name: string, args: Record<string, unknown>, who = actor) => {
+      const res = await handleMcpMessage(who, { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name, arguments: args } })
+      expect(res && 'result' in res).toBe(true)
+      return (res as { result: { structuredContent: Record<string, unknown>; isError: boolean } }).result
+    }
+
+    const brands = await call('list_brands', {})
+    expect(brands.isError).toBe(false)
+    expect(brands.structuredContent.brands).toMatchObject([{ id: 'b1', name: 'Ada Studio' }])
+
+    const requestId = crypto.randomUUID()
+    const created = await call('create_carousel', { title: 'MCP OAuth Deck', aspect: '4:5', requestId })
+    expect(created.isError).toBe(false)
+    const carouselId = (created.structuredContent.carousel as { id: string }).id
+    expect(carouselId).toBe(requestId)
+
+    const batchId = crypto.randomUUID()
+    const frame = await call('create_frame', {
+      carouselId,
+      batchId,
+      background: '#ffffff',
+      layers: [
+        {
+          type: 'text',
+          x: 0.1,
+          y: 0.2,
+          w: 0.8,
+          opacity: 1,
+          text: 'Hello from OAuth MCP',
+          font: 'TikTok Sans',
+          size: 0.08,
+          weight: 700,
+          color: '#18181b',
+          align: 'center',
+          outline: null,
+          background: null,
+        },
+      ],
+    })
+    expect(frame.isError).toBe(false)
+    const frameId = frame.structuredContent.frameId as string
+
+    const retryFrame = await call('create_frame', { carouselId, batchId, background: '#ffffff', layers: [] })
+    expect(retryFrame.structuredContent.frameId).toBe(frameId)
+
+    const linked = await call('set_carousel_slide', { carouselId, action: 'link', frameId, toIndex: 0, swap: true })
+    expect(linked.isError).toBe(false)
+
+    const revs = await call('list_carousel_revisions', { carouselId })
+    const revisions = revs.structuredContent.revisions as { revision: number; actor: { via: string; runId: string | null } }[]
+    expect(revisions.length).toBeGreaterThanOrEqual(3)
+    for (const r of revisions) {
+      expect(r.actor.via).toBe('mcp')
+      expect(r.actor.runId).toBe(actor.grantId)
+    }
+
+    const undo = await call('undo_carousel', { carouselId, revision: linked.structuredContent.revision as number })
+    expect(undo.isError).toBe(false)
+
+    const denied = await call('get_carousel', { carouselId }, otherActor)
+    expect(denied.isError).toBe(true)
+    expect(denied.structuredContent.error).toBe('not_found')
+
+    const batchRes = await handleMcpPayload(actor, [
+      { jsonrpc: '2.0', id: 'a', method: 'ping' },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+    ])
+    expect(batchRes).toEqual([{ jsonrpc: '2.0', id: 'a', result: {} }])
+  })
+})
+
+describe('MCP HTTP adapter (OAuth 2.1 discovery + CORS)', () => {
+  it('returns 401 with resource_metadata challenge, supports CORS, and enforces OAuth Bearer tokens', async () => {
+    const { accessToken } = await issueGrant('u1')
+
+    // Missing Bearer -> 401 with resource_metadata and no error="invalid_token".
+    const noAuth = await receiveMcpRequest(new Request('http://localhost:3000/api/mcp', { method: 'POST', body: '{}' }))
+    expect(noAuth.status).toBe(401)
+    expect(noAuth.headers.get('www-authenticate')).toBe(
+      'Bearer resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/api/mcp", scope="mcp"',
+    )
+    expect(noAuth.headers.get('access-control-allow-origin')).toBe('*')
+    expect(noAuth.headers.get('access-control-expose-headers')).toContain('WWW-Authenticate')
+
+    // Invalid Bearer -> 401 with error="invalid_token".
+    const badAuth = await receiveMcpRequest(
+      new Request('http://localhost:3000/api/mcp', {
+        method: 'POST',
+        headers: { authorization: 'Bearer glendy_at_bogus_token_value_123456' },
+        body: '{}',
+      }),
+    )
+    expect(badAuth.status).toBe(401)
+    expect(badAuth.headers.get('www-authenticate')).toContain('error="invalid_token"')
+
+    // Unauthenticated GET returns 401 discovery challenge; authenticated GET returns 405.
+    const unauthGet = await receiveUnsupportedMcpMethod(new Request('http://localhost:3000/api/mcp', { method: 'GET' }))
+    expect(unauthGet.status).toBe(401)
+    const authGet = await receiveUnsupportedMcpMethod(
+      new Request('http://localhost:3000/api/mcp', { method: 'GET', headers: { authorization: `Bearer ${accessToken}` } }),
+    )
+    expect(authGet.status).toBe(405)
+
+    // Cross-origin browser request (e.g. MCP Inspector / Claude.ai) succeeds with Bearer token.
+    const init = await receiveMcpRequest(
+      new Request('http://localhost:3000/api/mcp', {
+        method: 'POST',
+        headers: {
+          origin: 'https://claude.ai',
+          authorization: `Bearer ${accessToken}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: LATEST_PROTOCOL_VERSION } }),
+      }),
+    )
+    expect(init.status).toBe(200)
+    expect(init.headers.get('access-control-allow-origin')).toBe('*')
+  })
+})

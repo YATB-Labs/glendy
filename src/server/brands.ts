@@ -20,6 +20,16 @@ export function ownedBrand(userId: string, brandId?: string) {
     : db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt)).get()
 }
 
+/** Every brand the actor owns, oldest first. */
+export async function listBrands(actor: { userId: string }) {
+  const brands = await db
+    .select({ id: brand.id, name: brand.name, createdAt: brand.createdAt, updatedAt: brand.updatedAt })
+    .from(brand)
+    .where(eq(brand.ownerUserId, actor.userId))
+    .orderBy(asc(brand.createdAt))
+  return { ok: true as const, brands }
+}
+
 function isUniqueViolation(error: unknown) {
   return /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
 }

@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
+import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, useGoHome, usePublicConfig } from '#/components/auth-forms'
 import { useTurnstile } from '#/components/turnstile'
 import { AuthCard, Button, Field, FormError } from '#/components/ui'
@@ -8,14 +9,16 @@ import { authClient, authErrorMessage } from '#/lib/auth-client'
 
 export const Route = createFileRoute('/_guest/login')({
   head: () => ({ meta: [{ title: 'Log in' }] }),
+  validateSearch: z.object({ next: z.string().optional().catch(undefined) }),
   component: LoginPage,
 })
 
 type Step = { kind: 'password' } | { kind: 'code-request' } | { kind: 'code-entry'; email: string }
 
 function LoginPage() {
+  const { next } = Route.useSearch()
   const [step, setStep] = useState<Step>({ kind: 'password' })
-  const goHome = useGoHome()
+  const goHome = useGoHome(next)
 
   if (step.kind === 'code-entry') {
     return (
@@ -57,11 +60,11 @@ function LoginPage() {
         )
       }
     >
-      <GoogleButton />
+      <GoogleButton next={next} />
       {usingCode ? (
         <SendCodeForm submitLabel="Email me a code" onSent={(email) => setStep({ kind: 'code-entry', email })} />
       ) : (
-        <PasswordForm />
+        <PasswordForm next={next} />
       )}
       <button
         type="button"
@@ -74,10 +77,10 @@ function LoginPage() {
   )
 }
 
-function PasswordForm() {
+function PasswordForm({ next }: { next?: string }) {
   const { turnstileSiteKey } = usePublicConfig()
   const turnstile = useTurnstile(turnstileSiteKey)
-  const goHome = useGoHome()
+  const goHome = useGoHome(next)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
