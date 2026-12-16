@@ -301,19 +301,24 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTak
             </p>
           )}
           {composerChips}
-          <textarea
-            aria-label={`Message ${siteConfig.name}`}
-            // Back from the questions card (Esc or Reply in chat): the creator is here to type.
-            autoFocus={!!asked.open}
-            rows={2}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKey}
-            disabled={sending}
-            maxLength={1000}
-            placeholder={placeholder}
-            className={`${TEXTAREA} resize-none text-sm`}
-          />
+          <div className="flex items-end gap-2">
+            <textarea
+              aria-label={`Message ${siteConfig.name}`}
+              // Back from the questions card (Esc or Reply in chat): the creator is here to type.
+              autoFocus={!!asked.open}
+              rows={2}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onKey}
+              disabled={sending}
+              maxLength={1000}
+              placeholder={placeholder}
+              className={`${TEXTAREA} min-w-0 flex-1 resize-none text-sm`}
+            />
+            <button type="submit" disabled={!draft.trim() || planning || sending} className={`${buttonClass('primary', 'sm')} shrink-0 lg:hidden`}>
+              Send
+            </button>
+          </div>
         </form>
       )}
     </div>
