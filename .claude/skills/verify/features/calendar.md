@@ -17,6 +17,7 @@ run:
 ## Sub-features
 
 - The URL holds everything (`calendarSearch` in `src/lib/calendar.ts`): `view` (calendar, list), `range` (month, week), `date` (YYYY-MM-DD, today when unset), and the filters `accounts`, `statuses`, `sources`. The loader fetches the visible days a day wider each side; the browser puts each post on its local day after hydration, and marks today.
+- A post sits on its scheduled day and time when it has one, else when it was made; scheduled posts show a hollow Scheduled dot. Today and every later day has a **+** that opens the composer (a future day starts it on Schedule at 9:00 AM that day). While a scheduled post is due, the page reloads every 3 s until it posts.
 - A month cell shows two posts and "+N more", a popover of the whole day. Over the calendar the filters are account chips and a status legend; over the list, a Picker each for accounts, status and source, and Clear. The list pages with Load more (`nextCursor`).
 - Empty: the same calendar with nothing on it; today holds the mascot and "+ New post", which opens the composer (`features/publish.md`). With no account connected, the filter row is one "+ Connect an account" chip, and today offers Connect an account; both open the accounts sheet.
 - While a post is posting, the page reloads its data every 3 s; an open sheet reads its post again every 3 s while an account is still going.

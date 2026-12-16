@@ -219,8 +219,7 @@ export async function listPosts(actor: Actor, input: z.input<typeof listPostsInp
     return { ...post, accounts: post.accounts.map(({ caption: _, settings: __, ...account }) => account) }
   })
   const last = page.at(-1)
-  const lastTime = last ? (last.scheduledAt ?? last.createdAt).getTime() : null
-  return { ok: true, posts, nextCursor: rows.length > limit && last && lastTime !== null ? `${lastTime}.${last.id}` : null }
+  return { ok: true, posts, nextCursor: rows.length > limit && last ? `${(last.scheduledAt ?? last.createdAt).getTime()}.${last.id}` : null }
 }
 
 export const getPostInput = z.object({ postId: z.string().min(1) })
