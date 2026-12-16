@@ -38,6 +38,7 @@ Checks:
   - `upload_media` → `find_uploads` → `create_frame` → `get_carousel` flow and cross-user isolation.
   - `preview_frame` returns `content: [text, { type: "image", mimeType: "image/jpeg", data }]`, keeps base64 out of `content[0].text` and `structuredContent`, resolves by both `frameId` and 1-based `slide`, and enforces cross-user isolation.
   - End-to-end MCP workflow (`initialize` → `list_brands` → `create_carousel` → `create_frame` + `batchId` idempotency → `set_carousel_slide` → `list_carousel_revisions` with `actor.via = "mcp"` → `undo_carousel` → cross-user `not_found`).
+  - `get_brand_kit` / `update_brand_kit` (by `carouselId` or `brandId`, exactly one; update replaces the lists given), `get_carousel.brandKit`, the kit line in the chat context (`askContext`), and `create_carousel` with `styleId` (starts Glendy's first ask; cost `model` only then).
   - HTTP OAuth 2.1 challenges, CORS, and weekly quota enforcement.
 - `src/server/carousel/preview.test.ts`: board frame vs Final Carousel slide resolution, `empty_slot`, `bd_board000`, non-draft, cross-user isolation, `render_failed`, and `renderFrame` / `renderPhotoKey` token verification.
 - `src/server/library/upload-media.test.ts`: base64/data-URI uploads, HTTPS fetch + redirects, SSRF blocking, size limits, magic-byte sniffing, and brand ownership.
@@ -54,4 +55,5 @@ Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL
    - `tools/call` `upload_media` (base64 PNG) → `{ ok: true, uploadId: "as_...", width, height, analysis: "queued" }`
    - `tools/call` `upload_media` with private/localhost `sourceUrl` → `isError: true`, `error: "blocked_url"`
    - `tools/call` `create_carousel` → `find_uploads` (`query: null`) → `create_frame` (using `uploadId`) → `preview_frame { carouselId, frameId }` → `update_frame` → `set_carousel_slide` → `preview_frame { carouselId, slide: 1 }` → `get_carousel` → verifies board edits, resolved `ph_...` photo layer, and `540×675` JPEG preview images
+   - `tools/call` `create_carousel` → `get_brand_kit` / `update_brand_kit` (carouselId and brandId; other user gets `not_found`) → `get_carousel` shows `brandKit`; `create_carousel { styleId, topic }` returns an `askId`
    - `tools/call` `edit_slide` and `use_version` → JSON-RPC error `-32602` (`Unknown tool`)
