@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultTextLayer, photoLayer, type Slide } from '#/lib/carousel-doc'
+import { defaultShapeLayer, defaultTextLayer, photoLayer, type Slide } from '#/lib/carousel-doc'
 import { buildTake, layersToPx, planContent } from './take-agent'
 
 const cutout = { id: 'ly_photo001', type: 'html', x: 0.5, y: 0.5, w: 0.5, h: 0.5, rotation: 0, opacity: 1, name: 'Photo', html: '<img src="photo:ph_frame0001">' } as const
@@ -54,5 +54,14 @@ describe('what the model reads', () => {
     const [content] = planContent({ turns: [{ text: 'Show me new takes', reply: 'Three takes.' }], slideNumber: 3, slideCount: 6, parents: [{ name: 'Original', slide: parent }], ask: 'make it bigger', photos: { lines: [{ startMs: 0, endMs: 900, text: 'Salt it' }], uploads: [{ uploadId: 'as_1', name: 'Kitchen' }] } })
     expect(content).toMatchObject({ type: 'text', text: expect.stringContaining('slide 3 of 6. The versions to start from:\n1. "Original": Hook') })
     expect(content).toMatchObject({ text: expect.stringContaining(`The video's transcript:\n[{"startMs":0,"endMs":900,"text":"Salt it"}]\n\nThe creator's uploaded photos:\n[{"uploadId":"as_1","name":"Kitchen"}]`) })
+  })
+
+  it('serializes styled shapes and arrows in layersToPx', () => {
+    const card = { ...defaultShapeLayer('rect', '4:5'), id: 'ly_card0001', fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.05 }
+    const arrow = { ...defaultShapeLayer('arrow', '4:5'), id: 'ly_arrow001', stroke: '#facc15' }
+    const out = layersToPx({ id: 'sl_slide0001', layers: [card, arrow] }, '4:5')
+    expect(out).toContain('background:transparent;border:10.8px solid #ffffff;border-radius:54px')
+    expect(out).toContain('<svg viewBox=')
+    expect(out).toContain('stroke=\\"#facc15\\"')
   })
 })

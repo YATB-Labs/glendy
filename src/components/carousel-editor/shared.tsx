@@ -1,7 +1,7 @@
 // Pieces every part of the carousel editor shares: the prepped video it works on, transcript lookups, and sizing.
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
-import type { Layer, PhotoLayer } from '#/lib/carousel-doc'
+import type { Layer, PhotoLayer, ShapeLayer } from '#/lib/carousel-doc'
 import type { SheetView } from '#/server/carousel/conversions'
 
 export type Segment = { startMs: number; endMs: number; text: string }
@@ -41,7 +41,9 @@ export const photoSource = (layer: PhotoLayer, photos: PhotoInfos) => {
   return at !== null ? duration(at) : (photos[layer.photoId]?.name ?? null)
 }
 
-/** A row in the layer stack: its icon says the type, so the label is just the words, the name, "Box", "Circle" or "Photo · 0:12". */
+const SHAPE_LABEL: Record<ShapeLayer['shape'], string> = { rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow' }
+
+/** A row in the layer stack: its icon says the type, so the label is just the words, the name, "Box", "Circle", "Line", "Arrow" or "Photo · 0:12". */
 export const layerRowLabel = (layer: Layer, photos: PhotoInfos = {}) => {
   switch (layer.type) {
     case 'text':
@@ -49,7 +51,7 @@ export const layerRowLabel = (layer: Layer, photos: PhotoInfos = {}) => {
     case 'html':
       return layer.name || 'Layer'
     case 'shape':
-      return layer.shape === 'rect' ? 'Box' : 'Circle'
+      return SHAPE_LABEL[layer.shape]
     case 'photo': {
       const from = photoSource(layer, photos)
       return from ? `Photo · ${from}` : 'Photo'

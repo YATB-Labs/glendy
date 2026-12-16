@@ -2,6 +2,7 @@
 // prompts, the request each call sends, and the model's layers turned into a slide. ./takes.ts runs the calls.
 import { z } from 'zod'
 import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
+import { shapeHtml } from '#/lib/carousel-shape'
 import type { RawPlan } from '#/lib/takes'
 import type { ToolContent } from './ai'
 import { buildLayer, completeItems, jsonSchema, layerInput, SLIDE_RULES, type PhotoLookup } from './draft-agent'
@@ -106,7 +107,7 @@ export function layersToPx(slide: Slide, aspect: Aspect): string {
     const box = { id: l.id, left: px(l.x * DESIGN_WIDTH), top: px(l.y * h), width: px(l.w * DESIGN_WIDTH) }
     if (l.type === 'html') return { ...box, height: px(l.h * DESIGN_WIDTH), name: l.name, html: l.html }
     if (l.type === 'photo') return { ...box, height: px(l.h * DESIGN_WIDTH), name: 'Photo', photoId: l.photoId, crop: l.crop, opacity: l.opacity }
-    if (l.type === 'shape') return { ...box, height: px(l.h * DESIGN_WIDTH), name: 'Shape', html: `<div style="width:100%;height:100%;background:${l.fill}${l.shape === 'ellipse' ? ';border-radius:50%' : ''}"></div>` }
+    if (l.type === 'shape') return { ...box, height: px(l.h * DESIGN_WIDTH), name: 'Shape', html: shapeHtml(l, DESIGN_WIDTH) }
     return { ...box, name: 'Text', text: l.text, fontSize: px(l.size * DESIGN_WIDTH), color: l.color }
   })
   return JSON.stringify(layers)

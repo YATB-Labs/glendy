@@ -3,8 +3,9 @@
 // width: geometry is stored as fractions of the slide, so a 48px cover and a 1080px export are the same picture.
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ASPECT_RATIO, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { coverBox, turnedSpan } from '#/lib/carousel-geometry'
+import { isLineShape, linePath, resolvedShapeStyle, shapeRadiusPx, shapeStrokePx } from '#/lib/carousel-shape'
 
 // Photos never change after they are saved, so a slide that mounts again draws at once instead of waiting for onLoad.
 const aspectOf = new Map<string, number>()
@@ -152,11 +153,35 @@ function HtmlContent({ layer, width, photoSrc }: { layer: HtmlLayer; width: numb
   )
 }
 
+function ShapeContent({ layer, width }: { layer: ShapeLayer; width: number }) {
+  const { fill, stroke } = resolvedShapeStyle(layer)
+  const sw = shapeStrokePx(layer, width)
+  if (isLineShape(layer.shape)) {
+    const w = layer.w * width
+    const h = layer.h * width
+    return (
+      <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="block size-full overflow-visible">
+        <path d={linePath(layer.shape, w, h, sw)} fill="none" stroke={stroke ?? '#ffffff'} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  return (
+    <div
+      className="size-full box-border"
+      style={{
+        background: fill ?? 'transparent',
+        ...(stroke && sw > 0 && { border: `${sw}px solid ${stroke}` }),
+        borderRadius: layer.shape === 'ellipse' ? '50%' : shapeRadiusPx(layer, width),
+      }}
+    />
+  )
+}
+
 /** A layer's content inside its box. */
 export function LayerContent({ layer, width, photoSrc }: { layer: Layer; width: number; photoSrc: (photoId: string) => string }) {
   if (layer.type === 'html') return <HtmlContent layer={layer} width={width} photoSrc={photoSrc} />
   if (layer.type === 'photo') return <PhotoFrame src={photoSrc(layer.photoId)} crop={layer.crop} width={layer.w * width} height={layer.h * width} />
-  if (layer.type === 'shape') return <div className="size-full" style={{ background: layer.fill, borderRadius: layer.shape === 'ellipse' ? '50%' : width * 0.03 }} />
+  if (layer.type === 'shape') return <ShapeContent layer={layer} width={width} />
   const { block, span } = textStyles(layer, width)
   return (
     <div style={block}>

@@ -12,6 +12,7 @@ import {
   CarouselDoc,
   DEFAULT_TEXT_LETTER_SPACING,
   DEFAULT_TEXT_LINE_HEIGHT,
+  defaultShapeLayer,
   defaultTextLayer,
   EXPORT_SIZE,
   Layer,
@@ -415,5 +416,38 @@ describe('schemas', () => {
       lineHeight: DEFAULT_TEXT_LINE_HEIGHT,
       letterSpacing: DEFAULT_TEXT_LETTER_SPACING,
     })
+  })
+
+  it('parses legacy shapes, keeps LayerPatch sparse, and undoes first-time style edits after JSON round-trip', () => {
+    const legacy = { id: 'ly_rect0001', type: 'shape' as const, shape: 'rect' as const, x: 0.2, y: 0.2, w: 0.3, h: 0.3, rotation: 0, opacity: 1, fill: '#548cff' }
+    const legacyDoc = CarouselDoc.parse({ v: 1, title: 'Old', aspect: '4:5', slides: [{ id: 'sl_slide0001', layers: [legacy] }] })
+    expect(legacyDoc.slides[0].layers[0]).toEqual(legacy)
+    expect(LayerPatch.parse({ fill: null })).toEqual({ fill: null })
+
+    const styled = applied(legacyDoc, {
+      op: 'layer.update',
+      slideId: 'sl_slide0001',
+      layerId: 'ly_rect0001',
+      patch: { fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.08 },
+    })
+    expect(styled.doc.slides[0].layers[0]).toMatchObject({ fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.08 })
+    const serializedInverse = JSON.parse(JSON.stringify(styled.inverse)) as Op
+    const undone = applied(styled.doc, serializedInverse)
+    expect(undone.doc.slides[0].layers[0]).toMatchObject({ fill: '#548cff', stroke: null, strokeWidth: 0, radius: 0.03 })
+  })
+
+  it('rejects shape styling on text layers and out-of-range values, and builds valid defaults for all four shapes', () => {
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { radius: 0.05 } })).toEqual({ error: 'invalid_value' })
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { stroke: '#ffffff' } })).toEqual({ error: 'invalid_value' })
+    expect(LayerPatch.safeParse({ strokeWidth: -0.01 }).success).toBe(false)
+    expect(LayerPatch.safeParse({ strokeWidth: 0.2 }).success).toBe(false)
+    expect(LayerPatch.safeParse({ radius: 0.8 }).success).toBe(false)
+
+    for (const aspect of ['4:5', '1:1', '9:16'] as const) {
+      for (const shape of ['rect', 'ellipse', 'line', 'arrow'] as const) {
+        const layer = defaultShapeLayer(shape, aspect)
+        expect(Layer.parse(layer)).toEqual(layer)
+      }
+    }
   })
 })

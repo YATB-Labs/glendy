@@ -5,7 +5,8 @@ import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
-import { DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { DEFAULT_FRAME_BACKGROUND, DEFAULT_STROKE_WIDTH, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { isLineShape, resolvedShapeStyle } from '#/lib/carousel-shape'
 import { FONTS } from '#/lib/fonts'
 import { LayerIcon } from './layer-stack'
 import { Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
@@ -601,6 +602,82 @@ function PhotoSection({
   )
 }
 
+function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate: (patch: LayerPatch) => void; onLive: (patch: LayerPatch | null) => void }) {
+  const style = resolvedShapeStyle(layer)
+  const strokePx = Math.max(2, Math.round(style.strokeWidth * DESIGN_WIDTH))
+  if (isLineShape(layer.shape)) {
+    return (
+      <Section title={layerRowLabel(layer)}>
+        <Swatches key={`${layer.id}-stroke`} label="Color" value={style.stroke} onChange={(stroke) => stroke && onUpdate({ stroke })} />
+        <CommitRange
+          key={`${layer.id}-sw`}
+          label="Thickness"
+          min={2}
+          max={36}
+          step={1}
+          value={strokePx}
+          onCommit={(px) => onUpdate({ strokeWidth: round(px / DESIGN_WIDTH) })}
+          onMove={(px) => onLive(px === null ? null : { strokeWidth: round(px / DESIGN_WIDTH) })}
+        />
+      </Section>
+    )
+  }
+  const maxRadiusPx = Math.max(0, Math.round((Math.min(layer.w, layer.h) / 2) * DESIGN_WIDTH))
+  const radiusPx = Math.min(maxRadiusPx, Math.round(style.radius * DESIGN_WIDTH))
+  return (
+    <Section title="Style">
+      <Swatches
+        key={`${layer.id}-fill`}
+        label="Fill"
+        value={style.fill}
+        allowNone
+        onChange={(fill) =>
+          onUpdate(fill ? { fill } : style.stroke ? { fill: null } : { fill: null, stroke: style.fill ?? '#548cff', strokeWidth: style.strokeWidth || DEFAULT_STROKE_WIDTH })
+        }
+      />
+      <Swatches
+        key={`${layer.id}-stroke`}
+        label="Border"
+        value={style.stroke}
+        allowNone
+        onChange={(stroke) =>
+          onUpdate(
+            stroke
+              ? { stroke, ...(style.strokeWidth === 0 && { strokeWidth: DEFAULT_STROKE_WIDTH }) }
+              : style.fill
+                ? { stroke: null }
+                : { stroke: null, fill: style.stroke ?? '#548cff' },
+          )
+        }
+      />
+      {style.stroke && (
+        <CommitRange
+          key={`${layer.id}-sw`}
+          label="Thickness"
+          min={2}
+          max={36}
+          step={1}
+          value={strokePx}
+          onCommit={(px) => onUpdate({ strokeWidth: round(px / DESIGN_WIDTH) })}
+          onMove={(px) => onLive(px === null ? null : { strokeWidth: round(px / DESIGN_WIDTH) })}
+        />
+      )}
+      {layer.shape === 'rect' && (
+        <CommitRange
+          key={`${layer.id}-radius`}
+          label="Corners"
+          min={0}
+          max={maxRadiusPx}
+          step={1}
+          value={radiusPx}
+          onCommit={(px) => onUpdate({ radius: round(px / DESIGN_WIDTH) })}
+          onMove={(px) => onLive(px === null ? null : { radius: round(px / DESIGN_WIDTH) })}
+        />
+      )}
+    </Section>
+  )
+}
+
 function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
@@ -662,9 +739,7 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
         <PhotoSection layer={layer} previewMs={previewMs} replace={replace} tools={photoTools} onCrop={onCrop} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
       )}
       {layer.type === 'shape' && (
-        <Section title="Fill">
-          <Swatches key={`${layer.id}-fill`} label="Fill" value={layer.fill} onChange={(fill) => fill && update({ fill })} />
-        </Section>
+        <ShapeSection layer={layer} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
       )}
       <ArrangeSection slide={slide} layer={layer} onUpdate={onUpdate} onOrder={onOrder} onLive={onLive} />
     </div>
