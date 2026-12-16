@@ -414,6 +414,15 @@ function CardRow({ card }: { card: SavedCard }) {
   )
 }
 
+const AI_OPERATION_LABELS: Record<string, string> = {
+  draft_turn: 'Carousel draft',
+  ask_turn: 'Editor chat',
+  take_plan: 'Slide plan',
+  take_write: 'Slide rewrite',
+  take_check: 'Slide review',
+  remove_captions: 'Remove captions',
+}
+
 function entryLabel(entry: WalletLedgerEntryView): { title: string; detail: string | null } {
   switch (entry.entryType) {
     case 'topup':
@@ -421,14 +430,24 @@ function entryLabel(entry: WalletLedgerEntryView): { title: string; detail: stri
     case 'free_grant':
       return { title: 'Welcome credit', detail: 'One-time free credit' }
     case 'ai_charge': {
-      const meta = entry.metadata as { model?: string; operation?: string; inputTokens?: number; outputTokens?: number }
-      const tokens =
-        typeof meta.inputTokens === 'number' && typeof meta.outputTokens === 'number'
-          ? `${meta.inputTokens.toLocaleString()} in · ${meta.outputTokens.toLocaleString()} out`
+      const meta = entry.metadata as {
+        model?: string
+        operation?: string
+        inputTokens?: number
+        outputTokens?: number
+        cacheReadTokens?: number
+        cacheWriteTokens?: number
+        units?: { images?: number }
+      }
+      const totalIn = (meta.inputTokens ?? 0) + (meta.cacheReadTokens ?? 0) + (meta.cacheWriteTokens ?? 0)
+      const usageText = meta.units?.images
+        ? `${meta.units.images} ${meta.units.images === 1 ? 'image' : 'images'}`
+        : totalIn > 0 || (meta.outputTokens ?? 0) > 0
+          ? `${totalIn.toLocaleString()} in · ${(meta.outputTokens ?? 0).toLocaleString()} out`
           : null
       return {
-        title: meta.operation ? `AI · ${meta.operation}` : 'AI usage',
-        detail: [meta.model, tokens].filter(Boolean).join(' · ') || null,
+        title: (meta.operation && AI_OPERATION_LABELS[meta.operation]) || (meta.operation ? `AI · ${meta.operation}` : 'AI usage'),
+        detail: [meta.model, usageText].filter(Boolean).join(' · ') || null,
       }
     }
     case 'adjustment': {

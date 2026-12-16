@@ -6,6 +6,8 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { PhotoEditError, PhotoEditStatus } from '#/lib/carousel'
 import type { CarouselDoc } from '#/lib/carousel-doc'
+import { chargeAiCall } from '#/server/billing/ai-charges'
+import { hasWalletFunds } from '#/server/billing/wallet'
 import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
 import { db } from '#/server/db/client'
 import { jpegSize } from '#/lib/jpeg'
@@ -81,12 +83,14 @@ export const removeCaptionsInput = photoLayerInput
 export async function removeCaptions(
   actor: Actor,
   input: z.infer<typeof removeCaptionsInput>,
-): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' }> {
+): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' | 'insufficient_funds' }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
   const layer = photoLayerOf(row.doc, input.slideId, input.layerId)
   if (!layer) return { ok: false, error: 'not_found' }
+  const existingWorking = await workingEdit(row.id, layer.id)
+  if (!existingWorking && !(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
   // The unique working index makes a concurrent second request insert nothing and find the first.
   await db
     .insert(photoEdit)
@@ -187,15 +191,23 @@ export async function photoEditForRun(editId: string, attempt: number) {
     .get()
   if (!row || row.status !== 'working' || row.attempt !== attempt) return null
   const source = await db
-    .select({ id: carouselPhoto.id, fromPhotoId: carouselPhoto.fromPhotoId, conversionId: carouselPhoto.conversionId, brandId: carouselPhoto.brandId, timeMs: carouselPhoto.timeMs })
+    .select({
+      id: carouselPhoto.id,
+      fromPhotoId: carouselPhoto.fromPhotoId,
+      conversionId: carouselPhoto.conversionId,
+      brandId: carouselPhoto.brandId,
+      userId: brand.ownerUserId,
+      timeMs: carouselPhoto.timeMs,
+    })
     .from(carouselPhoto)
+    .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
     .where(eq(carouselPhoto.id, row.sourcePhotoId))
     .get()
   if (!source) return null
   const originalId = source.fromPhotoId ?? source.id
   const original = await db.select({ key: carouselPhoto.r2Key }).from(carouselPhoto).where(eq(carouselPhoto.id, originalId)).get()
   if (!original) return null
-  return { ...row, originalId, originalKey: original.key, conversionId: source.conversionId, brandId: source.brandId, timeMs: source.timeMs }
+  return { ...row, originalId, originalKey: original.key, conversionId: source.conversionId, brandId: source.brandId, userId: source.userId, timeMs: source.timeMs }
 }
 
 type Run = NonNullable<Awaited<ReturnType<typeof photoEditForRun>>>
@@ -215,6 +227,15 @@ export async function editPhoto(editId: string, run: Run) {
   const original = await env.MEDIA.get(run.originalKey)
   if (!original) throw new Error(`photo ${run.originalId} is missing from R2`)
   const jpeg = await askToRemoveCaptions(new Uint8Array(await original.arrayBuffer()))
+  await chargeAiCall({
+    userId: run.userId,
+    carouselId: run.carouselId,
+    idempotencyKey: `ai:remove-captions:${editId}:${run.attempt}`,
+    referenceId: editId,
+    operation: 'remove_captions',
+    model: IMAGE_MODEL,
+    images: 1,
+  })
   const size = jpegSize(jpeg)
   if (!size) throw new AiFailure('edit_failed', 'the image model returned something that is not a JPEG')
   await env.MEDIA.put(resultKey(editId, run), jpeg, { httpMetadata: { contentType: 'image/jpeg' } })

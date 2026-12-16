@@ -20,6 +20,22 @@ const fake = vi.hoisted(() => ({ plan: null as RawPlan | null, chat: [] as (Chat
 vi.mock('./ai', async (original) => {
   const ai = await original<typeof import('./ai')>()
   const layer = (keep: string | null, html = '') => ({ name: keep ? 'Kept' : 'Background', keep, left: 0, top: 0, width: 1080, height: 1350, html })
+  const runFakeTool = async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => {
+    fake.calls.push({ tool: req.tool.name, text: req.content.flatMap((c) => c.text ?? []).join('\n'), images: req.content.filter((c) => c.type === 'image').length })
+    if (req.tool.name === 'plan_takes') return fake.plan
+    if (req.tool.name === 'write_take') {
+      if (fake.failWrite) throw new ai.AiFailure('takes_failed', 'refused')
+      const frame = { ...layer(null), name: 'Frame', photo: 'photo:ph_frame0001', crop: { zoom: 2, cx: 0.5, cy: 0.4, rotation: 0 } }
+      const answer = { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001'), ...(fake.photo ? [frame] : [])] }
+      const json = JSON.stringify(answer)
+      const firstLayerAndStartOfNext = json.slice(0, json.indexOf('},{') + 10)
+      req.onArgs?.(firstLayerAndStartOfNext)
+      const saved = () => harness.current.sqlite.prepare("SELECT status, slide, preview FROM slide_take WHERE preview IS NOT NULL").get() as { preview: string } | undefined
+      if (req.onArgs) fake.previews.push(await vi.waitFor(() => saved() ?? Promise.reject(new Error('no preview yet'))))
+      return answer
+    }
+    return fake.rewrite ? { problem: 'too close to the edge', layers: [layer(null, '<div style="width:100%;height:100%;background:#654321"></div>')] } : { problem: null, layers: null }
+  }
   return {
     ...ai,
     askDraftModel: async (request: { messages: { role: string; content: unknown }[] }) => {
@@ -30,22 +46,11 @@ vi.mock('./ai', async (original) => {
       if (next instanceof Error) throw next
       return next
     },
-    askTool: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => {
-      fake.calls.push({ tool: req.tool.name, text: req.content.flatMap((c) => c.text ?? []).join('\n'), images: req.content.filter((c) => c.type === 'image').length })
-      if (req.tool.name === 'plan_takes') return fake.plan
-      if (req.tool.name === 'write_take') {
-        if (fake.failWrite) throw new ai.AiFailure('takes_failed', 'refused')
-        const frame = { ...layer(null), name: 'Frame', photo: 'photo:ph_frame0001', crop: { zoom: 2, cx: 0.5, cy: 0.4, rotation: 0 } }
-        const answer = { layers: [layer(null, '<div style="width:100%;height:100%;background:#123456"></div>'), layer('ly_text0001'), ...(fake.photo ? [frame] : [])] }
-        const json = JSON.stringify(answer)
-        const firstLayerAndStartOfNext = json.slice(0, json.indexOf('},{') + 10)
-        req.onArgs?.(firstLayerAndStartOfNext)
-        const saved = () => harness.current.sqlite.prepare("SELECT status, slide, preview FROM slide_take WHERE preview IS NOT NULL").get() as { preview: string } | undefined
-        if (req.onArgs) fake.previews.push(await vi.waitFor(() => saved() ?? Promise.reject(new Error('no preview yet'))))
-        return answer
-      }
-      return fake.rewrite ? { problem: 'too close to the edge', layers: [layer(null, '<div style="width:100%;height:100%;background:#654321"></div>')] } : { problem: null, layers: null }
-    },
+    askTool: runFakeTool,
+    askToolWithUsage: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => ({
+      value: await runFakeTool(req),
+      usage: { inputTokens: 200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+    }),
   }
 })
 vi.mock('./browser', () => ({ screenshotPages: async (urls: string[]) => urls.map(() => new Uint8Array([0xff, 0xd8, 9])) }))
@@ -590,5 +595,44 @@ describe('useTake', () => {
     expect((await room()).inUseTakeId).toBeNull()
     await ask('Show me new takes')
     expect(rows("SELECT count(*) AS n FROM slide_take WHERE origin = 'original'")).toEqual([{ n: 2 }])
+  })
+})
+
+describe('AI billing across TakeRequestWorkflow, TakeWorkflow, and CarouselAskWorkflow', () => {
+  it('writes auditable ai_charge rows for take_plan, take_write, take_check, and ask_turn when BILLING_ENABLED is true', async () => {
+    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
+    try {
+      await ask('Show me new takes')
+      await drain()
+
+      fake.chat = [
+        {
+          messages: [{ role: 'assistant', content: 'Looks crisp.' }],
+          finishReason: 'stop',
+          aiUsage: { inputTokens: 1_500, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+        } as unknown as ChatAnswer,
+      ]
+      await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'How does slide 1 look?' })
+      await drain()
+
+      const charges = harness.current.sqlite
+        .prepare(`SELECT entry_type, amount_micros, carousel_id, metadata FROM wallet_ledger WHERE entry_type = 'ai_charge'`)
+        .all() as { entry_type: string; amount_micros: number; carousel_id: string; metadata: string }[]
+      const ops = charges.map((c) => (JSON.parse(c.metadata) as { operation: string }).operation)
+      expect(ops).toContain('take_plan')
+      expect(ops).toContain('take_write')
+      expect(ops).toContain('take_check')
+      expect(ops).toContain('ask_turn')
+      for (const c of charges) {
+        const meta = JSON.parse(c.metadata) as { marginBps: number; chargedMicros: number; apiCostMicros: number; model: string }
+        expect(c.carousel_id).toBe('c1')
+        expect(c.amount_micros).toBe(-meta.chargedMicros)
+        expect(meta.marginBps).toBe(2000)
+        expect(meta.apiCostMicros).toBeGreaterThan(0)
+        expect(meta.model).toBe('claude-haiku-5-5')
+      }
+    } finally {
+      ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
+    }
   })
 })

@@ -6,6 +6,8 @@ export const MICROS_PER_DOLLAR = 1_000_000
 export const MICROS_PER_CENT = 10_000
 export const WELCOME_CREDIT_MICROS = MICROS_PER_DOLLAR
 export const FREE_WEEKLY_MCP_LIMIT = 100
+export const AI_MARGIN_BPS = 2000 // +20% margin on hosted AI API costs
+export const AI_PRICING_VERSION = '2026-12'
 
 export const WALLET_ENTRY_TYPES = ['topup', 'free_grant', 'ai_charge', 'adjustment'] as const
 export type WalletEntryType = (typeof WALLET_ENTRY_TYPES)[number]
@@ -47,17 +49,30 @@ export type ByomSubscriptionStatus = (typeof BYOM_SUBSCRIPTION_STATUSES)[number]
 export const BYOM_ENTITLED_STATUSES = ['active', 'trialing'] as const satisfies readonly ByomSubscriptionStatus[]
 export const BYOM_TERMINAL_STATUSES = ['canceled', 'incomplete_expired'] as const satisfies readonly ByomSubscriptionStatus[]
 
+export type AiChargeOperation =
+  | 'draft_turn'
+  | 'ask_turn'
+  | 'take_plan'
+  | 'take_write'
+  | 'take_check'
+  | 'remove_captions'
+
 export type WalletEntryMetadata =
   | { kind: 'topup'; topupId: string; amountCents: number; stripeSessionId?: string }
   | { kind: 'free_grant'; reason: string }
   | {
       kind: 'ai_charge'
       model: string
-      operation: string
+      operation: AiChargeOperation | string
       inputTokens: number
       outputTokens: number
       cacheReadTokens?: number
       cacheWriteTokens?: number
+      cacheWrite1hTokens?: number
+      units?: { images: number }
+      pricingVersion?: string
+      pricingTier?: 'standard' | 'long_context'
+      estimated?: true
       apiCostMicros: number
       marginBps: number
       chargedMicros: number
@@ -82,13 +97,13 @@ export function formatBalance(micros: number): string {
   return `${sign}$${(absCents / 100).toFixed(2)}`
 }
 
-/** Formats a signed ledger delta, showing up to 4 decimals for sub-cent charges (`+$10.00`, `-$0.0042`). */
+/** Formats a signed ledger delta, showing up to 6 decimals for microdollar AI charges (`+$10.00`, `-$0.0042`, `-$0.00042`). */
 export function formatLedgerAmount(micros: number): string {
   const sign = micros > 0 ? '+' : micros < 0 ? '-' : ''
   const abs = Math.abs(micros)
   if (abs === 0) return '$0.00'
   if (abs % MICROS_PER_CENT === 0) return `${sign}$${(abs / MICROS_PER_DOLLAR).toFixed(2)}`
-  const exact = (abs / MICROS_PER_DOLLAR).toFixed(4).replace(/0+$/, '')
+  const exact = (abs / MICROS_PER_DOLLAR).toFixed(6).replace(/0+$/, '')
   const [whole, frac = ''] = exact.split('.')
   return `${sign}$${whole}.${frac.padEnd(2, '0')}`
 }

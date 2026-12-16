@@ -585,6 +585,7 @@ export async function generateCarousel(
   if ('carouselId' in input) {
     const row = await owned(actor, input.carouselId)
     if (!row) return { ok: false, error: 'not_found' }
+    if (row.status === 'failed' && !(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
     id = row.id
     // Only one of two concurrent retries matches.
     await db
