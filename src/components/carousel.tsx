@@ -2,7 +2,7 @@
 // cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
@@ -153,11 +153,11 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
 
   const isStyled = Boolean(chosen && chosen !== STYLE_NONE)
 
-  const updateChosen = useCallback((next: Parameters<typeof setChosen>[0]) => {
+  function updateChosen(next: Parameters<typeof setChosen>[0]) {
     styledRequestId.current = crypto.randomUUID()
     setError(null)
     setChosen(next)
-  }, [])
+  }
 
   function updateTopic(next: string) {
     styledRequestId.current = crypto.randomUUID()

@@ -60,16 +60,14 @@ export function StylePicker({
   const [newStyle, setNewStyle] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ styleId: string; step: PreviewStep } | null>(null)
 
-  const syncLoaded = useEffectEvent((list: StyleListItem[] | null, pickDefault: boolean) => {
+  // First load: keep the creator's pick, else the first usable style, else Blank/None when the caller defaults to it.
+  const syncLoaded = useEffectEvent((list: StyleListItem[] | null) => {
     setLoadFailed(!list)
-    if (!list) {
-      if (pickDefault && defaultToNone) onChange((c) => c || STYLE_NONE)
-      return
+    if (list) {
+      setStyles(list)
+      onStylesChange?.(list)
     }
-    setStyles(list)
-    onStylesChange?.(list)
-    if (!pickDefault) return
-    const fallback = usable(list) || (defaultToNone ? STYLE_NONE : '')
+    const fallback = (list && usable(list)) || (defaultToNone ? STYLE_NONE : '')
     if (fallback) onChange((c) => c || fallback)
   })
 
@@ -86,7 +84,7 @@ export function StylePicker({
   useEffect(() => {
     let live = true
     void readStyles(brandId).then((list) => {
-      if (live) syncLoaded(list, true)
+      if (live) syncLoaded(list)
     })
     return () => {
       live = false
