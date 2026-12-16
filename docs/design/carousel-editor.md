@@ -14,7 +14,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | Draft | Generated from the video when it is prepped by a tool-using agent (Claude Haiku 5.5): an outline, then each slide written as html layers with no photo, rendered and checked, shown live while it works, and saved as the carousel's first conversation | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), photos of the creator or of a generated person |
 | Versions | One carousel per conversion in the UI for now. The data model allows many, and `generateCarousel` and `duplicateCarousel` still make more for a headless client | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Photo layers from any moment of the video or from Uploads, zoom, **Remove captions** on a photo from the video on request | Generate a photo, other AI photo edits, slide templates, blank color slides |
-| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers Glendy draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts and brand fonts, stickers, uploaded images (a logo), lines and arrows |
+| Layers | Any number of text boxes in any family in `FONTS` (`src/lib/fonts.ts`) with an outline or a pill, plus line height and letter spacing, rectangles, circles, and the html layers Glendy draws (move, resize, turn, crop a photo, opacity, order, delete) | Brand fonts, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
 | Export | 1080-wide JPEGs at 4:5, 1:1 or 9:16, downloaded as a zip | Video slides, PDF |
 | Publish | Share's Post tab posts the pick to connected accounts: Instagram carousels, Facebook Page multi-photo posts and TikTok photo posts | Scheduling |
@@ -186,7 +186,7 @@ Each section is a native disclosure under a hairline, open to start with.
 
 | Layer | Section | Controls |
 | --- | --- | --- |
-| Text | Text | The words (a textarea mirrors the inline edit), a style preset (Plain, Outline or Pill, each shown as "Aa" on a dark tile and set as one patch of outline and pill), weight (Regular, Bold, Heavy), size in px at 1080 wide, align (Left, Center, Right). No font picker in v1: every layer is TikTok Sans |
+| Text | Text | The words (a textarea mirrors the inline edit), the font (a `Picker` listing every family in `FONTS`, each row shown in its own type), a style preset (Plain, Outline or Pill, each shown as "Aa" on a dark tile and set as one patch of outline and pill), weight (Regular, Bold, Heavy), size in px at 1080 wide, align (Left, Center, Right), line height (0.8–2, unitless) and letter spacing (−0.05–0.5 em), both sliders that preview on the canvas |
 | Text | Color | Text color, outline (None or a color), pill behind text (None or a color) |
 | Shape | Fill | Fill |
 | Photo | Photo | The picture and its source, Replace (From the video, From your uploads, Upload new), Zoom |
@@ -315,13 +315,14 @@ A carousel is one JSON document, checked by zod on every write. Geometry is norm
 ```ts
 const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/) // made by the client, so retries and optimistic UI agree
 const Color = z.string().regex(/^#[0-9a-f]{6}$/)
-const Font = z.enum(['TikTok Sans']) // more fonts later are new enum values, so documents never migrate
+const Font = z.enum(FONTS) // families in src/lib/fonts.ts; more later are new enum values, so documents never migrate
 
 const Base = { id: Id, x: z.number(), y: z.number(), w: z.number().positive(), rotation: z.number().default(0), opacity: z.number().min(0).max(1) }
 const Layer = z.discriminatedUnion('type', [
 	z.object({
 		type: z.literal('text'), ...Base, // height follows the text
 		text: z.string().max(500), font: Font, size: z.number().positive(), weight: z.union([z.literal(400), z.literal(700), z.literal(800)]),
+		lineHeight: z.number().min(0.5).max(3).optional(), letterSpacing: z.number().min(-0.1).max(1).optional(), // absent reads as 1.35 and 0
 		color: Color, align: z.enum(['left', 'center', 'right']), outline: Color.nullable(), background: Color.nullable(),
 	}),
 	z.object({ type: z.literal('shape'), ...Base, h: z.number().positive(), shape: z.enum(['rect', 'ellipse']), fill: Color }),

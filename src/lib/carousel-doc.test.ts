@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FONTS } from './fonts'
 import {
   apply,
   applyAll,
@@ -301,7 +302,23 @@ describe('schemas', () => {
   it('makes ids and default text layers that the schema accepts', () => {
     expect(newId('sl')).toMatch(/^sl_[A-Za-z0-9]{8,}$/)
     expect(newId('ly')).not.toBe(newId('ly'))
-    expect(Layer.parse(defaultTextLayer())).toMatchObject({ font: 'TikTok Sans', color: '#ffffff', outline: '#000000', background: null, align: 'center', weight: 800 })
+    expect(Layer.parse(defaultTextLayer())).toMatchObject({ font: 'TikTok Sans', color: '#ffffff', outline: '#000000', background: null, align: 'center', weight: 800, lineHeight: 1.35, letterSpacing: 0 })
+  })
+
+  it('takes every family in FONTS and a layer from before the type controls, and rejects an unknown font', () => {
+    for (const font of FONTS) expect(Layer.safeParse({ ...text, font }).success).toBe(true)
+    expect(Layer.safeParse({ ...text, font: 'Comic Sans MS' }).success).toBe(false)
+    const { lineHeight: _lineHeight, letterSpacing: _letterSpacing, ...old } = text
+    expect(Layer.parse(old)).not.toHaveProperty('lineHeight')
+    expect(Layer.parse(old)).not.toHaveProperty('letterSpacing')
+  })
+
+  it('sets line height and letter spacing as one reversible layer.update, and caps both', () => {
+    const d = applied(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { lineHeight: 1.8, letterSpacing: 0.12 } })
+    expect(d.doc.slides[0].layers[0]).toMatchObject({ lineHeight: 1.8, letterSpacing: 0.12 })
+    expect(d.inverse).toEqual({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { lineHeight: 1.35, letterSpacing: 0 } })
+    expect(Op.safeParse({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { lineHeight: 0.1 } }).success).toBe(false)
+    expect(Op.safeParse({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { letterSpacing: 2 } }).success).toBe(false)
   })
 
   it('takes an html layer with a name and a box, renames and resizes it, and never rewrites its markup', () => {
