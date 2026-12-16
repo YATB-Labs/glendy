@@ -1,42 +1,70 @@
-// Prepaid carousels: the lifetime price ladder, shared by the Billing page and the server that charges it. The
-// ladder counts every carousel ever bought, so deleting a carousel never moves anyone back up it.
+// Prepaid wallet constants, types, and formatting shared by the Billing page and server operations.
+// All wallet amounts are integer microdollars (1 USD = 1_000_000; 1 cent = 10_000) so sub-cent AI
+// charges accumulate alongside whole-dollar Stripe top-ups with zero floating-point drift.
 
-export const CAROUSEL_TIERS = [
-  { lo: 1, hi: 10, cents: 500, lookupKey: 'glendy_carousel_tier_1' },
-  { lo: 11, hi: 20, cents: 400, lookupKey: 'glendy_carousel_tier_2' },
-  { lo: 21, hi: Infinity, cents: 300, lookupKey: 'glendy_carousel_tier_3' },
-] as const
+export const MICROS_PER_DOLLAR = 1_000_000
+export const MICROS_PER_CENT = 10_000
 
-export const MAX_CAROUSELS_PER_PURCHASE = 500
-
-/** One tier's part of an order: carousels #lo to #hi of the buyer's lifetime count, `count` of them at `cents` each. */
-export type CarouselLine = { tier: number; lo: number; hi: number; count: number; cents: number }
-
-/** The order of `quantity` carousels for someone who has bought `bought` before, split by tier. */
-export function carouselLines(bought: number, quantity: number): CarouselLine[] {
-  const first = bought + 1
-  const last = bought + quantity
-  return CAROUSEL_TIERS.flatMap((t, tier) => {
-    const lo = Math.max(first, t.lo)
-    const hi = Math.min(last, t.hi)
-    return hi >= lo ? [{ tier, lo, hi, count: hi - lo + 1, cents: t.cents }] : []
-  })
-}
-
-export const linesTotal = (lines: readonly CarouselLine[]) => lines.reduce((sum, l) => sum + l.count * l.cents, 0)
-
-/** The tier the buyer's next carousel is in. */
-export const tierOf = (n: number) => CAROUSEL_TIERS.findIndex((t) => n <= t.hi)
+export const WALLET_ENTRY_TYPES = ['topup', 'free_grant', 'ai_charge', 'adjustment'] as const
+export type WalletEntryType = (typeof WALLET_ENTRY_TYPES)[number]
 
 /**
- * A purchase's life. `open`: sent to Stripe Checkout, not paid. `processing`: Checkout finished with a bank payment
- * that hasn't cleared. `paid`: its carousels are in the balance. `failed`: the bank payment failed. `expired`: Checkout
- * was abandoned or timed out, with no charge.
+ * Stripe Checkout top-up lifecycle:
+ * - `open`: Checkout started, not paid yet
+ * - `processing`: Checkout completed with an async payment (e.g. bank) still clearing
+ * - `paid`: credited to wallet_ledger (idempotently via topup:<id>)
+ * - `failed`: async payment failed
+ * - `expired`: Checkout abandoned or timed out
  */
-export const PURCHASE_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
-export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number]
+export const TOPUP_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
+export type TopupStatus = (typeof TOPUP_STATUSES)[number]
 
-export const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`
-/** Whole dollars without cents, as on a button: $17, $17.50. */
-export const shortDollars = (cents: number) => (cents % 100 === 0 ? `$${cents / 100}` : dollars(cents))
-export const lineRange = (l: Pick<CarouselLine, 'lo' | 'hi' | 'count'>) => (l.count === 1 ? `#${l.lo}` : `#${l.lo}–${l.hi}`)
+export const TOPUP_PRESET_CENTS = [500, 1000, 2500, 5000] as const
+export const MIN_TOPUP_CENTS = 500
+export const MAX_TOPUP_CENTS = 50_000
+
+export type WalletEntryMetadata =
+  | { kind: 'topup'; topupId: string; amountCents: number; stripeSessionId?: string }
+  | { kind: 'free_grant'; reason: string }
+  | {
+      kind: 'ai_charge'
+      model: string
+      operation: string
+      inputTokens: number
+      outputTokens: number
+      cacheReadTokens?: number
+      cacheWriteTokens?: number
+      apiCostMicros: number
+      marginBps: number
+      chargedMicros: number
+    }
+  | { kind: 'adjustment'; note?: string }
+  | { kind?: never }
+
+export const centsToMicros = (cents: number) => cents * MICROS_PER_CENT
+
+export const dollars = (cents: number) => {
+  const sign = cents < 0 ? '-' : ''
+  return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`
+}
+
+/** Whole dollars without cents when exact: $10, $10.50. */
+export const shortDollars = (cents: number) => (cents % 100 === 0 ? `${cents < 0 ? '-' : ''}$${Math.abs(cents) / 100}` : dollars(cents))
+
+/** Formats a microdollar balance to 2 decimal places (`$1.00`, `$0.00`, `-$0.03`), truncating fractional cents toward zero. */
+export function formatBalance(micros: number): string {
+  const sign = micros < 0 ? '-' : ''
+  const absCents = Math.floor(Math.abs(micros) / MICROS_PER_CENT)
+  return `${sign}$${(absCents / 100).toFixed(2)}`
+}
+
+/** Formats a signed ledger delta, showing up to 4 decimals for sub-cent charges (`+$10.00`, `-$0.0042`). */
+export function formatLedgerAmount(micros: number): string {
+  const sign = micros > 0 ? '+' : micros < 0 ? '-' : ''
+  const abs = Math.abs(micros)
+  if (abs === 0) return '$0.00'
+  if (abs % MICROS_PER_CENT === 0) return `${sign}$${(abs / MICROS_PER_DOLLAR).toFixed(2)}`
+  const exact = (abs / MICROS_PER_DOLLAR).toFixed(4).replace(/0+$/, '')
+  const [whole, frac = ''] = exact.split('.')
+  return `${sign}$${whole}.${frac.padEnd(2, '0')}`
+}

@@ -1,19 +1,26 @@
-// The browser-free adapter for Stripe's webhook (src/routes/api/webhooks/stripe.ts): the signed POST, handed to
-// applyCheckoutEvent once its signature checks out.
-import { applyCheckoutEvent } from './carousels'
-import { verifiedEvent } from './stripe'
+// The browser-free adapter for Stripe's webhook (src/routes/api/webhooks/stripe.ts).
+// Verifies the signature, refuses live-mode events, and dispatches test-mode billing events.
+import { verifiedEvent, type CheckoutSession } from './stripe'
+import { applyWalletCheckoutEvent, billingEnabled } from './wallet'
 
 const MAX_WEBHOOK_BYTES = 256 * 1024
 
-/** Verifies the signature before it parses, then applies the event. 500 when that fails, so Stripe delivers it again. */
+/** Verifies the signature before parsing, then applies the event. 500 on transient failure so Stripe retries. */
 export async function receiveStripeWebhook(request: Request) {
+  if (!billingEnabled()) return new Response(null, { status: 404 })
   if (Number(request.headers.get('content-length')) > MAX_WEBHOOK_BYTES) return new Response(null, { status: 413 })
   const raw = await request.text()
   if (raw.length > MAX_WEBHOOK_BYTES) return new Response(null, { status: 413 })
   const event = await verifiedEvent(raw, request.headers.get('stripe-signature'))
   if (!event) return new Response(null, { status: 400 })
+  if (event.livemode === true) {
+    console.warn('Refused live-mode Stripe webhook event in test-only billing', { eventId: event.id, type: event.type })
+    return new Response(null, { status: 400 })
+  }
   try {
-    await applyCheckoutEvent(event.type, event.data.object)
+    if (event.type.startsWith('checkout.session.')) {
+      await applyWalletCheckoutEvent(event.type, event.data.object as unknown as CheckoutSession)
+    }
   } catch (error) {
     console.error('Stripe webhook failed', { eventId: event.id, type: event.type, error: String(error) })
     return new Response(null, { status: 500 })

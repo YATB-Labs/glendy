@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
-import { abortedWith, chargeWrite } from '#/server/billing/carousels'
+import { hasWalletFunds } from '#/server/billing/wallet'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, newId, Op, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
@@ -417,38 +417,29 @@ export async function listCarouselRevisions(
 
 export const duplicateCarouselInput = z.object({ carouselId: z.string().min(1) })
 
-/**
- * A new draft with the same document. It shares the conversion's photos, so nothing is cut again. It is a new
- * carousel, so with billing on it costs one, like any other.
- */
+/** A new draft with the same document. It shares the conversion's photos, so nothing is cut again. */
 export async function duplicateCarousel(
   actor: Actor,
   input: z.infer<typeof duplicateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_draft' | 'no_carousels_left' }> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_draft' }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
   const id = crypto.randomUUID()
-  try {
-    await db.batch([
-      db.insert(carousel).values({
-        id,
-        conversionId: row.conversionId,
-        brandId: row.brandId,
-        createdByUserId: actor.userId,
-        status: 'draft',
-        title: row.title,
-        revision: 1,
-        doc: row.doc,
-        model: row.model,
-      }),
-      ...chargeWrite(id, actor.userId),
-      db.insert(carouselRevision).values({ carouselId: id, revision: 1, batchId: `duplicate-${row.id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] }),
-    ])
-  } catch (error) {
-    if (abortedWith(error, 'no_carousels_left')) return { ok: false, error: 'no_carousels_left' }
-    throw error
-  }
+  await db.batch([
+    db.insert(carousel).values({
+      id,
+      conversionId: row.conversionId,
+      brandId: row.brandId,
+      createdByUserId: actor.userId,
+      status: 'draft',
+      title: row.title,
+      revision: 1,
+      doc: row.doc,
+      model: row.model,
+    }),
+    db.insert(carouselRevision).values({ carouselId: id, revision: 1, batchId: `duplicate-${row.id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] }),
+  ])
   const copy = await db.select(VIEW).from(carousel).where(eq(carousel.id, id)).get()
   if (!copy) throw new Error(`carousel ${id} vanished after insert`)
   return { ok: true, carousel: copy }
@@ -499,7 +490,7 @@ export const createScratchCarouselInput = z.object({
 export async function createScratchCarousel(
   actor: Actor,
   input: z.input<typeof createScratchCarouselInput>,
-): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' | 'no_carousels_left' }> {
+): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' }> {
   const { brandId, title: rawTitle, aspect, requestId } = createScratchCarouselInput.parse(input)
   const owned = await ownedBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
@@ -509,58 +500,51 @@ export async function createScratchCarousel(
   const title = rawTitle || 'Untitled carousel'
   const now = new Date()
   const doc: CarouselDoc = { v: 1, title, aspect, slides: [{ id: newId('sl'), layers: [] }] }
-  try {
-    await db.batch([
-      db
-        .insert(post)
-        .values({
-          id: postId,
-          platform: 'instagram',
-          socialAccountId: null,
-          platformPostId: `scratch:${conversionId}`,
-          permalink: '',
-          caption: title,
-        })
-        .onConflictDoNothing(),
-      db
-        .insert(videoConversion)
-        .values({
-          id: conversionId,
-          brandId: owned.id,
-          postId,
-          createdByUserId: actor.userId,
-          status: 'ready',
-          finishedAt: now,
-        })
-        .onConflictDoNothing(),
-      db
-        .insert(carousel)
-        .values({
-          id,
-          conversionId,
-          brandId: owned.id,
-          createdByUserId: actor.userId,
-          status: 'draft',
-          title,
-          revision: 1,
-          doc,
-        })
-        .onConflictDoNothing(),
-      ...chargeWrite(id, actor.userId),
-      db
-        .insert(carouselRevision)
-        .values({ carouselId: id, revision: 1, batchId: `scratch-${id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] })
-        .onConflictDoNothing(),
-      db
-        .insert(carouselConversation)
-        .values({ id: draftConversationId(id), carouselId: id, title: 'New carousel', createdByUserId: actor.userId })
-        .onConflictDoNothing(),
-    ])
-  } catch (error) {
-    if (abortedWith(error, 'no_carousels_left')) return { ok: false, error: 'no_carousels_left' }
-    if (abortedWith(error, 'carousel_id_used')) return { ok: false, error: 'not_found' }
-    throw error
-  }
+  await db.batch([
+    db
+      .insert(post)
+      .values({
+        id: postId,
+        platform: 'instagram',
+        socialAccountId: null,
+        platformPostId: `scratch:${conversionId}`,
+        permalink: '',
+        caption: title,
+      })
+      .onConflictDoNothing(),
+    db
+      .insert(videoConversion)
+      .values({
+        id: conversionId,
+        brandId: owned.id,
+        postId,
+        createdByUserId: actor.userId,
+        status: 'ready',
+        finishedAt: now,
+      })
+      .onConflictDoNothing(),
+    db
+      .insert(carousel)
+      .values({
+        id,
+        conversionId,
+        brandId: owned.id,
+        createdByUserId: actor.userId,
+        status: 'draft',
+        title,
+        revision: 1,
+        doc,
+      })
+      .onConflictDoNothing(),
+    db
+      .insert(carouselRevision)
+      .values({ carouselId: id, revision: 1, batchId: `scratch-${id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] })
+      .onConflictDoNothing(),
+    db
+      .insert(carouselConversation)
+      .values({ id: draftConversationId(id), carouselId: id, title: 'New carousel', createdByUserId: actor.userId })
+      .onConflictDoNothing(),
+  ])
   const view = await db
     .select(VIEW)
     .from(carousel)
@@ -594,7 +578,7 @@ export const generateCarouselInput = z.union([
 export async function generateCarousel(
   actor: Actor,
   input: z.infer<typeof generateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' | 'no_carousels_left' }> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' | 'insufficient_funds' }> {
   let id: string
   // shortcut: a retry writes 4:5 whatever the first attempt asked, until a version can ask for another aspect.
   let aspect: Aspect | undefined
@@ -618,14 +602,9 @@ export async function generateCarousel(
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
     id = input.requestId ?? crypto.randomUUID()
     aspect = input.aspect
-    try {
-      await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId }, input.message ?? conversion.message ?? carouselRequest(null)))
-    } catch (error) {
-      if (abortedWith(error, 'no_carousels_left')) return { ok: false, error: 'no_carousels_left' }
-      // A request id of a carousel that was deleted names nothing anymore.
-      if (abortedWith(error, 'carousel_id_used')) return { ok: false, error: 'not_found' }
-      throw error
-    }
+    const existing = await db.select({ id: carousel.id }).from(carousel).where(eq(carousel.id, id)).get()
+    if (!existing && !(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
+    await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId }, input.message ?? conversion.message ?? carouselRequest(null)))
   }
   // The conversion check also keeps a request id that names another conversion's carousel from reaching it.
   const view = await db
@@ -641,13 +620,11 @@ export async function generateCarousel(
 
 /**
  * The writes that save a new carousel waiting for its draft, with its draft conversation opened on the creator's
- * `request`, for one batch. With billing on they charge it one carousel, and the batch fails with no_carousels_left
- * (abortedWith) when none are left. Writing them again changes nothing and charges nothing.
+ * `request`, for one batch. Writing them again changes nothing.
  */
 export const newCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string }, request: string) =>
   [
     db.insert(carousel).values({ id: c.id, conversionId: c.conversionId, brandId: c.brandId, createdByUserId: c.userId, status: 'generating' }).onConflictDoNothing(),
-    ...chargeWrite(c.id, c.userId),
     ...openDraftConversation(c.id, c.userId, request),
   ] as const
 

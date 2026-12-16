@@ -1,7 +1,7 @@
 // Server functions for auto replies: thin adapters over the operations in this folder, kept in their own module so
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
-import { carouselsLeft } from '#/server/billing/carousels'
+import { walletBalanceForNav } from '#/server/billing/wallet'
 import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
 import { listReplyActivity, listReplyActivityInput } from './activity'
@@ -31,9 +31,12 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
 /** What the app shell shows for the signed-in user. */
 export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
   const user = await verifiedUser()
-  const [autoReplies, left] = await Promise.all([commentAutoReplyEnabledForUser(user?.id), user ? carouselsLeft({ userId: user.id }) : null])
+  const [autoReplies, walletBalanceMicros] = await Promise.all([
+    commentAutoReplyEnabledForUser(user?.id),
+    user ? walletBalanceForNav({ userId: user.id }) : null,
+  ])
   // Null while billing is off: no Billing item.
-  return { autoReplies, carouselsLeft: left }
+  return { autoReplies, walletBalanceMicros }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })
