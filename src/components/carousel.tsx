@@ -7,7 +7,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
 import { STYLE_NONE, StylePicker } from '#/components/style-picker'
-import { Button, CARD, Field, FormError, INPUT, buttonClass } from '#/components/ui'
+import { Button, CARD, Field, FormError, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
@@ -140,7 +140,6 @@ export function StartScratchButton({
 
 function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: () => void }) {
   const titleId = useId()
-  const topicId = useId()
   const createBlank = useServerFn(startScratchCarousel)
   const createStyled = useServerFn(startStyledScratchCarousel)
   const navigate = useNavigate()
@@ -213,18 +212,14 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
           disabled={pending !== null}
         />
         {isStyled && (
-          <Field id={topicId} label="Topic">
-            <input
-              id={topicId}
-              type="text"
-              value={topic}
-              onChange={(e) => updateTopic(e.target.value)}
-              placeholder={`Optional topic for ${siteConfig.name} to draft`}
-              maxLength={500}
-              disabled={pending !== null}
-              className={INPUT}
-            />
-          </Field>
+          <Field
+            label="Topic"
+            value={topic}
+            onChange={(e) => updateTopic(e.target.value)}
+            placeholder={`Optional topic for ${siteConfig.name} to draft`}
+            maxLength={500}
+            disabled={pending !== null}
+          />
         )}
         <StartError message={error} />
         <div className="flex flex-col gap-2 pt-1 sm:flex-row">
