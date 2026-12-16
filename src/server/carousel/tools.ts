@@ -4,7 +4,7 @@
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -50,7 +50,20 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
     const common = { id: l.id, type: l.type, ...pxBox(l, doc.aspect), rotation: l.rotation, opacity: l.opacity }
     if (l.type === 'photo') return { ...common, photoId: l.photoId, crop: l.crop, ...(facts.get(l.photoId) ?? { timeMs: null, said: null }) }
     if (l.type === 'html') return { ...common, name: l.name, words: textOf(l.html).slice(0, 300) }
-    if (l.type === 'text') return { ...common, text: l.text }
+    if (l.type === 'text')
+      return {
+        ...common,
+        text: l.text,
+        font: l.font,
+        size: l.size,
+        weight: l.weight,
+        align: l.align,
+        color: l.color,
+        outline: l.outline,
+        background: l.background,
+        lineHeight: l.lineHeight ?? DEFAULT_TEXT_LINE_HEIGHT,
+        letterSpacing: l.letterSpacing ?? DEFAULT_TEXT_LETTER_SPACING,
+      }
     return { ...common, shape: l.shape, fill: l.fill }
   }
   const slots = finalSlots(doc)

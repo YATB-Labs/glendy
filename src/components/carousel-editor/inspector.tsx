@@ -4,14 +4,24 @@
 import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
-import { CARD, INPUT, TEXTAREA, buttonClass } from '#/components/ui'
-import { DEFAULT_FRAME_BACKGROUND, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
+import { DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { FONTS } from '#/lib/fonts'
 import { LayerIcon } from './layer-stack'
 import { Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
 const HEX = /^#[0-9a-f]{6}$/
+const FONT_OPTIONS = FONTS.map((font) => ({
+  value: font,
+  label: font,
+  icon: (
+    <span className="text-base leading-none text-zinc-700" style={{ fontFamily: `'${font}', ui-sans-serif, system-ui` }}>
+      Aa
+    </span>
+  ),
+}))
 
 /**
  * A text field that sends its words once typing settles: on blur, or after 1 second idle. It keeps what the creator is
@@ -61,6 +71,7 @@ function CommitRange({
   min,
   max,
   step,
+  format,
   onCommit,
   onMove,
 }: {
@@ -69,10 +80,12 @@ function CommitRange({
   min: number
   max: number
   step: number
+  format?: (v: number) => string
   onCommit: (v: number) => void
   onMove?: (v: number | null) => void
 }) {
   const [moving, setMoving] = useState<number | null>(null)
+  const shown = moving ?? value
   const settle = () => {
     if (moving !== null && moving !== value) onCommit(moving)
     if (moving !== null) onMove?.(null)
@@ -80,13 +93,16 @@ function CommitRange({
   }
   return (
     <label className="block text-sm">
-      <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>
+      <span className="mb-1.5 flex items-baseline justify-between gap-2 font-medium text-zinc-700">
+        <span>{label}</span>
+        {format && <span className="text-xs text-zinc-500 tabular-nums">{format(shown)}</span>}
+      </span>
       <input
         type="range"
         min={min}
         max={max}
         step={step}
-        value={moving ?? value}
+        value={shown}
         onChange={(e) => {
           const next = Number(e.currentTarget.value)
           setMoving(next)
@@ -405,7 +421,7 @@ function StylePresets({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch:
           <span
             className="px-2 text-2xl leading-tight font-extrabold"
             style={{
-              fontFamily: "'TikTok Sans', ui-sans-serif, system-ui",
+              fontFamily: `'${layer.font}', ui-sans-serif, system-ui`,
               color: layer.color,
               ...(s.id === 'outline' && { WebkitTextStroke: '0.14em #000000', paintOrder: 'stroke fill' }),
               ...(s.id === 'pill' && { background: '#000000', borderRadius: 999 }),
@@ -602,12 +618,37 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
           <Section title="Text">
             <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
             <StylePresets layer={layer} onUpdate={update} />
+            <Picker label="Font" value={layer.font} options={FONT_OPTIONS} onChange={(font) => update({ font: font as TextLayer['font'] })} />
             <Segmented label="Weight" value={String(layer.weight)} options={[['400', 'Regular'], ['700', 'Bold'], ['800', 'Heavy']]} onChange={(v) => update({ weight: Number(v) as TextLayer['weight'] })} />
             <div className="flex items-end gap-3">
               <SizeField key={`${layer.id}-size`} layer={layer} onUpdate={update} />
               <div className="min-w-0 flex-1">
                 <Segmented label="Align" value={layer.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(v) => update({ align: v as TextLayer['align'] })} />
               </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <CommitRange
+                key={`${layer.id}-lh`}
+                label="Line height"
+                min={0.7}
+                max={2.5}
+                step={0.05}
+                value={layer.lineHeight ?? DEFAULT_TEXT_LINE_HEIGHT}
+                format={(v) => v.toFixed(2)}
+                onCommit={(lineHeight) => update({ lineHeight })}
+                onMove={(lineHeight) => onLive?.(layer, lineHeight === null ? null : { lineHeight })}
+              />
+              <CommitRange
+                key={`${layer.id}-ls`}
+                label="Spacing"
+                min={-0.05}
+                max={0.3}
+                step={0.01}
+                value={layer.letterSpacing ?? DEFAULT_TEXT_LETTER_SPACING}
+                format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}em`}
+                onCommit={(letterSpacing) => update({ letterSpacing })}
+                onMove={(letterSpacing) => onLive?.(layer, letterSpacing === null ? null : { letterSpacing })}
+              />
             </div>
           </Section>
           <Section title="Color">
