@@ -32,6 +32,7 @@ import {
   type TextLayer,
 } from '#/lib/carousel-doc'
 import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
+import { copyLayerToClipboard, cutLayerToClipboard, pasteLayerFromClipboard, type LayerClipboard } from '#/lib/layer-clipboard'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
@@ -176,6 +177,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   // The rail's open panel, starting with Glendy's chat on the left, so Replace can switch to Uploads.
   const [rail, setRail] = useState<string | null>(siteConfig.name)
   const board = useRef<BoardView>(null)
+  const clipboard = useRef<LayerClipboard | null>(null)
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null)
   // Each photo's video moment or upload name, which a photo layer shows but doesn't hold.
   const [photoInfos, setPhotoInfos] = useState<PhotoInfos>(() => Object.fromEntries(known.map(({ photoId, ...info }) => [photoId, info])))
@@ -333,9 +335,32 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const updateLayer = (target: Layer, patch: LayerPatch) =>
     dispatch({ op: 'layer.update', slideId: slide.id, layerId: target.id, patch })
   const removeLayer = (target: Layer) => {
-    if (dispatch({ op: 'layer.remove', slideId: slide.id, layerId: target.id })) setSelection(NONE)
+    const ok = dispatch({ op: 'layer.remove', slideId: slide.id, layerId: target.id })
+    if (ok) setSelection(NONE)
+    return ok
   }
-  const duplicateLayer = (target: Layer) => addLayer({ ...target, id: newId('ly'), x: target.x + 0.03, y: target.y + 0.03 })
+  const duplicateLayer = (target: Layer) =>
+    addLayer({ ...structuredClone(target), id: newId('ly'), x: round(target.x + 0.03), y: round(target.y + 0.03) })
+  const copyLayer = (target: Layer) => {
+    clipboard.current = copyLayerToClipboard(target, slide.id)
+    setAnnouncement('Copied layer')
+  }
+  const cutLayer = (target: Layer) => {
+    if (!removeLayer(target)) return
+    clipboard.current = cutLayerToClipboard(target, slide.id)
+    setAnnouncement('Cut layer')
+  }
+  const pasteLayer = () => {
+    if (!clipboard.current) return
+    const targetId = container?.id ?? BOARD_ID
+    const { layer: pasted, next } = pasteLayerFromClipboard(clipboard.current, targetId, {
+      aspect: doc.aspect,
+      boardCenter: targetId === BOARD_ID ? boardCenter() : undefined,
+    })
+    if (!addLayer(pasted, targetId)) return
+    clipboard.current = next
+    setAnnouncement('Pasted layer')
+  }
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
   /** A frame cut where slide `targetId` sits in the video, or the midpoint for an unplaced slide / open board. */
@@ -459,6 +484,26 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     }
     if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
     const mod = e.metaKey || e.ctrlKey
+    const key = e.key.toLowerCase()
+    const editingLayer = selection.kind === 'layer' && selection.editing
+    if (!showKeys && !editingLayer && mod && !e.altKey && !e.shiftKey) {
+      const hasTextSelection = window.getSelection()?.isCollapsed === false
+      if (key === 'c' && focused && layer && !hasTextSelection) {
+        e.preventDefault()
+        if (!e.repeat) copyLayer(layer)
+        return
+      }
+      if (key === 'x' && focused && layer && !hasTextSelection) {
+        e.preventDefault()
+        if (!e.repeat) cutLayer(layer)
+        return
+      }
+      if (key === 'v' && clipboard.current) {
+        e.preventDefault()
+        pasteLayer()
+        return
+      }
+    }
     if (!focused) {
       if ((e.key === 'PageDown' || e.key === 'PageUp') && doc.slides.length > 0) {
         e.preventDefault()
