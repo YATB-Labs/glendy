@@ -1,6 +1,7 @@
 // Pieces every part of the carousel editor shares: the prepped video it works on, transcript lookups, and sizing.
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
+import { EMPTY_BRAND_KIT, type BrandKit } from '#/lib/brand-kit'
 import type { Layer, PhotoLayer, ShapeLayer } from '#/lib/carousel-doc'
 import type { SheetView } from '#/server/carousel/conversions'
 
@@ -31,6 +32,9 @@ export type PhotoInfos = Record<string, PhotoInfo>
 
 /** What the editor knows of the carousel's photos, by photo id. The video moment lives on the photo, not the layer. */
 export const Photos = createContext<PhotoInfos>({})
+
+/** Saved brand colors and fonts offered first in editor pickers. */
+export const BrandKitContext = createContext<BrandKit>(EMPTY_BRAND_KIT)
 
 /** The video moment a photo layer shows, or null for a photo from Uploads. */
 export const momentOf = (layer: PhotoLayer, photos: PhotoInfos) => photos[layer.photoId]?.timeMs ?? null

@@ -5,6 +5,7 @@ import { parsePartialJSON, type ContentPart, type JSONSchema, type ModelMessage,
 import { z } from 'zod'
 import { ASK_QUESTIONS, AskQuestionsInput, MAX_QUESTIONS } from '#/lib/questions'
 import { DRAFT_TOOLS, turnTo, type BuildingSlide, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
+import { brandKitPromptLine, EMPTY_BRAND_KIT, type BrandKit } from '#/lib/brand-kit'
 import { ASPECT_RATIO, clamp, DEFAULT_CROP, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { clock, plural } from '#/lib/format'
 import { FONTS } from '#/lib/fonts'
@@ -186,9 +187,10 @@ export const TOOLS: Tool[] = [...DRAFT_TOOLS.map((name) => ({ name, description:
  * What every turn reads first, after the system prompt: the transcript, the storyboard sheets and the canvas. It never
  * changes during a run, so the cache holds it. Styles and uploads come later, when Glendy asks for them with tools.
  */
-export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect): ContentPart[] {
+export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect, brandKit: BrandKit = EMPTY_BRAND_KIT): ContentPart[] {
   const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
   const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
+  const brandLine = brandKitPromptLine(brandKit)
   return [
     { type: 'text', content: `The video is ${durationMs} ms long.\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}\n\n${VIDEO_RULE}` },
     ...sheets.flatMap((sheet, i): ContentPart[] => [
@@ -196,6 +198,7 @@ export function contextParts({ segments, sheets, durationMs }: DraftInput, aspec
       { type: 'image', source: { type: 'data', value: Buffer.from(sheet.jpeg).toString('base64'), mimeType: 'image/jpeg' } },
     ]),
     { type: 'text', content: `The canvas is ${DESIGN_WIDTH} px wide and ${height} px tall (${aspect}). Write at most ${MAX_DRAFT_SLIDES} slides.` },
+    ...(brandLine ? [{ type: 'text' as const, content: brandLine }] : []),
   ]
 }
 

@@ -18,6 +18,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known/oauth-protected-resource'
 import { Route as AppBillingRouteImport } from './routes/_app/billing'
+import { Route as AppBrandRouteImport } from './routes/_app/brand'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppMcpRouteImport } from './routes/_app/mcp'
 import { Route as AppPostsRouteImport } from './routes/_app/posts'
@@ -120,6 +121,11 @@ const DotwellKnownOauthProtectedResourceRoute =
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBrandRoute = AppBrandRouteImport.update({
+  id: '/brand',
+  path: '/brand',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCalendarRoute = AppCalendarRouteImport.update({
@@ -438,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/billing': typeof AppBillingRoute
+  '/brand': typeof AppBrandRoute
   '/calendar': typeof AppCalendarRoute
   '/mcp': typeof AppMcpRoute
   '/posts': typeof AppPostsRoute
@@ -504,6 +511,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/billing': typeof AppBillingRoute
+  '/brand': typeof AppBrandRoute
   '/calendar': typeof AppCalendarRoute
   '/mcp': typeof AppMcpRoute
   '/posts': typeof AppPostsRoute
@@ -574,6 +582,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/_app/billing': typeof AppBillingRoute
+  '/_app/brand': typeof AppBrandRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/mcp': typeof AppMcpRoute
   '/_app/posts': typeof AppPostsRoute
@@ -643,6 +652,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/billing'
+    | '/brand'
     | '/calendar'
     | '/mcp'
     | '/posts'
@@ -709,6 +719,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/billing'
+    | '/brand'
     | '/calendar'
     | '/mcp'
     | '/posts'
@@ -778,6 +789,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/_app/billing'
+    | '/_app/brand'
     | '/_app/calendar'
     | '/_app/mcp'
     | '/_app/posts'
@@ -943,6 +955,13 @@ declare module '@tanstack/react-router' {
       path: '/billing'
       fullPath: '/billing'
       preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/brand': {
+      id: '/_app/brand'
+      path: '/brand'
+      fullPath: '/brand'
+      preLoaderRoute: typeof AppBrandRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/calendar': {
@@ -1374,6 +1393,7 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppBillingRoute: typeof AppBillingRoute
+  AppBrandRoute: typeof AppBrandRoute
   AppCalendarRoute: typeof AppCalendarRoute
   AppMcpRoute: typeof AppMcpRoute
   AppPostsRoute: typeof AppPostsRoute
@@ -1394,6 +1414,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppBillingRoute: AppBillingRoute,
+  AppBrandRoute: AppBrandRoute,
   AppCalendarRoute: AppCalendarRoute,
   AppMcpRoute: AppMcpRoute,
   AppPostsRoute: AppPostsRoute,
