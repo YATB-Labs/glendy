@@ -26,7 +26,7 @@ export const Route = createFileRoute('/_app/calendar')({
     const range = deps.view === 'list' ? { limit: 50 } : { ...windowOf(visibleDays(deps.range ?? 'month', anchor)), limit: 200 }
     const posts = await getPosts({ data: { ...filters, ...range } })
     if (!posts.ok) throw new Error('No brand')
-    return { accounts, posts: posts.posts, nextCursor: posts.nextCursor, anchor }
+    return { accounts, posts: posts.posts, nextCursor: posts.nextCursor, anchor, now: Date.now() }
   },
   gcTime: 0,
   head: () => ({ meta: [{ title: 'Content calendar' }] }),
@@ -53,8 +53,8 @@ function CalendarPage() {
   const today = useToday()
   const [open, setOpen] = useState<PostView | null>(null)
   const [accountsOpen, setAccountsOpen] = useState(false)
-  // The composer while open: empty, or a Post again's post.
-  const [composer, setComposer] = useState<{ prefill: PostDetail | null } | null>(null)
+  // The composer while open: empty (optionally pre-filled for a future day), or a Post again's post.
+  const [composer, setComposer] = useState<{ prefill: PostDetail | null; initialDay?: Day } | null>(null)
   // Pages after the first in the list, for the loader data they follow: a reload or a filter change drops them.
   const [more, setMore] = useState<{ after: typeof data; posts: PostView[]; cursor: string | null } | null>(null)
   const loading = useRef(false)
@@ -69,7 +69,8 @@ function CalendarPage() {
   const cursor = extra ? extra.cursor : data.nextCursor
   const perDay = byDay(posts)
   const hasAccounts = data.accounts.accounts.length > 0
-  useRefreshWhile(data.posts.some((p) => p.status === 'posting'), 3000)
+  const dueSoon = data.posts.some((p) => p.status === 'scheduled' && p.scheduledAt && p.scheduledAt.getTime() <= data.now)
+  useRefreshWhile(data.posts.some((p) => p.status === 'posting') || dueSoon, 3000)
 
   const set = (patch: Partial<CalendarSearch>) => void navigate({ search: (s) => ({ ...s, ...patch }) })
   async function loadMore() {
@@ -96,7 +97,7 @@ function CalendarPage() {
     setOpen(null)
     setComposer({ prefill: post })
   }
-  const newPost = hasAccounts ? () => setComposer({ prefill: null }) : null
+  const newPost = hasAccounts ? (day: Day) => setComposer({ prefill: null, initialDay: today && day > today ? day : undefined }) : null
 
   const empty =
     data.posts.length === 0 ? (
@@ -166,7 +167,7 @@ function CalendarPage() {
       )}
 
       <PostSheet post={open} onClose={() => setOpen(null)} onReconnect={reconnect} onPostAgain={postAgain} />
-      {composer && <ComposerDialog brandId={data.accounts.brand.id} prefill={composer.prefill} onClose={() => setComposer(null)} />}
+      {composer && <ComposerDialog brandId={data.accounts.brand.id} prefill={composer.prefill} initialDay={composer.initialDay} onClose={() => setComposer(null)} />}
       <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} list={data.accounts} result={{}} />
     </main>
   )

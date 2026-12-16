@@ -8,6 +8,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { ERROR_MESSAGE, targetName } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass } from '#/components/ui'
+import { defaultScheduleAt, type Day } from '#/lib/calendar'
 import { clock, plural } from '#/lib/format'
 import { MEDIA_TYPES, type MediaContentType, type PublishError } from '#/lib/publish'
 import { siteConfig } from '#/lib/site'
@@ -23,6 +24,7 @@ import {
   fromPost,
   hasShape,
   mediaFacts,
+  parseSchedule,
   pickOnly,
   postTargets,
   type ComposerAction,
@@ -296,12 +298,18 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
   )
 }
 
-const COMPOSE_ERROR = (error: PublishError | 'unreachable') =>
-  error === 'unreachable' ? `${siteConfig.name} couldn't reach the server. Check your connection and try again.` : ERROR_MESSAGE[error]
+const COMPOSE_ERROR = (error: PublishError | 'invalid_schedule' | 'unreachable') =>
+  error === 'unreachable'
+    ? `${siteConfig.name} couldn't reach the server. Check your connection and try again.`
+    : error === 'invalid_schedule'
+      ? 'Pick a date and time in the future.'
+      : ERROR_MESSAGE[error]
 
-export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string; prefill: PostDetail | null; onClose: () => void }) {
+export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { brandId: string; prefill: PostDetail | null; initialDay?: Day; onClose: () => void }) {
   const router = useRouter()
-  const [state, dispatch] = useReducer(composerReducer, prefill, (p) => (p ? fromPost(p) : emptyComposer()))
+  const [state, dispatch] = useReducer(composerReducer, { prefill, initialDay }, ({ prefill: p, initialDay: d }) =>
+    p ? fromPost(p) : emptyComposer(d ? defaultScheduleAt(d) : null),
+  )
   const [targets, reloadTargets] = useShareTargets(brandId)
   const uploads = useUploads(brandId, dispatch)
   const [step, setStep] = useState<PostStep | null>(null)
@@ -309,7 +317,7 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
   // A click while one is sending does nothing; the same choices again reuse the same post and job ids.
   const sending = useRef(false)
   const attempt = useRef<{ key: string; postId: string; jobIds: Record<string, string> } | null>(null)
-  const sent = useRef<{ request: { postId: string; brandId: string; mediaIds: string[]; caption: string }; targets: ReturnType<typeof postTargets> } | null>(null)
+  const sent = useRef<{ request: { postId: string; brandId: string; mediaIds: string[]; caption: string; scheduledAt?: Date }; targets: ReturnType<typeof postTargets> } | null>(null)
 
   // A Post again picks the accounts the post went to, once the brand's accounts are known.
   const picked = useRef(false)
@@ -324,7 +332,8 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
   const active = choices.filter((c) => c.active)
   const uploading = state.items.some((i) => i.mediaId === null && i.failed === null)
   const failed = state.items.filter((i) => i.failed).length
-  const ready = state.items.length > 0 && !uploading && failed === 0 && active.length > 0 && active.every((c) => !c.needs)
+  const scheduleValid = state.scheduledAt === null || parseSchedule(state.scheduledAt) !== null
+  const ready = state.items.length > 0 && !uploading && failed === 0 && active.length > 0 && active.every((c) => !c.needs) && scheduleValid
 
   // A single video has a cover: a frame of the picked file (or the saved one on a Post again), or a photo.
   const [only] = state.items
@@ -345,9 +354,14 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
   /** Crops each photo that needs it to the shape (once per shape), then one call makes the post and its jobs. */
   async function post() {
     if (sending.current || !ready) return
+    const scheduledAt = state.scheduledAt !== null ? parseSchedule(state.scheduledAt) : null
+    if (state.scheduledAt !== null && !scheduledAt) {
+      setError(COMPOSE_ERROR('invalid_schedule'))
+      return
+    }
     sending.current = true
     setError(null)
-    setStep({ at: 'sending', accounts: active.map((c) => c.target) })
+    setStep({ at: 'sending', accounts: active.map((c) => c.target), scheduledAt })
     try {
       const mediaIds: string[] = []
       for (const item of state.items) {
@@ -378,9 +392,9 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
         const id = frameJpegs.current.get(cut)
         if (id) jpegs[ms] = id
       }
-      const key = JSON.stringify([mediaIds, state.caption, postTargets(active, {}, jpegs).map(({ jobId: _, ...t }) => t)])
+      const key = JSON.stringify([mediaIds, state.caption, scheduledAt?.toISOString() ?? null, postTargets(active, {}, jpegs).map(({ jobId: _, ...t }) => t)])
       if (attempt.current?.key !== key) attempt.current = { key, postId: crypto.randomUUID(), jobIds: {} }
-      const request = { postId: attempt.current.postId, brandId, mediaIds, caption: state.caption }
+      const request = { postId: attempt.current.postId, brandId, mediaIds, caption: state.caption, ...(scheduledAt ? { scheduledAt } : {}) }
       const payload = postTargets(active, attempt.current.jobIds, jpegs)
       const result = await publishPost({ data: { ...request, targets: payload } })
       if (!result.ok) {
@@ -395,6 +409,7 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
         jobs: result.results.flatMap((r) => (r.ok ? [r.job] : [])),
         errors: Object.fromEntries(result.results.flatMap((r) => (r.ok ? [] : [[r.accountId, r.error]]))),
         first: result.first,
+        scheduledAt,
       })
       void router.invalidate()
     } catch {
@@ -427,7 +442,7 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
               <Link to="/calendar" onClick={onClose} className={`mt-6 w-full ${buttonClass('secondary')}`}>
                 See it in your calendar
               </Link>
-              <p className="mt-3 text-xs text-zinc-500">Close any time. It keeps posting.</p>
+              {!step.scheduledAt && <p className="mt-3 text-xs text-zinc-500">Close any time. It keeps posting.</p>}
             </>
           )}
         />
@@ -483,7 +498,7 @@ export function ComposerDialog({ brandId, prefill, onClose }: { brandId: string;
             )}
             {state.items.length > 0 && (
               <Button onClick={() => void post()} disabled={!ready} className="mt-6">
-                {postLabel(active)}
+                {postLabel(active, state.scheduledAt !== null)}
               </Button>
             )}
           </div>

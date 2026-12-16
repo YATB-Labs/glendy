@@ -7,7 +7,7 @@ import { COVER_MAX_BYTES, type Cover } from '#/lib/meta-publish'
 import { whatAccountGets } from '#/lib/publish-rules'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carouselExport, media, publishJob, publishJobMedia, socialAccount, socialConnection } from '#/server/db/schema'
+import { brand, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
@@ -107,6 +107,7 @@ export type JobView = {
   /** The carousel export the post was made from, and its carousel; null for files uploaded as they are. */
   carouselExportId: string | null
   carouselId: string | null
+  scheduledAt: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -131,10 +132,12 @@ const jobViews = () =>
       connectionId: socialConnection.id,
       carouselExportId: publishJob.carouselExportId,
       carouselId: carouselExport.carouselId,
+      scheduledAt: publishPost.scheduledAt,
       createdAt: publishJob.createdAt,
       updatedAt: publishJob.updatedAt,
     })
     .from(publishJob)
+    .leftJoin(publishPost, eq(publishPost.id, publishJob.postId))
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
     .leftJoin(publishJobMedia, and(eq(publishJobMedia.jobId, publishJob.id), eq(publishJobMedia.ordinal, 0)))
     .leftJoin(media, eq(media.id, publishJobMedia.mediaId))
@@ -316,7 +319,7 @@ export async function jobForRun(jobId: string): Promise<JobForRun | null> {
     .innerJoin(socialAccount, eq(socialAccount.id, publishJob.socialAccountId))
     .where(eq(publishJob.id, jobId))
     .get()
-  if (!row || FINAL_STATUSES.has(row.status)) return null
+  if (!row || row.status === 'preparing' || row.status === 'scheduled' || FINAL_STATUSES.has(row.status)) return null
   const files = await db
     .select(MEDIA_VIEW)
     .from(publishJobMedia)

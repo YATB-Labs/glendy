@@ -1,6 +1,7 @@
 // Share (docs/design/carousel-editor.md, "Export and download"): the slides in order to pick from, which both tabs use,
 // at the carousel's own shape. Download renders the saved revision once and downloads the pick; Post sends the pick to connected accounts;
 // Save as style keeps the pick in a carousel style.
+import { Link } from '@tanstack/react-router'
 import { useReducer, useRef, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -16,7 +17,7 @@ import { Confetti } from './confetti'
 import { FeedPreview } from './feed-preview'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
 import { targetName } from '#/components/publish'
-import { choicesFor, composerReducer, emptyComposer } from '#/components/composer/composer-state'
+import { choicesFor, composerReducer, emptyComposer, parseSchedule } from '#/components/composer/composer-state'
 import type { MediaFacts } from '#/lib/publish-rules'
 import { PostForm, postLabel, useShareTargets, type CaptionDraftTarget } from '#/components/composer/post-form'
 import { PostProgress } from '#/components/composer/post-progress'
@@ -164,11 +165,16 @@ export function ShareSheet({
   }
 
   async function startPost() {
+    const scheduledAt = draft.scheduledAt !== null ? parseSchedule(draft.scheduledAt) : null
+    if (draft.scheduledAt !== null && !scheduledAt) {
+      setPost({ at: 'failed', error: 'invalid_schedule' })
+      return
+    }
     // The same choices are the same attempt, so a retried click asks for the same jobs.
-    const key = JSON.stringify([active.map((c) => [c.target.accountId, c.ownCaption && c.caption, c.settings]), picked, draft.caption, doc.aspect])
+    const key = JSON.stringify([active.map((c) => [c.target.accountId, c.ownCaption && c.caption, c.settings]), picked, draft.caption, doc.aspect, scheduledAt?.toISOString() ?? null])
     if (attempt.current?.key !== key) attempt.current = { key, postId: crypto.randomUUID(), ids: {} }
-    setPost({ at: 'sending', accounts: active.map((c) => c.target) })
-    const next = await sendPost({ postId: attempt.current.postId, carouselId, sync, picked, caption: draft.caption, active, jobIds: attempt.current.ids })
+    setPost({ at: 'sending', accounts: active.map((c) => c.target), scheduledAt })
+    const next = await sendPost({ postId: attempt.current.postId, carouselId, sync, picked, caption: draft.caption, scheduledAt, active, jobIds: attempt.current.ids })
     if (next.sent) {
       attempt.current = null
       sent.current = next.sent
@@ -214,7 +220,7 @@ export function ShareSheet({
             setTab('post')
           }}
           footer={(stopped) =>
-            stopped && (
+            stopped ? (
               <Button
                 onClick={() => {
                   setPost({ at: 'compose' })
@@ -224,6 +230,12 @@ export function ShareSheet({
               >
                 Download instead
               </Button>
+            ) : (
+              post.scheduledAt && (
+                <Link to="/calendar" onClick={onClose} className={`mt-6 w-full ${buttonClass('secondary')}`}>
+                  See it in your calendar
+                </Link>
+              )
             )
           }
         />
@@ -329,8 +341,12 @@ export function ShareSheet({
               {saving ? 'Saving…' : 'Save to selected styles'}
             </Button>
           ) : (
-            <Button onClick={() => void startPost()} disabled={active.length === 0 || picked.length === 0 || active.some((c) => c.needs)} className="mt-6">
-              {picked.length === 0 ? 'Pick a slide' : postLabel(active)}
+            <Button
+              onClick={() => void startPost()}
+              disabled={active.length === 0 || picked.length === 0 || active.some((c) => c.needs) || (draft.scheduledAt !== null && parseSchedule(draft.scheduledAt) === null)}
+              className="mt-6"
+            >
+              {picked.length === 0 ? 'Pick a slide' : postLabel(active, draft.scheduledAt !== null)}
             </Button>
           )}
         </>

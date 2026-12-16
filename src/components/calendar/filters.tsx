@@ -55,7 +55,7 @@ export function AccountChips({ accounts, picked, onChange, onConnect }: { accoun
         ))}
       </div>
       <span className="hidden flex-none items-center gap-3 text-xs text-zinc-600 lg:flex">
-        {(['published', 'posting', 'failed'] as const).map((s) => (
+        {(['scheduled', 'published', 'posting', 'failed'] as const).map((s) => (
           <span key={s} className="inline-flex items-center gap-1.5">
             <span className={`size-2 rounded-full ${POST_STATUS[s].dot}`} />
             {POST_STATUS[s].label}

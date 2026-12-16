@@ -14,6 +14,7 @@ export const targetName = (t: Pick<PublishTarget, 'platform' | 'handle' | 'displ
 
 export const STATUS_LABEL: Record<PublishStatus, string> = {
   preparing: 'Exporting carousel',
+  scheduled: 'Scheduled',
   queued: 'Queued',
   uploading: 'Sending to the platform',
   processing: 'The platform is processing it',
@@ -71,7 +72,7 @@ export const reconnectHref = (target: Pick<PublishTarget, 'platform' | 'connecti
 /** What an unconfirmed post says beside its error: the platform may have posted it. */
 export const UNCONFIRMED_NOTE = 'It may have posted anyway. Check the account before you post it again.'
 
-export const isLive = (status: PublishStatus) => !FINAL_STATUSES.has(status)
+export const isLive = (status: PublishStatus) => status !== 'scheduled' && !FINAL_STATUSES.has(status)
 
 /** Polls every job that isn't final until each one is. */
 export function useJobs(initial: JobView[]) {
@@ -92,6 +93,7 @@ export function useJobs(initial: JobView[]) {
 
 export const STATUS_TONE: Record<PublishStatus, string> = {
   preparing: 'text-zinc-600',
+  scheduled: 'text-brand-700',
   queued: 'text-zinc-600',
   uploading: 'text-brand-700',
   processing: 'text-brand-700',
