@@ -6,6 +6,8 @@ paths:
   - 'src/routes/api/oauth/**'
   - 'src/server/carousel/tools.ts'
   - 'src/server/carousel/ask-agent.ts'
+  - 'src/server/publish/tools.ts'
+  - 'scripts/verify-mcp-schedule.ts'
 run:
   - npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
 ---
@@ -55,3 +57,7 @@ Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL
    - `tools/call` `upload_media` with private/localhost `sourceUrl` → `isError: true`, `error: "blocked_url"`
    - `tools/call` `create_carousel` → `find_uploads` (`query: null`) → `create_frame` (using `uploadId`) → `preview_frame { carouselId, frameId }` → `update_frame` → `set_carousel_slide` → `preview_frame { carouselId, slide: 1 }` → `get_carousel` → verifies board edits, resolved `ph_...` photo layer, and `540×675` JPEG preview images
    - `tools/call` `edit_slide` and `use_version` → JSON-RPC error `-32602` (`Unknown tool`)
+
+## Scheduling tools
+
+`src/server/publish/tools.ts` adds `list_post_targets`, `schedule_post` (scheduledAt required, post and job ids derived from `batchId`), `list_posts`, `reschedule_post` and `cancel_scheduled_post` to the shared registry, so the board chat and MCP both have them. Tests: `src/server/publish/tools.test.ts`. Live: `node scripts/verify-mcp-schedule.ts` (port 3144, a seeded Instagram connection with no real tokens, a ready export, every post 40+ days out and cancelled) runs real JSON-RPC and prints `PASS: 11 checks`; `--keep` leaves the Worker and the fake AI up (sign in as `dana-schedule@example.com` with the code in the server log) so the board chat can be asked to "Schedule this carousel..." and "Cancel the scheduled post" (`fake-ai.ts` scripts both).
