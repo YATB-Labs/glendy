@@ -12,7 +12,9 @@ import { siteConfig } from '#/lib/site'
 import { MAX_TITLE } from '#/lib/styles'
 import type { ExportView } from '#/server/carousel/exports'
 import { Confetti } from './confetti'
+import { FeedPreview } from './feed-preview'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
+import { targetName } from '#/components/publish'
 import { choicesFor, composerReducer, emptyComposer } from '#/components/composer/composer-state'
 import type { MediaFacts } from '#/lib/publish-rules'
 import { PostForm, postLabel, useShareTargets } from '#/components/composer/post-form'
@@ -101,6 +103,7 @@ export function ShareSheet({
   const count = `${total} ${total === 1 ? 'slide' : 'slides'}`
   const rendering = step.at === 'rendering'
   const [tab, setTab] = useState<Tab>('download')
+  const [previewing, setPreviewing] = useState(false)
   // Post: the creator's choices live here so they survive a switch to Download. `off` holds the accounts turned off, so
   // every postable account is picked until then. Until the creator acts, the sheet follows this carousel's posts that
   // are still going, from an earlier opening.
@@ -155,6 +158,7 @@ export function ShareSheet({
   }
 
   return (
+    <>
     <Dialog labelledBy="share-heading" onClose={onClose}>
       {step.at === 'ready' ? (
         <div className="flex flex-col items-center text-center">
@@ -211,9 +215,12 @@ export function ShareSheet({
           </h2>
           <Tabs tab={tab} disabled={rendering || saving} onTab={setTab} />
           <div className="mt-4 flex items-center justify-end gap-3 text-sm text-zinc-600">
-            <span aria-live="polite" className="tabular-nums">
+            <span aria-live="polite" className="mr-auto tabular-nums">
               {picked.length} of {total}
             </span>
+            <button type="button" disabled={rendering || saving || picked.length === 0} onClick={() => setPreviewing(true)} className={buttonClass('secondary', 'sm')}>
+              Preview
+            </button>
             <button type="button" disabled={rendering || saving} onClick={() => setPicked(picked.length === total ? [] : all)} className={buttonClass('secondary', 'sm')}>
               {picked.length === total ? 'Select none' : 'Select all'}
             </button>
@@ -308,5 +315,15 @@ export function ShareSheet({
         </>
       )}
     </Dialog>
+    {previewing && (
+      <FeedPreview
+        slides={picked.map((i) => doc.slides[i]).filter((s): s is (typeof doc.slides)[number] => Boolean(s))}
+        aspect={doc.aspect}
+        caption={draft.caption}
+        accounts={active.map((c) => ({ platform: c.target.platform, name: targetName(c.target), caption: c.caption }))}
+        onClose={() => setPreviewing(false)}
+      />
+    )}
+    </>
   )
 }
