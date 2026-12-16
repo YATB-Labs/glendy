@@ -6,6 +6,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
     ['T', 'Add text'],
     ['Enter / double-click', 'Edit the selected text, or crop the selected photo'],
     ['Arrows (Shift for more)', 'Nudge the selected layer'],
+    ['⌘C / ⌘X / ⌘V', 'Copy, cut, or paste the selected layer'],
     ['⌘D', 'Duplicate the layer, or the slide when nothing is selected'],
     ['⌘] / ⌘[', 'Bring forward / send back'],
     ['Delete', 'Remove the selected layer'],

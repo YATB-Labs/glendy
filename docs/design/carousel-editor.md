@@ -15,7 +15,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | Versions | Duplicate a draft or copy it at another aspect ratio (4:5, 1:1, 9:16) from the title menu or agent tools; `/carousels` links to each version under its conversion | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Photo layers from any moment of the video or from Uploads, zoom, **Remove captions** on a photo from the video on request | Generate a photo, other AI photo edits, slide templates, blank color slides |
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers Glendy draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts and brand fonts, stickers, uploaded images (a logo), lines and arrows |
-| Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
+| Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, copy and paste between slides, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), brand kit, contrast warnings, history panel |
 | Export | 1080-wide JPEGs at 4:5, 1:1 or 9:16, downloaded as a zip | Video slides, PDF |
 | Publish | Share's Post tab posts the pick to connected accounts: Instagram carousels, Facebook Page multi-photo posts and TikTok photo posts | Scheduling |
 | Agents | Every operation exists headless, with an MCP-ready schema. The draft's progress and its conversation are readable while it is written | Agentic editing in new conversations, MCP server, a composer in Glendy's panel |
@@ -219,6 +219,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 | T | Add text |
 | Enter, double-click | Edit the selected text, or crop the selected photo |
 | Arrows, Shift+arrows | Nudge the selected layer 0.5% or 5% |
+| ⌘C, ⌘X, ⌘V | Copy, cut, or paste the selected layer (within a slide or across slides) |
 | ⌘D | Duplicate the layer, or the slide when nothing is selected |
 | ⌘] and ⌘[ | Bring forward, send back |
 | Delete | Remove the selected layer |
@@ -371,9 +372,9 @@ A photo a layer names must belong to the carousel's conversion, or the op is rej
 | --- | --- |
 | Add, duplicate, delete, move a slide | `slide.add`, `slide.add` with a copy, `slide.remove`, `slide.move` |
 | Pick a moment, Use this moment, Replace, pick Original or No captions, zoom | `layer.add` or `layer.update` of `photoId` and `crop` (after `cutFrame`, `usePhotoForCarousel` or `removeCaptions` made the photo) |
-| Text, Box, Circle, ⌘D on a layer | `layer.add` |
+| Text, Box, Circle, ⌘D or ⌘V on a layer | `layer.add` |
 | Move, resize, type, restyle | `layer.update` |
-| Forward, Back, Delete | `layer.move`, `layer.remove` |
+| Forward, Back, Delete, ⌘X | `layer.move`, `layer.remove` |
 | Slide shape, title | `doc.setAspect`, `doc.setTitle` |
 
 ### Server operations
