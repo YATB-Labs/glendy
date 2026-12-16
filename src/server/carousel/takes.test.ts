@@ -635,4 +635,53 @@ describe('AI billing across TakeRequestWorkflow, TakeWorkflow, and CarouselAskWo
       ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
     }
   })
+
+  it('allows starting when balance > 0, finishes turn 1 even if dipping < 0, stops before turn 2, and blocks new asks', async () => {
+    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
+    try {
+      // Seed welcome credit ($1.00) and debit $0.9999 so only 100 micros remain (> 0).
+      harness.current.sqlite.exec(`
+        INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, idempotency_key)
+          VALUES ('w1', 'u1', 'free_grant', 1000000, 'free_grant:welcome:u1'),
+                 ('w2', 'u1', 'ai_charge', -999900, 'ai:prior-drain');
+      `)
+
+      fake.chat = [
+        {
+          messages: [
+            {
+              role: 'assistant',
+              content: null,
+              toolCalls: [{ id: 'tc_1', type: 'function', function: { name: 'get_carousel', arguments: '{}' } }],
+            },
+          ],
+          finishReason: 'tool_calls',
+          // 1,000 in (100 micros) + 500 out (250 micros) = 350 micros -> +20% = 420 micros -> balance becomes -320 micros.
+          aiUsage: { inputTokens: 1_000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+        } as unknown as ChatAnswer,
+        {
+          messages: [{ role: 'assistant', content: 'Turn 2 should never run' }],
+          finishReason: 'stop',
+          aiUsage: { inputTokens: 1_000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+        } as unknown as ChatAnswer,
+      ]
+
+      const started = await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'Inspect slides' })
+      expect(started.ok).toBe(true)
+      await drain()
+
+      // Turn 1 finished & billed 420 micros (dipping balance to -320 micros); Turn 2 never ran.
+      expect(fake.chatRequests).toHaveLength(1)
+      const balance = harness.current.sqlite
+        .prepare(`SELECT sum(amount_micros) AS total FROM wallet_ledger WHERE user_id = 'u1'`)
+        .get() as { total: number }
+      expect(balance.total).toBe(-320)
+
+      // Queuing another ask is now blocked until topped up.
+      const next = await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'One more thing' })
+      expect(next).toEqual({ ok: false, error: 'insufficient_funds' })
+    } finally {
+      ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
+    }
+  })
 })

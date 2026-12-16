@@ -71,6 +71,7 @@ describe('consumeMcpCall & getMcpUsage', () => {
       expect(blocked).toEqual({
         ok: false,
         error: 'mcp_quota_exceeded',
+        message: "Sorry, you've run out of external agent calls. Please subscribe.",
         limit: FREE_WEEKLY_MCP_LIMIT,
         used: FREE_WEEKLY_MCP_LIMIT,
         resetsAt: '2026-12-21T00:00:00.000Z',

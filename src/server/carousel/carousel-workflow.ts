@@ -8,6 +8,7 @@ import { ASK_QUESTIONS } from '#/lib/questions'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { chargeAiCall } from '#/server/billing/ai-charges'
+import { hasWalletFunds } from '#/server/billing/wallet'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
 import { draftInput, getUploadAnswer, listUploadsAnswer, readImages, styleAnswer } from './analysis'
@@ -65,6 +66,8 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   const shows = (what: string) => (error: unknown) => console.error(`Draft ${what} save failed`, { carouselId, error: String(error) })
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
+    // Allow turn 1 (pre-flight gated at start) to finish even if it dips below $0; stop cleanly between turns once depleted.
+    if (turn > 1 && !(await hasWalletFunds({ userId: run.userId }))) return { done: true }
     const seq = history.length
     const [, shown, input] = await Promise.all([
       setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
