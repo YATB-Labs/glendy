@@ -1,0 +1,366 @@
+// Feed preview inside Share: a neutral phone frame showing the picked slides as a swipeable post with per-platform
+// safe-zone bands, so the creator can spot text covered by captions or action rails before exporting or posting.
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
+import { useReducedMotion } from '#/components/glendy-mark'
+import { PhoneFrame } from '#/components/post-card'
+import { PLATFORM_LABEL } from '#/components/publish'
+import { Dialog } from '#/components/sheet'
+import { Picker, SWITCH } from '#/components/ui'
+import type { Aspect, Slide } from '#/lib/carousel-doc'
+import {
+  PREVIEW_PLATFORMS,
+  TIKTOK_SAFE_ZONES,
+  clampSlideIndex,
+  defaultPreviewPlatform,
+  fitSlideSize,
+  instagramCropFraction,
+  instagramSupportsAspect,
+  resolvePreviewAccount,
+  resolvePreviewCaption,
+  type PreviewPlatform,
+} from '#/lib/safe-zones'
+import { useSize, useSource } from './shared'
+
+export type PreviewAccount = {
+  platform: string
+  name: string
+  caption: string
+}
+
+const MAX_DOTS = 10
+
+function Chevron({ flip }: { flip?: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className={`size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] ${flip ? 'rotate-180' : ''}`}>
+      <path d="m6 3 5 5-5 5" />
+    </svg>
+  )
+}
+
+export function FeedPreview({
+  slides,
+  aspect,
+  caption,
+  accounts,
+  onClose,
+}: {
+  slides: Slide[]
+  aspect: Aspect
+  caption: string
+  accounts: PreviewAccount[]
+  onClose: () => void
+}) {
+  const { conversionId } = useSource()
+  const still = useReducedMotion()
+  const [platform, setPlatform] = useState<PreviewPlatform>(() =>
+    defaultPreviewPlatform(aspect, accounts.map((a) => a.platform)),
+  )
+  const [safeZones, setSafeZones] = useState(true)
+  const [index, setIndex] = useState(0)
+  const pager = useRef<HTMLDivElement>(null)
+  const count = slides.length
+  const current = clampSlideIndex(index, count)
+
+  const resolvedCaption = resolvePreviewCaption(platform, caption, accounts).trim()
+  const resolvedAccount = resolvePreviewAccount(platform, accounts)
+  const igSupported = instagramSupportsAspect(aspect)
+  const cropBand = platform === 'instagram' ? instagramCropFraction(aspect) : 0
+
+  function go(to: number) {
+    const next = clampSlideIndex(to, count)
+    setIndex(next)
+    const el = pager.current
+    if (!el || el.clientWidth <= 0) return
+    el.scrollTo({ left: next * el.clientWidth, behavior: still ? 'auto' : 'smooth' })
+  }
+
+  function onScroll() {
+    const el = pager.current
+    if (!el || el.clientWidth <= 0) return
+    setIndex(clampSlideIndex(el.scrollLeft / el.clientWidth, count))
+  }
+
+  return (
+    <Dialog labelledBy="feed-preview-heading" onClose={onClose}>
+      <h2 id="feed-preview-heading" className="text-xl font-semibold tracking-tight">
+        Preview
+      </h2>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <Picker
+          label="Platform"
+          hideLabel
+          compact
+          value={platform}
+          options={PREVIEW_PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))}
+          onChange={(v) => setPlatform(v as PreviewPlatform)}
+        />
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-zinc-700">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={safeZones}
+            onChange={(e) => setSafeZones(e.currentTarget.checked)}
+            className={SWITCH}
+          />
+          Safe zones
+        </label>
+      </div>
+
+      <div className="mt-5 flex items-center justify-center gap-3">
+        {count > 1 && (
+          <button
+            type="button"
+            aria-label="Previous slide"
+            disabled={current === 0}
+            onClick={() => go(current - 1)}
+            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-100 text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-default disabled:opacity-30"
+          >
+            <Chevron flip />
+          </button>
+        )}
+
+        <div className="w-[min(256px,calc(56dvh*0.5))] shrink-0">
+          <PhoneFrame>
+            {platform === 'tiktok' ? (
+              <div className="relative size-full bg-zinc-950">
+                <SlidePager
+                  key="tiktok"
+                  pagerRef={pager}
+                  slides={slides}
+                  aspect={aspect}
+                  conversionId={conversionId}
+                  current={current}
+                  onScroll={onScroll}
+                  onGo={go}
+                />
+                {safeZones && <TikTokSafeZones account={resolvedAccount} caption={resolvedCaption} />}
+              </div>
+            ) : (
+              <div className="flex size-full flex-col justify-center bg-white text-zinc-900">
+                <div aria-hidden className="flex flex-none items-center gap-2 px-3 py-2.5">
+                  <span className="size-5 rounded-full bg-zinc-200" />
+                  {resolvedAccount ? (
+                    <span className="truncate text-[11px] font-semibold text-zinc-800">{resolvedAccount}</span>
+                  ) : (
+                    <span className="h-2.5 w-20 rounded-full bg-zinc-200" />
+                  )}
+                </div>
+
+                <div className="relative min-h-0 flex-1 bg-zinc-100">
+                  <SlidePager
+                    key="instagram"
+                    pagerRef={pager}
+                    slides={slides}
+                    aspect={aspect}
+                    conversionId={conversionId}
+                    current={current}
+                    onScroll={onScroll}
+                    onGo={go}
+                  />
+                  {count > 1 && (
+                    <span
+                      aria-hidden
+                      className={`pointer-events-none absolute top-2 right-2 rounded-full bg-zinc-950/65 px-2 py-0.5 text-[10px] font-medium text-white tabular-nums ${safeZones ? 'ring-1 ring-dashed ring-white/80' : ''}`}
+                    >
+                      {current + 1}/{count}
+                    </span>
+                  )}
+                  {safeZones && cropBand > 0 && (
+                    <div aria-hidden className="pointer-events-none absolute inset-0">
+                      <div
+                        style={{ height: `${cropBand * 100}%` }}
+                        className="absolute inset-x-0 top-0 border-b border-dashed border-white/70 bg-zinc-950/55"
+                      />
+                      <div
+                        style={{ height: `${cropBand * 100}%` }}
+                        className="absolute inset-x-0 bottom-0 border-t border-dashed border-white/70 bg-zinc-950/55"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div aria-hidden className="flex-none px-3 pt-2.5 pb-4">
+                  <div className="flex items-center gap-2">
+                    <span className="size-3.5 rounded-full bg-zinc-200" />
+                    <span className="size-3.5 rounded-full bg-zinc-200" />
+                    <span className="size-3.5 rounded-full bg-zinc-200" />
+                  </div>
+                  {resolvedCaption ? (
+                    <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-zinc-700">{resolvedCaption}</p>
+                  ) : (
+                    <div className="mt-2 space-y-1.5">
+                      <span className="block h-2 w-4/5 rounded-full bg-zinc-200" />
+                      <span className="block h-2 w-3/5 rounded-full bg-zinc-100" />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </PhoneFrame>
+        </div>
+
+        {count > 1 && (
+          <button
+            type="button"
+            aria-label="Next slide"
+            disabled={current === count - 1}
+            onClick={() => go(current + 1)}
+            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-100 text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-default disabled:opacity-30"
+          >
+            <Chevron />
+          </button>
+        )}
+      </div>
+
+      {count > 1 && (
+        <div className="mt-4 flex items-center justify-center gap-1.5" aria-live="polite">
+          {count > MAX_DOTS ? (
+            <span aria-hidden className="text-xs text-zinc-500 tabular-nums">
+              {current + 1} / {count}
+            </span>
+          ) : (
+            slides.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-label={`Go to slide ${i + 1}`}
+                aria-current={i === current}
+                onClick={() => go(i)}
+                className={`h-1.5 cursor-pointer rounded-full transition-all focus-visible:outline-2 focus-visible:outline-brand-500 ${i === current ? 'w-4 bg-brand-500' : 'w-1.5 bg-zinc-300 hover:bg-zinc-400'}`}
+              />
+            ))
+          )}
+          <span className="sr-only">
+            Slide {current + 1} of {count}
+          </span>
+        </div>
+      )}
+
+      {platform === 'instagram' && !igSupported && (
+        <p role="status" className="mt-3 text-center text-xs text-amber-800">
+          Instagram carousels can't be {aspect}.
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
+function SlidePager({
+  pagerRef,
+  slides,
+  aspect,
+  conversionId,
+  current,
+  onScroll,
+  onGo,
+}: {
+  pagerRef: RefObject<HTMLDivElement | null>
+  slides: Slide[]
+  aspect: Aspect
+  conversionId: string
+  current: number
+  onScroll: () => void
+  onGo: (to: number) => void
+}) {
+  const [viewportRef, viewport] = useSize<HTMLDivElement>()
+  const count = slides.length
+  const slideSize = fitSlideSize(viewport.width, viewport.height, aspect)
+
+  // Keep the pager aligned to the current slide after a platform switch or resize.
+  useEffect(() => {
+    const el = pagerRef.current
+    if (!el || el.clientWidth <= 0) return
+    const targetLeft = current * el.clientWidth
+    if (Math.abs(el.scrollLeft - targetLeft) > 2) el.scrollLeft = targetLeft
+  }, [pagerRef, viewport.width, current])
+
+  return (
+    <div ref={viewportRef} className="size-full">
+      <div
+        ref={pagerRef}
+        tabIndex={0}
+        role="group"
+        aria-roledescription="carousel"
+        aria-label={`${count} ${count === 1 ? 'slide' : 'slides'}`}
+        onScroll={onScroll}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault()
+            onGo(current + 1)
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault()
+            onGo(current - 1)
+          }
+        }}
+        className="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 [&::-webkit-scrollbar]:hidden"
+      >
+        {slides.map((s, i) => (
+          <div
+            key={s.id}
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${i + 1} of ${count}`}
+            className="flex size-full flex-none snap-center items-center justify-center"
+          >
+            {slideSize.width > 0 && (
+              <CarouselSlide slide={s} aspect={aspect} width={slideSize.width} photoSrc={(id) => photoUrl(conversionId, id)} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function TikTokSafeZones({ account, caption }: { account: string | null; caption: string }) {
+  const top = TIKTOK_SAFE_ZONES.find((b) => b.id === 'top')!
+  const right = TIKTOK_SAFE_ZONES.find((b) => b.id === 'right')!
+  const bottom = TIKTOK_SAFE_ZONES.find((b) => b.id === 'bottom')!
+  return (
+    <div aria-hidden data-safe-zones="tiktok" className="pointer-events-none absolute inset-0">
+      <div
+        style={{ top: `${top.top * 100}%`, height: `${top.height * 100}%` }}
+        className="absolute inset-x-0 flex items-end justify-center gap-2 border-b border-dashed border-white/45 bg-zinc-950/45 pb-2"
+      >
+        <span className="h-1.5 w-10 rounded-full bg-white/40" />
+        <span className="h-1.5 w-10 rounded-full bg-white/70" />
+      </div>
+
+      <div
+        style={{
+          top: `${right.top * 100}%`,
+          left: `${right.left * 100}%`,
+          width: `${right.width * 100}%`,
+          height: `${right.height * 100}%`,
+        }}
+        className="absolute flex flex-col items-center justify-around rounded-l-xl border-y border-l border-dashed border-white/45 bg-zinc-950/45 py-2"
+      >
+        <span className="size-4 rounded-full bg-white/55" />
+        <span className="size-4 rounded-full bg-white/55" />
+        <span className="size-4 rounded-full bg-white/55" />
+        <span className="size-4 rounded-full bg-white/55" />
+      </div>
+
+      <div
+        style={{ top: `${bottom.top * 100}%`, height: `${bottom.height * 100}%` }}
+        className="absolute inset-x-0 flex flex-col justify-end border-t border-dashed border-white/45 bg-zinc-950/55 px-3 pb-3 text-white"
+      >
+        {account ? (
+          <p className="truncate text-[11px] font-semibold">{account}</p>
+        ) : (
+          <span className="h-2 w-16 rounded-full bg-white/60" />
+        )}
+        {caption ? (
+          <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-white/90">{caption}</p>
+        ) : (
+          <div className="mt-1.5 space-y-1">
+            <span className="block h-1.5 w-4/5 rounded-full bg-white/40" />
+            <span className="block h-1.5 w-3/5 rounded-full bg-white/30" />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

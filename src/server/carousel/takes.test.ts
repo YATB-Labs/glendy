@@ -344,60 +344,43 @@ describe('askGlendy', () => {
     expect(r.chat.turns).toEqual(c.turns)
   })
 
-  it("saves each of Glendy's edits as a new version, tells the model when a call fails, and changes the carousel only with use_version", async () => {
-    const source = 'photo:ph_frame0001'
+  it("applies Glendy's direct board edits, tells the model when a call fails, and lets undo revert them", async () => {
     fake.chat = [
       say(
         null,
-        ['add_photo', { slideId: 'sl_slide0002', source, box: { left: 0, top: 0, width: 1080, height: 1350 }, crop: { zoom: 2, cx: 0.5, cy: 0.3, rotation: 0 }, opacity: null, index: null, fromTakeId: null, name: 'Salt frame' }],
-        ['replace_photo', { slideId: 'sl_slide0001', layerId: 'ly_text0001', source }],
-        ['update_layer', { slideId: 'sl_slide0001', layerId: 'ly_text0001', box: null, rotation: null, opacity: 0.4, crop: null }],
+        ['update_frame', { frameId: 'sl_slide0001', ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { opacity: 0.4 } }] }],
+        ['update_frame', { frameId: 'sl_slide0001' }],
       ),
-      say('Made a version of slide 2 with the frame, and one of slide 1 with the headline faded.'),
+      say('Faded the headline on slide 1.'),
     ]
     const before = await getCarousel(dana, { carouselId: 'c1' })
     if (!before.ok) throw new Error(before.error)
-    const asked = await askAll('Put the frame on slide 2, zoomed in, and fade the headline')
-    await drain()
-    await drain()
-    const unchanged = await getCarousel(dana, { carouselId: 'c1' })
-    if (!unchanged.ok) throw new Error(unchanged.error)
-    expect(unchanged.carousel.revision).toBe(before.carousel.revision)
-    expect(unchanged.doc).toEqual(draft)
-    expect((await chat()).turns).toMatchObject([
-      {
-        id: asked.askId,
-        status: 'planned',
-        reply: 'Made a version of slide 2 with the frame, and one of slide 1 with the headline faded.',
-        rounds: [
-          { slideId: 'sl_slide0002', number: 1, takes: [{ name: 'Salt frame', status: 'ready', inUse: false, slide: { layers: [{ type: 'photo', photoId: 'ph_frame0001', x: 0, y: 0, w: 1, h: 1.25, crop: { zoom: 2, cy: 0.3 } }] } }] },
-          { slideId: 'sl_slide0001', number: 1, takes: [{ name: 'Layer adjusted', status: 'ready', inUse: false, slide: { layers: [{ id: 'ly_text0001', opacity: 0.4 }] } }] },
-        ],
-      },
-    ])
-    expect(sent(0)).toContain('\\"id\\":\\"ly_text0001\\"')
-    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"not_a_photo\\"}')
-
-    const [frame, faded] = rows("SELECT id FROM slide_take WHERE origin = 'generated' ORDER BY rowid") as { id: string }[]
-    fake.chat = [say(null, ['use_version', { takeIds: [frame.id] }], ['use_version', { takeIds: [faded.id] }]), say('Both are in the carousel.')]
-    await askAll('Use them both')
+    const asked = await askAll('Fade the headline on slide 1')
     await drain()
     const after = await getCarousel(dana, { carouselId: 'c1' })
     if (!after.ok || !after.doc) throw new Error('no doc')
-    expect(after.carousel.revision).toBe(before.carousel.revision + 2)
-    expect(after.doc.slides[1].layers).toMatchObject([{ type: 'photo', photoId: 'ph_frame0001' }])
+    expect(after.carousel.revision).toBe(before.carousel.revision + 1)
     expect(after.doc.slides[0].layers[0]).toMatchObject({ id: 'ly_text0001', opacity: 0.4 })
-    expect((await chat()).turns[0].rounds.map((r) => r.takes[0].inUse)).toEqual([true, true])
-    await undoCarousel(dana, { carouselId: 'c1' })
+    expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Faded the headline on slide 1.' }])
+    expect(sent(0)).toContain('\\"id\\":\\"ly_text0001\\"')
+    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"invalid_input\\"}')
     expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
   })
 
   it('runs no call twice when a step is retried after its first results were saved', async () => {
-    fake.chat = [say(null, ['update_layer', { slideId: 'sl_slide0001', layerId: 'ly_text0001', box: null, rotation: null, opacity: 0.5, crop: null }]), new Error('503 overloaded'), say('Made a faded version.')]
+    fake.chat = [
+      say(null, ['update_frame', { frameId: 'sl_slide0001', ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { opacity: 0.5 } }] }]),
+      new Error('503 overloaded'),
+      say('Faded the headline.'),
+    ]
+    const before = await getCarousel(dana, { carouselId: 'c1' })
+    if (!before.ok) throw new Error(before.error)
     await askAll('Fade the headline on slide 1')
     await drain()
-    expect(rows("SELECT count(*) AS n FROM slide_take WHERE origin = 'generated'")).toEqual([{ n: 1 }])
-    expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Made a faded version.' }])
+    const after = await getCarousel(dana, { carouselId: 'c1' })
+    if (!after.ok) throw new Error(after.error)
+    expect(after.carousel.revision).toBe(before.carousel.revision + 1)
+    expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Faded the headline.' }])
   })
 
   const which = { intro: 'Two slides have numbers.', questions: [{ header: 'Slide', prompt: 'Which slide?', kind: 'single', options: ['Slide 1', 'Slide 2'] }, { header: 'Size', prompt: 'How big?', kind: 'text', options: [] }] }
@@ -486,7 +469,6 @@ describe('askGlendy', () => {
     })
     /** The tool results the model was sent at request `n`, as text. */
     const results = (n: number) => fake.chatRequests[n].messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[]).map((p) => p.content).join('\n'))
-    const restyles = () => rows(`SELECT revision, json_array_length(ops) AS ops FROM carousel_revision WHERE carousel_id = 'c1' AND ops LIKE '%slide.replace%' ORDER BY revision`)
 
     it("has the draft's own style tools", () => {
       expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['create_frame', 'update_frame', 'set_carousel_slide', 'list_styles', 'get_style', 'ask_questions']))
@@ -506,65 +488,6 @@ describe('askGlendy', () => {
       expect(sent(1)).toContain(`"value":"${Buffer.from([7, 8, 9]).toString('base64')}"`)
       expect(eves).toContain('There is no style with the id s4')
       expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'You have yatb, Bold serif and Bold sans.', rounds: [] }])
-    })
-
-    /** A restyle as the prompt has the model do it: find and read the style, a version of every slide with it, then use them all. */
-    const styled = { name: 'yatb', direction: 'Black and yellow, huge type. Keep the words.' }
-    const restyleChat = (reply: string) => [
-      say(null, ['list_styles', {}]),
-      say(null, ['get_style', { styleId: 's1' }]),
-      say(null, ['make_versions', { slides: [{ slide: 1, takes: [styled] }, { slide: 2, takes: [styled] }] }]),
-      (request: ChatRequest) => {
-        const made = JSON.parse(request.messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[])[0].content).at(-1) ?? '{}')
-        return say(null, ['use_version', { takeIds: made.slides.flatMap((sl: { versions: { takeId: string }[] }) => sl.versions.map((v) => v.takeId)) }])
-      },
-      say(reply),
-    ]
-
-    it('writes versions in the style, and use_version waits for them and puts them all in as one revision that undo takes back', async () => {
-      const before = await getCarousel(dana, { carouselId: 'c1' })
-      fake.chat = restyleChat('restyled all 2 slides in yatb.')
-      await askAll('update the carousel to fit my yatb style')
-      await drain()
-      const c = await chat()
-      expect(c.busy).toBe(false)
-      expect(c.turns).toMatchObject([
-        {
-          status: 'planned',
-          reply: 'restyled all 2 slides in yatb.',
-          rounds: [
-            { slideId: 'sl_slide0001', number: 1, takes: [{ name: 'yatb', status: 'ready', inUse: true }] },
-            { slideId: 'sl_slide0002', number: 1, takes: [{ name: 'yatb', status: 'ready', inUse: true }] },
-          ],
-        },
-      ])
-      expect(fake.chatRequests).toHaveLength(5)
-      expect(JSON.parse(results(4).at(-1) ?? '')).toEqual({ ok: true, revision: 2 })
-      expect(restyles()).toEqual([{ revision: 2, ops: 2 }])
-      const writes = fake.calls.filter((call) => call.tool === 'write_take')
-      expect(writes).toHaveLength(2)
-      for (const write of writes) expect(write.text).toContain('Write the version "yatb": Black and yellow, huge type.')
-      const after = await getCarousel(dana, { carouselId: 'c1' })
-      const takes = rows(`SELECT slide FROM slide_take WHERE origin = 'generated' ORDER BY slide_id`) as { slide: string }[]
-      expect(after.ok && after.doc?.slides).toEqual(takes.map((t) => JSON.parse(t.slide)))
-
-      expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true })
-      const undone = await getCarousel(dana, { carouselId: 'c1' })
-      expect(undone.ok && undone.doc?.slides).toEqual(before.ok && before.doc?.slides)
-      expect((await chat()).turns[0].rounds.flatMap((r) => r.takes.map((t) => t.inUse))).toEqual([false, false])
-    })
-
-    it('applies use_version once when its step is retried', async () => {
-      const fail = (when: string) => `CREATE TRIGGER fail_${when} BEFORE ${when} ON carousel_message WHEN NEW.content LIKE '%revision%' BEGIN SELECT RAISE(ABORT, 'D1 went away'); END;`
-      harness.current.sqlite.exec(fail('insert') + fail('update'))
-      waits.beforeRetry = async () => void harness.current.sqlite.exec('DROP TRIGGER IF EXISTS fail_insert; DROP TRIGGER IF EXISTS fail_update;')
-      fake.chat = restyleChat('restyled all 2 slides in yatb.')
-      await askAll('restyle the carousel in yatb')
-      await drain()
-      // The save after the revision failed once, and the step ran again.
-      expect(rows(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'fail_%'`)).toEqual([])
-      expect(JSON.parse(results(4).at(-1) ?? '')).toEqual({ ok: true, revision: 2 })
-      expect(restyles()).toEqual([{ revision: 2, ops: 2 }])
     })
   })
 })

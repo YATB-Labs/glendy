@@ -19,6 +19,7 @@ paths:
   - '!src/components/carousel-editor/glendy-chat.tsx'
   - '!src/components/carousel-editor/uploads.tsx'
   - 'src/lib/carousel*.ts'
+  - 'src/lib/safe-zones.ts'
   - 'src/lib/share-post.ts'
   - 'src/lib/questions.ts'
   - 'src/lib/fonts.ts'

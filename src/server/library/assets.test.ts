@@ -86,12 +86,24 @@ describe('uploadBrandAsset', () => {
     expect(result.ok && result.asset.contentType).toBe('image/heic')
   })
 
-  it('refuses a file that is not an image, an empty file, and a brand that is not the actor’s', async () => {
+  it('refuses a file that is not an image, svg, an empty file, an oversized file, and a brand that is not the actor’s', async () => {
     expect(await uploadBrandAsset(dana, { ...png(), contentType: 'video/mp4' })).toEqual({ ok: false, error: 'unsupported_type' })
+    expect(await uploadBrandAsset(dana, { ...png('x.svg'), contentType: 'image/svg+xml' })).toEqual({ ok: false, error: 'unsupported_type' })
     expect(await uploadBrandAsset(dana, { ...png(), bytes: new Uint8Array() })).toEqual({ ok: false, error: 'empty_file' })
+    expect(await uploadBrandAsset(dana, { ...png(), bytes: new Uint8Array(10 * 1024 * 1024 + 1) })).toEqual({ ok: false, error: 'too_large' })
     expect(await uploadBrandAsset(eve, png())).toEqual({ ok: false, error: 'not_found' })
     expect(bucket.size).toBe(0)
     expect(rows(`SELECT id FROM brand_asset`)).toEqual([])
+  })
+
+  it('stores an explicit user name and detects PNG dimensions when width and height are omitted', async () => {
+    // Minimal 1x2 PNG header (signature + IHDR chunk)
+    const header = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02,
+    ])
+    const result = await uploadBrandAsset(dana, { brandId: 'b1', fileName: 'IMG_0001.png', contentType: 'image/png', bytes: header, name: 'Studio cover' })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.asset).toMatchObject({ name: 'Studio cover', nameSource: 'user', width: 1, height: 2 })
   })
 })
 

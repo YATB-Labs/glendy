@@ -24,6 +24,7 @@ import {
   undoCarousel,
   undoCarouselInput,
 } from './carousels'
+import { draftCaption, draftCaptionInput } from './caption'
 import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel, usePhotoForCarouselInput } from './library-photos'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
@@ -192,6 +193,10 @@ export const retrySlideTake = createServerFn({ method: 'POST' })
 export const applyTake = createServerFn({ method: 'POST' })
   .validator(useTakeInput)
   .handler(async ({ data }) => useTake(await actor(), data))
+
+export const draftPostCaption = createServerFn({ method: 'POST' })
+  .validator(draftCaptionInput)
+  .handler(async ({ data }) => draftCaption(await actor(), data))
 
 // The render route has no session: Browser Run opens it with a render token, which renderSlide, renderSheet and
 // renderTake check.

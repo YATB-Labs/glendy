@@ -32,11 +32,14 @@ import {
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/library-photos'
+import { getCarouselPhotoImage, getCarouselPhotoInput } from '#/server/carousel/photos'
 import { previewFrame, previewFrameInput } from '#/server/carousel/preview'
 import { TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
-import { getStyle, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
+import { getUploadImage, getUploadImageInput } from '#/server/library/assets'
+import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
+import { getStyle, getStyleImage, getStyleImageInput, getStyleImages, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
-import { mcpImageContent, withMcpImages } from './protocol'
+import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { consumeMcpCall } from './quota'
 
 export type McpToolCost = 'free' | 'model'
@@ -67,22 +70,14 @@ const makeTool = <I extends z.ZodObject>(
   annotations: options.annotations,
 })
 
-const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations: McpToolAnnotations }> = {
+export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations: McpToolAnnotations }> = {
   get_carousel: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   read_transcript: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   find_uploads: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  add_photo: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  replace_photo: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  update_layer: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  remove_layer: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  move_layer: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  edit_slide: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   create_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   update_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   set_carousel_slide: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   edit_carousel: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  list_versions: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  use_version: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   undo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   redo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },
@@ -125,7 +120,7 @@ const retryCarouselMcpInput = z.object({
   carouselId: z.string().min(1).describe('Failed carousel id to retry generating.'),
 })
 
-const LIFECYCLE_TOOLS: McpTool[] = [
+export const LIFECYCLE_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_brands',
     "Lists the user's brands (id and name). Use a brandId in list_carousels, create_carousel, or list_styles, or omit it to default to the first brand.",
@@ -180,10 +175,41 @@ const LIFECYCLE_TOOLS: McpTool[] = [
   ),
   makeTool(
     'get_style',
-    'Reads one carousel style and its instructions and reference images.',
+    'Reads one carousel style, its instructions, and its reference images (up to 8 resized JPEG images inline; use get_style_image for any remaining or individual reference).',
     getStyleInput,
-    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-    (actor, input) => getStyle(actor, input),
+    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+    async (actor, input) => {
+      const style = await getStyle(actor, input)
+      if (!style.ok) return style
+      const refs = await getStyleImages(actor, input)
+      if (!refs.ok) return style
+      return withContent(
+        { ok: true, style: style.style, imagesIncluded: refs.images.length, imagesOmitted: refs.omitted },
+        refs.images.map(imageContent),
+      )
+    },
+  ),
+  makeTool(
+    'get_style_image',
+    'Fetches one reference image from a carousel style (an uploaded/starter style image, an inspiration carousel slide, or a selected slide of a Glendy-made carousel) as an image.',
+    getStyleImageInput,
+    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+    async (actor, input) => {
+      const result = await getStyleImage(actor, input)
+      if (!result.ok) return result
+      return withContent({ ok: true, styleId: result.styleId, reference: result.reference }, [imageContent(result.image)])
+    },
+  ),
+  makeTool(
+    'get_upload',
+    "Reads a brand library upload's metadata and returns the resized image so you can inspect it visually.",
+    getUploadImageInput,
+    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+    async (actor, input) => {
+      const result = await getUploadImage(actor, input)
+      if (!result.ok) return result
+      return withContent({ ok: true, upload: result.upload }, [imageContent(result.image)])
+    },
   ),
   makeTool(
     'list_convertible_posts',
@@ -235,11 +261,29 @@ const LIFECYCLE_TOOLS: McpTool[] = [
     (actor, input) => listCarouselPhotos(actor, input),
   ),
   makeTool(
+    'get_carousel_photo',
+    'Fetches a carousel or conversion photo (video frame, edit, or imported upload) by photoId and returns the resized image.',
+    getCarouselPhotoInput,
+    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+    async (actor, input) => {
+      const result = await getCarouselPhotoImage(actor, input)
+      if (!result.ok) return result
+      return withContent({ ok: true, photo: result.photo }, [imageContent(result.image)])
+    },
+  ),
+  makeTool(
     'cut_frame',
     "Cuts (or reuses) a still frame at `timeMs` from the carousel's source video and returns its photoId.",
     cutFrameInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
     (actor, input) => cutFrame(actor, input),
+  ),
+  makeTool(
+    'upload_media',
+    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads.",
+    uploadMediaInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+    (actor, input) => uploadMedia(actor, input),
   ),
   makeTool(
     'preview_frame',
@@ -250,7 +294,7 @@ const LIFECYCLE_TOOLS: McpTool[] = [
       const result = await previewFrame(actor, input)
       if (!result.ok) return result
       const { data, mimeType, ...meta } = result
-      return withMcpImages({ ...meta, mimeType }, [mcpImageContent(data, mimeType)])
+      return withContent({ ...meta, mimeType }, [imageContent({ bytes: data, mimeType })])
     },
   ),
   makeTool(
@@ -307,7 +351,7 @@ export function listMcpTools(): McpToolDescriptor[] {
 
 export type McpToolDispatchResult =
   | { kind: 'unknown_tool' }
-  | { kind: 'result'; result: Record<string, unknown>; isError: boolean; cost: McpToolCost }
+  | { kind: 'result'; result: Record<string, unknown>; content?: readonly McpContent[]; isError: boolean; cost: McpToolCost }
 
 /**
  * Single execution choke point for every MCP `tools/call`.
@@ -333,6 +377,10 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (!quota.ok) {
     return { kind: 'result', cost: entry.cost, isError: true, result: quota }
   }
-  const output = (await entry.tool.run(actor, parsed.data as never, {})) as Record<string, unknown>
-  return { kind: 'result', cost: entry.cost, isError: output.ok === false, result: output }
+  const output = await entry.tool.run(actor, parsed.data as never, {})
+  if (isRichResult(output)) {
+    return { kind: 'result', cost: entry.cost, isError: output.result.ok === false, result: output.result, content: output.content }
+  }
+  const json = output as Record<string, unknown>
+  return { kind: 'result', cost: entry.cost, isError: json.ok === false, result: json }
 }

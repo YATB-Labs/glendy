@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { listBrandAssets, listBrandAssetsInput, searchBrandAssets, searchBrandAssetsInput, uploadBrandAsset, uploadBrandAssetInput } from '#/server/library/assets'
 import { verifiedUser } from '#/server/session'
 
-const STATUS = { not_found: 404, unsupported_type: 415, empty_file: 400 } as const
+const STATUS = { not_found: 404, unsupported_type: 415, empty_file: 400, too_large: 413 } as const
 
 /** A positive whole number from a form field, or undefined when it is missing or not one (the operation then stores none). */
 const dimension = (value: FormDataEntryValue | null) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : undefined)

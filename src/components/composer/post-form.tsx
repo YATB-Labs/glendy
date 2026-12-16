@@ -3,7 +3,8 @@
 // caption and, for TikTok, the settings its guidelines require. A single video also has a cover (shared on All, or an
 // account's own) and, on Instagram, a trial switch. It reads plain media facts, so it doesn't care whether the files are
 // uploads or a carousel's slides.
-import { useCallback, useEffect, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
+import { StartError, WALLET_EMPTY } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
 import { tiktokSettings } from '#/lib/tiktok-publish'
@@ -85,6 +86,17 @@ const NEEDS: Record<NonNullable<Choice['needs']>, string> = { settings: 'finish 
 /** A single video's cover choices: the video to show a frame of, and the cover step to open for a tab. */
 export type ReelCover = { src: string; poster: string | null; onChoose: (tab: string) => void }
 
+export type CaptionDraftTarget = { tab: 'all' | string; platform?: Platform; maxLength: number }
+export type DraftCaptionHandler = (target: CaptionDraftTarget) => Promise<{ ok: true; caption: string } | { ok: false; error: string }>
+
+type CaptionDraftControl = {
+  draftingTab: string | null
+  disabled: boolean
+  error: { tab: string; message: string } | null
+  run: (target: CaptionDraftTarget) => void
+  markEdited: (tab: string) => void
+}
+
 type Props = {
   brandId: string
   /** Set for a single video. */
@@ -95,12 +107,65 @@ type Props = {
   state: ComposerState
   dispatch: Dispatch<ComposerAction>
   onReload: () => void
+  /** Optional caption drafter (used by ShareSheet's Post tab). */
+  onDraftCaption?: DraftCaptionHandler
+  draftCaptionDisabled?: boolean
   /** Copy in place of a reason's own, where the owner knows better (the Share sheet's shape). */
   reasons?: Partial<Record<PostBlock, string>>
   children?: ReactNode
 }
 
-export function PostForm({ brandId, reel, targets, choices, media, state, dispatch, onReload, reasons = {}, children }: Props) {
+export function PostForm({ brandId, reel, targets, choices, media, state, dispatch, onReload, onDraftCaption, draftCaptionDisabled = false, reasons = {}, children }: Props) {
+  const [draftingTab, setDraftingTab] = useState<string | null>(null)
+  const [draftError, setDraftError] = useState<{ tab: string; message: string } | null>(null)
+  const mounted = useRef(true)
+  const editVersion = useRef<Record<string, number>>({})
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  const captionDraft: CaptionDraftControl | undefined = onDraftCaption
+    ? {
+        draftingTab,
+        disabled: draftCaptionDisabled || draftingTab !== null,
+        error: draftError,
+        markEdited: (forTab) => {
+          editVersion.current[forTab] = (editVersion.current[forTab] ?? 0) + 1
+          setDraftError((prev) => (prev?.tab === forTab ? null : prev))
+        },
+        run: (target) => {
+          if (draftCaptionDisabled || draftingTab !== null) return
+          const version = editVersion.current[target.tab] ?? 0
+          setDraftingTab(target.tab)
+          setDraftError(null)
+          onDraftCaption(target)
+            .then((result) => {
+              if (!mounted.current) return
+              if (!result.ok) {
+                setDraftError({
+                  tab: target.tab,
+                  message: result.error === 'insufficient_funds' ? WALLET_EMPTY : `${siteConfig.name} couldn't draft a caption. Try again.`,
+                })
+                return
+              }
+              if ((editVersion.current[target.tab] ?? 0) !== version) return
+              if (target.tab === 'all') dispatch({ type: 'caption', caption: result.caption })
+              else dispatch({ type: 'accountCaption', accountId: target.tab, caption: result.caption })
+            })
+            .catch(() => {
+              if (!mounted.current) return
+              setDraftError({ tab: target.tab, message: `${siteConfig.name} couldn't draft a caption. Try again.` })
+            })
+            .finally(() => {
+              if (mounted.current) setDraftingTab(null)
+            })
+        },
+      }
+    : undefined
+
   if (targets.at === 'loading') {
     return (
       <p role="status" className="text-sm text-zinc-600">
@@ -187,9 +252,9 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
       {active.length > 0 && <Tabs active={active} tab={tab} onTab={(t) => dispatch({ type: 'tab', tab: t })} />}
       <div role="tabpanel" id="post-panel" aria-labelledby={`post-tab-${tab}`} className="mt-4">
         {tab === 'all' ? (
-          <AllTab active={active} state={state} dispatch={dispatch} reel={reel} />
+          <AllTab active={active} state={state} dispatch={dispatch} reel={reel} captionDraft={captionDraft} />
         ) : (
-          <AccountTab choice={active.find((c) => c.target.accountId === tab)!} dispatch={dispatch} reel={reel} />
+          <AccountTab choice={active.find((c) => c.target.accountId === tab)!} dispatch={dispatch} reel={reel} captionDraft={captionDraft} />
         )}
         {tiktoks.map((c) => (
           <div key={c.target.accountId} hidden={tab !== c.target.accountId} className="mt-5 border-t border-zinc-100 pt-5">
@@ -288,25 +353,54 @@ function CoverRow({ reel, cover, detail, action, onChoose }: { reel: ReelCover; 
   )
 }
 
-function AllTab({ active, state, dispatch, reel }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction>; reel?: ReelCover }) {
+function DraftCaptionButton({ drafting, disabled, hasText, onClick }: { drafting: boolean; disabled: boolean; hasText: boolean; onClick: () => void }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className={`inline-flex items-center gap-1.5 ${buttonClass('secondary', 'sm')}`}>
+      <GlendyMark size={16} mood={drafting ? 'thinking' : 'idle'} />
+      {drafting ? 'Drafting…' : hasText ? 'Redraft' : `Draft with ${siteConfig.name}`}
+    </button>
+  )
+}
+
+function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction>; reel?: ReelCover; captionDraft?: CaptionDraftControl }) {
   const shared = active.filter((c) => !c.ownCaption)
   const max = shared.length ? Math.min(...shared.map((c) => c.captionMax)) : 2200
   const customized = active.filter((c) => c.customized).length
   const needing = active.filter((c) => c.needs)
+  const drafting = captionDraft?.draftingTab === 'all'
+  const error = captionDraft?.error?.tab === 'all' ? captionDraft.error.message : null
   return (
     <>
-      <label htmlFor="post-caption" className="block text-sm font-medium text-zinc-700">
-        Caption
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="post-caption" className="block text-sm font-medium text-zinc-700">
+          Caption
+        </label>
+        {captionDraft && (
+          <DraftCaptionButton
+            drafting={drafting}
+            disabled={captionDraft.disabled}
+            hasText={state.caption.trim().length > 0}
+            onClick={() => captionDraft.run({ tab: 'all', maxLength: max })}
+          />
+        )}
+      </div>
       <textarea
         id="post-caption"
         value={state.caption}
         rows={3}
         placeholder="Write a caption"
-        onChange={(e) => dispatch({ type: 'caption', caption: e.target.value })}
+        onChange={(e) => {
+          captionDraft?.markEdited('all')
+          dispatch({ type: 'caption', caption: e.target.value })
+        }}
         className={`mt-1.5 resize-y ${TEXTAREA}`}
       />
       {counter(state.caption.length, max)}
+      {error && (
+        <div className="mt-2">
+          <StartError message={error} />
+        </div>
+      )}
       {reel && (
         <div className="mt-3 border-t border-zinc-100 pt-4">
           <CoverRow reel={reel} cover={state.cover} action={state.cover ? 'Change' : 'Choose'} onChoose={() => reel.onChoose('all')} />
@@ -332,20 +426,32 @@ function AllTab({ active, state, dispatch, reel }: { active: Choice[]; state: Co
 }
 
 /** An account's own caption and cover: the shared ones until changed here; Use shared drops them. Instagram's trial reel. */
-function AccountTab({ choice, dispatch, reel }: { choice: Choice; dispatch: Dispatch<ComposerAction>; reel?: ReelCover }) {
+function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; dispatch: Dispatch<ComposerAction>; reel?: ReelCover; captionDraft?: CaptionDraftControl }) {
   const id = choice.target.accountId
   const name = targetName(choice.target)
   const { trial } = choice
+  const drafting = captionDraft?.draftingTab === id
+  const error = captionDraft?.error?.tab === id ? captionDraft.error.message : null
   return (
     <>
-      <div className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+      <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-zinc-700">
         <label htmlFor={`caption-${id}`}>Caption</label>
         {choice.ownCaption ? (
-          <button type="button" onClick={() => dispatch({ type: 'accountCaption', accountId: id, caption: undefined })} className={`ml-auto cursor-pointer text-xs ${LINK}`}>
+          <button type="button" onClick={() => dispatch({ type: 'accountCaption', accountId: id, caption: undefined })} className={`cursor-pointer text-xs ${LINK}`}>
             Use shared
           </button>
         ) : (
-          <span className="ml-auto text-xs font-normal text-zinc-500">Same as All</span>
+          <span className="text-xs font-normal text-zinc-500">Same as All</span>
+        )}
+        {captionDraft && (
+          <span className="ml-auto">
+            <DraftCaptionButton
+              drafting={drafting}
+              disabled={captionDraft.disabled}
+              hasText={choice.ownCaption && choice.caption.trim().length > 0}
+              onClick={() => captionDraft.run({ tab: id, platform: choice.target.platform, maxLength: choice.captionMax })}
+            />
+          </span>
         )}
       </div>
       <textarea
@@ -354,10 +460,18 @@ function AccountTab({ choice, dispatch, reel }: { choice: Choice; dispatch: Disp
         value={choice.caption}
         rows={3}
         placeholder="Write a caption"
-        onChange={(e) => dispatch({ type: 'accountCaption', accountId: id, caption: e.target.value })}
+        onChange={(e) => {
+          captionDraft?.markEdited(id)
+          dispatch({ type: 'accountCaption', accountId: id, caption: e.target.value })
+        }}
         className={`mt-1.5 resize-y ${TEXTAREA} ${choice.ownCaption ? '' : 'bg-zinc-50 text-zinc-500'}`}
       />
       {counter(choice.caption.length, choice.captionMax)}
+      {error && (
+        <div className="mt-2">
+          <StartError message={error} />
+        </div>
+      )}
       {reel && (
         <div className="mt-3 space-y-4 border-t border-zinc-100 pt-4">
           <CoverRow

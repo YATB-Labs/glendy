@@ -21,7 +21,7 @@ import { instanceId, startOnce } from '#/server/workflows'
 import { AiFailure, askDraftModel, askToolWithUsage, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
-import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS, VERSION_WAIT_MS } from './ask-agent'
+import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
 import { GetStyleInput } from './draft-agent'
@@ -368,26 +368,6 @@ async function makeVersions(run: AskRun, callId: string, raw: unknown) {
   }
 }
 
-/** What use_version answers while a version it names is written: the Workflow waits and runs the call again. */
-export const PENDING = Symbol('pending')
-
-/**
- * Whether a use_version call waits: while a round this ask started is planning, or a take it names is writing, up to
- * VERSION_WAIT_MS after the ask's newest round. A take of a round still planning has no row yet.
- */
-async function versionsPending(run: AskRun, raw: unknown) {
-  const takeIds = (raw as { takeIds?: unknown } | null)?.takeIds
-  const requests = await db.select({ id: takeRequest.id, status: takeRequest.status, createdAt: takeRequest.createdAt }).from(takeRequest).where(eq(takeRequest.askId, run.id))
-  if (requests.length === 0 || !Array.isArray(takeIds)) return false
-  if (Date.now() - Math.max(...requests.map((r) => r.createdAt.getTime())) >= VERSION_WAIT_MS) return false
-  const planning = requests.flatMap((r) => (r.status === 'planning' ? [r.id] : []))
-  // A step that died after saving the rounds may not have started them all.
-  await startRequests(planning)
-  if (planning.length) return true
-  const writing = await db.select({ id: slideTake.id }).from(slideTake).where(and(inArray(slideTake.id, takeIds.filter((t): t is string => typeof t === 'string')), eq(slideTake.status, 'writing')))
-  return writing.length > 0
-}
-
 type ChatResult = { content: (TextPart | StoredImage)[]; error?: string }
 
 /** A tool's result as the model reads it: its JSON, and an error when it failed. */
@@ -397,9 +377,8 @@ const answered = (result: unknown): ChatResult => {
 }
 
 /** Runs one of the chat's tool calls as the creator, on the ask's carousel. */
-async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Promise<ChatResult | typeof PENDING> {
+async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Promise<ChatResult> {
   if (call.name === 'make_versions') return answered(await makeVersions(run, call.id, call.input))
-  if (call.name === 'use_version' && (await versionsPending(run, call.input))) return PENDING
   if (call.name === 'list_styles' || call.name === 'get_style') {
     const input = GetStyleInput.safeParse(call.input)
     if (call.name === 'get_style' && !input.success) return answered(invalidInput(input.error))
@@ -413,10 +392,9 @@ async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Prom
 
 /**
  * One turn of the ask's loop: asks the model unless the newest answer still has calls to run, runs them, and saves
- * each result as it comes, so a retried step runs no call twice. `done` once Glendy answers without calling a tool,
- * `pending` while use_version waits for versions being written: run the turn again later and it goes on from that call.
+ * each result as it comes, so a retried step runs no call twice. `done` once Glendy answers without calling a tool.
  */
-export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolean; waiting?: string; pending?: boolean }> {
+export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolean; waiting?: string }> {
   const conversationId = askConversationId(run.id)
   const history = await conversationMessages(conversationId)
   const last = history.at(-1)
@@ -459,7 +437,6 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   for (const call of calls) {
     if (results.some((r) => r.toolCallId === call.id)) continue
     const result = await runChatCall(run, call, calls)
-    if (result === PENDING) return { done: false, pending: true }
     results = [...results, { role: 'tool', toolCallId: call.id, ...result }]
     if (turn === MAX_ASK_TURNS - 1 && call === calls.at(-1)) results.push(note('This is your last turn: answer the creator now, without tools.'))
     await saveMessage(conversationId, { seq: seq + 1, role: 'user', content: results })

@@ -56,6 +56,7 @@ export type AiChargeOperation =
   | 'take_write'
   | 'take_check'
   | 'remove_captions'
+  | 'caption_draft'
 
 export type WalletEntryMetadata =
   | { kind: 'topup'; topupId: string; amountCents: number; stripeSessionId?: string }

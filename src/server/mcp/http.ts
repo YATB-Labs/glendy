@@ -14,7 +14,7 @@ import {
 } from './oauth'
 import { handleMcpPayload, LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from './protocol'
 
-const MAX_MCP_BODY_BYTES = 512 * 1024
+const MAX_MCP_BODY_BYTES = 6 * 1024 * 1024
 const MAX_OAUTH_BODY_BYTES = 16 * 1024
 
 const CORS_HEADERS: Record<string, string> = {
@@ -80,9 +80,37 @@ async function limitAuth(request: Request, scope: string): Promise<boolean> {
 }
 
 async function readBody(request: Request, maxBytes: number): Promise<string | null> {
-  if (Number(request.headers.get('content-length')) > maxBytes) return null
-  const raw = await request.text()
-  return raw.length > maxBytes ? null : raw
+  const declared = Number(request.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > maxBytes) return null
+  if (!request.body) {
+    const raw = await request.text()
+    return new TextEncoder().encode(raw).byteLength > maxBytes ? null : raw
+  }
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        return null
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(out)
 }
 
 /** Authenticates `/api/mcp` for GET/DELETE probes so unauthenticated clients receive the 401 OAuth discovery challenge. */

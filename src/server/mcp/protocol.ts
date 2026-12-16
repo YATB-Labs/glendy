@@ -1,7 +1,49 @@
 // Pure stateless MCP Streamable HTTP JSON-RPC 2.0 protocol handler. No Request, headers, or cookies.
+import { Buffer } from 'node:buffer'
 import { siteConfig } from '#/lib/site'
 import type { McpActor } from './oauth'
 import { executeMcpTool, listMcpTools } from './tools'
+
+export type McpImage = {
+  bytes: Uint8Array
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp'
+}
+
+export type McpTextContent = { type: 'text'; text: string }
+export type McpImageContent = { type: 'image'; data: string; mimeType: string }
+export type McpContent = McpTextContent | McpImageContent
+
+const MCP_RICH = Symbol('glendy.mcp.richResult')
+
+/** Tool output carrying extra MCP content blocks (such as images) alongside a compact JSON result. */
+export type McpRichResult = {
+  readonly [MCP_RICH]: true
+  readonly result: Record<string, unknown>
+  readonly content: readonly McpContent[]
+}
+
+/** Encodes raw image bytes into an MCP `image` content block. Operations stay binary; only this adapter base64-encodes. */
+export function imageContent(image: McpImage): McpImageContent {
+  return {
+    type: 'image',
+    data: Buffer.from(image.bytes).toString('base64'),
+    mimeType: image.mimeType,
+  }
+}
+
+/** Attaches extra MCP content blocks after the JSON text block while keeping `structuredContent` free of base64. */
+export function withContent(result: Record<string, unknown>, content: readonly McpContent[]): McpRichResult {
+  return { [MCP_RICH]: true, result, content }
+}
+
+export function isRichResult(value: unknown): value is McpRichResult {
+  return typeof value === 'object' && value !== null && MCP_RICH in value
+}
+
+/** Builds the MCP `tools/call` content array: JSON text first, followed by any extra content blocks (e.g. images). */
+export function toolContent(result: Record<string, unknown>, extra: readonly McpContent[] = []): McpContent[] {
+  return [{ type: 'text', text: JSON.stringify(result) }, ...extra]
+}
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
@@ -9,23 +51,12 @@ export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 const SERVER_INSTRUCTIONS = [
   'glendy carousel board & creation server.',
   'Workflow: list_brands -> create_carousel (blank freeform board with 1 linked slide) or list_carousels -> create_frame / update_frame / set_carousel_slide -> export_carousel -> get_export.',
+  'Visual context: get_style returns style instructions and reference images; use get_style_image for any individual style reference, get_upload to inspect a library upload, and get_carousel_photo to inspect a carousel or conversion photo.',
   'Coordinates: get_carousel returns boxes in px (1080 wide); create_frame and update_frame take fractional x/w/h of frame width and y of frame height. Loose board elements live on frameId "bd_board000".',
   'Always pass a UUID batchId on write calls when retrying, and pass the specific revision number to undo_carousel so you only undo your own edit.',
 ].join(' ')
 
 export type JsonRpcId = string | number | null
-
-export const MCP_IMAGES = Symbol('mcp images')
-export type McpImageContent = { type: 'image'; data: string; mimeType: string }
-
-/** Attaches MCP image content blocks to a tool result without exposing base64 in JSON text or structuredContent. */
-export function withMcpImages<T extends Record<string, unknown>>(result: T, images: McpImageContent[]): T {
-  return Object.assign(result, { [MCP_IMAGES]: images })
-}
-
-export function mcpImageContent(bytes: Uint8Array, mimeType: string): McpImageContent {
-  return { type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType }
-}
 
 export type JsonRpcSuccess = { jsonrpc: '2.0'; id: JsonRpcId; result: unknown }
 export type JsonRpcFailure = { jsonrpc: '2.0'; id: JsonRpcId; error: { code: number; message: string; data?: unknown } }
@@ -86,9 +117,8 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<J
       }
       const executed = await executeMcpTool(actor, name, params.arguments ?? {})
       if (executed.kind === 'unknown_tool') return rpcErr(id, -32602, `Unknown tool: ${name}`)
-      const images = (executed.result as { [MCP_IMAGES]?: McpImageContent[] })[MCP_IMAGES] ?? []
       return rpcOk(id, {
-        content: [{ type: 'text', text: JSON.stringify(executed.result) }, ...images],
+        content: toolContent(executed.result, executed.content),
         structuredContent: executed.result,
         isError: executed.isError,
       })

@@ -19,8 +19,10 @@ vi.mock('#/server/carousel/browser', () => ({
 
 const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
-const { listMcpTools } = await import('./tools')
+const { CAROUSEL_TOOL_META, executeMcpTool, LIFECYCLE_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
+const { CHAT_TOOLS } = await import('#/server/carousel/ask-agent')
+const { TOOLS: CAROUSEL_TOOLS } = await import('#/server/carousel/tools')
 
 async function issueGrant(userId: string) {
   const reg = await registerOAuthClient({ client_name: 'Test Agent', redirect_uris: ['http://127.0.0.1:9999/cb'] })
@@ -55,7 +57,12 @@ async function issueGrant(userId: string) {
   return { actor, accessToken: exchanged.tokens.access_token }
 }
 
+const bucket = new Map<string, { bytes: Uint8Array; contentType?: string }>()
+const startedAnalysis: { id: string; params: unknown }[] = []
+
 beforeEach(() => {
+  bucket.clear()
+  startedAnalysis.length = 0
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
@@ -63,6 +70,24 @@ beforeEach(() => {
   testEnv.BILLING_ENABLED = 'false'
   testEnv.MCP_LIMITER = undefined
   testEnv.AUTH_LIMITER = undefined
+  testEnv.ASSET_ANALYZE = {
+    create: async (instance: { id: string; params: unknown }) => void startedAnalysis.push(instance),
+  }
+  testEnv.MEDIA = {
+    put: async (key: string, bytes: Uint8Array | ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }) =>
+      void bucket.set(key, {
+        bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
+        contentType: options?.httpMetadata?.contentType,
+      }),
+    get: async (key: string) => {
+      const found = bucket.get(key)
+      if (!found) return null
+      return {
+        arrayBuffer: async () => found.bytes.slice().buffer,
+      }
+    },
+    delete: async (keys: string | string[]) => [keys].flat().forEach((key) => bucket.delete(key)),
+  }
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES
       ('u1', 'Ada', 'ada@example.com', 1),
@@ -76,7 +101,7 @@ beforeEach(() => {
 describe('MCP tools & JSON Schema generation', () => {
   it('converts every tool input schema cleanly using input mode so defaulted fields stay optional', () => {
     const tools = listMcpTools()
-    expect(tools.length).toBeGreaterThanOrEqual(30)
+    expect(tools.length).toBeGreaterThanOrEqual(29)
 
     const createCarousel = tools.find((t) => t.name === 'create_carousel')
     expect(createCarousel).toBeDefined()
@@ -88,6 +113,95 @@ describe('MCP tools & JSON Schema generation', () => {
     const frameRequired = (createFrame?.inputSchema.required as string[] | undefined) ?? []
     expect(frameRequired).toContain('carouselId')
     expect(frameRequired).not.toContain('layers')
+
+    const uploadMedia = tools.find((t) => t.name === 'upload_media')
+    expect(uploadMedia).toBeDefined()
+    expect(uploadMedia?.inputSchema.type).toBe('object')
+  })
+})
+
+describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
+  it('uploads an image via MCP, finds it with find_uploads, uses it in create_frame, and enforces brand isolation', async () => {
+    const { actor } = await issueGrant('u1')
+    const { actor: otherActor } = await issueGrant('u2')
+    const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+    const call = async (name: string, args: Record<string, unknown>, who = actor) => {
+      const res = await handleMcpMessage(who, { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name, arguments: args } })
+      expect(res && 'result' in res).toBe(true)
+      return (res as { result: { structuredContent: Record<string, unknown>; isError: boolean } }).result
+    }
+
+    const uploaded = await call('upload_media', { dataBase64: pngBase64, fileName: 'hero.png', name: 'Hero shot' })
+    expect(uploaded.isError).toBe(false)
+    expect(uploaded.structuredContent).toMatchObject({
+      ok: true,
+      brandId: 'b1',
+      name: 'Hero shot',
+      kind: 'photo',
+      contentType: 'image/png',
+      width: 1,
+      height: 1,
+      analysis: 'queued',
+    })
+    const uploadId = uploaded.structuredContent.uploadId as string
+    expect(uploadId).toMatch(/^as_/)
+    expect(startedAnalysis).toEqual([{ id: `${uploadId}-1`, params: { assetId: uploadId, attempt: 1 } }])
+
+    // Another user cannot upload into b1.
+    const forbiddenUpload = await call('upload_media', { brandId: 'b1', dataBase64: pngBase64 }, otherActor)
+    expect(forbiddenUpload.isError).toBe(true)
+    expect(forbiddenUpload.structuredContent).toEqual({ ok: false, error: 'not_found' })
+
+    // Create a scratch carousel, find the upload via find_uploads, and attach it with create_frame.
+    const created = await call('create_carousel', { title: 'Upload Deck', aspect: '4:5' })
+    expect(created.isError).toBe(false)
+    const carouselId = (created.structuredContent.carousel as { id: string }).id
+
+    const found = await call('find_uploads', { carouselId, query: null })
+    expect(found.isError).toBe(false)
+    expect(found.structuredContent.uploads).toContainEqual({ uploadId, name: 'Hero shot' })
+
+    const frame = await call('create_frame', {
+      carouselId,
+      layers: [{ type: 'photo', x: 0, y: 0, w: 1, h: 1, opacity: 1, photoId: uploadId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }],
+    })
+    expect(frame.isError).toBe(false)
+
+    const board = await call('get_carousel', { carouselId })
+    expect(board.isError).toBe(false)
+    const frames = board.structuredContent.frames as { id: string; layers: { type: string; photoId?: string }[] }[]
+    expect(frames[0]?.layers[0]?.type).toBe('photo')
+    expect(frames[0]?.layers[0]?.photoId).toMatch(/^ph_/)
+  })
+
+  it('matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools', async () => {
+    const mcpNames = listMcpTools().map((t) => t.name)
+    const chatNames = CHAT_TOOLS.map((t) => t.name)
+    const registryNames = CAROUSEL_TOOLS.map((t) => t.name)
+    const lifecycleNames = new Set(LIFECYCLE_TOOLS.map((t) => t.tool.name))
+
+    expect(new Set(mcpNames).size).toBe(mcpNames.length)
+    expect(new Set(chatNames).size).toBe(chatNames.length)
+
+    // Every board chat tool except interactive ask_questions is available over MCP.
+    expect(chatNames.filter((name) => !mcpNames.includes(name))).toEqual(['ask_questions'])
+    expect(mcpNames).not.toContain('ask_questions')
+
+    // Both surfaces share the exact same board tool registry (CHAT_TOOLS adds only styles + ask_questions).
+    expect(chatNames.filter((name) => name !== 'ask_questions' && name !== 'list_styles' && name !== 'get_style')).toEqual(registryNames)
+    expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
+    expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
+
+    // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
+    const { actor } = await issueGrant('u1')
+    const listed = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    expect(listed && 'result' in listed ? (listed.result as { tools: { name: string }[] }).tools.map((t) => t.name) : []).toEqual(mcpNames)
+    for (const retired of ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version']) {
+      expect(mcpNames).not.toContain(retired)
+      expect(chatNames).not.toContain(retired)
+      expect(await executeMcpTool(actor, retired, {})).toEqual({ kind: 'unknown_tool' })
+    }
   })
 })
 

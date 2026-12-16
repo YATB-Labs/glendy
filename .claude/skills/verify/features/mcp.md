@@ -4,28 +4,54 @@ paths:
   - 'src/server/carousel/preview.ts'
   - 'src/routes/api/mcp.ts'
   - 'src/routes/api/oauth/**'
-  - 'src/routes/oauth.authorize.tsx'
-  - 'src/routes/_app/mcp.tsx'
+  - 'src/server/carousel/tools.ts'
+  - 'src/server/carousel/ask-agent.ts'
 run:
-  - npx vitest run src/server/mcp/protocol.test.ts src/server/carousel/preview.test.ts
+  - npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
 ---
 
-# Remote MCP server & frame previews
+# MCP Server
 
-External MCP clients connect to `POST /api/mcp` with an OAuth 2.1 Bearer token (`src/server/mcp/oauth.ts`, `src/server/mcp/http.ts`, `src/server/mcp/protocol.ts`, `src/server/mcp/tools.ts`).
+Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, weekly free-tier quotas, `upload_media` into Uploads, single-frame `preview_frame` image rendering, and board-editing tool parity with Glendy's built-in board chat (`CHAT_TOOLS`).
 
 ## Sub-features
 
-- **Protocol & tool catalog (`src/server/mcp/protocol.ts`, `tools.ts`):** Stateless Streamable HTTP JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`, batches up to 25). Tools that return images attach MCP `type: "image"` blocks via `withMcpImages` / `mcpImageContent` while keeping `content[0].text` and `structuredContent` metadata-only (no base64).
-- **Single-frame preview (`preview_frame`, `src/server/carousel/preview.ts`):** Renders one saved board frame (`frameId`) or 1-based Final Carousel slide (`slide`) through the export render route (`frameRenderUrl` / `renderFrame` in `src/server/carousel/render.ts`) and `screenshotPages` at half scale (`scale: 0.5`, JPEG quality 80 → `540×675` for 4:5, `540×540` for 1:1, `540×960` for 9:16). Enforces ownership via `ownedDraft`, rejects `bd_board000` (`not_found`) and empty slots (`empty_slot`), and creates no export jobs or R2 artifacts.
+- `src/server/mcp/tools.ts`: composes `MCP_TOOLS` from `LIFECYCLE_TOOLS` (brands, carousels, styles, uploads, conversions, generation, photos, previews, exports) and the shared board registry `TOOLS` from `src/server/carousel/tools.ts`. `CAROUSEL_TOOL_META` assigns cost (`free` vs `model`) and MCP annotations to every board tool.
+- `src/server/carousel/preview.ts`: `preview_frame` tool rendering one saved board frame (`frameId`) or 1-based Final Carousel slide (`slide`) through the export render route (`frameRenderUrl` / `renderFrame` in `src/server/carousel/render.ts`) and `screenshotPages` at half scale (`scale: 0.5`, JPEG quality 80 → `540×675` for 4:5, `540×540` for 1:1, `540×960` for 9:16), returned as inline MCP `image` content via `withContent` / `imageContent`. Enforces ownership via `ownedDraft`, rejects `bd_board000` (`not_found`) and empty slots (`empty_slot`), and creates no export jobs or R2 artifacts.
+- `src/server/library/upload-media.ts`: `upload_media` tool accepting inline `dataBase64` (up to 4 MiB decoded) or a public HTTPS `sourceUrl` (up to 10 MiB, SSRF-guarded with manual redirects), sniffing raster image magic bytes (JPEG, PNG, WebP, GIF, AVIF), enforcing brand ownership via `ownedBrand`, and delegating directly to `uploadBrandAsset`. Returns `uploadId` (`as_...`) usable immediately in `create_frame` and `update_frame`.
+- `src/server/mcp/protocol.ts`: JSON-RPC 2.0 handler (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) with structured content and `withContent` / `imageContent` image blocks.
+- `src/server/mcp/http.ts` & `src/routes/api/mcp.ts`: OAuth 2.1 Bearer token validation, `WWW-Authenticate` discovery challenges, CORS headers, `MAX_MCP_BODY_BYTES = 6 MiB` stream-bounded body reader (post-auth/rate-limit), and 405 on authenticated `GET`.
+- `src/server/mcp/oauth.ts`: Dynamic client registration, PKCE authorization code exchange, and Bearer token authentication.
+- `src/server/mcp/quota.ts`: Weekly free-tier call quota enforcement (skipped for discovery/invalid calls and when `BILLING_ENABLED=false`).
 
-## Verifying `preview_frame` end to end locally
+## Automated verification
 
-1. Start a local Worker on a free port with migrated D1 and `.dev.vars` (`BETTER_AUTH_URL=http://localhost:<port>`).
-2. Authenticate an MCP OAuth grant (`mcp_oauth_grant` with `resource = "http://localhost:<port>/api/mcp"` and `sha256` hash of a `glendy_at_...` token).
-3. Send JSON-RPC `tools/call` requests to `POST /api/mcp`:
-   - `create_carousel` → `create_frame` (with background, shapes, text) → `preview_frame { carouselId, frameId }`.
-   - Confirm `content[0].type === "text"` (no base64), `content[1].type === "image"`, `mimeType === "image/jpeg"`, decoded JPEG dimensions `540 × 675` (for 4:5), and `structuredContent.slide === null`.
-   - `set_carousel_slide` (`link` to `toIndex: 0`) → `update_frame` → `preview_frame { carouselId, slide: 1 }`.
-   - Confirm `structuredContent.slide === 1`, updated layout/copy in the decoded JPEG, and `carousel_export` count remains 0.
-4. Run `npm run verify:flow -- --features carousels,takes` when `browser.ts`, `render.ts`, or the render route changed, to confirm export, draft, and take rendering remain intact.
+```sh
+npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
+```
+
+Checks:
+- `src/server/mcp/protocol.test.ts`:
+  - `tools/list` returns every tool in `listMcpTools()` with valid JSON Schema (`io: 'input'` so defaulted fields stay optional).
+  - Exact parity with `CHAT_TOOLS`: every board chat tool except interactive `ask_questions` is exposed over MCP; `ask_questions` is chat-only; `CAROUSEL_TOOL_META` matches `TOOLS` 1:1.
+  - All 8 retired slide-version tools (`add_photo`, `replace_photo`, `update_layer`, `remove_layer`, `move_layer`, `edit_slide`, `list_versions`, `use_version`) are absent from `tools/list` and return `unknown_tool` (`-32602` over JSON-RPC).
+  - `upload_media` → `find_uploads` → `create_frame` → `get_carousel` flow and cross-user isolation.
+  - `preview_frame` returns `content: [text, { type: "image", mimeType: "image/jpeg", data }]`, keeps base64 out of `content[0].text` and `structuredContent`, resolves by both `frameId` and 1-based `slide`, and enforces cross-user isolation.
+  - End-to-end MCP workflow (`initialize` → `list_brands` → `create_carousel` → `create_frame` + `batchId` idempotency → `set_carousel_slide` → `list_carousel_revisions` with `actor.via = "mcp"` → `undo_carousel` → cross-user `not_found`).
+  - HTTP OAuth 2.1 challenges, CORS, and weekly quota enforcement.
+- `src/server/carousel/preview.test.ts`: board frame vs Final Carousel slide resolution, `empty_slot`, `bd_board000`, non-draft, cross-user isolation, `render_failed`, and `renderFrame` / `renderPhotoKey` token verification.
+- `src/server/library/upload-media.test.ts`: base64/data-URI uploads, HTTPS fetch + redirects, SSRF blocking, size limits, magic-byte sniffing, and brand ownership.
+- `src/server/mcp/oauth.test.ts` & `src/server/mcp/quota.test.ts`: OAuth lifecycle and quota windows.
+
+## Live local Worker verification
+
+Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL` in `.dev.vars`, migrated local D1, `GLENDY_LOCAL_BINDINGS=1`) and exercise `/api/mcp` over real HTTP:
+
+1. Unauthenticated `POST /api/mcp` returns `401` with `WWW-Authenticate: Bearer resource_metadata=...`.
+2. Issue a local OAuth grant/access token (never print the token) and send real JSON-RPC calls to `POST /api/mcp`:
+   - `initialize` → protocol version `2025-06-18`
+   - `tools/list` → includes `upload_media`, `preview_frame`, and all active lifecycle + board tools, zero retired tools
+   - `tools/call` `upload_media` (base64 PNG) → `{ ok: true, uploadId: "as_...", width, height, analysis: "queued" }`
+   - `tools/call` `upload_media` with private/localhost `sourceUrl` → `isError: true`, `error: "blocked_url"`
+   - `tools/call` `create_carousel` → `find_uploads` (`query: null`) → `create_frame` (using `uploadId`) → `preview_frame { carouselId, frameId }` → `update_frame` → `set_carousel_slide` → `preview_frame { carouselId, slide: 1 }` → `get_carousel` → verifies board edits, resolved `ph_...` photo layer, and `540×675` JPEG preview images
+   - `tools/call` `edit_slide` and `use_version` → JSON-RPC error `-32602` (`Unknown tool`)

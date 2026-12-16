@@ -1,8 +1,6 @@
-// Glendy's chat in the editor, the parts that need no I/O (docs/design/slide-takes.md, "Asks from the editor"): a tool
-// loop over every one of Glendy's tools (./tools.ts), the ones the MCP server lists, make_versions, which starts a
-// round of takes on slides, and the draft's list_styles and get_style, whose reference images the chat sees. Every
-// edit Glendy makes to a slide is a new version; use_version puts versions in the carousel. ./takes.ts runs the loop,
-// one model turn per Workflow step.
+// Glendy's chat in the editor, the parts that need no I/O: a tool loop over every shared board tool (./tools.ts)
+// that the MCP server also lists, plus the draft's list_styles and get_style (whose reference images the chat sees)
+// and ask_questions. ./takes.ts runs the loop, one model turn per Workflow step.
 import type { ModelMessage, Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import type { Slide } from '#/lib/carousel-doc'
@@ -18,10 +16,6 @@ export const askConversationId = (askId: string) => `ask-${askId}`
 /** Turns before the loop stops: enough to read, edit, check and answer. */
 export const MAX_ASK_TURNS = 10
 
-/** How often a use_version call looks again at versions still being written, and how long it waits for them. */
-export const VERSION_POLL = '5 seconds'
-export const VERSION_WAIT_MS = 10 * 60_000
-
 export const MakeVersionsInput = z.object({
   slides: z
     .array(z.object({ slide: z.number().int().describe("The slide's number, from 1."), takes: z.array(takeBrief).min(1).max(6).describe('The versions to make of this slide.') }))
@@ -36,24 +30,9 @@ const shown = (input: z.ZodObject) => z.object(Object.fromEntries(Object.entries
 /** The draft's style tools, as the draft lists them. */
 export const STYLE_TOOLS = DRAFT_TOOLS.filter((t) => t.name === 'list_styles' || t.name === 'get_style')
 
-/** Tools exposed to Glendy's board chat: direct frame creation/updates, carousel slide assignment, styles, and questions. */
-const BOARD_TOOL_NAMES = new Set([
-  'get_carousel',
-  'read_transcript',
-  'find_uploads',
-  'create_frame',
-  'update_frame',
-  'set_carousel_slide',
-  'edit_carousel',
-  'undo_carousel',
-  'redo_carousel',
-  'remove_captions',
-  'get_photo_edit',
-])
-
-/** Every board-native tool, plus the style tools and ask_questions. None has `execute`: the Workflow runs them. */
+/** Every shared board tool from ./tools.ts, plus the style tools and ask_questions. None has `execute`: the Workflow runs them. */
 export const CHAT_TOOLS: Tool[] = [
-  ...TOOLS.filter((t) => BOARD_TOOL_NAMES.has(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchema(shown(t.input)) })),
+  ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchema(shown(t.input)) })),
   ...STYLE_TOOLS,
   ASK_QUESTIONS_TOOL,
 ]
