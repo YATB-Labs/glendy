@@ -53,6 +53,8 @@ describe('the tool registry', () => {
     expect(new Set(names).size).toBe(names.length)
     expect(names).toEqual([
       'get_carousel',
+      'get_brand_kit',
+      'update_brand_kit',
       'read_transcript',
       'find_uploads',
       'create_frame',
