@@ -33,6 +33,7 @@ import {
   type TextLayer,
 } from '#/lib/carousel-doc'
 import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
+import { repeatLayerOps, repeatTargetSlides } from '#/lib/carousel-repeat'
 import { centerLayer, PASTE_OFFSET, pasteLayerFromClipboard, toClipboard, type LayerClipboard } from '#/lib/layer-clipboard'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -188,7 +189,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   // No slide is focused, so a photo to add asks which slide; `outlined` is the one a number points at.
   const [placing, setPlacing] = useState(false)
   const [outlined, setOutlined] = useState<string | null>(null)
-  const [added, setAdded] = useState<{ slide: number } | null>(null)
+  const [added, setAdded] = useState<{ text: string } | null>(null)
   const [flash, setFlash] = useState<{ text: string } | null>(null)
   const desktop = useIsDesktop()
 
@@ -386,7 +387,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     setSelection(layerSelection(next.id))
     // A frame docks its timeline where the toast would sit, and the timeline already shows what was added.
     const number = now.slides.findIndex((s) => s.id === slideId) + 1
-    setAdded(p.timeMs === null && number > 0 ? { slide: number } : null)
+    setAdded(p.timeMs === null && number > 0 ? { text: `Added to Slide ${number}` } : null)
   }
 
   /** Swaps what a photo layer shows, keeping its box and its place in the stack. */
@@ -455,6 +456,17 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       openUploads()
       setIncoming({ files: [file], slideId: slide.id, layerId: photo.id })
     },
+  }
+
+  const canRepeatLayer = layer !== null && repeatTargetSlides(doc, slide.id, layer).length > 0
+  function repeatLayer(target: Layer) {
+    const ops = repeatLayerOps(sync.getState().doc, slide.id, target)
+    if (!ops.length || !dispatch(...ops)) return
+    const text = linked
+      ? `Added to ${ops.length} other ${ops.length === 1 ? 'slide' : 'slides'}`
+      : `Added to ${ops.length} ${ops.length === 1 ? 'slide' : 'slides'}`
+    setAdded({ text })
+    setAnnouncement(text)
   }
 
   const preview = (timeMs: number) => setPreviewMs(timeMs === frameMoment ? null : timeMs)
@@ -580,6 +592,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onDuplicateLayer={duplicateLayer}
+      onRepeatLayer={canRepeatLayer ? repeatLayer : undefined}
       onDuplicate={!loose ? () => duplicateFrame(slide) : undefined}
       onRemove={loose ? undefined : () => removeSlide(slide)}
       onBackground={!loose ? (background) => dispatch({ op: 'slide.setBackground', slideId: slide.id, background }) : undefined}
@@ -766,7 +779,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             )}
             {added && !notice && (
               <p role="status" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
-                Added to Slide {added.slide}
+                {added.text}
                 <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
                   Undo
                 </button>

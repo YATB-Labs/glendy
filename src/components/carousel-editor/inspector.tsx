@@ -276,6 +276,7 @@ type PanelProps = {
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
   onDuplicateLayer: (layer: Layer) => void
+  onRepeatLayer?: (layer: Layer) => void
   onDuplicate?: () => void
   onRemove?: () => void
   onBackground?: (color: string | null) => void
@@ -436,7 +437,7 @@ function StylePresets({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch:
   )
 }
 
-function ArrangeSection({ slide, layer, onUpdate, onOrder, onLive }: Pick<PanelProps, 'slide' | 'onUpdate' | 'onOrder' | 'onLive'> & { layer: Layer }) {
+function ArrangeSection({ slide, layer, onUpdate, onOrder, onRepeatLayer, onLive }: Pick<PanelProps, 'slide' | 'onUpdate' | 'onOrder' | 'onRepeatLayer' | 'onLive'> & { layer: Layer }) {
   const at = slide.layers.indexOf(layer)
   return (
     <Section title="Arrange">
@@ -457,6 +458,11 @@ function ArrangeSection({ slide, layer, onUpdate, onOrder, onLive }: Pick<PanelP
           Forward
         </button>
       </div>
+      {onRepeatLayer && (
+        <button type="button" onClick={() => onRepeatLayer(layer)} className={`w-full ${buttonClass('secondary', 'sm')}`}>
+          Add to all slides
+        </button>
+      )}
     </Section>
   )
 }
@@ -666,7 +672,7 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
   )
 }
 
-function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
+function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, onRepeatLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <div>
@@ -729,7 +735,7 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
       {layer.type === 'shape' && (
         <ShapeSection layer={layer} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
       )}
-      <ArrangeSection slide={slide} layer={layer} onUpdate={onUpdate} onOrder={onOrder} onLive={onLive} />
+      <ArrangeSection slide={slide} layer={layer} onUpdate={onUpdate} onOrder={onOrder} onRepeatLayer={onRepeatLayer} onLive={onLive} />
     </div>
   )
 }
