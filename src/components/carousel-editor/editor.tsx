@@ -32,7 +32,7 @@ import {
   type TextLayer,
 } from '#/lib/carousel-doc'
 import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
-import { copyLayerToClipboard, cutLayerToClipboard, pasteLayerFromClipboard, type LayerClipboard } from '#/lib/layer-clipboard'
+import { centerLayer, PASTE_OFFSET, pasteLayerFromClipboard, toClipboard, type LayerClipboard } from '#/lib/layer-clipboard'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
@@ -148,11 +148,6 @@ const cloneSlide = (slide: Slide): Slide => ({ ...slide, id: newId('sl'), layers
 /** The topmost photo layer under a point of the slide, in fractions of its width and height. */
 const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }) =>
   [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
-
-function centerLayer(layer: Layer, at: { x: number; y: number }, aspect: Aspect): Layer {
-  const height = layer.type === 'text' ? layer.size : layer.h
-  return { ...layer, x: round(at.x - layer.w / 2), y: round(at.y - height * ASPECT_RATIO[aspect] / 2) }
-}
 
 function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { conversionId, videoUrl, durationMs } = useSource()
@@ -340,14 +335,14 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     return ok
   }
   const duplicateLayer = (target: Layer) =>
-    addLayer({ ...structuredClone(target), id: newId('ly'), x: round(target.x + 0.03), y: round(target.y + 0.03) })
+    addLayer({ ...structuredClone(target), id: newId('ly'), x: round(target.x + PASTE_OFFSET), y: round(target.y + PASTE_OFFSET) })
   const copyLayer = (target: Layer) => {
-    clipboard.current = copyLayerToClipboard(target, slide.id)
+    clipboard.current = toClipboard(target, slide.id, 'copy')
     setAnnouncement('Copied layer')
   }
   const cutLayer = (target: Layer) => {
     if (!removeLayer(target)) return
-    clipboard.current = cutLayerToClipboard(target, slide.id)
+    clipboard.current = toClipboard(target, slide.id, 'cut')
     setAnnouncement('Cut layer')
   }
   const pasteLayer = () => {

@@ -10,12 +10,7 @@ import {
   type ShapeLayer,
   type TextLayer,
 } from '#/lib/carousel-doc'
-import {
-  copyLayerToClipboard,
-  cutLayerToClipboard,
-  PASTE_OFFSET,
-  pasteLayerFromClipboard,
-} from '#/lib/layer-clipboard'
+import { PASTE_OFFSET, pasteLayerFromClipboard, toClipboard } from '#/lib/layer-clipboard'
 
 const textLayer: TextLayer = {
   id: 'ly_text0001',
@@ -93,7 +88,7 @@ describe('layer-clipboard', () => {
     ['photo', photoLayer],
     ['html', htmlLayer],
   ] as const)('preserves all %s layer fields and box when pasting onto another slide', (_kind, source) => {
-    const clip = copyLayerToClipboard(source, 'sl_1')
+    const clip = toClipboard(source, 'sl_1', 'copy')
     const { layer } = pasteLayerFromClipboard(clip, 'sl_2', { aspect: '4:5' })
 
     expect(layer.id).not.toBe(source.id)
@@ -103,7 +98,7 @@ describe('layer-clipboard', () => {
 
   it('deep-clones layers so mutating the source or pasted crop does not affect the clipboard', () => {
     const source: PhotoLayer = structuredClone(photoLayer)
-    const clip = copyLayerToClipboard(source, 'sl_1')
+    const clip = toClipboard(source, 'sl_1', 'copy')
     source.crop.zoom = 2.5
 
     const first = pasteLayerFromClipboard(clip, 'sl_2', { aspect: '4:5' })
@@ -115,7 +110,7 @@ describe('layer-clipboard', () => {
   })
 
   it('offsets same-slide copy immediately and cascades repeated pastes', () => {
-    const clip = copyLayerToClipboard(textLayer, 'sl_1')
+    const clip = toClipboard(textLayer, 'sl_1', 'copy')
     const first = pasteLayerFromClipboard(clip, 'sl_1', { aspect: '4:5' })
     const second = pasteLayerFromClipboard(first.next, 'sl_1', { aspect: '4:5' })
 
@@ -127,7 +122,7 @@ describe('layer-clipboard', () => {
   })
 
   it('cascades repeated pastes on another slide and resets when switching slides', () => {
-    const clip = copyLayerToClipboard(textLayer, 'sl_1')
+    const clip = toClipboard(textLayer, 'sl_1', 'copy')
     const firstOn2 = pasteLayerFromClipboard(clip, 'sl_2', { aspect: '4:5' })
     const secondOn2 = pasteLayerFromClipboard(firstOn2.next, 'sl_2', { aspect: '4:5' })
     const firstOn3 = pasteLayerFromClipboard(secondOn2.next, 'sl_3', { aspect: '4:5' })
@@ -141,7 +136,7 @@ describe('layer-clipboard', () => {
   })
 
   it('restores original position on first paste after cut on the same slide, then cascades', () => {
-    const clip = cutLayerToClipboard(textLayer, 'sl_1')
+    const clip = toClipboard(textLayer, 'sl_1', 'cut')
     const first = pasteLayerFromClipboard(clip, 'sl_1', { aspect: '4:5' })
     const second = pasteLayerFromClipboard(first.next, 'sl_1', { aspect: '4:5' })
 
@@ -151,7 +146,7 @@ describe('layer-clipboard', () => {
   })
 
   it('centers layers when crossing between a slide and the loose board', () => {
-    const fromSlide = copyLayerToClipboard(shapeLayer, 'sl_1')
+    const fromSlide = toClipboard(shapeLayer, 'sl_1', 'copy')
     const ontoBoard = pasteLayerFromClipboard(fromSlide, BOARD_ID, {
       aspect: '4:5',
       boardCenter: { x: 2.0, y: 1.5 },
@@ -160,7 +155,7 @@ describe('layer-clipboard', () => {
     expect({ x: ontoBoard.layer.x, y: ontoBoard.layer.y }).toEqual({ x: 1.8, y: 1.42 })
 
     const offscreenLoose: ShapeLayer = { ...shapeLayer, x: -3.2, y: 4.5 }
-    const fromBoard = copyLayerToClipboard(offscreenLoose, BOARD_ID)
+    const fromBoard = toClipboard(offscreenLoose, BOARD_ID, 'copy')
     const ontoSlide = pasteLayerFromClipboard(fromBoard, 'sl_2', { aspect: '4:5' })
     // centered on (0.5, 0.5) => (0.3, 0.42)
     expect({ x: ontoSlide.layer.x, y: ontoSlide.layer.y }).toEqual({ x: 0.3, y: 0.42 })
@@ -168,7 +163,7 @@ describe('layer-clipboard', () => {
 
   it('round-trips cut, paste across slides, and undo through applyAll', () => {
     const initial = makeDoc()
-    const clip = cutLayerToClipboard(textLayer, 'sl_1')
+    const clip = toClipboard(textLayer, 'sl_1', 'cut')
 
     const cutRes = applyAll(initial, [{ op: 'layer.remove', slideId: 'sl_1', layerId: textLayer.id }])
     expect('error' in cutRes).toBe(false)
@@ -202,7 +197,7 @@ describe('layer-clipboard', () => {
 
   it('pastes onto a slide even after the source slide was deleted, and respects MAX_LAYERS', () => {
     const initial = makeDoc()
-    const clip = copyLayerToClipboard(textLayer, 'sl_1')
+    const clip = toClipboard(textLayer, 'sl_1', 'copy')
 
     const removed = applyAll(initial, [{ op: 'slide.remove', slideId: 'sl_1' }])
     expect('error' in removed).toBe(false)
