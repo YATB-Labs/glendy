@@ -150,7 +150,6 @@ describe('snapAxis', () => {
   })
 })
 
-<<<<<<< HEAD
 describe('photo look helpers', () => {
   it('flipPatch mirrors the visible crop and rotation, and applying it twice restores the original', () => {
     const start = { flipX: false, flipY: false, crop: { zoom: 2, cx: 0.3, cy: 0.4, rotation: 25 } }
@@ -186,10 +185,7 @@ describe('photo look helpers', () => {
   })
 })
 
-describe('unionLines and selectionBounds', () => {
-=======
 describe('unionLines', () => {
->>>>>>> 196c9a9 (refactor(carousel-editor): drop unused selectionBounds and simplify align plumbing)
   it('returns null for an empty list and accounts for rotated bounds', () => {
     expect(unionLines([])).toBeNull()
     const a: Frame = { cx: 100, cy: 100, w: 60, h: 40, rotation: 0 } // x: 70..130, y: 80..120
