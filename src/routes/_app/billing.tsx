@@ -89,7 +89,7 @@ function ByomReturned({ entitled, slow }: { entitled: boolean; slow: boolean }) 
     return (
       <div role="status" className="mt-6 flex items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
         <GlendyMark size={36} mood="happy" />
-        <span className="font-medium">BYOM is active. Your MCP calls are unlimited.</span>
+        <span className="font-medium">BYOM is active. Your external agent calls are unlimited.</span>
       </div>
     )
   }
@@ -306,7 +306,7 @@ function ByomCard({ subscription }: { subscription: ByomSubscriptionView | null 
           <h2 id="byom-heading" className="text-lg font-semibold">
             Bring your own model
           </h2>
-          <p className="text-sm text-zinc-500">Unlimited MCP calls with your own external agent</p>
+          <p className="text-sm text-zinc-500">Unlimited external agent calls with your own agent</p>
         </div>
         {subscription?.entitled && (
           <span
@@ -356,7 +356,7 @@ function ByomCard({ subscription }: { subscription: ByomSubscriptionView | null 
       ) : subscription ? (
         <div className="mt-5 space-y-4 border-t border-zinc-100 pt-5">
           <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-            Your last BYOM payment failed, so unlimited MCP calls are paused. Update your payment method to restore access.
+            Your last BYOM payment failed, so unlimited external agent calls are paused. Update your payment method to restore access.
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <Button type="button" onClick={onPortal} disabled={pending}>

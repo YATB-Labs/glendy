@@ -1,9 +1,9 @@
 // MCP: server URL for connecting external agents via OAuth 2.1, plus the list of connected agents you can disconnect.
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
-import { Button, CARD, FormError } from '#/components/ui'
+import { Button, buttonClass, CARD, FormError } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
@@ -60,6 +60,19 @@ function McpPage() {
           {usage && <UsagePill usage={usage} />}
         </div>
 
+        {usage && !usage.unlimited && usage.used >= usage.limit && (
+          <div
+            role="status"
+            data-testid="mcp-quota-exhausted-banner"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            <p>Sorry, you've run out of external agent calls. Please subscribe.</p>
+            <Link to="/billing" className={buttonClass('primary', 'sm')}>
+              Subscribe
+            </Link>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-zinc-50 px-4 py-3 font-mono text-xs text-zinc-900">
           <span className="min-w-0 flex-1 break-all" data-testid="mcp-endpoint-url">
             {endpoint}
@@ -113,7 +126,7 @@ function UsagePill({ usage }: { usage: McpUsageView }) {
   if (usage.unlimited) {
     return (
       <span data-testid="mcp-usage-pill" className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">
-        Unlimited MCP calls
+        Unlimited external agent calls
       </span>
     )
   }
@@ -125,7 +138,7 @@ function UsagePill({ usage }: { usage: McpUsageView }) {
         exhausted ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-zinc-100 text-zinc-700'
       }`}
     >
-      {usage.used} / {usage.limit} weekly MCP calls · Resets {shortDateFmt.format(new Date(usage.resetsAt))} UTC
+      {usage.used} / {usage.limit} external agent calls · Resets {shortDateFmt.format(new Date(usage.resetsAt))} UTC
     </span>
   )
 }

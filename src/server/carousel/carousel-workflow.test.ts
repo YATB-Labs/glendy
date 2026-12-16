@@ -53,7 +53,11 @@ vi.mock('./ai', async (original) => {
         watch({ type: 'TOOL_CALL_END', toolCallId: id } as StreamChunk)
         await fake.onStream(`${index} written`)
       }
-      return { messages: [{ role: 'assistant', content: say ?? null, ...(toolCalls.length && { toolCalls }) }], finishReason: finish }
+      return {
+        messages: [{ role: 'assistant', content: say ?? null, ...(toolCalls.length && { toolCalls }) }],
+        finishReason: finish,
+        aiUsage: { inputTokens: 1_000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
+      }
     },
   }
 })
@@ -839,5 +843,30 @@ describe('framePhotos', () => {
     harness.current.sqlite.exec(`DELETE FROM video_conversion`)
     await expect(framePhotos({ conversionId: 'vc1', brandId: 'b1', sourceKey: 'accounts/a1/posts/p1/source/video-0.mp4' }, [5000])).rejects.toThrow()
     expect(photoKeys()).toEqual([])
+  })
+})
+
+describe('CarouselWorkflow between-turn wallet exhaustion stop', () => {
+  it('starts when balance > 0, finishes turn 1 even if dipping < 0, stops before turn 2, and blocks new carousels', async () => {
+    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
+    try {
+      harness.current.sqlite.exec(`
+        INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, idempotency_key)
+          VALUES ('w1', 'u1', 'free_grant', 1000000, 'free_grant:welcome:u1'),
+                 ('w2', 'u1', 'ai_charge', -999900, 'ai:prior-drain');
+      `)
+
+      const id = await generated()
+      await runWorkflow(id)
+
+      // Turn 1 ran and debited 420 micros (balance -320 micros); Turn 2 never called askDraftModel.
+      expect(fake.requests).toHaveLength(1)
+      expect(rows(`SELECT sum(amount_micros) AS total FROM wallet_ledger WHERE user_id = 'u1'`)).toEqual([{ total: -320 }])
+
+      // Starting another carousel is blocked until topped up.
+      expect(await generateCarousel(dana, { conversionId: 'vc1' })).toEqual({ ok: false, error: 'insufficient_funds' })
+    } finally {
+      ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
+    }
   })
 })

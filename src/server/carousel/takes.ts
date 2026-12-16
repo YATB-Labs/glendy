@@ -427,6 +427,8 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   let answer: StoredMessage | undefined =
     last.role === 'assistant' ? last : previous?.role === 'assistant' && toolCalls(previous).some((c) => !results.some((r) => r.toolCallId === c.id)) ? previous : undefined
   if (!answer) {
+    // Allow turn 1 (pre-flight gated at start) to finish even if it dips below $0; stop cleanly between turns once depleted.
+    if (turn > 1 && !(await hasWalletFunds({ userId: run.userId }))) return { done: true }
     const [context, shown] = await Promise.all([contextOf(run), readImages(history)])
     const reply = await askDraftModel(askRequest(run.id, context, history, (key) => shown.get(key)), undefined, CHAT_LOOP)
     console.log('Ask turn', { askId: run.id, turn, finish: reply.finishReason, usage: reply.usage })

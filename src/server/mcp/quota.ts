@@ -28,9 +28,12 @@ export async function isMcpQuotaExempt(userId: string): Promise<boolean> {
   return hasActiveByomSubscription(userId)
 }
 
+export const MCP_QUOTA_EXCEEDED_MESSAGE = "Sorry, you've run out of external agent calls. Please subscribe."
+
 export type McpQuotaExceeded = {
   ok: false
   error: 'mcp_quota_exceeded'
+  message: string
   limit: number
   used: number
   resetsAt: string
@@ -63,6 +66,7 @@ export async function consumeMcpCall(
   return {
     ok: false,
     error: 'mcp_quota_exceeded',
+    message: MCP_QUOTA_EXCEEDED_MESSAGE,
     limit: FREE_WEEKLY_MCP_LIMIT,
     used: FREE_WEEKLY_MCP_LIMIT,
     resetsAt,
