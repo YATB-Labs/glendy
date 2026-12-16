@@ -56,11 +56,20 @@ const WAIT_FOR_READY = `new Promise((resolve, reject) => {
   poll()
 })`
 
+export type ScreenshotOptions = {
+  quality?: number
+  scale?: number
+}
+
 /**
  * Loads each URL in one page of one browser session at `width` × `height`, waits for it to set
  * `document.body.dataset.ready = '1'`, and screenshots it as a JPEG. The JPEGs come back in order.
  */
-export async function screenshotPages(urls: string[], { width, height }: { width: number; height: number }): Promise<Uint8Array[]> {
+export async function screenshotPages(
+  urls: string[],
+  { width, height }: { width: number; height: number },
+  options: ScreenshotOptions = {},
+): Promise<Uint8Array[]> {
   // shortcut: the binding's HTTP routes, as @cloudflare/puppeteer uses them, because the local simulator in this
   // wrangler lacks the RPC launch(); switch to env.BROWSER.launch() once wrangler is upgraded.
   const acquired = await env.BROWSER.fetch(`${HOST}/v1/devtools/browser`, { method: 'POST' })
@@ -90,7 +99,14 @@ export async function screenshotPages(urls: string[], { width, height }: { width
         if (!exceptionDetails) break
         if (exceptionDetails !== 'retry') throw new Error(`${url}: ${(exceptionDetails as { exception?: { description?: string } }).exception?.description ?? 'the page failed'}`)
       }
-      const { data } = await page('Page.captureScreenshot', { format: 'jpeg', quality: 92, captureBeyondViewport: false })
+      const { data } = await page('Page.captureScreenshot', {
+        format: 'jpeg',
+        quality: options.quality ?? 92,
+        captureBeyondViewport: false,
+        ...(options.scale !== undefined && options.scale !== 1
+          ? { clip: { x: 0, y: 0, width, height, scale: options.scale } }
+          : {}),
+      })
       shots.push(new Uint8Array(Buffer.from(data as string, 'base64')))
     }
     return shots

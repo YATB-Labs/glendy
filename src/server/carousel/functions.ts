@@ -29,7 +29,7 @@ import { getCarouselConversation, getCarouselConversationInput, listCarouselConv
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel, usePhotoForCarouselInput } from './library-photos'
 import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
-import { renderSheet, renderSheetInput, renderSlide, renderSlideInput, renderTake, renderTakeInput } from './render'
+import { renderFrame, renderFrameInput, renderSheet, renderSheetInput, renderSlide, renderSlideInput, renderTake, renderTakeInput } from './render'
 import {
   cancelPhotoEdit,
   cancelPhotoEditInput,
@@ -211,3 +211,7 @@ export const fetchRenderSheet = createServerFn({ method: 'GET' })
 export const fetchRenderTake = createServerFn({ method: 'GET' })
   .validator(renderTakeInput)
   .handler(async ({ data }) => renderTake(data))
+
+export const fetchRenderFrame = createServerFn({ method: 'GET' })
+  .validator(renderFrameInput)
+  .handler(async ({ data }) => renderFrame(data))

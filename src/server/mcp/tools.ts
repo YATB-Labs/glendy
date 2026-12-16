@@ -33,6 +33,7 @@ import {
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/library-photos'
 import { getCarouselPhotoImage, getCarouselPhotoInput } from '#/server/carousel/photos'
+import { previewFrame, previewFrameInput } from '#/server/carousel/preview'
 import { TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
 import { getUploadImage, getUploadImageInput } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
@@ -283,6 +284,18 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
     uploadMediaInput,
     { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true } },
     (actor, input) => uploadMedia(actor, input),
+  ),
+  makeTool(
+    'preview_frame',
+    'Renders one board frame or Final Carousel slide through the export renderer at half size and returns it as an image. Provide either frameId or 1-based slide, not both.',
+    previewFrameInput,
+    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+    async (actor, input) => {
+      const result = await previewFrame(actor, input)
+      if (!result.ok) return result
+      const { data, mimeType, ...meta } = result
+      return withContent({ ...meta, mimeType }, [imageContent({ bytes: data, mimeType })])
+    },
   ),
   makeTool(
     'export_carousel',

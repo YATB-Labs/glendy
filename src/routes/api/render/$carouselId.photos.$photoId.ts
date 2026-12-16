@@ -9,7 +9,7 @@ export const Route = createFileRoute('/api/render/$carouselId/photos/$photoId')(
       GET: async ({ params, request }) => {
         const query = new URL(request.url).searchParams
         const get = (name: string) => query.get(name) ?? undefined
-        const photo = await renderPhotoKey({ ...params, revision: get('revision'), take: get('take'), attempt: get('attempt'), slide: get('slide'), sheet: get('sheet') as '1' | undefined, token: query.get('token') ?? '' })
+        const photo = await renderPhotoKey({ ...params, revision: get('revision'), frame: get('frame'), take: get('take'), attempt: get('attempt'), slide: get('slide'), sheet: get('sheet') as '1' | undefined, token: query.get('token') ?? '' })
         return streamObject(photo, { 'cache-control': 'private, no-store' })
       },
     },

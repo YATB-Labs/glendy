@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { CarouselSlide } from '#/components/carousel-slide'
 import type { Slide } from '#/lib/carousel-doc'
 import { slideFontLinks } from '#/lib/fonts'
-import { fetchRenderSheet, fetchRenderSlide, fetchRenderTake } from '#/server/carousel/functions'
+import { fetchRenderFrame, fetchRenderSheet, fetchRenderSlide, fetchRenderTake } from '#/server/carousel/functions'
 
 // The render route (docs/design/carousel-editor.md, "One renderer"): one slide at the export size and nothing else,
 // for Browser Run to screenshot, or with `sheet=1` every written slide of a draft tiled small in one picture. It has
@@ -18,15 +18,18 @@ export const Route = createFileRoute('/render/carousels/$carouselId')({
     slide: z.coerce.number().int().optional().catch(undefined),
     sheet: z.coerce.number().int().optional().catch(undefined),
     take: z.string().optional().catch(undefined),
+    frame: z.string().optional().catch(undefined),
     token: z.string().catch(''),
   }),
   loaderDeps: ({ search }) => search,
-  loader: async ({ params: { carouselId }, deps: { sheet, slide = 0, take, ...deps } }) => {
-    const result = take
-      ? await fetchRenderTake({ data: { carouselId, take, attempt: deps.attempt ?? 0, token: deps.token } })
-      : sheet === 1
-        ? await fetchRenderSheet({ data: { carouselId, attempt: deps.attempt ?? 0, token: deps.token } })
-        : await fetchRenderSlide({ data: { carouselId, slide, ...deps } })
+  loader: async ({ params: { carouselId }, deps: { sheet, slide = 0, take, frame, ...deps } }) => {
+    const result = frame
+      ? await fetchRenderFrame({ data: { carouselId, frame, token: deps.token } })
+      : take
+        ? await fetchRenderTake({ data: { carouselId, take, attempt: deps.attempt ?? 0, token: deps.token } })
+        : sheet === 1
+          ? await fetchRenderSheet({ data: { carouselId, attempt: deps.attempt ?? 0, token: deps.token } })
+          : await fetchRenderSlide({ data: { carouselId, slide, ...deps } })
     if (!result.ok) throw notFound()
     return result
   },
