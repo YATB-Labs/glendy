@@ -734,7 +734,13 @@ export async function setLayerPhotoIfShowing(input: { carouselId: string; slideI
 /** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
 export async function carouselForRun(carouselId: string, attempt: number) {
   const row = await db
-    .select({ conversionId: carousel.conversionId, brandId: carousel.brandId, userId: brand.ownerUserId })
+    .select({
+      conversionId: carousel.conversionId,
+      brandId: carousel.brandId,
+      userId: brand.ownerUserId,
+      brandColors: brand.colors,
+      brandFonts: brand.fonts,
+    })
     .from(carousel)
     .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(attemptRunning(carouselId, attempt))
@@ -742,7 +748,16 @@ export async function carouselForRun(carouselId: string, attempt: number) {
   if (!row) return null
   const video = await sourceVideo(row.conversionId)
   if (!video?.durationMs) throw new Error(`conversion ${row.conversionId} has no probed video`)
-  return { conversionId: row.conversionId, brandId: row.brandId, userId: row.userId, sourceKey: video.key, assetId: video.assetId, durationMs: video.durationMs, fps: video.fps }
+  return {
+    conversionId: row.conversionId,
+    brandId: row.brandId,
+    userId: row.userId,
+    brandKit: { colors: row.brandColors, fonts: row.brandFonts },
+    sourceKey: video.key,
+    assetId: video.assetId,
+    durationMs: video.durationMs,
+    fps: video.fps,
+  }
 }
 
 /** Ends this attempt as failed. Never touches a draft or a newer attempt. */

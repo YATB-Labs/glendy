@@ -1,7 +1,9 @@
 // What the carousel editor opens with (docs/design/carousel-editor.md, "The editor"): the carousel, the source video
 // it is cut from, and Glendy's conversation that wrote it, in one read; and what it follows while the draft is written.
 import { z } from 'zod'
+import { EMPTY_BRAND_KIT } from '#/lib/brand-kit'
 import type { QuestionsView } from '#/lib/questions'
+import { getBrandKit } from '#/server/brands'
 import { getCarousel } from './carousels'
 import { conversionStatus, getConversion } from './conversions'
 import { draftConversationId, getCarouselConversation } from './conversations'
@@ -27,12 +29,14 @@ export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getC
     listCarouselPhotos(actor, { carouselId }),
   ])
   if (!result.ok || result.carousel.conversionId !== conversionId || !conversion.ok) return { ok: false, error: 'not_found' } as const
+  const kit = await getBrandKit(actor, { brandId: result.carousel.brandId })
   const video = conversion.assets.find((a) => a.role === 'video' && a.ordinal === 0)
   const shown = photos.ok ? photos.photos : []
   return {
     ok: true as const,
     carousel: result.carousel,
     doc: result.doc,
+    brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : EMPTY_BRAND_KIT,
     post: conversion.conversion.post,
     conversion: { status: conversion.conversion.status, errorCode: conversion.conversion.errorCode },
     messages: read.ok ? read.messages : [],

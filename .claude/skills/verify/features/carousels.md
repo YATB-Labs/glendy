@@ -34,6 +34,9 @@ paths:
   - 'scripts/verify-share-post.ts'
   - 'scripts/fixtures/**'
   - 'src/components/carousel.tsx'
+  - 'src/lib/brand-kit.ts'
+  - 'src/routes/_app/brand.tsx'
+  - 'src/server/brand-functions.ts'
 run:
   - npm run verify:flow -- --features carousels
 ---
@@ -53,6 +56,7 @@ On `/carousels` a creator lists their conversions, picks a posted video on `/car
 - The ffmpeg container (`containers/media/`, run by `MediaProcessor` in `src/server/carousel/processor.ts`) builds and runs locally with Docker, which must be running. On Apple Silicon the first `vite dev` builds the `linux/amd64` image under emulation and can outlast the harness's server-start wait; run `docker build --platform linux/amd64 containers/media` once to warm the cache. Whisper (`AI`) has no local simulation, so it is `remote: true` and dev calls the real service on the YK Labs account.
 
 - Draft uploads browsing: during carousel creation (`src/server/carousel/draft-agent.ts`, `carousel-workflow.ts`, `analysis.ts`), Glendy has `list_uploads` (paginated, filterable by type, returning id, name, type, dimensions, date, description and tags) and `get_upload` (returns full metadata and the upload's small WebP copy or original image as model input, capped at 10 views). Both are strictly scoped to the signed-in user and brand (`requireBrand` + `brandId`). When the carousel benefits from the creator's own media, Glendy browses/inspects uploads and places chosen ones via `write_slide` with `photo: "upload:<id>"` (reusing `usePhotoForCarousel`); when uploads aren't relevant, Glendy skips both tools. In Glendy's panel, steps render as "Looked at your uploads" and "Looked at your upload: <name>".
+- Brand kit: `/brand` (`src/routes/_app/brand.tsx`, sidebar **Brand kit**) saves up to 12 hex colors and 6 fonts on the `brand` row (`colors`, `fonts` JSON columns) through `getBrandKit` / `updateBrandKit` in `src/server/brands.ts` (helpers in `src/lib/brand-kit.ts`). `getCarouselEditor` returns the kit; the editor route provides it as `BrandKitContext`, and the inspector lists brand colors first in every swatch row (a divider before the defaults, aria-label `<hex> (brand)`) and brand fonts first in the Font picker with a **Brand** detail. The draft Workflow adds a `Brand kit: …` line to Glendy's context (`brandKitPromptLine`). verify:flow does not drive `/brand` yet; prove it by hand.
 
 ## How to get to it (user POV)
 

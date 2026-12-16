@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { titleLine } from '#/components/carousel'
 import { CarouselEditor } from '#/components/carousel-editor/editor'
+import { BrandKitContext } from '#/components/carousel-editor/shared'
 import { slideFontLinks } from '#/lib/fonts'
 import { fetchCarouselChat, fetchCarouselEditor } from '#/server/carousel/functions'
 
@@ -17,20 +18,22 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 })
 
 function CarouselPage() {
-  const { carousel, doc, source, post, videoLine, messages, chat, conversion, photos } = Route.useLoaderData()
+  const { carousel, doc, brandKit, source, post, videoLine, messages, chat, conversion, photos } = Route.useLoaderData()
   return (
-    <CarouselEditor
-      // A fresh editor per carousel and per status, so a draft that just finished opens on its own document.
-      key={`${carousel.id}-${carousel.status}`}
-      carousel={carousel}
-      doc={doc}
-      messages={messages}
-      chat={chat}
-      source={source}
-      post={post}
-      conversion={conversion}
-      videoLine={videoLine}
-      photos={photos}
-    />
+    <BrandKitContext value={brandKit}>
+      <CarouselEditor
+        // A fresh editor per carousel and per status, so a draft that just finished opens on its own document.
+        key={`${carousel.id}-${carousel.status}`}
+        carousel={carousel}
+        doc={doc}
+        messages={messages}
+        chat={chat}
+        source={source}
+        post={post}
+        conversion={conversion}
+        videoLine={videoLine}
+        photos={photos}
+      />
+    </BrandKitContext>
   )
 }

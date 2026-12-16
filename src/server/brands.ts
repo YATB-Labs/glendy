@@ -1,5 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { BrandKitSchema, dedupe, type FontName } from '#/lib/brand-kit'
 import { db } from './db/client'
 import { brand } from './db/schema'
 import { addStarterStyles } from './styles/starters'
@@ -23,7 +24,7 @@ export function ownedBrand(userId: string, brandId?: string) {
 /** Every brand the actor owns, oldest first. */
 export async function listBrands(actor: { userId: string }) {
   const brands = await db
-    .select({ id: brand.id, name: brand.name, createdAt: brand.createdAt, updatedAt: brand.updatedAt })
+    .select({ id: brand.id, name: brand.name, colors: brand.colors, fonts: brand.fonts, createdAt: brand.createdAt, updatedAt: brand.updatedAt })
     .from(brand)
     .where(eq(brand.ownerUserId, actor.userId))
     .orderBy(asc(brand.createdAt))
@@ -56,4 +57,43 @@ export async function saveBrand(actor: { userId: string }, input: z.infer<typeof
     throw error
   }
   return { ok: true }
+}
+
+export const getBrandKitInput = z.object({ brandId: z.string().min(1).optional() })
+
+export type BrandKitView = {
+  brandId: string
+  name: string
+  colors: string[]
+  fonts: FontName[]
+}
+
+/** Reads the brand kit (colors and fonts) for the actor's brand. */
+export async function getBrandKit(
+  actor: { userId: string },
+  input: z.input<typeof getBrandKitInput> = {},
+): Promise<({ ok: true } & BrandKitView) | { ok: false; error: 'not_found' }> {
+  const { brandId } = getBrandKitInput.parse(input)
+  const row = await ownedBrand(actor.userId, brandId)
+  if (!row) return { ok: false, error: 'not_found' }
+  return { ok: true, brandId: row.id, name: row.name, colors: row.colors, fonts: row.fonts }
+}
+
+export const updateBrandKitInput = BrandKitSchema.partial().extend({ brandId: z.string().min(1).optional() })
+
+/** Replaces the provided brand kit fields (deduped in order). Idempotent for repeated saves. */
+export async function updateBrandKit(
+  actor: { userId: string },
+  input: z.input<typeof updateBrandKitInput>,
+): Promise<({ ok: true } & BrandKitView) | { ok: false; error: 'not_found' }> {
+  const parsed = updateBrandKitInput.parse(input)
+  const row = await ownedBrand(actor.userId, parsed.brandId)
+  if (!row) return { ok: false, error: 'not_found' }
+  const colors = parsed.colors !== undefined ? dedupe(parsed.colors) : row.colors
+  const fonts = parsed.fonts !== undefined ? dedupe(parsed.fonts) : row.fonts
+  await db
+    .update(brand)
+    .set({ colors, fonts, updatedAt: new Date() })
+    .where(and(eq(brand.id, row.id), eq(brand.ownerUserId, actor.userId)))
+  return { ok: true, brandId: row.id, name: row.name, colors, fonts }
 }
