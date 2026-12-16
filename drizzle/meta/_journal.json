@@ -428,6 +428,13 @@
       "when": 1797433740116,
       "tag": "0060_free_tier_mcp_quota",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1797434807756,
+      "tag": "0061_byom_subscription",
+      "breakpoints": true
     }
   ]
 }

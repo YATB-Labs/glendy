@@ -3,6 +3,7 @@
 // PR 4 extends `isMcpQuotaExempt` to exempt active BYOM subscribers.
 import { and, eq, lt, sql } from 'drizzle-orm'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { hasActiveByomSubscription } from '#/server/billing/subscription'
 import { billingEnabled } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
 import { mcpWeeklyUsage } from '#/server/db/schema'
@@ -20,13 +21,11 @@ export function mcpWeekWindow(now = new Date()): { startMs: number; resetsAt: st
 
 /**
  * Whether `userId` bypasses the free-tier 100/week MCP call limit.
- * Self-hosted builds always bypass. PR 4 extends this for active BYOM subscribers.
+ * Self-hosted builds and active BYOM subscribers bypass the weekly cap.
  */
 export async function isMcpQuotaExempt(userId: string): Promise<boolean> {
   if (!billingEnabled()) return true
-  // PR 4 extends this seam to check active BYOM subscription for `userId`.
-  void userId
-  return false
+  return hasActiveByomSubscription(userId)
 }
 
 export type McpQuotaExceeded = {
