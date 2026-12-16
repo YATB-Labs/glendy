@@ -254,11 +254,14 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (id === null) setSheet(null)
   }
 
-  function duplicateOnBoard(target: Slide) {
+  function duplicateFrame(target: Slide) {
     const copy = cloneSlide(target)
     const origin = framePos(doc, target.id) ?? { x: 0, y: 0 }
     const position = availableFramePos(doc, { x: origin.x, y: origin.y + 1.28 })
-    if (dispatch({ op: 'pool.add', slide: copy, ...position })) selectSlide(copy.id)
+    const ok = doc.slides.some((s) => s.id === target.id)
+      ? arrangeFrames({ op: 'slide.add', after: target.id, slide: copy, frame: position })
+      : dispatch({ op: 'pool.add', slide: copy, ...position })
+    if (ok) selectSlide(copy.id)
   }
   function addBoardSlide() {
     const fresh: Slide = { id: newId('sl'), layers: [defaultTextLayer()] }
@@ -476,7 +479,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     } else if (mod && e.key.toLowerCase() === 'd') {
       e.preventDefault()
       if (layer) duplicateLayer(layer)
-      else if (!loose) duplicateOnBoard(slide)
+      else if (!loose) duplicateFrame(slide)
     } else if (mod && (e.key === ']' || e.key === '[')) {
       e.preventDefault()
       if (layer) orderLayer(layer, slide.layers.indexOf(layer) + (e.key === ']' ? 1 : -1))
@@ -528,7 +531,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onDuplicateLayer={duplicateLayer}
-      onDuplicate={!loose ? () => duplicateOnBoard(slide) : undefined}
+      onDuplicate={!loose ? () => duplicateFrame(slide) : undefined}
       onRemove={loose ? undefined : () => removeSlide(slide)}
       onBackground={!loose ? (background) => dispatch({ op: 'slide.setBackground', slideId: slide.id, background }) : undefined}
       canRemove={!linked || (doc.board?.pool.length ?? 0) < MAX_POOL || doc.slides.length > 1 || (doc.board?.slots?.some((s) => s === null) ?? false)}

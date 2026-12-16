@@ -268,7 +268,7 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
     case 'slide.add':
     case 'pool.add': {
       const isPool = op.op === 'pool.add'
-      if (isPool ? pool.length >= MAX_POOL : doc.slides.length >= MAX_SLIDES) return { error: 'too_many_slides' }
+      if (isPool ? pool.length >= MAX_POOL : finalSlots(doc).length >= MAX_SLIDES) return { error: 'too_many_slides' }
       const { id } = op.slide
       const boardContainers = board ? [...pool, board.loose] : []
       const taken = id === BOARD_ID || board?.frames[id] || findContainer(doc, id)
