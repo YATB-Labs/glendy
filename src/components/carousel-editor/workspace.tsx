@@ -3,13 +3,13 @@ import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, u
 import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUrl, textStyles } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
-import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { cropFor, cropFrame, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
+import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { cropFor, cropFrame, frameIntersectsRect, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
 import { hasHtmlText } from '#/lib/html-layer'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
-import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
+import { MiniButton, NONE, Photos, clamp, isLayerSelected, layerLabel, layerSelection, layersSelection, selectedIds, toggleLayerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
 import { HEADER, MAX_ZOOM, MIN_ZOOM, SLIDE_W, fitBoardBox, isSlideOnScreen, workspaceBottomClearance, type BoardViewState as View } from './workspace-fit'
 
@@ -468,6 +468,32 @@ const frameOf = (l: Layer, width: number, height: number, measured: number): Fra
   const h = l.type === 'text' ? measured : l.h * width
   return { cx: (l.x + l.w / 2) * width, cy: l.y * height + h / 2, w: l.w * width, h, rotation: l.rotation }
 }
+
+/** Measures the current slide pixels and each layer's frame from the mounted canvas, for align and distribute. */
+export function measureLayerFrames(layers: readonly Layer[], aspect: Aspect): { width: number; height: number; frames: Map<string, Frame> } | null {
+  if (layers.length === 0 || typeof document === 'undefined') return null
+  let canvas: HTMLElement | null = null
+  for (const node of document.querySelectorAll<HTMLElement>('[data-layer]')) {
+    if (node.dataset.layer === layers[0].id) {
+      canvas = node.closest<HTMLElement>('[data-canvas]')
+      break
+    }
+  }
+  if (!canvas) return null
+  const width = canvas.offsetWidth
+  const height = canvas.offsetHeight || width / ASPECT_RATIO[aspect]
+  if (!width || !height) return null
+  const heights = new Map<string, number>()
+  for (const node of canvas.querySelectorAll<HTMLElement>('[data-layer]')) {
+    if (node.dataset.layer) heights.set(node.dataset.layer, node.offsetHeight)
+  }
+  const frames = new Map<string, Frame>()
+  for (const layer of layers) {
+    const measured = heights.get(layer.id) || (layer.type === 'text' ? layer.size * width * (layer.lineHeight ?? DEFAULT_TEXT_LINE_HEIGHT) : layer.h * width)
+    frames.set(layer.id, frameOf(layer, width, height, measured))
+  }
+  return { width, height, frames }
+}
 const scaled = (f: Frame, k: number): Frame => ({ ...f, cx: f.cx * k, cy: f.cy * k, w: f.w * k, h: f.h * k })
 /** The fields a box in pixels sets back on its layer. */
 const boxOf = (f: Frame, width: number, height: number) => ({ x: round((f.cx - f.w / 2) / width), y: round((f.cy - f.h / 2) / height), w: round(f.w / width), h: round(f.h / width) })
@@ -484,8 +510,11 @@ type SnapTargets = { x: number[]; y: number[] }
 
 type Drag =
   | { kind: 'move'; id: string; start: Vec; from: Layer; box: Frame; targets: SnapTargets; wasSelected: boolean }
+  | { kind: 'moveMany'; clickedId: string; start: Vec; items: { layer: Layer; frame: Frame }[]; union: { x: [number, number, number]; y: [number, number, number] }; targets: SnapTargets }
   | { kind: 'resize'; id: string; start: Vec; from: Layer; frame: Frame; hx: number; hy: number }
   | { kind: 'turn'; id: string; start: Vec; center: Vec; from: number }
+
+type Marquee = { pointerId: number; start: Vec; now: Vec; additive: Selection }
 
 type CanvasProps = {
   slide: Slide
@@ -500,6 +529,7 @@ type CanvasProps = {
   /** A tap on a layer that did not move it. Phones open the layer stack here. */
   onTap?: () => void
   onPatch: (layer: Layer, patch: LayerPatch) => void
+  onPatchMany?: (entries: { layer: Layer; patch: LayerPatch }[]) => void
   onMoveLayer?: MoveLayer
   loose?: boolean
 }
@@ -508,18 +538,23 @@ type CanvasProps = {
  * The editable slide, like Canva: select, drag with snapping guides, resize from any corner or side, turn, type in
  * place, and crop a photo after a double-click.
  */
-export function Canvas({ slide, aspect, width, previewMs, previewLayer, selection, onSelect, onTap, onPatch, onMoveLayer, loose = false }: CanvasProps) {
+export function Canvas({ slide, aspect, width, previewMs, previewLayer, selection, onSelect, onTap, onPatch, onPatchMany, onMoveLayer, loose = false }: CanvasProps) {
   const { conversionId, videoUrl } = useSource()
   const photos = use(Photos)
   const photoSrc = (id: string) => photoUrl(conversionId, id)
   const selected = selection.kind === 'layer' ? selection.id : null
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
+  const selectedLayers = slide.layers.filter((l) => isLayerSelected(selection, l.id))
+  const multiSelected = selectedLayers.length > 1
   const height = width / ASPECT_RATIO[aspect]
   const root = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [moved, setMoved] = useState<{ id: string; patch: LayerPatch; detached?: boolean } | null>(null)
+  const [groupShift, setGroupShift] = useState<{ dx: number; dy: number } | null>(null)
+  const [marquee, setMarquee] = useState<Marquee | null>(null)
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
   const tap = useRef<{ x: number; y: number } | null>(null)
+  const pointerDownLayer = useRef(false)
 
   // The selected layer's drawn height: a text layer's follows its words, so the box around it is measured.
   const [selectedEl, setSelectedEl] = useState<HTMLElement | null>(null)
@@ -531,33 +566,62 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
     return () => observer.disconnect()
   }, [selectedEl])
 
-  const shownOf = (l: Layer) => (moved?.id === l.id ? ({ ...l, ...moved.patch } as Layer) : l)
+  const shownOf = (l: Layer) => {
+    if (groupShift && isLayerSelected(selection, l.id)) {
+      return { ...l, x: round(l.x + groupShift.dx), y: round(l.y + groupShift.dy) } as Layer
+    }
+    return moved?.id === l.id ? ({ ...l, ...moved.patch } as Layer) : l
+  }
   const selectedLayer = slide.layers.find((l) => l.id === selected) ?? null
 
-  function start(e: ReactPointerEvent, layer: Layer) {
-    // A click inside the text being typed places the caret; it neither drags nor reaches the slide.
-    e.stopPropagation()
-    if (e.button !== 0 || editing === layer.id) return
-    finishTyping()
-    onSelect(layerSelection(layer.id))
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    // Drawn heights of every layer: a text layer's follows its words.
+  function readHeights() {
     const heights = new Map<string, number>()
     for (const node of root.current?.querySelectorAll<HTMLElement>('[data-layer]') ?? []) {
       if (node.dataset.layer) heights.set(node.dataset.layer, node.offsetHeight)
     }
+    return heights
+  }
+
+  function buildSnapTargets(heights: Map<string, number>, excludeIds: ReadonlySet<string>): SnapTargets {
     const targets: SnapTargets = {
       x: [SAFE * width, width / 2, (1 - SAFE) * width],
       y: [SAFE * height, height / 2, (1 - SAFE) * height],
     }
     for (const other of slide.layers) {
-      if (other.id === layer.id) continue
+      if (excludeIds.has(other.id)) continue
       const measuredOther = heights.get(other.id)
       if (other.type === 'text' && measuredOther === undefined) continue
       const otherLines = frameLines(frameOf(other, width, height, measuredOther ?? 0))
       for (const tx of otherLines.x) if (tx >= 0 && tx <= width) targets.x.push(tx)
       for (const ty of otherLines.y) if (ty >= 0 && ty <= height) targets.y.push(ty)
     }
+    return targets
+  }
+
+  function start(e: ReactPointerEvent, layer: Layer) {
+    // A click inside the text being typed places the caret; it neither drags nor reaches the slide.
+    e.stopPropagation()
+    if (e.button !== 0 || editing === layer.id) return
+    pointerDownLayer.current = true
+    finishTyping()
+    if (e.shiftKey) {
+      onSelect(toggleLayerSelection(selection, layer.id))
+      return
+    }
+    if (multiSelected && isLayerSelected(selection, layer.id)) {
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      const heights = readHeights()
+      const items = selectedLayers.map((l) => ({ layer: l, frame: frameOf(l, width, height, heights.get(l.id) ?? 0) }))
+      const union = unionLines(items.map((item) => item.frame))
+      if (!union) return
+      const targets = buildSnapTargets(heights, new Set(selectedLayers.map((l) => l.id)))
+      setDrag({ kind: 'moveMany', clickedId: layer.id, start: { x: e.clientX, y: e.clientY }, items, union, targets })
+      return
+    }
+    onSelect(layerSelection(layer.id))
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    const heights = readHeights()
+    const targets = buildSnapTargets(heights, new Set([layer.id]))
     const box = frameOf(layer, width, height, heights.get(layer.id) ?? 0)
     setDrag({ kind: 'move', id: layer.id, start: { x: e.clientX, y: e.clientY }, from: layer, box, targets, wasSelected: selected === layer.id })
   }
@@ -583,6 +647,19 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
   function moveDrag(e: ReactPointerEvent) {
     if (!drag) return
     const delta = { x: e.clientX - drag.start.x, y: e.clientY - drag.start.y }
+    if (drag.kind === 'moveMany') {
+      if (!groupShift && Math.hypot(delta.x, delta.y) < 4) return
+      if (loose) {
+        setGuides({ x: [], y: [] })
+        return setGroupShift({ dx: delta.x / width, dy: delta.y / height })
+      }
+      const ownX = drag.union.x.map((v) => v + delta.x)
+      const ownY = drag.union.y.map((v) => v + delta.y)
+      const sx = snapAxis(ownX, drag.targets.x, SNAP * width)
+      const sy = snapAxis(ownY, drag.targets.y, SNAP * height)
+      setGuides({ x: sx.guides, y: sy.guides })
+      return setGroupShift({ dx: (delta.x + sx.shift) / width, dy: (delta.y + sy.shift) / height })
+    }
     // A finger that jitters is still a tap, so a move under 4px is not a drag (the workspace pans at the same distance).
     if (!moved && Math.hypot(delta.x, delta.y) < 4) return
     if (drag.kind === 'turn') return setMoved({ id: drag.id, patch: { rotation: turn(drag.center, drag.start, { x: e.clientX, y: e.clientY }, drag.from) } })
@@ -616,13 +693,27 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
   }
 
   function clearDrag() {
+    pointerDownLayer.current = false
     setDrag(null)
     setMoved(null)
+    setGroupShift(null)
+    setMarquee(null)
     setGuides({ x: [], y: [] })
   }
 
   function endDrag(e: ReactPointerEvent) {
     e.stopPropagation()
+    if (drag?.kind === 'moveMany') {
+      if (groupShift) {
+        const entries = drag.items
+          .map(({ layer }) => ({ layer, patch: { x: round(layer.x + groupShift.dx), y: round(layer.y + groupShift.dy) } }))
+          .filter(({ layer, patch }) => patch.x !== layer.x || patch.y !== layer.y)
+        if (entries.length) onPatchMany?.(entries)
+      } else {
+        onSelect(layerSelection(drag.clickedId))
+      }
+      return clearDrag()
+    }
     const layer = slide.layers.find((l) => l.id === drag?.id)
     if (layer && drag?.kind === 'move') {
       const dx = e.clientX - drag.start.x
@@ -652,15 +743,52 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
       style={{ width, height, borderRadius: 12 }}
       onPointerDown={(e) => {
         if (loose) return
+        if (e.shiftKey && e.button === 0) {
+          e.stopPropagation()
+          finishTyping()
+          e.currentTarget.setPointerCapture(e.pointerId)
+          const r = e.currentTarget.getBoundingClientRect()
+          const startPoint = { x: e.clientX - r.left, y: e.clientY - r.top }
+          setMarquee({ pointerId: e.pointerId, start: startPoint, now: startPoint, additive: selection })
+          return
+        }
         // The drag falls through to the workspace, which pans.
         finishTyping()
         tap.current = { x: e.clientX, y: e.clientY }
       }}
-      onPointerMove={(e) => drag && moveDrag(e)}
+      onPointerMove={(e) => {
+        if (marquee && e.pointerId === marquee.pointerId) {
+          const r = e.currentTarget.getBoundingClientRect()
+          setMarquee((m) => (m ? { ...m, now: { x: e.clientX - r.left, y: e.clientY - r.top } } : null))
+          return
+        }
+        if (drag) moveDrag(e)
+      }}
       onPointerUp={(e) => {
+        pointerDownLayer.current = false
+        if (marquee && e.pointerId === marquee.pointerId) {
+          e.stopPropagation()
+          const dx = marquee.now.x - marquee.start.x
+          const dy = marquee.now.y - marquee.start.y
+          if (Math.hypot(dx, dy) >= 4) {
+            const rect = {
+              x: Math.min(marquee.start.x, marquee.now.x),
+              y: Math.min(marquee.start.y, marquee.now.y),
+              w: Math.abs(dx),
+              h: Math.abs(dy),
+            }
+            const heights = readHeights()
+            const hitIds = slide.layers
+              .filter((l) => frameIntersectsRect(frameOf(l, width, height, heights.get(l.id) ?? 0), rect))
+              .map((l) => l.id)
+            onSelect(layersSelection([...selectedIds(marquee.additive), ...hitIds]))
+          }
+          setMarquee(null)
+          return
+        }
         if (drag) return endDrag(e)
         // A tap on the slide off any layer goes back to the slide itself.
-        if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind === 'layer') onSelect({ kind: 'none' })
+        if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4 && selection.kind !== 'none') onSelect(NONE)
         tap.current = null
       }}
       onPointerCancel={clearDrag}
@@ -669,21 +797,34 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
       <div className={`absolute inset-0 ${loose ? '' : 'overflow-hidden bg-zinc-900'}`} style={{ borderRadius: 12, ...(!loose && slide.background && { backgroundColor: slide.background }) }}>
         {slide.layers.map((l) => {
           const shown = shownOf(l)
-          const isSelected = selected === l.id
+          const isSingleSelected = selected === l.id
+          const isMember = isLayerSelected(selection, l.id)
           return (
             <div
               key={l.id}
-              ref={isSelected ? setSelectedEl : undefined}
+              ref={isSingleSelected ? setSelectedEl : undefined}
               data-layer={l.id}
               role="button"
               tabIndex={0}
               aria-label={layerLabel(l, photos)}
-              aria-pressed={isSelected}
-              onFocus={() => selected !== l.id && onSelect(layerSelection(l.id))}
+              aria-pressed={isMember}
+              onFocus={() => {
+                if (pointerDownLayer.current) {
+                  pointerDownLayer.current = false
+                  return
+                }
+                if (!isLayerSelected(selection, l.id)) onSelect(layerSelection(l.id))
+              }}
               onPointerDown={(e) => start(e, l)}
-              onDoubleClick={() => enter(l)}
-              onKeyDown={(e) => e.key === 'Enter' && (l.type === 'text' || (l.type === 'html' && hasHtmlText(l.html))) && editing !== l.id && (e.preventDefault(), e.stopPropagation(), enter(l))}
-              className={`pointer-events-auto touch-none cursor-move outline-none ${isSelected ? '' : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'}`}
+              onDoubleClick={() => !multiSelected && enter(l)}
+              onKeyDown={(e) => e.key === 'Enter' && !multiSelected && (l.type === 'text' || (l.type === 'html' && hasHtmlText(l.html))) && editing !== l.id && (e.preventDefault(), e.stopPropagation(), enter(l))}
+              className={`pointer-events-auto touch-none cursor-move outline-none ${
+                isSingleSelected
+                  ? ''
+                  : isMember
+                    ? 'ring-2 ring-brand-500'
+                    : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'
+              }`}
               // Crop mode draws the photo being cropped itself, so its old frame doesn't show through.
               style={{ ...layerBox(shown, width, height), borderRadius: 6, ...(cropping?.id === l.id && { visibility: 'hidden' }), ...(ghost?.id === l.id && { opacity: 0 }) }}
             >
@@ -712,6 +853,19 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
         {guides.y.map((g) => (
           <span key={`y${g}`} aria-hidden className="pointer-events-none absolute right-0 left-0 h-px bg-brand-500" style={{ top: g }} />
         ))}
+        {marquee && Math.hypot(marquee.now.x - marquee.start.x, marquee.now.y - marquee.start.y) >= 4 && (
+          <div
+            aria-hidden
+            data-marquee
+            className="pointer-events-none absolute rounded-sm border border-brand-500 bg-brand-500/10"
+            style={{
+              left: Math.min(marquee.start.x, marquee.now.x),
+              top: Math.min(marquee.start.y, marquee.now.y),
+              width: Math.abs(marquee.now.x - marquee.start.x),
+              height: Math.abs(marquee.now.y - marquee.start.y),
+            }}
+          />
+        )}
       </div>
       {ghost && (
         <div aria-hidden className="pointer-events-none" style={layerBox(ghost, width, height)}>

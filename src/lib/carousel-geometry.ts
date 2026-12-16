@@ -189,3 +189,94 @@ export function photoLookStyle(look?: PhotoLook): { transform?: string; filter?:
 /** Corner radius in rendered pixels, scaled to the box's shorter side so thumbnails and exports match. */
 export const photoRadius = (radius: number | undefined, width: number, height: number) =>
   radius ? radius * Math.min(width, height) : undefined
+
+export type AlignKind = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
+export type DistributeAxis = 'x' | 'y'
+export type Rect = { x: number; y: number; w: number; h: number }
+
+const EPSILON = 1e-6
+
+/** Axis-aligned edges and center of several frames together, in the same shape as `frameLines`. */
+export function unionLines(frames: readonly Frame[]): { x: [number, number, number]; y: [number, number, number] } | null {
+  if (frames.length === 0) return null
+  let left = Infinity
+  let right = -Infinity
+  let top = Infinity
+  let bottom = -Infinity
+  for (const f of frames) {
+    const lines = frameLines(f)
+    if (lines.x[0] < left) left = lines.x[0]
+    if (lines.x[2] > right) right = lines.x[2]
+    if (lines.y[0] < top) top = lines.y[0]
+    if (lines.y[2] > bottom) bottom = lines.y[2]
+  }
+  return {
+    x: [left, (left + right) / 2, right],
+    y: [top, (top + bottom) / 2, bottom],
+  }
+}
+
+/** Axis-aligned bounding box around several frames, in slide pixels. */
+export function selectionBounds(frames: readonly Frame[]): Frame | null {
+  const lines = unionLines(frames)
+  if (!lines) return null
+  return {
+    cx: lines.x[1],
+    cy: lines.y[1],
+    w: lines.x[2] - lines.x[0],
+    h: lines.y[2] - lines.y[0],
+    rotation: 0,
+  }
+}
+
+/** Whether a frame's axis-aligned bounds intersect a selection rectangle (handles reversed drag rects). */
+export function frameIntersectsRect(frame: Frame, rect: Rect): boolean {
+  const lines = frameLines(frame)
+  const rLeft = Math.min(rect.x, rect.x + rect.w)
+  const rRight = Math.max(rect.x, rect.x + rect.w)
+  const rTop = Math.min(rect.y, rect.y + rect.h)
+  const rBottom = Math.max(rect.y, rect.y + rect.h)
+  return lines.x[2] >= rLeft && lines.x[0] <= rRight && lines.y[2] >= rTop && lines.y[0] <= rBottom
+}
+
+const cleanShift = (n: number) => (Math.abs(n) < EPSILON ? 0 : n)
+
+/** Pixel shift for each frame that aligns its visual edge or center to the group's union bounds. */
+export function alignShifts(frames: readonly Frame[], align: AlignKind): Vec[] {
+  const zero = frames.map(() => ({ x: 0, y: 0 }))
+  if (frames.length < 2) return zero
+  const union = unionLines(frames)
+  if (!union) return zero
+  const axis: DistributeAxis = align === 'left' || align === 'center' || align === 'right' ? 'x' : 'y'
+  const index = align === 'left' || align === 'top' ? 0 : align === 'center' || align === 'middle' ? 1 : 2
+  const target = union[axis][index]
+  return frames.map((f) => {
+    const delta = cleanShift(target - frameLines(f)[axis][index])
+    return axis === 'x' ? { x: delta, y: 0 } : { x: 0, y: delta }
+  })
+}
+
+/** Pixel shift for each frame that creates equal gaps along `axis`, keeping the outer pair fixed. */
+export function distributeShifts(frames: readonly Frame[], axis: DistributeAxis): Vec[] {
+  const shifts = frames.map(() => ({ x: 0, y: 0 }))
+  if (frames.length < 3) return shifts
+  const measured = frames.map((f, index) => {
+    const [start, center, end] = frameLines(f)[axis]
+    return { index, start, center, end, span: end - start }
+  })
+  const ordered = [...measured].sort((a, b) => a.start - b.start || a.center - b.center || a.index - b.index)
+  const first = ordered[0]
+  const last = ordered[ordered.length - 1]
+  const totalSpan = ordered.reduce((sum, item) => sum + item.span, 0)
+  const gap = (last.end - first.start - totalSpan) / (ordered.length - 1)
+  let cursor = first.start
+  for (let i = 0; i < ordered.length; i++) {
+    const item = ordered[i]
+    if (i > 0 && i < ordered.length - 1) {
+      const delta = cleanShift(cursor - item.start)
+      shifts[item.index] = axis === 'x' ? { x: delta, y: 0 } : { x: 0, y: delta }
+    }
+    cursor += item.span + gap
+  }
+  return shifts
+}

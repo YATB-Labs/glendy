@@ -7,7 +7,7 @@ import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
 import { mergeSwatches, orderFonts, type FontName } from '#/lib/brand-kit'
 import { DEFAULT_FRAME_BACKGROUND, DEFAULT_STROKE_WIDTH, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, MAX_TEXT, round, type HtmlLayer, type Layer, type LayerPatch, type PhotoLayer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { flipPatch } from '#/lib/carousel-geometry'
+import { flipPatch, type AlignKind, type DistributeAxis } from '#/lib/carousel-geometry'
 import { isLineShape, resolvedShapeStyle } from '#/lib/carousel-shape'
 import { extractHtmlColors, extractHtmlTextSlots, replaceHtmlColor, setHtmlTextSlot } from '#/lib/html-layer'
 import { LayerIcon } from './layer-stack'
@@ -297,9 +297,14 @@ type PanelProps = {
   label?: string
   /** The selected layer, or null for the slide's own panel. */
   layer: Layer | null
+  /** All selected layers when multi-selecting; length >= 2 renders the multi-layer panel. */
+  selectedLayers?: Layer[]
   onUpdate: (layer: Layer, patch: LayerPatch) => void
   onOrder: (layer: Layer, toIndex: number) => void
   onRemoveLayer: (layer: Layer) => void
+  onRemoveLayers?: (layers: Layer[]) => void
+  onAlign?: (align: AlignKind) => void
+  onDistribute?: (axis: DistributeAxis) => void
   onDuplicateLayer: (layer: Layer) => void
   onRepeatLayer?: (layer: Layer) => void
   onDuplicate?: () => void
@@ -326,6 +331,16 @@ type PanelProps = {
 export type ReplaceActions = { fromVideo?: () => void; fromUploads: () => void; uploadNew: (file: File) => void }
 
 export function Properties(props: PanelProps) {
+  if (props.selectedLayers && props.selectedLayers.length > 1) {
+    return (
+      <MultiLayerPanel
+        layers={props.selectedLayers}
+        onRemove={props.onRemoveLayers}
+        onAlign={props.onAlign}
+        onDistribute={props.onDistribute}
+      />
+    )
+  }
   return props.layer ? <LayerPanel {...props} layer={props.layer} /> : <SlidePanel {...props} />
 }
 
@@ -386,6 +401,135 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       </summary>
       <div className="mt-3 space-y-4">{children}</div>
     </details>
+  )
+}
+
+const ALIGN_BUTTONS: { kind: AlignKind; label: string; icon: ReactNode }[] = [
+  {
+    kind: 'left',
+    label: 'Align left',
+    icon: (
+      <>
+        <path d="M4 4v16" />
+        <rect x="8" y="6" width="12" height="4" rx="1" />
+        <rect x="8" y="14" width="8" height="4" rx="1" />
+      </>
+    ),
+  },
+  {
+    kind: 'center',
+    label: 'Align center',
+    icon: (
+      <>
+        <path d="M12 4v16" />
+        <rect x="5" y="6" width="14" height="4" rx="1" />
+        <rect x="7" y="14" width="10" height="4" rx="1" />
+      </>
+    ),
+  },
+  {
+    kind: 'right',
+    label: 'Align right',
+    icon: (
+      <>
+        <path d="M20 4v16" />
+        <rect x="4" y="6" width="12" height="4" rx="1" />
+        <rect x="8" y="14" width="8" height="4" rx="1" />
+      </>
+    ),
+  },
+  {
+    kind: 'top',
+    label: 'Align top',
+    icon: (
+      <>
+        <path d="M4 4h16" />
+        <rect x="6" y="8" width="4" height="12" rx="1" />
+        <rect x="14" y="8" width="4" height="8" rx="1" />
+      </>
+    ),
+  },
+  {
+    kind: 'middle',
+    label: 'Align middle',
+    icon: (
+      <>
+        <path d="M4 12h16" />
+        <rect x="6" y="5" width="4" height="14" rx="1" />
+        <rect x="14" y="7" width="4" height="10" rx="1" />
+      </>
+    ),
+  },
+  {
+    kind: 'bottom',
+    label: 'Align bottom',
+    icon: (
+      <>
+        <path d="M4 20h16" />
+        <rect x="6" y="4" width="4" height="12" rx="1" />
+        <rect x="14" y="8" width="4" height="8" rx="1" />
+      </>
+    ),
+  },
+]
+
+function MultiLayerPanel({
+  layers,
+  onRemove,
+  onAlign,
+  onDistribute,
+}: {
+  layers: Layer[]
+  onRemove?: (layers: Layer[]) => void
+  onAlign?: (align: AlignKind) => void
+  onDistribute?: (axis: DistributeAxis) => void
+}) {
+  const canDistribute = layers.length >= 3
+  return (
+    <div>
+      <PanelHeader of={layers[0]} title={`${layers.length} layers`}>
+        {onRemove && (
+          <IconButton label="Delete layers" onClick={() => onRemove(layers)} danger>
+            {TrashIcon}
+          </IconButton>
+        )}
+      </PanelHeader>
+      {onAlign && (
+        <Section title="Align">
+          <div className="grid grid-cols-6 gap-1">
+            {ALIGN_BUTTONS.map((btn) => (
+              <IconButton key={btn.kind} label={btn.label} onClick={() => onAlign(btn.kind)}>
+                {btn.icon}
+              </IconButton>
+            ))}
+          </div>
+        </Section>
+      )}
+      {onDistribute && (
+        <Section title="Distribute">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-label="Distribute horizontally"
+              disabled={!canDistribute}
+              onClick={() => onDistribute('x')}
+              className={buttonClass('secondary', 'sm')}
+            >
+              Horizontal
+            </button>
+            <button
+              type="button"
+              aria-label="Distribute vertically"
+              disabled={!canDistribute}
+              onClick={() => onDistribute('y')}
+              className={buttonClass('secondary', 'sm')}
+            >
+              Vertical
+            </button>
+          </div>
+        </Section>
+      )}
+    </div>
   )
 }
 

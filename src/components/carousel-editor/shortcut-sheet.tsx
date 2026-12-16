@@ -10,6 +10,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
     ['⌘D', 'Duplicate the layer, or the slide when nothing is selected'],
     ['⌘] / ⌘[', 'Bring forward / send back'],
     ['Delete', 'Remove the selected layer'],
+    ['⇧ + click / drag', 'Select several layers'],
     ['⌘Z / ⇧⌘Z', 'Undo / redo'],
     ['Page Up / Page Down', 'Previous / next slide'],
     ['⌥← / ⌥→', 'Move the slide left or right'],

@@ -2,7 +2,7 @@
 // itself last. A row selects, and its grip reorders by pointer or arrow keys, as one layer.move.
 import { use, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Layer, Slide } from '#/lib/carousel-doc'
-import { NONE, Photos, layerRowLabel, layerSelection, type Selection } from './shared'
+import { NONE, Photos, isLayerSelected, layerRowLabel, layerSelection, toggleLayerSelection, type Selection } from './shared'
 
 type Kind = 'text' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'sparkle' | 'photo' | 'slide'
 
@@ -70,14 +70,14 @@ type LayerStackProps = {
 export function LayerStack({ slide, index, label, selection, onSelect, onOrder, onOpen }: LayerStackProps) {
   const photos = use(Photos)
   const display = [...slide.layers].reverse()
-  const selectedKey = selection.kind === 'layer' ? selection.id : 'slide'
+  const selectedKey = selection.kind === 'layer' ? selection.id : selection.kind === 'none' ? 'slide' : null
   const drag = useRef<Drag | null>(null)
   const [dragging, setDragging] = useState<{ id: string; dy: number; target: number; height: number } | null>(null)
   const rows = useRef(new Map<string, HTMLLIElement>())
 
   // A tap on the canvas lands on a row you can see.
   useEffect(() => {
-    rows.current.get(selectedKey)?.scrollIntoView({ block: 'nearest' })
+    if (selectedKey) rows.current.get(selectedKey)?.scrollIntoView({ block: 'nearest' })
   }, [selectedKey])
 
   // Display index to document index: the document runs back to front.
@@ -140,7 +140,7 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
       </div>
       <ol aria-label="Layers, front to back" className="lg:max-h-[40dvh] lg:overflow-y-auto">
         {display.map((l, i) => {
-          const selected = selectedKey === l.id
+          const selected = isLayerSelected(selection, l.id)
           const label = layerRowLabel(l, photos)
           const lifted = dragging?.id === l.id
           const dy = dragging ? (lifted ? dragging.dy : shift(i, from, dragging.target) * dragging.height) : 0
@@ -173,7 +173,15 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
                   <circle cx="15" cy="18" r="1.6" />
                 </svg>
               </button>
-              <button type="button" aria-current={selected ? 'true' : undefined} onClick={() => pick(layerSelection(l.id))} className={`${row} flex-1 pr-3`}>
+              <button
+                type="button"
+                aria-current={selected ? 'true' : undefined}
+                onClick={(e) => {
+                  if (e.shiftKey) return onSelect(toggleLayerSelection(selection, l.id))
+                  pick(layerSelection(l.id))
+                }}
+                className={`${row} flex-1 pr-3`}
+              >
                 <LayerIcon of={l} active={selected} />
                 <span className="truncate">{label}</span>
               </button>
@@ -191,7 +199,7 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
             type="button"
             aria-current={selectedKey === 'slide' ? 'true' : undefined}
             onClick={() => {
-              if (selection.kind === 'layer') onSelect(NONE)
+              if (selection.kind !== 'none') onSelect(NONE)
               onOpen?.()
             }}
             className={`${row} w-full pr-3 pl-7 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700`}

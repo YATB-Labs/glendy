@@ -32,6 +32,7 @@ import {
   type Slide,
   type TextLayer,
 } from '#/lib/carousel-doc'
+import { alignShifts, distributeShifts, type AlignKind, type DistributeAxis } from '#/lib/carousel-geometry'
 import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import { repeatLayerOps, repeatTargetSlides } from '#/lib/carousel-repeat'
 import { hasHtmlText } from '#/lib/html-layer'
@@ -58,9 +59,9 @@ import { ShortcutSheet } from './shortcut-sheet'
 import { SlideLayoutDialog } from './slide-layout-dialog'
 import { addLayoutOps, extractSlidePalette, type SlideLayoutId, type SlideLayoutTarget } from '#/lib/slide-layouts'
 import { plural } from '#/lib/format'
-import { NONE, Photos, SourceContext, layerSelection, momentOf, useSource, type EditorSource, type PhotoInfos, type Selection } from './shared'
+import { NONE, Photos, SourceContext, layerSelection, layersSelection, momentOf, selectedIds, selectionKey, useSource, type EditorSource, type PhotoInfos, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
-import { Canvas, Workspace, type BoardView } from './workspace'
+import { Canvas, Workspace, measureLayerFrames, type BoardView } from './workspace'
 import { siteConfig } from '#/lib/site'
 
 export type { EditorSource } from './shared'
@@ -194,7 +195,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [flash, setFlash] = useState<{ text: string } | null>(null)
   const desktop = useIsDesktop()
 
-  const selectedLayerId = selection.kind === 'layer' ? selection.id : null
+  const selectedLayerId = selectedIds(selection)[0] ?? null
   const selectedContainer = slideId ? findContainer(doc, slideId) : undefined
   // Undo or a remote edit can move a selected layer to another container.
   const hasSelection = (item: Slide) => item.layers.some((layer) => layer.id === selectedLayerId)
@@ -209,7 +210,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const linked = focused && slideIndex >= 0
   const loose = slide.id === BOARD_ID
   const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Frame'
-  const layer = selection.kind === 'layer' ? (slide.layers.find((l) => l.id === selection.id) ?? null) : null
+  const activeIds = selectedIds(selection)
+  const selectedLayers = slide.layers.filter((l) => activeIds.includes(l.id))
+  const effectiveSelection: Selection = selection.kind === 'layers' ? layersSelection(selectedLayers.map((l) => l.id)) : selection
+  const layer = effectiveSelection.kind === 'layer' ? (slide.layers.find((l) => l.id === effectiveSelection.id) ?? null) : null
+  const multiSelected = selectedLayers.length > 1
   const photo = layer?.type === 'photo' ? layer : null
   // A photo from the video has a moment, which the frame timeline moves. A photo from Uploads has none.
   const frameMoment = linked && photo ? momentOf(photo, photoInfos) : null
@@ -242,8 +247,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   const dispatch = (...ops: Op[]) => sync.dispatch(ops)
   const select = (next: Selection) => {
-    const id = (s: Selection) => (s.kind === 'layer' ? s.id : s.kind)
-    if (id(next) !== id(selection)) {
+    if (selectionKey(next) !== selectionKey(selection)) {
       setPreviewMs(null)
       setSwapTarget(null)
     }
@@ -335,6 +339,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   }
   const updateLayer = (target: Layer, patch: LayerPatch) =>
     dispatch({ op: 'layer.update', slideId: slide.id, layerId: target.id, patch })
+  const updateLayers = (entries: { layer: Layer; patch: LayerPatch }[], targetSlideId = slide.id) =>
+    entries.length > 0 && dispatch(...entries.map(({ layer: target, patch }) => ({ op: 'layer.update' as const, slideId: targetSlideId, layerId: target.id, patch })))
   const removeLayer = (target: Layer) => {
     const ok = dispatch({ op: 'layer.remove', slideId: slide.id, layerId: target.id })
     if (ok) setSelection(NONE)
@@ -362,6 +368,30 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     clipboard.current = next
     setAnnouncement('Pasted layer')
   }
+  const removeLayers = (targets: Layer[]) => {
+    if (targets.length > 0 && dispatch(...targets.map((target) => ({ op: 'layer.remove' as const, slideId: slide.id, layerId: target.id })))) {
+      setSelection(NONE)
+    }
+  }
+  const shiftSelectedLayers = (compute: (frames: ReturnType<typeof measureLayerFrames> & object) => { x: number; y: number }[]) => {
+    if (selectedLayers.length < 2) return
+    const measured = measureLayerFrames(selectedLayers, doc.aspect)
+    if (!measured) return
+    const shifts = compute(measured)
+    const entries = selectedLayers
+      .map((target, i) => {
+        const shift = shifts[i]
+        const x = round(target.x + shift.x / measured.width)
+        const y = round(target.y + shift.y / measured.height)
+        return { layer: target, patch: { x, y } }
+      })
+      .filter(({ layer: target, patch }) => patch.x !== target.x || patch.y !== target.y)
+    updateLayers(entries)
+  }
+  const alignSelectedLayers = (align: AlignKind) =>
+    shiftSelectedLayers(({ frames }) => alignShifts(selectedLayers.map((l) => frames.get(l.id)!), align))
+  const distributeSelectedLayers = (axis: DistributeAxis) =>
+    shiftSelectedLayers(({ frames }) => distributeShifts(selectedLayers.map((l) => frames.get(l.id)!), axis))
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
   /** A frame cut where slide `targetId` sits in the video, or the midpoint for an unplaced slide / open board. */
@@ -542,12 +572,15 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     } else if (mod && e.key.toLowerCase() === 'd') {
       e.preventDefault()
       if (layer) duplicateLayer(layer)
-      else if (!loose) duplicateFrame(slide)
+      else if (!multiSelected && !loose) duplicateFrame(slide)
     } else if (mod && (e.key === ']' || e.key === '[')) {
       e.preventDefault()
       if (layer) orderLayer(layer, slide.layers.indexOf(layer) + (e.key === ']' ? 1 : -1))
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (layer) {
+      if (multiSelected) {
+        e.preventDefault()
+        removeLayers(selectedLayers)
+      } else if (layer) {
         e.preventDefault()
         removeLayer(layer)
       } else if (!loose) {
@@ -557,11 +590,12 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     } else if (e.key === 'Enter' && (layer?.type === 'text' || layer?.type === 'photo' || (layer?.type === 'html' && hasHtmlText(layer.html)))) {
       e.preventDefault()
       select({ kind: 'layer', id: layer.id, editing: !(selection.kind === 'layer' && selection.editing) })
-    } else if (layer && e.key.startsWith('Arrow') && !e.altKey) {
+    } else if (selectedLayers.length > 0 && e.key.startsWith('Arrow') && !e.altKey) {
       e.preventDefault()
       const dx = e.key === 'ArrowLeft' ? -nudge : e.key === 'ArrowRight' ? nudge : 0
       const dy = e.key === 'ArrowUp' ? -nudge : e.key === 'ArrowDown' ? nudge : 0
-      updateLayer(layer, { x: round(layer.x + dx), y: round(layer.y + dy) })
+      if (layer) updateLayer(layer, { x: round(layer.x + dx), y: round(layer.y + dy) })
+      else updateLayers(selectedLayers.map((target) => ({ layer: target, patch: { x: round(target.x + dx), y: round(target.y + dy) } })))
     } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.altKey) {
       e.preventDefault()
       moveSlide(slide.id, slideIndex + (e.key === 'ArrowRight' ? 1 : -1))
@@ -581,7 +615,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   }, [])
 
   const stack = (onOpen?: () => void) => (
-    <LayerStack slide={slide} index={slideIndex} label={frameLabel} selection={selection} onSelect={select} onOrder={orderLayer} onOpen={onOpen} />
+    <LayerStack slide={slide} index={slideIndex} label={frameLabel} selection={effectiveSelection} onSelect={select} onOrder={orderLayer} onOpen={onOpen} />
   )
   const properties = (
     <Properties
@@ -591,10 +625,14 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       layer={layer}
       editing={selection.kind === 'layer' && selection.editing}
       onStopEditing={() => layer && setSelection(layerSelection(layer.id))}
+      selectedLayers={selectedLayers}
       onUpdate={updateLayer}
       onLive={(l, patch) => setLive(patch && { id: l.id, patch })}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
+      onRemoveLayers={removeLayers}
+      onAlign={alignSelectedLayers}
+      onDistribute={distributeSelectedLayers}
       onDuplicateLayer={duplicateLayer}
       onRepeatLayer={canRepeatLayer ? repeatLayer : undefined}
       onDuplicate={!loose ? () => duplicateFrame(slide) : undefined}
@@ -726,10 +764,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
                   width={width}
                   previewMs={null}
                   previewLayer={null}
-                  selection={loose ? selection : NONE}
+                  selection={loose ? effectiveSelection : NONE}
                   onSelect={(next) => { if (!loose) selectSlide(BOARD_ID); select(next) }}
                   onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
                   onPatch={(target, patch) => dispatch({ op: 'layer.update', slideId: BOARD_ID, layerId: target.id, patch })}
+                  onPatchMany={(entries) => updateLayers(entries, BOARD_ID)}
                   onMoveLayer={onMoveLayer}
                 />
               )}
@@ -740,10 +779,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
                   width={width}
                   previewMs={previewMs}
                   previewLayer={framePhoto?.id ?? null}
-                  selection={selection}
+                  selection={effectiveSelection}
                   onSelect={select}
                   onTap={desktop ? undefined : () => !sheet && setSheet('layers')}
                   onPatch={updateLayer}
+                  onPatchMany={updateLayers}
                   onMoveLayer={onMoveLayer}
                 />
               )}
