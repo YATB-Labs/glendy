@@ -9,15 +9,9 @@ import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
 import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
+import { HEADER, MAX_ZOOM, MIN_ZOOM, SLIDE_W, fitBoardBox, isSlideOnScreen, workspaceBottomClearance, type BoardViewState as View } from './workspace-fit'
 
-// Every frame is SLIDE_W world units wide.
-const SLIDE_W = 400
-const HEADER = 48
-const SPOTLIGHT_CLEARANCE = 24
-const MIN_ZOOM = 0.15
-const MAX_ZOOM = 4
 const FRAME_ACTION = `${buttonClass('secondary', 'sm')} h-7 shrink-0 px-2 text-xs sm:h-7`
-type View = { zoom: number; cx: number; cy: number }
 
 type MoveLayer = (layer: Layer, position: Vec, pointer: Vec) => boolean
 export type BoardView = { center: () => Vec; focus: (slideId: string) => void }
@@ -66,17 +60,11 @@ export function Workspace({
     const origin = framePos(doc, slideId) ?? { x: 0, y: 0 }
     return { x: origin.x * SLIDE_W, y: origin.y * height }
   }
-  const fitBox = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }, maxZoom = MAX_ZOOM): View => {
-    const zoom = clamp(Math.min((size.height - HEADER - SPOTLIGHT_CLEARANCE - 48) / height, (size.width - 48) / width), MIN_ZOOM, maxZoom)
-    return { zoom, cx: x + width / 2, cy: y + height / 2 + (SPOTLIGHT_CLEARANCE - HEADER) / 2 / zoom }
-  }
+  const bottomClearance = workspaceBottomClearance(showZoom, touch)
+  const fitBox = (box: { x: number; y: number; width: number; height: number }, maxZoom = MAX_ZOOM): View =>
+    fitBoardBox(box, size, bottomClearance, maxZoom)
   const fit = (id: string, maxZoom?: number): View => fitBox({ ...world(id), width: SLIDE_W, height }, maxZoom)
-  const onScreen = (v: View, id: string) => {
-    const { x, y } = world(id)
-    const left = (x - v.cx) * v.zoom + size.width / 2
-    const top = (y - v.cy) * v.zoom + size.height / 2
-    return left >= 0 && left + SLIDE_W * v.zoom <= size.width && top >= HEADER && top + height * v.zoom <= size.height - SPOTLIGHT_CLEARANCE
-  }
+  const onScreen = (v: View, id: string) => isSlideOnScreen(v, world(id), height, size, bottomClearance)
   const follow = (v: View, id = currentFrame): View => {
     if (!id || onScreen(v, id)) return v
     return fit(id, v.zoom)
