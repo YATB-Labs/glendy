@@ -7,7 +7,7 @@ import type { CarouselError, CarouselProgress, ConversionError, ExportError, Pho
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
-import { PURCHASE_STATUSES, type CarouselLine } from '#/lib/billing'
+import { TOPUP_STATUSES, WALLET_ENTRY_TYPES, type WalletEntryMetadata } from '#/lib/billing'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -214,6 +214,8 @@ export const takeStatus = lookupTable('take_status', TAKE_STATUSES)
 export const TAKE_ORIGINS = ['original', 'generated'] as const
 export const takeOrigin = lookupTable('take_origin', TAKE_ORIGINS)
 export const questionStatus = lookupTable('question_status', QUESTION_STATUSES)
+export const walletEntryType = lookupTable('wallet_entry_type', WALLET_ENTRY_TYPES)
+export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUSES)
 
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
@@ -254,6 +256,8 @@ export const LOOKUP_TABLES = [
   [takeStatus, TAKE_STATUSES],
   [takeOrigin, TAKE_ORIGINS],
   [questionStatus, QUESTION_STATUSES],
+  [walletEntryType, WALLET_ENTRY_TYPES],
+  [walletTopupStatus, TOPUP_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1371,11 +1375,11 @@ export const replyRate = sqliteTable(
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 )
 
-// Prepaid carousels (src/server/billing/). A user's balance is the carousels their paid purchases bought minus the
-// carousel_charge rows: one per carousel made while billing was on. The trigger in 0057 refuses a charge with no
-// balance left, so the batch that saves a new carousel fails whole.
+// Legacy prepaid carousel tables from 0057 (frozen; kept for backward-compatible D1 migrations).
+type LegacyCarouselLine = { tier: number; lo: number; hi: number; count: number; cents: number }
+const LEGACY_PURCHASE_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
 
-// The Stripe customer behind a user's purchases, and the card their latest payment saved, for the Billing page.
+// The Stripe customer behind a user's billing activity, and their latest saved card.
 export const billingCustomer = sqliteTable('billing_customer', {
   userId: text('user_id')
     .primaryKey()
@@ -1388,7 +1392,7 @@ export const billingCustomer = sqliteTable('billing_customer', {
   ...timestamps,
 })
 
-// One Stripe Checkout of carousels. Its price lines are fixed when Checkout starts, from what the user had bought.
+// Frozen legacy table (0057): one Stripe Checkout of prepaid carousels.
 export const carouselPurchase = sqliteTable(
   'carousel_purchase',
   {
@@ -1397,12 +1401,11 @@ export const carouselPurchase = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     quantity: integer('quantity').notNull(),
-    lines: text('lines', { mode: 'json' }).$type<CarouselLine[]>().notNull(),
+    lines: text('lines', { mode: 'json' }).$type<LegacyCarouselLine[]>().notNull(),
     subtotalCents: integer('subtotal_cents').notNull(),
-    status: text('status', { enum: PURCHASE_STATUSES }).notNull(),
+    status: text('status', { enum: LEGACY_PURCHASE_STATUSES }).notNull(),
     checkoutSessionId: text('checkout_session_id').unique(),
     checkoutUrl: text('checkout_url'),
-    // What Stripe charged, tax included, once paid.
     totalCents: integer('total_cents'),
     taxCents: integer('tax_cents'),
     receiptUrl: text('receipt_url'),
@@ -1415,7 +1418,7 @@ export const carouselPurchase = sqliteTable(
   ],
 )
 
-// A carousel's charge. Not a foreign key: deleting the carousel keeps it, so a deletion never refunds the balance.
+// Frozen legacy table (0057): one carousel's charge.
 export const carouselCharge = sqliteTable(
   'carousel_charge',
   {
@@ -1426,6 +1429,59 @@ export const carouselCharge = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [index('carousel_charge_user_idx').on(t.userId)],
+)
+
+// Prepaid wallet (src/server/billing/wallet.ts). The ledger is append-only (UPDATE/DELETE blocked by triggers in 0059),
+// idempotent by `idempotency_key`, and stores amounts in integer microdollars ($1 = 1_000_000). Neither `user_id` nor
+// `carousel_id` cascades, so deleting carousels or accounts never erases financial history.
+export const walletLedger = sqliteTable(
+  'wallet_ledger',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    entryType: text('entry_type', { enum: WALLET_ENTRY_TYPES })
+      .notNull()
+      .references(() => walletEntryType.code),
+    amountMicros: integer('amount_micros').notNull(),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    referenceId: text('reference_id'),
+    carouselId: text('carousel_id'),
+    metadata: text('metadata', { mode: 'json' }).$type<WalletEntryMetadata>().notNull().default(sql`'{}'`),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index('wallet_ledger_user_time_idx').on(t.userId, t.createdAt, t.id),
+    index('wallet_ledger_carousel_idx')
+      .on(t.carouselId)
+      .where(sql`${t.carouselId} IS NOT NULL`),
+    check('wallet_ledger_amount_nonzero', sql`${t.amountMicros} <> 0`),
+  ],
+)
+
+// Mutable Stripe Checkout lifecycle for wallet top-ups. Settling to `paid` appends one idempotent credit to wallet_ledger.
+export const walletTopup = sqliteTable(
+  'wallet_topup',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    amountMicros: integer('amount_micros').notNull(),
+    status: text('status', { enum: TOPUP_STATUSES })
+      .notNull()
+      .references(() => walletTopupStatus.code),
+    checkoutSessionId: text('checkout_session_id').unique(),
+    checkoutUrl: text('checkout_url'),
+    totalCents: integer('total_cents'),
+    taxCents: integer('tax_cents'),
+    receiptUrl: text('receipt_url'),
+    paidAt: ms('paid_at'),
+    ...timestamps,
+  },
+  (t) => [
+    index('wallet_topup_user_time_idx').on(t.userId, t.createdAt),
+    check('wallet_topup_amount_valid', sql`${t.amountMicros} > 0 AND ${t.amountMicros} % 10000 = 0`),
+  ],
 )
 
 // Remote MCP OAuth 2.1 clients, single-use authorization codes, and active grants (src/server/mcp/oauth.ts).

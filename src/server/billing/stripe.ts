@@ -1,5 +1,4 @@
-// The few Stripe API calls billing makes, over fetch: Stripe's SDK isn't needed for a form-encoded POST and three
-// reads. Local dev and verify use the Glendy Stripe sandbox's keys.
+// Minimal Stripe API client over fetch (test mode only). Refuses live keys before making any request.
 import { env } from 'cloudflare:workers'
 
 export class StripeError extends Error {}
@@ -19,9 +18,19 @@ export function formEncode(params: Record<string, unknown>) {
   return out
 }
 
-async function stripe<T>(method: 'GET' | 'POST', path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
+export function isTestStripeKey(key: string | undefined): boolean {
+  return Boolean(key && /^(sk|rk)_test_/.test(key))
+}
+
+export async function stripeRequest<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  params: Record<string, unknown> = {},
+  idempotencyKey?: string,
+): Promise<T> {
   const key = env.STRIPE_SECRET_KEY
   if (!key) throw new StripeError('STRIPE_SECRET_KEY is not set')
+  if (!isTestStripeKey(key)) throw new StripeError('Stripe test mode key required (sk_test_ or rk_test_); live keys are refused')
   const body = formEncode(params)
   const url = `https://api.stripe.com${path}${method === 'GET' && body.size ? `?${body}` : ''}`
   const response = await fetch(url, {
@@ -38,34 +47,46 @@ async function stripe<T>(method: 'GET' | 'POST', path: string, params: Record<st
   return json
 }
 
-export type StripePrice = { id: string; lookup_key: string | null; unit_amount: number | null; currency: string; tax_behavior: 'exclusive' | 'inclusive' | 'unspecified' | null }
 export type CheckoutSession = {
   id: string
   url: string | null
+  mode?: 'payment' | 'subscription' | 'setup'
+  livemode?: boolean
+  currency?: string | null
+  customer?: string | null
   client_reference_id: string | null
+  metadata?: Record<string, string> | null
   payment_status: 'paid' | 'unpaid' | 'no_payment_required'
+  amount_subtotal?: number | null
   amount_total: number | null
   total_details: { amount_tax: number } | null
   invoice: string | null
   payment_intent: string | null
+  subscription?: string | null
 }
+
+export type VerifiedStripeEvent = {
+  id: string
+  type: string
+  livemode?: boolean
+  data: { object: Record<string, unknown> }
+}
+
 type Card = { brand: string; last4: string; exp_month: number; exp_year: number }
 type PaymentIntent = { payment_method: { card?: Card } | string | null }
 
-export const pricesByLookupKey = (lookupKeys: readonly string[]) =>
-  stripe<{ data: StripePrice[] }>('GET', '/v1/prices', { lookup_keys: lookupKeys, active: true, limit: lookupKeys.length }).then((r) => r.data)
-
 export const createCustomer = (userId: string, email: string, name: string) =>
-  stripe<{ id: string }>('POST', '/v1/customers', { email, name, metadata: { glendy_user_id: userId } }, `customer-${userId}`)
+  stripeRequest<{ id: string }>('POST', '/v1/customers', { email, name, metadata: { glendy_user_id: userId } }, `customer-${userId}`)
 
-export const createCheckoutSession = (purchaseId: string, params: Record<string, unknown>) =>
-  stripe<CheckoutSession>('POST', '/v1/checkout/sessions', params, `purchase-${purchaseId}`)
+export const createCheckoutSession = (idempotencyKey: string, params: Record<string, unknown>) =>
+  stripeRequest<CheckoutSession>('POST', '/v1/checkout/sessions', params, idempotencyKey)
 
-export const invoiceUrl = (invoiceId: string) => stripe<{ hosted_invoice_url: string | null }>('GET', `/v1/invoices/${invoiceId}`).then((i) => i.hosted_invoice_url)
+export const invoiceUrl = (invoiceId: string) =>
+  stripeRequest<{ hosted_invoice_url: string | null }>('GET', `/v1/invoices/${invoiceId}`).then((i) => i.hosted_invoice_url)
 
 /** The card a payment used, or null for another kind of payment method. */
 export const paymentCard = (paymentIntentId: string) =>
-  stripe<PaymentIntent>('GET', `/v1/payment_intents/${paymentIntentId}`, { expand: ['payment_method'] }).then((pi) =>
+  stripeRequest<PaymentIntent>('GET', `/v1/payment_intents/${paymentIntentId}`, { expand: ['payment_method'] }).then((pi) =>
     typeof pi.payment_method === 'object' ? (pi.payment_method?.card ?? null) : null,
   )
 
@@ -75,7 +96,7 @@ const SIGNATURE_TOLERANCE_S = 300
  * The event in a webhook body when its Stripe-Signature header is valid: an HMAC-SHA256 of `{t}.{body}` with the
  * endpoint's signing secret, signed within the last five minutes. Null otherwise, and while the secret is unset.
  */
-export async function verifiedEvent(raw: string, header: string | null, nowS = Math.floor(Date.now() / 1000)) {
+export async function verifiedEvent(raw: string, header: string | null, nowS = Math.floor(Date.now() / 1000)): Promise<VerifiedStripeEvent | null> {
   const secret = env.STRIPE_WEBHOOK_SECRET
   if (!secret || !header) return null
   const parts = header.split(',').map((p) => p.split('=') as [string, string])
@@ -86,7 +107,7 @@ export async function verifiedEvent(raw: string, header: string | null, nowS = M
   for (const [k, v] of parts) {
     if (k !== 'v1' || !/^[0-9a-f]{64}$/.test(v)) continue
     const bytes = new Uint8Array(v.match(/../g)!.map((h) => parseInt(h, 16)))
-    if (await crypto.subtle.verify('HMAC', key, bytes, signed)) return JSON.parse(raw) as { id: string; type: string; data: { object: CheckoutSession } }
+    if (await crypto.subtle.verify('HMAC', key, bytes, signed)) return JSON.parse(raw) as VerifiedStripeEvent
   }
   return null
 }

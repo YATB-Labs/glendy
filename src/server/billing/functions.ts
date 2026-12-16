@@ -1,16 +1,16 @@
-// The web app's adapter for billing: server functions that resolve the signed-in user and call the operations.
+// The web app's adapter for wallet billing: server functions that resolve the signed-in user and call wallet operations.
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
-import { getCarouselBilling, getCarouselPurchase, getCarouselPurchaseInput, startCarouselPurchase, startCarouselPurchaseInput } from './carousels'
+import { getWalletOverview, getWalletTopup, getWalletTopupInput, startWalletTopup, startWalletTopupInput } from './wallet'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
-export const fetchCarouselBilling = createServerFn({ method: 'GET' }).handler(async () => getCarouselBilling(await actor()))
+export const fetchWalletBilling = createServerFn({ method: 'GET' }).handler(async () => getWalletOverview(await actor()))
 
-export const fetchCarouselPurchase = createServerFn({ method: 'GET' })
-  .validator(getCarouselPurchaseInput)
-  .handler(async ({ data }) => getCarouselPurchase(await actor(), data))
+export const fetchWalletTopup = createServerFn({ method: 'GET' })
+  .validator(getWalletTopupInput)
+  .handler(async ({ data }) => getWalletTopup(await actor(), data))
 
-export const buyCarousels = createServerFn({ method: 'POST' })
-  .validator(startCarouselPurchaseInput)
-  .handler(async ({ data }) => startCarouselPurchase(await actor(), data))
+export const topUpWallet = createServerFn({ method: 'POST' })
+  .validator(startWalletTopupInput)
+  .handler(async ({ data }) => startWalletTopup(await actor(), data))

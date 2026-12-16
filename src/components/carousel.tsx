@@ -40,24 +40,24 @@ export const ERROR_COPY: Record<ConversionError, string> = {
   unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
-/** A new carousel needs one prepaid carousel, and none are left. StartError adds a link to buy more. */
-export const OUT_OF_CAROUSELS = "You're out of carousels. Buy more, then try again."
+/** Hosted AI generation needs prepaid wallet credit. StartError adds a link to Billing. */
+export const WALLET_EMPTY = 'Your wallet is empty. Add credit in Billing, then try again.'
 
 /** Why startConversion refused a post. */
-export const START_ERROR_COPY: Record<'not_found' | 'no_carousels_left' | BlockReason, string> = {
+export const START_ERROR_COPY: Record<'not_found' | 'insufficient_funds' | BlockReason, string> = {
   ...BLOCK_COPY,
   not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
-  no_carousels_left: OUT_OF_CAROUSELS,
+  insufficient_funds: WALLET_EMPTY,
 }
 
-/** A start error, with a link to Billing when it is OUT_OF_CAROUSELS. */
+/** A start error, with a link to Billing when it is WALLET_EMPTY. */
 export function StartError({ message }: { message: string | null }) {
-  if (message !== OUT_OF_CAROUSELS) return <FormError message={message} />
+  if (message !== WALLET_EMPTY) return <FormError message={message} />
   return (
     <p role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
       {message}
       <Link to="/billing" className="font-medium text-brand-700 underline-offset-2 hover:underline">
-        Buy carousels
+        Add credit
       </Link>
     </p>
   )
@@ -135,7 +135,7 @@ export function StartScratchButton({
       return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
     }
     setPending(false)
-    setError(result?.error === 'no_carousels_left' ? OUT_OF_CAROUSELS : `${siteConfig.name} couldn't start a blank carousel. Try again.`)
+    setError(`${siteConfig.name} couldn't start a blank carousel. Try again.`)
   }
 
   return (
@@ -210,7 +210,7 @@ export function useStartCarousel() {
     // One id per click, so a submit the network repeats writes one carousel.
     const data = 'conversionId' in input ? { ...input, requestId: crypto.randomUUID() } : input
     const result = await startCarousel({ data }).catch(() => null)
-    if (!result?.ok) setError(result?.error === 'no_carousels_left' ? OUT_OF_CAROUSELS : CAROUSEL_ERROR_COPY[result?.error === 'not_ready' ? 'not_ready' : 'unknown'])
+    if (!result?.ok) setError(result?.error === 'insufficient_funds' ? WALLET_EMPTY : CAROUSEL_ERROR_COPY[result?.error === 'not_ready' ? 'not_ready' : 'unknown'])
     else if ('carouselId' in input) await router.invalidate()
     else await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
     setPending(false)
