@@ -52,6 +52,8 @@ import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { UploadsPanel, type Incoming } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
+import { SlideLayoutDialog } from './slide-layout-dialog'
+import { addLayoutOps, extractSlidePalette, type SlideLayoutId, type SlideLayoutTarget } from '#/lib/slide-layouts'
 import { plural } from '#/lib/format'
 import { NONE, Photos, SourceContext, layerSelection, momentOf, useSource, type EditorSource, type PhotoInfos, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
@@ -169,6 +171,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [sharing, setSharing] = useState(false)
+  const [layoutTarget, setLayoutTarget] = useState<SlideLayoutTarget | null>(null)
   // The rail's open panel, starting with Glendy's chat on the left, so Replace can switch to Uploads.
   const [rail, setRail] = useState<string | null>(siteConfig.name)
   const board = useRef<BoardView>(null)
@@ -260,11 +263,10 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       : dispatch({ op: 'pool.add', slide: copy, ...position })
     if (ok) selectSlide(copy.id)
   }
-  function addBoardSlide() {
-    const fresh: Slide = { id: newId('sl'), layers: [defaultTextLayer()] }
-    const anchor = focused && !loose ? (framePos(doc, slide.id) ?? { x: 0, y: 0 }) : { x: 0, y: 0 }
-    const position = availableFramePos(doc, { x: anchor.x, y: anchor.y + 1.28 })
-    if (dispatch({ op: 'pool.add', slide: fresh, ...position })) {
+  function addLayout(target: SlideLayoutTarget, layout: SlideLayoutId) {
+    const { slide: fresh, ops } = addLayoutOps(doc, target, layout, focused && !loose ? slide.id : null)
+    if (dispatch(...ops)) {
+      setLayoutTarget(null)
       selectSlide(fresh.id)
       board.current?.focus(fresh.id)
     }
@@ -473,7 +475,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (sharing || e.defaultPrevented) return
+    if (sharing || layoutTarget || e.defaultPrevented) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
@@ -678,7 +680,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             onUnlink={unlinkSlide}
             onPickEmptySlot={pickEmptySlot}
             onRemoveSlot={removeSlot}
-            onAddSlot={addSlot}
+            onAddSlot={() => setLayoutTarget('final')}
           />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Workspace
@@ -691,7 +693,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               onBackground={() => selectSlide(null)}
               onFrameDrop={arrangeFrames}
               onSlotHover={setDropTargetIndex}
-              onAddBoardSlide={addBoardSlide}
+              onAddBoardSlide={() => setLayoutTarget('board')}
               onReparent={reparent}
               overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
               outlined={outlined}
@@ -833,6 +835,16 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {sharing && <ShareSheet carouselId={carousel.id} brandId={carousel.brandId} doc={doc} sync={sync} onClose={() => setSharing(false)} />}
+      {layoutTarget && (
+        <SlideLayoutDialog
+          target={layoutTarget}
+          aspect={doc.aspect}
+          palette={extractSlidePalette(doc, focused && !loose ? slide : undefined)}
+          onPick={(layout) => addLayout(layoutTarget, layout)}
+          onEmptySlot={layoutTarget === 'final' ? () => { setLayoutTarget(null); addSlot() } : undefined}
+          onClose={() => setLayoutTarget(null)}
+        />
+      )}
     </EditorPage>
     </Photos>
   )
@@ -1014,9 +1026,9 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, onS
 
 // Canva-style presets: each adds a text layer in the default style at a heading, subheading or body size.
 const TEXT_PRESETS: { label: string; className: string; patch: Partial<TextLayer> }[] = [
-  { label: 'Add a heading', className: 'text-xl font-extrabold', patch: {} },
-  { label: 'Add a subheading', className: 'text-base font-bold', patch: { text: 'Your subheading', size: 0.045, weight: 700 } },
-  { label: 'Add a little body text', className: 'text-sm', patch: { text: 'Your body text', size: 0.032, weight: 400 } },
+  { label: 'Add a heading', className: 'text-xl font-extrabold', patch: { y: 0.28 } },
+  { label: 'Add a subheading', className: 'text-base font-bold', patch: { text: 'Your subheading', size: 0.045, weight: 700, y: 0.44 } },
+  { label: 'Add a little body text', className: 'text-sm', patch: { text: 'Your body text', size: 0.032, weight: 400, y: 0.62 } },
 ]
 
 function TextPanel({ onAdd }: { onAdd: (patch: Partial<TextLayer>) => void }) {
