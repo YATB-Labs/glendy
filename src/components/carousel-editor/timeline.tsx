@@ -3,7 +3,7 @@
 // and puts it in the layer.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
-import { coverBox } from '#/lib/carousel-geometry'
+import { coverBox, photoLookStyle, type PhotoLook } from '#/lib/carousel-geometry'
 import { CARD, buttonClass } from '#/components/ui'
 import type { Crop } from '#/lib/carousel-doc'
 import { clamp, segmentAt, useSize, useSource } from './shared'
@@ -12,7 +12,7 @@ import { clamp, segmentAt, useSize, useSource } from './shared'
 const WINDOW_MS = 30_000
 
 /** The source video paused at a moment, covering a photo layer's box the way its photo would. */
-export function PreviewVideo({ src, timeMs, crop, width, height }: { src: string; timeMs: number; crop: Crop; width: number; height: number }) {
+export function PreviewVideo({ src, timeMs, crop, width, height, look }: { src: string; timeMs: number; crop: Crop; width: number; height: number; look?: PhotoLook }) {
   const video = useRef<HTMLVideoElement>(null)
   const [aspect, setAspect] = useState<number | null>(null)
   useEffect(() => {
@@ -23,6 +23,7 @@ export function PreviewVideo({ src, timeMs, crop, width, height }: { src: string
     else v.addEventListener('loadedmetadata', seek, { once: true })
   }, [timeMs])
   const box = aspect ? coverBox(crop, aspect, width, height) : null
+  const lookStyle = photoLookStyle(look)
   return (
     <video
       ref={video}
@@ -34,7 +35,7 @@ export function PreviewVideo({ src, timeMs, crop, width, height }: { src: string
       data-preview
       onLoadedMetadata={(e) => setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight)}
       className="absolute max-w-none"
-      style={box ? { width: box.w, height: box.h, left: box.left, top: box.top } : { visibility: 'hidden' }}
+      style={box ? { width: box.w, height: box.h, left: box.left, top: box.top, ...lookStyle } : { visibility: 'hidden' }}
     />
   )
 }

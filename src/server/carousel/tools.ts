@@ -49,7 +49,19 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
   const facts = await photoFacts(c.conversionId, photoIds)
   const layerView = (l: CarouselDoc['slides'][number]['layers'][number]) => {
     const common = { id: l.id, type: l.type, ...pxBox(l, doc.aspect), rotation: l.rotation, opacity: l.opacity }
-    if (l.type === 'photo') return { ...common, photoId: l.photoId, crop: l.crop, ...(facts.get(l.photoId) ?? { timeMs: null, said: null }) }
+    if (l.type === 'photo')
+      return {
+        ...common,
+        photoId: l.photoId,
+        crop: l.crop,
+        cornerRadius: l.cornerRadius ?? 0,
+        flipX: l.flipX ?? false,
+        flipY: l.flipY ?? false,
+        brightness: l.brightness ?? 0,
+        contrast: l.contrast ?? 0,
+        saturation: l.saturation ?? 0,
+        ...(facts.get(l.photoId) ?? { timeMs: null, said: null }),
+      }
     if (l.type === 'html') return { ...common, name: l.name, words: textOf(l.html).slice(0, 300) }
     if (l.type === 'text')
       return {

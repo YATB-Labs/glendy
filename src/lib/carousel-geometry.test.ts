@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CROP } from './carousel-doc'
-import { covers, cropFor, cropFrame, frameLines, furthest, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame } from './carousel-geometry'
+import { covers, cropFor, cropFrame, flipPatch, frameLines, furthest, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame } from './carousel-geometry'
 
 const near = (a: number, b: number, eps = 0.01) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const corner = (f: Frame, sx: number, sy: number) => {
@@ -147,5 +147,40 @@ describe('snapAxis', () => {
     const res = snapAxis([50, 100, 150], [47, 153], 6)
     expect(res.shift).toBe(-3)
     expect(res.guides).toEqual([47])
+  })
+})
+
+describe('photo look helpers', () => {
+  it('flipPatch mirrors the visible crop and rotation, and applying it twice restores the original', () => {
+    const start = { flipX: false, flipY: false, crop: { zoom: 2, cx: 0.3, cy: 0.4, rotation: 25 } }
+    const flippedX = flipPatch(start, 'x')
+    expect(flippedX).toEqual({ flipX: true, crop: { zoom: 2, cx: 0.7, cy: 0.4, rotation: -25 } })
+    const backX = flipPatch({ ...start, ...flippedX, crop: flippedX.crop! }, 'x')
+    expect(backX).toEqual({ flipX: false, crop: start.crop })
+
+    const flippedY = flipPatch(start, 'y')
+    expect(flippedY).toEqual({ flipY: true, crop: { zoom: 2, cx: 0.3, cy: 0.6, rotation: -25 } })
+    const backY = flipPatch({ ...start, ...flippedY, crop: flippedY.crop! }, 'y')
+    expect(backY).toEqual({ flipY: false, crop: start.crop })
+
+    const zeroRot = flipPatch({ flipX: undefined, flipY: undefined, crop: { zoom: 1, cx: 0.5, cy: 0.5, rotation: 0 } }, 'x')
+    expect(Object.is(zeroRot.crop?.rotation, -0)).toBe(false)
+  })
+
+  it('photoLookStyle omits neutral styles and builds CSS transform and filter when set', () => {
+    expect(photoLookStyle()).toEqual({})
+    expect(photoLookStyle({ flipX: false, flipY: false, brightness: 0, contrast: 0, saturation: 0 })).toEqual({ transform: undefined, filter: undefined })
+    expect(photoLookStyle({ flipX: true, flipY: false, brightness: 0.2, contrast: -0.1, saturation: 0.5 })).toEqual({
+      transform: 'scale(-1, 1)',
+      filter: 'brightness(1.2) contrast(0.9) saturate(1.5)',
+    })
+    expect(photoLookStyle({ flipX: true, flipY: true })).toEqual({ transform: 'scale(-1, -1)', filter: undefined })
+  })
+
+  it('photoRadius scales to the shorter side and omits zero', () => {
+    expect(photoRadius(undefined, 400, 200)).toBeUndefined()
+    expect(photoRadius(0, 400, 200)).toBeUndefined()
+    expect(photoRadius(0.25, 400, 200)).toBe(50)
+    expect(photoRadius(0.5, 200, 400)).toBe(100)
   })
 })

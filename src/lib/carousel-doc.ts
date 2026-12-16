@@ -89,8 +89,17 @@ export const Crop = z.strictObject({
   rotation: z.number().min(-180).max(180).default(0),
 })
 export const DEFAULT_CROP = { zoom: 1, cx: 0.5, cy: 0.5, rotation: 0 } as const
+export const PHOTO_LOOK_NEUTRAL = { cornerRadius: 0, flipX: false, flipY: false, brightness: 0, contrast: 0, saturation: 0 } as const
+const photoLookFields = {
+  cornerRadius: z.number().min(0).max(0.5).optional(),
+  flipX: z.boolean().optional(),
+  flipY: z.boolean().optional(),
+  brightness: z.number().min(-1).max(1).optional(),
+  contrast: z.number().min(-1).max(1).optional(),
+  saturation: z.number().min(-1).max(1).optional(),
+}
 // A carousel_photo filling its box as `crop` says. Where it came from, and its video moment, live on the photo's row.
-export const PhotoLayer = z.strictObject({ type: z.literal('photo'), ...base, h: z.number().positive(), photoId: Id, crop: Crop })
+export const PhotoLayer = z.strictObject({ type: z.literal('photo'), ...base, h: z.number().positive(), photoId: Id, crop: Crop, ...photoLookFields })
 export const Layer = z.discriminatedUnion('type', [TextLayer, ShapeLayer, HtmlLayer, PhotoLayer])
 // Old code wrote person placeholders (role "person") until migration 0047 deleted them; one written during that deploy is dropped.
 const layers = z.preprocess((v) => (Array.isArray(v) ? v.filter((l) => l?.role !== 'person') : v), z.array(Layer).max(MAX_LAYERS))
@@ -117,7 +126,7 @@ export const CarouselDoc = z
 // No default on rotation here: a patch must name only the fields it changes. No html: a client can't rewrite markup.
 const { id: _id, ...patchable } = base
 export const LayerPatch = z
-  .strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80), photoId: Id, crop: Crop })
+  .strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80), photoId: Id, crop: Crop, ...photoLookFields })
   .partial()
 
 // Inverse ops carry the information needed to restore pool order, saved coordinates, and an absent board.
@@ -434,6 +443,7 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       const beforeValue = (k: string) => {
         const value = layer[k as keyof Layer]
         if (value !== undefined) return value
+        if (k === 'rotation') return 0
         if (layer.type === 'text') {
           if (k === 'lineHeight') return DEFAULT_TEXT_LINE_HEIGHT
           if (k === 'letterSpacing') return DEFAULT_TEXT_LETTER_SPACING
@@ -443,6 +453,7 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
           if (k === 'strokeWidth') return 0
           if (k === 'radius') return layer.shape === 'rect' ? DEFAULT_SHAPE_RADIUS : 0
         }
+        if (layer.type === 'photo') return PHOTO_LOOK_NEUTRAL[k as keyof typeof PHOTO_LOOK_NEUTRAL]
         return value
       }
       const before = Object.fromEntries(Object.keys(op.patch).map((k) => [k, beforeValue(k)])) as LayerPatch

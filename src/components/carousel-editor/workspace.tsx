@@ -4,7 +4,7 @@ import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUr
 import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
 import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { cropFor, cropFrame, frameLines, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
+import { cropFor, cropFrame, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
@@ -694,8 +694,8 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
                   }}
                 />
               ) : shown.type === 'photo' && previewMs !== null && previewLayer === l.id && videoUrl ? (
-                <TurnedCrop crop={shown.crop} width={shown.w * width} height={shown.h * width}>
-                  {(w, h) => <PreviewVideo src={videoUrl} timeMs={previewMs} crop={shown.crop} width={w} height={h} />}
+                <TurnedCrop crop={shown.crop} width={shown.w * width} height={shown.h * width} radius={photoRadius(shown.cornerRadius, shown.w * width, shown.h * width)}>
+                  {(w, h) => <PreviewVideo src={videoUrl} timeMs={previewMs} crop={shown.crop} width={w} height={h} look={shown} />}
                 </TurnedCrop>
               ) : (
                 <LayerContent layer={shown} width={width} photoSrc={photoSrc} />
@@ -885,7 +885,15 @@ function CropMode({
 
   const F = scaled(draft.frame, width)
   const P = scaled(draft.photo, width)
-  const picture = (dx: number, dy: number) => ({ left: P.cx - P.w / 2 + dx, top: P.cy - P.h / 2 + dy, width: P.w, height: P.h, transform: `rotate(${P.rotation}deg)` })
+  const look = photoLookStyle(layer)
+  const picture = (dx: number, dy: number) => ({
+    left: P.cx - P.w / 2 + dx,
+    top: P.cy - P.h / 2 + dy,
+    width: P.w,
+    height: P.h,
+    transform: [P.rotation ? `rotate(${P.rotation}deg)` : '', look.transform ?? ''].filter(Boolean).join(' ') || undefined,
+    filter: look.filter,
+  })
   // How far the turned frame reaches above its center, so Done sits clear of it.
   const reach = Math.abs((F.w / 2) * Math.sin((F.rotation * Math.PI) / 180)) + Math.abs((F.h / 2) * Math.cos((F.rotation * Math.PI) / 180))
   return (
@@ -909,7 +917,7 @@ function CropMode({
     >
       <div className="absolute" style={{ left: F.cx, top: F.cy, transform: `rotate(${F.rotation}deg)` }}>
         <img src={src} alt="" draggable={false} onPointerDown={(e) => grab(e, 'pan')} className="absolute max-w-none cursor-move touch-none opacity-45" style={picture(0, 0)} />
-        <div className="absolute overflow-hidden outline-2 outline-brand-500" style={{ left: -F.w / 2, top: -F.h / 2, width: F.w, height: F.h }}>
+        <div className="absolute isolate overflow-hidden outline-2 outline-brand-500" style={{ left: -F.w / 2, top: -F.h / 2, width: F.w, height: F.h, borderRadius: photoRadius(layer.cornerRadius, F.w, F.h) }}>
           <img src={src} alt="" draggable={false} data-crop-photo onPointerDown={(e) => grab(e, 'pan')} className="absolute max-w-none cursor-move touch-none" style={picture(F.w / 2, F.h / 2)} />
         </div>
         {/* The picture's own handles turn with it. */}

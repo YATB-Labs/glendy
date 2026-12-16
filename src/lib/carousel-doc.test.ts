@@ -450,4 +450,45 @@ describe('schemas', () => {
       }
     }
   })
+
+  it('rounds, flips and adjusts a photo layer, rejects out-of-range or non-photo edits, and undoes across JSON', () => {
+    const legacy = photoLayer({ photoId: 'ph_frame0001', mediaAspect: 9 / 16 }, '4:5')
+    expect(Layer.safeParse(legacy).success).toBe(true)
+
+    const baseDoc = { ...doc, slides: [slide(1, [legacy])] }
+    const patched = applied(baseDoc, {
+      op: 'layer.update',
+      slideId: 'sl_slide0001',
+      layerId: legacy.id,
+      patch: { cornerRadius: 0.25, flipX: true, flipY: true, brightness: 0.3, contrast: -0.2, saturation: 0.5 },
+    })
+    expect(patched.doc.slides[0].layers[0]).toMatchObject({
+      cornerRadius: 0.25,
+      flipX: true,
+      flipY: true,
+      brightness: 0.3,
+      contrast: -0.2,
+      saturation: 0.5,
+    })
+
+    // Persisted revisions serialize inverse ops through JSON; absent fields on old layers must undo to neutral.
+    const serializedInverse = JSON.parse(JSON.stringify(patched.inverse))
+    const undone = applied(patched.doc, serializedInverse)
+    expect(undone.doc.slides[0].layers[0]).toMatchObject({
+      cornerRadius: 0,
+      flipX: false,
+      flipY: false,
+      brightness: 0,
+      contrast: 0,
+      saturation: 0,
+    })
+
+    expect(apply(baseDoc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: legacy.id, patch: { cornerRadius: 0.6 } })).toEqual({ error: 'invalid_value' })
+    expect(apply(baseDoc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: legacy.id, patch: { brightness: 1.5 } })).toEqual({ error: 'invalid_value' })
+    expect(apply(baseDoc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: legacy.id, patch: { radius: 0.1 } })).toEqual({ error: 'invalid_value' })
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { cornerRadius: 0.2 } })).toEqual({ error: 'invalid_value' })
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_shape001', patch: { cornerRadius: 0.2 } })).toEqual({ error: 'invalid_value' })
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { flipX: true } })).toEqual({ error: 'invalid_value' })
+    expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { brightness: 0.2 } })).toEqual({ error: 'invalid_value' })
+  })
 })

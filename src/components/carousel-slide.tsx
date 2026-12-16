@@ -4,7 +4,7 @@
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ASPECT_RATIO, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { coverBox, turnedSpan } from '#/lib/carousel-geometry'
+import { coverBox, photoLookStyle, photoRadius, turnedSpan, type PhotoLook } from '#/lib/carousel-geometry'
 import { isLineShape, linePath, resolvedShapeStyle, shapeRadiusPx, shapeStrokePx } from '#/lib/carousel-shape'
 
 // Photos never change after they are saved, so a slide that mounts again draws at once instead of waiting for onLoad.
@@ -27,7 +27,7 @@ export async function preloadPhoto(src: string) {
 }
 
 /** A photo covering a box as `crop` says. Hidden until its shape is known, so it never jumps into place. */
-export function CoverPhoto({ src, crop, width, height, onLoad }: { src: string; crop: Crop; width: number; height: number; onLoad?: () => void }) {
+export function CoverPhoto({ src, crop, width, height, look, onLoad }: { src: string; crop: Crop; width: number; height: number; look?: PhotoLook; onLoad?: () => void }) {
   const [aspect, setAspect] = useState(() => aspectOf.get(src) ?? null)
   const [shown, setShown] = useState(src)
   if (shown !== src) {
@@ -47,6 +47,7 @@ export function CoverPhoto({ src, crop, width, height, onLoad }: { src: string; 
     onLoad?.()
   }
   const box = aspect ? coverBox(crop, aspect, width, height) : null
+  const lookStyle = photoLookStyle(look)
   return (
     <img
       // An image cached before hydration fires onLoad before React listens, so the ref measures it too.
@@ -57,16 +58,16 @@ export function CoverPhoto({ src, crop, width, height, onLoad }: { src: string; 
       draggable={false}
       onLoad={(e) => measure(e.currentTarget, flushSync)}
       className="absolute max-w-none select-none"
-      style={box ? { width: box.w, height: box.h, left: box.left, top: box.top } : { width, height, left: 0, top: 0, visibility: 'hidden' }}
+      style={box ? { width: box.w, height: box.h, left: box.left, top: box.top, ...lookStyle } : { width, height, left: 0, top: 0, visibility: 'hidden' }}
     />
   )
 }
 
 /** A box clipping what it holds, turned by the crop: `children` gets the size it must cover, in its own axes. */
-export function TurnedCrop({ crop, width, height, children }: { crop: Crop; width: number; height: number; children: (width: number, height: number) => ReactNode }) {
+export function TurnedCrop({ crop, width, height, radius, children }: { crop: Crop; width: number; height: number; radius?: number; children: (width: number, height: number) => ReactNode }) {
   const span = turnedSpan(crop.rotation, width, height)
   return (
-    <div className="relative size-full overflow-hidden">
+    <div className="relative isolate size-full overflow-hidden" style={radius ? { borderRadius: radius } : undefined}>
       <div
         className="absolute"
         style={{
@@ -84,9 +85,9 @@ export function TurnedCrop({ crop, width, height, children }: { crop: Crop; widt
 }
 
 /** A photo layer's picture, covering its box. */
-export const PhotoFrame = ({ src, crop, width, height }: { src: string; crop: Crop; width: number; height: number }) => (
-  <TurnedCrop crop={crop} width={width} height={height}>
-    {(w, h) => <CoverPhoto src={src} crop={crop} width={w} height={h} />}
+export const PhotoFrame = ({ src, crop, width, height, radius, look }: { src: string; crop: Crop; width: number; height: number; radius?: number; look?: PhotoLook }) => (
+  <TurnedCrop crop={crop} width={width} height={height} radius={photoRadius(radius, width, height)}>
+    {(w, h) => <CoverPhoto src={src} crop={crop} width={w} height={h} look={look} />}
   </TurnedCrop>
 )
 
@@ -180,7 +181,7 @@ function ShapeContent({ layer, width }: { layer: ShapeLayer; width: number }) {
 /** A layer's content inside its box. */
 export function LayerContent({ layer, width, photoSrc }: { layer: Layer; width: number; photoSrc: (photoId: string) => string }) {
   if (layer.type === 'html') return <HtmlContent layer={layer} width={width} photoSrc={photoSrc} />
-  if (layer.type === 'photo') return <PhotoFrame src={photoSrc(layer.photoId)} crop={layer.crop} width={layer.w * width} height={layer.h * width} />
+  if (layer.type === 'photo') return <PhotoFrame src={photoSrc(layer.photoId)} crop={layer.crop} width={layer.w * width} height={layer.h * width} radius={layer.cornerRadius} look={layer} />
   if (layer.type === 'shape') return <ShapeContent layer={layer} width={width} />
   const { block, span } = textStyles(layer, width)
   return (
