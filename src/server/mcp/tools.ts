@@ -65,22 +65,14 @@ const makeTool = <I extends z.ZodObject>(
   annotations: options.annotations,
 })
 
-const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations: McpToolAnnotations }> = {
+export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations: McpToolAnnotations }> = {
   get_carousel: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   read_transcript: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   find_uploads: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  add_photo: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  replace_photo: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  update_layer: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  remove_layer: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  move_layer: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  edit_slide: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   create_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   update_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   set_carousel_slide: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   edit_carousel: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  list_versions: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  use_version: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   undo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   redo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },
@@ -123,7 +115,7 @@ const retryCarouselMcpInput = z.object({
   carouselId: z.string().min(1).describe('Failed carousel id to retry generating.'),
 })
 
-const LIFECYCLE_TOOLS: McpTool[] = [
+export const LIFECYCLE_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_brands',
     "Lists the user's brands (id and name). Use a brandId in list_carousels, create_carousel, or list_styles, or omit it to default to the first brand.",
