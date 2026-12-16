@@ -1540,3 +1540,20 @@ export const mcpOauthGrant = sqliteTable(
     index('mcp_oauth_grant_prev_rt_idx').on(t.previousRefreshHash),
   ],
 )
+
+// Weekly MCP tool call counter per user (ISO Monday 00:00 UTC windows) for the free tier (src/server/mcp/quota.ts).
+export const mcpWeeklyUsage = sqliteTable(
+  'mcp_weekly_usage',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    weekStartMs: integer('week_start_ms').notNull(),
+    callCount: integer('call_count').notNull(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.weekStartMs] }),
+    check('mcp_weekly_usage_count_valid', sql`${t.callCount} > 0`),
+  ],
+)

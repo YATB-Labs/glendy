@@ -229,3 +229,76 @@ describe('MCP HTTP adapter (OAuth 2.1 discovery + CORS)', () => {
     expect(init.headers.get('access-control-allow-origin')).toBe('*')
   })
 })
+
+describe('Free-tier weekly MCP quota enforcement', () => {
+  it('excludes protocol/discovery/invalid calls, counts batches across grants, and blocks at 100 without side effects', async () => {
+    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
+    const { actor: grantA } = await issueGrant('u1')
+    const { actor: grantB } = await issueGrant('u1')
+
+    const usageCount = () =>
+      ((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM mcp_weekly_usage WHERE user_id = 'u1'`).get() as { n: number })?.n ?? 0)
+
+    // Discovery, lifecycle, unknown tool, and invalid arguments do not consume weekly quota.
+    await handleMcpMessage(grantA, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: LATEST_PROTOCOL_VERSION },
+    })
+    await handleMcpMessage(grantA, { jsonrpc: '2.0', method: 'notifications/initialized' })
+    await handleMcpMessage(grantA, { jsonrpc: '2.0', id: 2, method: 'ping' })
+    await handleMcpMessage(grantA, { jsonrpc: '2.0', id: 3, method: 'tools/list' })
+    await handleMcpMessage(grantA, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'does_not_exist', arguments: {} } })
+    await handleMcpMessage(grantA, {
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'create_carousel', arguments: { aspect: 'invalid-aspect' } },
+    })
+    expect(usageCount()).toBe(0)
+
+    // Batch of 2 valid tools/call across grantA consumes 2 calls.
+    const batch = await handleMcpPayload(grantA, [
+      { jsonrpc: '2.0', id: 'b1', method: 'tools/call', params: { name: 'list_brands', arguments: {} } },
+      { jsonrpc: '2.0', id: 'b2', method: 'tools/call', params: { name: 'list_brands', arguments: {} } },
+    ])
+    expect(Array.isArray(batch) && batch.length).toBe(2)
+    expect(usageCount()).toBe(2)
+
+    // A second OAuth grant for the same user shares the same weekly bucket.
+    await handleMcpMessage(grantB, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_brands', arguments: {} } })
+    expect(usageCount()).toBe(3)
+
+    // Fast-forward user u1 to 100/100 calls and attempt a mutating tool call.
+    sqlite.exec(`UPDATE mcp_weekly_usage SET call_count = 100 WHERE user_id = 'u1'`)
+    const blocked = await handleMcpMessage(grantB, {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'create_carousel', arguments: { title: 'Should Not Create' } },
+    })
+    expect(blocked && 'result' in blocked).toBe(true)
+    const result = (blocked as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
+    expect(result.isError).toBe(true)
+    expect(result.structuredContent).toMatchObject({
+      ok: false,
+      error: 'mcp_quota_exceeded',
+      limit: 100,
+      used: 100,
+    })
+    // Prove the tool body did not run.
+    const createdCarousels = sqlite.prepare(`SELECT count(*) AS n FROM carousel`).get() as { n: number }
+    expect(createdCarousels.n).toBe(0)
+
+    // Self-hosted (BILLING_ENABLED=false) bypasses the limit even when row is at 100.
+    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
+    const unblocked = await handleMcpMessage(grantB, {
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: { name: 'list_brands', arguments: {} },
+    })
+    expect((unblocked as { result: { isError: boolean } }).result.isError).toBe(false)
+  })
+})

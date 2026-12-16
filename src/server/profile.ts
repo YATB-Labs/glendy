@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm'
+import { ensureWelcomeCredit } from './billing/wallet'
 import { ownedBrand } from './brands'
 import { db } from './db/client'
 import { profile } from './db/schema'
@@ -11,5 +12,9 @@ export async function finishOnboarding(actor: { userId: string }) {
     .set({ onboardingCompletedAt: new Date(), updatedAt: new Date() })
     .where(eq(profile.userId, actor.userId))
     .returning({ userId: profile.userId })
-  return updated.length > 0 ? { ok: true as const } : { ok: false as const, error: 'no_profile' as const }
+  if (updated.length > 0) {
+    await ensureWelcomeCredit(actor.userId)
+    return { ok: true as const }
+  }
+  return { ok: false as const, error: 'no_profile' as const }
 }

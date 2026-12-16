@@ -11,18 +11,20 @@ import {
   listConnectedAgents,
   mcpResource,
 } from './oauth'
+import { getMcpUsage } from './quota'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
 export const fetchMcpPage = createServerFn({ method: 'GET' }).handler(async () => {
-  const { agents } = await listConnectedAgents(await actor())
+  const who = await actor()
+  const [{ agents }, usage] = await Promise.all([listConnectedAgents(who), getMcpUsage(who)])
   let endpoint = '/api/mcp'
   try {
     endpoint = mcpResource()
   } catch {
     // fallback if BETTER_AUTH_URL unset
   }
-  return { agents, endpoint }
+  return { agents, endpoint, usage }
 })
 
 export const disconnectMcpAgent = createServerFn({ method: 'POST' })

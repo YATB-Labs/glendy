@@ -19,6 +19,7 @@ vi.mock('#/server/carousel/processor', () => ({
 const {
   creditWallet,
   debitWallet,
+  ensureWelcomeCredit,
   getWalletOverview,
   hasWalletFunds,
   startWalletTopup,
@@ -27,6 +28,7 @@ const {
 } = await import('./wallet')
 const { receiveStripeWebhook } = await import('./webhook-route')
 const { createScratchCarousel, deleteCarousel, generateCarousel } = await import('#/server/carousel/carousels')
+const { finishOnboarding } = await import('#/server/profile')
 
 const dana = { userId: 'u1' }
 const WEBHOOK_SECRET = 'whsec_test_unit_secret'
@@ -238,15 +240,70 @@ describe('Stripe test-mode top-ups & webhooks', () => {
 
     const overview = await getWalletOverview(dana)
     if (!overview.ok) throw new Error('overview failed')
-    expect(overview.balanceMicros).toBe(10_000_000)
+    // $10.00 top-up + one-time $1.00 hosted welcome credit = $11.00.
+    expect(overview.balanceMicros).toBe(11_000_000)
     expect(overview.card).toEqual({ brand: 'visa', last4: '4242', expMonth: 12, expYear: 2030 })
-    expect(overview.entries).toHaveLength(1)
-    expect(overview.entries[0].receiptUrl).toBe('https://invoice.stripe.com/i/test_1')
+    expect(overview.entries).toHaveLength(2)
+    const topupEntry = overview.entries.find((e) => e.entryType === 'topup')
+    const grantEntry = overview.entries.find((e) => e.entryType === 'free_grant')
+    expect(topupEntry?.receiptUrl).toBe('https://invoice.stripe.com/i/test_1')
+    expect(grantEntry?.amountMicros).toBe(1_000_000)
   })
 
-  it('gates AI generation when hosted billing is on and bypasses completely when billing is off', async () => {
-    // Hosted billing on, $0 balance -> scratch carousel works (no AI), AI generateCarousel returns insufficient_funds.
+  it('grants the one-time $1.00 hosted welcome credit exactly once across concurrent access, onboarding, spending, and carousel deletes', async () => {
+    sqlite.exec(`INSERT INTO profile (user_id, display_name, use_case) VALUES ('u1', 'Dana', 'creator')`)
+    const [nav, funds, overview, direct, onboarding] = await Promise.all([
+      walletBalanceForNav(dana),
+      hasWalletFunds(dana),
+      getWalletOverview(dana),
+      ensureWelcomeCredit(dana.userId),
+      finishOnboarding(dana),
+    ])
+    expect(nav).toBe(1_000_000)
+    expect(funds).toBe(true)
+    expect(overview.ok && overview.balanceMicros).toBe(1_000_000)
+    expect(typeof direct.granted).toBe('boolean')
+    expect(onboarding.ok).toBe(true)
+
+    // Exactly one free_grant row exists.
+    const grantCount = () =>
+      (sqlite.prepare(`SELECT count(*) AS n FROM wallet_ledger WHERE user_id = 'u1' AND entry_type = 'free_grant'`).get() as { n: number }).n
+    expect(grantCount()).toBe(1)
+
+    // Spending the entire $1.00 credit and deleting a carousel never re-grants the welcome credit.
+    const created = await createScratchCarousel(dana, { title: 'Spent Deck' })
+    if (!created.ok) throw new Error('scratch failed')
+    await debitWallet({
+      userId: 'u1',
+      entryType: 'ai_charge',
+      amountMicros: 1_000_000,
+      idempotencyKey: 'ai:spent-welcome',
+      carouselId: created.carousel.id,
+    })
+    await deleteCarousel(dana, { carouselId: created.carousel.id })
+
+    expect(await walletBalanceForNav(dana)).toBe(0)
     expect(await hasWalletFunds(dana)).toBe(false)
+    expect(await ensureWelcomeCredit('u1')).toEqual({ granted: false })
+    expect(grantCount()).toBe(1)
+
+    // Self-hosted (BILLING_ENABLED=false) never inserts a welcome credit.
+    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
+    sqlite.exec(`INSERT INTO user (id, name, email, email_verified) VALUES ('u2', 'Self', 'self@example.com', 1)`)
+    expect(await walletBalanceForNav({ userId: 'u2' })).toBeNull()
+    expect(await ensureWelcomeCredit('u2')).toEqual({ granted: false })
+    await finishOnboarding({ userId: 'u2' })
+    const u2Rows = sqlite.prepare(`SELECT count(*) AS n FROM wallet_ledger WHERE user_id = 'u2'`).get() as { n: number }
+    expect(u2Rows.n).toBe(0)
+  })
+
+  it('gates AI generation once hosted funds hit $0 and bypasses completely when billing is off', async () => {
+    // New hosted user starts with the one-time $1.00 welcome credit, so debit it to $0 to test the empty-wallet gate.
+    expect(await hasWalletFunds(dana)).toBe(true)
+    await debitWallet({ userId: 'u1', entryType: 'ai_charge', amountMicros: 1_000_000, idempotencyKey: 'ai:drain-welcome' })
+    expect(await hasWalletFunds(dana)).toBe(false)
+
+    // $0 balance -> scratch carousel works (no AI), AI generateCarousel returns insufficient_funds.
     const scratch = await createScratchCarousel(dana, { title: 'Free Board' })
     expect(scratch.ok).toBe(true)
     const blocked = await generateCarousel(dana, { conversionId: 'vc1' })

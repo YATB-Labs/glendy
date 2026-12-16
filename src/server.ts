@@ -2,6 +2,7 @@
 // (docs/design/creator-profile-onboarding.md 5.6) are added here as named exports.
 import handler from '@tanstack/react-start/server-entry'
 import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
+import { pruneOldMcpUsage } from '#/server/mcp/quota'
 import { captureServerException } from '#/server/posthog'
 import { recoverReplies } from '#/server/replies/recover'
 
@@ -37,5 +38,5 @@ export default {
   },
   // Every five minutes (triggers.crons in wrangler.jsonc).
   scheduled: (_controller, _env, ctx) =>
-    ctx.waitUntil(Promise.all([recoverReplies(), pruneExpiredOAuthRows()]).then(() => undefined)),
+    ctx.waitUntil(Promise.all([recoverReplies(), pruneExpiredOAuthRows(), pruneOldMcpUsage()]).then(() => undefined)),
 } satisfies ExportedHandler<Env>
