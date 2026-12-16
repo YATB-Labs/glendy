@@ -1,6 +1,6 @@
 // Geometry for the canvas's transform box and crop mode (docs/design/carousel-editor.md, "Resize, rotate and crop").
 // Everything here is in slide pixels and degrees, and pure, so the gestures are tested without a browser.
-import { MAX_ZOOM, round, type Crop } from './carousel-doc.ts'
+import { MAX_ZOOM, round, type Crop, type LayerPatch, type PhotoLayer } from './carousel-doc.ts'
 
 export type Vec = { x: number; y: number }
 
@@ -162,3 +162,30 @@ export function snapAxis(own: readonly number[], targets: readonly number[], wit
   }
   return { shift, guides }
 }
+
+export type PhotoLook = Pick<PhotoLayer, 'flipX' | 'flipY' | 'brightness' | 'contrast' | 'saturation'>
+
+/** Patch that mirrors what a photo layer currently shows across its horizontal or vertical center axis. */
+export function flipPatch(layer: Pick<PhotoLayer, 'crop' | 'flipX' | 'flipY'>, axis: 'x' | 'y'): LayerPatch {
+  const rotation = layer.crop.rotation ? round(-layer.crop.rotation) : 0
+  return axis === 'x'
+    ? { flipX: !layer.flipX, crop: { ...layer.crop, cx: round(1 - layer.crop.cx), rotation } }
+    : { flipY: !layer.flipY, crop: { ...layer.crop, cy: round(1 - layer.crop.cy), rotation } }
+}
+
+/** CSS transform and filter for a photo's flip and tonal adjustments. Neutral values are omitted. */
+export function photoLookStyle(look?: PhotoLook): { transform?: string; filter?: string } {
+  if (!look) return {}
+  const sx = look.flipX ? -1 : 1
+  const sy = look.flipY ? -1 : 1
+  const transform = sx !== 1 || sy !== 1 ? `scale(${sx}, ${sy})` : undefined
+  const filters: string[] = []
+  if (look.brightness) filters.push(`brightness(${round(1 + look.brightness)})`)
+  if (look.contrast) filters.push(`contrast(${round(1 + look.contrast)})`)
+  if (look.saturation) filters.push(`saturate(${round(1 + look.saturation)})`)
+  return { transform, filter: filters.length ? filters.join(' ') : undefined }
+}
+
+/** Corner radius in rendered pixels, scaled to the box's shorter side so thumbnails and exports match. */
+export const photoRadius = (radius: number | undefined, width: number, height: number) =>
+  radius ? radius * Math.min(width, height) : undefined

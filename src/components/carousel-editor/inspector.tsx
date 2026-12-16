@@ -6,6 +6,7 @@ import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
 import { DEFAULT_FRAME_BACKGROUND, DEFAULT_STROKE_WIDTH, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { flipPatch } from '#/lib/carousel-geometry'
 import { isLineShape, resolvedShapeStyle } from '#/lib/carousel-shape'
 import { FONTS } from '#/lib/fonts'
 import { LayerIcon } from './layer-stack'
@@ -598,6 +599,75 @@ function PhotoSection({
         onCommit={(zoom) => onUpdate({ crop: { ...layer.crop, zoom } })}
         onMove={(zoom) => onLive(zoom === null ? null : { crop: { ...layer.crop, zoom } })}
       />
+      <CommitRange
+        label="Corners"
+        min={0}
+        max={0.5}
+        step={0.01}
+        value={layer.cornerRadius ?? 0}
+        onCommit={(cornerRadius) => onUpdate({ cornerRadius })}
+        onMove={(cornerRadius) => onLive(cornerRadius === null ? null : { cornerRadius })}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-label="Flip horizontally"
+          aria-pressed={Boolean(layer.flipX)}
+          onClick={() => onUpdate(flipPatch(layer, 'x'))}
+          className={`${buttonClass('secondary', 'sm')} ${layer.flipX ? 'border-brand-500 bg-brand-50 text-brand-700' : ''}`}
+        >
+          Flip ↔
+        </button>
+        <button
+          type="button"
+          aria-label="Flip vertically"
+          aria-pressed={Boolean(layer.flipY)}
+          onClick={() => onUpdate(flipPatch(layer, 'y'))}
+          className={`${buttonClass('secondary', 'sm')} ${layer.flipY ? 'border-brand-500 bg-brand-50 text-brand-700' : ''}`}
+        >
+          Flip ↕
+        </button>
+      </div>
+    </Section>
+  )
+}
+
+function PhotoAdjustSection({ layer, onUpdate, onLive }: { layer: PhotoLayer; onUpdate: (patch: LayerPatch) => void; onLive: (patch: LayerPatch | null) => void }) {
+  const adjusted = Boolean(layer.brightness || layer.contrast || layer.saturation)
+  return (
+    <Section title="Adjust">
+      <CommitRange
+        label="Brightness"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={layer.brightness ?? 0}
+        onCommit={(brightness) => onUpdate({ brightness })}
+        onMove={(brightness) => onLive(brightness === null ? null : { brightness })}
+      />
+      <CommitRange
+        label="Contrast"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={layer.contrast ?? 0}
+        onCommit={(contrast) => onUpdate({ contrast })}
+        onMove={(contrast) => onLive(contrast === null ? null : { contrast })}
+      />
+      <CommitRange
+        label="Saturation"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={layer.saturation ?? 0}
+        onCommit={(saturation) => onUpdate({ saturation })}
+        onMove={(saturation) => onLive(saturation === null ? null : { saturation })}
+      />
+      {adjusted && (
+        <button type="button" onClick={() => onUpdate({ brightness: 0, contrast: 0, saturation: 0 })} className={`w-full ${buttonClass('secondary', 'sm')}`}>
+          Reset
+        </button>
+      )}
     </Section>
   )
 }
@@ -724,7 +794,10 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
         </>
       )}
       {layer.type === 'photo' && (
-        <PhotoSection layer={layer} previewMs={previewMs} replace={replace} tools={photoTools} onCrop={onCrop} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
+        <>
+          <PhotoSection layer={layer} previewMs={previewMs} replace={replace} tools={photoTools} onCrop={onCrop} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
+          <PhotoAdjustSection layer={layer} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
+        </>
       )}
       {layer.type === 'shape' && (
         <ShapeSection layer={layer} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
