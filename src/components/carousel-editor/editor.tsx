@@ -32,7 +32,7 @@ import {
   type Slide,
   type TextLayer,
 } from '#/lib/carousel-doc'
-import { alignShifts, distributeShifts, type AlignKind, type DistributeAxis } from '#/lib/carousel-geometry'
+import { alignShifts, distributeShifts, type AlignKind, type DistributeAxis, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import { repeatLayerOps, repeatTargetSlides } from '#/lib/carousel-repeat'
 import { hasHtmlText } from '#/lib/html-layer'
@@ -373,25 +373,18 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       setSelection(NONE)
     }
   }
-  const shiftSelectedLayers = (compute: (frames: ReturnType<typeof measureLayerFrames> & object) => { x: number; y: number }[]) => {
-    if (selectedLayers.length < 2) return
+  // Align and distribute measure the drawn frames, since a text layer's height follows its words.
+  const shiftSelectedLayers = (compute: (frames: Frame[]) => Vec[]) => {
     const measured = measureLayerFrames(selectedLayers, doc.aspect)
-    if (!measured) return
-    const shifts = compute(measured)
+    if (selectedLayers.length < 2 || !measured) return
+    const shifts = compute(selectedLayers.map((l) => measured.frames.get(l.id)!))
     const entries = selectedLayers
-      .map((target, i) => {
-        const shift = shifts[i]
-        const x = round(target.x + shift.x / measured.width)
-        const y = round(target.y + shift.y / measured.height)
-        return { layer: target, patch: { x, y } }
-      })
+      .map((target, i) => ({ layer: target, patch: { x: round(target.x + shifts[i].x / measured.width), y: round(target.y + shifts[i].y / measured.height) } }))
       .filter(({ layer: target, patch }) => patch.x !== target.x || patch.y !== target.y)
     updateLayers(entries)
   }
-  const alignSelectedLayers = (align: AlignKind) =>
-    shiftSelectedLayers(({ frames }) => alignShifts(selectedLayers.map((l) => frames.get(l.id)!), align))
-  const distributeSelectedLayers = (axis: DistributeAxis) =>
-    shiftSelectedLayers(({ frames }) => distributeShifts(selectedLayers.map((l) => frames.get(l.id)!), axis))
+  const alignSelectedLayers = (align: AlignKind) => shiftSelectedLayers((frames) => alignShifts(frames, align))
+  const distributeSelectedLayers = (axis: DistributeAxis) => shiftSelectedLayers((frames) => distributeShifts(frames, axis))
   const orderLayer = (target: Layer, toIndex: number) => toIndex >= 0 && dispatch({ op: 'layer.move', slideId: slide.id, layerId: target.id, toIndex })
 
   /** A frame cut where slide `targetId` sits in the video, or the midpoint for an unplaced slide / open board. */

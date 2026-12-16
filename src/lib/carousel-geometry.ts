@@ -216,19 +216,6 @@ export function unionLines(frames: readonly Frame[]): { x: [number, number, numb
   }
 }
 
-/** Axis-aligned bounding box around several frames, in slide pixels. */
-export function selectionBounds(frames: readonly Frame[]): Frame | null {
-  const lines = unionLines(frames)
-  if (!lines) return null
-  return {
-    cx: lines.x[1],
-    cy: lines.y[1],
-    w: lines.x[2] - lines.x[0],
-    h: lines.y[2] - lines.y[0],
-    rotation: 0,
-  }
-}
-
 /** Whether a frame's axis-aligned bounds intersect a selection rectangle (handles reversed drag rects). */
 export function frameIntersectsRect(frame: Frame, rect: Rect): boolean {
   const lines = frameLines(frame)

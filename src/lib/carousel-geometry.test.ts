@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CROP } from './carousel-doc'
-import { alignShifts, covers, cropFor, cropFrame, distributeShifts, flipPatch, frameIntersectsRect, frameLines, furthest, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, selectionBounds, snapAxis, turn, unionLines, type Frame } from './carousel-geometry'
+import { alignShifts, covers, cropFor, cropFrame, distributeShifts, flipPatch, frameIntersectsRect, frameLines, furthest, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame } from './carousel-geometry'
 
 const near = (a: number, b: number, eps = 0.01) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const corner = (f: Frame, sx: number, sy: number) => {
@@ -150,6 +150,7 @@ describe('snapAxis', () => {
   })
 })
 
+<<<<<<< HEAD
 describe('photo look helpers', () => {
   it('flipPatch mirrors the visible crop and rotation, and applying it twice restores the original', () => {
     const start = { flipX: false, flipY: false, crop: { zoom: 2, cx: 0.3, cy: 0.4, rotation: 25 } }
@@ -186,9 +187,11 @@ describe('photo look helpers', () => {
 })
 
 describe('unionLines and selectionBounds', () => {
+=======
+describe('unionLines', () => {
+>>>>>>> 196c9a9 (refactor(carousel-editor): drop unused selectionBounds and simplify align plumbing)
   it('returns null for an empty list and accounts for rotated bounds', () => {
     expect(unionLines([])).toBeNull()
-    expect(selectionBounds([])).toBeNull()
     const a: Frame = { cx: 100, cy: 100, w: 60, h: 40, rotation: 0 } // x: 70..130, y: 80..120
     const b: Frame = { cx: 200, cy: 150, w: 80, h: 40, rotation: 90 } // x: 180..220, y: 110..190
     const lines = unionLines([a, b])!
@@ -198,12 +201,6 @@ describe('unionLines and selectionBounds', () => {
     near(lines.y[0], 80)
     near(lines.y[1], 135)
     near(lines.y[2], 190)
-    const bounds = selectionBounds([a, b])!
-    near(bounds.cx, 145)
-    near(bounds.cy, 135)
-    near(bounds.w, 150)
-    near(bounds.h, 110)
-    expect(bounds.rotation).toBe(0)
   })
 })
 
