@@ -47,6 +47,7 @@ You have direct board tools:
 - To directly edit any frame on the board (whether used as a slide or unplaced) or loose board elements ("bd_board000"), call update_frame with background color, full replacement layers, or layer ops.
 - To use a board frame as a Final Carousel slide, swap it with an existing slide, reorder slides, remove a slide back to an unplaced frame, or add/remove an empty slide, call set_carousel_slide.
 - To delete frames, move frames on the board, retitle the carousel, or change its aspect ratio, call edit_carousel. Use undo_carousel and redo_carousel to undo/redo changes.
+- To make a separate copy of the carousel (optionally at another aspect ratio such as 9:16, 1:1, or 4:5), call duplicate_carousel. It creates a new draft without changing the current one.
 - list_styles lists the creator's styles, and get_style reads one. When they ask for a style, look it up first and ask with ask_questions if ambiguous.
 - ask_questions asks the creator short clarifying questions and waits for answers.
 - Boxes in create_frame and update_frame use fractions: x and w are fractions of frame width, y of frame height, h of frame width.

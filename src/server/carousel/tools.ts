@@ -4,13 +4,13 @@
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { Aspect, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
-import { applyCarouselOps, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { applyCarouselOps, duplicateCarousel, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { sourceVideo } from './photos'
@@ -323,6 +323,17 @@ export const TOOLS: CarouselTool[] = [
     z.object({ carouselId, batchId, ops: z.array(Op).min(1).max(200) }),
     (actor, { carouselId: id, batchId: batch, ops }) =>
       ops.every((op) => CAROUSEL_OPS.has(op.op)) ? applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops }) : Promise.resolve({ ok: false, error: 'slide_edit_needs_version' }),
+  ),
+  tool(
+    'duplicate_carousel',
+    'Makes a copy of a draft carousel under the same source, optionally at a different aspect ratio ("4:5", "1:1", or "9:16") or with a new title. Returns the new carousel.',
+    z.object({
+      carouselId,
+      batchId,
+      aspect: Aspect.optional().describe('Optional aspect ratio for the copy: "4:5", "1:1", or "9:16".'),
+      title: z.string().trim().min(1).max(120).optional().describe('Optional title for the copy.'),
+    }),
+    (actor, { carouselId: id, batchId: batch, aspect, title }) => duplicateCarousel(actor, { carouselId: id, aspect, title, requestId: batch }),
   ),
   tool(
     'undo_carousel',

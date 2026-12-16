@@ -409,6 +409,27 @@ describe('reads, copies and deletes', () => {
     expect(page.ok && (await listCarousels(dana, { limit: 1, before: page.next ?? undefined }))).toMatchObject({ carousels: [{ id: 'c1' }], next: null })
   })
 
+  it('duplicates with a new aspect ratio, title, and idempotent requestId without touching the original or leaking cross-brand ids', async () => {
+    const requestId = '11111111-1111-4111-8111-111111111111'
+    const first = await duplicateCarousel(dana, { carouselId: 'c1', aspect: '9:16', title: 'Week in the Bay (9:16)', requestId })
+    if (!first.ok) throw new Error(first.error)
+    expect(first.carousel).toMatchObject({ id: requestId, conversionId: 'vc1', brandId: 'b1', status: 'draft', revision: 1, title: 'Week in the Bay (9:16)' })
+    expect(await getCarousel(dana, { carouselId: requestId })).toMatchObject({
+      ok: true,
+      doc: { ...draft, title: 'Week in the Bay (9:16)', aspect: '9:16' },
+    })
+    expect(await docOf()).toEqual({ revision: 1, doc: draft })
+    expect(await undoCarousel(dana, { carouselId: requestId })).toEqual({ ok: false, error: 'nothing_to_undo' })
+
+    const retry = await duplicateCarousel(dana, { carouselId: 'c1', aspect: '1:1', title: 'Ignored retry', requestId })
+    expect(retry).toMatchObject({ ok: true, carousel: { id: requestId, title: 'Week in the Bay (9:16)' } })
+
+    // Another brand passing a colliding requestId must not receive Dana's carousel.
+    const eveScratch = await createScratchCarousel(eve, { title: 'Eve board' })
+    if (!eveScratch.ok) throw new Error(eveScratch.error)
+    expect(await duplicateCarousel(eve, { carouselId: eveScratch.carousel.id, requestId })).toEqual({ ok: false, error: 'not_found' })
+  })
+
   it('deletes a carousel with its revisions and its export files, and nothing else', async () => {
     bucket.add('brands/b1/carousels/c1/exports/e1/01.jpg').add('brands/b1/carousels/c1/exports/e1.zip').add('brands/b1/conversions/vc1/photos/ph_frame0001.jpg')
     await edit(dana, { op: 'doc.setTitle', title: 'a' })
@@ -456,5 +477,23 @@ describe('createScratchCarousel', () => {
 
     const listed = await listConversions(dana, {})
     expect(listed.ok && listed.conversions.some((c) => c.id === first.conversionId && c.post.permalink === '' && c.post.accountId === null)).toBe(true)
+
+    const copy = await duplicateCarousel(dana, { carouselId: first.carousel.id, aspect: '9:16', title: 'My blank board (9:16)' })
+    expect(copy).toMatchObject({ ok: true, carousel: { conversionId: first.conversionId, status: 'draft', title: 'My blank board (9:16)', revision: 1 } })
+    if (!copy.ok) return
+    expect(await getCarouselEditor(dana, { conversionId: first.conversionId, carouselId: copy.carousel.id })).toMatchObject({
+      ok: true,
+      doc: { v: 1, title: 'My blank board (9:16)', aspect: '9:16', slides: [{ layers: [] }] },
+      messages: [],
+      source: { videoUrl: null, transcript: [], sheets: [] },
+    })
+    const carousels = await listCarousels(dana, { conversionId: first.conversionId })
+    expect(carousels.ok && carousels.carousels).toHaveLength(2)
+    expect(carousels.ok && carousels.carousels.map((c) => [c.id, c.cover?.aspect])).toEqual(
+      expect.arrayContaining([
+        [copy.carousel.id, '9:16'],
+        [first.carousel.id, '4:5'],
+      ]),
+    )
   })
 })

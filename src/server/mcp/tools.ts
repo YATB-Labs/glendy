@@ -78,6 +78,7 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   update_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   set_carousel_slide: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   edit_carousel: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  duplicate_carousel: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   undo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   redo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },

@@ -4,8 +4,9 @@ import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal } from '#/lib/carousel'
+import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { ConversionListItem } from '#/server/carousel/conversions'
-import { fetchConversions } from '#/server/carousel/functions'
+import { fetchCarousels, fetchConversions } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/')({
@@ -13,7 +14,8 @@ export const Route = createFileRoute('/_app/carousels/')({
   loader: async () => {
     const result = await fetchConversions({ data: {} })
     if (!result.ok) throw new Error('No brand')
-    return result
+    const list = await fetchCarousels({ data: { brandId: result.brandId, limit: 100 } })
+    return { ...result, carousels: list.ok ? list.carousels : [] }
   },
   gcTime: 0,
   component: ConversionsPage,
@@ -31,7 +33,13 @@ function ConvertLink({ variant = 'secondary' }: { variant?: 'primary' | 'seconda
 }
 
 function ConversionsPage() {
-  const { brandId, conversions } = Route.useLoaderData()
+  const { brandId, conversions, carousels } = Route.useLoaderData()
+  const byConversion = new Map<string, CarouselListItem[]>()
+  for (const item of carousels) {
+    const group = byConversion.get(item.conversionId)
+    if (group) group.push(item)
+    else byConversion.set(item.conversionId, [item])
+  }
   useRefreshWhile(
     conversions.some((c) => !isFinal(c.status)),
     5000,
@@ -63,7 +71,7 @@ function ConversionsPage() {
       ) : (
         <ul className="mt-8 space-y-3">
           {conversions.map((c) => (
-            <ConversionRow key={c.id} conversion={c} />
+            <ConversionRow key={c.id} conversion={c} carousels={byConversion.get(c.id) ?? []} />
           ))}
         </ul>
       )}
@@ -80,14 +88,14 @@ function detail(c: ConversionListItem) {
   return `${STEPS[STEP_OF[c.status]]}…`
 }
 
-function ConversionRow({ conversion: c }: { conversion: ConversionListItem }) {
+function ConversionRow({ conversion: c, carousels }: { conversion: ConversionListItem; carousels: CarouselListItem[] }) {
   const when = isFinal(c.status) ? ago(new Date(c.finishedAt ?? c.updatedAt)) : `Started ${ago(new Date(c.createdAt))}`
   return (
-    <li>
+    <li className={`overflow-hidden ${CARD}`}>
       <Link
         to="/carousels/$conversionId"
         params={{ conversionId: c.id }}
-        className={`flex items-center gap-4 p-3 pr-5 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
+        className="flex items-center gap-4 p-3 pr-5 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
       >
         {c.cover ? (
           <div className="w-12 shrink-0 overflow-hidden rounded-xl" aria-hidden>
@@ -111,6 +119,21 @@ function ConversionRow({ conversion: c }: { conversion: ConversionListItem }) {
           {when}
         </span>
       </Link>
+      {carousels.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 border-t border-zinc-100 bg-zinc-50/60 px-3 py-2">
+          {carousels.map((item) => (
+            <Link
+              key={item.id}
+              to="/carousels/$conversionId/$carouselId"
+              params={{ conversionId: c.id, carouselId: item.id }}
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
+            >
+              <span className="max-w-48 truncate">{item.title}</span>
+              {item.cover && <span className="shrink-0 text-zinc-500">{item.cover.aspect}</span>}
+            </Link>
+          ))}
+        </div>
+      )}
     </li>
   )
 }

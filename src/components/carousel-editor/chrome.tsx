@@ -9,7 +9,7 @@ import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
-import { removeCarousel } from '#/server/carousel/functions'
+import { copyCarousel, removeCarousel } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 import { SourceVideo } from './source-video'
 
@@ -137,6 +137,7 @@ const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 t
 type TopBarProps = {
   carousel: CarouselView
   title: string
+  aspect?: Aspect
   hidePhoneBack?: boolean
   /** Renames the carousel. Without it the title is shown, not edited. */
   onTitle?: (title: string) => void
@@ -146,7 +147,7 @@ type TopBarProps = {
   children?: ReactNode
 }
 
-export function TopBar({ carousel, title, hidePhoneBack, onTitle, whenSaved, children }: TopBarProps) {
+export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, whenSaved, children }: TopBarProps) {
   // Phones: back, title, undo, redo and Share on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
@@ -172,7 +173,7 @@ export function TopBar({ carousel, title, hidePhoneBack, onTitle, whenSaved, chi
         ) : (
           <p className={`${TITLE} truncate leading-11 sm:leading-9`}>{title}</p>
         )}
-        <TitleMenu carousel={carousel} whenSaved={whenSaved} />
+        <TitleMenu carousel={carousel} title={title} aspect={aspect} whenSaved={whenSaved} />
       </div>
       {children}
     </header>
@@ -224,14 +225,45 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onS
   )
 }
 
-/** The title menu: Delete. */
-function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'whenSaved'>) {
+function copyTitle(base: string, aspect?: Aspect) {
+  const suffix = aspect ? ` (${aspect})` : ' (copy)'
+  const trimmed = base.trim()
+  return `${trimmed.slice(0, 120 - suffix.length).trimEnd() || 'Untitled carousel'}${suffix}`
+}
+
+/** The title menu: Duplicate, Copy as another aspect ratio, and Delete. */
+function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'carousel' | 'title' | 'aspect' | 'whenSaved'>) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { conversionId } = carousel
+  const canCopy = carousel.status === 'draft' && aspect !== undefined
+
+  async function duplicate(targetAspect?: Aspect) {
+    setPending(true)
+    setError(null)
+    try {
+      await whenSaved?.()
+      const result = await copyCarousel({
+        data: {
+          carouselId: carousel.id,
+          aspect: targetAspect,
+          title: copyTitle(title, targetAspect),
+          requestId: crypto.randomUUID(),
+        },
+      }).catch(() => null)
+      if (result?.ok) {
+        setOpen(false)
+        await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
+      } else {
+        setError(`${siteConfig.name} couldn't copy it. Try again.`)
+      }
+    } finally {
+      setPending(false)
+    }
+  }
 
   async function remove() {
     setPending(true)
@@ -262,7 +294,7 @@ function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'when
         aria-label="Carousel menu"
         aria-expanded={open}
         aria-haspopup="true"
-        onClick={() => (setOpen((v) => !v), setConfirming(false))}
+        onClick={() => (setOpen((v) => !v), setConfirming(false), setError(null))}
         className="flex size-11 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
       >
         <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
@@ -286,9 +318,31 @@ function TitleMenu({ carousel, whenSaved }: Pick<TopBarProps, 'carousel' | 'when
                 </div>
               </div>
             ) : (
-              <button type="button" role="menuitem" onClick={() => setConfirming(true)} className={`${item} text-red-700`}>
-                Delete carousel
-              </button>
+              <>
+                {canCopy && (
+                  <>
+                    <button type="button" role="menuitem" onClick={() => void duplicate()} disabled={pending} className={`${item} text-zinc-900`}>
+                      Duplicate
+                    </button>
+                    {ASPECTS.filter((a) => a !== aspect).map((target) => (
+                      <button
+                        key={target}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void duplicate(target)}
+                        disabled={pending}
+                        className={`${item} text-zinc-900`}
+                      >
+                        Copy as {target} {ASPECT_NAMES[target]}
+                      </button>
+                    ))}
+                    <div role="separator" className="my-1 border-t border-zinc-100" />
+                  </>
+                )}
+                <button type="button" role="menuitem" onClick={() => setConfirming(true)} disabled={pending} className={`${item} text-red-700`}>
+                  Delete carousel
+                </button>
+              </>
             )}
             <FormError message={error} />
           </div>
