@@ -22,6 +22,17 @@ export function validScheduleTime(scheduledAt: Date, now = Date.now()) {
 const stillWaiting = (postId: string) =>
   sql`NOT EXISTS (SELECT 1 FROM ${publishJob} WHERE ${publishJob.postId} = ${postId} AND ${publishJob.status} NOT IN ('scheduled', 'preparing'))`
 
+/** Why the actor can't change the post's schedule, or null when it can: someone else's or gone, or not scheduled. */
+async function scheduleBlock(actor: Actor, postId: string) {
+  const row = await db
+    .select({ scheduledAt: publishPost.scheduledAt })
+    .from(publishPost)
+    .innerJoin(brand, eq(brand.id, publishPost.brandId))
+    .where(and(eq(publishPost.id, postId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return !row ? ('not_found' as const) : !row.scheduledAt ? ('already_started' as const) : null
+}
+
 export const reschedulePostInput = z.object({
   postId: z.string().min(1),
   scheduledAt: z.coerce.date(),
@@ -39,14 +50,8 @@ export async function reschedulePost(
   const { postId, scheduledAt } = reschedulePostInput.parse(input)
   if (!validScheduleTime(scheduledAt)) return { ok: false, error: 'invalid_schedule' }
 
-  const owned = await db
-    .select({ id: publishPost.id, scheduledAt: publishPost.scheduledAt })
-    .from(publishPost)
-    .innerJoin(brand, eq(brand.id, publishPost.brandId))
-    .where(and(eq(publishPost.id, postId), eq(brand.ownerUserId, actor.userId)))
-    .get()
-  if (!owned) return { ok: false, error: 'not_found' }
-  if (!owned.scheduledAt) return { ok: false, error: 'already_started' }
+  const blocked = await scheduleBlock(actor, postId)
+  if (blocked) return { ok: false, error: blocked }
 
   const [updated] = await db
     .update(publishPost)
@@ -73,14 +78,8 @@ export async function postScheduledNow(
   input: z.input<typeof postScheduledNowInput>,
 ): Promise<PostScheduledNowResult> {
   const { postId } = postScheduledNowInput.parse(input)
-  const owned = await db
-    .select({ id: publishPost.id, scheduledAt: publishPost.scheduledAt })
-    .from(publishPost)
-    .innerJoin(brand, eq(brand.id, publishPost.brandId))
-    .where(and(eq(publishPost.id, postId), eq(brand.ownerUserId, actor.userId)))
-    .get()
-  if (!owned) return { ok: false, error: 'not_found' }
-  if (!owned.scheduledAt) return { ok: false, error: 'already_started' }
+  const blocked = await scheduleBlock(actor, postId)
+  if (blocked) return { ok: false, error: blocked }
 
   const now = new Date()
   const [updated] = await db
@@ -115,14 +114,8 @@ export async function cancelScheduledPost(
   input: z.input<typeof cancelScheduledPostInput>,
 ): Promise<CancelScheduledPostResult> {
   const { postId } = cancelScheduledPostInput.parse(input)
-  const owned = await db
-    .select({ id: publishPost.id, scheduledAt: publishPost.scheduledAt })
-    .from(publishPost)
-    .innerJoin(brand, eq(brand.id, publishPost.brandId))
-    .where(and(eq(publishPost.id, postId), eq(brand.ownerUserId, actor.userId)))
-    .get()
-  if (!owned) return { ok: false, error: 'not_found' }
-  if (!owned.scheduledAt) return { ok: false, error: 'already_started' }
+  const blocked = await scheduleBlock(actor, postId)
+  if (blocked) return { ok: false, error: blocked }
 
   const [deleted] = await db
     .delete(publishPost)
