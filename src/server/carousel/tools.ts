@@ -9,6 +9,7 @@ import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { db } from '#/server/db/client'
 import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
+import { PUBLISH_TOOLS } from '#/server/publish/tools'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { applyCarouselOps, duplicateCarousel, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
@@ -363,6 +364,7 @@ export const TOOLS: CarouselTool[] = [
     (actor, input) => removeCaptions(actor, input),
   ),
   tool('get_photo_edit', 'Reads a photo edit started by remove_captions.', z.object({ editId: z.string().min(1) }), (actor, input) => getPhotoEdit(actor, input)),
+  ...PUBLISH_TOOLS,
 ]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */

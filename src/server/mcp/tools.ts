@@ -83,6 +83,11 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   redo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },
   get_photo_edit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  list_post_targets: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  schedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true } },
+  list_posts: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  reschedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  cancel_scheduled_post: { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false } },
 }
 
 function absoluteUrl(path: string): string {
