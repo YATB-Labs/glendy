@@ -291,6 +291,21 @@ describe('applyCarouselOps', () => {
     expect(await edit(dana, { op: 'layer.add', slideId: 'sl_slide0001', layer: { ...other, id: 'ly_html0002' } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
     const slide = { id: 'sl_slide0009', layers: [{ ...other, id: 'ly_html0003' }] }
     expect(await edit(dana, { op: 'slide.add', after: null, slide })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+
+    const updated = await edit(dana, {
+      op: 'layer.update',
+      slideId: 'sl_slide0002',
+      layerId: 'ly_html0001',
+      patch: { html: '<div style="color:#000;background:url(https://evil.co)" onclick="alert(1)">Edited<script>alert(1)</script></div>' },
+    })
+    expect(updated).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ html: '<div style="color:#000">Edited</div>' }] }] } })
+    const [storedUpdate] = rows(`SELECT ops FROM carousel_revision WHERE revision = 3`) as { ops: string }[]
+    expect(JSON.parse(storedUpdate.ops)[0].patch.html).toBe('<div style="color:#000">Edited</div>')
+    expect(
+      await edit(dana, { op: 'layer.update', slideId: 'sl_slide0002', layerId: 'ly_html0001', patch: { html: '<img src="photo:ph_other0001" />' } }),
+    ).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ html: `${shown}<div></div>` }] }] } })
+    expect(await redoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { slides: [{}, { layers: [{ html: '<div style="color:#000">Edited</div>' }] }] } })
   })
 
   it('validates pool photos and sanitizes draft markup before saving the revision', async () => {

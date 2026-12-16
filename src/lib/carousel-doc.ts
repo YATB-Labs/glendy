@@ -123,10 +123,10 @@ export const CarouselDoc = z
   })
   .refine((d) => d.slides.length > 0 || (d.board?.slots?.length ?? 0) > 0)
 
-// No default on rotation here: a patch must name only the fields it changes. No html: a client can't rewrite markup.
+// No default on rotation here: a patch must name only the fields it changes. `html` is sanitized on the server.
 const { id: _id, ...patchable } = base
 export const LayerPatch = z
-  .strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80), photoId: Id, crop: Crop, ...photoLookFields })
+  .strictObject({ ...patchable, rotation: z.number(), ...textFields, ...shapeFields, name: z.string().max(80), html: z.string().max(MAX_HTML), photoId: Id, crop: Crop, ...photoLookFields })
   .partial()
 
 // Inverse ops carry the information needed to restore pool order, saved coordinates, and an absent board.

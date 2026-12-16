@@ -34,6 +34,7 @@ import {
 } from '#/lib/carousel-doc'
 import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import { repeatLayerOps, repeatTargetSlides } from '#/lib/carousel-repeat'
+import { hasHtmlText } from '#/lib/html-layer'
 import { centerLayer, PASTE_OFFSET, pasteLayerFromClipboard, toClipboard, type LayerClipboard } from '#/lib/layer-clipboard'
 import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -247,6 +248,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       setSwapTarget(null)
     }
     setSelection(next)
+    if (!desktop && next.kind === 'layer' && next.editing && slide.layers.find((l) => l.id === next.id)?.type === 'html') setSheet('edit')
   }
   const selectSlide = (id: string | null) => {
     setSlideId(id)
@@ -552,9 +554,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         e.preventDefault()
         removeSlide(slide)
       }
-    } else if (e.key === 'Enter' && (layer?.type === 'text' || layer?.type === 'photo')) {
+    } else if (e.key === 'Enter' && (layer?.type === 'text' || layer?.type === 'photo' || (layer?.type === 'html' && hasHtmlText(layer.html)))) {
       e.preventDefault()
-      setSelection({ kind: 'layer', id: layer.id, editing: !(selection.kind === 'layer' && selection.editing) })
+      select({ kind: 'layer', id: layer.id, editing: !(selection.kind === 'layer' && selection.editing) })
     } else if (layer && e.key.startsWith('Arrow') && !e.altKey) {
       e.preventDefault()
       const dx = e.key === 'ArrowLeft' ? -nudge : e.key === 'ArrowRight' ? nudge : 0
@@ -587,6 +589,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       index={slideIndex}
       label={frameLabel}
       layer={layer}
+      editing={selection.kind === 'layer' && selection.editing}
+      onStopEditing={() => layer && setSelection(layerSelection(layer.id))}
       onUpdate={updateLayer}
       onLive={(l, patch) => setLive(patch && { id: l.id, patch })}
       onOrder={orderLayer}
