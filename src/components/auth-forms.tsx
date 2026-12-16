@@ -1,6 +1,7 @@
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
+import { safeNextPath } from '#/lib/oauth-redirect'
 import { useTurnstile } from './turnstile'
 import { Button, Divider, Field, FormError } from './ui'
 
@@ -10,13 +11,14 @@ export function usePublicConfig() {
   return guestRoute.useLoaderData()
 }
 
-/** After any successful sign-in, `/posts` guard routes new users on to `/onboarding`. */
-export function useGoHome() {
+/** After any successful sign-in, `/posts` guard routes new users on to `/onboarding` unless a safe `next` path is set. */
+export function useGoHome(next?: string) {
   const navigate = useNavigate()
-  return () => navigate({ to: '/posts' })
+  const target = safeNextPath(next)
+  return () => (target ? navigate({ href: target }) : navigate({ to: '/posts' }))
 }
 
-export function GoogleButton() {
+export function GoogleButton({ next }: { next?: string }) {
   const { googleEnabled } = usePublicConfig()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -25,7 +27,7 @@ export function GoogleButton() {
   async function onClick() {
     setPending(true)
     setError(null)
-    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: '/posts' })
+    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: safeNextPath(next) ?? '/posts' })
     if (error) {
       setError(authErrorMessage(error))
       setPending(false)

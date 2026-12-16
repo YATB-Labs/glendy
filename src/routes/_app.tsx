@@ -17,6 +17,7 @@ const NAV: readonly NavItem[] = [
   { label: 'Posts', to: '/posts' },
   { label: 'Carousels', to: '/carousels' },
   { label: 'Carousel Styles', to: '/styles' },
+  { label: 'MCP', to: '/mcp' },
 ]
 // Only while COMMENT_AUTO_REPLY_ENABLED is on.
 const AUTO_REPLIES: NavItem = { label: 'Auto replies', to: '/replies' }

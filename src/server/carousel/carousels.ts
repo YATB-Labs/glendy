@@ -17,8 +17,8 @@ import { carouselPrefix, deleteAll } from './keys'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
 
-type Actor = { userId: string }
-type ActorVia = (typeof ACTOR_VIAS)[number]
+export type ActorVia = (typeof ACTOR_VIAS)[number]
+export type Actor = { userId: string; via?: ActorVia; runId?: string }
 
 export type CarouselView = {
   id: string
@@ -146,13 +146,13 @@ type Edited = { ok: true; revision: number; doc: CarouselDoc }
 type Write = { batchId: string; ops: Op[]; inverse: Op[]; undoes: number | null; doc: CarouselDoc }
 
 /** Writes revision `row.revision + 1`. False when another write got there first; the caller reloads and tries again. */
-async function commit(row: Row, userId: string, via: ActorVia, write: Write) {
+async function commit(row: Row, actor: Actor, via: ActorVia, write: Write) {
   const revision = row.revision + 1
   const { batchId, ops, inverse, undoes, doc } = write
   try {
     await db.batch([
       // Fails on the primary key when another write took this revision, or on the batch id when this batch landed.
-      db.insert(carouselRevision).values({ carouselId: row.id, revision, batchId, actorVia: via, actorUserId: userId, ops, inverse, undoes }),
+      db.insert(carouselRevision).values({ carouselId: row.id, revision, batchId, actorVia: via, actorUserId: actor.userId, runId: via === 'system' ? null : (actor.runId ?? null), ops, inverse, undoes }),
       db
         .update(carousel)
         .set({ doc, title: doc.title, revision })
@@ -176,7 +176,7 @@ async function edit<Failure extends { ok: false }>(
   actor: Actor,
   carouselId: string,
   plan: (row: Draft) => Promise<Write | { done: true } | Failure>,
-  via: ActorVia = 'web',
+  via: ActorVia = actor.via ?? 'web',
 ): Promise<Edited | Failure | { ok: false; error: 'not_found' | 'not_draft' }> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const draft = await ownedDraft(actor, carouselId)
@@ -185,7 +185,7 @@ async function edit<Failure extends { ok: false }>(
     const write = await plan(row)
     if ('done' in write) return { ok: true, revision: row.revision, doc: row.doc }
     if ('ok' in write) return write
-    if (await commit(row, actor.userId, via, write)) return { ok: true, revision: row.revision + 1, doc: write.doc }
+    if (await commit(row, actor, via, write)) return { ok: true, revision: row.revision + 1, doc: write.doc }
   }
   throw new Error(`carousel ${carouselId}: lost the write race ${ATTEMPTS} times`)
 }
@@ -443,7 +443,7 @@ export async function duplicateCarousel(
         model: row.model,
       }),
       ...chargeWrite(id, actor.userId),
-      db.insert(carouselRevision).values({ carouselId: id, revision: 1, batchId: `duplicate-${row.id}`, actorVia: 'web', actorUserId: actor.userId, ops: [], inverse: [] }),
+      db.insert(carouselRevision).values({ carouselId: id, revision: 1, batchId: `duplicate-${row.id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] }),
     ])
   } catch (error) {
     if (abortedWith(error, 'no_carousels_left')) return { ok: false, error: 'no_carousels_left' }
@@ -547,6 +547,10 @@ export async function createScratchCarousel(
         })
         .onConflictDoNothing(),
       ...chargeWrite(id, actor.userId),
+      db
+        .insert(carouselRevision)
+        .values({ carouselId: id, revision: 1, batchId: `scratch-${id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] })
+        .onConflictDoNothing(),
       db
         .insert(carouselConversation)
         .values({ id: draftConversationId(id), carouselId: id, title: 'New carousel', createdByUserId: actor.userId })
