@@ -141,13 +141,16 @@ type TopBarProps = {
   hidePhoneBack?: boolean
   /** Renames the carousel. Without it the title is shown, not edited. */
   onTitle?: (title: string) => void
+  /** Called when the creator focuses the title input, so the editor can capture the base revision. */
+  onTitleFocus?: () => void
   /** Waits for queued edits before the title menu leaves for another carousel. */
   whenSaved?: () => Promise<void>
   /** The edit controls, after the title. */
   children?: ReactNode
 }
 
-export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, whenSaved, children }: TopBarProps) {
+export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitleFocus, whenSaved, children }: TopBarProps) {
+  const [draftTitle, setDraftTitle] = useState<string | null>(null)
   // Phones: back, title, undo, redo and Share on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
@@ -163,10 +166,18 @@ export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, whenSa
         {onTitle ? (
           <input
             aria-label="Carousel title"
-            defaultValue={title}
-            key={title}
+            value={draftTitle ?? title}
             maxLength={120}
-            onBlur={(e) => onTitle(e.currentTarget.value.trim() || title)}
+            onFocus={() => {
+              setDraftTitle(title)
+              onTitleFocus?.()
+            }}
+            onChange={(e) => setDraftTitle(e.currentTarget.value)}
+            onBlur={(e) => {
+              const next = e.currentTarget.value.trim() || title
+              setDraftTitle(null)
+              onTitle(next)
+            }}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             className={`${TITLE} hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none`}
           />

@@ -1,11 +1,11 @@
 // Carousel documents (docs/design/carousel-editor.md, "Server operations"): reads, op batches, undo and redo. Every
 // write is a guarded update of `carousel.revision` plus a carousel_revision row, in one D1 batch.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, newId, Op, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselConversation, carouselPhoto, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
@@ -14,6 +14,7 @@ import { attemptRunning, draftConversationId, openDraftConversation } from './co
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
+import { closeCarouselLive, notifyCarousel } from './live-room'
 import { snapToFrame } from './media'
 import { framePhotos, sourceVideo } from './photos'
 
@@ -185,12 +186,18 @@ async function edit<Failure extends { ok: false }>(
     const write = await plan(row)
     if ('done' in write) return { ok: true, revision: row.revision, doc: row.doc }
     if ('ok' in write) return write
-    if (await commit(row, actor, via, write)) return { ok: true, revision: row.revision + 1, doc: write.doc }
+    if (await commit(row, actor, via, write)) {
+      const revision = row.revision + 1
+      await notifyCarousel(carouselId, { type: 'doc', revision, batchId: write.batchId })
+      return { ok: true, revision, doc: write.doc }
+    }
   }
   throw new Error(`carousel ${carouselId}: lost the write race ${ATTEMPTS} times`)
 }
 
 type InvalidOp = { ok: false; error: 'invalid_op'; index: number; reason: InvalidOpReason }
+export type StaleRevision = { ok: false; error: 'stale_revision'; revision: number; doc: CarouselDoc }
+const MAX_MERGE_GAP = 50
 
 const landed = (carouselId: string, batchId: string) =>
   db
@@ -232,22 +239,41 @@ export const applyCarouselOpsInput = z.object({
   carouselId: z.string().min(1),
   /** The client's id for this batch. A retry with the same id applies once. */
   batchId: z.uuid(),
-  /** The revision the client edited. Informational: ops name ids, so the server applies them to the latest document. */
+  /** The revision the client edited. When older than the server's, conflicting ops return `stale_revision`. */
   baseRevision: z.number().int().min(0).optional(),
+  /** Revisions above `baseRevision` that this client wrote itself, excluded from conflict checks. */
+  ownRevisions: z.array(z.number().int().min(1)).max(50).optional(),
+  /** Require `baseRevision` to match the server's current revision exactly, with no disjoint-op merge. */
+  strict: z.boolean().optional(),
   ops: z.array(Op).min(1).max(200),
 })
 
-/** Applies a batch of ops as one revision, on top of whatever the latest document is. */
+/** Applies a batch of ops as one revision. Rejects with `stale_revision` when another writer changed overlapping targets since `baseRevision`. */
 export async function applyCarouselOps(
   actor: Actor,
   input: z.input<typeof applyCarouselOpsInput>,
-): Promise<Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp> {
+): Promise<Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp | StaleRevision> {
   const parsed = applyCarouselOpsInput.parse(input)
-  const { carouselId, batchId } = parsed
+  const { carouselId, batchId, baseRevision, strict } = parsed
+  const own = parsed.ownRevisions?.length ? new Set(parsed.ownRevisions) : null
   const ops = parsed.ops.map(sanitizeOp)
-  return edit<InvalidOp>(actor, carouselId, async (row) => {
+  return edit<InvalidOp | StaleRevision>(actor, carouselId, async (row) => {
     // Already applied: the latest document includes it.
     if (await landed(row.id, batchId)) return { done: true }
+    if (baseRevision !== undefined && baseRevision !== row.revision) {
+      if (baseRevision > row.revision || strict || row.revision - baseRevision > MAX_MERGE_GAP) {
+        return { ok: false, error: 'stale_revision', revision: row.revision, doc: row.doc }
+      }
+      const since = await db
+        .select({ revision: carouselRevision.revision, ops: carouselRevision.ops })
+        .from(carouselRevision)
+        .where(and(eq(carouselRevision.carouselId, row.id), gt(carouselRevision.revision, baseRevision)))
+        .orderBy(carouselRevision.revision)
+      const intervening = since.flatMap((r) => (own?.has(r.revision) ? [] : r.ops))
+      if (intervening.length > 0 && opsConflict(ops, intervening)) {
+        return { ok: false, error: 'stale_revision', revision: row.revision, doc: row.doc }
+      }
+    }
     // Report the first bad op: a photo problem only counts if every op before it applies.
     const photo = await photoProblem(row.conversionId, ops)
     const applied = applyAll(row.doc, photo ? ops.slice(0, photo.index) : ops)
@@ -342,9 +368,13 @@ async function undoOrRedo<E extends string>(
   carouselId: string,
   pick: (history: History) => number | undefined,
   nothing: E,
-): Promise<Edited | { ok: false; error: E | 'not_found' | 'not_draft' | 'conflict' }> {
+  baseRevision?: number,
+): Promise<Edited | { ok: false; error: E | 'not_found' | 'not_draft' | 'conflict' } | StaleRevision> {
   let conflict = false
-  const result = await edit<{ ok: false; error: E }>(actor, carouselId, async (row) => {
+  const result = await edit<{ ok: false; error: E } | StaleRevision>(actor, carouselId, async (row) => {
+    if (baseRevision !== undefined && row.revision !== baseRevision) {
+      return { ok: false, error: 'stale_revision', revision: row.revision, doc: row.doc }
+    }
     const target = pick(await historyOf(row.id))
     if (target === undefined) return { ok: false, error: nothing }
     const write = await revert(row, target)
@@ -358,6 +388,8 @@ export const undoCarouselInput = z.object({
   carouselId: z.string().min(1),
   /** Undo this exact revision, such as an agent's run. Without it, the actor's newest change that is not undone. */
   revision: z.number().int().min(1).optional(),
+  /** When set, rejects with `stale_revision` if the carousel moved past this revision before undo ran. */
+  baseRevision: z.number().int().min(0).optional(),
 })
 
 /** Undoes a change as a new revision. History is never rewritten. */
@@ -371,14 +403,19 @@ export async function undoCarousel(actor: Actor, input: z.infer<typeof undoCarou
       return target && target.opCount > 0 && !history.some((r) => r.undoes === target.revision) ? target.revision : undefined
     },
     'nothing_to_undo',
+    input.baseRevision,
   )
 }
 
-export const redoCarouselInput = z.object({ carouselId: z.string().min(1) })
+export const redoCarouselInput = z.object({
+  carouselId: z.string().min(1),
+  /** When set, rejects with `stale_revision` if the carousel moved past this revision before redo ran. */
+  baseRevision: z.number().int().min(0).optional(),
+})
 
 /** Redoes the actor's newest undo by undoing it. */
 export async function redoCarousel(actor: Actor, input: z.infer<typeof redoCarouselInput>) {
-  return undoOrRedo(actor, input.carouselId, (history) => stacks(history, actor.userId).redo.at(-1), 'nothing_to_redo')
+  return undoOrRedo(actor, input.carouselId, (history) => stacks(history, actor.userId).redo.at(-1), 'nothing_to_redo', input.baseRevision)
 }
 
 export const listCarouselRevisionsInput = z.object({
@@ -478,6 +515,7 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
   // Files first: a failure leaves the row, so a retry finds what is left.
   await deleteAll(carouselPrefix(row.brandId, row.id))
   await db.delete(carousel).where(eq(carousel.id, row.id))
+  await closeCarouselLive(row.id)
   return { ok: true }
 }
 
@@ -815,5 +853,6 @@ export async function writeDraft(carouselId: string, attempt: number, draft: { d
       .set({ status: 'draft', doc, title: doc.title, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
       .where(attemptRunning(carouselId, attempt)),
   ])
+  await notifyCarousel(carouselId, { type: 'doc', revision: 1, batchId: `draft-${attempt}` })
   return true
 }

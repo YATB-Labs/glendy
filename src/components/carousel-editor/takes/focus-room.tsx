@@ -3,10 +3,11 @@
 // one take, ⌘-click picks more, and the next ask starts from the picked takes, or from the slide as it is when none is
 // picked.
 import { Link, useRouter } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
+import { connectCarouselLive } from '#/lib/carousel-live'
 import { siteConfig } from '#/lib/site'
 import type { SentAsk, SlideTakes } from '#/lib/takes'
 import { applyTake, askTakes, retrySlideTake, undoCarouselEdit } from '#/server/carousel/functions'
@@ -15,13 +16,22 @@ import { chatError, CHIP, GlendyChat } from '../glendy-chat'
 import { LIVE_MS } from '../live-slots'
 import { LiveTake, roundOf, RoundsView, TreeView, type TakesProps } from './takes-views'
 
-function useRoomLive(busy: boolean) {
+function useRoomLive(carouselId: string, busy: boolean) {
   const router = useRouter()
+  const [connected, setConnected] = useState(false)
+  const refresh = useEffectEvent(() => void router.invalidate())
   useEffect(() => {
-    if (!busy) return
-    const timer = setInterval(() => void router.invalidate(), LIVE_MS)
+    return connectCarouselLive(carouselId, {
+      onOpen: () => refresh(),
+      onEvent: () => refresh(),
+      onStatus: setConnected,
+    })
+  }, [carouselId])
+  useEffect(() => {
+    if (connected || !busy) return
+    const timer = setInterval(() => refresh(), LIVE_MS)
     return () => clearInterval(timer)
-  }, [busy, router])
+  }, [connected, busy])
 }
 
 /** `initialTake` opens the room with that take picked, as a version card in the chat does. */
@@ -32,7 +42,7 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; revision: number } | null>(null)
   const [using, setUsing] = useState(false)
-  useRoomLive(room.chat.busy)
+  useRoomLive(carousel.id, room.chat.busy)
 
   const byId = new Map(room.takes.map((t) => [t.id, t]))
   const numberOf = (slideId: string) => room.strip.findIndex((s) => s.slideId === slideId) + 1

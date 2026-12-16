@@ -44,13 +44,15 @@ type WorkspaceProps = {
   live?: LiveSlots
   /** A live slot has drawn its last layer. */
   onDrawn?: (key: string) => void
+  /** Slide the creator is actively editing (inline text, crop, or live slider), so live draw never unmounts it. */
+  editingSlideId?: string | null
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
 export function Workspace({
   boardRef, doc, current, showZoom, touch, onPick, onBackground, onFrameDrop, onSlotHover,
   onAddBoardSlide, onReparent, overlay, renderCurrent, renderLoose, outlined,
-  onDropAsset, live = {}, onDrawn,
+  onDropAsset, live = {}, onDrawn, editingSlideId = null,
 }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
@@ -91,7 +93,7 @@ export function Workspace({
     setView(follow(view))
   }
   // Follow newly started work only. Leaving a frame or panning away should not move the creator's viewport.
-  const working = doc.slides.filter((slide) => live[slide.id]?.work).map((slide) => slide.id).sort()
+  const working = frames.filter((slide) => live[slide.id]?.work).map((slide) => slide.id).sort()
   const [followed, setFollowed] = useState<string[]>([])
   if (view && working.join() !== followed.join()) {
     setFollowed(working)
@@ -282,7 +284,7 @@ export function Workspace({
           const linked = slotIndex >= 0
           const label = linked ? `Slide ${slotIndex + 1}` : 'Frame'
           const isCurrent = s.id === current
-          const slot = liveSlotOf(live, s)
+          const slot = s.id === editingSlideId ? null : liveSlotOf(live, s)
           const dropping = (e: DragEvent) => Boolean(onDropAsset) && e.dataTransfer.types.includes(ASSET_DRAG)
           return (
             <div
