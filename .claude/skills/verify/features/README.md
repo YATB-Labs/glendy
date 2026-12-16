@@ -47,6 +47,7 @@ run:
 | Slide takes: the focus room, chat asks, Rounds and Tree, Try again, Use this version and Undo | [takes.md](takes.md) | `npm run verify:flow` (fake AI) |
 | Media library: the editor's Uploads tab, naming and search, rename, download and delete | [media-library.md](media-library.md) | Manual: local Worker, real AI Gateway, Playwright; `verify:flow` covers photo layers from seeded uploads |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
+| Remote MCP server & single-frame `preview_frame` tool | [mcp.md](mcp.md) | `npx vitest run src/server/mcp/protocol.test.ts src/server/carousel/preview.test.ts` + local `/api/mcp` E2E |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
 | Cloudflare migration config and copy commands | [cloudflare-migration.md](cloudflare-migration.md) | Local Wrangler and rclone fixtures |
 
