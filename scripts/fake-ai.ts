@@ -360,14 +360,27 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let takeDelayMs = 0
   let draftQuestions = false
   const cached = new Set<string>()
+  const gatewayLogs = new Map<string, { id: string; provider: string; model: string; cost: number; tokens_in?: number; tokens_out?: number; cached: boolean }>()
+  const recordGatewayLog = (entry: { provider: string; model: string; cost: number; tokens_in?: number; tokens_out?: number; cached?: boolean }) => {
+    const id = `aig_fake_${gatewayLogs.size + 1}`
+    gatewayLogs.set(id, { id, cached: false, ...entry })
+    return id
+  }
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', origin)
-    const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+    const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+      res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body))
     void (async () => {
+      if (req.method === 'GET' && url.pathname.startsWith('/__gateway/logs/')) {
+        const logId = decodeURIComponent(url.pathname.slice('/__gateway/logs/'.length))
+        const entry = gatewayLogs.get(logId)
+        return entry ? json(200, entry) : json(404, { error: 'AiGatewayLogNotFound' })
+      }
       if (req.method === 'GET' && url.pathname === '/__fake/requests') return json(200, requests)
       if (req.method === 'POST' && url.pathname === '/__fake/reset') {
         requests = []
         cached.clear()
+        gatewayLogs.clear()
         failNextEdit = false
         holdEdits = false
         slideDelayMs = 0
@@ -428,22 +441,33 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
           const inputTokens = Math.max(120, Math.ceil(said.length / 4))
           const outputTokens = Math.max(40, Math.ceil(JSON.stringify(input).length / 4))
+          const logId = recordGatewayLog({
+            provider: 'anthropic',
+            model: body.model,
+            tokens_in: inputTokens,
+            tokens_out: outputTokens,
+            cost: (inputTokens * 0.1 + outputTokens * 0.5) / 1_000_000,
+          })
           if (!body.stream) {
             if (kind === 'take') await new Promise((resolve) => setTimeout(resolve, takeDelayMs))
-            return json(200, {
-              id,
-              type: 'message',
-              role: 'assistant',
-              model: body.model,
-              content: [{ ...toolUse, input }],
-              stop_reason: 'tool_use',
-              usage: { input_tokens: inputTokens, output_tokens: outputTokens },
-            })
+            return json(
+              200,
+              {
+                id,
+                type: 'message',
+                role: 'assistant',
+                model: body.model,
+                content: [{ ...toolUse, input }],
+                stop_reason: 'tool_use',
+                usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+              },
+              { 'cf-aig-log-id': logId },
+            )
           }
           const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
           const pieces = JSON.stringify(input).match(/[\s\S]{1,48}/g) ?? []
           const wait = kind === 'take' ? takeDelayMs / pieces.length : 0
-          res.writeHead(200, { 'content-type': 'text/event-stream' })
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cf-aig-log-id': logId })
           res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage: { input_tokens: inputTokens, output_tokens: 1 } } }))
           res.write(event('content_block_start', { index: 0, content_block: { ...toolUse, input: {} } }))
           for (const partial_json of pieces) {
@@ -534,8 +558,16 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         ]
         const outChars = (say?.length ?? 0) + calls.reduce((n, c) => n + JSON.stringify(c.input).length, 0)
         const outTokens = Math.max(25, Math.ceil(outChars / 4))
-        const usage = { input_tokens: sizes.at(-1)! - cacheRead, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 1 }
-        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        const uncachedIn = sizes.at(-1)! - cacheRead
+        const usage = { input_tokens: uncachedIn, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 1 }
+        const logId = recordGatewayLog({
+          provider: 'anthropic',
+          model: body.model,
+          tokens_in: uncachedIn + cacheRead,
+          tokens_out: outTokens,
+          cost: (uncachedIn * 0.1 + cacheRead * 0.01 + outTokens * 0.5) / 1_000_000,
+        })
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cf-aig-log-id': logId })
         res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage } }))
         for (const [text, ms] of blocks) {
           if (ms) await new Promise((resolve) => setTimeout(resolve, ms))
@@ -557,7 +589,11 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         if (failNextEdit) {
           failNextEdit = false
           json(400, { error: { message: 'fake AI: the image model did not finish' } })
-        } else json(200, { image: editJpeg(bytes).toString('base64') })
+        } else {
+          // Simulates Cloudflare AI Gateway reporting actual raw USD cost ($0.036) for the image edit call.
+          const logId = recordGatewayLog({ provider: 'openai', model, cost: 0.036 })
+          json(200, { image: editJpeg(bytes).toString('base64') }, { 'cf-aig-log-id': logId })
+        }
         return answer()
       }
       json(404, { error: { message: `fake AI has no ${req.method} ${url.pathname}` } })

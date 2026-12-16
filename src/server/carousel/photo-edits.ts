@@ -11,7 +11,7 @@ import { hasWalletFunds } from '#/server/billing/wallet'
 import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
 import { db } from '#/server/db/client'
 import { jpegSize } from '#/lib/jpeg'
-import { AiFailure, IMAGE_MODEL, removeCaptions as askToRemoveCaptions } from './ai'
+import { AiFailure, IMAGE_MODEL, removeCaptionsWithMeta as askToRemoveCaptions } from './ai'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { owned, ownedDraft, setLayerPhotoIfShowing } from './carousels'
 import { photoKey } from './keys'
@@ -226,7 +226,7 @@ export async function editPhoto(editId: string, run: Run) {
   if (storedSize) return storedSize
   const original = await env.MEDIA.get(run.originalKey)
   if (!original) throw new Error(`photo ${run.originalId} is missing from R2`)
-  const jpeg = await askToRemoveCaptions(new Uint8Array(await original.arrayBuffer()))
+  const { bytes: jpeg, gatewayLogId } = await askToRemoveCaptions(new Uint8Array(await original.arrayBuffer()))
   await chargeAiCall({
     userId: run.userId,
     carouselId: run.carouselId,
@@ -235,6 +235,7 @@ export async function editPhoto(editId: string, run: Run) {
     operation: 'remove_captions',
     model: IMAGE_MODEL,
     images: 1,
+    gatewayLogId,
   })
   const size = jpegSize(jpeg)
   if (!size) throw new AiFailure('edit_failed', 'the image model returned something that is not a JPEG')

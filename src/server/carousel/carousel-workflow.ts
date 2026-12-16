@@ -90,6 +90,7 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
       operation: 'draft_turn',
       model: DRAFT_MODEL,
       usage: reply.aiUsage,
+      gatewayLogId: reply.gatewayLogId,
     })
     if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
     // A cut-off answer may hold a tool call with half its input, so none of it is kept or run.
