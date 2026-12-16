@@ -33,10 +33,19 @@ export function PostCard({ post, selected, onSelect, cover }: { post: Convertibl
   )
 }
 
+/** Neutral phone bezel shared by video and carousel feed previews. */
+export function PhoneFrame({ className = '', children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={`mx-auto aspect-[9/18] w-full overflow-hidden rounded-[2.5rem] border-[6px] border-zinc-900 bg-zinc-900 ${className}`}>
+      {children}
+    </div>
+  )
+}
+
 /** The selected post in a phone frame, with its account, caption and `meta` line; a prompt to pick one without it. */
 export function PhonePreview({ post, meta, className = '', cover }: { post: ConvertiblePost | null; meta: string | null; className?: string; cover?: DrawCover }) {
   return (
-    <div className={`mx-auto aspect-[9/18] w-full overflow-hidden rounded-[2.5rem] border-[6px] border-zinc-900 bg-zinc-900 ${className}`}>
+    <PhoneFrame className={className}>
       {post ? (
         <div className="relative size-full">
           {cover ? cover('size-full') : <Cover post={post} className="size-full" />}
@@ -49,6 +58,6 @@ export function PhonePreview({ post, meta, className = '', cover }: { post: Conv
       ) : (
         <p className="flex size-full items-center justify-center bg-zinc-50 p-6 text-center text-sm text-zinc-500">Pick a video to preview it here.</p>
       )}
-    </div>
+    </PhoneFrame>
   )
 }
