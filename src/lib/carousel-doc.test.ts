@@ -315,6 +315,37 @@ describe('applyAll', () => {
     expect(applyAll(doc, [ops[0], { op: 'slide.remove', slideId: 'sl_missing01' }, ops[4]])).toEqual({ error: 'slide_not_found', index: 1 })
   })
 
+  it('undoes batched multi-layer moves and deletes in one step, restoring original z-order', () => {
+    const a = { ...box, id: 'ly_box00001', x: 0.1, y: 0.1 }
+    const b = { ...text, id: 'ly_text0001', x: 0.2, y: 0.2 }
+    const c = { ...box, id: 'ly_box00002', x: 0.3, y: 0.3 }
+    const base = { ...doc, slides: [slide(1, [a, b, c])] }
+
+    const moved = applyAll(base, [
+      { op: 'layer.update', slideId: 'sl_slide0001', layerId: a.id, patch: { x: 0.2, y: 0.25 } },
+      { op: 'layer.update', slideId: 'sl_slide0001', layerId: c.id, patch: { x: 0.4, y: 0.45 } },
+    ])
+    if ('error' in moved) throw new Error(moved.error)
+    expect(moved.doc.slides[0].layers.map((l) => [l.id, l.x, l.y])).toEqual([
+      [a.id, 0.2, 0.25],
+      [b.id, 0.2, 0.2],
+      [c.id, 0.4, 0.45],
+    ])
+    const unmoved = applyAll(moved.doc, moved.inverse)
+    if ('error' in unmoved) throw new Error(unmoved.error)
+    expect(unmoved.doc).toEqual(base)
+
+    const removed = applyAll(base, [
+      { op: 'layer.remove', slideId: 'sl_slide0001', layerId: a.id },
+      { op: 'layer.remove', slideId: 'sl_slide0001', layerId: c.id },
+    ])
+    if ('error' in removed) throw new Error(removed.error)
+    expect(removed.doc.slides[0].layers.map((l) => l.id)).toEqual([b.id])
+    const restored = applyAll(removed.doc, removed.inverse)
+    if ('error' in restored) throw new Error(restored.error)
+    expect(restored.doc).toEqual(base)
+  })
+
   it('rejects a batch that makes the document bigger than 256 KB', () => {
     const big = Array.from({ length: MAX_LAYERS }, (_, i) => ({ ...text, id: `ly_layer${String(i).padStart(4, '0')}`, text: 'x'.repeat(500) }))
     const full = { ...doc, slides: [slide(1, big), slide(2, big), slide(3, big)] }

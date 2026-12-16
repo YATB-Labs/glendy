@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CROP } from './carousel-doc'
-import { covers, cropFor, cropFrame, flipPatch, frameLines, furthest, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame } from './carousel-geometry'
+import { alignShifts, covers, cropFor, cropFrame, distributeShifts, flipPatch, frameIntersectsRect, frameLines, furthest, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame } from './carousel-geometry'
 
 const near = (a: number, b: number, eps = 0.01) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const corner = (f: Frame, sx: number, sy: number) => {
@@ -182,5 +182,129 @@ describe('photo look helpers', () => {
     expect(photoRadius(0, 400, 200)).toBeUndefined()
     expect(photoRadius(0.25, 400, 200)).toBe(50)
     expect(photoRadius(0.5, 200, 400)).toBe(100)
+  })
+})
+
+describe('unionLines', () => {
+  it('returns null for an empty list and accounts for rotated bounds', () => {
+    expect(unionLines([])).toBeNull()
+    const a: Frame = { cx: 100, cy: 100, w: 60, h: 40, rotation: 0 } // x: 70..130, y: 80..120
+    const b: Frame = { cx: 200, cy: 150, w: 80, h: 40, rotation: 90 } // x: 180..220, y: 110..190
+    const lines = unionLines([a, b])!
+    near(lines.x[0], 70)
+    near(lines.x[1], 145)
+    near(lines.x[2], 220)
+    near(lines.y[0], 80)
+    near(lines.y[1], 135)
+    near(lines.y[2], 190)
+  })
+})
+
+describe('frameIntersectsRect', () => {
+  it('detects overlap including reversed marquee rects and rotated frames', () => {
+    const f: Frame = { cx: 100, cy: 100, w: 40, h: 20, rotation: 0 } // 80..120, 90..110
+    expect(frameIntersectsRect(f, { x: 110, y: 105, w: 50, h: 50 })).toBe(true)
+    expect(frameIntersectsRect(f, { x: 150, y: 150, w: -40, h: -45 })).toBe(true)
+    expect(frameIntersectsRect(f, { x: 121, y: 90, w: 40, h: 20 })).toBe(false)
+    const turned: Frame = { cx: 100, cy: 100, w: 80, h: 20, rotation: 90 } // x: 90..110, y: 60..140
+    expect(frameIntersectsRect(turned, { x: 95, y: 135, w: 10, h: 10 })).toBe(true)
+    expect(frameIntersectsRect(turned, { x: 115, y: 95, w: 10, h: 10 })).toBe(false)
+  })
+})
+
+describe('alignShifts', () => {
+  const a: Frame = { cx: 50, cy: 50, w: 40, h: 20, rotation: 0 } // x: 30..70, y: 40..60
+  const b: Frame = { cx: 140, cy: 120, w: 60, h: 20, rotation: 90 } // x: 130..150, y: 90..150
+
+  it('aligns all six edges using visual rotated bounds', () => {
+    const left = alignShifts([a, b], 'left')
+    near(left[0].x, 0)
+    near(left[1].x, -100)
+
+    const right = alignShifts([a, b], 'right')
+    near(right[0].x, 80)
+    near(right[1].x, 0)
+
+    const center = alignShifts([a, b], 'center') // union x: 30..150 -> center 90
+    near(center[0].x, 40)
+    near(center[1].x, -50)
+
+    const top = alignShifts([a, b], 'top')
+    near(top[0].y, 0)
+    near(top[1].y, -50)
+
+    const bottom = alignShifts([a, b], 'bottom')
+    near(bottom[0].y, 90)
+    near(bottom[1].y, 0)
+
+    const middle = alignShifts([a, b], 'middle') // union y: 40..150 -> middle 95
+    near(middle[0].y, 45)
+    near(middle[1].y, -25)
+  })
+
+  it('returns zero shifts when fewer than 2 frames or already aligned', () => {
+    expect(alignShifts([a], 'left')).toEqual([{ x: 0, y: 0 }])
+    const aligned: Frame[] = [
+      { cx: 50, cy: 50, w: 40, h: 20, rotation: 0 },
+      { cx: 60, cy: 120, w: 60, h: 20, rotation: 0 },
+    ]
+    expect(alignShifts(aligned, 'left')).toEqual([
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ])
+  })
+})
+
+describe('distributeShifts', () => {
+  it('returns zero shifts for fewer than 3 frames', () => {
+    const a: Frame = { cx: 50, cy: 50, w: 20, h: 20, rotation: 0 }
+    const b: Frame = { cx: 150, cy: 50, w: 20, h: 20, rotation: 0 }
+    expect(distributeShifts([a, b], 'x')).toEqual([
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ])
+  })
+
+  it('creates equal horizontal gaps for unequal widths while keeping outer frames fixed', () => {
+    // x spans: [0..20] (w=20), [30..70] (w=40), [110..120] (w=10)
+    // totalSpan = 70, outerSpan = 120, gap = (120 - 70) / 2 = 25 -> middle starts at 45 (shift +15)
+    const frames: Frame[] = [
+      { cx: 115, cy: 50, w: 10, h: 20, rotation: 0 },
+      { cx: 10, cy: 50, w: 20, h: 20, rotation: 0 },
+      { cx: 50, cy: 50, w: 40, h: 20, rotation: 0 },
+    ]
+    const shifts = distributeShifts(frames, 'x')
+    expect(shifts[0]).toEqual({ x: 0, y: 0 })
+    expect(shifts[1]).toEqual({ x: 0, y: 0 })
+    near(shifts[2].x, 15)
+    expect(shifts[2].y).toBe(0)
+  })
+
+  it('creates equal vertical gaps including overlapping (negative-gap) and rotated frames', () => {
+    // y spans: [0..40], [10..50], [20..60] -> outerSpan=60, totalSpan=120, gap=-30
+    // middle target start = 0 + 40 + (-30) = 10 -> already evenly spaced
+    const evenOverlap: Frame[] = [
+      { cx: 50, cy: 20, w: 20, h: 40, rotation: 0 },
+      { cx: 50, cy: 30, w: 20, h: 40, rotation: 0 },
+      { cx: 50, cy: 40, w: 20, h: 40, rotation: 0 },
+    ]
+    expect(distributeShifts(evenOverlap, 'y')).toEqual([
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ])
+
+    // y spans: [0..20], [10..50] (rotated 90° w=40,h=10), [100..120]
+    // totalSpan = 80, outerSpan = 120, gap = 20 -> middle starts at 40 (shift +30)
+    const vertical: Frame[] = [
+      { cx: 50, cy: 10, w: 20, h: 20, rotation: 0 },
+      { cx: 50, cy: 30, w: 40, h: 10, rotation: 90 },
+      { cx: 50, cy: 110, w: 20, h: 20, rotation: 0 },
+    ]
+    const shifts = distributeShifts(vertical, 'y')
+    expect(shifts[0]).toEqual({ x: 0, y: 0 })
+    near(shifts[1].y, 30)
+    expect(shifts[1].x).toBe(0)
+    expect(shifts[2]).toEqual({ x: 0, y: 0 })
   })
 })

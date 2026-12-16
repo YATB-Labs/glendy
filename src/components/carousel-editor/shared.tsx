@@ -66,11 +66,16 @@ export const layerRowLabel = (layer: Layer, photos: PhotoInfos = {}) => {
 /** What the editor calls a layer: "Text · Ship it", an html layer's name, "Box", "Circle" or "Photo · 0:12". */
 export const layerLabel = (layer: Layer, photos: PhotoInfos = {}) => (layer.type === 'text' ? `Text · ${layer.text}` : layerRowLabel(layer, photos))
 
-/** What the canvas and the inspector act on within the current slide: the slide itself, or a layer (maybe being typed in). */
-export type Selection = { kind: 'none' } | { kind: 'layer'; id: string; editing: boolean }
-
-export const NONE: Selection = { kind: 'none' }
-export const layerSelection = (id: string): Selection => ({ kind: 'layer', id, editing: false })
+export {
+  NONE,
+  isLayerSelected,
+  layerSelection,
+  layersSelection,
+  selectedIds,
+  selectionKey,
+  toggleLayerSelection,
+  type Selection,
+} from './selection'
 
 /** Measures an element, so a slide renders at any size from the same document. */
 export function useSize<T extends HTMLElement>() {
